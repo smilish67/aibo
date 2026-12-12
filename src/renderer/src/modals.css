@@ -1,22 +1,127 @@
-.modal>header h2{word-break:break-word}
-.modal .find-input{display:flex;align-items:center;gap:6px;background:var(--surface);border-radius:12px;padding:0 12px;color:var(--muted)}
-.modal .find-input input{border:none;background:transparent;flex:1;padding-inline:4px;box-shadow:none}
-.modal .find-input:focus-within{outline:2px solid var(--focus)}
-.find-tabs{align-self:flex-start}
-.found-items{display:flex;flex-direction:column;gap:3px;max-height:48vh;min-height:54px;overflow:auto}
-.found-items button{display:flex;align-items:center;text-align:left;gap:13px;padding:11px 12px;border-radius:10px;flex:none;background:var(--panel)}
-.found-items button:not(:disabled):hover{background:var(--hover)}
-.found-items button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
-.found-items .grow{display:flex;flex-direction:column;gap:3px}
-.found-items .grow>span{color:var(--muted);font-size:12px;font-weight:480}
-.alert-item{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:12px;padding:13px}
-.alert-item>button:first-child{display:flex;flex:1;gap:5px;flex-direction:column;text-align:left}
-.alert-item button>small{font-size:11px;color:var(--accent)}
-.alert-item.seen button>small{color:var(--muted)}
-.alert-item.seen{background:none;border:1px solid var(--line)}
-.alert-item button>span{font-size:13px;line-height:1.6;color:var(--muted)}
-.focus-face{display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--surface);border-radius:16px;padding:28px 16px 20px}
-.focus-face>span{font-size:13px;color:var(--muted)}
-.focus-face>b{font-size:50px;line-height:1.15;letter-spacing:-.06em;font-variant-numeric:tabular-nums;font-weight:700}
-.material-view{max-width:100%;max-height:39vh;object-fit:contain;border-radius:10px}
-.material-text{max-height:48vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:13px;line-height:1.55;font-size:13px}
+.modal > header h2 {
+  word-break: break-word;
+}
+.modal .find-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 0 12px;
+  color: var(--muted);
+}
+.modal .find-input input {
+  border: none;
+  background: transparent;
+  flex: 1;
+  padding-inline: 4px;
+  box-shadow: none;
+}
+.modal .find-input:focus-within {
+  outline: 2px solid var(--focus);
+}
+.find-tabs {
+  align-self: flex-start;
+}
+.found-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 48vh;
+  min-height: 54px;
+  overflow: auto;
+}
+.found-items button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 13px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  flex: none;
+  background: var(--panel);
+}
+.found-items button:not(:disabled):hover {
+  background: var(--hover);
+}
+.found-items button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.found-items .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.found-items .grow > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 480;
+}
+.alert-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 13px;
+}
+.alert-item > button:first-child {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  flex-direction: column;
+  text-align: left;
+}
+.alert-item button > small {
+  font-size: 11px;
+  color: var(--accent);
+}
+.alert-item.seen button > small {
+  color: var(--muted);
+}
+.alert-item.seen {
+  background: none;
+  border: 1px solid var(--line);
+}
+.alert-item button > span {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.focus-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 28px 16px 20px;
+}
+.focus-face > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.focus-face > b {
+  font-size: 50px;
+  line-height: 1.15;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.material-view {
+  max-width: 100%;
+  max-height: 39vh;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.material-text {
+  max-height: 48vh;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px;
+  line-height: 1.55;
+  font-size: 13px;
+}

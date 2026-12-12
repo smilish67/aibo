@@ -1,3 +1,4 @@
+import { verifyNativeNotices } from './native-notices.mjs'
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { createReadStream, createWriteStream, existsSync } from 'node:fs'
@@ -89,6 +90,7 @@ async function* files(folder, sub = '') {
 const required = [
   'main/index.cjs',
   'main/workroom-office.cjs',
+  'main/connector-schema.cjs',
   'preload/index.cjs',
   'renderer/app.js',
   'renderer/app.css',
@@ -138,6 +140,7 @@ async function copyBuild(app) {
     'Invalid module paths.'
   )
   await copyFile(join(root, 'LICENSE'), join(app, 'LICENSE'))
+  await copyFile(join(root, 'NOTICE.md'), join(app, 'NOTICE.md'))
   await writeJSON(join(app, 'package.json'), {
     name,
     productName,
@@ -295,10 +298,15 @@ async function electronFiles(directory, temp) {
 async function addRuntime(app) {
   const folder = join(app, 'node_modules')
   const pdf = join(folder, 'pdfjs-dist')
-  await moduleFiles('pdfjs-dist', pdf, (p) =>
-    /^(?:(?:legacy\/)?(?:build|image_decoders)\/[\w.-]+\.mjs|(?:standard_fonts|cmaps|iccs|wasm)\/[\w.-]+)$/.test(
-      p
-    )
+  await moduleFiles(
+    'pdfjs-dist',
+    pdf,
+    (p) =>
+      !p.startsWith('standard_fonts/LiberationSans-') &&
+      p !== 'standard_fonts/LICENSE_LIBERATION' &&
+      /^(?:(?:legacy\/)?(?:build|image_decoders)\/[\w.-]+\.mjs|(?:standard_fonts|cmaps|iccs|wasm)\/[\w.-]+)$/.test(
+        p
+      )
   )
   for (const file of [
     'legacy/build/pdf.mjs',
@@ -308,17 +316,42 @@ async function addRuntime(app) {
     'LICENSE'
   ])
     await lstat(join(pdf, file))
+  // Use the unmodified SIL OFL 1.1 release instead of PDF.js's older font build.
+  const fonts = {
+    Regular: '4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144',
+    Bold: '3973aa5054fb467dd5627245d3dc82e37bf16fe075756156a570455871351582',
+    Italic: '830c5fa600505fb4c1a271b4271c53c44bae43f492b2a240d0e98a3a7a380121',
+    BoldItalic: 'c80fa7f2ffa0e01d4d8dcd6a6d1e43eda665222d1b4db597dde1174c456006cf'
+  }
+  for (const [variant, sha256] of Object.entries(fonts)) {
+    const file = 'LiberationSans-' + variant + '.ttf'
+    const src = join(root, 'notices', 'liberation', file)
+    check((await digest(src)) === sha256, 'Mismatched Liberation Sans 2.1.5 font: ' + file)
+    await copyFile(src, join(pdf, 'standard_fonts', file))
+  }
+  await copyFile(
+    join(root, 'notices', 'liberation', 'LICENSE.txt'),
+    join(pdf, 'standard_fonts', 'LICENSE_LIBERATION')
+  )
   const canvas = await moduleFiles('@napi-rs/canvas', join(folder, '@napi-rs/canvas'), (p) =>
     /^[\w.-]+\.js$/.test(p)
   )
   const binding = 'skia.' + canvasTarget + '.node'
-  const native = await moduleFiles(nativeName, join(folder, nativeName), (p) => p === binding || p === 'sbom.cdx.json')
+  const native = await moduleFiles(
+    nativeName,
+    join(folder, nativeName),
+    (p) => p === binding || p === 'sbom.cdx.json'
+  )
   check(
     canvas.version === native.version &&
       native.main === binding &&
       native.os.includes(platform) &&
       native.cpu.includes(arch),
     'Wrong native canvas target.'
+  )
+  await verifyNativeNotices(
+    join(folder, nativeName, 'sbom.cdx.json'),
+    join(folder, nativeName, binding)
   )
   const bytes = await readFile(join(folder, nativeName, binding))
   const x64 = arch === 'x64'

@@ -48,6 +48,48 @@ export class Workroom {
     return this.store.run(characterId, false, (session) => session.list())
   }
 
+  /** Live copies only. Check metadata for every file and scan a bounded set of text copies.
+   * Binary formats are decoded only on explicit preview or attachment. */
+  async findText(characterId: string, term: string, bodies: boolean, signal?: AbortSignal) {
+    return this.store.run(
+      characterId,
+      false,
+      async (session) => {
+        const hits: { file: RoomFile; excerpt: string }[] = []
+        let bytes = 0,
+          partial = false,
+          count = 0
+        for (const file of session.list()) {
+          signal?.throwIfAborted()
+          if ((file.name + ' ' + file.group).normalize().toLowerCase().includes(term)) {
+            hits.push({ file, excerpt: file.group + ' · v' + file.revision })
+          } else if (bodies && file.canEdit) {
+            if (bytes + file.size > 12 * 1024 * 1024 || count >= 320) {
+              partial = true
+              continue
+            }
+            if (++count % 12 === 0) await new Promise<void>((done) => setImmediate(done))
+            bytes += file.size
+            try {
+              const { text } = decodeText(
+                session.bytes(session.get(file.id, file.revision), MAX_TEXT_BYTES),
+                true
+              )
+              const normalized = text.normalize()
+              const start = normalized.toLowerCase().indexOf(term)
+              if (start >= 0)
+                hits.push({ file, excerpt: normalized.slice(Math.max(0, start - 42), start + 132) })
+            } catch {
+              partial = true
+            }
+          }
+        }
+        return { hits: hits.slice(0, 100), partial }
+      },
+      signal
+    )
+  }
+
   async importPaths(characterId: string, paths: string[], group = HOME): Promise<RoomFile[]> {
     if (
       !Array.isArray(paths) ||
@@ -70,15 +112,20 @@ export class Workroom {
     characterId: string,
     name: string,
     text: string,
-    group = '메모'
+    group = '메모',
+    requestId?: string
   ): Promise<RoomFile> {
     const safeName = noteName(name),
       destination = groupName(group),
       bytes = noteBytes(text)
-    return this.store.run(characterId, true, async (session) => {
-      const object = await session.put(bytes.length, bytes)
-      return session.record(null, object, safeName, destination, 'create')
-    })
+    if (
+      requestId !== undefined &&
+      (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(requestId))
+    )
+      throw Error(INVALID)
+    return this.store.run(characterId, true, (session) =>
+      session.note(safeName, destination, bytes, requestId)
+    )
   }
 
   /** Internal-only publication. IPC editing and attachment limits remain unchanged. */

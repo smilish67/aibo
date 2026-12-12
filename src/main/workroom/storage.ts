@@ -25,6 +25,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS chunks(object TEXT NOT NULL REFERENCES objects(id) ON DELETE CASCADE, offset INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(object,offset)) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS versions(file TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE, revision INTEGER NOT NULL, object TEXT NOT NULL REFERENCES objects(id), name TEXT NOT NULL, folder TEXT NOT NULL, saved INTEGER NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(file,revision))',
   'CREATE TABLE IF NOT EXISTS artifacts(job TEXT PRIMARY KEY, file TEXT NOT NULL UNIQUE REFERENCES files(id) ON DELETE CASCADE)',
+  'CREATE TABLE IF NOT EXISTS note_receipts(request TEXT PRIMARY KEY, signature TEXT, file TEXT UNIQUE REFERENCES files(id) ON DELETE SET NULL)',
   'CREATE INDEX IF NOT EXISTS room_objects_by_version ON versions(object)'
 ].join(';\n')
 
@@ -193,6 +194,48 @@ export class RoomSession {
       .map((row) => this.decode(row).file)
   }
 
+  /** The chat approval and its file live in different databases. Commit the
+   * receipt together with the file so a second delivery cannot create a copy.
+   * An ordinary save (no approval id) intentionally creates a distinct file. */
+  async note(name: string, group: string, bytes: Buffer, requestId?: string): Promise<RoomFile> {
+    const key = requestId && createHash('sha256').update(requestId).digest('hex')
+    const signature =
+      key &&
+      createHash('sha256')
+        .update(JSON.stringify([requestId, name, group]))
+        .update(bytes)
+        .digest('hex')
+    if (key) {
+      const receipt = this.db
+        .prepare('SELECT file,signature FROM note_receipts WHERE request=?')
+        .get(key)
+      if (receipt) {
+        if (receipt.file === null)
+          throw Error(
+            '이 제안으로 저장한 노트는 영구 삭제됐어요. 필요한 경우 새 노트로 저장해 주세요.'
+          )
+        if (receipt.signature !== signature)
+          throw Error('이미 다른 노트에 사용한 승인이에요. 원래 제안을 확인해 주세요.')
+        const row = this.db.prepare(CURRENT + 'AND f.id=?').get(fileId(receipt.file))
+        if (!row) throw Error(STALE)
+        if (row.trashed !== null)
+          throw Error('이 노트는 휴지통에 있어요. 복구한 뒤 다시 확인해 주세요.')
+        const current = this.decode(row)
+        if (current.file.size !== bytes.length || !this.bytes(current, bytes.length).equals(bytes))
+          throw Error('이미 저장한 노트의 내용이 바뀌었어요. 보관함에서 현재 버전을 확인해 주세요.')
+        // Renames and moves are user decisions. Keep them and return the live revision.
+        return current.file
+      }
+    }
+    const object = await this.put(bytes.length, bytes)
+    const saved = await this.record(null, object, name, group, 'create')
+    if (key && signature)
+      this.db
+        .prepare('INSERT INTO note_receipts(request,signature,file) VALUES(?,?,?)')
+        .run(key, signature, saved.id)
+    return saved
+  }
+
   /** An interrupted desk transaction can safely resume after the room transaction committed. */
   async artifact(jobId: string, name: string, bytes: Buffer): Promise<RoomFile> {
     const mapped = this.db.prepare('SELECT file FROM artifacts WHERE job=?').get(jobId)
@@ -359,6 +402,9 @@ export class RoomSession {
 
   purge(item: Stored): void {
     if (item.file.trashedAt === null) throw Error(STALE)
+    // Retain only a hash of the approval id after permanent deletion. A
+    // delayed retry must never recreate data the user chose to erase.
+    this.db.prepare('UPDATE note_receipts SET signature=NULL WHERE file=?').run(item.file.id)
     this.db.prepare('DELETE FROM files WHERE id=?').run(item.file.id)
     this.db.exec(
       'DELETE FROM objects WHERE NOT EXISTS (SELECT 1 FROM versions WHERE versions.object=objects.id)'

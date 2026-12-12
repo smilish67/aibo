@@ -1,5 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import {
   link,
   mkdir,
@@ -48,6 +49,95 @@ async function fixture(t: TestContext) {
     )
   return { temp, root, room, put, op, saveAs }
 }
+
+test('approved note retry across independent facades preserves the one original copy, name and owner', async (t) => {
+  const { room, root, op } = await fixture(t)
+  const key = randomUUID()
+  const approved = (api: Workroom, id = owner) =>
+    api.saveText(id, '공연.md', '공연 일정', '대화 노트', key)
+  const plain = await room.saveText(owner, '공연.md', '공연 일정', '대화 노트')
+  const [saved, simultaneous] = await Promise.all([approved(room), approved(new Workroom(root))])
+  assert.deepEqual(saved, simultaneous)
+  assert.notEqual(plain.id, saved.id)
+  assert.equal(saved.name, '공연 (2).md')
+  assert.deepEqual(await approved(new Workroom(root)), saved)
+  assert.notEqual((await approved(room, 'other')).id, saved.id)
+  assert.equal((await room.list(owner)).length, 2)
+  assert.equal((await room.list('other')).length, 1)
+  for (const args of [
+    ['원고.md', '공연 일정', '대화 노트'],
+    ['공연.md', '다른 내용', '대화 노트'],
+    ['공연.md', '공연 일정', '다른 그룹']
+  ]) {
+    await assert.rejects(room.saveText(owner, args[0], args[1], args[2], key), /다른 노트/)
+  }
+  for (const invalid of ['', '../invalid', 'x'.repeat(81)])
+    await assert.rejects(room.saveText(owner, 'a', 'x', '메모', invalid))
+  const moved = await op('organize', { ...reference(saved), name: '첫 공연.md', group: '여름' })
+  assert.deepEqual(await approved(room), moved)
+  const edited = await op('edit', { ...reference(moved), text: '공연 내용' })
+  await assert.rejects(approved(room), /내용이 바뀌/)
+  // Even a changed input which exactly matches the current edit is a different approval.
+  await assert.rejects(room.saveText(owner, '공연.md', '공연 내용', '대화 노트', key), /다른 노트/)
+  assert.equal(await room.readText(owner, edited.id, edited.revision), '공연 내용')
+  const restored = await op('restore', { ...reference(edited), version: moved.revision })
+  assert.deepEqual(await approved(new Workroom(root)), restored)
+  assert.equal((await op<RoomFile[]>('history', reference(restored))).length, 4)
+})
+
+test('trash and permanent deletion never resurrect an approved note or retain a purged signature', async (t) => {
+  const { room, root, op } = await fixture(t)
+  const key = randomUUID()
+  const approved = () => new Workroom(root).saveText(owner, '티켓', '안내문', '메모', key)
+  const saved = await approved()
+  const trash = await op('trash', { ...reference(saved), confirmed: true })
+  await assert.rejects(approved(), /휴지통/)
+  assert.deepEqual(await room.list(owner), [])
+  const restored = await op('untrash', reference(trash))
+  assert.deepEqual(await approved(), restored)
+  const removed = await op('trash', { ...reference(restored), confirmed: true })
+  await op('purge', { ...reference(removed), confirmed: true })
+  await assert.rejects(approved(), /영구 삭제/)
+  assert.deepEqual(await room.list(owner), [])
+  const db = new DatabaseSync(join(root, (await readdir(root))[0]), { readOnly: true })
+  try {
+    const receipt = db.prepare('SELECT * FROM note_receipts').get()
+    assert.equal(receipt?.file, null)
+    assert.equal(receipt?.signature, null)
+    assert.notEqual(receipt?.request, key)
+    assert.equal(db.prepare('SELECT count(*) as n FROM objects').get()?.n, 0)
+  } finally {
+    db.close()
+  }
+  const newCopy = await room.saveText(owner, '티켓', '안내문', '메모', randomUUID())
+  assert.notEqual(newCopy.id, saved.id)
+  await assert.rejects(approved(), /영구 삭제/)
+})
+
+test('receipt and approved copy commit atomically and resumed bytes are verified', async (t) => {
+  const { room, root } = await fixture(t)
+  const key = randomUUID()
+  const approved = () => room.saveText(owner, '연주', '자료', '대화 노트', key)
+  await room.list(owner)
+  const db = new DatabaseSync(join(root, (await readdir(root))[0]))
+  try {
+    db.exec(
+      "CREATE TRIGGER reject_receipt BEFORE INSERT ON note_receipts BEGIN SELECT RAISE(ABORT,'test-only'); END;"
+    )
+    await assert.rejects(approved())
+    for (const table of ['objects', 'chunks', 'files', 'versions', 'note_receipts']) {
+      assert.equal(db.prepare('SELECT count(*) as n FROM ' + table).get()?.n, 0)
+    }
+    db.exec('DROP TRIGGER reject_receipt')
+    const saved = await approved()
+    assert.deepEqual(await approved(), saved)
+    db.prepare('UPDATE chunks SET bytes=?').run(Buffer.from('변조'))
+    await assert.rejects(approved(), /내용이 바뀌/)
+    assert.equal((await room.list(owner)).length, 1)
+  } finally {
+    db.close()
+  }
+})
 
 test('imports isolated copies, keeps duplicate files distinct and survives restart', async (t) => {
   const { root, room, put, op } = await fixture(t)

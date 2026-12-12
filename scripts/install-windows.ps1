@@ -26,6 +26,21 @@ function Read-AiboManifest([string] $Folder) {
     return $manifest
 }
 
+function Assert-PackageContents([string] $Folder, [string] $Prefix, [hashtable] $Listed) {
+    # Do not traverse reparse points. Only ordinary files named in the manifest may run here.
+    foreach ($item in Get-ChildItem -LiteralPath $Folder -Force) {
+        $name = $Prefix + $item.Name
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "링크된 항목이 포함되어 있습니다. $name"
+        }
+        if ($item.PSIsContainer) {
+            Assert-PackageContents $item.FullName ($name + '/') $Listed
+        } elseif ($name -ne $ManifestName -and -not $Listed.ContainsKey($name)) {
+            throw "배포 목록에 없는 파일입니다. 비어 있는 폴더에 다시 압축을 풀어 주세요. $name"
+        }
+    }
+}
+
 function Assert-Package([string] $Folder, $Manifest) {
     $seen = @{}
     foreach ($entry in $Manifest.files) {
@@ -48,6 +63,7 @@ function Assert-Package([string] $Folder, $Manifest) {
             throw "파일 내용이 손상되었거나 변경되었습니다. $relative"
         }
     }
+    Assert-PackageContents $Folder '' $seen
     foreach ($required in @('Aibo.exe', 'install-windows.ps1', 'resources/app/package.json',
                             'resources/app/out/main/index.cjs', 'resources/app/out/THIRD-PARTY.txt')) {
         if (-not $seen.ContainsKey($required)) {

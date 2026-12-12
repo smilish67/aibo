@@ -13,7 +13,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { WindowsDeviceStore, type DeviceStore } from './device-install'
 import { runOnDevice } from './device-inference'
 import { acp } from './acp'
-import { chooseCli,resolveTarget, type CliTarget } from './cli'
+import { chooseCli, resolveTarget, type CliTarget } from './cli'
 import { join } from 'node:path'
 import {
   canonicalEndpoint,
@@ -207,20 +207,23 @@ export class Providers {
     const target = await this.dependencies.choose(cli, source)
     this.check()
     if (!target) return null
-    return this.rememberTarget(cli,target)
+    return this.rememberTarget(cli, target)
   }
 
   /** Resolve only the standard Windows installation, regardless of PATH order. */
   async installedAgy() {
-    if(process.platform!=='win32'||!process.env.LOCALAPPDATA)return null
-    const file=join(process.env.LOCALAPPDATA,'agy','bin','agy.exe')
-    const target=await resolveTarget('agy',file).catch(()=>null)
+    if (process.platform !== 'win32' || !process.env.LOCALAPPDATA) return null
+    const file = join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe')
+    const target = await resolveTarget('agy', file).catch(() => null)
     this.check()
-    if(!target||target.binary.toLowerCase()!==file.toLowerCase())return null
-    const current=this.list().find(p=>p.kind==='acp'&&p.cli==='agy'&&p.executable?.toLowerCase()===file.toLowerCase())
-    return {existing:current?.id,...this.rememberTarget('agy',target)}
+    if (!target || target.binary.toLowerCase() !== file.toLowerCase()) return null
+    const current = this.list().find(
+      (p) =>
+        p.kind === 'acp' && p.cli === 'agy' && p.executable?.toLowerCase() === file.toLowerCase()
+    )
+    return { existing: current?.id, ...this.rememberTarget('agy', target) }
   }
-  private rememberTarget(cli:AcpProfile,target:CliTarget){
+  private rememberTarget(cli: AcpProfile, target: CliTarget) {
     const ticket = randomUUID()
     for (const [id, item] of this.tickets) if (item.expires < Date.now()) this.tickets.delete(id)
     if (this.tickets.size >= 32) this.tickets.delete(this.tickets.keys().next().value!)

@@ -250,7 +250,7 @@ test('revision uses the edited draft and a pending review can never be skipped a
 
 test('wrong owner or thread is rejected and stale file retries never switch to a new revision', async (t) => {
   let calls = 0
-  const { desk, store, member, room, owner, draft, waitFor, job } = await fixture(t, async () => {
+  const { desk, store, member, room, owner, draft, waitFor } = await fixture(t, async () => {
     calls++
     return '참고 결과'
   })

@@ -9,5 +9,7 @@ export interface AiboBridge {
   mode: 'desk' | 'companion'
 }
 declare global {
-  interface Window { aibo: AiboBridge }
+  interface Window {
+    aibo: AiboBridge
+  }
 }

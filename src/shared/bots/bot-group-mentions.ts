@@ -83,6 +83,14 @@ export function botGroupMentions(
 
 export function addressedMembers(text: string, members: readonly Named[]): string[] {
   const plain = text.replace(QUOTED_FILE_REFERENCES, blank).replace(UNADDRESSED_TEXT, blank)
-  const mentions = botGroupMentions(plain, members, members.map(m => m.id))
-  return [...new Set(mentions.filter(m => m.match === 'member' || m.match === 'everyone').flatMap(m => m.ids))]
+  const mentions = botGroupMentions(
+    plain,
+    members,
+    members.map((m) => m.id)
+  )
+  return [
+    ...new Set(
+      mentions.filter((m) => m.match === 'member' || m.match === 'everyone').flatMap((m) => m.ids)
+    )
+  ]
 }

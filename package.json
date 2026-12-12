@@ -24,6 +24,7 @@
     "package": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
+    "@cfworker/json-schema": "4.1.8",
     "@fontsource-variable/manrope": "5.3.2",
     "@fontsource-variable/noto-sans-kr": "5.3.2",
     "@js-temporal/polyfill": "0.5.1",

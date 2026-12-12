@@ -19,15 +19,30 @@
 
 4. 설치된 아이보는 바탕화면이나 시작 메뉴에서 실행합니다. 설치 과정에서 앱을 실행하거나 로그인 시 자동 실행을 등록하지 않습니다.
 
+설치하거나 검사할 때는 압축을 푼 뒤 실행하기 전의 폴더를 사용하세요. Windows에서 아이보를 실행하면 Electron이 `debug.log` 같은 파일을 남길 수 있습니다. 폴더에 목록 외의 파일이 있다는 안내가 뜨면 원래 ZIP을 다른 빈 폴더에 풀어 그 안에서 다시 실행하세요. 사용자 프로필을 지울 필요가 없습니다.
+
 현재 빌드는 Windows 코드 서명을 포함하지 않습니다. 체크섬은 받은 파일의 변경 여부를 확인하는 데 쓰입니다. ZIP과 체크섬이 함께 바뀌면 배포자를 확인할 수 없습니다. 출처를 확인할 수 없거나 Windows에서 스크립트 실행을 허용하지 않는다면 설치를 중단하세요. 설치 스크립트는 PowerShell 실행 정책을 변경하지 않습니다.
 
 ### 업데이트와 복구
 
-설치 대상은 `%LOCALAPPDATA%\Programs\Aibo`입니다. Windows PowerShell 5.1 이상에서 설치할 수 있습니다. `-CheckOnly`는 패키지의 필수 파일, 경로, 크기와 SHA-256을 확인한 뒤 끝납니다. 실행 중인 프로세스 확인과 설치 경로 접근은 실제 설치 단계에서만 수행합니다.
+설치 대상은 `%LOCALAPPDATA%\Programs\Aibo`입니다. Windows PowerShell 5.1 이상에서 설치할 수 있습니다. `-CheckOnly`는 패키지의 필수 파일, 경로, 크기와 SHA-256을 확인합니다. 목록에 없는 파일이나 링크, 재분석 지점이 추가된 폴더도 거부합니다. 실행 중인 프로세스 확인과 설치 경로 접근은 실제 설치 단계에서만 수행합니다.
 
 설치 시에는 목록에 있는 파일만 임시 폴더에 복사해 재검사합니다. 기존 아이보 폴더는 같은 위치의 `Aibo.backup-날짜-시간-식별자`로 보관합니다. 다른 프로그램의 같은 이름 바로가기나 확인되지 않은 기존 설치 폴더가 있으면 설치를 멈춥니다. 교체 또는 바로가기 생성에 실패하면 기존 설치 복구를 시도합니다.
 
 이전 실행 파일을 다시 쓰려면 아이보를 종료하고 현재 설치 폴더의 이름을 바꾼 뒤 백업 폴더의 이름을 `Aibo`로 되돌립니다. 백업 대상은 설치된 프로그램 파일입니다. 별도 보관 중인 대화 기록과 작업 자료의 버전은 복구되지 않습니다.
+
+## Linux에서 확인하기
+
+데스크톱에서 실행하기 전에 ZIP과 체크섬을 같은 폴더에 받아 다음과 같이 확인합니다.
+
+```sh
+sha256sum -c Aibo-0.1.0-linux-x64.zip.sha256
+unzip Aibo-0.1.0-linux-x64.zip
+cd Aibo-0.1.0-linux-x64
+./Aibo
+```
+
+압축 해제 도구가 실행 권한을 유지하지 않았다면 `unzip`을 사용해 다시 풉니다. Chromium 샌드박스를 초기화할 수 없다고 나온다면 해당 배포판의 사용자 네임스페이스 설정과 패키지 요구 사항을 먼저 확인합니다.
 
 ## 개발자가 배포본 만들기
 
@@ -45,7 +60,7 @@ npm run package -- --platform=linux --arch=x64
 | Linux   | `Aibo`     | glibc 환경. ZIP을 풀 때 실행 권한 유지                |
 | macOS   | `Aibo.app` | macOS 빌드 호스트 필요. 아래 별도 절차 참고           |
 
-대상을 생략하면 빌드 머신의 운영체제와 CPU를 사용합니다. 허용하는 아키텍처는 `x64`와 `arm64`입니다. Windows x64와 Linux x64는 합성 빌드로 패키지 생성과 파일 검사를 확인했습니다. ARM64와 macOS는 실제 장치에서 별도로 확인해야 합니다. Linux에서는 Chromium 샌드박스를 지원하는 시스템 구성이 필요합니다.
+대상을 생략하면 빌드 머신의 운영체제와 CPU를 사용합니다. 허용하는 아키텍처는 `x64`와 `arm64`입니다. Windows x64와 Linux x64는 패키지 생성, 파일 검사, 숨김 창 실행과 재시작을 확인했습니다. ARM64와 macOS는 실제 장치에서 별도로 확인해야 합니다. Linux에서는 Chromium 샌드박스를 지원하는 시스템 구성이 필요합니다.
 
 버전 0.1.0 Windows x64 예시에서는 `artifacts/`에 다음 세 항목이 생깁니다.
 
@@ -68,7 +83,8 @@ node scripts/package.mjs --platform=win32 --arch=x64 --cache=../aibo-cache --off
 
 - Electron은 `package-lock.json`이 고정한 npm 패키지의 `checksums.json`을 사용합니다. `@electron/get`이 공식 GitHub 릴리스에서 받은 플랫폼별 ZIP을 풀기 전에 SHA-256을 확인합니다.
 - PDF 미리보기에 필요한 `pdfjs-dist`, `@napi-rs/canvas`, 대상 플랫폼 전용 바인딩은 잠금 파일의 npm SHA-512와 대조합니다. 바인딩의 PE, ELF 또는 Mach-O 헤더에서 CPU 형식도 확인합니다.
-- 앱은 `resources/app`에 최소 `package.json`, `LICENSE`, 프로덕션 `out`, 필요한 런타임 모듈만 담습니다. macOS에서는 `Aibo.app/Contents/Resources/app`에 담습니다. `out/THIRD-PARTY.txt`와 Electron, Chromium 고지 파일을 유지합니다.
+- 앱은 `resources/app`에 최소 `package.json`, `LICENSE`, `NOTICE.md`, 프로덕션 `out`, 필요한 런타임 모듈만 담습니다. macOS에서는 `Aibo.app/Contents/Resources/app`에 담습니다. `out/THIRD-PARTY.txt`와 Electron, Chromium 고지 파일을 유지합니다.
+- PDF 기본 글꼴 중 Liberation Sans 네 파일은 저장소의 2.1.5 원본 해시와 대조하고 SIL OFL 원문을 함께 설치합니다. [네이티브 바인딩 검사](../notices/native/README.md)는 대상별 SBOM과 실제 바이너리를 대조합니다.
 - 빌드 폴더에 알 수 없는 파일, 링크, 개발용 인라인 소스 맵 또는 모듈 목록의 절대 경로가 있으면 중단합니다. 사용자 데이터, 로컬 모델, 개발용 설치 폴더는 복사 대상에서 제외됩니다.
 - Windows 실행 파일의 아이콘과 제품 정보는 `resedit`으로 작성합니다. 별도 서명을 추가한다면 서명 이후의 파일로 목록과 ZIP, 체크섬을 다시 만들어야 합니다.
 
