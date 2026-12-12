@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
+  <title>Aibo</title>
+  <defs>
+    <linearGradient id="paper" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fffdf6"/><stop offset="1" stop-color="#ffe9d7"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" x2=".35" y1="0" y2="1">
+      <stop stop-color="#ff7743"/><stop offset="1" stop-color="#d94526"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="5" width="94" height="93" rx="23" fill="#b15034" opacity=".45"/>
+  <rect x="3" y="2" width="94" height="93" rx="23" fill="url(#paper)" stroke="#ffc5a6" stroke-width="1.5"/>
+  <g transform="translate(11.2 7.8) scale(1.94)">
+    <path d="M4 15C2 4 4 1 13 7L16 9Q20 8 24 9L28 6Q37 0 36 14Q43 31 25 35L18 40L17 35Q-3 33 4 15Z" fill="url(#ink)"/>
+    <path d="M11 20Q13 14 17 20M24 20Q27 14 30 20M17 26Q20 29 24 26" stroke="white" stroke-width="2.9" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

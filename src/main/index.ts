@@ -1,309 +1,258 @@
-import { app, clipboard, dialog, type BrowserWindow } from 'electron'
-import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
-import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
-import {
-  isBackgroundLaunch,
-  isOrcadSidecarLaunch
-} from './window/activation/foreground-activation-policy'
-import {
-  createDesktopHandoff,
-  desktopHandoffArguments
-} from './window/activation/macos-desktop-handoff'
-import {
-  focusExistingWindow as focusExistingWindowAction,
-  setMainWindowOpener
-} from './startup/main-window/main-window-actions'
-import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
-import { mainProcessState as state } from './startup/main-process-state'
-import { runMainProcessPreflight } from './startup/main-process-preflight'
-import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
-import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
-import {
-  runMainCompileCacheGenerationPreflight,
-  scheduleMacMainCompileCachePrune
-} from './startup/main-compile-cache'
-import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
-import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
-import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
-import { initializeMainProcessReady } from './startup/main-process-ready'
-import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit'
-import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
-import type { DeepLink } from './startup/deep-link-state'
-import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
-import {
-  formatProfileStateStartupFailure,
-  isDivergedProfileStateFailure,
-  profileStateStartupFailureClass
-} from './persistence/profile-state/startup/profile-state-startup-failure'
-import { recordDurableCrashBreadcrumb } from './crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import {
-  chooseProfileStateCopy,
-  chooseProfileStateRepair,
-  presentProfileStateStartupRecoveryDialog,
-  readProfileStateCopySavedTimes
-} from './persistence/profile-state/startup/profile-state-startup-recovery-dialog'
-import { profileStateDesktopRecoveryArgs } from './startup/profile-startup/profile-state-recovery-preflight'
-import { profileStateRepairSectionApproval } from '../shared/orca-profiles/profile-state-recovery-command'
-import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
-import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
-import { getProfileUserDataPath } from './orca-profiles/profile-storage-paths'
-import { leaseAppImageGenerationForCurrentProcess } from './cli/appimage/appimage-generation-lease'
-import { configureWslHostsGateFromDisk } from './wsl/host-lifecycle/wsl-host-gate-startup'
-import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
-import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
-import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
-import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
-import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
-import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
-import type { MainWindowOpenOptions } from './window/main-window/main-window-contracts'
-import type { DesktopActivationRequest } from './startup/serve-launch/serve-desktop-activation'
-import {
-  argvRequestsBackgroundOpen,
-  BACKGROUND_OPEN_ARG
-} from '../shared/app-lifecycle/launch/background-open-argv'
-import { setBackgroundWindowOpener } from './window/activation/background-window-open'
-import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
-import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
-import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
-import { installNativeSha256Digest } from './startup/native-sha256'
+import { app,dialog,ipcMain,Menu,protocol,session,type IpcMainInvokeEvent } from 'electron'
+import path from 'node:path'
+import {mkdirSync} from 'node:fs'
+import {writeFile} from 'node:fs/promises'
+import {z} from 'zod'
+import {idSchema} from '../shared/domain'
+import {exportIcs} from '../shared/schedule'
+import {Store} from './store'
+import {Desk,userError,asFile} from './desk'
+import {Providers} from './providers'
+import {Workroom} from './workroom'
+import {Surfaces} from './surfaces'
+import {Project} from './project'
+import {Hearing} from './hearing'
+import {Assets} from './assets'
+import {VoiceHost} from './voice'
+import {AmadeusLink,authorizedVoice} from './amadeus'
+import {AmadeusSpeech} from './amadeus/speech'
+import {readKoreanImage} from './vision'
+import {makeDocument} from './publish'
+import {jobMarkdown} from './team'
+import type {RoomPreview} from '../shared/workroom'
+import {serve} from './protocol'
+import {background,Windows} from './windows'
 
-// Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
-dropE2eSpawnLogOutsideE2e()
-// A fatal OOM must crash with a report, never spin on its own trap.
-installFatalSignalListenerGuard()
-// A dead terminal or full log volume must not turn a console line into a modal crash dialog.
-installStdioWriteErrorSink()
-installWorkerThreadDiagnostics()
-installNativeSha256Digest()
+app.setName('Aibo')
+app.setAppUserModelId('io.github.smilish67.aibo')
+const testing=background&&!!process.env.AIBO_PROFILE
+const root=testing?path.resolve(process.env.AIBO_PROFILE!):path.join(app.getPath('appData'),'Aibo')
+mkdirSync(root,{recursive:true,mode:0o700})
+app.setPath('userData',root)
+app.setPath('sessionData',root)
+app.commandLine.appendSwitch('disable-background-networking')
+app.commandLine.appendSwitch('disable-component-update')
+app.commandLine.appendSwitch('disable-sync')
+app.commandLine.appendSwitch('disable-domain-reliability')
+protocol.registerSchemesAsPrivileged([{scheme:'aibo',privileges:{secure:true,standard:true,supportFetchAPI:true,corsEnabled:true,stream:true}}])
 
-async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
-  return await openMainWindowController(options)
+async function saveFile(contents:Uint8Array|string,name:string,extension:string){
+  const {canceled,filePath}=await dialog.showSaveDialog({title:'사본 내보내기',defaultPath:name+'.'+extension,
+    filters:[{name:extension.toUpperCase(),extensions:[extension]}],properties:['createDirectory','dontAddToRecent']})
+  if(canceled||!filePath)return false
+  if(filePath.startsWith('\\\\')||filePath.startsWith('//')||path.extname(filePath).toLowerCase()!=='.'+extension)throw Error('이 컴퓨터에 원래 확장자로 저장해 주세요.')
+  await writeFile(filePath,contents,{flag:'wx',mode:0o600}).catch(()=>{throw Error('새 이름과 쓰기 가능한 폴더를 선택해 주세요.')})
+  return true
 }
-
-setMainWindowOpener(openMainWindow)
-setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
-
-function focusExistingWindow(request: DesktopActivationRequest = {}): void {
-  focusExistingWindowAction(request)
-}
-
-const requestDesktopHandoff = createDesktopHandoff({
-  drainArguments: () => desktopHandoffArguments(state)
-})
-
-function publishDeepLink(link: DeepLink): void {
-  const window = state.mainWindow
-  if (!window || window.isDestroyed()) {
-    return
-  }
-  if (link.kind === 'skill-share') {
-    window.webContents.send('ui:openSkillShare', link.shareId)
-  } else {
-    // Only a doorbell: the renderer pulls the link, so it is delivered exactly once.
-    window.webContents.send('ui:botLinkPending')
-  }
-}
-
-function requestDesktopActivation(argv: readonly string[] = []): void {
-  state.deepLinks.capture(argv, publishDeepLink)
-  state.pluginInstallLinks.capture(argv, (link) => {
-    state.mainWindow?.webContents.send('ui:openPluginInstallLink', link)
+function boot(){
+  Menu.setApplicationMenu(process.platform==='darwin'?Menu.buildFromTemplate([{role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}]):null)
+  const s=new Store(root)
+  const models=new Providers(root)
+  const surfaces=new Surfaces()
+  const projects=new Project()
+  const room=new Workroom(path.join(root,'workroom'))
+  const speech=new AmadeusSpeech(()=>authorizedVoice(s))
+  const hearing=new Hearing(root,undefined,speech)
+  const voice=new VoiceHost(speech)
+  const assets=new Assets(s)
+  let captureId:string|undefined
+  const meter=z.strictObject({owner:idSchema,chatId:idSchema,playing:z.boolean(),level:z.number().min(0).max(1)})
+  const windows:Windows=new Windows(s,sender=>{
+    surfaces.release(sender);projects.release(sender)
+    if(sender===windows.main?.webContents){
+      captureId=undefined
+      hearing.release();voice.close();speech.release()
+      desk.planner.call=false
+    }
+  },stopPlayback=>{
+    const wasCalling=desk.planner.call
+    if(captureId){
+      void hearing.invoke('hearing:cancel',{id:captureId}).catch(()=>{})
+      captureId=undefined
+    }
+    if(wasCalling){desk.planner.call=false;desk.refresh()}
+    if(stopPlayback||wasCalling)voice.close()
+    return stopPlayback||wasCalling
   })
-  state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
-  // Duplicate serve launches must not activate a desktop on a headless server (#11935).
-  if (!shouldActivateDesktopForSecondInstance(argv)) {
-    return
+  const desk:Desk=new Desk(s,room,models,e=>windows.send(e))
+  const link=new AmadeusLink(s,assets,models,hearing,()=>{windows.endCapture();voice.close();speech.release()})
+  const sessionApp=session.defaultSession
+  serve(sessionApp,assets)
+  sessionApp.on('will-download',e=>e.preventDefault())
+  sessionApp.setPermissionCheckHandler((web,permission,_origin,details)=>permission==='media'&&details.mediaType!=='video'&&windows.canRecord(web))
+  sessionApp.setPermissionRequestHandler((web,permission,cb,details)=>cb(permission==='media'&&windows.canRecord(web)&&'mediaTypes' in details&&details.mediaTypes?.length===1&&details.mediaTypes[0]==='audio'))
+  sessionApp.setDevicePermissionHandler(()=>false)
+  sessionApp.setDisplayMediaRequestHandler((_,cb)=>cb({}))
+  const guard=(fn:(event:IpcMainInvokeEvent,mode:string,...args:any[])=>unknown)=>async(event:IpcMainInvokeEvent,...args:any[])=>{
+    try{return {ok:true,value:await fn(event,windows.verify(event),...args)}}
+    catch(error){
+      const e=error as NodeJS.ErrnoException
+      const reason=e.code&&e.path?'선택한 파일의 위치와 접근 권한을 확인해 주세요.':userError(error)
+      return {ok:false,error:reason}
+    }
   }
-  // The sidecar’s throwaway profile must never become the user’s window.
-  if (isOrcadSidecarLaunch()) {
-    requestDesktopHandoff()
-    return
+  const enforceTool=(owner:string,tool:'files'|'browser')=>{
+    if(!s.profile(owner).tools.includes(tool))throw Error('제작소에서 이 도구를 먼저 켜 주세요.')
   }
-  state.desktopActivationGate?.requestActivation({
-    background: argvRequestsBackgroundOpen(argv)
-  })
-}
-
-/** Buffer documents until listener readiness; webContents.send silently drops unhandled messages. */
-function publishOsOpenedDocuments(): void {
-  const targetWindow = state.mainWindow
-  if (!state.osDocumentOpenListenerReady || !targetWindow || targetWindow.isDestroyed()) {
-    return
-  }
-  // Consume before awaiting to prevent duplicate renderer pulls; restore if delivery fails.
-  const filePaths = state.osOpenedDocuments.consume()
-  if (filePaths.length === 0) {
-    return
-  }
-  void resolveOsOpenedDocuments(filePaths)
-    .then((documents) => {
-      if (targetWindow.isDestroyed() || targetWindow.webContents.isDestroyed()) {
-        state.osOpenedDocuments.restore(filePaths)
-        return
-      }
-      if (documents.length > 0) {
-        targetWindow.webContents.send('ui:openMarkdownFiles', documents)
-      }
+  ipcMain.handle('aibo:drop',guard(async(_event,mode,key,paths)=>{
+    const owner=idSchema.parse(key)
+    if(s.active!==owner)throw Error('캐릭터를 다시 확인한 후 파일을 놓아 주세요.')
+    const chatId=s.activeChat
+    enforceTool(owner,'files')
+    const files=await room.importPaths(owner,z.array(z.string().max(32768)).min(1).max(100).parse(paths))
+    desk.filesChanged()
+    if(mode==='companion')setImmediate(()=>{
+      windows.restore()
+      windows.send({kind:'go',view:'chat',owner,chatId,files:files.map(asFile)})
     })
-    .catch((error) => {
-      state.osOpenedDocuments.restore(filePaths)
-      console.warn('[os-open] Failed to resolve OS-opened documents:', error)
-    })
-}
-
-const handleMacAppActivation = createMacAppActivationHandler({
-  getWindow: () => state.mainWindow,
-  requestActivation: requestDesktopActivation
-})
-
-// Before anything spawns: no child may inherit Orca's std handles.
-clearWindowsStdHandleInheritance()
-installWindowsIsolatedSpawner()
-// A relaunch or installer inherits the parent's published WSL gate state; this process recomputes.
-ignoreInheritedWslHostsGateState()
-// Build-time cache generation and uninstaller cleanups run instead of the app, never alongside it.
-const preflightReady =
-  !runMainCompileCacheGenerationPreflight(__dirname) &&
-  !runWslHolderUninstallPreflight() &&
-  !runAgentHooksUninstallPreflight() &&
-  runMainProcessPreflight({
-    focusExistingWindow,
-    requestDesktopActivation
-  }) &&
-  ensureWindowsRendererRuntimeFiles(state.isServeMode)
-
-// Skip userData writes after losing the single-instance lock.
-if (preflightReady) {
-  enableLinearRegexpFallback()
-  scheduleMacMainCompileCachePrune()
-  void leaseAppImageGenerationForCurrentProcess()
-  // Before any gate check: saved WSL work keeps a closed gate serving it.
-  const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())
-  configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
-  // A launch restore is passive (E9): it never boots a WSL host's distro, so drop the old wake list.
-  if (process.platform === 'win32') {
-    void import('./wsl/host-lifecycle/wsl-host-early-wake').then(
-      ({ deleteLegacyWslHostWakeList }) => deleteLegacyWslHostWakeList(app.getPath('userData'))
-    )
-    // Sync WSL readers wait on this verdict instead of spawning wsl.exe; answer it early.
-    void import('./wsl/discovery/wsl-installation').then(({ readWslInstallation }) =>
-      readWslInstallation()
-    )
-  }
-  app.on('open-url', (event, url) => {
-    if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {
-      return
-    }
-    event.preventDefault()
-    requestDesktopActivation([url])
-  })
-  // macOS can deliver Open With before ready; claim only supported paths.
-  app.on('open-file', (event, filePath) => {
-    if (!state.osOpenedDocuments.captureFilePaths([filePath], publishOsOpenedDocuments)) {
-      return
-    }
-    event.preventDefault()
-    // Cold-start activation must wait for Electron readiness; sidecars have no pending window.
-    if (app.isReady() || isOrcadSidecarLaunch()) {
-      requestDesktopActivation()
-    }
-  })
-  registerOrcaProtocolClient(app, {
-    platform: process.platform,
-    desktopLaunch: !state.isServeMode && !isBackgroundLaunch() && !isOrcadSidecarLaunch()
-  })
-  state.deepLinks.capture(process.argv)
-  state.pluginInstallLinks.capture(process.argv)
-  // The first renderer pulls on mount; nothing listens this early.
-  state.osOpenedDocuments.capture(process.argv)
-  registerMainProcessIpcHandlers()
-  installMainProcessQuitHandlers()
-  void app.whenReady().then(async () => {
-    try {
-      await wslHostsGateReady
-      await initializeMainProcessReady({
-        openMainWindow,
-        handleMacAppActivation
-      })
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
-      const message =
-        formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
-      const failureClass = profileStateStartupFailureClass(error)
-      if (failureClass !== undefined) {
-        recordDurableCrashBreadcrumb('profile_state_startup_failed', {
-          failure_class: failureClass
-        })
-      }
-      console.error(`[profile-state] ${message}`)
-      if (!state.isServeMode && !isBackgroundLaunch()) {
-        try {
-          await prepareEarlyMainUiLanguage()
-          const userDataPath = getProfileUserDataPath()
-          if (isDivergedProfileStateFailure(error)) {
-            const choice = await chooseProfileStateCopy({
-              ...readProfileStateCopySavedTimes(userDataPath),
-              showMessageBox: (options) => dialog.showMessageBox(options),
-              translate: translateMain
-            })
-            if (choice !== undefined) {
-              // Recovery needs both profile locks, which only a fresh process can own safely.
-              app.relaunch({
-                args: profileStateDesktopRecoveryArgs(process.argv, {
-                  userDataPath,
-                  selector: { kind: choice }
-                })
-              })
-            }
-            app.exit(1)
-            return
-          }
-          if (
-            error instanceof ProfileStateRecoveryRequiredError &&
-            error.repairableSections !== undefined
-          ) {
-            const sections = error.repairableSections
-            if (
-              await chooseProfileStateRepair({
-                sections,
-                showMessageBox: (options) => dialog.showMessageBox(options),
-                translate: translateMain
-              })
-            ) {
-              app.relaunch({
-                args: profileStateDesktopRecoveryArgs(process.argv, {
-                  userDataPath,
-                  profileId: error.profileId,
-                  selector: {
-                    kind: 'repair',
-                    sections: sections.map(profileStateRepairSectionApproval)
-                  }
-                })
-              })
-            }
-            app.exit(1)
-            return
-          }
-          await presentProfileStateStartupRecoveryDialog({
-            message:
-              formatProfileStateStartupFailure(error, translateMain) ??
-              translateMain(
-                'startupFailure.finishFailed',
-                'Orca could not finish starting: {{detail}}',
-                { detail }
-              ),
-            ...(failureClass === 'recovery-required' || failureClass === 'ambiguous-authority'
-              ? { recoveryCommand: 'orca profile state exports' }
-              : {}),
-            showMessageBox: (options) => dialog.showMessageBox(options),
-            copyToClipboard: (text) => clipboard.writeText(text),
-            translate: translateMain
-          })
-        } catch (dialogError) {
-          console.warn('[profile-state] Recovery dialog failed; exiting safely:', dialogError)
+    return files
+  }))
+  ipcMain.handle('aibo:invoke',guard(async(event,mode,operation,data)=>{
+    const op=z.string().min(1).max(60).parse(operation)
+    if(op==='app:state')return desk.snapshot(app.getVersion(),assets.hasCore,!!windows.mini)
+    if(op.startsWith('window:'))return windows.action(op,event.sender)
+    if(mode!=='desk')throw Error('작업실을 열어 확인해 주세요.')
+    if(op.startsWith('amadeus:')){
+      try{return await link.invoke(op,data)}
+      finally{
+        if(op==='amadeus:apply'||op==='amadeus:disconnect-voice'){
+          surfaces.release(event.sender);projects.release(event.sender);desk.refresh()
         }
       }
-      app.exit(1)
     }
+    if(op==='app:call'){
+      const {active,chatId}=z.strictObject({active:z.boolean(),chatId:idSchema}).parse(data)
+      if(chatId!==s.activeChat)return
+      if(active&&(!captureId||!s.settings.voiceAutoSend||!windows.canListen(event.sender))){
+        windows.endCapture()
+        return
+      }
+      desk.planner.call=active
+      desk.refresh()
+      return
+    }
+    if(op==='chat:send'&&data?.voiceCall===true&&
+        (!desk.planner.call||!s.settings.voiceAutoSend||data.chatId!==s.activeChat||!windows.canListen(event.sender)))
+      throw Error('연속 대화가 종료되어 음성 입력을 보내지 않았어요.')
+    if(op==='app:gesture'){
+      const mood=z.enum(['wave','happy','celebrate','sleep']).parse(data)
+      windows.send({kind:'gesture',owner:s.active,mood});return
+    }
+    if(op.startsWith('provider:')){
+      if(op==='provider:remove')desk.canRemoveProvider(z.object({id:idSchema}).parse(data).id)
+      const output=await models.invoke(op,data)
+      if(['provider:remove','provider:save','provider:install'].includes(op))desk.refresh()
+      return output
+    }
+    if(op.startsWith('files:')){
+      const owner=z.object({characterId:idSchema}).parse(data).characterId
+      if(owner!==s.active)throw Error('현재 캐릭터의 보관함을 다시 열어 주세요.')
+      enforceTool(owner,'files')
+      const result=await room.invoke(op,data)
+      if(!['files:list','files:preview','files:history','files:export','files:exportGroup','files:suggestGroups','files:previewGroups'].includes(op))desk.filesChanged()
+      return result
+    }
+    if(op.startsWith('surface:')||op.startsWith('project:')){
+      if(op.endsWith(':start')&&z.object({characterId:idSchema}).parse(data).characterId!==s.active)throw Error('현재 캐릭터로 시작해 주세요.')
+      if(!op.endsWith(':close'))enforceTool(s.active,op.startsWith('surface:')?'browser':'files')
+      return op.startsWith('surface:')?surfaces.invoke(op,data,event.sender):projects.invoke(op,data,event.sender)
+    }
+    if(op==='hearing:start'){
+      if(!windows.canListen(event.sender))throw Error('대화 창에서 다시 마이크를 눌러 주세요.')
+      const started=await hearing.invoke(op,data)
+      if(!windows.canListen(event.sender)){
+        await hearing.invoke('hearing:cancel',{id:data.id})
+        throw Error('대화 창에서 다시 마이크를 눌러 주세요.')
+      }
+      captureId=data.id
+      return started
+    }
+    if(op==='hearing:transcribe'||op==='hearing:cancel'){
+      if(captureId&&captureId===data?.id)windows.finishMic(event.sender)
+      try{return await hearing.invoke(op,data)}
+      finally{if(data?.id===captureId)captureId=undefined}
+    }
+    if(op.startsWith('hearing:'))return hearing.invoke(op,data)
+    if(op==='voice:level'){
+      if(windows.mini)windows.voiceLevel({kind:'voice-level',...meter.parse(data)})
+      return
+    }
+    if(op.startsWith('voice:'))return voice.invoke(op,data)
+    if(op==='asset:list')return s.list('assets')
+    if(op==='asset:remove'){assets.remove(data);desk.refresh();return}
+    if(op==='asset:import'){
+      const {sheet}=z.object({sheet:z.boolean().optional()}).parse(data??{})
+      const selected=await dialog.showOpenDialog({title:sheet?'스프라이트 시트 선택':'캐릭터나 모습 가져오기',
+        filters:[{name:'아이보 · 모델 · 이미지',extensions:sheet?['png','webp']:['aibo','json','zip','codex-pet','vrm','png','webp','gif','jpg','jpeg']}],properties:['openFile','dontAddToRecent']})
+      if(selected.canceled)return null
+      const result=await assets.import(selected.filePaths[0],sheet)
+      desk.refresh();return result
+    }
+    if(op==='asset:runtime'){
+      const selected=await dialog.showOpenDialog({title:'사용이 허가된 Cubism Core와 어댑터 2개를 선택하세요',
+        filters:[{name:'Core 5.1.0 + Cubism4 adapter 0.4.0',extensions:['js']}],properties:['openFile','multiSelections','dontAddToRecent']})
+      if(selected.canceled)return false
+      const result=await assets.installRuntime(selected.filePaths)
+      desk.refresh();return result
+    }
+    if(op==='asset:export'){
+      const {id,art}=z.object({id:idSchema,art:z.boolean()}).parse(data)
+      return saveFile(assets.export(id,art),s.profile(id).name.replace(/[:*?|"<>]/g,'_'),'aibo')
+    }
+    if(op==='calendar:export')return saveFile(exportIcs(s.list('events'),s.settings.timezone),'아이보 일정','ics')
+    if(op==='image:read'){
+      const {id,revision}=z.object({id:idSchema,revision:z.number().int().positive()}).parse(data)
+      enforceTool(s.active,'files')
+      const preview=await room.invoke('files:preview',{characterId:s.active,id,revision}) as RoomPreview
+      const image=preview.imageUrl?.match(/^data:image\/(?:png|jpeg);base64,(.+)$/)
+      if(!image||image[1].length>12*1024*1024)throw Error('8MB 이하의 PNG 또는 JPEG 파일을 선택해 주세요.')
+      return readKoreanImage(Buffer.from(image[1],'base64'))
+    }
+    if(op==='document:export'){
+      const req=z.object({source:z.enum(['message','job']),id:idSchema,format:z.enum(['docx','xlsx','pptx','md']),title:z.string().trim().min(1).max(100)}).parse(data)
+      let markdown:string
+      if(req.source==='message'){
+        const message=s.require('messages',req.id)
+        if(message.state!=='ready'||s.require('chats',message.chatId).owner!==s.active)throw Error('이 대화를 먼저 열어 주세요.')
+        markdown=message.body
+      }else{
+        const job=s.require('jobs',req.id)
+        if(job.owner!==s.active)throw Error('작업을 맡긴 캐릭터의 작업실에서 내보내 주세요.')
+        if(job.state!=='done')throw Error('작업이 끝나면 내보낼 수 있어요.')
+        markdown=jobMarkdown(job)
+      }
+      const bytes=req.format==='md'?markdown:await makeDocument(req.format,req.title,markdown)
+      return saveFile(bytes,req.title.replace(/[<>:|?*"/\\\x00-\x1f]/g,' ').slice(0,48),req.format)
+    }
+    if(op==='chat:export'){
+      const chat=s.require('chats',idSchema.parse(data))
+      const entries=s.history(chat.id,undefined,100000)
+      const text=['# '+chat.title,...entries.filter(m=>m.state==='ready').map(m=>'## '+(m.role==='user'?'나':s.require('characters',m.sender).name)+' · '+new Date(m.created).toISOString()+'\n\n'+m.body)].join('\n\n')
+      return saveFile(text,'아이보 대화','md')
+    }
+    const voiceChat=s.activeChat
+    const before=s.active
+    const result=await desk.invoke(op,data)
+    if(voiceChat!==s.activeChat&&/^(?:character:|chat:(?:new|select|branch|archive|delete))/.test(op))windows.endCapture()
+    if(before!==s.active||op==='character:save'){surfaces.release(event.sender);projects.release(event.sender)}
+    return result
+  }))
+  const timer=setInterval(()=>{if(!windows.quitting)desk.planner.tick()},1000)
+  app.on('activate',()=>windows.restore())
+  app.on('second-instance',()=>windows.restore(true))
+  app.on('before-quit',()=>{windows.quitting=true})
+  app.once('will-quit',()=>{
+    clearInterval(timer)
+    desk.close();hearing.close();voice.close();speech.close();surfaces.close();projects.close();models.close();s.close()
+  })
+  windows.open()
+}
+if(!app.requestSingleInstanceLock())app.quit()
+else{
+  app.on('window-all-closed',()=>app.quit())
+  void app.whenReady().then(boot).catch(error=>{
+    if(background)console.error('Aibo startup:',error)
+    else dialog.showErrorBox('아이보 작업실을 열지 못했어요',userError(error))
+    app.exit(1)
   })
 }

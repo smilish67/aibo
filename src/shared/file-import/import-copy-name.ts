@@ -1,17 +1,18 @@
 import { insertBoundedFilenameSuffix } from '../file-names/bounded-filename-suffix'
 
-/** The nth copy's name: name copy.ext, then name copy 2.ext. Dotfiles retain their whole stem. */
+/** Aibo displays the second copy as name (2).ext. */
 export function copyNameCandidate(originalName: string, copy: number): string {
   const dotIndex = originalName.lastIndexOf('.')
-  const suffix = copy <= 1 ? ' copy' : ` copy ${copy}`
+  const suffix = ` (${copy + 1})`
   return insertBoundedFilenameSuffix(
     originalName,
     dotIndex > 0 ? dotIndex : originalName.length,
-    suffix
+    suffix,
+    { maxLength: 200, countsBytes: true }
   )
 }
 
-/** Choose the first free sibling: name.ext, name copy.ext, name copy 2.ext. */
+/** Choose the first free sibling without replacing a previously imported file. */
 export async function deconflictCopyName(
   originalName: string,
   isTaken: (name: string) => Promise<boolean>

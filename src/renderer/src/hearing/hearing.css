@@ -1,0 +1,181 @@
+.ah-mic.icon-button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ah-mic[data-phase='voice'] svg {
+  fill: currentColor;
+}
+.ah-mic[data-phase='opening'] svg,
+.ah-mic[data-phase='decoding'] svg,
+.ah-spin {
+  animation: ah-spin 1s linear infinite;
+}
+@keyframes ah-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ah-mic[data-phase='opening'] svg,
+  .ah-mic[data-phase='decoding'] svg,
+  .ah-spin {
+    animation: none;
+  }
+}
+.ah-settings {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+  min-width: 0;
+  container: hearing / inline-size;
+}
+.ah-settings .ah-title {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--ink);
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+.ah-title small {
+  margin-left: auto;
+}
+.ah-settings p,
+.ah-settings small {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-weight: 450;
+}
+.ah-settings .ah-error {
+  color: var(--danger);
+}
+.ah-settings fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  gap: 12px;
+  min-width: 0;
+  border: none;
+}
+.ah-line,
+.ah-path {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ah-path {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 102px minmax(0, 1fr);
+}
+.ah-path small {
+  direction: ltr;
+  word-break: break-all;
+}
+.ah-settings label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 620;
+  color: var(--ink);
+  flex: 1;
+}
+.ah-settings :is(input:not([type='checkbox']), select) {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 450;
+  height: 38px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 9px;
+}
+.ah-settings label.ah-approve {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 450;
+}
+.ah-approve input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex: none;
+}
+.ah-settings :is(.primary, .subtle) {
+  min-height: 36px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 7px 10px;
+}
+.ah-settings .ah-actions {
+  justify-content: flex-end;
+}
+.ah-settings :disabled {
+  cursor: not-allowed;
+}
+.ah-settings :is(button, input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ah-transfer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ah-transfer progress {
+  accent-color: var(--accent);
+  min-width: 75px;
+  flex: 1;
+}
+@container hearing (max-width:340px) {
+  .ah-line:not(.ah-actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .ah-actions button {
+    flex: 1;
+  }
+  .ah-title small {
+    margin-left: 0;
+  }
+}
+
+.ah-cache {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ah-cache summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.ah-cache small {
+  display: block;
+  margin-top: 6px;
+}
+.ah-cache ul {
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+  margin: 6px 0 8px;
+}

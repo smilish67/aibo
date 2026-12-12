@@ -1,0 +1,452 @@
+{
+  "ref": "stablyai/orca@v1.4.304",
+  "commit": "4bc25c26e6925c18d440acee96522eb1917e4468",
+  "files": 44137,
+  "code": 35638,
+  "internalImports": 197706,
+  "groups": {
+    ".claude": {
+      "files": 1,
+      "bytes": 275,
+      "code": 0,
+      "sourceLines": 0,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "root": {
+      "files": 18,
+      "bytes": 668246,
+      "code": 2,
+      "sourceLines": 390,
+      "testFiles": 0,
+      "internalImports": 35
+    },
+    ".github": {
+      "files": 109,
+      "bytes": 811901,
+      "code": 12,
+      "sourceLines": 1097,
+      "testFiles": 0,
+      "internalImports": 11
+    },
+    ".husky": {
+      "files": 1,
+      "bytes": 38,
+      "code": 0,
+      "sourceLines": 0,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "Casks": {
+      "files": 2,
+      "bytes": 3594,
+      "code": 0,
+      "sourceLines": 0,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "cloud": {
+      "files": 401,
+      "bytes": 2778906,
+      "code": 276,
+      "sourceLines": 51852,
+      "testFiles": 63,
+      "internalImports": 692
+    },
+    "config": {
+      "files": 1074,
+      "bytes": 31695601,
+      "code": 816,
+      "sourceLines": 135178,
+      "testFiles": 57,
+      "internalImports": 1196
+    },
+    "docs": {
+      "files": 289,
+      "bytes": 23140789,
+      "code": 37,
+      "sourceLines": 3201,
+      "testFiles": 0,
+      "internalImports": 21
+    },
+    "examples": {
+      "files": 43,
+      "bytes": 69613,
+      "code": 18,
+      "sourceLines": 1016,
+      "testFiles": 0,
+      "internalImports": 11
+    },
+    "mobile": {
+      "files": 4135,
+      "bytes": 30254174,
+      "code": 3442,
+      "sourceLines": 416818,
+      "testFiles": 369,
+      "internalImports": 20910
+    },
+    "native": {
+      "files": 136,
+      "bytes": 1549159,
+      "code": 6,
+      "sourceLines": 269,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "resources": {
+      "files": 132,
+      "bytes": 17177282,
+      "code": 13,
+      "sourceLines": 4060,
+      "testFiles": 0,
+      "internalImports": 1
+    },
+    "skill-guides": {
+      "files": 41,
+      "bytes": 458800,
+      "code": 0,
+      "sourceLines": 0,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "skill-stubs": {
+      "files": 12,
+      "bytes": 7953,
+      "code": 0,
+      "sourceLines": 0,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "skills": {
+      "files": 11,
+      "bytes": 38662,
+      "code": 0,
+      "sourceLines": 0,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "src/cli": {
+      "files": 694,
+      "bytes": 3792742,
+      "code": 571,
+      "sourceLines": 75813,
+      "testFiles": 119,
+      "internalImports": 3191
+    },
+    "src/main": {
+      "files": 16816,
+      "bytes": 94366831,
+      "code": 13467,
+      "sourceLines": 1791548,
+      "testFiles": 2969,
+      "internalImports": 80267
+    },
+    "src/packages": {
+      "files": 46,
+      "bytes": 154486,
+      "code": 29,
+      "sourceLines": 3180,
+      "testFiles": 12,
+      "internalImports": 40
+    },
+    "src/preload": {
+      "files": 272,
+      "bytes": 972792,
+      "code": 261,
+      "sourceLines": 22970,
+      "testFiles": 11,
+      "internalImports": 1176
+    },
+    "src/renderer": {
+      "files": 14071,
+      "bytes": 91314847,
+      "code": 12143,
+      "sourceLines": 1529217,
+      "testFiles": 1806,
+      "internalImports": 77659
+    },
+    "src/shared": {
+      "files": 5258,
+      "bytes": 21605631,
+      "code": 4491,
+      "sourceLines": 446555,
+      "testFiles": 587,
+      "internalImports": 12213
+    },
+    "src/types": {
+      "files": 1,
+      "bytes": 686,
+      "code": 1,
+      "sourceLines": 11,
+      "testFiles": 0,
+      "internalImports": 0
+    },
+    "src/wsl-guest": {
+      "files": 57,
+      "bytes": 278629,
+      "code": 53,
+      "sourceLines": 7116,
+      "testFiles": 4,
+      "internalImports": 283
+    },
+    "tests": {
+      "files": 517,
+      "bytes": 3288132,
+      "code": 0,
+      "sourceLines": 0,
+      "testFiles": 452,
+      "internalImports": 0
+    }
+  },
+  "staticEdges": {
+    ".github": {
+      ".github": 10,
+      "config": 1
+    },
+    "cloud": {
+      "cloud": 686,
+      "src/main": 5,
+      "src/shared": 1
+    },
+    "config": {
+      "src/main": 41,
+      "config": 1042,
+      "src/shared": 94,
+      "root": 1,
+      "mobile": 1,
+      "src/cli": 1,
+      "tests": 14,
+      "src/renderer": 1,
+      "src/wsl-guest": 1
+    },
+    "docs": {
+      "docs": 14,
+      "src/renderer": 7
+    },
+    "root": {
+      "config": 35
+    },
+    "examples": {
+      "examples": 11
+    },
+    "mobile": {
+      "mobile": 17046,
+      "src/shared": 3861,
+      "config": 2,
+      "src/main": 1
+    },
+    "native": {},
+    "resources": {
+      "resources": 1
+    },
+    "src/cli": {
+      "src/shared": 1036,
+      "src/cli": 2072,
+      "src/main": 80,
+      "cloud": 3
+    },
+    "src/main": {
+      "src/shared": 24631,
+      "src/main": 55589,
+      "src/wsl-guest": 4,
+      "src/preload": 3,
+      "cloud": 24,
+      "config": 6,
+      "src/renderer": 10
+    },
+    "src/packages": {
+      "src/shared": 1,
+      "src/packages": 39
+    },
+    "src/preload": {
+      "src/preload": 442,
+      "src/shared": 734
+    },
+    "src/renderer": {
+      "src/renderer": 57084,
+      "src/shared": 20436,
+      "resources": 7,
+      "src/preload": 126,
+      "src/main": 2,
+      "cloud": 4
+    },
+    "src/shared": {
+      "src/shared": 12208,
+      "src/main": 5
+    },
+    "src/types": {},
+    "src/wsl-guest": {
+      "src/shared": 164,
+      "src/wsl-guest": 107,
+      "src/main": 12
+    }
+  },
+  "codeFolders": {
+    "src/renderer/src/components": 8974,
+    "src/main/runtime": 2941,
+    "src/main/native-chat": 1179,
+    "src/renderer/src/lib": 1145,
+    "src/renderer/src/store": 927,
+    "src/main/ipc": 892,
+    "src/main/browser": 813,
+    "src/renderer/src/runtime": 605,
+    "src/main/persistence": 486,
+    "src/main/codex": 469,
+    "src/main/daemon": 463,
+    "src/main/bots": 447,
+    "src/shared/agent-session": 384,
+    "src/shared/remote-runtime": 356,
+    "src/main/git": 270,
+    "src/main/ai-vault": 256,
+    "src/shared/native-chat": 251,
+    "src/main/claude": 250,
+    "src/main/acp": 249,
+    "src/main/plugins": 239,
+    "src/main/github": 224,
+    "src/shared/bots": 213,
+    "src/shared/plugins": 209,
+    "src/main/managed-server": 204,
+    "src/shared/terminal": 202,
+    "src/preload/api": 195,
+    "src/shared/rpc-contract": 194,
+    "src/main/wsl": 192,
+    "src/main/ssh": 190,
+    "src/main/agent-hooks": 188,
+    "src/shared/agent-hook-listener": 186,
+    "src/shared/agent-status": 184,
+    "src/renderer/src/hooks": 174,
+    "src/main/workspaces": 172,
+    "src/main/orcad": 163,
+    "src/shared/agent-launch": 157,
+    "src/shared/workspace-layout": 143,
+    "src/main/startup": 138,
+    "src/shared/browser": 135,
+    "src/main/rate-limits": 133,
+    "src/main/skills": 130,
+    "src/shared/git": 125,
+    "src/renderer/src/web": 116,
+    "src/main/antigravity": 115,
+    "src/shared/source-control": 106,
+    "src/main/window": 103,
+    "src/main/pty": 94,
+    "src/main/providers": 88,
+    "src/shared/worktree": 88,
+    "src/renderer/src/app-shell": 85,
+    "src/shared/sidebar-list": 78,
+    "src/main/ai-vault-search": 77,
+    "src/main/orca-profiles": 77,
+    "src/main/pi": 71,
+    "src/main/opencode": 70,
+    "src/main/updater": 69,
+    "src/cli/specs": 67,
+    "src/main/provider-relay": 67,
+    "src/cli/runtime": 66,
+    "src/main/external-conversations": 66,
+    "src/main/automations": 64,
+    "src/main/emulator": 64,
+    "src/main/connector-cloud": 63,
+    "src/main/google": 60,
+    "src/main/mcp-servers": 60,
+    "src/main/codex-accounts": 57,
+    "src/shared/orchestration": 57,
+    "src/main/linear": 56,
+    "src/shared/automations": 55,
+    "src/shared/github": 51,
+    "src/shared/ai-vault": 47,
+    "src/main/speech": 46,
+    "src/main/provider-process": 45,
+    "src/shared/shell": 45,
+    "src/cli/orchestration": 44,
+    "src/main/claude-accounts": 44,
+    "src/main/usage": 43,
+    "src/cli/plugins": 42,
+    "src/main/computer": 42,
+    "src/main/filesystem": 42,
+    "src/main/gitlab": 42,
+    "src/main/jira": 42,
+    "src/main/ports": 42,
+    "src/main/cli": 38,
+    "src/main/crash-reporting": 37,
+    "src/main/text-generation": 37,
+    "src/cli/workspaces": 36,
+    "src/preload/browser": 36,
+    "src/shared/telemetry": 36,
+    "src/main/telemetry": 35,
+    "src/shared/agent-usage": 34,
+    "src/cli/bot-orchestration-eval": 33,
+    "src/main/hang-watchdog": 33,
+    "src/shared/project": 33,
+    "src/shared/workspace-session": 33,
+    "src/main/agent-launch": 32,
+    "src/main/source-control": 31,
+    "src/renderer/src/diagnostics": 31,
+    "src/shared/agent-accounts": 31,
+    "src/shared/workspace-setup": 30,
+    "src/cli/bot-automation-eval": 29,
+    "src/packages/process-host": 29,
+    "src/main/memory": 28,
+    "src/shared/keybindings": 27,
+    "src/shared/skills": 27,
+    "src/cli/automations": 26,
+    "src/main/claude-usage": 26,
+    "src/main/host": 26,
+    "src/main/network": 26,
+    "src/renderer/src/attention": 26,
+    "src/shared/execution-host": 26,
+    "src/cli/bots": 25,
+    "src/shared/text": 25,
+    "src/shared/orcad-migration": 24,
+    "src/main/windows": 23,
+    "src/shared/app-lifecycle": 23,
+    "src/shared/speech": 23,
+    "src/shared/wsl-move": 23,
+    "src/shared/jira": 22,
+    "src/shared/markdown": 22,
+    "src/shared/process-observation": 22,
+    "src/main/ephemeral-vm": 21,
+    "src/main/foreign-sqlite-readers": 21,
+    "src/main/node-runtime": 21,
+    "src/shared/connectors": 21,
+    "src/shared/workspace": 20,
+    "src/wsl-guest/agent-hooks": 20,
+    "src/main/backend": 19,
+    "src/main/codex-usage": 19,
+    "src/shared/editor": 19,
+    "src/shared/file-access": 19,
+    "src/shared/google": 19,
+    "src/shared/network": 19,
+    "src/shared/palette-match": 19,
+    "src/wsl-guest/transport": 19,
+    "src/main/composio": 18,
+    "src/shared/feature-education": 18,
+    "src/shared/terminal-themes": 18,
+    "src/shared/workspace-cleanup": 18,
+    "src/main/browser-passwords": 17,
+    "src/main/power": 17,
+    "src/renderer/src/i18n": 17,
+    "src/renderer/src/ssh": 17,
+    "src/shared/linear": 17,
+    "src/cli/hosts": 16,
+    "src/main/credentials": 16,
+    "src/main/worker-threads": 16,
+    "src/shared/new-workspace": 16,
+    "src/shared/secure-storage": 16,
+    "src/main/sqlite": 15,
+    "src/main/webhooks": 15,
+    "src/main/workspace-hooks": 15,
+    "src/shared/concurrency": 15
+  },
+  "reach": {
+    "src/main/index.ts": 16295,
+    "src/main/bots/bot-controller.ts": 12711,
+    "src/main/runtime/orca-runtime.ts": 12711,
+    "src/main/automations/automation-service.ts": 12711,
+    "src/preload/index.ts": 1913,
+    "src/renderer/src/App.tsx": 15291,
+    "src/main/acp/transport/acp-json-rpc-peer.ts": 836,
+    "src/shared/bot-memory-lines.ts": 3,
+    "src/main/browser/cdp/snapshots/snapshot-ax-tree-walk.ts": 1,
+    "src/main/ipc/pets/pet-bundle.ts": 3,
+    "src/renderer/src/components/pet/sprite-animation-css.ts": 1
+  }
+}
