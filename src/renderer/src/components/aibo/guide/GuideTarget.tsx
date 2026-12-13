@@ -28,7 +28,7 @@ import { useSessionAgents } from '../sessions/session-actions'
 import { teamWorkspace } from '../sessions/team-routing'
 import { closeGuide } from './entry'
 import { visitChat, useStatusLabel } from './GuideHistory'
-import type { Destination } from './GuidePeople'
+import { destinationLabel, type Destination } from './GuidePeople'
 
 export type Proposal = Parameters<typeof sendGuideRequest>[0]
 type Props = {
@@ -54,12 +54,11 @@ export function GuideTarget(props: Props) {
     <div className="space-y-3 border-t pt-3">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">
+          <p className="text-sm font-medium wrap-anywhere">
             {person.name} · {structuredAgentLabel(person.agent)}
           </p>
-          <p className="text-xs text-muted-foreground break-words">
-            {area.project} / {area.title}
-            {workspace && ` · ${workspace.title}`}
+          <p className="text-xs text-muted-foreground wrap-anywhere">
+            {destinationLabel(area, workspace?.title)}
           </p>
         </div>
         <Button
@@ -72,10 +71,10 @@ export function GuideTarget(props: Props) {
           {t('aibo.guide_change', 'Change colleague')}
         </Button>
       </div>
-      {person.instructions && (
-        <div className="rounded-md bg-muted px-3 py-2 text-xs break-words whitespace-pre-wrap">
+      {person.instructions.trim() && (
+        <div className="rounded-md bg-muted px-3 py-2 text-xs wrap-anywhere whitespace-pre-wrap">
           <span className="font-medium">{t('aibo.guide_instructions', 'Their instructions')}</span>
-          <p className="mt-1">{person.instructions}</p>
+          <p className="mt-1 select-text">{person.instructions.trim()}</p>
         </div>
       )}
       {workspace ? (
@@ -151,6 +150,7 @@ function Conversation({
     folder && (folderContext(folder, { profileId: profile, area, person, workspace }) ?? '')
   const context = [files, valid && knowledgeText(notes, knowledgeKeys)].filter(Boolean).join('\n\n')
   const prompt = recipientPrompt(text.trim(), person, context)
+  const canReview = valid && files !== '' && (!!context || !!person.instructions.trim())
   const tooLong = text.length > maxDraftLength || prompt.length > maxGuidePromptLength
   const canSend =
     valid &&
@@ -198,8 +198,7 @@ function Conversation({
         changed={changed}
         knowledgeKeys={knowledgeKeys}
         onChange={(keys) => setAttachments({ target: recipient, keys })}
-        hasContext={!!context}
-        prompt={prompt}
+        prompt={canReview ? prompt : undefined}
         files={files}
         canConfirm={!missing && token !== 'choose' && !unavailable}
         checked={confirmed === recipient}
@@ -285,7 +284,12 @@ function Conversation({
           {t('aibo.guide_view_area', 'View sessions')}
           <ArrowUpRight />
         </Button>
-        <Button type="submit" size="sm" disabled={!canSend}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!canSend}
+          className="h-auto min-h-8 max-w-full whitespace-normal wrap-anywhere"
+        >
           <Send />
           {busy
             ? t('aibo.team_form_sending', 'Sending…')

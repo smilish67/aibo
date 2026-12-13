@@ -21,7 +21,7 @@ import {
 } from './area-navigation'
 import { AreaHome } from './home/AreaHome'
 import { setHomeApp, type BlockKind } from './home/home-layout'
-import { AreaFiles, importAreaFiles } from './files'
+import { AreaFiles, addAreaFiles } from './files'
 import { RecordsView, recordContext } from './records'
 import { AreaSessions, useAreaSessions, openAreaSession } from './sessions'
 import { ArtifactStudio, ArtifactView, artifactPrompt, type ArtifactContext } from './studio'
@@ -94,7 +94,7 @@ function AreaContent({
         if (!app) {
           return (
             <Button variant="outline" size="sm" onClick={() => open('studio')}>
-              {t('aibo.choose_an_app_in_studio_57130e', 'Choose an app in Studio')}
+              {t('aibo.choose_an_app_in_studio_57130e', 'Choose an app in App Studio')}
             </Button>
           )
         }
@@ -107,7 +107,7 @@ function AreaContent({
             title={t('aibo.couldnt_display_this_app_25b7ba', 'Couldn’t display this app.')}
             description={t(
               'aibo.select_an_older_version_in_6f82eb',
-              'Select an older version in Studio or try again.'
+              'Select an older version in App Studio or try again.'
             )}
           >
             <ArtifactView
@@ -123,12 +123,10 @@ function AreaContent({
       case 'files':
         return (
           <AreaFiles
-            areaId={id}
+            area={area}
             worktreeId={worktreeId}
             compact={compact}
-            files={files}
             focusId={compact ? undefined : focusId}
-            onChange={(newFiles) => updateArea(id, { files: newFiles })}
             onRequest={request}
           />
         )
@@ -248,22 +246,27 @@ function AreaContent({
   }
   const addFiles = async (dropped: File[]): Promise<void> => {
     try {
-      const imported = await importAreaFiles(id, dropped)
-      if (imported.length) {
-        updateArea(id, (current) => ({ files: [...imported, ...current.files] }))
-        toast.success(
-          t('aibo.added_files_to_be9f07', 'Added files to {{value0}} ({{value1}}).', {
-            value0: title,
-            value1: imported.length
-          }),
-          {
-            action: {
-              label: t('aibo.open_e56371', 'Open'),
-              onClick: () => open('files', imported[0].id)
-            }
-          }
+      const imported = await addAreaFiles(area, dropped, () => {
+        toast.error(t('aibo.file_cleanup_failed', 'Could not remove an unused file copy.'))
+      })
+      if (!imported.length) {
+        toast.error(
+          t('aibo.file_add_changed', 'The area changed. Check your files before trying again.')
         )
+        return
       }
+      toast.success(
+        t('aibo.added_files_to_be9f07', 'Added files to {{value0}} ({{value1}}).', {
+          value0: title,
+          value1: imported.length
+        }),
+        {
+          action: {
+            label: t('aibo.open_e56371', 'Open'),
+            onClick: () => open('files', imported[0].id)
+          }
+        }
+      )
     } catch (error) {
       toast.error(
         error instanceof Error

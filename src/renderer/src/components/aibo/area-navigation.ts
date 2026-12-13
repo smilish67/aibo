@@ -51,7 +51,7 @@ export function destinationLabels(t: typeof translate) {
       return t('aibo.cast_title', 'Character studio')
     },
     get studio() {
-      return t('aibo.nav_studio', 'Studio')
+      return t('aibo.nav_studio', 'App Studio')
     },
     get app() {
       return t('aibo.nav_my_apps', 'My apps')

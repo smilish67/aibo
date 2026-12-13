@@ -198,7 +198,7 @@ export function AreaHome({
             </span>
             {app.title}
           </div>
-          <IconAction label={t('aibo.open_studio_303ff8', 'Open Studio')} onClick={onStudio}>
+          <IconAction label={t('aibo.open_studio_303ff8', 'Open App Studio')} onClick={onStudio}>
             <Blocks />
           </IconAction>
           {restore}

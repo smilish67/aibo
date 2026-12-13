@@ -14,30 +14,65 @@ import {
   type WorkspaceLink
 } from '../area-catalog'
 import { openArea, useNavigation, workspaceArea } from '../area-navigation'
-import { createArea, updateArea, useAreas } from '../area-store'
+import { createArea, updateArea, useAreas, type Area } from '../area-store'
 import { ColleagueEditor, type Edit } from '../colleagues/ColleagueEditor'
 import type { Colleague } from '../colleagues/model'
 import { amadeusFocus } from '../companion/CompanionSlots'
-import { savePeople } from '../sessions/delegation'
+import { savePeople, type Dispatch } from '../sessions/delegation'
 import { BrainPicker } from './BrainPicker'
 import { Environment } from './Environment'
+import { offerFirstRequest } from './first-request'
 import { SetupRequest } from './SetupRequest'
 import { SetupReceipt } from './SetupReceipt'
 import { useSetupBrains } from './useSetupBrains'
 import type { Suggestion } from './proposal'
 
 export default function SetupPage({ workspace }: { workspace: WorkspaceLink }) {
-  const t = useTranslate()
-  const id = useId()
   const areas = useAreas((s) => s.areas)
   const profile = useAreas((s) => s.profileId)
+  const active = useAppStore((s) => !s.orcaProfileSwitching && s.activeOrcaProfileId === profile)
   const chosen = useNavigation((s) => s.selected[workspace.key])
   const area = workspaceArea(areas, workspace, undefined, chosen)
+  // Keep the form for a retry when its own first submit creates the area.
+  const [created, setCreated] = useState<{ id?: string; key: number }>({ key: 0 })
+  const owner = area ? (area.id === created.id ? created.key : area.id) : created.key + 1
+  if (!active || !profile) {
+    return null
+  }
+  return (
+    <SetupForm
+      key={JSON.stringify([profile, workspace.key, workspace.instance, workspace.projectId, owner])}
+      workspace={workspace}
+      profile={profile}
+      area={area}
+      onCreated={(id) => setCreated({ id, key: created.key + 1 })}
+    />
+  )
+}
+
+function SetupForm({
+  workspace,
+  profile,
+  area,
+  onCreated
+}: {
+  workspace: WorkspaceLink
+  profile: string
+  area?: Area
+  onCreated: (id: string) => void
+}) {
+  const t = useTranslate()
+  const id = useId()
   const brains = useSetupBrains(workspace)
   const [choice, choose] = useState<Colleague['agent']>()
   const [device, setDevice] = useState<SetupEnvironment>()
   const [pending, setPending] = useState(false)
-  const [editing, setEdit] = useState<{ edit: Edit; target?: string; plan?: string }>()
+  const [editing, setEdit] = useState<{
+    edit: Edit
+    target?: string
+    plan?: string
+    source?: Dispatch
+  }>()
   const location = [workspace.project, workspace.title, area?.title]
     .filter((name, index, list) => name && list.indexOf(name) === index)
     .join(' / ')
@@ -90,16 +125,22 @@ export default function SetupPage({ workspace }: { workspace: WorkspaceLink }) {
       toast.error(changed)
       return
     }
-    return active ?? createArea(current, current.project)
+    if (active) {
+      return active
+    }
+    const created = createArea(current, current.project)
+    onCreated(created.id)
+    return created
   }
 
-  function create(proposal?: Suggestion) {
+  function create(proposal?: Suggestion, source?: Dispatch) {
     if (!agent) {
       return
     }
     setEdit({
       target: area?.id,
       plan: proposal?.plan,
+      source,
       edit: {
         draft: {
           id: createNonSecureContextUuid(),
@@ -119,6 +160,9 @@ export default function SetupPage({ workspace }: { workspace: WorkspaceLink }) {
     const target = resolve()
     if (target) {
       updateArea(target.id, (current) => savePeople(current, [...current.people, person]))
+      if (editing?.source && editing.edit.draft.id === person.id) {
+        offerFirstRequest(target, editing.source, person)
+      }
       setEdit(undefined)
       openArea(target.id, 'characters', person.id)
     }

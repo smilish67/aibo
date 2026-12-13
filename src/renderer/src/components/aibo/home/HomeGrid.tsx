@@ -276,7 +276,7 @@ function SortableBlock({
               ))}
               <Button size="toolbar" variant="ghost" onClick={onStudio}>
                 <Plus />
-                {t('aibo.open_studio_303ff8', 'Open Studio')}
+                {t('aibo.open_studio_303ff8', 'Open App Studio')}
               </Button>
             </div>
           )

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Download, ExternalLink, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -11,9 +12,13 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { useAppStore } from '@/store'
+import { currentWorkspaceId } from '../area-catalog'
+import { updateArea, useAreas } from '../area-store'
 import { exportCopy, openSource } from './file-actions'
 import { FilePreview, Pending, useCopy } from './FilePreview'
-import { removeCopy, type AreaFile } from './file-library'
+import { appearanceOwners, hasCopyReference, releaseDetachedCopy } from './appearance-copies'
+import type { AreaFile } from './file-library'
 import { useTranslate } from '@/i18n/use-translate'
 
 type DetailProps = {
@@ -58,6 +63,10 @@ export function FileDetails({
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const area = useAreas((s) => s.areas.find((row) => row.id === areaId))
+  const profileId = useAreas((s) => s.profileId)
+  const owners = area ? appearanceOwners(area, file.id) : []
+  const linked = owners.length > 0
   const locked = disabled || Boolean(busy)
   const source = local && copy?.sourcePath
 
@@ -66,9 +75,47 @@ export function FileDetails({
   }
 
   async function remove(): Promise<void> {
-    await removeCopy(areaId, file.id)
+    const state = useAreas.getState()
+    const current = state.areas.find((row) => row.id === areaId)
+    const app = useAppStore.getState()
+    if (
+      !confirm ||
+      locked ||
+      !profileId ||
+      !state.ready ||
+      state.error ||
+      state.conflict ||
+      state.profileId !== profileId ||
+      app.activeOrcaProfileId !== profileId ||
+      app.orcaProfileSwitching ||
+      currentWorkspaceId(app) !== worktreeId ||
+      !current ||
+      current.archived ||
+      current.files !== area?.files ||
+      !current.files.includes(file) ||
+      appearanceOwners(current, file.id).length
+    ) {
+      setError(
+        t(
+          'aibo.file_remove_changed',
+          'Check the current file and pending area changes before removing it.'
+        )
+      )
+      return
+    }
+    // Remove the metadata first, so a concurrent edit cannot select a deleted appearance.
     onRemove()
     setConfirm(false)
+    try {
+      await releaseDetachedCopy(profileId, areaId, file, 'remove')
+    } catch {
+      const latest = useAreas.getState()
+      const target = latest.areas.find((row) => row.id === areaId)
+      if (latest.profileId === profileId && target && !hasCopyReference(target, file.id)) {
+        updateArea(areaId, { files: [file, ...target.files] })
+      }
+      toast.error(t('aibo.file_remove_failed', 'Could not remove the copy. Try again.'))
+    }
   }
 
   return (
@@ -163,16 +210,34 @@ export function FileDetails({
           setError('')
         }}
       >
-        <DialogContent size="confirm" surface="security" initialFocus="cancel" busy={Boolean(busy)}>
+        <DialogContent
+          size="confirm"
+          surface="security"
+          scrollable
+          initialFocus="cancel"
+          busy={Boolean(busy)}
+        >
           <DialogHeader>
             <DialogTitle>
-              {t('aibo.remove_this_file_from_the_9b78eb', 'Remove this file from the area?')}
+              {linked
+                ? t('aibo.file_appearance_in_use', 'This file is in use as a character appearance')
+                : t('aibo.remove_this_file_from_the_9b78eb', 'Remove this file from the area?')}
             </DialogTitle>
             <DialogDescription className="wrap-anywhere">
-              ‘{file.title}
-              {t(
-                'aibo.will_be_deleted_from_this_8161db',
-                '’ will be deleted from this area. Links to this copy will stop working. The original and any copies you exported or attached will stay intact.'
+              {linked ? (
+                t(
+                  'aibo.file_appearance_unlink',
+                  '“{{file}}” is the saved appearance for {{names}}. To unlink it, open Character studio, choose a different appearance or No model for each colleague, then save the changes. You can then remove this file.',
+                  { file: file.title, names: owners.map((p) => p.name).join(', ') }
+                )
+              ) : (
+                <>
+                  ‘{file.title}
+                  {t(
+                    'aibo.will_be_deleted_from_this_8161db',
+                    '’ will be deleted from this area. Links to this copy will stop working. The original and any copies you exported or attached will stay intact.'
+                  )}
+                </>
               )}
             </DialogDescription>
           </DialogHeader>
@@ -184,9 +249,13 @@ export function FileDetails({
               type="button"
               size="sm"
               variant="destructive"
-              disabled={locked}
+              disabled={locked || linked}
               onClick={() =>
-                void run(remove, '사본 제거 중…', '사본을 제거하지 못했습니다. 다시 시도하세요.')
+                void run(
+                  remove,
+                  t('aibo.file_removing', 'Removing copy…'),
+                  t('aibo.file_remove_failed', 'Could not remove the copy. Try again.')
+                )
               }
             >
               {t('aibo.remove_11f2aa', 'Remove')}

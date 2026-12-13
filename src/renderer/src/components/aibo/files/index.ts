@@ -1,2 +1,3 @@
 export { AreaFiles } from './AreaFiles'
-export { importAreaFiles, type AreaFile } from './file-library'
+export { addAreaFiles } from './add-area-files'
+export { type AreaFile } from './file-library'

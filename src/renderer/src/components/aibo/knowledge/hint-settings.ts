@@ -1,10 +1,10 @@
 import { useAppStore } from '@/store'
 import { type Area, updateArea, useAreas } from '../area-store'
 import { teamWorkspace } from '../sessions/team-routing'
-import { changeHints } from './hint-model'
+import { changeHints, type HintChange } from './hint-model'
 import { repeatedRecords } from './repeated'
 
-export function setRecordHints(area: Area, change: Parameters<typeof changeHints>[1]): void {
+export function setRecordHints(area: Area, change: HintChange): void {
   const data = useAreas.getState()
   const app = useAppStore.getState()
   if (
@@ -26,12 +26,13 @@ export function setRecordHints(area: Area, change: Parameters<typeof changeHints
     return
   }
   if (typeof change !== 'string') {
-    const person = area.people.find((p) => p.id === change.personId)
+    const people = area.people.filter((p) => p.id === change.personId)
     if (
-      !person ||
-      !repeatedRecords(area, person, data.channels, workspace).some(
-        ({ entry }) => entry.key === change.key
-      )
+      people.length !== 1 ||
+      ('key' in change &&
+        !repeatedRecords(area, people[0], data.channels, workspace).some(
+          ({ entry }) => entry.key === change.key
+        ))
     ) {
       return
     }

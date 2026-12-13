@@ -12,29 +12,30 @@ import { IconAction } from '../home/HomeControls'
 import { FileDetails, runFileAction } from './FileDetails'
 import { AudioComparison, Pending } from './FilePreview'
 import { attachCopies, attachmentLimit, filePrompt, localRoot } from './file-actions'
-import { importAreaFiles, type AreaFile } from './file-library'
+import { toast } from 'sonner'
+import { updateArea, type Area } from '../area-store'
+import { addAreaFiles } from './add-area-files'
+import type { AreaFile } from './file-library'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 type AreaFilesProps = {
-  areaId: string
+  area: Area
   worktreeId: string
-  files: AreaFile[]
-  onChange: (files: AreaFile[]) => void
   onRequest: (prompt: string) => void
   compact: boolean
   focusId?: string
 }
 
 export function AreaFiles(props: AreaFilesProps): React.JSX.Element {
-  return <FileLibrary key={props.areaId} {...props} />
+  return <FileLibrary key={props.area.id} {...props} />
 }
 
 function FileLibrary(props: AreaFilesProps): React.JSX.Element {
   const t = useTranslate()
   const suffixSpace = useIntlLocale().startsWith('ko') ? '' : ' '
-  const { areaId, worktreeId, files, compact, focusId, onRequest } = props
+  const { area, worktreeId, compact, focusId, onRequest } = props
+  const { id: areaId, files } = area
   const local = useAppStore((state) => Boolean(localRoot(state, worktreeId)))
-  const latest = useRef(props)
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLElement>(null)
   const [hover, setHover] = useState(false)
@@ -54,9 +55,6 @@ function FileLibrary(props: AreaFilesProps): React.JSX.Element {
   const attach = includeCopies && canAttach
 
   useLayoutEffect(() => {
-    latest.current = props
-  })
-  useLayoutEffect(() => {
     if (focusId) {
       setOpened(focusId)
       setQuery('')
@@ -71,8 +69,14 @@ function FileLibrary(props: AreaFilesProps): React.JSX.Element {
     }
     await runFileAction(
       async () => {
-        const added = await importAreaFiles(areaId, items)
-        latest.current.onChange([...added, ...latest.current.files])
+        const added = await addAreaFiles(area, items, () => {
+          toast.error(t('aibo.file_cleanup_failed', 'Could not remove an unused file copy.'))
+        })
+        if (!added.length) {
+          throw new Error(
+            t('aibo.file_add_changed', 'The area changed. Check your files before trying again.')
+          )
+        }
         setOpened(added[0].id)
         setQuery('')
         setChecked([])
@@ -88,7 +92,7 @@ function FileLibrary(props: AreaFilesProps): React.JSX.Element {
   }
 
   function remove(id: string): void {
-    latest.current.onChange(latest.current.files.filter((file) => file.id !== id))
+    updateArea(areaId, (current) => ({ files: current.files.filter((file) => file.id !== id) }))
     setChecked((ids) => ids.filter((value) => value !== id))
     setOpened(undefined)
     setError('')

@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogError } from '@/components/ui/dialog-parts'
@@ -19,8 +21,7 @@ type Props = {
   changed: boolean
   knowledgeKeys: string[]
   onChange: (keys: string[]) => void
-  hasContext: boolean
-  prompt: string
+  prompt?: string
   files?: string
   checked: boolean
   onCheck: (checked: boolean) => void
@@ -37,7 +38,6 @@ export function GuideAttachments({
   changed,
   knowledgeKeys,
   onChange,
-  hasContext,
   prompt,
   files,
   checked,
@@ -45,6 +45,7 @@ export function GuideAttachments({
   canConfirm
 }: Props) {
   const t = useTranslate()
+  const previewId = useId()
   const label = t('aibo.copies_confirm', 'Include these paths in this chat')
   return (
     <>
@@ -113,16 +114,24 @@ export function GuideAttachments({
           />
         </>
       )}
-      {hasContext && (
+      {prompt && (
         <details className="min-w-0 text-xs">
-          <summary className="cursor-pointer">
+          <summary
+            id={previewId}
+            className="cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
             {t('aibo.knowledge_preview', 'Review full request ({{length}} / 12,000)', {
               length: prompt.length
             })}
           </summary>
-          <p className="scrollbar-sleek max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 mt-2 select-text">
-            {prompt}
-          </p>
+          <div
+            role="region"
+            aria-labelledby={previewId}
+            tabIndex={0}
+            className="scrollbar-sleek mt-2 max-h-52 overflow-y-auto rounded-md bg-muted p-3 select-text focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <p className="whitespace-pre-wrap wrap-anywhere">{prompt}</p>
+          </div>
         </details>
       )}
     </>

@@ -10,6 +10,13 @@ import type { Colleague } from '../colleagues/model'
 
 export type Destination = { key: string; area: Area; person: Colleague; match: GuideMatch }
 
+export function destinationLabel(area: Area, workspace?: string): string {
+  const path = area.project === area.title ? area.title : [area.project, area.title].join(' / ')
+  return workspace && workspace !== area.title && workspace !== area.project
+    ? [path, workspace].join(' · ')
+    : path
+}
+
 export function destinationKey(area: Area, person: Colleague): string {
   return JSON.stringify([
     area.id,
@@ -95,7 +102,7 @@ export function GuidePeople({
               {person.name} · {structuredAgentLabel(person.agent)}
             </span>
             <span className="truncate text-xs text-muted-foreground font-normal">
-              {area.project} / {area.title}
+              {destinationLabel(area)}
             </span>
           </span>
           {match.suggested && (

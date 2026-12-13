@@ -13,11 +13,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { currentWorkspaceId, matchWorkspace, workspaceCatalog } from '../area-catalog'
-import { useAreas, updateArea, type Area } from '../area-store'
+import { useAreas, type Area } from '../area-store'
 import { openArea, useNavigation, workspaceArea } from '../area-navigation'
 import type { Colleague } from '../colleagues/model'
-import { importAreaFiles } from '../files'
-import { removeCopy } from '../files/file-library'
+import { addAreaFiles } from '../files'
 import { useStatusLabel, visitChat } from '../guide/GuideHistory'
 import { addressGuide } from '../guide/entry'
 import { destinationKey } from '../guide/GuidePeople'
@@ -107,23 +106,19 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
       return
     }
     try {
-      const imported = await importAreaFiles(area.id, files)
-      const state = useAreas.getState()
-      const active = state.areas.find((a) => a.id === area.id)
-      if (
-        state.profileId !== profile ||
-        !active ||
-        active.archived ||
-        active.binding !== area.binding
-      ) {
-        await Promise.all(imported.map((f) => removeCopy(area.id, f.id)))
+      const imported = await addAreaFiles(area, files, () => {
+        toast.error(t('aibo.file_cleanup_failed', 'Could not remove an unused file copy.'))
+      })
+      if (!imported.length) {
+        toast.error(
+          t('aibo.file_add_changed', 'The area changed. Check your files before trying again.')
+        )
         return
       }
-      updateArea(area.id, { files: [...imported, ...active.files] })
       toast.success(
         t('aibo.cast_dropped', 'Saved {{count}} file(s) in {{area}}. Nothing has been sent.', {
           count: imported.length,
-          area: active.title
+          area: area.title
         }),
         {
           action: {

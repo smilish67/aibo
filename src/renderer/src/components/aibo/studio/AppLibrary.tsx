@@ -150,7 +150,7 @@ export function AppLibrary({
               />
               <Button variant="ghost" size="toolbar" onClick={() => input.current?.click()}>
                 <Upload />
-                {t('aibo.import_7cf2b3', 'Import')}
+                {t('aibo.import_7cf2b3', 'Import app')}
               </Button>
               <Button
                 variant="outline"

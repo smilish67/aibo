@@ -107,7 +107,7 @@ function SessionRow({
           onClick={onImport}
         >
           {spinning ? <LoadingSpinner className="size-4" /> : <FileCode2 />}{' '}
-          {t('aibo.import_to_studio_427b4e', 'Import to Studio')}
+          {t('aibo.import_to_studio_427b4e', 'Import to App Studio')}
         </Button>
       )}
       <Tooltip>
@@ -330,7 +330,7 @@ function SessionPanel(props: AreaSessionsProps) {
             <p className="text-xs text-muted-foreground">
               {t(
                 'aibo.once_the_reply_is_complete_0a8672',
-                'Once the reply is complete, choose “Import to Studio” to bring in the HTML from the latest reply.'
+                'Once the reply is complete, choose “Import to App Studio” to bring in the HTML from the latest reply.'
               )}
             </p>
           )}

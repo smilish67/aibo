@@ -9,9 +9,11 @@ type Draft = {
   id: string
   text: string
   fromCompanion: boolean
+  fromSetup?: boolean
 }
 type Guide = { profileId?: string; active?: string; drafts: Draft[]; pending: boolean }
 
+const maxDrafts = 6
 export const useGuide = create<Guide>(() => ({ drafts: [], pending: false }))
 
 export function beginGuide(profileId: string, source?: string): void {
@@ -30,28 +32,36 @@ export function beginGuide(profileId: string, source?: string): void {
 export function addressGuide(
   profileId: string,
   recipientKey: string,
-  folder?: FolderRequest
+  source?: FolderRequest | { setupTask: string }
 ): boolean {
   const state = useGuide.getState()
   if (state.profileId !== profileId || state.pending || state.active) {
     return false
   }
+  const seed =
+    source && 'setupTask' in source
+      ? { text: source.setupTask, fromSetup: true }
+      : { text: '', folder: source }
+  if (seed.fromSetup && (!seed.text.trim() || seed.text.length > maxDraftLength)) {
+    return false
+  }
   const prior =
-    !folder &&
-    state.drafts.find((d) => !d.folder && d.recipientKey === recipientKey && !d.fromCompanion)
+    !source &&
+    state.drafts.find(
+      (d) => !d.folder && !d.fromCompanion && !d.fromSetup && d.recipientKey === recipientKey
+    )
   if (prior) {
     beginGuide(profileId, prior.id)
     return true
   }
-  if (state.drafts.length >= 6) {
+  if (state.drafts.length >= maxDrafts) {
     return false
   }
   const draft = {
     id: createNonSecureContextUuid(),
     recipientKey,
-    text: '',
     fromCompanion: false,
-    folder
+    ...seed
   }
   useGuide.setState({ active: draft.id, drafts: [...state.drafts, draft] })
   return true
@@ -67,7 +77,7 @@ export function offerRequest(profileId: string, text: string) {
   ) {
     return
   }
-  if (state.drafts.length >= 6) {
+  if (state.drafts.length >= maxDrafts) {
     return 'full'
   }
   const draft = { id: createNonSecureContextUuid(), text, fromCompanion: true }

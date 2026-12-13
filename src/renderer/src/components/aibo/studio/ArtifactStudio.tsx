@@ -136,7 +136,7 @@ export function ArtifactStudio(props: ArtifactStudioProps): React.JSX.Element {
           onClick={() => (dirty ? setDialog('discard') : change(null))}
         >
           <ArrowLeft />
-          {t('aibo.studio_196711', 'Studio')}
+          {t('aibo.studio_196711', 'App Studio')}
         </Button>
         <Input
           density="compact"

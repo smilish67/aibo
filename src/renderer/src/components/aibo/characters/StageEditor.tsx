@@ -1,9 +1,11 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import { FileUp } from 'lucide-react'
 import { toast } from 'sonner'
+import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pending'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   Select,
   SelectContent,
@@ -13,11 +15,10 @@ import {
 } from '@/components/ui/select'
 import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateArea, useAreas, type Area } from '../area-store'
-import { importAreaFiles } from '../files'
-import { removeCopy } from '../files/file-library'
+import type { Area } from '../area-store'
 import type { Appearance } from '../colleagues/model'
-import { accepts, inspectMedia, isModelFile } from './assets'
+import { accepts, isModelFile } from './assets'
+import type { AppearanceDraft } from './appearance-draft'
 import VoiceSettings from './VoiceSettings'
 
 type Props = {
@@ -25,87 +26,60 @@ type Props = {
   value: Appearance
   onChange: (next: Appearance) => void
   onSpeech: (speaking: boolean, intensity: number) => void
-  onBusy: (busy: boolean) => void
+  draft?: AppearanceDraft
+  pending?: 'preview' | 'save'
+  error?: string
+  onPreview: (file: File) => void
 }
 
-export default function StageEditor({ area, value, onChange, onSpeech, onBusy }: Props) {
+export default function StageEditor({
+  area,
+  value,
+  draft,
+  pending,
+  error,
+  onChange,
+  onSpeech,
+  onPreview
+}: Props) {
   const t = useTranslate()
   const id = useId()
   const fileInput = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
-  const lock = useRef(false)
-  const [pending, setPending] = useState(false)
-  const profile = useAreas((s) => s.profileId)
+  const waiting = useDeferredPending(!!pending)
   const list = area.files.filter(isModelFile)
-  const selected = list.find((row) => row.id === value.modelId)
+  const missing =
+    value.modelId && value.modelId !== draft?.id && !list.some((f) => f.id === value.modelId)
   const add = (files: File[]) => {
     const file = files[0]
-    const owner = root.current
-    if (!owner || lock.current || !file) {
+    if (pending || !file) {
       return
     }
     if (files.length !== 1) {
       toast.error(t('aibo.cast_single', 'Choose one model or image.'))
       return
     }
-    lock.current = true
-    setPending(true)
-    onBusy(true)
-    const copyFile = async () => {
-      const { blob } = await inspectMedia(file, file.name)
-      if (!owner.isConnected) {
-        return
-      }
-      const [copy] = await importAreaFiles(area.id, [
-        new File([blob], file.name, { type: blob.type })
-      ])
-      const state = useAreas.getState()
-      const current = state.areas.find((a) => a.id === area.id)
-      if (
-        !current ||
-        current.archived ||
-        state.profileId !== profile ||
-        current.binding !== area.binding ||
-        !owner.isConnected
-      ) {
-        await removeCopy(area.id, copy.id)
-        return
-      }
-      updateArea(area.id, { files: [copy, ...current.files] })
-      onChange({ ...value, modelId: copy.id })
-    }
-    void copyFile()
-      .catch(() => {
-        toast.error(
-          t(
-            'aibo.cast_import_error',
-            'Could not copy this model. Use a self-contained VRM or a supported image and check storage space.'
-          )
-        )
-      })
-      .finally(() => {
-        lock.current = false
-        setPending(false)
-        onBusy(false)
-      })
+    onPreview(file)
   }
   const drop = useOsFileDropOwner(root, {
     kind: 'files',
-    onFiles: (files) => {
-      add(files)
-    }
+    canAccept: !pending,
+    onFiles: add
   })
   return (
-    <fieldset disabled={pending} className="min-w-0 space-y-3">
+    <fieldset disabled={!!pending} className="min-w-0 space-y-3">
       <div ref={drop} className="space-y-1.5">
         <Label htmlFor={`${id}-model`}>{t('aibo.cast_file', 'Appearance in this area')}</Label>
         <div className="flex items-center gap-2">
           <Select
-            value={selected?.id ?? 'none'}
-            disabled={pending}
+            value={missing ? 'missing' : (value.modelId ?? 'none')}
+            disabled={!!pending}
             onValueChange={(key) => {
               // Radix's native form control emits an empty value while the new option mounts.
-              if (key === 'none' || list.some((file) => file.id === key)) {
+              if (
+                !pending &&
+                (key === 'none' || key === draft?.id || list.some((file) => file.id === key))
+              ) {
                 onChange({ ...value, modelId: key === 'none' ? undefined : key })
               }
             }}
@@ -115,6 +89,20 @@ export default function StageEditor({ area, value, onChange, onSpeech, onBusy }:
             </SelectTrigger>
             <SelectContent position="popper">
               <SelectItem value="none">{t('aibo.cast_none', 'No model')}</SelectItem>
+              {missing && (
+                <SelectItem value="missing" disabled>
+                  {t('aibo.cast_missing', 'File unavailable')}
+                </SelectItem>
+              )}
+              {draft && (
+                <SelectItem
+                  key={draft.id}
+                  value={draft.id}
+                  description={t('aibo.cast_preview_only', 'Preview · not saved')}
+                >
+                  {draft.title}
+                </SelectItem>
+              )}
               {list.map((f) => (
                 <SelectItem key={f.id} value={f.id}>
                   {f.title}
@@ -126,6 +114,7 @@ export default function StageEditor({ area, value, onChange, onSpeech, onBusy }:
             type="file"
             hidden
             accept={accepts}
+            aria-label={t('aibo.cast_import', 'Import appearance')}
             ref={fileInput}
             onChange={(e) => {
               const files = Array.from(e.currentTarget.files ?? [])
@@ -139,16 +128,33 @@ export default function StageEditor({ area, value, onChange, onSpeech, onBusy }:
             size="sm"
             onClick={() => fileInput.current?.click()}
           >
-            <FileUp />
-            {pending ? t('aibo.cast_copying', 'Copying…') : t('aibo.cast_import', 'Import')}
+            {waiting && pending === 'preview' ? <LoadingSpinner /> : <FileUp />}
+            {t('aibo.cast_import', 'Import appearance')}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
           {t(
             'aibo.cast_copy_hint',
-            'Drop one VRM (64 MiB), PNG, JPEG, GIF or WebP (12 MiB) here. A copy stays in Files even if you cancel editing.'
+            'Drop a VRM (up to 64 MiB) or a PNG, JPEG, GIF or WebP (up to 12 MiB) here. Only the selected new file is copied to Files when you save the character. Cancel to discard the preview.'
           )}
         </p>
+        {waiting && pending && (
+          <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {pending === 'save' ? (
+              <>
+                <LoadingSpinner />
+                {t('aibo.cast_saving', 'Saving character…')}
+              </>
+            ) : (
+              t('aibo.cast_checking_file', 'Checking appearance…')
+            )}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-line`}>{t('aibo.cast_line', 'Voice preview line')}</Label>

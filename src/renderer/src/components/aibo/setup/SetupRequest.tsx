@@ -12,6 +12,7 @@ import type { Area } from '../area-store'
 import type { Colleague } from '../colleagues/model'
 import { deliverRequest } from '../sessions/deliver'
 import { DeliveryUncertain, type SessionAgents } from '../sessions/session-actions'
+import { trackSetupRequest } from './first-request'
 import { deviceSummary } from './proposal'
 
 type Props = {
@@ -50,7 +51,9 @@ export function SetupRequest({
     'Design one Aibo colleague for the request above. Suggest a name, role instructions and a short setup plan for the character, model and voice. Use only the supplied information. Do not use tools, access files, run commands or install anything. Reply in the language of the request with exactly one JSON object using three string fields: name (up to 80 characters), instructions (up to 4000 characters), plan (up to 2400 characters).'
   )
   const summary = data && data === include ? deviceSummary(data) : ''
-  const message = [task.trim(), instruction, summary].filter(Boolean).join('\n\n')
+  const message = [t('aibo.setup_request', 'Setup request'), task.trim(), instruction, summary]
+    .filter(Boolean)
+    .join('\n\n')
   const canSend = agent && agents?.chats.includes(agent) && task.trim() && message.length <= 3000
   const reviewed =
     canSend && confirm?.agent === agent && confirm.text === message && confirm.scope === scope
@@ -71,11 +74,14 @@ export function SetupRequest({
     busy.current = true
     setSending(true)
     onPending(true)
+    const request = trackSetupRequest(area, worktreeId, agent)
     try {
       await deliverRequest(area, worktreeId, { agent, setup: true }, message, agents)
+      request.delivered(task)
       setTask('')
       setInclude(undefined)
     } catch (err) {
+      request.clear()
       setIssue(
         err instanceof DeliveryUncertain
           ? t(
@@ -97,18 +103,27 @@ export function SetupRequest({
   return (
     <SecuritySurface>
       <section className="space-y-3 py-4 border-t">
-        <Label htmlFor={id}>
-          {t('aibo.setup_ask', 'What would you like your colleague to do?')}
-        </Label>
+        <div className="space-y-1">
+          <Label htmlFor={id}>
+            {t('aibo.setup_ask', 'What kind of work do you need a colleague for?')}
+          </Label>
+          <p id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">
+            {t(
+              'aibo.setup_ask_hint',
+              'Ask for a name and role first. You can assign the work after adding the colleague.'
+            )}
+          </p>
+        </div>
         <Textarea
           id={id}
+          aria-describedby={`${id}-hint`}
           className="resize-y min-h-20"
           maxLength={2200}
           rows={3}
           value={task}
           placeholder={t(
             'aibo.setup_example',
-            'I need a colleague who reviews subtitles, points out changes in meaning and asks before saving a new rule.'
+            'Review the subtitles, point out changes in meaning and ask before saving a new rule.'
           )}
           onChange={(event) => {
             setTask(event.currentTarget.value)

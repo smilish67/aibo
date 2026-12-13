@@ -10,6 +10,7 @@ export type Mood = 'idle' | 'listening' | 'thinking' | 'speaking' | 'happy'
 type Props = {
   area: Area
   modelId?: string
+  preview?: Media
   name: string
   mood: Mood
   intensity?: number
@@ -28,14 +29,15 @@ function Picture({ blob, name }: { blob: Blob; name: string }) {
   ) : null
 }
 
-function Face({ area, name, modelId, mood, intensity = 0, compact }: Props) {
+function Face({ area, name, modelId, preview, mood, intensity = 0, compact }: Props) {
   const t = useTranslate()
   const file = area.files.find((f) => f.id === modelId)
-  const [media, setMedia] = useState<Media>()
+  const [saved, setMedia] = useState<Media>()
+  const media = preview ?? saved
   const [loaded, ready] = useState(false)
   const [failed, fail] = useState(false)
   useEffect(() => {
-    if (!file) {
+    if (preview || !file) {
       return
     }
     let active = true
@@ -54,7 +56,7 @@ function Face({ area, name, modelId, mood, intensity = 0, compact }: Props) {
     return () => {
       active = false
     }
-  }, [area.id, file])
+  }, [area.id, file, preview])
   if (!modelId) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -67,7 +69,7 @@ function Face({ area, name, modelId, mood, intensity = 0, compact }: Props) {
       </div>
     )
   }
-  if (failed || !file) {
+  if (failed || (!file && !preview)) {
     return (
       <div
         role="alert"
@@ -75,10 +77,15 @@ function Face({ area, name, modelId, mood, intensity = 0, compact }: Props) {
       >
         {compact
           ? t('aibo.cast_asset_check', 'Check appearance')
-          : t(
-              'aibo.cast_failed',
-              'Cannot show this file. Check the copy in Files and WebGL support.'
-            )}
+          : preview
+            ? t(
+                'aibo.cast_preview_failed',
+                'Cannot preview this file. Check the file and WebGL support.'
+              )
+            : t(
+                'aibo.cast_failed',
+                'Cannot show this file. Check the copy in Files and WebGL support.'
+              )}
       </div>
     )
   }
