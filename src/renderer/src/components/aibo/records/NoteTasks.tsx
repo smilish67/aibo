@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BookOpen, ListChecks } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { Row } from './controls'
 import type { Note, RecordsViewProps, Ticket } from './model'
+import type { NoteLink } from './note-links'
+import type { NoteNavigation } from './NoteLinks'
 import { NoteReader } from './NoteReader'
 import { NoteTaskForm } from './NoteTaskForm'
-import { noteTaskSource, noteTaskTickets, noteTaskTitle, resolveNoteTask } from './note-task'
+import { noteTaskSource, noteTaskTickets, noteTaskVersions } from './note-task'
 
 function scopeKey(view: RecordsViewProps, id: string) {
   return JSON.stringify([
@@ -48,10 +50,14 @@ export function NoteTasks({ item, view }: { item: Note; view: RecordsViewProps }
             icon={<ListChecks />}
             label={ticket.title}
             detail={
-              <>
+              <span className="inline-flex items-center gap-1.5">
                 {status[ticket.status]}
-                {version && <> · {t('aibo.map_version', 'Version {{version}}', { version })}</>}
-              </>
+                {version && (
+                  <Badge variant="compactOutline">
+                    {t('aibo.note_task_origin', 'Created from version {{version}}', { version })}
+                  </Badge>
+                )}
+              </span>
             }
             meta={
               ticket.due && (
@@ -76,15 +82,84 @@ export function NoteTasks({ item, view }: { item: Note; view: RecordsViewProps }
   )
 }
 
+function TicketVersions({
+  versions,
+  navigation,
+  page
+}: {
+  versions: NonNullable<ReturnType<typeof noteTaskVersions>>
+  navigation: NoteNavigation
+  page?: NoteLink
+}) {
+  const t = useTranslate()
+  const { linked, previous, latest } = versions
+  if (page && page.noteId !== linked.noteId) {
+    return null
+  }
+  return (
+    <div className="min-w-0 space-y-1">
+      {page && (
+        <Badge variant="compactOutline">
+          {t('aibo.note_task_linked', 'Ticket linked to version {{version}}', {
+            version: linked.version
+          })}
+        </Badge>
+      )}
+      {page?.version !== linked.version && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={(event) => navigation.open(linked, event.currentTarget)}
+          >
+            <BookOpen />
+            {t('aibo.note_task_open', 'Open approved version {{version}}', {
+              version: linked.version
+            })}
+          </Button>
+          {previous && !page && (
+            <Badge variant="compactOutline">{t('aibo.map_earlier', 'Earlier approval')}</Badge>
+          )}
+          <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
+            {t('aibo.nav_arcadia', 'Arcadia')}
+            {linked.title && ` · ${linked.title}`}
+          </span>
+        </div>
+      )}
+      {latest && page?.version !== latest.version && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost-inset"
+            size="xs"
+            onClick={(event) => navigation.open(latest, event.currentTarget)}
+          >
+            <BookOpen />
+            {t('aibo.note_task_latest', 'View latest version {{version}}', {
+              version: latest.version
+            })}
+          </Button>
+          {latest.title && (
+            <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
+              {latest.title}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function TicketNote({ item, view }: { item: Ticket; view: RecordsViewProps }) {
   const t = useTranslate()
   const source = item.fromNote
+  const versions = useMemo(() => noteTaskVersions(view.records, source), [view.records, source])
   if (!source) {
     return null
   }
-  const state = resolveNoteTask(view.records, source)
   const { noteId, version } = source
-  if (state === 'unavailable') {
+  if (!versions) {
     return (
       <p role="status" className="text-xs text-muted-foreground">
         {t('aibo.note_task_missing', 'The original Arcadia version {{version}} is unavailable.', {
@@ -97,29 +172,18 @@ export function TicketNote({ item, view }: { item: Ticket; view: RecordsViewProp
   for (const note of view.records.notes) {
     byId.set(note.id, byId.has(note.id) ? undefined : note)
   }
-  const title = noteTaskTitle(view.records, source)
   return (
-    <NoteReader key={scopeKey(view, source.key)} view={view} sourceId={noteId} byId={byId}>
-      {(navigation) => (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={(event) => navigation.open({ noteId, version }, event.currentTarget)}
-          >
-            <BookOpen />
-            {t('aibo.note_task_open', 'Open approved version {{version}}', { version })}
-          </Button>
-          {state === 'previous' && (
-            <Badge variant="compactOutline">{t('aibo.map_earlier', 'Earlier approval')}</Badge>
-          )}
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
-            {t('aibo.nav_arcadia', 'Arcadia')}
-            {title && ` · ${title}`}
-          </span>
-        </div>
+    <NoteReader
+      key={scopeKey(view, source.key)}
+      view={view}
+      sourceId={noteId}
+      byId={byId}
+      returnLabel={t('aibo.team_chat_ticket', 'Back to ticket')}
+      renderContext={(page, navigation) => (
+        <TicketVersions versions={versions} navigation={navigation} page={page} />
       )}
+    >
+      {(navigation) => <TicketVersions versions={versions} navigation={navigation} />}
     </NoteReader>
   )
 }

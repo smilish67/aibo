@@ -197,6 +197,7 @@ export function StudioCharacter({
             worktreeId={worktreeId}
             key={person.id}
             people={area.people}
+            reserved={area.missingBrains}
             edit={editor.edit}
             agents={editor.agents}
             disableSave={editor.busy || !!pending}

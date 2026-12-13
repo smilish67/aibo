@@ -18,12 +18,13 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import { IconAction } from '../home/HomeControls'
 import type { SessionAgents } from '../sessions/session-actions'
 import { ColleagueEditor, type Edit } from './ColleagueEditor'
-import type { Colleague } from './model'
+import type { Colleague, MissingBrain } from './model'
 
 type Props = {
   worktreeId: string
   defaultBrain?: Colleague['agent']
   people: Colleague[]
+  reserved?: MissingBrain[]
   agents: SessionAgents
   onChange: (people: Colleague[]) => void
 }
@@ -72,6 +73,7 @@ function RemoveColleague({
 export function ColleagueSettings({
   worktreeId,
   people,
+  reserved,
   agents,
   defaultBrain,
   onChange
@@ -149,6 +151,7 @@ export function ColleagueSettings({
               worktreeId={worktreeId}
               edit={edit}
               people={people}
+              reserved={reserved}
               agents={agents}
               onEdit={setEdit}
               onSave={save}

@@ -98,41 +98,7 @@ export const dispatchSchema = z
   .refine((row) => !row.directLabel || (!row.origin && !row.groupId))
 export type Dispatch = z.infer<typeof dispatchSchema>
 
-export function samePerson(a: Colleague | undefined, b: Colleague): boolean {
-  return !!a && a.chatModel === b.chatModel && sameIdentity(a, b)
-}
-
-function sameIdentity(a: Colleague, b: Colleague): boolean {
-  return (
-    a.id === b.id && a.name === b.name && a.instructions === b.instructions && a.agent === b.agent
-  )
-}
-
-export function savePeople(
-  area: Pick<Area, 'people' | 'dispatches' | 'companionId' | 'folderRules' | 'recordHints'>,
-  people: Colleague[]
-): Partial<Area> {
-  const ids = Map.groupBy(people, (p) => p.id)
-  const previous = Map.groupBy(area.people, (p) => p.id)
-  function unchanged(id: string): boolean {
-    const before = previous.get(id)
-    const after = ids.get(id)
-    return before?.length === 1 && after?.length === 1 && sameIdentity(before[0], after[0])
-  }
-  const hints = area.recordHints
-  return {
-    people,
-    recordHints: hints && {
-      ...hints,
-      hidden: hints.hidden.filter((item) => ids.has(item.personId))
-    },
-    folderRules: area.folderRules?.filter((rule) => ids.has(rule.personId)),
-    ...(area.companionId && !ids.has(area.companionId) ? { companionId: undefined } : {}),
-    dispatches: area.dispatches.map((row) =>
-      !row.personId || unchanged(row.personId) ? row : { ...row, personId: undefined }
-    )
-  }
-}
+export { samePerson, savePeople } from '../colleagues/roster'
 
 export function matchesDispatch(row: Dispatch, tab?: Tab): tab is Tab {
   return (

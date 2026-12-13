@@ -50,14 +50,18 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
   const blocked = pending || !!failure?.uncertain || !!editing
   async function send(proposal: Proposal) {
     const current = useGuide.getState()
+    const latest = current.drafts.find((d) => d.id === id)
     if (
       current.profileId !== profile ||
       current.active !== id ||
       current.pending ||
       blocked ||
       result ||
-      current.drafts.find((d) => d.id === id)?.folder !== proposal.folder ||
-      current.drafts.find((d) => d.id === id)?.text !== proposal.text
+      !latest ||
+      latest.afterEdit !== draft?.afterEdit ||
+      (latest.afterEdit && latest.afterEdit.status !== 'saved') ||
+      latest.folder !== proposal.folder ||
+      latest.text !== proposal.text
     ) {
       return
     }
@@ -192,12 +196,13 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
                 busy={pending}
                 blocked={blocked}
                 modelFailure={modelFailure?.key === person.key ? modelFailure.message : undefined}
-                onEdit={() => {
+                onEdit={(hadRecords) => {
                   if (draft && modelFailure?.key === person.key && !blocked) {
                     setEditing({
                       profile,
                       target: person,
                       workspace: modelFailure.workspace,
+                      hadRecords,
                       draft
                     })
                   }
@@ -279,7 +284,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
             editing={editing}
             currentKey={person?.key}
             onCancel={() => setEditing(undefined)}
-            onSaved={(key, changedModel) => {
+            onReview={(key, changedModel) => {
               select(key)
               setModelFailure((prior) => (prior && !changedModel ? { ...prior, key } : undefined))
               setEditing(undefined)

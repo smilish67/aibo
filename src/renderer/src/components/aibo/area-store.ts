@@ -11,7 +11,7 @@ import {
 } from './records/model'
 import { DocumentConflict, readDocuments, saveDocument } from './area-persistence'
 import type { WorkspaceLink } from './area-catalog'
-import { areaEnvelope, type Area } from './area-schema'
+import { areaDocument, areaEnvelope, type Area } from './area-schema'
 
 export type { Area }
 type Snapshot = {
@@ -142,7 +142,8 @@ async function writePending(): Promise<void> {
         break
       }
       const [id, value] = entry
-      const version = await saveDocument(profileId, id, value, revisions.get(id) ?? 0)
+      const document = 'people' in value ? areaDocument(value) : value
+      const version = await saveDocument(profileId, id, document, revisions.get(id) ?? 0)
       revisions.set(id, version)
       if (unsaved.get(id) === value) {
         unsaved.delete(id)
@@ -181,6 +182,9 @@ export function updateArea(id: string, change: AreaChange): void {
   }
   const patch = typeof change === 'function' ? change(current) : change
   const updated = { ...current, ...patch, id }
+  if (Object.hasOwn(patch, 'defaultBrain') && !Object.hasOwn(patch, 'missingDefault')) {
+    updated.missingDefault = undefined
+  }
   useAreas.setState({ areas: areas.map((area) => (area.id === id ? updated : area)) })
   persist(id, updated)
 }
@@ -229,6 +233,7 @@ export function reconnectArea(area: Area, workspace: WorkspaceLink): Area {
       ? {}
       : { draft: undefined, draftOrigin: undefined, draftKey: undefined, generated: undefined }),
     defaultBrain: matchesArea(area, workspace) ? area.defaultBrain : undefined,
+    missingDefault: matchesArea(area, workspace) ? area.missingDefault : undefined,
     dispatches: matchesArea(area, workspace) ? area.dispatches : [],
     linkedIds: matchesArea(area, workspace) ? area.linkedIds : []
   }
@@ -248,7 +253,17 @@ export function runRules(): void {
 }
 export function downloadUnsaved(): void {
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(Array.from(unsaved.entries()))], { type: 'application/json' })
+    new Blob(
+      [
+        JSON.stringify(
+          Array.from(unsaved, ([key, value]) => [
+            key,
+            'people' in value ? areaDocument(value) : value
+          ])
+        )
+      ],
+      { type: 'application/json' }
+    )
   )
   const anchor = document.createElement('a')
   anchor.href = url

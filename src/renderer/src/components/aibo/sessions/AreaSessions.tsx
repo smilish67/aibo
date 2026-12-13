@@ -27,6 +27,7 @@ import { SessionPrompt } from './SessionPrompt'
 import { DraftSwitcher } from './DraftSwitcher'
 import { clearSubmittedPrompt, draftBufferKey, promptBufferEntry } from './draft-buffer'
 import { ColleagueSettings } from '../colleagues/ColleagueSettings'
+import { RestoreColleagues } from '../colleagues/RestoreColleagues'
 import { savePeople, type Dispatch } from './delegation'
 import { deliverRequest } from './deliver'
 import { DispatchResult } from './DispatchResult'
@@ -260,10 +261,12 @@ function SessionPanel(props: AreaSessionsProps) {
       <div className={cn('min-w-0', compact ? 'space-y-2' : 'mx-auto max-w-3xl space-y-5')}>
         {!compact && (
           <>
+            <RestoreColleagues area={area} agents={agents} worktreeId={worktreeId} />
             <ColleagueSettings
               worktreeId={worktreeId}
               defaultBrain={area.defaultBrain}
               people={area.people}
+              reserved={area.missingBrains}
               agents={agents}
               onChange={(people) => updateArea(area.id, (current) => savePeople(current, people))}
             />

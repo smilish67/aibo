@@ -15,7 +15,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { SessionAgents } from '../sessions/session-actions'
 import { BrainModelPicker, useBrainModels } from './BrainModelPicker'
-import { colleagueSchema, instructionsLimit, nameLimit, type Colleague } from './model'
+import {
+  colleagueSchema,
+  instructionsLimit,
+  nameLimit,
+  type Colleague,
+  type MissingBrain,
+  savedRoster
+} from './model'
 
 export type Edit = { original?: Colleague; draft: Colleague }
 
@@ -27,6 +34,7 @@ type Props = {
   agents: SessionAgents
   worktreeId?: string
   people: Colleague[]
+  reserved?: MissingBrain[]
   onEdit: (edit: Edit) => void
   onSave: (person: Colleague) => void
   onCancel: () => void
@@ -55,6 +63,7 @@ export function ColleagueEditor({
   agents,
   worktreeId,
   people,
+  reserved,
   onEdit,
   onSave,
   onCancel
@@ -65,7 +74,7 @@ export function ColleagueEditor({
   const name = draft.name.trim().normalize().toLowerCase()
   const duplicate =
     Boolean(name) &&
-    people.some(
+    savedRoster({ people, missingBrains: reserved }).some(
       (person) => person.id !== draft.id && person.name.trim().normalize().toLowerCase() === name
     )
   const current = people.find((person) => person.id === draft.id)

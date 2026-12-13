@@ -9,7 +9,7 @@ import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { currentWorkspaceId } from '../../area-catalog'
 import { type Area, useAreas } from '../../area-store'
-import type { Colleague } from '../../colleagues/model'
+import { savedRoster, type Colleague } from '../../colleagues/model'
 import type { SessionAgents } from '../../sessions/session-actions'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { maxVrmBytes } from '../vrm-model'
@@ -269,7 +269,7 @@ export function CharacterExchange({ area, worktreeId, agents, person, onAdded }:
         <CharacterReview
           mode={review.original ? 'export' : 'import'}
           value={review.value}
-          names={area.people.map((p) => p.name)}
+          names={savedRoster(area).map((p) => p.name)}
           brains={agents?.chats ?? []}
           busy={busy}
           error={error}

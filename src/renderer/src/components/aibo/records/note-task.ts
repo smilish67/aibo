@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { approvedKnowledge, parseEditionKey, sentEdition } from '../knowledge/model'
+import {
+  approvedKnowledge,
+  parseEditionKey,
+  sentEdition,
+  type KnowledgeEntry
+} from '../knowledge/model'
 import type { AreaRecords, Ticket } from './model'
 
 export type NoteTaskSource = NonNullable<Ticket['fromNote']>
@@ -18,12 +23,13 @@ const fields = z.object({
   due: z.union([z.iso.date(), z.literal('')]).optional()
 })
 
-export function noteTaskSource(records: AreaRecords, noteId: string): NoteTaskSource | undefined {
+function latestApproval(records: AreaRecords, noteId: string) {
   const notes = records.notes.filter((item) => item.id === noteId)
-  if (notes.length !== 1) {
-    return
-  }
-  const [entry] = approvedKnowledge(notes)
+  return notes.length === 1 ? approvedKnowledge(notes)[0] : undefined
+}
+
+export function noteTaskSource(records: AreaRecords, noteId: string): NoteTaskSource | undefined {
+  const entry = latestApproval(records, noteId)
   return entry ? { noteId, version: entry.version, key: entry.key } : undefined
 }
 
@@ -46,18 +52,34 @@ export function resolveNoteTask(
   return !edition ? 'unavailable' : edition.current ? 'current' : 'previous'
 }
 
-// Display only. A filtered title never falls back to a draft or source excerpt.
+// A filtered title never falls back to a draft or source excerpt.
+function readingLink(records: AreaRecords, noteId: string, entry: KnowledgeEntry) {
+  const note = records.notes.find((item) => item.id === noteId)
+  const original = note?.versions[entry.version - 1].source?.title
+  const title =
+    entry.title.trim() === original?.trim()
+      ? ''
+      : entry.title.replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu, ' ').trim()
+  return { noteId, version: entry.version, title }
+}
+
 export function noteTaskTitle(records: AreaRecords, source: NoteTaskSource | undefined): string {
-  const title = checkedEdition(records, source)?.entry.title
-  if (!title || !source) {
-    return ''
+  const edition = checkedEdition(records, source)
+  return source && edition ? readingLink(records, source.noteId, edition.entry).title : ''
+}
+
+export function noteTaskVersions(records: AreaRecords, source: NoteTaskSource | undefined) {
+  const edition = checkedEdition(records, source)
+  if (!source || !edition) {
+    return
   }
-  const note = records.notes.find((item) => item.id === source.noteId)
-  const original = note?.versions[source.version - 1].source?.title
-  if (title.trim() === original?.trim()) {
-    return ''
+  const { noteId } = source
+  const latest = edition.current ? undefined : latestApproval(records, noteId)
+  return {
+    linked: readingLink(records, noteId, edition.entry),
+    previous: !edition.current,
+    latest: latest && readingLink(records, noteId, latest)
   }
-  return title.replace(/[\p{Cc}\p{Bidi_Control}\s]+/gu, ' ').trim()
 }
 
 export function noteTaskTickets(records: AreaRecords, noteId: string): Ticket[] {

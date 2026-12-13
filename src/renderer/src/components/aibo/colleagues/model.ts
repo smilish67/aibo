@@ -39,3 +39,40 @@ export const colleagueSchema = z.strictObject({
 })
 
 export type Colleague = z.infer<typeof colleagueSchema>
+
+// Keep a saved reference to an absent provider inert. Never pass it to a launch API.
+export const savedBrain = z.string().regex(/^[a-z0-9][a-z0-9._:-]{0,127}$/u)
+export const savedColleague = colleagueSchema.extend({ agent: savedBrain })
+export type SavedColleague = z.infer<typeof savedColleague>
+export type MissingBrain = { position: number; person: SavedColleague }
+
+export function splitRoster(roster: SavedColleague[]) {
+  const people: Colleague[] = []
+  const missingBrains: MissingBrain[] = []
+  for (const [position, person] of roster.entries()) {
+    if (isTuiAgent(person.agent)) {
+      people.push({ ...person, agent: person.agent })
+    } else {
+      missingBrains.push({ position, person })
+    }
+  }
+  return { people, missingBrains: missingBrains.length ? missingBrains : undefined }
+}
+
+export function savedRoster(area: {
+  people: Colleague[]
+  missingBrains?: MissingBrain[]
+}): SavedColleague[] {
+  if (!area.missingBrains?.length) {
+    return area.people
+  }
+  const roster: SavedColleague[] = []
+  let active = 0
+  for (const { position, person } of area.missingBrains) {
+    while (roster.length < position && active < area.people.length) {
+      roster.push(area.people[active++])
+    }
+    roster.push(person)
+  }
+  return roster.concat(area.people.slice(active))
+}

@@ -12,6 +12,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { ModelRetry } from './ModelRetry'
+import { ModelReviewNotice } from './ModelReviewNotice'
 import { RequestedModel } from './RequestedModel'
 import { ModelNotice } from '../colleagues/ModelNotice'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -43,7 +44,7 @@ type Props = {
   blocked: boolean
   modelFailure?: string
   onModelReady: () => void
-  onEdit: () => void
+  onEdit: (hadRecords: boolean) => void
   afterEdit?: Draft['afterEdit']
   change: () => void
   send: (proposal: Proposal) => void
@@ -75,7 +76,7 @@ export function GuideTarget(props: Props) {
           variant="ghost-inset"
           size="sm"
           type="button"
-          disabled={props.blocked}
+          disabled={props.blocked || props.afterEdit?.status === 'saving'}
           onClick={change}
         >
           {t('aibo.guide_change', 'Change colleague')}
@@ -141,7 +142,9 @@ function Conversation({
       : candidates.length === 1 && latest
         ? latest.token
         : 'choose'
-  const token = choice?.target === target ? choice.value : afterEdit ? 'choose' : defaultChoice
+  const editBlocked = !!afterEdit && afterEdit.status !== 'saved'
+  const token =
+    !editBlocked && choice?.target === target ? choice.value : afterEdit ? 'choose' : defaultChoice
   const resume = useAppStore((s) =>
     token === 'new' || token === 'choose'
       ? undefined
@@ -215,17 +218,7 @@ function Conversation({
       data-aibo-guide-send
     >
       {afterEdit && token === 'choose' && (
-        <DialogWarning>
-          {afterEdit === 'removed'
-            ? t(
-                'aibo.guide_edit_removed',
-                'The recipient changed, so file paths were removed. Choose a chat and reselect any records.'
-              )
-            : t(
-                'aibo.guide_edit_review',
-                'Choose a chat before sending. Reselect any records and check any attached file paths.'
-              )}
-        </DialogWarning>
+        <ModelReviewNotice review={afterEdit} person={person} hasPaths={!!files} />
       )}
       <GuideAttachments
         area={area}
@@ -245,7 +238,7 @@ function Conversation({
       />
       <div className="flex gap-2 items-center">
         <Select
-          disabled={blocked}
+          disabled={blocked || editBlocked}
           value={token}
           onValueChange={(value) => {
             setConfirmed(undefined)
@@ -282,7 +275,7 @@ function Conversation({
           </Button>
         )}
       </div>
-      {!missing && <ModelNotice model={person.chatModel} fresh={!resume} />}
+      {!missing && !editBlocked && <ModelNotice model={person.chatModel} fresh={!resume} />}
       {resume && <RequestedModel area={area} row={resume} />}
       {modelError && person.chatModel && (
         <ModelRetry
@@ -292,7 +285,7 @@ function Conversation({
           model={person.chatModel}
           disabled={blocked || unavailable}
           onReady={onModelReady}
-          onEdit={onEdit}
+          onEdit={() => onEdit(knowledgeKeys.length > 0)}
         />
       )}
       {missing && (

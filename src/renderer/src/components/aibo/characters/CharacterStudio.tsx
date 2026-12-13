@@ -12,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { updateArea, type Area } from '../area-store'
 import type { Edit } from '../colleagues/ColleagueEditor'
+import { RestoreColleagues } from '../colleagues/RestoreColleagues'
 import type { Colleague } from '../colleagues/model'
 import { useSessionAgents } from '../sessions/session-actions'
 import { savePeople } from '../sessions/delegation'
@@ -84,7 +85,7 @@ export default function CharacterStudio({ area, worktreeId, focusId }: Props) {
           <h2 className="mr-auto font-semibold text-base">
             {t('aibo.cast_title', 'Character studio')}
           </h2>
-          {empty && (
+          {empty && !area.missingBrains?.length && (
             <div className="flex w-full min-w-0 flex-col items-center gap-3 pb-3 pt-16 text-center break-keep wrap-anywhere">
               <UserPlus className="size-8 text-muted-foreground" />
               <p className="text-base font-semibold">
@@ -169,6 +170,14 @@ export default function CharacterStudio({ area, worktreeId, focusId }: Props) {
             </Button>
           )}
         </div>
+        {!stage && !edit && (
+          <RestoreColleagues
+            area={area}
+            agents={agents}
+            worktreeId={worktreeId}
+            onRestore={select}
+          />
+        )}
         {stage ? (
           <StudioSlot areaId={area.id} />
         ) : active ? (

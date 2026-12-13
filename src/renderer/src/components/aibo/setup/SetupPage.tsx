@@ -222,6 +222,7 @@ function SetupForm({
                 worktreeId={workspace.id}
                 edit={editing.edit}
                 people={area?.people ?? []}
+                reserved={area?.missingBrains}
                 agents={agents}
                 onEdit={(edit) => setEdit({ ...editing, edit })}
                 onCancel={() => setEdit(undefined)}

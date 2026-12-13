@@ -11,7 +11,7 @@ import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/w
 import { currentWorkspaceId } from '../../area-catalog'
 import { areaRoute } from '../../area-navigation'
 import { checkAreaWrites, updateArea, useAreas, type Area } from '../../area-store'
-import { colleagueSchema, type Colleague } from '../../colleagues/model'
+import { colleagueSchema, savedRoster, type Colleague } from '../../colleagues/model'
 import { releaseDetachedCopy } from '../../files/appearance-copies'
 import { importAreaFiles, readCopy, removeCopy, type AreaFile } from '../../files/file-library'
 import { savePeople } from '../../sessions/delegation'
@@ -227,7 +227,7 @@ export async function saveCharacterFile(
 function duplicateId(area: Area, id: string): boolean {
   return (
     id === area.companionId ||
-    area.people.some((row) => row.id === id || row.character?.modelId === id) ||
+    savedRoster(area).some((row) => row.id === id || row.character?.modelId === id) ||
     area.dispatches.some((row) => row.personId === id) ||
     !!area.folderRules?.some((rule) => rule.personId === id) ||
     !!area.recordHints?.hidden.some((hint) => hint.personId === id) ||
@@ -249,10 +249,11 @@ export async function addCharacter(
     const { draft, media } = input
     const id = createNonSecureContextUuid()
     const name = draft.name.trim().normalize().toLowerCase()
+    const roster = savedRoster(area)
     if (
       duplicateId(area, id) ||
-      new Set(area.people.map((p) => p.id)).size !== area.people.length ||
-      area.people.some((p) => p.name.trim().normalize().toLowerCase() === name)
+      new Set(roster.map((p) => p.id)).size !== roster.length ||
+      roster.some((p) => p.name.trim().normalize().toLowerCase() === name)
     ) {
       throw new Error('Duplicate character')
     }

@@ -34,11 +34,15 @@ export function NoteReader({
   view,
   sourceId,
   byId,
+  returnLabel,
+  renderContext,
   children
 }: {
   view: RecordsViewProps
   sourceId: string
   byId: ReadonlyMap<string, Note | undefined>
+  returnLabel?: string
+  renderContext?: (page: NoteLink, navigation: NoteNavigation) => ReactNode
   children: (navigation: NoteNavigation) => ReactNode
 }) {
   const t = useTranslate()
@@ -93,7 +97,7 @@ export function NoteReader({
                 onClick={() => setTrail((path) => path.slice(0, -1))}
               >
                 <ArrowLeft />
-                {t('aibo.setup_back', 'Back')}
+                {trail.length === 1 && returnLabel ? returnLabel : t('aibo.setup_back', 'Back')}
               </Button>
               {note && edition && note.versions.length > 1 && (
                 <Choice
@@ -128,6 +132,7 @@ export function NoteReader({
                     {' · '}
                     {stamp(edition.approvedAt)}
                   </DialogDescription>
+                  {renderContext?.(page, reading)}
                 </DialogHeader>
                 <NoteText draft={edition} view={view} navigation={reading} showTitle={false} />
                 <Backlinks navigation={reading} />

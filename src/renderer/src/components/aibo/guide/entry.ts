@@ -1,11 +1,19 @@
 import { create } from 'zustand'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { maxDraftLength } from '../../../../../shared/aibo/companion'
+import type { Colleague } from '../colleagues/model'
 import type { FolderRequest } from './folder-request'
+
+export type ModelReview = {
+  status: 'saving' | 'saved' | 'unconfirmed'
+  previous: Pick<Colleague, 'agent' | 'chatModel'>
+  hadRecords: boolean
+  removedPaths: boolean
+}
 
 export type Draft = {
   // Preserve the need to choose the conversation even if the request is closed and reopened.
-  afterEdit?: 'review' | 'removed'
+  afterEdit?: ModelReview
   folder?: FolderRequest
   recipientKey?: string
   id: string
@@ -17,6 +25,30 @@ type Guide = { profileId?: string; active?: string; drafts: Draft[]; pending: bo
 
 const maxDrafts = 6
 export const useGuide = create<Guide>(() => ({ drafts: [], pending: false }))
+
+// Text can change while storage flushes. Settle only this edit, even for the same recipient.
+export function finishModelReview(
+  profileId: string,
+  id: string,
+  recipientKey: string,
+  review: ModelReview,
+  saved: boolean
+): void {
+  useGuide.setState((state) => {
+    const draft = state.drafts.find((item) => item.id === id)
+    if (
+      state.profileId !== profileId ||
+      draft?.recipientKey !== recipientKey ||
+      draft.afterEdit !== review
+    ) {
+      return state
+    }
+    const afterEdit: ModelReview = { ...review, status: saved ? 'saved' : 'unconfirmed' }
+    return {
+      drafts: state.drafts.map((item) => (item === draft ? { ...item, afterEdit } : item))
+    }
+  })
+}
 
 export function beginGuide(profileId: string, source?: string): void {
   const state = useGuide.getState()

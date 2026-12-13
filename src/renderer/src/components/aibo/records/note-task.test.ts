@@ -6,6 +6,7 @@ import {
   noteTaskSource,
   noteTaskTickets,
   noteTaskTitle,
+  noteTaskVersions,
   resolveNoteTask
 } from './note-task'
 
@@ -38,6 +39,7 @@ describe('follow-ups for confirmed Arcadia editions', () => {
     for (const records of [area(), area(draft), area(draft, note), area(note, note)]) {
       expect(noteTaskSource(records, note.id)).toBeUndefined()
       expect(resolveNoteTask(records, source)).toBe('unavailable')
+      expect(noteTaskVersions(records, source)).toBeUndefined()
       expect(noteTaskTitle(records, source)).toBe('')
       expect(createNoteTask(records, source, fields, 'task')).toEqual({
         ok: false,
@@ -115,6 +117,46 @@ describe('follow-ups for confirmed Arcadia editions', () => {
     })
   })
 
+  it('keeps the linked approval separate from the latest after a round trip', () => {
+    const { records, source } = create()
+    const first = { noteId: 'subtitles', version: 1, title: '자막 검토 기준' }
+    expect(noteTaskVersions(records, source)).toEqual({
+      linked: first,
+      previous: false,
+      latest: undefined
+    })
+    const revised = {
+      ...note,
+      versions: [
+        approved,
+        { ...approved, title: '두 번째 기준', approvedAt: 200 },
+        { ...approved, title: '새 검토 기준', approvedAt: 300 }
+      ]
+    }
+    const restored = parseRecords(JSON.parse(JSON.stringify({ ...records, notes: [revised] })))!
+    const ticket = restored.tickets[0]
+    expect(noteTaskVersions(restored, ticket.fromNote)).toEqual({
+      linked: first,
+      previous: true,
+      latest: { noteId: 'subtitles', version: 3, title: '새 검토 기준' }
+    })
+    expect(ticket.fromNote).toEqual(source)
+    const changed = [{ ...approved, body: '다른 판' }, ...revised.versions.slice(1)]
+    expect(noteTaskVersions(area({ ...revised, versions: changed }), source)).toBeUndefined()
+  })
+
+  it('does not expose a private reply or draft title in the latest approval shortcut', () => {
+    const { source } = create()
+    const directReply = { request: '비공개 요청', quote: '비공개 답변' }
+    const latest = { ...approved, title: directReply.quote, directReply, approvedAt: 200 }
+    const revised = area({ ...note, versions: [approved, latest] })
+    expect(noteTaskVersions(revised, source)?.latest).toEqual({
+      noteId: 'subtitles',
+      version: 2,
+      title: ''
+    })
+  })
+
   it('does not redirect an ambiguous ticket, a mismatched key, or a forged version', () => {
     const { records, ticket, source } = create()
     const other = { ...note, id: 'other' }
@@ -127,6 +169,7 @@ describe('follow-ups for confirmed Arcadia editions', () => {
       { ...source, key: 'broken' }
     ]) {
       expect(resolveNoteTask(current, pin)).toBe('unavailable')
+      expect(noteTaskVersions(current, pin)).toBeUndefined()
       expect(createNoteTask(current, pin, fields, 'new-id')).toEqual({ ok: false, reason: 'stale' })
       const wrong = { ...ticket, id: 'wrong', fromNote: pin }
       for (const tickets of [

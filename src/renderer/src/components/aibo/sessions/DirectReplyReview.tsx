@@ -123,10 +123,12 @@ function ReplyAction(source: DispatchRef) {
   const [error, setError] = useState<string>()
   const job = useRef<AbortController | null>(null)
   const noteId = directReplyId(source)
-  const existing = area.records.notes.some((note) => note.id === noteId)
+  const matches = area.records.notes.filter((note) => note.id === noteId)
+  const existing = matches.length > 0
   const available = latestInChat(area, row) && (status === 'open' || status === 'done')
   const visible = active && data.ready && data.profileId === profileId
   const blocked = !!data.error || data.conflict
+  const note = !blocked && !data.pending && matches.length === 1 ? matches[0] : undefined
   const saving = phase === 'save'
   const changed = t(
     'aibo.direct_review_changed',
@@ -233,6 +235,15 @@ function ReplyAction(source: DispatchRef) {
     return null
   }
 
+  let openLabel = t('aibo.direct_review_open', 'Open in Arcadia')
+  if (note?.draft) {
+    openLabel = t('aibo.performer_note_open', 'Open draft')
+  } else if (note?.versions.length) {
+    openLabel = t('aibo.note_task_open', 'Open approved version {{version}}', {
+      version: note.versions.length
+    })
+  }
+
   return (
     <>
       <Button
@@ -253,7 +264,7 @@ function ReplyAction(source: DispatchRef) {
         {phase === 'read'
           ? t('aibo.assign_reading', 'Reading…')
           : existing
-            ? t('aibo.direct_review_open', 'Open in Arcadia')
+            ? openLabel
             : t('aibo.direct_review_create', 'Draft from reply')}
       </Button>
       {!draft && (blocked || (existing && data.pending)) && (
@@ -286,7 +297,7 @@ function ReplyAction(source: DispatchRef) {
               <DialogDescription>
                 {t(
                   'aibo.direct_review_description',
-                  'The original and its source stay private. Add a separate summary now or before approving in Arcadia.'
+                  'Save a private draft in Arcadia. Your summary becomes the note’s content. If you leave it blank, add it before approval.'
                 )}
               </DialogDescription>
             </DialogHeader>
@@ -299,8 +310,18 @@ function ReplyAction(source: DispatchRef) {
               <dd>
                 <bdi>{draft.source.area.project}</bdi> / <bdi>{draft.source.area.title}</bdi>
               </dd>
-              <dt>{t('aibo.direct_review_request', 'Request summary')}</dt>
-              <dd className="select-text">{draft.review.request}</dd>
+              <dt>{t('aibo.direct_review_request', 'Request excerpt')}</dt>
+              <dd className="space-y-1">
+                <p className="select-text" dir="auto">
+                  {draft.review.request}
+                </p>
+                <p className="text-muted-foreground">
+                  {t(
+                    'aibo.direct_excerpt_scope',
+                    'Up to 100 characters of your request. Role instructions and attachments are omitted.'
+                  )}
+                </p>
+              </dd>
               <dt>{t('aibo.knowledge_citation', 'Evidence')}</dt>
               <dd className="select-text whitespace-pre-wrap">
                 <bdi>{draft.review.citation}</bdi>
@@ -308,10 +329,11 @@ function ReplyAction(source: DispatchRef) {
             </dl>
             <div className="space-y-1.5">
               <p className="text-xs font-medium" id={`${id}-quote`}>
-                {t('aibo.direct_review_quote', 'Original quote')}
+                {t('aibo.direct_review_quote', 'Original reply')}
               </p>
               <blockquote
                 aria-labelledby={`${id}-quote`}
+                dir="auto"
                 tabIndex={0}
                 className="scrollbar-sleek max-h-28 overflow-y-auto rounded-md bg-muted p-3 text-xs select-text whitespace-pre-wrap wrap-anywhere"
               >

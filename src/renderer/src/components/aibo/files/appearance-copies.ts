@@ -1,8 +1,9 @@
 import { checkAreaWrites, useAreas, type Area } from '../area-store'
+import { savedRoster } from '../colleagues/model'
 import { removeCopy, type AreaFile } from './file-library'
 
 export function appearanceOwners(area: Area, fileId: string) {
-  return area.people.filter((person) => person.character?.modelId === fileId)
+  return savedRoster(area).filter((person) => person.character?.modelId === fileId)
 }
 
 export function hasCopyReference(area: Area, fileId: string): boolean {

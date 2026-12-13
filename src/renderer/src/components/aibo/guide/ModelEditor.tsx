@@ -11,7 +11,7 @@ import { DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { sameStructuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store'
-import { updateArea, useAreas } from '../area-store'
+import { checkAreaWrites, updateArea, useAreas } from '../area-store'
 import type { WorkspaceLink } from '../area-catalog'
 import { ColleagueEditor, sameProfile, type Edit } from '../colleagues/ColleagueEditor'
 import type { Colleague } from '../colleagues/model'
@@ -20,7 +20,7 @@ import { guideMember, guideWorkspaceMatches } from '../sessions/guide-routing'
 import { useSessionAgents } from '../sessions/session-actions'
 import { teamWorkspace } from '../sessions/team-routing'
 import { destinationKey, destinationLabel, type Destination } from './GuidePeople'
-import { useGuide, type Draft } from './entry'
+import { finishModelReview, useGuide, type Draft, type ModelReview } from './entry'
 import { folderContext } from './folder-request'
 
 export type Recovery = {
@@ -28,16 +28,35 @@ export type Recovery = {
   target: Destination
   workspace: WorkspaceLink
   draft: Draft
+  hadRecords: boolean
 }
 
-function currentArea({ profile, target, workspace, draft }: Recovery) {
-  const app = useAppStore.getState()
+function currentArea(editing: Recovery) {
+  const { profile, draft } = editing
   const guide = useGuide.getState()
+  if (
+    guide.profileId !== profile ||
+    guide.active !== draft.id ||
+    guide.pending ||
+    guide.drafts.find((item) => item.id === draft.id) !== draft
+  ) {
+    return
+  }
+  return matchingArea(editing)
+}
+
+function matchingArea({
+  profile,
+  target,
+  workspace
+}: Pick<Recovery, 'profile' | 'target' | 'workspace'>) {
+  const app = useAppStore.getState()
   const data = useAreas.getState()
   const matches = data.areas.filter((area) => area.id === target.area.id)
   const area = matches[0]
   if (
     !area ||
+    area.archived ||
     matches.length !== 1 ||
     !data.ready ||
     data.error ||
@@ -49,10 +68,6 @@ function currentArea({ profile, target, workspace, draft }: Recovery) {
     (app.activeWorktreeId === workspace.id &&
       app.activeWorkspaceExecutionHostId != null &&
       app.activeWorkspaceExecutionHostId !== workspace.host) ||
-    guide.profileId !== profile ||
-    guide.active !== draft.id ||
-    guide.pending ||
-    guide.drafts.find((item) => item.id === draft.id) !== draft ||
     area.projectId !== target.area.projectId ||
     destinationKey(area, target.person) !== target.key ||
     !guideMember(area, target.person) ||
@@ -67,14 +82,21 @@ function currentArea({ profile, target, workspace, draft }: Recovery) {
   return area
 }
 
+// The area store updates optimistically. Confirm the write and its destination together.
+async function confirmSave(editing: Recovery, review: ModelReview) {
+  const written = await checkAreaWrites().catch(() => false)
+  const saved = written && !useAreas.getState().pending && !!matchingArea(editing)
+  finishModelReview(editing.profile, editing.draft.id, editing.target.key, review, saved)
+}
+
 type Props = {
   editing: Recovery
   currentKey?: string
   onCancel: () => void
-  onSaved: (key: string, changedModel: boolean) => void
+  onReview: (key: string, changedModel: boolean) => void
 }
 
-export function ModelEditor({ editing, currentKey, onCancel, onSaved }: Props) {
+export function ModelEditor({ editing, currentKey, onCancel, onReview }: Props) {
   const t = useTranslate()
   const { target, profile, draft, workspace } = editing
   const original = target.person
@@ -134,20 +156,20 @@ export function ModelEditor({ editing, currentKey, onCancel, onSaved }: Props) {
         : undefined
     const key = destinationKey(area, person)
     const updated = area.people.map((p) => (p.id === person.id ? person : p))
+    const afterEdit: ModelReview = {
+      status: 'saving',
+      previous: { agent: original.agent, chatModel: original.chatModel },
+      hadRecords: editing.hadRecords,
+      removedPaths: !!draft.folder && !folder
+    }
     updateArea(area.id, savePeople(area, updated))
     useGuide.setState((state) => ({
       drafts: state.drafts.map((item): Draft =>
-        item === draft
-          ? {
-              ...draft,
-              recipientKey: key,
-              folder,
-              afterEdit: draft.folder && !folder ? 'removed' : 'review'
-            }
-          : item
+        item === draft ? { ...draft, recipientKey: key, folder, afterEdit } : item
       )
     }))
-    onSaved(key, person.agent !== original.agent || person.chatModel !== original.chatModel)
+    void confirmSave({ ...editing, target: { ...target, key, person } }, afterEdit)
+    onReview(key, person.agent !== original.agent || person.chatModel !== original.chatModel)
   }
 
   return (
@@ -183,8 +205,14 @@ export function ModelEditor({ editing, currentKey, onCancel, onSaved }: Props) {
             <p className="text-xs text-muted-foreground">
               {t(
                 'aibo.guide_edit_hint',
-                'Load the model list to pick a replacement, or use the agent default. Saving keeps the unsent message. Changing the name, role or agent removes file paths.'
+                'Use Load models to find a replacement, or choose the agent default. Saving does not send your request.'
               )}
+              {draft.folder && ' '}
+              {draft.folder &&
+                t(
+                  'aibo.guide_edit_paths_hint',
+                  'Changing the name, role or agent removes copied file paths from the request.'
+                )}
             </p>
             {!agents && (
               <p role="status" className="text-xs text-muted-foreground">
@@ -195,12 +223,19 @@ export function ModelEditor({ editing, currentKey, onCancel, onSaved }: Props) {
               worktreeId={workspace.id}
               edit={edit}
               people={people}
+              reserved={target.area.missingBrains}
               agents={agents}
               disableSave={!available}
               onEdit={setEdit}
               onSave={save}
               onCancel={onCancel}
-            />
+            >
+              <p role="status" className="text-xs font-medium wrap-anywhere">
+                {t('aibo.guide_edit_pending', 'New chat model to save · {{model}}', {
+                  model: edit.draft.chatModel ?? t('aibo.people_model_default', 'Agent default')
+                })}
+              </p>
+            </ColleagueEditor>
           </>
         )}
       </DialogContent>

@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { BookOpen, Check, Send } from 'lucide-react'
+import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pending'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAreas } from '../area-store'
 import { Attachment, Citation, Field, FileChoice } from './controls'
 import { LinkPicker, NoteLinks, type NoteNavigation } from './NoteLinks'
 import { linkTarget, noteLinkLimit } from './note-links'
@@ -12,6 +14,7 @@ import { promoteDraft, type Note, type Draft, type RecordsViewProps } from './mo
 
 function ReplyEvidence({ original }: { original: NonNullable<Draft['directReply']> }) {
   const t = useTranslate()
+  const quoteId = useId()
   const [open, setOpen] = useState(false)
   return (
     <details
@@ -19,31 +22,82 @@ function ReplyEvidence({ original }: { original: NonNullable<Draft['directReply'
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">
-        {t('aibo.direct_source', 'Original request summary and reply')}
+        {t('aibo.direct_source', 'Request excerpt and original reply')}
       </summary>
       {open && (
         <>
           {original.attribution && <p dir="auto">{original.attribution}</p>}
-          <p className="select-text whitespace-pre-wrap wrap-anywhere" dir="auto">
-            {original.request}
-          </p>
-          <blockquote
-            className="scrollbar-sleek max-h-56 overflow-auto border-s-2 ps-3 text-sm leading-6 whitespace-pre-wrap wrap-anywhere select-text"
-            dir="auto"
-            tabIndex={0}
-          >
-            {original.quote}
-          </blockquote>
+          <dl className="space-y-3">
+            <div className="space-y-1">
+              <dt className="font-medium">{t('aibo.direct_review_request', 'Request excerpt')}</dt>
+              <dd className="select-text whitespace-pre-wrap wrap-anywhere" dir="auto">
+                {original.request}
+              </dd>
+              <dd className="text-muted-foreground">
+                {t(
+                  'aibo.direct_excerpt_scope',
+                  'Up to 100 characters of your request. Role instructions and attachments are omitted.'
+                )}
+              </dd>
+            </div>
+            <div className="space-y-1">
+              <dt id={quoteId} className="font-medium">
+                {t('aibo.direct_review_quote', 'Original reply')}
+              </dt>
+              <dd>
+                <blockquote
+                  aria-labelledby={quoteId}
+                  className="scrollbar-sleek max-h-56 overflow-auto border-s-2 ps-3 text-sm leading-6 whitespace-pre-wrap wrap-anywhere select-text"
+                  dir="auto"
+                  tabIndex={0}
+                >
+                  {original.quote}
+                </blockquote>
+              </dd>
+            </div>
+          </dl>
           <p className="text-muted-foreground">
             {t(
               'aibo.direct_source_scope',
-              'The original stays here. Review your edits before sharing an approved version.'
+              'The excerpt and original reply stay private. Check your own text for sensitive details before sharing.'
             )}
           </p>
         </>
       )}
     </details>
   )
+}
+
+function NoteSaveStatus({ editing = false }: { editing?: boolean }) {
+  const t = useTranslate()
+  const failed = useAreas((s) => !!s.error || s.conflict)
+  const pending = useAreas((s) => s.pending)
+  const showSaving = useDeferredPending(pending)
+  if (failed) {
+    return (
+      <p role="alert" className="text-xs text-destructive">
+        {t(
+          'aibo.note_save_unconfirmed',
+          'Couldn’t confirm the save. Check the area’s save status before closing.'
+        )}
+      </p>
+    )
+  }
+  if (pending && showSaving) {
+    return (
+      <p role="status" className="text-xs text-muted-foreground">
+        {t('aibo.web_clip_saving', 'Saving changes…')}
+      </p>
+    )
+  }
+  return editing ? (
+    <p className="text-xs text-muted-foreground">
+      {t(
+        'aibo.note_draft_autosave',
+        'Draft edits save automatically. Approval is a separate step.'
+      )}
+    </p>
+  ) : null
 }
 
 export function NoteText({
@@ -60,6 +114,7 @@ export function NoteText({
   const t = useTranslate()
   return (
     <div className="space-y-3">
+      <NoteSaveStatus />
       {showTitle && (
         <h2 className="select-text text-xl font-semibold break-words">{draft.title}</h2>
       )}
@@ -95,6 +150,7 @@ export function EditDraft({
 }) {
   const t = useTranslate()
   const [confirming, confirm] = useState(false)
+  const waitingForSave = useAreas((s) => s.pending || !!s.error || s.conflict)
   const links = draft.links ?? []
   const validLinks =
     links.length <= noteLinkLimit &&
@@ -127,7 +183,11 @@ export function EditDraft({
           <Button size="sm" variant="ghost" onClick={() => confirm(false)}>
             {t('aibo.back_to_editing_13cb82', 'Back to editing')}
           </Button>
-          <Button size="sm" disabled={!ready} onClick={() => save(promoteDraft(note, Date.now()))}>
+          <Button
+            size="sm"
+            disabled={!ready || waitingForSave}
+            onClick={() => save(promoteDraft(note, Date.now()))}
+          >
             <Check />
             {t('aibo.approve_as_is_cde7fc', 'Approve as is')}
           </Button>
@@ -139,6 +199,9 @@ export function EditDraft({
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="compactMuted">{t('aibo.draft_d9aaeb', 'Draft')}</Badge>
+        {draft.directReply && (
+          <Badge variant="compactMuted">{t('aibo.direct_private', 'Private')}</Badge>
+        )}
         {note.versions.length > 0 && (
           <>
             <Button
@@ -163,6 +226,7 @@ export function EditDraft({
           </>
         )}
       </div>
+      <NoteSaveStatus editing />
       <Field label={t('aibo.heading_078b3a', 'Heading')}>
         <Input
           variant="name"
