@@ -16,8 +16,9 @@ type Reference = { area: Area; row: Dispatch; profile: string }
 
 export function visitChat({ area, row, profile }: Reference, onOpen: () => void, failed: string) {
   try {
-    openDispatch({ profileId: profile, area, viewer: area, row })
-    onOpen()
+    if (openDispatch({ profileId: profile, area, viewer: area, row })) {
+      onOpen()
+    }
   } catch {
     toast.error(failed)
   }

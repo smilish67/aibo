@@ -171,13 +171,13 @@ export function currentSessionTab(worktreeId: string, id: string): Tab | undefin
   return currentSession(worktreeId, id)?.tab
 }
 
-export function openAreaSession(worktreeId: string, id: string): void {
+export function openAreaSession(worktreeId: string, id: string): boolean {
   const tab = currentSessionTab(worktreeId, id)
   if (!tab) {
     toast.error(
       translate('aibo.session_not_found_in_this_5ed6ae', 'Session not found in this workspace.')
     )
-    return
+    return false
   }
   const state = useAppStore.getState()
   clearClientHostedBrowserRowSelection()
@@ -190,12 +190,14 @@ export function openAreaSession(worktreeId: string, id: string): void {
       toast.error(
         translate('aibo.couldnt_open_the_original_chat_0cf4f4', 'Couldn’t open the original chat.')
       )
+      return false
     }
-    return
+    return true
   }
   state.focusGroup(worktreeId, tab.groupId)
   activateCyclableTab(state, { type: 'terminal', id: tab.entityId, tabId: id })
   focusTerminalTabSurface(tab.entityId, null, {
     shouldFocus: () => selectFrontTab(useAppStore.getState())?.id === id
   })
+  return true
 }

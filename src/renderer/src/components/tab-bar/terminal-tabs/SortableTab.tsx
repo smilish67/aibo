@@ -1,4 +1,5 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { DispatchTabFlash } from '@/components/aibo/tabs/DispatchTabFlash'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -236,6 +237,14 @@ export default function SortableTab({
         }
       }}
     >
+      {isActive && nativeChat && (
+        <DispatchTabFlash
+          worktreeId={tab.worktreeId}
+          groupId={groupId}
+          tabId={unifiedTabId}
+          sessionId={nativeChat.sessionId}
+        />
+      )}
       {showUnreadActivity && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
         <span

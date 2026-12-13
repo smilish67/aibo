@@ -18,6 +18,7 @@ import { type Area, useAreas, matchesArea } from '../area-store'
 import type { SharedChannels } from '../records/model'
 import { currentSessionTab, openAreaSession } from './area-session-tabs'
 import { destinationState, matchesDispatch, type Dispatch } from './delegation'
+import { clearChatFlash, flashOpenedChat } from './flash-opened-chat'
 import { SessionProblem } from './session-html'
 import { teamChatTab, teamWorkspace } from './team-routing'
 
@@ -125,6 +126,13 @@ function checked(ref: DispatchRef) {
   currentArea(areas, viewer)
   const area = currentArea(areas, ref.area)
   const state = useAppStore.getState()
+  if (
+    state.activeOrcaProfileId !== profileId ||
+    state.orcaProfileSwitching ||
+    !state.workspaceSessionReady
+  ) {
+    throw changed()
+  }
   const links = workspaceCatalog(state)
   const workspace = teamWorkspace(state, area, links)
   const peers = activeDispatches(areas)
@@ -196,7 +204,8 @@ export function openDispatchSource(ref: DispatchRef): void {
   }
 }
 
-export function openDispatch(ref: DispatchRef): void {
+export function openDispatch(ref: DispatchRef): boolean {
+  clearChatFlash()
   const { current, workspace, state } = live(ref)
   if (current?.key !== workspace.key || state.activeView !== 'terminal') {
     const options = {
@@ -213,10 +222,17 @@ export function openDispatch(ref: DispatchRef): void {
       if (!result.refused.failureNotified) {
         throw changed()
       }
-      return
+      return false
     }
   }
   // Activation can change tab ownership. Never look up by sender or create a replacement chat.
-  const { row } = activeSession(ref)
-  openAreaSession(row.worktreeId, row.tabId)
+  const session = activeSession(ref)
+  const { row } = session
+  if (!openAreaSession(row.worktreeId, row.tabId)) {
+    return false
+  }
+  if (ref.profileId && row.directLabel && !row.setup) {
+    flashOpenedChat(ref.profileId, session)
+  }
+  return true
 }
