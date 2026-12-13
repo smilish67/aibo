@@ -1,9 +1,10 @@
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { DialogError } from '@/components/ui/dialog-parts'
-import { useTranslate } from '@/i18n/use-translate'
-import type { Preference } from '../knowledge/preferences'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { preferenceMatches, type Preference } from '../knowledge/preferences'
 import { repeatedRecords, type RepeatedRecord } from '../knowledge/repeated'
 import { sentEdition } from '../knowledge/model'
 import { preferenceEvidence } from '../knowledge/preference-routing'
@@ -11,35 +12,49 @@ import { savePreference, type RuleTarget } from '../knowledge/hint-settings'
 import { PreferenceDialog } from './PreferenceDialog'
 import type { Props } from './RecordHints'
 
-type ListProps = Pick<Props, 'area' | 'disabled'> & {
+export type ReviewTarget = RuleTarget & { deleting?: boolean }
+
+type ListProps = Pick<Props, 'area' | 'disabled' | 'text'> & {
   rules: Preference[]
   repeated: RepeatedRecord[]
-  onEdit: (target: RuleTarget) => void
-  showMiss: boolean
+  onEdit: (target: ReviewTarget) => void
 }
 
-export function PreferenceList({ rules, area, disabled, repeated, onEdit, showMiss }: ListProps) {
+export function PreferenceList({ rules, area, disabled, repeated, onEdit, text }: ListProps) {
   const t = useTranslate()
+  const locale = useIntlLocale()
+  const stamp = useMemo(
+    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
+    [locale]
+  )
   const [open, setOpen] = useState(false)
   const id = useId()
   const title = t('aibo.pref_manage', 'Manage suggestion conditions')
   const active = new Set(repeated.map(({ entry }) => entry.key))
+  const showMiss = rules.some(
+    (rule) => active.has(rule.key) && !preferenceMatches(rule.phrase, text)
+  )
   return (
     <div className="min-w-0 space-y-1">
       {showMiss && (
         <p className="px-1.5 text-xs text-muted-foreground">
-          {t('aibo.pref_miss', 'This request doesn’t match any saved conditions.')}
+          {t(
+            'aibo.pref_miss',
+            'Some records were skipped because this request lacks the required phrase. Search for them under “Attach Arcadia records” to attach them yourself.'
+          )}
         </p>
       )}
       <Button
         size="xs"
         variant="ghost-inset"
         type="button"
+        className="group"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
       >
-        {title}
+        <ChevronRight aria-hidden="true" className="group-aria-expanded:rotate-90" />
+        {title} ({rules.length})
       </Button>
       <div id={id} hidden={!open} className="space-y-1 px-1.5">
         {open && (
@@ -47,13 +62,14 @@ export function PreferenceList({ rules, area, disabled, repeated, onEdit, showMi
             <p className="text-xs text-muted-foreground">
               {t(
                 'aibo.pref_management',
-                'Only records with two recent direct sends of this exact version are eligible. Removing a condition lets Aibo suggest the record for any request again.'
+                'Each condition applies to one version sent directly at least twice. Deleting it removes the phrase requirement.'
               )}
             </p>
             <ul aria-label={title} className="scrollbar-sleek max-h-56 divide-y overflow-auto">
               {rules.map((rule, index) => {
                 const source = sentEdition(area.records.notes, rule.key)
                 const name = source?.entry.title
+                const target = { area, key: rule.key, personId: rule.personId, before: rule }
                 const description = `${id}-${index}`
                 return (
                   <li key={rule.key} className="flex min-w-0 flex-wrap items-center gap-2 py-2">
@@ -75,10 +91,19 @@ export function PreferenceList({ rules, area, disabled, repeated, onEdit, showMi
                         ) : (
                           t('aibo.pref_unavailable', 'Record unavailable')
                         )}
-                        {!active.has(rule.key) && (
-                          <> · {t('aibo.pref_inactive', 'Suggestions paused')}</>
-                        )}
                       </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t('aibo.preference_confirmed', 'Last confirmed {{date}}', {
+                          date: stamp.format(rule.confirmedAt)
+                        })}
+                      </p>
+                      {!active.has(rule.key) && (
+                        <p className="text-xs text-muted-foreground">
+                          {area.recordHints?.disabled
+                            ? t('aibo.pref_area_off', 'Condition saved · Area suggestions off')
+                            : t('aibo.pref_inactive', 'Currently ineligible for suggestions')}
+                        </p>
+                      )}
                     </div>
                     <Button
                       type="button"
@@ -86,11 +111,19 @@ export function PreferenceList({ rules, area, disabled, repeated, onEdit, showMi
                       variant="outline"
                       disabled={disabled}
                       aria-describedby={description}
-                      onClick={() =>
-                        onEdit({ area, key: rule.key, personId: rule.personId, before: rule })
-                      }
+                      onClick={() => onEdit(target)}
                     >
                       {t('aibo.pref_edit', 'Edit condition')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost-muted-destructive"
+                      disabled={disabled}
+                      aria-describedby={description}
+                      onClick={() => onEdit({ ...target, deleting: true })}
+                    >
+                      {t('aibo.preference_delete_start', 'Delete condition…')}
                     </Button>
                   </li>
                 )
@@ -104,11 +137,13 @@ export function PreferenceList({ rules, area, disabled, repeated, onEdit, showMi
 }
 
 type ReviewProps = Pick<Props, 'person' | 'area' | 'workspace' | 'channels' | 'disabled'> & {
-  target: RuleTarget
+  target: ReviewTarget
+  toastId: string
   onClose: () => void
 }
 export function RuleReview({
   target,
+  toastId,
   area,
   person,
   workspace,
@@ -150,7 +185,7 @@ export function RuleReview({
     }[status]
     onClose()
     if (status === 'saved' || status === 'deleted') {
-      toast.success(message)
+      toast.success(message, { id: toastId })
     } else {
       toast.error(message)
     }
@@ -167,6 +202,7 @@ export function RuleReview({
       personName={person.name}
       record={record}
       initial={before}
+      startDeleting={target.deleting}
       disabled={disabled || saving}
       onCancel={onClose}
       onChange={(phrase) => void confirm(phrase)}

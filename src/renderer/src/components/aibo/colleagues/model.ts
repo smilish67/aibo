@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { motionSchema } from '../characters/motion'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { MAX_CONTEXT_MODEL_ID_CHARS } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -19,6 +20,8 @@ export const chatModelSchema = z
 
 export const appearanceSchema = z.strictObject({
   modelId: z.uuid().optional(),
+  motion: motionSchema.optional(),
+  playOnRequest: z.boolean().optional(),
   line: z.string().max(250),
   voice: z.strictObject({
     uri: z.string().max(2048),
@@ -42,7 +45,15 @@ export type Colleague = z.infer<typeof colleagueSchema>
 
 // Keep a saved reference to an absent provider inert. Never pass it to a launch API.
 export const savedBrain = z.string().regex(/^[a-z0-9][a-z0-9._:-]{0,127}$/u)
-export const savedColleague = colleagueSchema.extend({ agent: savedBrain })
+// Corrupt optional motion data must not block the rest of a profile on startup.
+const savedAppearance = appearanceSchema.extend({
+  motion: motionSchema.optional().catch(undefined),
+  playOnRequest: z.boolean().optional().catch(undefined)
+})
+export const savedColleague = colleagueSchema.extend({
+  agent: savedBrain,
+  character: savedAppearance.optional()
+})
 export type SavedColleague = z.infer<typeof savedColleague>
 export type MissingBrain = { position: number; person: SavedColleague }
 

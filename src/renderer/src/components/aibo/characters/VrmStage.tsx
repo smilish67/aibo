@@ -13,13 +13,15 @@ import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm'
 import { fields, list } from './VrmData'
 import { maxVrmBytes, validateVrm } from './vrm-model'
 import { poseAvatar, type Reaction } from './VrmMotion'
+import { motionPlayer, type MotionInput } from './motion-playback'
 
-type Props = Reaction & {
-  blob: Blob
-  name: string
-  onReady: () => void
-  onError: () => void
-}
+type Props = Reaction &
+  MotionInput & {
+    blob: Blob
+    name: string
+    onReady: () => void
+    onError: () => void
+  }
 
 function localLoader(signal: AbortSignal) {
   const manager = new LoadingManager()
@@ -98,6 +100,7 @@ function mount(host: HTMLDivElement, blob: Blob, current: () => Props) {
       return
     }
     controller.abort()
+    delete host.dataset.aiboMotion
     cancelAnimationFrame(frame)
     observer?.disconnect()
     if (avatar) {
@@ -131,6 +134,7 @@ function mount(host: HTMLDivElement, blob: Blob, current: () => Props) {
     avatar = vrm
     VRMUtils.rotateVRM0(vrm)
     const pose = poseAvatar(vrm)
+    const play = motionPlayer(current())
     const scene = new Scene()
     const key = new DirectionalLight(0xfff1de, 1.75)
     key.position.set(3, 4, 5)
@@ -210,7 +214,9 @@ function mount(host: HTMLDivElement, blob: Blob, current: () => Props) {
       if (!visible || document.hidden || now - last < 1000 / 32) {
         return
       }
-      const { mood, intensity } = current()
+      const input = current()
+      const { mood, intensity } = input
+      const step = play(now, input, motion.matches)
       if (!dirty && motion.matches && previous?.mood === mood && previous.intensity === intensity) {
         return
       }
@@ -219,8 +225,16 @@ function mount(host: HTMLDivElement, blob: Blob, current: () => Props) {
       previous = { mood, intensity }
       dirty = false
       try {
-        pose.update(dt, previous, pointer, motion.matches)
+        pose.update(dt, previous, pointer, motion.matches, step)
         view.render(scene, pose.camera)
+        const active = step && (input.previewMotion ? 'preview' : 'request')
+        if (host.dataset.aiboMotion !== active) {
+          if (active) {
+            host.dataset.aiboMotion = active
+          } else {
+            delete host.dataset.aiboMotion
+          }
+        }
       } catch {
         fail()
         return

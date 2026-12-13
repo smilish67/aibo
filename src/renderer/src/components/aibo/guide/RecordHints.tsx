@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -24,8 +25,7 @@ import type { SharedChannels } from '../records/model'
 
 import { displayHint, RecordHint } from './RecordHint'
 import { preferredRecords } from '../knowledge/preference-routing'
-import { PreferenceList, RuleReview } from './PreferenceList'
-import type { RuleTarget } from '../knowledge/hint-settings'
+import { PreferenceList, RuleReview, type ReviewTarget } from './PreferenceList'
 
 export type Props = {
   text: string
@@ -56,7 +56,8 @@ export function RecordHints({
     () => hiddenHintCount(area.recordHints, person.id),
     [area.recordHints, person.id]
   )
-  const [target, setTarget] = useState<RuleTarget>()
+  const toastId = useId()
+  const [target, setTarget] = useState<ReviewTarget>()
   const rules = area.preferences?.filter((rule) => rule.personId === person.id) ?? []
   const repeated = useMemo(
     () => repeatedRecords(area, person, channels, workspace),
@@ -79,7 +80,7 @@ export function RecordHints({
   const hiding =
     forPerson && 'key' in change ? records.find(({ key }) => key === change.key) : undefined
   const label = t('aibo.recall_title', 'Frequently sent records')
-  const toggle = t('aibo.recall_enabled', 'Get suggestions in this area')
+  const toggle = t('aibo.recall_enabled', 'Suggest records for all colleagues in this area')
   const basis = t(
     'aibo.recall_basis',
     'We suggest up to 3 records whose latest approved version you attached to at least two direct requests to {{name}} in this area. Area standards are excluded. You choose what to attach.',
@@ -93,6 +94,10 @@ export function RecordHints({
     'aibo.recall_restore_scope',
     '“Restore hidden suggestions” applies only to this colleague in this area. It leaves the area’s on/off setting unchanged.'
   )
+  function reviewCondition(next: ReviewTarget) {
+    toast.dismiss(toastId)
+    setTarget(next)
+  }
   function review(next: HintChange) {
     previous.current =
       document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
@@ -124,35 +129,9 @@ export function RecordHints({
               ? basis
               : t(
                   'aibo.recall_off',
-                  'Suggestions are off for all colleagues in this area. You can still attach records from Arcadia.'
+                  'Record suggestions are off for everyone in this area. Your conditions are saved. You can still search Arcadia and attach records yourself.'
                 )}
           </p>
-          {records.length > 0 && (
-            <ul aria-label={label} className="@container/recall divide-y">
-              {records.map((record) => (
-                <RecordHint
-                  key={record.key}
-                  record={record}
-                  person={person}
-                  value={value}
-                  onChange={onChange}
-                  disabled={disabled}
-                  onConfigure={() => setTarget({ area, personId: person.id, key: record.key })}
-                  onHide={() => review({ personId: person.id, key: record.key })}
-                />
-              ))}
-            </ul>
-          )}
-          {rules.length > 0 && (
-            <PreferenceList
-              rules={rules}
-              area={area}
-              disabled={disabled}
-              repeated={repeated}
-              onEdit={setTarget}
-              showMiss={!records.length && repeated.length > 0}
-            />
-          )}
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-1.5">
             <Label variant="dialog" className="min-h-6">
               <Checkbox
@@ -184,11 +163,40 @@ export function RecordHints({
               </Button>
             </div>
           </div>
+          {records.length > 0 && (
+            <ul aria-label={label} className="@container/recall divide-y">
+              {records.map((record) => (
+                <RecordHint
+                  key={record.key}
+                  record={record}
+                  person={person}
+                  value={value}
+                  onChange={onChange}
+                  disabled={disabled}
+                  onConfigure={() =>
+                    reviewCondition({ area, personId: person.id, key: record.key })
+                  }
+                  onHide={() => review({ personId: person.id, key: record.key })}
+                />
+              ))}
+            </ul>
+          )}
+          {rules.length > 0 && (
+            <PreferenceList
+              rules={rules}
+              area={area}
+              disabled={disabled}
+              repeated={repeated}
+              onEdit={reviewCondition}
+              text={text}
+            />
+          )}
         </div>
       </CollapsibleContent>
       {target && (
         <RuleReview
           target={target}
+          toastId={toastId}
           person={person}
           area={area}
           workspace={workspace}
@@ -249,7 +257,7 @@ export function RecordHints({
                   <>
                     {t(
                       'aibo.recall_area_scope',
-                      'This applies to all colleagues in this area. Hidden suggestions stay hidden.'
+                      'This applies to all colleagues in this area. Saved conditions and hidden suggestions stay in place.'
                     )}{' '}
                     {change === 'enable' ? basis : manual}
                   </>

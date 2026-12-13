@@ -84,6 +84,7 @@ function FolderDialog({ target, initial, title, close }: DialogProps) {
   const { area } = target
   const summaryId = useId()
   const files = useMemo(() => availableFiles(area.files), [area.files])
+  const review = initial.length > 0
   const [plan, setPlan] = useState<FolderPlan>({ selected: initial })
   const { selected, categories } = plan
   const { bytes, overLimit } = selectionSize(selected)
@@ -210,11 +211,17 @@ function FolderDialog({ target, initial, title, close }: DialogProps) {
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
-            {t(
-              'aibo.folder_description',
-              'This is a dedicated folder for this colleague in {{area}}. Originals stay in place. Copying does not automatically send files or paths to chat. You can review and share copy paths separately.',
-              { area: area.title }
-            )}
+            {review
+              ? t(
+                  'aibo.folder_drop_description',
+                  'The files you dropped are saved in {{area}}. Copying them to this folder keeps the originals in place and sends nothing to chat.',
+                  { area: area.title }
+                )
+              : t(
+                  'aibo.folder_description',
+                  'This is a dedicated folder for this colleague in {{area}}. Originals stay in place. Copying does not automatically send files or paths to chat. You can review and share copy paths separately.',
+                  { area: area.title }
+                )}
           </DialogDescription>
         </DialogHeader>
 
@@ -232,7 +239,7 @@ function FolderDialog({ target, initial, title, close }: DialogProps) {
                   root: 'AiboCompanions'
                 })}
             </code>
-            {!!receipt?.copies.length && (
+            {(!!receipt?.copies.length || (review && !!folder)) && (
               <IconAction
                 label={t('aibo.folder_copy_path', 'Copy folder path')}
                 disabled={busy}
@@ -243,6 +250,14 @@ function FolderDialog({ target, initial, title, close }: DialogProps) {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
+            {review && !folder && (
+              <>
+                {t(
+                  'aibo.folder_prepare_path',
+                  'Choose Prepare folder to see the full path before copying.'
+                )}{' '}
+              </>
+            )}
             {t(
               'aibo.folder_access',
               'Each profile and area has its own folder. Your usual file permissions apply. Files stay here without automatic backups.'
@@ -288,6 +303,7 @@ function FolderDialog({ target, initial, title, close }: DialogProps) {
         <FolderFiles
           target={target}
           files={files}
+          initial={initial}
           total={area.files.length}
           plan={plan}
           busy={busy}
@@ -298,11 +314,20 @@ function FolderDialog({ target, initial, title, close }: DialogProps) {
       <div className="shrink-0">
         {!!files.length && (
           <div id={summaryId} role="status" aria-atomic="true" className="space-y-1">
-            <p className="text-xs tabular-nums text-muted-foreground">
-              {t('aibo.folder_selection', 'Selected {{count}} · {{size}}', {
-                count: selected.length,
-                size: formatBytes(bytes)
-              })}
+            <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs tabular-nums text-muted-foreground">
+              <span>
+                {t('aibo.folder_selection', 'Selected {{count}} · {{size}}', {
+                  count: selected.length,
+                  size: formatBytes(bytes)
+                })}
+              </span>
+              {review && (
+                <span className="min-w-0 font-medium text-foreground wrap-anywhere">
+                  {t('aibo.folder_destination', 'Copy to {{name}}’s work folder', {
+                    name: target.person.name
+                  })}
+                </span>
+              )}
             </p>
             {!!categories?.size && <FolderCategoryCounts categories={categories} />}
           </div>

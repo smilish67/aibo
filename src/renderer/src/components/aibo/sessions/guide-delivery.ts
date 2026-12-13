@@ -26,6 +26,9 @@ export function guideResume(
     return undefined
   }
   const chat = guideChat(state, area, areas, person, preferredToken)
+  if (preferredToken === undefined && chat?.row.acceptance && chat.row.acceptance !== 'accepted') {
+    return undefined
+  }
   return chat && guideWorkspaceMatches(chat.workspace, workspace) ? chat.row : undefined
 }
 

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogError } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
@@ -13,18 +14,21 @@ import { FolderSorting, useCategoryNames } from './FolderSorting'
 type Props = {
   target: FolderTarget
   files: AreaFile[]
+  initial: AreaFile[]
   total: number
   plan: FolderPlan
   busy: boolean
   onChange: (plan: FolderPlan) => void
 }
 
-export function FolderFiles({ target, files, total, plan, busy, onChange }: Props) {
+export function FolderFiles({ target, files, initial, total, plan, busy, onChange }: Props) {
   const rules = useFolderRules(target)
   const categoryNames = useCategoryNames()
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const { selected, categories } = plan
+  const dropped = useMemo(() => new Set(initial), [initial])
+  const droppedLabel = t('aibo.folder_dropped', 'Just dropped')
   const names = useMemo(() => {
     const counts = new Map<string, number>()
     for (const file of files) {
@@ -50,21 +54,32 @@ export function FolderFiles({ target, files, total, plan, busy, onChange }: Prop
       <legend className="float-left w-full text-sm font-medium">
         {t('aibo.folder_files', 'Area files')}
       </legend>
-      <p className="clear-both text-xs text-muted-foreground">
-        {t(
-          'aibo.folder_limits',
-          'Select up to {{limit}} stored copies, {{size}} total per batch.',
-          {
-            limit: folderFileLimit,
-            size: formatBytes(folderBatchLimit)
-          }
-        )}
+      <p className="clear-both text-xs text-muted-foreground wrap-anywhere">
+        {dropped.size
+          ? t(
+              'aibo.folder_drop_limits',
+              'Select files to copy to {{name}}’s work folder. Up to {{limit}} files, {{size}} total.',
+              {
+                name: target.person.name,
+                limit: folderFileLimit,
+                size: formatBytes(folderBatchLimit)
+              }
+            )
+          : t(
+              'aibo.folder_limits',
+              'Select up to {{limit}} stored copies, {{size}} total per batch.',
+              {
+                limit: folderFileLimit,
+                size: formatBytes(folderBatchLimit)
+              }
+            )}
       </p>
       {files.length > 0 && (
         <ul className="scrollbar-sleek max-h-44 scroll-py-1 overflow-y-auto rounded-md border p-1">
           {files.map((file) => {
             const name = fileName(file)
             const checked = selected.includes(file)
+            const recent = dropped.has(file)
             return (
               <li
                 key={file.id}
@@ -75,6 +90,7 @@ export function FolderFiles({ target, files, total, plan, busy, onChange }: Prop
                   <Checkbox
                     className="mt-0.5"
                     aria-label={name}
+                    aria-description={recent ? droppedLabel : undefined}
                     checked={checked}
                     disabled={busy}
                     onCheckedChange={(value) => {
@@ -86,6 +102,7 @@ export function FolderFiles({ target, files, total, plan, busy, onChange }: Prop
                     }}
                   />
                   <bdi className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</bdi>
+                  {recent && <Badge variant="compactOutline">{droppedLabel}</Badge>}
                   <span className="mt-0.5 shrink-0 text-xs tabular-nums text-muted-foreground">
                     {formatBytes(file.size)}
                   </span>

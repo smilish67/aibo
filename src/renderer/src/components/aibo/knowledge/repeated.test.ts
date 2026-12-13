@@ -93,6 +93,8 @@ it('uses only confirmed direct requests with an explicit matching recipient, hos
     { origin: { kind: 'tickets', id: 't', title: 'Issue' }, directLabel: undefined },
     { origin: { kind: 'channels', id: 'c', title: 'Post' }, directLabel: undefined },
     { groupId: send(700).token },
+    { acceptance: 'rejected' },
+    { acceptance: 'unconfirmed' },
     { personId: undefined },
     { personId: other.id },
     { sender: '민아' },

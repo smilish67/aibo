@@ -9,7 +9,7 @@ import type { Colleague } from '../colleagues/model'
 import { readDelegatedReply } from '../sessions/delegated-reply'
 import { dispatchStatus } from '../sessions/open-dispatch'
 import { guideChat } from '../sessions/guide-routing'
-import { useStatusLabel, visitChat } from '../guide/GuideHistory'
+import { receiptStatus, useStatusLabel, visitChat } from '../guide/GuideHistory'
 import { useVoice } from './voice'
 
 export function useActivity(area: Area, person: Colleague) {
@@ -17,7 +17,7 @@ export function useActivity(area: Area, person: Colleague) {
   const areas = useAreas((s) => s.areas)
   const row = area.dispatches.find((d) => d.personId === person.id)
   const status = useAppStore((s) => (row ? dispatchStatus(s, links, areas, area, row) : undefined))
-  return { row, status }
+  return { row, status } as const
 }
 
 type Props = {
@@ -104,7 +104,11 @@ export function CharacterReply({ area, person, onSpeech }: Props) {
         }
       })
   }
-  const canRead = row.directLabel && row.clientMessageId && (status === 'done' || status === 'open')
+  const canRead =
+    row.acceptance !== 'rejected' &&
+    row.directLabel &&
+    row.clientMessageId &&
+    (status === 'done' || status === 'open')
   const canOpen = status !== 'closed' && status !== 'stale'
   const check = t(
     'aibo.cast_reply_error',
@@ -114,7 +118,7 @@ export function CharacterReply({ area, person, onSpeech }: Props) {
     <div className="space-y-3 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-medium text-sm">{t('aibo.cast_last', 'Latest request')}</h3>
-        <span className="text-xs text-muted-foreground">{labels[status]}</span>
+        <span className="text-xs text-muted-foreground">{labels[receiptStatus(row, status)]}</span>
       </div>
       <p className="text-sm break-words">{row.directLabel ?? row.origin?.title}</p>
       <div className="flex flex-wrap gap-2">

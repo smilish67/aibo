@@ -1,5 +1,6 @@
 import { Box3, MathUtils, OrthographicCamera, Vector3 } from 'three'
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm'
+import type { MotionStep } from './motion'
 
 export type Reaction = {
   mood: 'idle' | 'listening' | 'thinking' | 'speaking' | 'happy'
@@ -30,7 +31,8 @@ export function poseAvatar(vrm: VRM) {
     dt: number,
     reaction: Reaction,
     pointer: { x: number; y: number },
-    reduce: boolean
+    reduce: boolean,
+    pose?: Omit<MotionStep, 'ms'>
   ) {
     const { mood, intensity } = reaction
     const speaking = mood === 'speaking'
@@ -57,13 +59,23 @@ export function poseAvatar(vrm: VRM) {
       nextBlink = elapsed + 2.6 + Math.random() * 3
     }
     const blink = reduce ? 0 : Math.max(0, 1 - Math.abs(elapsed - nextBlink - 0.075) / 0.075)
+    const pitch = MathUtils.degToRad(pose?.nod ?? 0) * legacy
+    const roll = MathUtils.degToRad(pose?.tilt ?? 0) * legacy
+    const yaw = MathUtils.degToRad(pose?.turn ?? 0)
+    const neckShare = bone('neck') ? 0.3 : 0
+    const headShare = 1 - neckShare
     rotate('spine', legacy * (breathe + nod * 0.18), x * 0.045, 0)
-    rotate('neck', legacy * y * 0.05, x * 0.08, tilt * 0.2)
+    rotate(
+      'neck',
+      legacy * y * 0.05 + pitch * neckShare,
+      x * 0.08 + yaw * neckShare,
+      tilt * 0.2 + roll * neckShare
+    )
     rotate(
       'head',
-      legacy * (y * 0.14 + breathe + nod),
-      x * 0.22 + shift,
-      tilt * 0.8 - x * 0.032 * legacy
+      legacy * (y * 0.14 + breathe + nod) + pitch * headShare,
+      x * 0.22 + shift + yaw * headShare,
+      tilt * 0.8 - x * 0.032 * legacy + roll * headShare
     )
     rotate('leftUpperArm', 0, 0, left * (1.34 + breathe))
     rotate('rightUpperArm', 0, 0, right * (1.34 + breathe))
@@ -79,7 +91,7 @@ export function poseAvatar(vrm: VRM) {
       face?.setValue('blinkLeft', blink)
       face?.setValue('blinkRight', blink)
     }
-    face?.setValue('happy', smile)
+    face?.setValue('happy', smile + (1 - smile) * ((pose?.smile ?? 0) / 100))
     face?.setValue('surprised', surprise)
     face?.setValue('aa', mouth * 0.92)
     face?.setValue('oh', mouth * (1 - mouth) * 0.4)

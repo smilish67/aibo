@@ -3,7 +3,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import type { WorkspaceLink } from '../area-catalog'
 import type { Colleague } from '../colleagues/model'
 import type { Dispatch, RequestOrigin } from './delegation'
-import { teamChatTab, teamResume } from './team-routing'
+import { requestChatTab, teamChatTab, teamResume } from './team-routing'
 
 const workspace: WorkspaceLink = {
   id: 'background',
@@ -64,6 +64,30 @@ it('resumes the linked colleague in its own inactive workspace for a follow-up i
   const result = teamResume(state(tab), workspace, area, [area], person, origin)
   expect(result?.tab).toBe(tab)
   expect(result?.row).toBe(prior)
+})
+
+it('checks a new request before the area links its chat without allowing a resume', () => {
+  const fresh = { ...area, linkedIds: [], dispatches: [] }
+  const sent = { tabId: tab.id, sessionId: tab.entityId, agent: person.agent }
+  const check = (...tabs: Tab[]) => requestChatTab(state(...tabs), workspace, fresh, [fresh], sent)
+  expect(check(tab)).toBe(tab)
+  expect(teamChatTab(state(tab), workspace, fresh, [fresh], tab.id)).toBeUndefined()
+  expect(check({ ...tab, worktreeId: 'foreground' })).toBeUndefined()
+  expect(check({ ...tab, executionHostId: 'local' })).toBeUndefined()
+  expect(check({ ...tab, entityId: 'another' })).toBeUndefined()
+  expect(check({ ...tab, agentSessionAgent: 'claude' })).toBeUndefined()
+  expect(check(tab, { ...tab, id: 'alias' })).toBeUndefined()
+  expect(check(tab, tab)).toBeUndefined()
+  expect(requestChatTab(state(tab), workspace, area, [area], sent)).toBeUndefined()
+  expect(requestChatTab(state(tab), workspace, fresh, [fresh], prior)).toBeUndefined()
+})
+
+it('checks a resumed request only while the original linked tab remains exclusive', () => {
+  const shared = { ...area, id: 'other' }
+  expect(requestChatTab(state(tab), workspace, area, [area], prior)).toBe(tab)
+  expect(requestChatTab(state(tab), workspace, area, [area, shared], prior)).toBeUndefined()
+  const replaced = { ...tab, createdAt: tab.createdAt + 1 }
+  expect(requestChatTab(state(replaced), workspace, area, [area], prior)).toBeUndefined()
 })
 
 it('rejects a shared tab, wrong host and ambiguous conversation or tab identity', () => {

@@ -17,7 +17,7 @@ import { currentWorkspaceId, matchWorkspace, workspaceCatalog } from '../area-ca
 import { useAreas, type Area } from '../area-store'
 import { openArea, useNavigation, workspaceArea } from '../area-navigation'
 import type { Colleague } from '../colleagues/model'
-import { useStatusLabel, visitChat } from '../guide/GuideHistory'
+import { receiptStatus, useStatusLabel, visitChat } from '../guide/GuideHistory'
 import { addressGuide } from '../guide/entry'
 import { destinationKey } from '../guide/GuidePeople'
 import { IconAction } from '../home/HomeControls'
@@ -177,6 +177,15 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
                   area={area}
                   name={person.name}
                   modelId={person.character.modelId}
+                  latestRequest={row?.token}
+                  requestMotion={
+                    person.character.playOnRequest &&
+                    row?.acceptance === 'accepted' &&
+                    request === 'current' &&
+                    !unavailable
+                      ? person.character.motion
+                      : undefined
+                  }
                   compact
                   mood={
                     status === 'working' ? 'thinking' : status === 'waiting' ? 'listening' : 'idle'
@@ -201,7 +210,7 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
                   role="status"
                   className="truncate text-muted-foreground"
                 >
-                  {labels[status]}
+                  {labels[receiptStatus(row, status)]}
                 </span>
                 <Button
                   key={JSON.stringify([

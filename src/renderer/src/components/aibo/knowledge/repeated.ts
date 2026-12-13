@@ -41,6 +41,7 @@ function sendDates(area: Area, person: Colleague, workspace: WorkspaceLink) {
     const row = dispatchSchema.safeParse(raw).data
     if (
       !row?.directLabel ||
+      (row.acceptance !== undefined && row.acceptance !== 'accepted') ||
       row.origin ||
       row.groupId ||
       row.setup ||

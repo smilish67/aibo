@@ -2,7 +2,7 @@ import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { RequestedModel } from './RequestedModel'
 import { SentKnowledge } from '../knowledge/SentKnowledge'
-import { Check, ArrowUpRight } from 'lucide-react'
+import { Check, ArrowUpRight, CircleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { DialogError } from '@/components/ui/dialog-parts'
@@ -18,20 +18,34 @@ export function Sent({ profile, result }: { profile: string; result: Receipt }) 
   const t = useTranslate()
   const area = useAreas((s) => s.areas.find((a) => !a.archived && a.id === result.areaId))
   const row = area?.dispatches.find((r) => r.token === result.row.token)
+  const accepted = result.row.acceptance === 'accepted'
+  const rejected = result.row.acceptance === 'rejected'
   const changed = t('aibo.team_result_changed', 'Check the original area and chat connection.')
   return (
     <>
       <DialogHeader>
         <DialogTitle>
           <span className="flex items-center gap-2">
-            <Check className="size-4" />
-            {t('aibo.guide_sent', 'Sent to {{name}}', { name: result.row.sender })}
+            {accepted ? <Check className="size-4" /> : <CircleAlert className="size-4" />}
+            {accepted
+              ? t('aibo.guide_sent', 'Sent to {{name}}', { name: result.row.sender })
+              : rejected
+                ? t('aibo.guide_rejected', 'The brain did not accept this request.')
+                : t(
+                    'aibo.guide_unconfirmed',
+                    'Could not confirm that the brain received this request.'
+                  )}
           </span>
         </DialogTitle>
         <DialogDescription>
-          {result.resumed
-            ? t('aibo.guide_resumed', 'Continued in the existing chat.')
-            : t('aibo.guide_created', 'Started a new chat.')}
+          {!accepted
+            ? t(
+                'aibo.guide_check_original',
+                'The request was recorded in the chat. Open it to check what happened before trying again. Aibo will not resend it automatically.'
+              )
+            : result.resumed
+              ? t('aibo.guide_resumed', 'Continued in the existing chat.')
+              : t('aibo.guide_created', 'Started a new chat.')}
         </DialogDescription>
       </DialogHeader>
       {area && row ? (
@@ -49,7 +63,7 @@ export function Sent({ profile, result }: { profile: string; result: Receipt }) 
               </p>
             )}
             <RequestedModel area={area} row={row} fresh={!result.resumed} />
-            <SentKnowledge notes={area.records.notes} keys={row.knowledgeKeys} />
+            <SentKnowledge notes={area.records.notes} row={row} />
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button

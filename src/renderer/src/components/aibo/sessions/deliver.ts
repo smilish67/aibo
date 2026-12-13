@@ -18,6 +18,7 @@ import { SessionProblem } from './session-html'
 import { promptBufferEntry } from './draft-buffer'
 import { teamWorkspace } from './team-routing'
 import { directSummary, directTabToken } from './guide-routing'
+import { confirmRequest } from './confirm-request'
 
 function currentArea(area: Area, profileId?: string) {
   const store = useAreas.getState()
@@ -211,6 +212,19 @@ export async function deliverRequest(
       throw changedChat()
     }
   }
+  const acceptance =
+    person && (directLabel || person.character?.playOnRequest)
+      ? await confirmRequest({
+          area,
+          profileId,
+          worktreeId,
+          tabId: opened,
+          clientMessageId,
+          agent: person.agent,
+          sessionId: 'tab' in destination ? destination.tab.entityId : sessionId,
+          createdAt: 'tab' in destination ? destination.tab.createdAt : undefined
+        })
+      : undefined
   const current = currentArea(area, profileId)
   const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
   const tab = tabs.find((t) => t.id === opened)
@@ -251,6 +265,7 @@ export async function deliverRequest(
     ...(keys?.length ? { knowledgeKeys: keys } : {}),
     groupId,
     clientMessageId: clientMessageId || null,
+    ...(acceptance && { acceptance }),
     origin,
     at: Date.now(),
     agent: tab.agentSessionAgent,

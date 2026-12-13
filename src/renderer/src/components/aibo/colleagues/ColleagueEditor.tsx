@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { SessionAgents } from '../sessions/session-actions'
 import { BrainModelPicker, useBrainModels } from './BrainModelPicker'
+import { sameMotion } from '../characters/motion'
 import {
   colleagueSchema,
   instructionsLimit,
@@ -48,6 +49,8 @@ export function sameProfile(a: Colleague | undefined, b: Colleague): boolean {
     a.agent === b.agent &&
     a.chatModel === b.chatModel &&
     a.character?.modelId === b.character?.modelId &&
+    sameMotion(a.character?.motion, b.character?.motion) &&
+    !!a.character?.playOnRequest === !!b.character?.playOnRequest &&
     a.character?.line === b.character?.line &&
     a.character?.voice.uri === b.character?.voice.uri &&
     a.character?.voice.rate === b.character?.voice.rate &&

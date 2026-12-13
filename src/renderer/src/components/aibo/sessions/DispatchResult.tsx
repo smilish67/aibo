@@ -1,4 +1,5 @@
 import { DirectReplyReview } from './DirectReplyReview'
+import { receiptStatus, useStatusLabel } from '../guide/GuideHistory'
 import { SentKnowledge } from '../knowledge/SentKnowledge'
 import { noteFromReply } from './draft-from-reply'
 import { useState, useRef, useEffect } from 'react'
@@ -85,17 +86,21 @@ function Result(props: DispatchRef & { inline?: boolean }) {
   const working = status === 'working'
   const unavailable = status === 'closed' || status === 'stale'
   const latest = latestInChat(area, row)
+  const rejected = row.acceptance === 'rejected'
   const canRead =
-    row.clientMessageId !== null && !other && latest && !unavailable && target && !target.posted
-  const label = {
-    stale: t('aibo.team_result_stale', 'Check connection'),
-    closed: t('aibo.team_result_closed', 'Chat closed'),
-    working: t('aibo.assign_working', 'Working'),
-    waiting: t('aibo.team_result_waiting', 'Waiting for input'),
-    blocked: t('aibo.team_result_blocked', 'Action needed'),
-    done: t('aibo.team_result_done', 'Turn finished'),
-    open: t('aibo.team_result_open', 'Chat open')
-  }[status]
+    !rejected &&
+    row.clientMessageId !== null &&
+    !other &&
+    latest &&
+    !unavailable &&
+    target &&
+    !target.posted
+  const labels = useStatusLabel()
+  const receipt = receiptStatus(row, status)
+  const label =
+    latest || unavailable || receipt === 'rejected' || receipt === 'unconfirmed'
+      ? labels[receipt]
+      : t('aibo.team_result_previous', 'Earlier turn')
   const failure = (e: unknown): void => {
     toast.error(
       e instanceof SessionProblem
@@ -219,9 +224,7 @@ function Result(props: DispatchRef & { inline?: boolean }) {
           </Button>
         )}
         <span className="text-muted-foreground">{stamp(row.at)}</span>
-        <span>
-          {latest || unavailable ? label : t('aibo.team_result_previous', 'Earlier turn')}
-        </span>
+        <span>{label}</span>
         {row.origin && !target && (
           <span className="text-muted-foreground">
             {t('aibo.assign_changed', 'Source changed · check the original chat')}
@@ -233,7 +236,7 @@ function Result(props: DispatchRef & { inline?: boolean }) {
             {t('aibo.team_route_no_receipt', 'No message receipt. Check the original chat.')}
           </span>
         )}
-        {inSessionList && <DirectReplyReview {...props} />}
+        {inSessionList && !rejected && <DirectReplyReview {...props} />}
         {canRead && reply === undefined && (
           <Button
             disabled={working || reading}
@@ -259,7 +262,7 @@ function Result(props: DispatchRef & { inline?: boolean }) {
           </dd>
         </dl>
       )}
-      {inSessionList && <SentKnowledge notes={area.records.notes} keys={row.knowledgeKeys} />}
+      {inSessionList && <SentKnowledge notes={area.records.notes} row={row} />}
       {reply !== undefined && canRead && (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">

@@ -175,15 +175,19 @@ function Conversation({
   const valid = !changed && selectedKnowledgeValid(notes, knowledgeKeys)
   const files =
     folder && (folderContext(folder, { profileId: profile, area, person, workspace }) ?? '')
-  const context = [files, valid && knowledgeText(notes, knowledgeKeys)].filter(Boolean).join('\n\n')
+  const checked = confirmed === recipient
+  const canConfirm = !missing && token !== 'choose' && !unavailable
+  const context = [checked && files, valid && knowledgeText(notes, knowledgeKeys)]
+    .filter(Boolean)
+    .join('\n\n')
   const prompt = recipientPrompt(text.trim(), person, context)
-  const canReview = valid && files !== '' && (!!context || !!person.instructions.trim())
+  const canReview = valid && files !== '' && (!!files || !!context || !!person.instructions.trim())
   const tooLong = text.length > maxDraftLength || prompt.length > maxGuidePromptLength
   const modelError = token === 'new' ? modelFailure : undefined
   const canSend =
     !modelError &&
     valid &&
-    (!folder || (!!files && confirmed === recipient)) &&
+    (!folder || (!!files && checked)) &&
     !blocked &&
     !missing &&
     !waiting &&
@@ -191,6 +195,18 @@ function Conversation({
     !unavailable &&
     !tooLong &&
     !!text.trim()
+  let pathHint: string | undefined
+  if (files && !blocked && !editBlocked && !missing && !unavailable) {
+    if (token === 'choose') {
+      pathHint = t('aibo.guide_pick_chat', 'Choose a chat to continue, or start a new one')
+    } else if (!text.trim()) {
+      pathHint = t('aibo.copies_request_needed', 'Describe what to do with these files.')
+    } else if (!checked) {
+      pathHint = t('aibo.copies_consent_needed', 'Include the copy paths to send this request.')
+    } else if (canSend) {
+      pathHint = t('aibo.copies_send_hint', 'Sending this request shares the paths.')
+    }
+  }
   const fail = t('aibo.team_result_changed', 'Check the original area and chat connection.')
   const location = () => {
     closeGuide()
@@ -198,7 +214,7 @@ function Conversation({
   }
   return (
     <form
-      className="space-y-3"
+      className="space-y-3 [&_:focus]:scroll-mb-24"
       onSubmit={(event) => {
         event.preventDefault()
         if (canSend) {
@@ -232,8 +248,9 @@ function Conversation({
         onChange={(keys) => setAttachments({ target: recipient, keys })}
         prompt={canReview ? prompt : undefined}
         files={files}
-        canConfirm={!missing && token !== 'choose' && !unavailable}
-        checked={confirmed === recipient}
+        pathCount={folder?.files.length ?? 0}
+        canConfirm={canConfirm}
+        checked={checked}
         onCheck={(checked) => setConfirmed(checked ? recipient : undefined)}
       />
       <div className="flex gap-2 items-center">
@@ -257,6 +274,7 @@ function Conversation({
             <SelectItem value="new">{newChat}</SelectItem>
             {candidates.map((row) => (
               <SelectItem key={row.token} value={row.token}>
+                {row.acceptance && row.acceptance !== 'accepted' && `${labels[row.acceptance]} · `}
                 {stamp(row.at)} · {row.directLabel}
               </SelectItem>
             ))}
@@ -316,22 +334,28 @@ function Conversation({
           </DialogError>
         )
       )}
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'aibo.guide_external',
-          'The request, instructions and any records you select may be sent to an external service.'
-        )}
-        {resume && ' '}
-        {resume && t('aibo.guide_context', 'The existing conversation will also be in context.')}
-      </p>
-      <div className="flex flex-wrap justify-between gap-2">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t bg-background py-2">
+        <p className="basis-full text-xs text-muted-foreground">
+          {t(
+            'aibo.guide_external',
+            'The request, instructions and any records you select may be sent to an external service.'
+          )}
+          {resume && ' '}
+          {resume && t('aibo.guide_context', 'The existing conversation will also be in context.')}
+        </p>
         <Button type="button" variant="ghost-muted" size="sm" disabled={busy} onClick={location}>
           {t('aibo.guide_view_area', 'View sessions')}
           <ArrowUpRight />
         </Button>
+        {pathHint && (
+          <p role="status" className="min-w-0 flex-1 basis-40 text-end text-xs wrap-anywhere">
+            {pathHint}
+          </p>
+        )}
         <Button
           type="submit"
           size="sm"
+          aria-description={pathHint}
           disabled={!canSend}
           className="h-auto min-h-8 max-w-full whitespace-normal wrap-anywhere"
         >

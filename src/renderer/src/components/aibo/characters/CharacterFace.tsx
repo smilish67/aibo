@@ -3,11 +3,12 @@ import { LoaderCircle, UserRound } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Area } from '../area-store'
 import { readMedia, type Media } from './assets'
+import type { MotionInput } from './motion-playback'
 
 const VrmStage = lazy(() => import('./VrmStage'))
 export type Mood = 'idle' | 'listening' | 'thinking' | 'speaking' | 'happy'
 
-type Props = {
+type Props = MotionInput & {
   area: Area
   modelId?: string
   preview?: Media
@@ -29,7 +30,7 @@ function Picture({ blob, name }: { blob: Blob; name: string }) {
   ) : null
 }
 
-function Face({ area, name, modelId, preview, mood, intensity = 0, compact }: Props) {
+function Face({ area, name, modelId, preview, mood, intensity = 0, compact, ...motion }: Props) {
   const t = useTranslate()
   const file = area.files.find((f) => f.id === modelId)
   const [saved, setMedia] = useState<Media>()
@@ -98,6 +99,7 @@ function Face({ area, name, modelId, preview, mood, intensity = 0, compact }: Pr
           {media && (
             <Suspense fallback={null}>
               <VrmStage
+                {...motion}
                 blob={media.blob}
                 name={name}
                 mood={mood}

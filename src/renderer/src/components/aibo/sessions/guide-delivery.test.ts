@@ -137,6 +137,22 @@ it('does not infer consent to resume from a single direct chat when a model is s
   expect(guideResume(state, workspace, area, areas, chosen, later.token)).toEqual(later)
 })
 
+it.each(['rejected', 'unconfirmed'] as const)(
+  'requires explicit selection after a %s request without falling back to an older chat',
+  (acceptance) => {
+    const current = { ...later, acceptance }
+    updateArea(snapshot().area.id, { dispatches: [current, first] })
+    expect(available()).toBeUndefined()
+    expect(available(current.token)).toBe(current)
+  }
+)
+
+it('keeps an accepted direct chat eligible for automatic continuation', () => {
+  const current = { ...later, acceptance: 'accepted' as const }
+  updateArea(snapshot().area.id, { dispatches: [current] })
+  expect(available()).toBe(current)
+})
+
 it('never persists private requests as channel or ticket assignments', () => {
   expect(dispatchSchema.safeParse({ ...first, origin: draft.draftOrigin }).success).toBe(false)
   expect(dispatchSchema.safeParse({ ...first, groupId: later.token }).success).toBe(false)
@@ -173,7 +189,7 @@ it('starts a fresh private chat in the background and preserves unrelated drafts
   expect(sent.origin).toBeUndefined()
   expect(sent.groupId).toBeUndefined()
   expect(snapshot().area).toMatchObject({ ...draft, draft: 'A later draft' })
-  expect(available()).toBe(sent)
+  expect(available(sent.token)).toBe(sent)
 })
 
 it('resumes an older private tab only with its explicit current token, never duplicating a pending request', async () => {

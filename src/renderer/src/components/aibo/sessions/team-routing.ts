@@ -31,19 +31,9 @@ export function teamWorkspace(
   return undefined
 }
 
-export function teamChatTab(
-  state: WorktreeRuntimeOwnerState & Pick<AppState, 'unifiedTabsByWorktree'>,
-  workspace: WorkspaceLink,
-  area: Pick<Area, 'id' | 'linkedIds' | 'dispatches'>,
-  areas: readonly Pick<Area, 'id' | 'linkedIds'>[],
-  id: string
-): Tab | undefined {
-  if (
-    !area.linkedIds.includes(id) ||
-    areas.some((other) => other.id !== area.id && other.linkedIds.includes(id))
-  ) {
-    return
-  }
+type ChatState = WorktreeRuntimeOwnerState & Pick<AppState, 'unifiedTabsByWorktree'>
+
+function workspaceChatTab(state: ChatState, workspace: WorkspaceLink, id: string): Tab | undefined {
   const tabs = state.unifiedTabsByWorktree[workspace.id] ?? []
   const index = tabs.findIndex((t) => t.id === id)
   const tab = tabs[index]
@@ -64,8 +54,55 @@ export function teamChatTab(
   return tab
 }
 
+export function teamChatTab(
+  state: ChatState,
+  workspace: WorkspaceLink,
+  area: Pick<Area, 'id' | 'linkedIds' | 'dispatches'>,
+  areas: readonly Pick<Area, 'id' | 'linkedIds'>[],
+  id: string
+): Tab | undefined {
+  if (
+    !area.linkedIds.includes(id) ||
+    areas.some((other) => other.id !== area.id && other.linkedIds.includes(id))
+  ) {
+    return
+  }
+  return workspaceChatTab(state, workspace, id)
+}
+
+export function requestChatTab(
+  state: ChatState,
+  workspace: WorkspaceLink,
+  area: Pick<Area, 'id' | 'linkedIds' | 'dispatches'>,
+  areas: readonly Pick<Area, 'id' | 'linkedIds'>[],
+  sent: { tabId: string; sessionId: string; agent: string; createdAt?: number }
+): Tab | undefined {
+  const { tabId, sessionId, agent, createdAt } = sent
+  // New chats are linked only after delivery. A resumed chat must keep its original link.
+  if (
+    createdAt === undefined &&
+    (areas.some((other) => other.linkedIds.includes(tabId)) ||
+      area.dispatches.some((row) => row.tabId === tabId || row.sessionId === sessionId))
+  ) {
+    return
+  }
+  const tab =
+    createdAt === undefined
+      ? workspaceChatTab(state, workspace, tabId)
+      : teamChatTab(state, workspace, area, areas, tabId)
+  if (
+    tab?.entityId === sessionId &&
+    tab.agentSessionAgent === agent &&
+    (tab.executionHostId ?? 'local') === workspace.host &&
+    (createdAt === undefined || tab.createdAt === createdAt)
+  ) {
+    return tab
+  }
+  return undefined
+}
+
 export function teamResume(
-  state: WorktreeRuntimeOwnerState & Pick<AppState, 'unifiedTabsByWorktree'>,
+  state: ChatState,
   workspace: WorkspaceLink,
   area: Pick<Area, 'id' | 'linkedIds' | 'dispatches'>,
   areas: readonly Pick<Area, 'id' | 'linkedIds'>[],

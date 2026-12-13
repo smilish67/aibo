@@ -1,16 +1,24 @@
 import { useTranslate } from '@/i18n/use-translate'
 import type { Note } from '../records/model'
+import type { Dispatch } from '../sessions/delegation'
 import { sentEdition } from './model'
 
-export function SentKnowledge({ notes, keys }: { notes: Note[]; keys?: string[] }) {
+type Props = { notes: Note[]; row: Pick<Dispatch, 'knowledgeKeys' | 'acceptance'> }
+
+export function SentKnowledge({ notes, row }: Props) {
   const t = useTranslate()
+  const { knowledgeKeys: keys, acceptance } = row
   if (!keys?.length) {
     return null
   }
   return (
     <details className="min-w-0 text-xs leading-relaxed">
       <summary className="cursor-pointer rounded-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring">
-        {t('aibo.knowledge_sent', 'Attached records ({{total}})', { total: keys.length })}
+        {acceptance === 'rejected' || acceptance === 'unconfirmed'
+          ? t('aibo.knowledge_attempted', 'Records selected for this request ({{total}})', {
+              total: keys.length
+            })
+          : t('aibo.knowledge_sent', 'Attached records ({{total}})', { total: keys.length })}
       </summary>
       {keys.map((key) => {
         const sent = sentEdition(notes, key)

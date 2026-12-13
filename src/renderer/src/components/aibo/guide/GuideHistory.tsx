@@ -29,9 +29,18 @@ export function visitChat(
   }
 }
 
+export function receiptStatus(row: Dispatch, status: ReturnType<typeof dispatchStatus>) {
+  if (status === 'stale' || status === 'closed') {
+    return status
+  }
+  return row.acceptance && row.acceptance !== 'accepted' ? row.acceptance : status
+}
+
 export function useStatusLabel() {
   const t = useTranslate()
   return {
+    rejected: t('aibo.guide_declined', 'Request rejected'),
+    unconfirmed: t('aibo.guide_unverified', 'Receipt unconfirmed'),
     stale: t('aibo.team_result_stale', 'Check connection'),
     closed: t('aibo.team_result_closed', 'Chat closed'),
     working: t('aibo.assign_working', 'Working'),
@@ -73,7 +82,7 @@ function HistoryRow({ area, row, links, profile }: Reference & { links: Workspac
           {area.project} / {area.title} · {stamp(row.at)}
         </span>
       </span>
-      <span className="text-xs text-muted-foreground">{labels[status]}</span>
+      <span className="text-xs text-muted-foreground">{labels[receiptStatus(row, status)]}</span>
       <ArrowUpRight />
     </Button>
   )

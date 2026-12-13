@@ -24,6 +24,7 @@ type Props = {
   personName: string
   record?: { title: string; version: number; dates: number[] }
   initial?: { phrase: string; confirmedAt: number }
+  startDeleting?: boolean
   disabled: boolean
   onCancel: () => void
   onChange: (phrase: string | null) => void
@@ -39,6 +40,7 @@ export function PreferenceDialog({
   personName,
   record,
   initial,
+  startDeleting,
   disabled,
   onCancel,
   onChange
@@ -52,7 +54,9 @@ export function PreferenceDialog({
   const trigger = useRef<HTMLElement | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const [step, setStep] = useState<'edit' | 'review' | 'delete'>('edit')
+  const [step, setStep] = useState<'edit' | 'review' | 'delete'>(
+    startDeleting && initial ? 'delete' : 'edit'
+  )
   const [draft, setDraft] = useState(initial?.phrase ?? '')
   const [rejected, setRejected] = useState(false)
   const phrase = draft.trim().normalize('NFC')
@@ -111,7 +115,7 @@ export function PreferenceDialog({
         size="form"
         surface="security"
         scrollable
-        initialFocus={paused ? 'cancel' : undefined}
+        initialFocus={paused || deleting ? 'cancel' : undefined}
         onOpenAutoFocus={() => {
           const target = document.activeElement
           trigger.current = target instanceof HTMLElement ? target : null
@@ -131,31 +135,33 @@ export function PreferenceDialog({
             aria-describedby={confirming ? summaryId : undefined}
           >
             {deleting
-              ? t('aibo.preference_delete_prompt', 'Delete this personal rule?')
+              ? t('aibo.preference_delete_prompt', 'Delete this suggestion condition?')
               : paused
-                ? t('aibo.preference_paused', 'Personal rule paused')
+                ? t('aibo.preference_paused', 'Suggestion condition paused')
                 : reviewing
-                  ? t('aibo.preference_review_title', 'Save this personal rule?')
+                  ? initial
+                    ? t('aibo.preference_change_title', 'Change this suggestion condition?')
+                    : t('aibo.preference_review_title', 'Save this suggestion condition?')
                   : initial
-                    ? t('aibo.preference_edit', 'Edit personal suggestion rule')
-                    : t('aibo.preference_create', 'Create personal suggestion rule')}
+                    ? t('aibo.preference_edit', 'Edit suggestion condition')
+                    : t('aibo.preference_create', 'Set a suggestion condition')}
           </DialogTitle>
           <DialogDescription className="wrap-anywhere">
             {deleting
               ? t(
                   'aibo.preference_delete_scope',
-                  'This removes only this rule for {{name}} in this area. The Arcadia record and your attachments stay unchanged.',
+                  'This removes only the condition for {{name}} in this area. The Arcadia record and existing attachments stay unchanged.',
                   { name }
                 )
               : paused
                 ? t(
                     'aibo.preference_paused_reason',
-                    'We can’t verify that you sent this version to {{name}} repeatedly in this area. This rule is paused. You can view or delete it.',
+                    'We can’t verify two direct sends of this version to {{name}} in this area. You can review or delete the saved condition.',
                     { name }
                   )
                 : t(
                     'aibo.preference_scope',
-                    'This rule applies only to this version when you ask {{name}} in this area.',
+                    'This condition applies only to this version when you ask {{name}} in this area.',
                     { name }
                   )}
           </DialogDescription>
@@ -180,6 +186,16 @@ export function PreferenceDialog({
                 })}
               </p>
             </div>
+          )}
+          {initial && (editing || reviewing) && (
+            <dl className="space-y-1">
+              <dt className="text-xs text-muted-foreground">
+                {t('aibo.preference_previous', 'Previous phrase')}
+              </dt>
+              <dd className="whitespace-pre-wrap select-text">
+                <bdi>{displayText(initial.phrase)}</bdi>
+              </dd>
+            </dl>
           )}
           {editing ? (
             <div className="space-y-2">
@@ -226,24 +242,34 @@ export function PreferenceDialog({
             </div>
           ) : (
             <dl className="space-y-1">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dt className="text-xs text-muted-foreground">
+                {reviewing && initial ? t('aibo.preference_new', 'New phrase') : label}
+              </dt>
               <dd className="whitespace-pre-wrap select-text">
                 <bdi>{reviewing ? phrase : displayText(initial?.phrase ?? '')}</bdi>
               </dd>
             </dl>
           )}
-          {initial && !reviewing && (
+          {initial && (
             <p className="text-xs text-muted-foreground">
               {t('aibo.preference_confirmed', 'Last confirmed {{date}}', {
                 date: new Date(initial.confirmedAt).toLocaleString(locale, stamp)
               })}
             </p>
           )}
+          {deleting && (
+            <p>
+              {t(
+                'aibo.preference_delete_effect',
+                'When suggestions are on, this version may be suggested again even if your request omits this phrase.'
+              )}
+            </p>
+          )}
           {!paused && !deleting && (
             <p>
               {t(
                 'aibo.preference_notice',
-                'If a future request includes this phrase, we’ll suggest this version. We won’t send the record unless you attach it yourself.'
+                'Saving applies the condition to your current request, too. Only requests with this phrase can trigger a suggestion for this version. You choose whether to attach it.'
               )}
             </p>
           )}
@@ -260,7 +286,7 @@ export function PreferenceDialog({
               >
                 {confirming
                   ? t('aibo.preference_back', 'Back')
-                  : t('aibo.preference_delete_start', 'Delete rule…')}
+                  : t('aibo.preference_delete_start', 'Delete condition…')}
               </Button>
             )
           }
@@ -277,10 +303,10 @@ export function PreferenceDialog({
               onClick={submit}
             >
               {deleting
-                ? t('aibo.preference_delete', 'Delete rule')
+                ? t('aibo.preference_delete', 'Delete condition')
                 : reviewing
-                  ? t('aibo.preference_save', 'Save rule')
-                  : t('aibo.preference_review', 'Review rule')}
+                  ? t('aibo.preference_save', 'Save condition')
+                  : t('aibo.preference_review', 'Review condition')}
             </Button>
           )}
         </DialogFooter>

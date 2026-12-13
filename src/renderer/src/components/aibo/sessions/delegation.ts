@@ -79,6 +79,8 @@ export const dispatchSchema = z
     token: z.uuid(),
     // Missing on legacy marked prompts. Null means that a new send lacked a receipt.
     clientMessageId: z.string().min(1).nullable().optional(),
+    // A chat can record the message even when the provider never starts.
+    acceptance: z.enum(['accepted', 'unconfirmed', 'rejected']).optional(),
     groupId: z.uuid().optional(),
     setup: z.literal(true).optional(),
     knowledgeKeys: z.array(z.string().min(1)).optional(),

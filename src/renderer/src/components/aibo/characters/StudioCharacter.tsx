@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openArea } from '../area-navigation'
 import { useAreas, type Area } from '../area-store'
-import type { Colleague } from '../colleagues/model'
+import type { Appearance, Colleague } from '../colleagues/model'
 import { releaseDetachedCopy } from '../files/appearance-copies'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { CharacterFace, type Mood } from './CharacterFace'
@@ -16,6 +16,8 @@ import { CharacterActions } from './CharacterActions'
 import { ExternalBrain } from './ExternalBrain'
 import { CharacterReply, useActivity } from './CharacterReply'
 import StageEditor from './StageEditor'
+import { MotionPanel } from './MotionPanel'
+import type { MotionPreview } from './motion-playback'
 import {
   AreaWritePending,
   inStudio,
@@ -50,6 +52,8 @@ export function StudioCharacter({
   const t = useTranslate()
   const profileId = useAreas((s) => s.profileId)
   const [draft, setDraft] = useState<AppearanceDraft>()
+  const [clip, setClip] = useState<MotionPreview>()
+  const [motionBusy, setMotionBusy] = useState(false)
   const [pending, setPending] = useState<'preview' | 'save'>()
   const [error, setError] = useState<string>()
   const lock = useRef(false)
@@ -67,7 +71,7 @@ export function StudioCharacter({
     []
   )
   const { row, status } = useActivity(area, person)
-  const value = person.character ?? {
+  const value: Appearance = person.character ?? {
     line: t('aibo.cast_sample', 'Shall we pick up where we left off?'),
     voice: defaultVoice
   }
@@ -92,11 +96,20 @@ export function StudioCharacter({
         ?.title.toLowerCase()
         .endsWith('.vrm')
 
+  function change(character: Appearance) {
+    if (editor) {
+      setError(undefined)
+      setClip(undefined)
+      editor.setEdit({ ...editor.edit, draft: { ...person, character } })
+    }
+  }
+
   function run(input: File | Colleague) {
-    if (!editor || editor.busy || lock.current || !profileId) {
+    if (!editor || editor.busy || motionBusy || lock.current || !profileId) {
       return
     }
     const previewing = input instanceof File
+    setClip(undefined)
     lock.current = true
     setPending(previewing ? 'preview' : 'save')
     setError(undefined)
@@ -171,6 +184,7 @@ export function StudioCharacter({
             name={name}
             modelId={modelId}
             preview={preview}
+            previewMotion={editor && value.motion === clip?.motion ? clip : undefined}
             mood={mood}
             intensity={audio.intensity}
           />
@@ -201,7 +215,7 @@ export function StudioCharacter({
             reserved={area.missingBrains}
             edit={editor.edit}
             agents={editor.agents}
-            disableSave={editor.busy || !!pending}
+            disableSave={editor.busy || !!pending || motionBusy}
             allowOffline={!!editor.agents && !editor.agents.chats.length}
             onEdit={editor.setEdit}
             onSave={run}
@@ -219,11 +233,21 @@ export function StudioCharacter({
               pending={pending}
               error={error}
               onPreview={run}
-              onChange={(character) => {
-                setError(undefined)
-                editor.setEdit({ ...editor.edit, draft: { ...person, character } })
-              }}
+              onChange={change}
             />
+            {profileId && (vrm || value.motion) && (
+              <MotionPanel
+                value={value}
+                vrm={!!vrm}
+                disabled={editor.busy || !!pending || motionBusy}
+                setBusy={setMotionBusy}
+                guard={(run) =>
+                  inStudio(area, profileId, () => active.current === editor.edit, run)
+                }
+                onChange={change}
+                onPlay={setClip}
+              />
+            )}
           </ColleagueEditor>
         ) : (
           <>

@@ -1,9 +1,12 @@
 // @protected-copy scope=file
 import { useId } from 'react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogError } from '@/components/ui/dialog-parts'
+import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { WorkspaceLink } from '../area-catalog'
 import type { Colleague } from '../colleagues/model'
 import type { Area } from '../area-store'
@@ -23,6 +26,7 @@ type Props = {
   onChange: (keys: string[]) => void
   prompt?: string
   files?: string
+  pathCount: number
   checked: boolean
   onCheck: (checked: boolean) => void
   canConfirm: boolean
@@ -40,12 +44,14 @@ export function GuideAttachments({
   onChange,
   prompt,
   files,
+  pathCount,
   checked,
   onCheck,
   canConfirm
 }: Props) {
   const t = useTranslate()
   const previewId = useId()
+  const pathStatusId = useId()
   const label = t('aibo.copies_confirm', 'Include these paths in this chat')
   return (
     <>
@@ -55,7 +61,36 @@ export function GuideAttachments({
         </DialogError>
       ) : files ? (
         <section className="space-y-2 text-xs">
-          <p className="scrollbar-sleek max-h-36 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 select-text">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label variant="dialog" className="cursor-pointer">
+              <Checkbox
+                aria-label={label}
+                aria-describedby={pathStatusId}
+                checked={checked}
+                disabled={blocked || !canConfirm}
+                onCheckedChange={(value) => onCheck(value === true)}
+              />
+              {label}
+            </Label>
+            <Badge
+              id={pathStatusId}
+              role="status"
+              variant={checked ? 'compactOutline' : 'compactMuted'}
+            >
+              {checked
+                ? t('aibo.copies_included', 'Included in request ({{count}})', { count: pathCount })
+                : t('aibo.copies_excluded', 'Excluded from request ({{count}})', {
+                    count: pathCount
+                  })}
+            </Badge>
+          </div>
+          <p
+            tabIndex={0}
+            className={cn(
+              'scrollbar-sleek max-h-36 overflow-y-auto rounded-md border p-2 font-mono select-text whitespace-pre-wrap wrap-anywhere focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              checked ? 'bg-muted' : 'text-muted-foreground'
+            )}
+          >
             {files}
           </p>
           <p className="text-muted-foreground">
@@ -64,15 +99,6 @@ export function GuideAttachments({
               'The agent may need permission to open these files. Paths and file contents it reads may reach its provider.'
             )}
           </p>
-          <label className="flex gap-2 items-center">
-            <Checkbox
-              aria-label={label}
-              checked={checked}
-              disabled={blocked || !canConfirm}
-              onCheckedChange={(value) => onCheck(value === true)}
-            />
-            {label}
-          </label>
         </section>
       ) : null}
       {changed ? (

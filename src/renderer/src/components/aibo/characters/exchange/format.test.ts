@@ -45,6 +45,11 @@ it('projects only the reviewed fields, preserving their text without a brain, de
     character: {
       modelId: '5a19809a-a289-44ce-b71a-62b2154232ee',
       filename: 'private-model.vrm',
+      motion: {
+        name: 'private-gesture',
+        steps: [{ ms: 500, nod: 4, turn: 2, tilt: 0, smile: 30 }]
+      },
+      playOnRequest: true,
       line: draft.line,
       voice: { uri: 'local:private-voice', rate: 1.25, pitch: 0.85, model: 'private-model' }
     }

@@ -18,7 +18,13 @@ const missing = {
   instructions: '대조',
   agent: 'org.example.retired',
   chatModel: 'old',
-  character: { modelId, line: '안녕', voice: { uri: 'local', rate: 1, pitch: 1 } }
+  character: {
+    modelId,
+    line: '안녕',
+    voice: { uri: 'local', rate: 1, pitch: 1 },
+    motion: { name: '시작', steps: [{ ms: 550, nod: 12, turn: 0, tilt: -5, smile: 30 }] },
+    playOnRequest: true
+  }
 }
 const native = { id: 'second', name: '두리', instructions: '분석', agent: 'codex' }
 const receipt = {
@@ -134,6 +140,22 @@ it('preserves unavailable colleagues and their data across other edits and requi
   expect(restored.companionId).toBe(missing.id)
   expect(restored.folderRules).toEqual(original.folderRules)
   expect(restored.dispatches).toEqual([{ ...receipt, personId: undefined }])
+})
+
+it('isolates a damaged gesture at load while rejecting the same invalid edit', () => {
+  const character = {
+    ...missing.character,
+    motion: { name: '시작', steps: [] },
+    playOnRequest: 'yes'
+  }
+  const edited = { ...native, character }
+  expect(colleagueSchema.safeParse(edited).success).toBe(false)
+  const restored = areaEnvelope.parse({ ...original, people: [edited] })
+  expect(restored.people[0].character).toEqual({
+    modelId,
+    line: '안녕',
+    voice: { uri: 'local', rate: 1, pitch: 1 }
+  })
 })
 
 it('does not interpret malformed data as an unavailable brain', () => {
