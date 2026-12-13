@@ -9,10 +9,16 @@ import { isBrowserPageFirstLoadHeld } from '../../extensions/profile-sessions/br
 const projections = new WeakMap<
   Electron.WebContents,
   {
+    peek: () => BrowserGuestMetadata | null
     read: () => BrowserGuestMetadata | null
     publish: () => void
   }
 >()
+
+/** Read current state in main without advancing the revision or sending a snapshot to the renderer. */
+export function peekBrowserGuestMetadata(guest: Electron.WebContents): BrowserGuestMetadata | null {
+  return projections.get(guest)?.peek() ?? null
+}
 
 export function readBrowserGuestMetadata(guest: Electron.WebContents): BrowserGuestMetadata | null {
   return projections.get(guest)?.read() ?? null
@@ -164,6 +170,7 @@ export function installBrowserGuestMetadata({
     publish('failure')
   }
   projections.set(guest, {
+    peek: read,
     read: () => {
       if (guest.isDestroyed()) {
         return null

@@ -1,3 +1,4 @@
+import { captureBrowserQuote, type BrowserQuote } from './browser-quote'
 import { windowDipToCssPx } from '@/app-shell/chrome/ui-zoom'
 import {
   useCallback,
@@ -27,6 +28,7 @@ export function BrowserPageContextMenu({
   webviewRef,
   onReload,
   remoteRoutedNetwork = false,
+  onReviewQuote,
   externalUrl,
   openExternal
 }: {
@@ -38,12 +40,15 @@ export function BrowserPageContextMenu({
   onReload: () => void
   /** The page browses through a remote host, whose loopback this desktop's browser cannot reach. */
   remoteRoutedNetwork?: boolean
+  onReviewQuote?: (quote: BrowserQuote) => void
   /** Overrides what the system browser opens, e.g. an SSH host's localhost through its port forward. */
   externalUrl?: (url: string) => string | null
   /** Opens what externalUrl returned, e.g. through the forward it names. */
   openExternal?: (url: string) => void
 }): React.JSX.Element | null {
-  const [contextMenu, setContextMenu] = useState<BrowserPageContextMenuState | null>(null)
+  const [contextMenu, setContextMenu] = useState<
+    (BrowserPageContextMenuState & { quote?: BrowserQuote }) | null
+  >(null)
   const contextMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -60,6 +65,10 @@ export function BrowserPageContextMenu({
         x,
         y,
         pagePoint: { x: event.x, y: event.y },
+        quote:
+          onReviewQuote && !remoteRoutedNetwork
+            ? captureBrowserQuote(event, worktreeId, webviewRef)
+            : undefined,
         linkUrl: event.linkUrl,
         pageUrl: event.pageUrl,
         selectionText: event.selectionText ?? '',
@@ -68,7 +77,16 @@ export function BrowserPageContextMenu({
         extensionMenu: event.extensionMenu
       })
     })
-  }, [browserPageId])
+  }, [browserPageId, worktreeId, webviewRef, onReviewQuote, remoteRoutedNetwork])
+
+  const quote = contextMenu?.quote
+  useLayoutEffect(() => {
+    if (!quote) {
+      return
+    }
+    const stop = quote.watch(() => setContextMenu((menu) => (menu?.quote === quote ? null : menu)))
+    return () => stop()
+  }, [quote])
 
   useEffect(() => {
     return window.api.browser.onContextMenuDismissed((event) => {
@@ -190,6 +208,17 @@ export function BrowserPageContextMenu({
     x: number
     y: number
   }): BrowserPageContextMenuActions => ({
+    // Closing a normal menu focuses the guest. Here focus belongs to the review dialog.
+    reviewQuote:
+      quote && onReviewQuote
+        ? () => {
+            setContextMenu(null)
+            if (quote.valid()) {
+              webviewRef.current?.blur()
+              onReviewQuote(quote)
+            }
+          }
+        : undefined,
     edit: (command) => webviewRef.current?.[command](),
     replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
     addWordToDictionary: (word) =>

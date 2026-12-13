@@ -18,6 +18,7 @@ import { type Receipt, Sent } from './GuideReceipt'
 import { sendGuideRequest } from '../sessions/guide-delivery'
 import { DeliveryUncertain } from '../sessions/session-actions'
 import { ModelUnavailable, SessionProblem } from '../sessions/session-html'
+import { ModelEditor, type Recovery } from './ModelEditor'
 import { GuideHistory } from './GuideHistory'
 import { GuidePeople, rankedPeople } from './GuidePeople'
 import { GuideTarget, type Proposal } from './GuideTarget'
@@ -32,7 +33,12 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
   const people = rankedPeople(text, areas)
   const [selected, select] = useState<string | undefined>(draft?.recipientKey)
   const [result, setResult] = useState<Receipt>()
-  const [modelFailure, setModelFailure] = useState<{ key: string; message: string }>()
+  const [editing, setEditing] = useState<Recovery>()
+  const [modelFailure, setModelFailure] = useState<{
+    key: string
+    message: string
+    workspace: Proposal['workspace']
+  }>()
   const [failure, setFailure] = useState<{ message: string; uncertain: boolean }>()
   const person =
     selected === undefined
@@ -41,7 +47,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
   const stale = !!selected && !person
   const label = t('aibo.guide_task', 'What would you like to delegate?')
   const activeAreas = areas.filter((a) => !a.archived)
-  const blocked = pending || !!failure?.uncertain
+  const blocked = pending || !!failure?.uncertain || !!editing
   async function send(proposal: Proposal) {
     const current = useGuide.getState()
     if (
@@ -63,7 +69,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
       useGuide.setState((s) => ({ drafts: s.drafts.filter((d) => d.id !== id) }))
     } catch (e) {
       if (e instanceof ModelUnavailable && person) {
-        setModelFailure({ key: person.key, message: e.message })
+        setModelFailure({ key: person.key, workspace: proposal.workspace, message: e.message })
       } else {
         setFailure({
           uncertain: e instanceof DeliveryUncertain || !(e instanceof SessionProblem),
@@ -85,7 +91,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
     select(key)
     useGuide.setState((s) => ({
       drafts: s.drafts.map((d) =>
-        d.id === id ? { ...d, recipientKey: key, folder: undefined } : d
+        d.id === id ? { ...d, recipientKey: key, folder: undefined, afterEdit: undefined } : d
       )
     }))
     setFailure(undefined)
@@ -94,7 +100,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) {
+        if (!open && !editing) {
           closeGuide(!!result || !!failure?.uncertain)
         }
       }}
@@ -103,7 +109,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
         size="review"
         surface="security"
         className="h-auto"
-        busy={pending}
+        busy={pending || !!editing}
         showCloseButton
         scrollable
       >
@@ -180,11 +186,22 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
                 profile={profile}
                 target={person}
                 folder={draft?.folder}
+                afterEdit={draft?.afterEdit}
                 text={text}
                 change={() => change('')}
                 busy={pending}
                 blocked={blocked}
                 modelFailure={modelFailure?.key === person.key ? modelFailure.message : undefined}
+                onEdit={() => {
+                  if (draft && modelFailure?.key === person.key && !blocked) {
+                    setEditing({
+                      profile,
+                      target: person,
+                      workspace: modelFailure.workspace,
+                      draft
+                    })
+                  }
+                }}
                 onModelReady={() =>
                   setModelFailure((prior) => (prior === modelFailure ? undefined : prior))
                 }
@@ -256,6 +273,18 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
               </div>
             )}
           </>
+        )}
+        {editing && (
+          <ModelEditor
+            editing={editing}
+            currentKey={person?.key}
+            onCancel={() => setEditing(undefined)}
+            onSaved={(key, changedModel) => {
+              select(key)
+              setModelFailure((prior) => (prior && !changedModel ? { ...prior, key } : undefined))
+              setEditing(undefined)
+            }}
+          />
         )}
       </DialogContent>
     </Dialog>

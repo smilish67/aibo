@@ -107,6 +107,7 @@ export function BrainModelPicker({ catalog, value, unchecked, disabled, onChange
   const spinning = loading && delayed
   const fallback = t('aibo.people_model_default', 'Agent default')
   const label = value ?? fallback
+  const displayName = value && models?.get(value)
   const missing = value !== undefined && !models?.has(value)
   const locked = disabled || loading || (value === undefined && !models?.size)
 
@@ -224,6 +225,9 @@ export function BrainModelPicker({ catalog, value, unchecked, disabled, onChange
           </Button>
         </div>
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {displayName && displayName !== value && (
+            <bdi className="block wrap-anywhere text-foreground">{displayName}</bdi>
+          )}
           {t(
             'aibo.people_model_hint',
             'This preference applies only to new chats with this colleague. Existing chats stay unchanged.'

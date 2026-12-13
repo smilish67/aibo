@@ -45,6 +45,7 @@ export type BrowserPageContextMenuActions = {
   /** Left out where the page's downloads, pixels or DevTools are not on this machine. */
   saveImage?: (url: string) => void
   copyImage?: () => void
+  reviewQuote?: () => void
   inspect?: () => void
   goBack: () => void
   goForward: () => void
@@ -227,6 +228,9 @@ function buildMenuSections(
               () => void window.api.ui.writeClipboardText(selectionText)
             )
           ]),
+      ...(actions.reviewQuote && !editable
+        ? [{ label: t('aibo.clip_menu', 'Quote in Arcadia'), run: actions.reviewQuote }]
+        : []),
       item(
         t(
           'auto.components.browser.pane.BrowserPane.searchSelection',

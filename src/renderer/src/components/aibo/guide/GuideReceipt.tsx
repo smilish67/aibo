@@ -1,3 +1,5 @@
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { RequestedModel } from './RequestedModel'
 import { SentKnowledge } from '../knowledge/SentKnowledge'
 import { Check, ArrowUpRight } from 'lucide-react'
@@ -39,7 +41,14 @@ export function Sent({ profile, result }: { profile: string; result: Receipt }) 
               {area.project} / {area.title} / {row.sender}
             </p>
             <p className="text-sm break-words">{row.directLabel}</p>
-            <RequestedModel area={area} row={row} />
+            {isTuiAgent(row.agent) && (
+              <p className="text-xs text-muted-foreground wrap-anywhere">
+                {t('aibo.brain_receipt', 'Brain · {{name}}', {
+                  name: structuredAgentLabel(row.agent)
+                })}
+              </p>
+            )}
+            <RequestedModel area={area} row={row} fresh={!result.resumed} />
             <SentKnowledge notes={area.records.notes} keys={row.knowledgeKeys} />
           </div>
           <div className="flex flex-wrap justify-end gap-2">

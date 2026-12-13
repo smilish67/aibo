@@ -106,7 +106,7 @@ export function CharacterReview(props: Props): React.JSX.Element {
             {importing
               ? t(
                   'aibo.exchange_import_scope',
-                  'Edit this draft and choose a chat agent as its brain. Adding a colleague won’t start a chat or grant permissions.'
+                  'This file omits the agent, chat model and chat history. New chats use the selected agent’s default model. Adding a colleague won’t start a chat or grant permissions.'
                 )
               : t(
                   'aibo.exchange_export_scope',

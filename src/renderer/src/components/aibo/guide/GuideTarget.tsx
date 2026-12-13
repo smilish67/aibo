@@ -29,7 +29,7 @@ import { guideResume, type sendGuideRequest } from '../sessions/guide-delivery'
 import { dispatchStatus, latestInChat } from '../sessions/open-dispatch'
 import { useSessionAgents } from '../sessions/session-actions'
 import { teamWorkspace } from '../sessions/team-routing'
-import { closeGuide } from './entry'
+import { closeGuide, type Draft } from './entry'
 import { visitChat, useStatusLabel } from './GuideHistory'
 import { destinationLabel, type Destination } from './GuidePeople'
 
@@ -43,6 +43,8 @@ type Props = {
   blocked: boolean
   modelFailure?: string
   onModelReady: () => void
+  onEdit: () => void
+  afterEdit?: Draft['afterEdit']
   change: () => void
   send: (proposal: Proposal) => void
 }
@@ -101,6 +103,8 @@ function Conversation({
   workspace,
   modelFailure,
   onModelReady,
+  onEdit,
+  afterEdit,
   send,
   busy,
   blocked
@@ -134,7 +138,7 @@ function Conversation({
       : candidates.length === 1 && latest
         ? latest.token
         : 'choose'
-  const token = choice?.target === target ? choice.value : defaultChoice
+  const token = choice?.target === target ? choice.value : afterEdit ? 'choose' : defaultChoice
   const resume = useAppStore((s) =>
     token === 'new' || token === 'choose'
       ? undefined
@@ -207,13 +211,26 @@ function Conversation({
       }}
       data-aibo-guide-send
     >
+      {afterEdit && token === 'choose' && (
+        <DialogWarning>
+          {afterEdit === 'removed'
+            ? t(
+                'aibo.guide_edit_removed',
+                'Copy paths were removed because the recipient changed. Choose a chat and reselect any records.'
+              )
+            : t(
+                'aibo.guide_edit_review',
+                'Check the recipient and choose a chat. Reselect any records and confirm any copy paths.'
+              )}
+        </DialogWarning>
+      )}
       <GuideAttachments
         area={area}
         person={person}
         workspace={workspace}
         channels={channels}
         text={text}
-        blocked={blocked}
+        blocked={blocked || (!!afterEdit && token === 'choose')}
         changed={changed}
         knowledgeKeys={knowledgeKeys}
         onChange={(keys) => setAttachments({ target: recipient, keys })}
@@ -262,7 +279,9 @@ function Conversation({
           </Button>
         )}
       </div>
-      {person.chatModel && <ModelNotice model={person.chatModel} fresh={token === 'new'} />}
+      {token !== 'choose' && !missing && (
+        <ModelNotice model={person.chatModel} fresh={token === 'new'} />
+      )}
       {resume && <RequestedModel area={area} row={resume} />}
       {modelError && person.chatModel && (
         <ModelRetry
@@ -272,6 +291,7 @@ function Conversation({
           model={person.chatModel}
           disabled={blocked || unavailable}
           onReady={onModelReady}
+          onEdit={onEdit}
         />
       )}
       {missing && (

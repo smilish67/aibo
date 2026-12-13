@@ -1,6 +1,7 @@
+import { useBrowserPageViewport } from './use-browser-page-viewport'
 import { useWebviewInputLock } from '../host-guest/input/use-webview-input-lock'
 import { useBrowserPageAnnotateTools } from '../annotate/palette/use-browser-page-annotate-tools'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import '@/lib/workspace/ownership/connection-context'
@@ -9,12 +10,6 @@ import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { normalizeExternalBrowserUrl } from '../../../../../shared/browser/navigation/browser-url'
 import { getLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
-import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
-import {
-  ensureBrowserPageViewport,
-  scrollBrowserPageViewport,
-  setBrowserPageViewportPresetSize
-} from '../host-guest/viewport/browser-page-viewport'
 import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page-paintability'
 import { getShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import {
@@ -24,6 +19,7 @@ import {
 import { useSshRoutedPagePortForwards } from './profile-routing/use-ssh-workspace-browser-route'
 import type { BrowserPagePaneProps } from '../describe-page/browser-page-types'
 import { BrowserPageChromeHeader } from './browser-page-chrome-header'
+import { usePageInteraction } from './context-menu/use-page-interaction'
 import { BrowserPageContextMenu } from './context-menu/browser-page-context-menu'
 import { BrowserPageViewportOverlays } from './browser-page-viewport-overlays'
 import { useBrowserPageChromeFocus } from './focus/use-browser-page-chrome-focus'
@@ -40,7 +36,6 @@ import { useBrowserPageWebviewLifecycle } from '../host-guest/use-browser-page-w
 import { useBrowserPageWebviewPartition } from '../host-guest/lifecycle/use-browser-page-webview-partition'
 import { useBrowserPageWebviewUrlSync } from '../navigate/use-browser-page-webview-url-sync'
 import { useBrowserPageZoomFeedback } from '../host-guest/viewport/use-browser-page-zoom-feedback'
-import { useBrowserPageViewportScrollReporting } from '../host-guest/viewport/use-browser-page-viewport-scroll-reporting'
 import { BrowserPageDevToolsDock } from '../devtools-dock/BrowserDevToolsDock'
 import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
@@ -53,12 +48,12 @@ export function BrowserPagePane({
   sessionProfileId,
   sessionPartition,
   isActive,
-  chromeShortcutScope,
+  chromeShortcutScope: shortcutScope,
   isAutomationVisible,
   isMobileDriven,
   isRemotelyViewed,
   isMountAdmitted = false,
-  inputLocked,
+  inputLocked: driverLocked,
   onUpdatePageState,
   onSetUrl
 }: BrowserPagePaneProps): React.JSX.Element {
@@ -68,38 +63,7 @@ export function BrowserPagePane({
     isMobileDriven,
     hasRemoteViewer: isRemotelyViewed
   })
-  const pageViewport = ensureBrowserPageViewport(browserTab.id, workspaceId)
-  const pageViewportContainer = pageViewport?.container ?? null
-  const pageViewportScroller = pageViewport?.scroller ?? null
-  const containerRef = useRef<HTMLDivElement | null>(pageViewportContainer)
-  useLayoutEffect(() => {
-    containerRef.current = pageViewportContainer
-  }, [pageViewportContainer])
-  useLayoutEffect(() => {
-    const preset = getBrowserViewportPreset(browserTab.viewportPresetId ?? null)
-    setBrowserPageViewportPresetSize(
-      browserTab.id,
-      preset ? { width: preset.width, height: preset.height } : null
-    )
-  }, [browserTab.id, browserTab.viewportPresetId])
-  useBrowserPageViewportScrollReporting(
-    browserTab.id,
-    pageViewportScroller,
-    browserTab.viewportPresetId ?? null
-  )
-  useEffect(() => {
-    const subscribe = window.api.ui.onScrollBrowserPage
-    // Main sends these only while a preset or an agent's viewport outsizes the pane.
-    if (!subscribe || !pageViewportScroller) {
-      return
-    }
-    return subscribe((event) => {
-      if (event.browserPageId !== browserTab.id) {
-        return
-      }
-      scrollBrowserPageViewport(browserTab.id, event.deltaX, event.deltaY)
-    })
-  }, [browserTab.id, pageViewportScroller])
+  const { pageViewport, containerRef } = useBrowserPageViewport(browserTab, workspaceId)
   const chromeHeaderRef = useRef<HTMLDivElement | null>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const addressBarInputRef = useRef<HTMLInputElement | null>(null)
@@ -117,10 +81,6 @@ export function BrowserPagePane({
   const retryGuestRecoveryRef = useRef<() => void>(() => {})
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const onSetUrlRef = useRef(onSetUrl)
-  const isActiveRef = useRef(isActive)
-  useLayoutEffect(() => {
-    isActiveRef.current = isActive
-  }, [isActive])
   const [findOpen, setFindOpen] = useState(false)
 
   const certificateFailure = useAppStore(
@@ -132,6 +92,23 @@ export function BrowserPagePane({
   })
   const slotViewport = useBrowserPageSlotViewport(workspaceId)
 
+  // An SSH-routed page's localhost is the SSH host's; the system browser reaches it only through a forward.
+  const sshRouted = Boolean(sessionPartition?.startsWith('persist:orca-browser-v1-'))
+  const { inputLocked, acceptsInput, isActiveRef, chromeShortcutScope, review, onReviewQuote } =
+    usePageInteraction({
+      worktreeId,
+      isActive,
+      driverLocked,
+      shortcutScope,
+      canQuote:
+        isActive &&
+        !sshRouted &&
+        !isMobileDriven &&
+        !isRemotelyViewed &&
+        !driverLocked &&
+        !certificateFailure &&
+        !browserTab.loadError
+    })
   const zoom = useBrowserPageZoomFeedback()
   // Why: presets and remote viewers override the guest's metrics, so the box no longer is its viewport.
   useBrowserPageViewportSizeFeedback(
@@ -149,7 +126,7 @@ export function BrowserPagePane({
   } = useBrowserPageChromeFocus({
     browserTabId: browserTab.id,
     workspaceId,
-    isActive,
+    isActive: acceptsInput,
     chromeShortcutScope,
     addressBarInputRef,
     guestFocus,
@@ -259,7 +236,7 @@ export function BrowserPagePane({
   const openFind = useBrowserPageFindShortcuts({
     browserTabId: browserTab.id,
     workspaceId,
-    isActive,
+    isActive: acceptsInput,
     chromeShortcutScope,
     setFindOpen
   })
@@ -277,7 +254,7 @@ export function BrowserPagePane({
   useBrowserPageWebviewShortcuts({
     browserTabId: browserTab.id,
     workspaceId,
-    isActive,
+    isActive: acceptsInput,
     chromeShortcutScope,
     isActiveRef,
     webviewRef,
@@ -287,8 +264,6 @@ export function BrowserPagePane({
 
   // Why: synchronous webview URL access blocks render; navigation handlers update this cache before their store writes can re-render the pane.
   const liveBrowserUrl = getLiveBrowserUrl(browserTab.id) ?? browserTab.url
-  // An SSH-routed page's localhost is the SSH host's; the system browser reaches it only through a forward.
-  const sshRouted = Boolean(sessionPartition?.startsWith('persist:orca-browser-v1-'))
   const sshPortForwards = useSshRoutedPagePortForwards(worktreeId, sshRouted)
   const openExternalUrl = (url: string): void =>
     sshRouted ? openSshRoutedUrlInSystemBrowser(url, sshPortForwards) : void openSystemHttpLink(url)
@@ -332,7 +307,9 @@ export function BrowserPagePane({
       aria-hidden={!isActive}
     >
       {/* IPC-driven context menu in a Portal so position:fixed escapes ancestor transform/backdrop-filter containing blocks. */}
+      {review}
       <BrowserPageContextMenu
+        onReviewQuote={onReviewQuote}
         browserPageId={browserTab.id}
         worktreeId={worktreeId}
         canGoBack={browserTab.canGoBack}

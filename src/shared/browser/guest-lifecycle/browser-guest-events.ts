@@ -103,6 +103,8 @@ export type BrowserContextMenuTarget = {
 
 export type BrowserContextMenuRequestedEvent = BrowserContextMenuTarget & {
   browserPageId: string
+  /** Local top-frame selection only. Recheck both values against the live guest before use. */
+  aiboSource?: { guestId: number; navigationRevision: number }
   /** OS cursor in screen DIP; absent on Wayland, which has no global cursor position. */
   screenX?: number
   screenY?: number

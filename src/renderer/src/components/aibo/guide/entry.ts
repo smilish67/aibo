@@ -3,7 +3,9 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import { maxDraftLength } from '../../../../../shared/aibo/companion'
 import type { FolderRequest } from './folder-request'
 
-type Draft = {
+export type Draft = {
+  // Preserve the need to choose the conversation even if the request is closed and reopened.
+  afterEdit?: 'review' | 'removed'
   folder?: FolderRequest
   recipientKey?: string
   id: string

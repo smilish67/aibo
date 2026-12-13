@@ -4,6 +4,7 @@ import {
   isContextMenuFromInjectedPress,
   readGuestContextMenuTarget
 } from './browser-guest-context-menu-target'
+import { trackGuestSelectionSource } from './browser-guest-selection-source'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
 import { isCurrentLinuxWaylandSession } from '../../../startup/linux-display/current-linux-wayland-session'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
@@ -15,14 +16,19 @@ export function setupGuestContextMenu(args: {
   resolveRenderer: ResolveRenderer
 }): () => void {
   const { browserTabId, guest, resolveRenderer } = args
+  const selection = trackGuestSelectionSource(guest, browserTabId)
   const handler = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
     const renderer = resolveRenderer(browserTabId)
     if (!renderer) {
+      selection.discard()
       return
     }
     const cursor = isCurrentLinuxWaylandSession() ? undefined : screen.getCursorScreenPoint()
+    const target = readGuestContextMenuTarget(guest, params)
+    const aiboSource = selection.consume(renderer, params, target.pageUrl)
     renderer.send('browser:context-menu-requested', {
-      ...readGuestContextMenuTarget(guest, params),
+      ...target,
+      ...(aiboSource ? { aiboSource } : {}),
       browserPageId: browserTabId,
       screenX: cursor?.x,
       screenY: cursor?.y,
@@ -48,6 +54,7 @@ export function setupGuestContextMenu(args: {
   const contextMenuHandler = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
     // An agent's or remote viewer's right-click must not open a menu over this desktop's user.
     if (isContextMenuFromInjectedPress(guest)) {
+      selection.discard()
       return
     }
     handler(_event, params)
@@ -73,6 +80,7 @@ export function setupGuestContextMenu(args: {
   guest.on('context-menu', contextMenuHandler)
 
   return () => {
+    selection.dispose()
     try {
       guest.off('context-menu', contextMenuHandler)
       removeDismissListener()

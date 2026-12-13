@@ -20,7 +20,7 @@ export async function requireBrainModel(
   throw new ModelUnavailable(
     translate(
       'aibo.brain_unavailable',
-      'Not sent. Could not confirm {{model}}. Edit the colleague in Sessions or check the model again.',
+      'Not sent. Could not confirm {{model}}. Change the model in Edit colleague or check again.',
       { model }
     )
   )
