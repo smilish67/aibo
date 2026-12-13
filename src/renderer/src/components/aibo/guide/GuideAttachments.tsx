@@ -2,12 +2,17 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
+import type { WorkspaceLink } from '../area-catalog'
+import type { Colleague } from '../colleagues/model'
 import type { Area } from '../area-store'
 import type { SharedChannels } from '../records/model'
 import { KnowledgePicker } from '../knowledge/KnowledgePicker'
+import { RecordHints } from './RecordHints'
 
 type Props = {
   area: Area
+  person: Colleague
+  workspace: WorkspaceLink
   channels: SharedChannels
   text: string
   blocked: boolean
@@ -24,6 +29,8 @@ type Props = {
 
 export function GuideAttachments({
   area,
+  person,
+  workspace,
   channels,
   text,
   blocked,
@@ -86,14 +93,25 @@ export function GuideAttachments({
           </Button>
         </div>
       ) : (
-        <KnowledgePicker
-          notes={area.records.notes}
-          channels={channels}
-          value={knowledgeKeys}
-          query={text}
-          disabled={blocked}
-          onChange={onChange}
-        />
+        <>
+          <RecordHints
+            area={area}
+            person={person}
+            workspace={workspace}
+            channels={channels}
+            value={knowledgeKeys}
+            onChange={onChange}
+            disabled={blocked}
+          />
+          <KnowledgePicker
+            notes={area.records.notes}
+            channels={channels}
+            value={knowledgeKeys}
+            query={text}
+            disabled={blocked}
+            onChange={onChange}
+          />
+        </>
       )}
       {hasContext && (
         <details className="min-w-0 text-xs">

@@ -119,8 +119,7 @@ export function approvedKnowledge(notes: Note[]): KnowledgeEntry[] {
   return entries
 }
 
-// History may refer to an earlier approval. Never substitute the newest edition for it.
-export function sentEdition(notes: Note[], key: string) {
+export function parseEditionKey(key: string): { id: string; version: number } | undefined {
   let parsed: unknown
   try {
     parsed = JSON.parse(key)
@@ -134,6 +133,16 @@ export function sentEdition(notes: Note[], key: string) {
   if (typeof id !== 'string' || !Number.isSafeInteger(version) || version < 1) {
     return
   }
+  return { id, version }
+}
+
+// History may refer to an earlier approval. Never substitute the newest edition for it.
+export function sentEdition(notes: Note[], key: string) {
+  const parsed = parseEditionKey(key)
+  if (!parsed) {
+    return
+  }
+  const { id, version } = parsed
   const matches = notes.filter((note) => note.id === id)
   if (matches.length !== 1) {
     return

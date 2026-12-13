@@ -108,26 +108,27 @@ export function samePerson(a: Colleague | undefined, b: Colleague): boolean {
 }
 
 export function savePeople(
-  area: Pick<Area, 'people' | 'dispatches' | 'companionId' | 'folderRules'>,
+  area: Pick<Area, 'people' | 'dispatches' | 'companionId' | 'folderRules' | 'recordHints'>,
   people: Colleague[]
 ): Partial<Area> {
-  const ids = new Set(people.map((person) => person.id))
+  const ids = Map.groupBy(people, (p) => p.id)
+  const previous = Map.groupBy(area.people, (p) => p.id)
+  function unchanged(id: string): boolean {
+    const before = previous.get(id)
+    const after = ids.get(id)
+    return before?.length === 1 && after?.length === 1 && samePerson(before[0], after[0])
+  }
+  const hints = area.recordHints
   return {
     people,
+    recordHints: hints && {
+      ...hints,
+      hidden: hints.hidden.filter((item) => ids.has(item.personId))
+    },
     folderRules: area.folderRules?.filter((rule) => ids.has(rule.personId)),
     ...(area.companionId && !ids.has(area.companionId) ? { companionId: undefined } : {}),
     dispatches: area.dispatches.map((row) =>
-      !row.personId ||
-      people.some(
-        (p) =>
-          p.id === row.personId &&
-          samePerson(
-            area.people.find((original) => original.id === row.personId),
-            p
-          )
-      )
-        ? row
-        : { ...row, personId: undefined }
+      !row.personId || unchanged(row.personId) ? row : { ...row, personId: undefined }
     )
   }
 }

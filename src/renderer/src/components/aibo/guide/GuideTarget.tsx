@@ -190,6 +190,8 @@ function Conversation({
     >
       <GuideAttachments
         area={area}
+        person={person}
+        workspace={workspace}
         channels={channels}
         text={text}
         blocked={blocked}
