@@ -34967,6 +34967,10 @@
     "external_size": "Text length",
     "external_allow": "Run and send once",
     "external_waiting": "Waiting for a reply",
+    "external_review_status": "Check request",
+    "external_temporary": "Your text stays here until you close the window. Editing does not send it.",
+    "external_restore_text": "Edit request again",
+    "external_clear_text": "Clear request text",
     "draft_review_scope": "Review opens an unsent request in Sessions. Check its contents and choose a recipient before sending."
   }
 }

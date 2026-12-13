@@ -40,12 +40,17 @@ export const areaEnvelope = z
     people: z.array(savedColleague).default([]),
     externalBrains: z
       .array(
-        z.strictObject({
-          personId: z.string().refine(isBrainKey),
-          registrationId: z.custom<BrainRegistrationId>(isBrainRegistrationId)
-        })
+        z
+          .strictObject({
+            personId: z.string().refine(isBrainKey),
+            registrationId: z.custom<BrainRegistrationId>(isBrainRegistrationId)
+          })
+          .nullable()
+          .catch(null)
       )
-      .optional(),
+      .transform((rows) => rows.filter((row) => row !== null))
+      .optional()
+      .catch(undefined),
     folderRules: folderRulesSchema,
     recordHints: hintSettings,
     dispatches: z.array(dispatchSchema).default([]),

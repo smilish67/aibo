@@ -33096,6 +33096,10 @@
     "external_size": "보낼 글 길이",
     "external_allow": "이번 한 번 실행하고 보내기",
     "external_waiting": "답변 기다리는 중",
+    "external_review_status": "전송 결과 확인",
+    "external_temporary": "이 창을 닫으면 문구가 사라져요. 다시 편집해도 자동으로 보내지 않아요.",
+    "external_restore_text": "요청 문구 다시 편집",
+    "external_clear_text": "요청 문구 지우기",
     "draft_review_scope": "세션에서 검토 요청을 작성해요. 보낼 내용과 동료를 확인한 뒤 직접 전송하세요."
   }
 }

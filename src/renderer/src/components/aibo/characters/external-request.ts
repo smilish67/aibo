@@ -1,7 +1,9 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { sameStructuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { parseBrainAsk, type BrainAnswer } from '../../../../../shared/aibo/brain-ask'
 import type { BrainEntry } from '../../../../../shared/aibo/brain-actions'
+import { isBrainKey, isBrainRegistrationId } from '../../../../../shared/aibo/brain-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { checkAreaWrites, updateArea, useAreas, type Area } from '../area-store'
 import type { Colleague } from '../colleagues/model'
@@ -29,6 +31,7 @@ function targetArea({ profileId, worktreeId, person, area }: ExternalTarget) {
   const data = useAreas.getState()
   const app = useAppStore.getState()
   if (
+    !isBrainKey(person.id) ||
     !activeProfile(app, profileId) ||
     data.profileId !== profileId ||
     !data.ready ||
@@ -59,6 +62,9 @@ function targetArea({ profileId, worktreeId, person, area }: ExternalTarget) {
 }
 
 export async function chooseExternal(target: ExternalTarget, entry?: BrainEntry): Promise<boolean> {
+  if (entry && !isBrainRegistrationId(entry.registrationId)) {
+    return false
+  }
   const current = targetArea(target)
   if (!current || current !== target.area || useAreas.getState().pending) {
     return false
@@ -171,6 +177,7 @@ export async function askExternal(
       next.activeOrcaProfileId !== prev.activeOrcaProfileId ||
       next.orcaProfileSwitching !== prev.orcaProfileSwitching ||
       next.workspaceSessionReady !== prev.workspaceSessionReady ||
+      !sameStructuredAgentSessionOwnerInputs(next, prev) ||
       next.activeWorkspaceExecutionHostId !== prev.activeWorkspaceExecutionHostId
     ) {
       check()

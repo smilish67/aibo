@@ -60,6 +60,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('keeps a legacy roster and unaffected connections readable when an external choice is invalid', () => {
+  const registrationId = 'brain:1234567890abcdef1234567890abcdef'
+  const legacy = { ...native, id: 'member:1' }
+  const valid = { personId: native.id, registrationId }
+  const saved = areaEnvelope.parse({
+    ...original,
+    people: [legacy, native],
+    externalBrains: [
+      { personId: legacy.id, registrationId },
+      valid,
+      { personId: 'third', registrationId: 'old' }
+    ]
+  })
+  expect(saved.people).toEqual([legacy, native])
+  expect(saved.externalBrains).toEqual([valid])
+  expect(savePeople(saved, [saved.people[0]]).externalBrains).toEqual([])
+})
+
 it('preserves unavailable colleagues and their data across other edits and requires an explicit fresh connection', async () => {
   vi.stubGlobal('BroadcastChannel', undefined)
   vi.stubGlobal('window', {

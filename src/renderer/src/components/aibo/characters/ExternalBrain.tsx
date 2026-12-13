@@ -19,14 +19,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { BrainEntry } from '../../../../../shared/aibo/brain-actions'
+import { isBrainKey } from '../../../../../shared/aibo/brain-registry'
 import { maxDraftLength } from '../../../../../shared/aibo/companion'
 import { openArea } from '../area-navigation'
 import { useAreas } from '../area-store'
 import { recipientPrompt } from '../sessions/delegation'
 import { teamWorkspace } from '../sessions/team-routing'
 import { chooseExternal, connection, type ExternalTarget } from './external-request'
-import { startExternal, useExternalProgress } from './external-progress'
-import { ExternalFeedback, type Status } from './ExternalFeedback'
+import { acknowledge, startExternal, useExternalProgress } from './external-progress'
+import { ExternalFeedback, InterruptedRequest, type Status } from './ExternalFeedback'
 export function ExternalBrain(target: ExternalTarget) {
   const { area, person, profileId, worktreeId } = target
   const t = useTranslate()
@@ -36,13 +37,17 @@ export function ExternalBrain(target: ExternalTarget) {
   const [status, report] = useState<Status>()
   const [input, write] = useState('')
   const pending = useRef(false)
-  const running = useExternalProgress(target)
+  const { running, interrupted } = useExternalProgress(target) ?? {}
   const disabled = useAreas(
     (s) => !!s.error || s.conflict || s.pending || s.profileId !== profileId
   )
   const local = useAppStore((s) => {
     const workspace = teamWorkspace(s, area)
-    return workspace?.id === worktreeId && workspace.host === LOCAL_EXECUTION_HOST_ID
+    return (
+      isBrainKey(person.id) &&
+      workspace?.id === worktreeId &&
+      workspace.host === LOCAL_EXECUTION_HOST_ID
+    )
   })
   const registrationId = connection(area, person.id)
   const entry = list?.find((row) => row.registrationId === registrationId)
@@ -70,12 +75,12 @@ export function ExternalBrain(target: ExternalTarget) {
       } else if (action === 'saving') {
         const saved = await chooseExternal(target, selected)
         report(saved ? (selected ? 'linked' : 'removed') : 'missing')
-      } else if (entry) {
+      } else if (entry && !interrupted) {
         const result = await startExternal(target, entry, input)
-        report(result)
         if (result === 'saved') {
-          write('')
+          report(result)
         }
+        write('')
         if (result === 'unavailable') {
           setList(undefined)
         }
@@ -107,6 +112,11 @@ export function ExternalBrain(target: ExternalTarget) {
               {t('aibo.external_heading', 'Ask with an external brain')}
             </span>
             {!!previous.length && <Badge variant="compactMuted">{previous.length}</Badge>}
+            {interrupted && (
+              <Badge variant="compactOutline">
+                {t('aibo.external_review_status', 'Check request')}
+              </Badge>
+            )}
             {running && (
               <Badge variant="compactOutline">
                 {t('aibo.external_waiting', 'Waiting for a reply')}
@@ -191,7 +201,17 @@ export function ExternalBrain(target: ExternalTarget) {
                     )}
                   </p>
                 )}
-                {(entry || input) && (
+                {interrupted && (
+                  <InterruptedRequest
+                    item={interrupted}
+                    onClose={(edit) => {
+                      if (acknowledge(target, interrupted) && edit) {
+                        write(interrupted.input)
+                      }
+                    }}
+                  />
+                )}
+                {!interrupted && (entry || input) && (
                   <>
                     <Label htmlFor={field}>
                       {t('aibo.external_ask', 'Request for {{name}}', { name: person.name })}

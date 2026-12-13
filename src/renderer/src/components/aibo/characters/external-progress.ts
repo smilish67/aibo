@@ -1,9 +1,18 @@
 import { create } from 'zustand'
 import type { BrainEntry } from '../../../../../shared/aibo/brain-actions'
 import { newId } from '../records/model'
-import { askExternal, type ExternalTarget } from './external-request'
+import { askExternal, type ExternalTarget, type AskOutcome } from './external-request'
 
-const pending = create<Map<string, AbortController>>(() => new Map())
+export type Interrupted = {
+  input: string
+  requestId: string
+  program: string
+  status: Exclude<AskOutcome, 'saved'>
+}
+type Progress =
+  | { running: AbortController; interrupted?: never }
+  | { running?: never; interrupted: Interrupted }
+const pending = create<Map<string, Progress>>(() => new Map())
 
 function address({ profileId, area, person }: ExternalTarget) {
   return JSON.stringify([profileId, area.id, person.id])
@@ -14,6 +23,17 @@ export function useExternalProgress(target: ExternalTarget) {
   return pending((state) => state.get(key))
 }
 
+export function acknowledge(target: ExternalTarget, item: Interrupted) {
+  const key = address(target)
+  const next = new Map(pending.getState())
+  if (next.get(key)?.interrupted !== item) {
+    return false
+  }
+  next.delete(key)
+  pending.setState(next, true)
+  return true
+}
+
 // A request outlives its editor. Revocation, an identity change or explicit stop cancels it.
 export async function startExternal(target: ExternalTarget, entry: BrainEntry, input: string) {
   const key = address(target)
@@ -21,12 +41,20 @@ export async function startExternal(target: ExternalTarget, entry: BrainEntry, i
     return 'busy'
   }
   const stop = new AbortController()
-  pending.setState((state) => new Map(state).set(key, stop), true)
+  const requestId = newId()
+  pending.setState((state) => new Map(state).set(key, { running: stop }), true)
+  let result: AskOutcome
   try {
-    return await askExternal(target, entry, input, newId(), stop)
-  } finally {
-    const next = new Map(pending.getState())
-    next.delete(key)
-    pending.setState(next, true)
+    result = await askExternal(target, entry, input, requestId, stop)
+  } catch {
+    result = 'uncertain'
   }
+  const next = new Map(pending.getState())
+  if (result === 'saved') {
+    next.delete(key)
+  } else {
+    next.set(key, { interrupted: { requestId, input, status: result, program: entry.name } })
+  }
+  pending.setState(next, true)
+  return result
 }
