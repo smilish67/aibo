@@ -1,3 +1,4 @@
+import { TicketNote } from './NoteTasks'
 import { ticketTarget } from './impact'
 import { ticketOrigin } from '../sessions/delegation'
 import { TicketEdit, TicketStatusSelect } from './TicketEdit'
@@ -121,6 +122,7 @@ function TicketDetails({
         </Button>
       </div>
       <h2 className="select-text text-xl font-semibold break-words">{item.title}</h2>
+      <TicketNote item={item} view={view} />
       <div className="flex flex-wrap items-center gap-2">
         {item.owner && <Badge variant="outline">{item.owner}</Badge>}
         {item.due && (

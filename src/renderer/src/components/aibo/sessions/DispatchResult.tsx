@@ -1,3 +1,4 @@
+import { DirectReplyReview } from './DirectReplyReview'
 import { SentKnowledge } from '../knowledge/SentKnowledge'
 import { noteFromReply } from './draft-from-reply'
 import { useState, useRef, useEffect } from 'react'
@@ -232,6 +233,7 @@ function Result(props: DispatchRef & { inline?: boolean }) {
             {t('aibo.team_route_no_receipt', 'No message receipt. Check the original chat.')}
           </span>
         )}
+        {inSessionList && <DirectReplyReview {...props} />}
         {canRead && reply === undefined && (
           <Button
             disabled={working || reading}

@@ -1,3 +1,4 @@
+import { directText } from '../records/direct-text'
 import { fingerprintStringList } from '../../../../../shared/text/string-fingerprint'
 import type { Note, Source } from '../records/model'
 
@@ -31,6 +32,9 @@ function normalize(text: string) {
 // sourceDraft copies a discussion into the body and part of its first post into the title.
 function projectText(edition: Edition) {
   const { source } = edition
+  if (edition.directReply) {
+    return directText(edition)
+  }
   if (!source) {
     return { title: edition.title, body: edition.body, citation: edition.citation, omitted: false }
   }
@@ -98,7 +102,15 @@ function editionEntry(note: Note, version: number): KnowledgeEntry | undefined {
     latest.source?.quote ?? '',
     latest.source?.title ?? '',
     JSON.stringify(source ?? null),
-    latest.file?.id ?? ''
+    latest.file?.id ?? '',
+    ...(latest.directReply
+      ? [
+          latest.directReply.request,
+          latest.directReply.quote,
+          latest.directReply.attribution ?? '',
+          latest.directReply.label ?? ''
+        ]
+      : [])
   ])
   const key = JSON.stringify([note.id, version, approvedAt, fingerprint])
   return { key, version, approvedAt, ...projectText(latest), source }

@@ -251,7 +251,12 @@ it('does not attach a receipt to a chat shared during a private send', async () 
 
 it('binds a request to the reviewed approval and never substitutes a later decision in its receipt', async () => {
   const { area } = snapshot()
-  const draft = { title: '자막', body: '두 줄 이내', citation: '검토표 7항' }
+  const draft = {
+    title: '자막',
+    body: '두 줄 이내',
+    citation: '검토표 7항',
+    directReply: { request: '내 첫 질문', quote: '비공개 답변', attribution: '유나 · 이전 모델' }
+  }
   const original = promoteDraft({ id: 'layout', draft, versions: [] }, 400)
   const notes = [{ ...original, draft: { ...draft, body: '비공개 초안' } }]
   const knowledgeKeys = [approvedKnowledge(notes)[0].key]
@@ -259,6 +264,10 @@ it('binds a request to the reviewed approval and never substitutes a later decis
   const args = { ...snapshot(), resumeToken: first.token, knowledgeKeys }
   vi.mocked(sendMessageToAgent).mockResolvedValue({ status: 'sent', clientMessageId: 'retained' })
   const sent = dispatchSchema.parse(await sendGuideRequest(args))
+  const outgoing = vi.mocked(sendMessageToAgent).mock.calls.at(-1)?.[0].prompt
+  expect(outgoing).toContain('두 줄 이내')
+  expect(outgoing).toContain('검토표 7항')
+  expect(outgoing).not.toMatch(/비공개|이전 모델|내 첫 질문|directReply|attribution/u)
   expect(sent.knowledgeKeys).toEqual(knowledgeKeys)
   expect(JSON.stringify(sent)).not.toContain('두 줄 이내')
   const next = promoteDraft(notes[0], 500)

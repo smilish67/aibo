@@ -62,7 +62,10 @@ export function GuideTarget(props: Props) {
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium wrap-anywhere">
-            {person.name} · {structuredAgentLabel(person.agent)}
+            {person.name} ·{' '}
+            {t('aibo.guide_brain_label', 'Brain {{agent}}', {
+              agent: structuredAgentLabel(person.agent)
+            })}
           </p>
           <p className="text-xs text-muted-foreground wrap-anywhere">
             {destinationLabel(area, workspace?.title)}
@@ -216,11 +219,11 @@ function Conversation({
           {afterEdit === 'removed'
             ? t(
                 'aibo.guide_edit_removed',
-                'Copy paths were removed because the recipient changed. Choose a chat and reselect any records.'
+                'The recipient changed, so file paths were removed. Choose a chat and reselect any records.'
               )
             : t(
                 'aibo.guide_edit_review',
-                'Check the recipient and choose a chat. Reselect any records and confirm any copy paths.'
+                'Choose a chat before sending. Reselect any records and check any attached file paths.'
               )}
         </DialogWarning>
       )}
@@ -279,9 +282,7 @@ function Conversation({
           </Button>
         )}
       </div>
-      {token !== 'choose' && !missing && (
-        <ModelNotice model={person.chatModel} fresh={token === 'new'} />
-      )}
+      {!missing && <ModelNotice model={person.chatModel} fresh={!resume} />}
       {resume && <RequestedModel area={area} row={resume} />}
       {modelError && person.chatModel && (
         <ModelRetry

@@ -173,10 +173,17 @@ export function ModelEditor({ editing, currentKey, onCancel, onSaved }: Props) {
           </>
         ) : (
           <>
+            {original.chatModel && (
+              <p role="status" className="text-xs font-medium wrap-anywhere">
+                {t('aibo.guide_recover_model', 'Could not verify the previous model · {{model}}', {
+                  model: original.chatModel
+                })}
+              </p>
+            )}
             <p className="text-xs text-muted-foreground">
               {t(
                 'aibo.guide_edit_hint',
-                'Choose another model or the agent default. Saving keeps your message without sending it. Changing the name, role or agent removes copy paths.'
+                'Load the model list to pick a replacement, or use the agent default. Saving keeps the unsent message. Changing the name, role or agent removes file paths.'
               )}
             </p>
             {!agents && (

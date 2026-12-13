@@ -100,7 +100,10 @@ export function GuidePeople({
           <UserRound className="text-muted-foreground" />
           <span className="flex flex-1 flex-col min-w-0">
             <span className="truncate font-medium">
-              {person.name} · {structuredAgentLabel(person.agent)}
+              {person.name} ·{' '}
+              {t('aibo.guide_brain_label', 'Brain {{agent}}', {
+                agent: structuredAgentLabel(person.agent)
+              })}
             </span>
             <span className="truncate text-xs text-muted-foreground font-normal">
               {destinationLabel(area)}

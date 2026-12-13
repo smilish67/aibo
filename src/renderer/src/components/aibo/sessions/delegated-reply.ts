@@ -12,7 +12,7 @@ import {
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { currentSessionTab } from './area-session-tabs'
-import { delegatedReplyText } from './delegated-reply-parser'
+import { delegatedReplyReceipt } from './delegated-reply-parser'
 import { SessionProblem } from './session-html'
 
 const changed = '채팅 연결이 변경되었습니다. 세션을 다시 선택하세요.'
@@ -55,6 +55,15 @@ export async function readDelegatedReply(
   signal: AbortSignal,
   clientMessageId?: string | null
 ): Promise<string> {
+  return (await readDelegatedReplyReceipt(tab, token, signal, clientMessageId)).text
+}
+
+export async function readDelegatedReplyReceipt(
+  tab: Tab,
+  token: string,
+  signal: AbortSignal,
+  clientMessageId?: string | null
+) {
   const source = { ...tab }
   const { target, host, pairing } = owner(source)
   const invalidated = new AbortController()
@@ -100,7 +109,8 @@ export async function readDelegatedReply(
     if (!history.ok || history.page.sessionId !== source.entityId) {
       throw new SessionProblem('채팅 기록을 가져오지 못했습니다.')
     }
-    return delegatedReplyText(history.page, token, clientMessageId)
+    const reply = delegatedReplyReceipt(history.page, token, clientMessageId)
+    return { text: reply.text, receipt: JSON.stringify([host, pairing, reply.receipt]) }
   } catch (error) {
     if (invalidated.signal.aborted || signal.aborted) {
       throw new SessionProblem(signal.aborted ? '답변 가져오기가 취소되었습니다.' : changed)

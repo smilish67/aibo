@@ -163,7 +163,7 @@ function live(ref: DispatchRef) {
   return { ...data, status }
 }
 
-function activeSession(ref: DispatchRef) {
+export function activeSession(ref: DispatchRef) {
   const data = live(ref)
   const { row, current, area } = data
   const tab = currentSessionTab(row.worktreeId, row.tabId)

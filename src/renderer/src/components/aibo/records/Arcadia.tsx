@@ -2,6 +2,7 @@ import { noteTarget } from './impact'
 import { useState } from 'react'
 import { BookOpen, Check, FilePenLine, Pencil, Network } from 'lucide-react'
 import { EditDraft, NoteText } from './NoteDraft'
+import { NoteTasks } from './NoteTasks'
 import { Backlinks, type NoteNavigation } from './NoteLinks'
 import { RecordMap } from './RecordMap'
 import type { NoteLink } from './note-links'
@@ -66,10 +67,10 @@ function NoteDetails({
     if (!current || item.draft) {
       return
     }
-    const { title, body, citation, file, links } = current
+    const { title, body, citation, file, directReply, links } = current
     save({
       ...item,
-      draft: { title, body, citation, file, source: source ?? current.source, links }
+      draft: { title, body, citation, file, directReply, source: source ?? current.source, links }
     })
   }
   return (
@@ -125,6 +126,7 @@ function NoteDetails({
       )}
       {current && (
         <div className="space-y-2">
+          <NoteTasks item={item} view={view} />
           <Backlinks navigation={navigation} />
           <Button variant="outline" size="sm" onClick={openMap}>
             <Network />

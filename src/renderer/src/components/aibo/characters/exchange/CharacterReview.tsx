@@ -162,7 +162,7 @@ export function CharacterReview(props: Props): React.JSX.Element {
                   density="compact"
                   className="w-full min-w-0"
                   aria-required="true"
-                  aria-describedby={!brain ? `${id}-brain-help` : undefined}
+                  aria-describedby={`${id}-brain-help`}
                 >
                   <SelectValue
                     placeholder={
@@ -182,7 +182,15 @@ export function CharacterReview(props: Props): React.JSX.Element {
                   </SelectContent>
                 </SecuritySurface>
               </Select>
-              {!brain && (
+              {brain ? (
+                <p id={`${id}-brain-help`} className="text-xs text-muted-foreground">
+                  {t(
+                    'aibo.exchange_local_brain',
+                    'Selected here · {{agent}}. The file does not include a brain.',
+                    { agent: structuredAgentLabel(brain) }
+                  )}
+                </p>
+              ) : (
                 <p id={`${id}-brain-help`} role="status" className="text-xs text-muted-foreground">
                   {brains.length
                     ? t('aibo.exchange_required_brain', 'Choose a brain to add this colleague.')

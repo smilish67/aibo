@@ -10,6 +10,42 @@ import { LinkPicker, NoteLinks, type NoteNavigation } from './NoteLinks'
 import { linkTarget, noteLinkLimit } from './note-links'
 import { promoteDraft, type Note, type Draft, type RecordsViewProps } from './model'
 
+function ReplyEvidence({ original }: { original: NonNullable<Draft['directReply']> }) {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  return (
+    <details
+      className="space-y-2 rounded-md border p-3 text-xs"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-medium">
+        {t('aibo.direct_source', 'Original request summary and reply')}
+      </summary>
+      {open && (
+        <>
+          {original.attribution && <p dir="auto">{original.attribution}</p>}
+          <p className="select-text whitespace-pre-wrap wrap-anywhere" dir="auto">
+            {original.request}
+          </p>
+          <blockquote
+            className="scrollbar-sleek max-h-56 overflow-auto border-s-2 ps-3 text-sm leading-6 whitespace-pre-wrap wrap-anywhere select-text"
+            dir="auto"
+            tabIndex={0}
+          >
+            {original.quote}
+          </blockquote>
+          <p className="text-muted-foreground">
+            {t(
+              'aibo.direct_source_scope',
+              'The original stays here. Review your edits before sharing an approved version.'
+            )}
+          </p>
+        </>
+      )}
+    </details>
+  )
+}
+
 export function NoteText({
   draft,
   view,
@@ -34,6 +70,7 @@ export function NoteText({
       {draft.citation && (
         <p className="select-text text-sm whitespace-pre-wrap break-words">{draft.citation}</p>
       )}
+      {draft.directReply && <ReplyEvidence original={draft.directReply} />}
       {draft.source && <Citation source={draft.source} view={view} />}
       {draft.file && <Attachment file={draft.file} view={view} />}
       {navigation && <NoteLinks navigation={navigation} links={draft.links} />}
@@ -162,6 +199,7 @@ export function EditDraft({
           onChange={(e) => change({ citation: e.target.value })}
         />
       </Field>
+      {draft.directReply && <ReplyEvidence original={draft.directReply} />}
       {draft.source && <Citation source={draft.source} view={view} />}
       <div className="flex flex-wrap items-center gap-2">
         <LinkPicker
@@ -198,26 +236,36 @@ export function EditDraft({
           {t('aibo.review_and_approve_641982', 'Review and approve')}
         </Button>
       </div>
-      <Button
-        size="xs"
-        variant="outline"
-        disabled={!draft.body.trim()}
-        onClick={() =>
-          view.onRequest(
-            [
-              `‘${draft.title}’ 기록의 근거를 검토해 줘.`,
-              draft.body,
-              draft.citation,
-              draft.source?.quote
-            ]
-              .filter(Boolean)
-              .join('\n')
-          )
-        }
-      >
-        <Send />
-        {t('aibo.ask_aibo_to_review_dea4d7', 'Ask Aibo to review')}
-      </Button>
+      {!draft.directReply && (
+        <>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!draft.body.trim()}
+            onClick={() =>
+              view.onRequest(
+                [
+                  `‘${draft.title}’ 기록의 근거를 검토해 줘.`,
+                  draft.body,
+                  draft.citation,
+                  draft.source?.quote
+                ]
+                  .filter(Boolean)
+                  .join('\n')
+              )
+            }
+          >
+            <Send />
+            {t('aibo.ask_aibo_to_review_dea4d7', 'Ask Aibo to review')}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'aibo.draft_review_scope',
+              'Review opens an unsent request in Sessions. Check its contents and choose a recipient before sending.'
+            )}
+          </p>
+        </>
+      )}
     </>
   )
 }

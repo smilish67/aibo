@@ -73,7 +73,7 @@ export function noteMarkdown(
   if (evidence) {
     sections.push('## 근거', literal(evidence))
   }
-  if (entry.omitted || edition.source || edition.file) {
+  if (entry.omitted || edition.source || edition.directReply || edition.file) {
     sections.push('출처 원문과 첨부 파일은 포함하지 않았습니다.')
   }
 

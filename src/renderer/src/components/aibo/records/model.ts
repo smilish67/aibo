@@ -1,3 +1,6 @@
+import { directText } from './direct-text'
+import { localDate } from './calendar-rows'
+import { maxReplyLength } from '../../../../../shared/aibo/companion'
 import { noteLinkLimit } from './note-links'
 import { watch } from './watch'
 import type { Area } from '../area-store'
@@ -46,6 +49,7 @@ export const ticketStatuses = {
   done: '완료'
 } as const
 const ticket = link.extend({
+  fromNote: z.object({ noteId: id, version: z.number().int().positive(), key: id }).optional(),
   watch: watch.optional(),
   status: z.enum(['todo', 'doing', 'review', 'done']),
   due: date.optional(),
@@ -70,6 +74,14 @@ const draft = z.object({
   citation: z.string(),
   file: link.optional(),
   source: reference.optional(),
+  directReply: z
+    .object({
+      request: z.string().min(1).max(100),
+      quote: z.string().min(1).max(maxReplyLength),
+      attribution: id.optional(),
+      label: id.optional()
+    })
+    .optional(),
   links: z.array(noteLink).max(noteLinkLimit).optional()
 })
 const edition = draft
@@ -130,6 +142,7 @@ export type RecordArea = {
   files?: FileRef[]
 }
 export type RecordsViewProps = RecordArea & {
+  profileId?: string
   kind: RecordKind
   compact: boolean
   channels: SharedChannels
@@ -160,38 +173,8 @@ export function defaultChannels(): SharedChannels {
   return { channels: [] }
 }
 
-export function localDate(day: Date): string {
-  return [
-    String(day.getFullYear()).padStart(4, '0'),
-    String(day.getMonth() + 1).padStart(2, '0'),
-    String(day.getDate()).padStart(2, '0')
-  ].join('-')
-}
-export function calendarRows(records: AreaRecords) {
-  return [
-    ...records.appointments.map(({ id, title, date, time }) => ({
-      kind: 'calendar' as const,
-      id,
-      title,
-      date,
-      time
-    })),
-    ...records.tickets.flatMap(({ id, title, due, status }) =>
-      due
-        ? [
-            {
-              kind: 'tickets' as const,
-              id,
-              title,
-              date: due,
-              time: undefined,
-              done: status === 'done'
-            }
-          ]
-        : []
-    )
-  ].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''))
-}
+export { localDate, calendarRows } from './calendar-rows'
+
 function summary({ id, title }: FileRef): FileRef {
   return { id, title }
 }
@@ -201,7 +184,8 @@ export function recordContext(records: AreaRecords) {
     calendar: records.appointments.map(summary),
     arcadia: records.notes.flatMap(({ id, versions }) => {
       const current = versions.at(-1)
-      return current ? [{ id, title: current.title }] : []
+      const label = current?.directReply ? directText(current).title : current?.title
+      return label ? [{ id, title: label }] : []
     })
   }
 }

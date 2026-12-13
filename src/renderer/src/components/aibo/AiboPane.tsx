@@ -168,6 +168,7 @@ function AreaContent({
       case 'tickets':
         return (
           <RecordsView
+            profileId={profileId}
             areaId={id}
             title={title}
             kind={kind}

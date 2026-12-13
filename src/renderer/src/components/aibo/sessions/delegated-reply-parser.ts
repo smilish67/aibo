@@ -50,7 +50,7 @@ function validateOpener(
   user: AgentJournalRenderItem,
   token: string,
   clientMessageId?: string | null
-): void {
+): string {
   const latest = page.latestTurn
   const marker = `[[aibo:${token}]]`
   const prompt = verifiedText(user, 'user')
@@ -95,6 +95,7 @@ function validateOpener(
   ) {
     throw new SessionProblem(unverified)
   }
+  return send.payloadFingerprint
 }
 
 export function delegatedReplyText(
@@ -102,6 +103,14 @@ export function delegatedReplyText(
   token: string,
   clientMessageId?: string | null
 ): string {
+  return delegatedReplyReceipt(page, token, clientMessageId).text
+}
+
+export function delegatedReplyReceipt(
+  page: AgentSessionHistoryPage,
+  token: string,
+  clientMessageId?: string | null
+) {
   const latest = page.latestTurn
   if (
     page.working !== false ||
@@ -157,7 +166,7 @@ export function delegatedReplyText(
   ) {
     throw new SessionProblem(unverified)
   }
-  validateOpener(page, user, token, clientMessageId)
+  const payload = validateOpener(page, user, token, clientMessageId)
   for (const row of rows) {
     if (row === user || row.body.kind !== 'message' || row.body.role !== 'user') {
       continue
@@ -172,7 +181,21 @@ export function delegatedReplyText(
       throw new SessionProblem(unverified)
     }
   }
-  return verifiedText(reply, 'assistant')
+  return {
+    text: verifiedText(reply, 'assistant'),
+    receipt: JSON.stringify([
+      page.epoch,
+      payload,
+      user.itemId,
+      user.revision,
+      latest.itemId,
+      turn.turnId,
+      turn.userItemId,
+      record.revision,
+      reply.itemId,
+      reply.revision
+    ])
+  }
 }
 
 function precedes(first: AgentJournalRenderItem, second: AgentJournalRenderItem): boolean {
