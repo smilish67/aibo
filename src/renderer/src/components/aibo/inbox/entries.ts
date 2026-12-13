@@ -1,3 +1,4 @@
+import type { Readings } from '../records/attachment-plan'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { Destination } from '../area-navigation'
 import type { Area } from '../area-store'
@@ -46,7 +47,8 @@ export function inboxIndex(
   areas: Area[],
   channels: SharedChannels,
   today: string,
-  untitled: string
+  untitled: string,
+  readings: Readings
 ) {
   const index: IndexedEntry[] = []
   const threads = new Map<string, string>()
@@ -94,7 +96,7 @@ export function inboxIndex(
     const changed = new Set(
       pendingReviews(area.records, channels).map((row) => `${row.kind}/${row.id}`)
     )
-    const impacts = outcomeChanges(area.id, area.records, channels)
+    const impacts = outcomeChanges(area.id, area.records, channels, { files: area.files, readings })
     const tickets = new Map<string, string>()
     for (const ticket of area.records.tickets) {
       tickets.set(ticket.id, ticket.title)

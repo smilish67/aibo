@@ -1,3 +1,4 @@
+import { includeText, planAttachments, type Library } from './attachment-plan'
 import { fingerprintStringList } from '../../../../../shared/text/string-fingerprint'
 import type { ImpactRequest, ImpactResult } from '../../../../../shared/aibo/companion'
 import { sourceUpdates } from './citation'
@@ -59,24 +60,39 @@ export function linkedChannel(channels: SharedChannels, areaId: string, source: 
   return undefined
 }
 
-export function inspectEvidence(areaId: string, channels: SharedChannels, target: Target) {
+export function inspectEvidence(
+  areaId: string,
+  channels: SharedChannels,
+  target: Target,
+  library?: Library
+) {
   const { watch, summary, source } = target
   const update = sourceUpdates(channels, watch, source)
   if (!update || !watch) {
     return
   }
   const { auto } = watch
-  const baseline = [summary, source.quote].join('\n')
-  const replies = update.added.map((m) => (m.file ? `${m.text} [${m.file.title}]` : m.text))
-  const facts = evidenceFacts(
-    baseline,
-    update.added.map((m) => m.text)
+  const channelId = linkedChannel(channels, areaId, source)?.id
+  const plan = planAttachments(
+    areaId,
+    channelId,
+    watch,
+    update.thread,
+    source.replyCount ?? 0,
+    update.added,
+    library
   )
+  const prior = [summary, source.quote].join('\n')
+  const messages = update.added.map((m) => m.text)
+  const withFiles = plan && includeText(plan, prior, messages)
+  const facts = evidenceFacts(withFiles?.baseline ?? prior, withFiles?.replies ?? messages)
   const file = update.added.some((m) => m.file)
-  const allowed =
-    auto &&
-    auto.thread === source.id &&
-    linkedChannel(channels, areaId, source)?.id === auto.channel
+  const allowed = auto && auto.thread === source.id && channelId === auto.channel
+  const baseline = plan?.send && withFiles ? withFiles.baseline : prior
+  const replies = update.added.map((m, index) => {
+    const content = plan?.send && withFiles ? withFiles.replies[index] : m.text
+    return m.file ? `${content} [${m.file.title}]` : content
+  })
   const tooLong =
     baseline.length > 6000 || replies.length > 12 || replies.some((r) => r.length > 1500)
   const key = fingerprintStringList([
@@ -90,13 +106,17 @@ export function inspectEvidence(areaId: string, channels: SharedChannels, target
     auto?.token ?? '',
     auto?.model ?? '',
     baseline,
+    ...(plan?.send ? [watch.files?.token ?? '', ...replies] : []),
     ...update.added.map((m) =>
       JSON.stringify([m.id, m.at, m.text, m.file?.areaId, m.file?.id, m.file?.title])
     )
   ])
-  const input = allowed && !tooLong ? { model: auto.model, baseline, replies } : undefined
+  const input =
+    allowed && !tooLong && (!plan?.send || withFiles)
+      ? { model: auto.model, baseline, replies }
+      : undefined
   const comparison = input && auto?.comparison?.key === key ? auto.comparison : undefined
-  return { update, facts, file, key, input, comparison, tooLong }
+  return { update, facts, file, plan, key, input, comparison, tooLong }
 }
 
 export type Evidence = NonNullable<ReturnType<typeof inspectEvidence>>
@@ -104,7 +124,7 @@ export function caution(evidence: Evidence, result: ImpactResult): boolean {
   return result.verdict === 'unchanged' && (evidence.file || evidence.facts.length > 0)
 }
 
-function* watchedTargets(records: AreaRecords) {
+export function* watchedTargets(records: AreaRecords) {
   for (const note of records.notes) {
     const target = note.watch?.enabled && noteTarget(note)
     if (target && records.notes.filter((n) => n.id === note.id).length === 1) {
@@ -119,10 +139,18 @@ function* watchedTargets(records: AreaRecords) {
   }
 }
 
-export function outcomeChanges(areaId: string, records: AreaRecords, channels: SharedChannels) {
-  const changes = new Map<string, { target: Target; message: string; eventId: string }>()
+export function outcomeChanges(
+  areaId: string,
+  records: AreaRecords,
+  channels: SharedChannels,
+  library?: Library
+) {
+  const changes = new Map<
+    string,
+    { target: Target; message: string; eventId: string; replyId: string }
+  >()
   for (const target of watchedTargets(records)) {
-    const evidence = inspectEvidence(areaId, channels, target)
+    const evidence = inspectEvidence(areaId, channels, target, library)
     if (!evidence || !linkedChannel(channels, areaId, target.source)) {
       continue
     }
@@ -135,6 +163,7 @@ export function outcomeChanges(areaId: string, records: AreaRecords, channels: S
       changes.set(`${target.kind}/${target.id}`, {
         target,
         message,
+        replyId: reply.id,
         eventId: fingerprintStringList([
           areaId,
           target.kind,
@@ -149,13 +178,18 @@ export function outcomeChanges(areaId: string, records: AreaRecords, channels: S
   return changes
 }
 
-export function pendingComparisons(areaId: string, records: AreaRecords, channels: SharedChannels) {
+export function pendingComparisons(
+  areaId: string,
+  records: AreaRecords,
+  channels: SharedChannels,
+  library?: Library
+) {
   const jobs: Job[] = []
   for (const target of watchedTargets(records)) {
     if (!target.watch?.auto) {
       continue
     }
-    const evidence = inspectEvidence(areaId, channels, target)
+    const evidence = inspectEvidence(areaId, channels, target, library)
     if (evidence?.input && !evidence.comparison) {
       jobs.push({
         areaId,
@@ -177,11 +211,12 @@ export function applyComparison(
   channels: SharedChannels,
   job: Job,
   result: ImpactResult | null,
-  at: number
+  at: number,
+  library?: Library
 ): AreaRecords {
   const eligible =
     areaId === job.areaId &&
-    pendingComparisons(areaId, records, channels).some(
+    pendingComparisons(areaId, records, channels, library).some(
       (item) => item.key === job.key && item.id === job.id && item.kind === job.kind
     )
   if (

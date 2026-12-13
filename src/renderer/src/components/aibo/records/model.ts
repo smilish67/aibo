@@ -225,7 +225,7 @@ export function promoteDraft(item: Note, approvedAt: number): Note {
       item.watch &&
       draft.source?.kind === 'channels' &&
       item.versions.at(-1)?.source?.id === draft.source.id
-        ? { ...item.watch, auto: undefined }
+        ? { ...item.watch, auto: undefined, files: undefined }
         : undefined,
     versions: [
       ...item.versions,

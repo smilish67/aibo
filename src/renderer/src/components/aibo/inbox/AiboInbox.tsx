@@ -1,3 +1,4 @@
+import { useReadings } from '../records/document-cache'
 import { ArrowUpRight, Inbox } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -72,12 +73,13 @@ function InboxContents({ close }: { close: () => void }) {
   const areas = useAreas((state) => state.areas)
   const channels = useAreas((state) => state.channels)
   const today = useToday()
+  const readings = useReadings()
   const questions = useQuestions(areas)
   const [query, setQuery] = useState('')
   const untitled = t('aibo.inbox_untitled', 'Untitled draft')
   const index = useMemo(
-    () => inboxIndex(areas, channels, today, untitled),
-    [areas, channels, today, untitled]
+    () => inboxIndex(areas, channels, today, untitled, readings),
+    [areas, channels, today, untitled, readings]
   )
   const groups = useMemo(() => collectSections(index, questions, query), [index, questions, query])
   const labels: Record<Section, string> = {

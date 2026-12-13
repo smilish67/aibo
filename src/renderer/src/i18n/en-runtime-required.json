@@ -108,6 +108,9 @@
       "wslTranscriptFsSlow": "WSL transcript files are temporarily unavailable because filesystem access is taking too long. Try again shortly or restart Orca if the issue continues."
     }
   },
+  "aibo": {
+    "attachment_many": "More than 12 files. Review them manually."
+  },
   "auto": {
     "components": {
       "GitHubItemDialog": {

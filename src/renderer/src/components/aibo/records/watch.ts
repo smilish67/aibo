@@ -16,12 +16,22 @@ export const watch = z.object({
   enabled: z.boolean(),
   through: cursor,
   includeTextThrough: cursor.optional(),
+  files: z
+    .object({
+      area: id,
+      channel: id,
+      thread: id,
+      token: z.uuid(),
+      original: z.array(z.tuple([id, id, id])).max(12)
+    })
+    .optional(),
   auto: z
     .object({
       model: z.string().trim().min(1).max(180),
       channel: id,
       thread: id,
       token: z.uuid(),
+      sendFiles: z.uuid().optional(),
       comparison: comparison.optional()
     })
     .optional()

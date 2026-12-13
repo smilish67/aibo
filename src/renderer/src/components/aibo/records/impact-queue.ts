@@ -1,29 +1,56 @@
+import { sourceUpdates } from './citation'
+import { libraryFor, monitorDocuments, useReadings } from './document-cache'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { openArea } from '../area-navigation'
 import { updateArea, useAreas } from '../area-store'
-import { applyComparison, outcomeChanges, pendingComparisons } from './impact'
+import { applyComparison, outcomeChanges, pendingComparisons, watchedTargets } from './impact'
 
 export function watchEvidence() {
   const compare = window.aiboWorkspace?.compareImpact
   let previous: Set<string> | undefined
+  let activeProfile: string | undefined
+  const initialFiles = new Set<string>()
   function notify() {
-    const { ready, error, pending, areas, channels } = useAreas.getState()
+    const { ready, error, pending, areas, channels, profileId } = useAreas.getState()
     if (!ready || error || pending) {
       return
+    }
+    if (activeProfile !== profileId) {
+      previous = undefined
+      activeProfile = profileId
+      initialFiles.clear()
     }
     const next = new Set<string>()
     for (const area of areas) {
       if (area.archived) {
         continue
       }
-      for (const { target, eventId, message } of outcomeChanges(
+      if (!previous) {
+        for (const target of watchedTargets(area.records)) {
+          if (target.watch?.files) {
+            const update = sourceUpdates(channels, target.watch, target.source)
+            for (const row of update?.added ?? []) {
+              initialFiles.add(
+                JSON.stringify([area.id, target.kind, target.id, target.watch.files.token, row.id])
+              )
+            }
+          }
+        }
+      }
+      for (const { target, eventId, message, replyId } of outcomeChanges(
         area.id,
         area.records,
-        channels
+        channels,
+        libraryFor(area)
       ).values()) {
         next.add(eventId)
-        if (previous && !previous.has(eventId)) {
+        const restored =
+          target.watch?.files &&
+          initialFiles.has(
+            JSON.stringify([area.id, target.kind, target.id, target.watch.files.token, replyId])
+          )
+        if (previous && !restored && !previous.has(eventId)) {
           toast(
             translate('aibo.impact_alert', 'A change may affect “{{title}}”', {
               title: target.title
@@ -54,7 +81,7 @@ export function watchEvidence() {
       if (area.archived) {
         continue
       }
-      const [job] = pendingComparisons(area.id, area.records, snapshot.channels)
+      const [job] = pendingComparisons(area.id, area.records, snapshot.channels, libraryFor(area))
       if (!job) {
         continue
       }
@@ -79,7 +106,8 @@ export function watchEvidence() {
           live.channels,
           job,
           result,
-          Date.now()
+          Date.now(),
+          libraryFor(current)
         )
         if (records === current.records) {
           return
@@ -102,11 +130,15 @@ export function watchEvidence() {
       void run()
     }, 350)
   }
+  const unwatch = monitorDocuments()
+  const unsubscribeFiles = useReadings.subscribe(schedule)
   const unsubscribe = useAreas.subscribe(schedule)
   schedule()
   return () => {
     stopped = true
     window.clearTimeout(timer)
     unsubscribe()
+    unsubscribeFiles()
+    unwatch()
   }
 }

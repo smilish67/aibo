@@ -1,3 +1,5 @@
+import { AttachmentReview } from './AttachmentReview'
+import { useReadings } from './document-cache'
 import { ImpactControl, ImpactSummary } from './ImpactControl'
 import { inspectEvidence, type Target } from './impact'
 import { Button } from '@/components/ui/button'
@@ -15,6 +17,7 @@ type Props = {
 
 export function ChangedSource({ view, target, onWatch, onDraft }: Props) {
   const t = useTranslate()
+  const readings = useReadings()
   if (!target) {
     return null
   }
@@ -22,7 +25,13 @@ export function ChangedSource({ view, target, onWatch, onDraft }: Props) {
   if (source.kind !== 'channels' || source.replyCount === undefined) {
     return null
   }
-  const evidence = inspectEvidence(view.areaId, view.channels, target)
+  const area = view.assignment?.area
+  const evidence = inspectEvidence(
+    view.areaId,
+    view.channels,
+    target,
+    area && { files: area.files, readings }
+  )
   const update = evidence?.update
   const through = watch?.through ?? source.replyCount
   return (
@@ -38,7 +47,7 @@ export function ChangedSource({ view, target, onWatch, onDraft }: Props) {
           onCheckedChange={(enabled) => onWatch({ enabled, through })}
         />
       </div>
-      {!watch?.auto && (
+      {!watch?.auto && !watch?.files && (
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(
             'aibo.collect_replies_to_this_post_237a3b',
@@ -53,6 +62,15 @@ export function ChangedSource({ view, target, onWatch, onDraft }: Props) {
           target={target}
           evidence={evidence}
           onWatch={onWatch}
+        />
+      )}
+      {watch?.enabled && (
+        <AttachmentReview
+          view={view}
+          watch={watch}
+          source={source}
+          onWatch={onWatch}
+          plan={evidence?.plan}
         />
       )}
       {update && evidence && watch && (
@@ -127,6 +145,7 @@ export function ChangedSource({ view, target, onWatch, onDraft }: Props) {
                 onWatch({
                   enabled: true,
                   through: update.thread.replies.length,
+                  files: watch.files,
                   auto: watch.auto && { ...watch.auto, comparison: undefined }
                 })
               }

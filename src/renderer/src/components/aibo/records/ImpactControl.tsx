@@ -104,7 +104,7 @@ export function ImpactControl({ view, target, watch, evidence, onWatch }: Props)
           <p className="text-xs leading-relaxed">
             {t(
               'aibo.impact_consent',
-              'When enabled, Aibo sends this record, its quoted source and all distinct new replies on this post to the selected server for comparison. Includes file names, never file contents. The server may load the model. Check how it handles your data.'
+              'When enabled, Aibo sends this record, its quoted source and all distinct new replies on this post to the selected server for comparison. Only file names are included unless you separately allow file text. The server may load the model. Check how it handles your data.'
             )}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -242,7 +242,7 @@ export function ImpactSummary({
           )}
         </div>
       )}
-      {file && (
+      {file && !evidence.plan && (
         <p className="text-xs text-muted-foreground">
           {t(
             'aibo.impact_files',
