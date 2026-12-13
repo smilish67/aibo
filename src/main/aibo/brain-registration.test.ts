@@ -42,6 +42,7 @@ const entry = { registrationId, id: proposal.id, name: 'Previous review' } as co
 const list = { action: 'list', profileId } as const
 const discover = { action: 'discover', profileId } as const
 const review = { action: 'review', profileId, digest } as const
+const inspect = { action: 'inspect', profileId, registrationId } as const
 
 function fixture() {
   const former: ApprovalBook = {
@@ -116,6 +117,57 @@ it('lists approvals without scanning and exposes only public fields', async () =
     entries: [entry],
     proposals
   })
+})
+
+it('discloses the saved path and hash only to the native sheet', async () => {
+  const { ui, state, former, effects } = fixture()
+  vi.mocked(inspectBrainExecutable).mockRejectedValue(new Error('missing'))
+  vi.mocked(verifyBrainExecutable).mockRejectedValue(new Error('missing'))
+  const shown: unknown[] = []
+  ui.inspect = async (item, snapshot) => {
+    shown.push([item, snapshot])
+    return true
+  }
+  expect(await manageBrains(inspect, ui)).toStrictEqual({ status: 'ok', entries: [entry] })
+  expect(shown).toStrictEqual([
+    [entry, { path: join(home, 'previous.exe'), sha256: 'e'.repeat(64) }]
+  ])
+  expect(effects).toEqual([])
+  expect(state.book).toBe(former)
+})
+
+it('withholds approval details for retired IDs, missing paths and foreign scopes', async () => {
+  const { ui, state, former } = fixture()
+  const shown: string[] = []
+  ui.inspect = async ({ id }) => {
+    shown.push(id)
+    return true
+  }
+  const unavailable = { status: 'unavailable' }
+  state.book = { ...former, paths: {} }
+  expect(await manageBrains(inspect, ui)).toStrictEqual(unavailable)
+  state.book = { ...former, registry: [{ ...scope, registrationId, state: 'revoked' }] }
+  expect(await manageBrains(inspect, ui)).toStrictEqual(unavailable)
+  state.book = { ...former, registry: [{ ...former.registry[0], profileId: 'other' }] }
+  expect(await manageBrains(inspect, ui)).toStrictEqual(unavailable)
+  expect(shown).toEqual([])
+})
+
+it('discards inspection results on cancellation or a profile change while reading', async () => {
+  const { ui, state, controller } = fixture()
+  const unavailable = { status: 'unavailable' }
+  expect(await manageBrains(inspect, ui)).toStrictEqual(unavailable)
+  ui.inspect = async () => {
+    state.active = false
+    return true
+  }
+  expect(await manageBrains(inspect, ui)).toStrictEqual(unavailable)
+  state.active = true
+  ui.inspect = async () => {
+    controller.abort()
+    return true
+  }
+  expect(await manageBrains(inspect, ui)).toStrictEqual(unavailable)
 })
 
 it('distinguishes empty and failed scans while preserving existing approvals', async () => {

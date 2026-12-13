@@ -41,7 +41,7 @@ function Registrations({ profileId }: Props) {
     ),
     'stale-proposal': t(
       'aibo.proposal_changed',
-      'This proposal changed or is no longer available. Refresh the list and review it again.'
+      'This proposal changed or is no longer available. No new approval was saved. Refresh the list to review again.'
     ),
     'invalid-binary': t(
       'aibo.setup_external_binary',
@@ -69,6 +69,7 @@ function Registrations({ profileId }: Props) {
     )
   } satisfies Record<Status, string>
   const progress = {
+    inspect: t('aibo.setup_external_inspecting', 'Showing the path and SHA-256 saved at approval…'),
     discover: t('aibo.setup_external_reading', 'Reading registrations…'),
     review: t('aibo.setup_external_registering', 'Registration in progress…'),
     register: t('aibo.setup_external_registering', 'Registration in progress…'),
@@ -98,15 +99,21 @@ function Registrations({ profileId }: Props) {
               <p>
                 {t(
                   'aibo.setup_external_steps',
-                  'Review a proposal below or use Register external brain to choose a .aibo-brain.json file. Select the executable separately. After approval, Aibo starts it without arguments and requests only ACP initialization over stdio.'
+                  'Need a proposal? Copy the instructions below to your installation agent, then refresh the list. Review a proposal or choose a .aibo-brain.json file with Register external brain. Select the executable separately. Once approved it starts without arguments for an ACP compatibility check.'
                 )}
               </p>
+              <BrainInstaller />
               <DialogWarning>
                 {t(
                   'aibo.setup_external_trust',
                   'The program runs with your operating system account permissions. Select only an executable you trust.'
                 )}
               </DialogWarning>
+              {entries && stale && (
+                <DialogError>
+                  <bdi>{stale}</bdi> · {messages['stale-proposal']}
+                </DialogError>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
@@ -120,7 +127,7 @@ function Registrations({ profileId }: Props) {
                 </Button>
                 <Button
                   type="button"
-                  variant="ghost-inset"
+                  variant={stale ? 'outline' : 'ghost-inset'}
                   size="sm"
                   disabled={!!pending}
                   aria-describedby={refreshHint}
@@ -150,7 +157,6 @@ function Registrations({ profileId }: Props) {
                   )}
                 </p>
               )}
-              {entries && stale && <DialogError>{messages['stale-proposal']}</DialogError>}
               {entries && entries.length > 0 && (
                 <h3 className="border-t pt-2 font-medium">
                   {t('aibo.setup_approved_title', 'Approved in this profile')}
@@ -165,6 +171,13 @@ function Registrations({ profileId }: Props) {
                     <Registration
                       key={entry.registrationId}
                       entry={entry}
+                      inspect={() =>
+                        void run({
+                          profileId,
+                          action: 'inspect',
+                          registrationId: entry.registrationId
+                        })
+                      }
                       disabled={!!pending}
                       revoke={() =>
                         void run({
@@ -184,12 +197,11 @@ function Registrations({ profileId }: Props) {
               {entries && (
                 <BrainProposals
                   proposals={proposals}
-                  busy={!!pending || stale}
+                  busy={!!pending || !!stale}
                   registered={entries}
                   onReview={(digest) => void run({ profileId, action: 'review', digest })}
                 />
               )}
-              <BrainInstaller />
             </div>
           </CollapsibleContent>
         </Collapsible>
@@ -200,10 +212,12 @@ function Registrations({ profileId }: Props) {
 
 function Registration({
   entry,
+  inspect,
   disabled,
   revoke
 }: {
   entry: Entry
+  inspect: () => void
   disabled: boolean
   revoke: () => void
 }) {
@@ -224,6 +238,16 @@ function Registration({
           <bdi>{entry.registrationId}</bdi>
         </p>
       </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={disabled}
+        aria-describedby={details}
+        onClick={inspect}
+      >
+        {t('aibo.setup_inspect', 'View approved file')}
+      </Button>
       <Button
         type="button"
         size="sm"

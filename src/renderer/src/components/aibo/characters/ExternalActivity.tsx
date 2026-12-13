@@ -1,4 +1,5 @@
 // @protected-copy scope=file
+import { CornerUpLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAreas, type Area } from '../area-store'
@@ -54,6 +55,7 @@ function Waiting({
       className="max-w-full"
       onClick={() => onSelect(person.id)}
     >
+      <CornerUpLeft aria-hidden />
       <bdi className="truncate">{person.name}</bdi>
       <span>{t('aibo.external_other_waiting', 'Waiting for an external reply')}</span>
     </Button>

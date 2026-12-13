@@ -231,6 +231,7 @@ function duplicateId(area: Area, id: string): boolean {
     area.dispatches.some((row) => row.personId === id) ||
     !!area.folderRules?.some((rule) => rule.personId === id) ||
     !!area.recordHints?.hidden.some((hint) => hint.personId === id) ||
+    !!area.preferences?.some((rule) => rule.personId === id) ||
     area.files.some((file) => file.id === id)
   )
 }

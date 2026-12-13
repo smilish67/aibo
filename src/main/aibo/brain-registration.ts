@@ -7,6 +7,7 @@ import {
   prepareBrainReview,
   registerBrain,
   revokeBrain,
+  sameBrainScope,
   type BrainReview,
   type BrainScope,
   type VerifiedBrainFile
@@ -28,6 +29,10 @@ export type BrainReviewUI = {
   current: () => Promise<boolean>
   pick: (kind: 'proposal' | 'executable') => Promise<string | undefined>
   confirm: (review: BrainReview, executable: BrainExecutable) => Promise<boolean>
+  inspect?: (
+    entry: BrainEntry,
+    approval: Pick<BrainExecutable, 'path' | 'sha256'>
+  ) => Promise<boolean>
   remove: (entry: BrainEntry) => Promise<boolean>
 }
 
@@ -203,6 +208,25 @@ export async function manageBrains(request: BrainRequest, ui: BrainReviewUI): Pr
         return { status: 'unavailable' }
       }
       return { status: 'ok', entries: entries(book), ...(proposals && { proposals }) }
+    }
+    if (request.action === 'inspect') {
+      const { registrationId } = request
+      const row = findBrainRegistration(book.registry, registrationId)
+      const path = book.paths[registrationId]
+      if (
+        !ui.inspect ||
+        ui.signal.aborted ||
+        row?.state !== 'approved' ||
+        !sameBrainScope(row, scope) ||
+        !path
+      ) {
+        return { status: 'unavailable' }
+      }
+      const entry = { registrationId, id: row.proposal.id, name: row.proposal.name }
+      const shown = await ui.inspect(entry, { path, sha256: row.sha256 })
+      return shown && !ui.signal.aborted && (await ui.current())
+        ? { status: 'ok', entries: entries(book) }
+        : { status: 'unavailable' }
     }
     if (request.action === 'revoke') {
       const { registrationId } = request

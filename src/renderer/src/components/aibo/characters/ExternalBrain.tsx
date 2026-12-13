@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 import { useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
@@ -52,6 +52,7 @@ export function ExternalBrain(target: ExternalTarget) {
     const link = (note.draft ?? note.versions.at(-1))?.directReply?.external
     return link?.areaId === area.id && link.profileId === profileId && link.personId === person.id
   })
+  const matchingDraft = previous.find((note) => note.draft && note.id === interrupted?.requestId)
 
   async function run(action: 'loading' | 'saving' | 'asking', selected?: BrainEntry) {
     if (pending.current || !local || !window.aiboWorkspace || (running && action !== 'loading')) {
@@ -211,6 +212,7 @@ export function ExternalBrain(target: ExternalTarget) {
                 {interrupted && (
                   <InterruptedRequest
                     item={interrupted}
+                    onCheckDrafts={() => openArea(area.id, 'arcadia', matchingDraft?.id)}
                     onClose={(edit) => {
                       reviseInterrupted(target, interrupted, edit ? interrupted.input : undefined)
                     }}
@@ -222,6 +224,9 @@ export function ExternalBrain(target: ExternalTarget) {
                       person={person}
                       entry={entry}
                       value={input}
+                      duplicateRisk={
+                        interrupted?.status === 'uncertain' || interrupted?.status === 'unsaved'
+                      }
                       running={running}
                       busy={!!busy}
                       disabled={disabled}
@@ -250,6 +255,7 @@ export function ExternalBrain(target: ExternalTarget) {
                         {t('aibo.external_view', 'Open in Arcadia')} ·{' '}
                         {(note.draft ?? note.versions.at(-1))?.directReply?.request}
                       </span>
+                      <ArrowUpRight aria-hidden />
                     </Button>
                   </li>
                 ))}

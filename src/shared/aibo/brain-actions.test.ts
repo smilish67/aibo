@@ -45,9 +45,14 @@ it('accepts only a complete proposal digest to review, with no location or decis
   expect(parseBrainRequest(accessor)).toBeUndefined()
 })
 
-it('keeps removal tied to a prior approval, independent of the proposal file', () => {
-  const request = { action: 'revoke', profileId, registrationId: `brain:${'c'.repeat(32)}` }
-  expect(parseBrainRequest(request)).toEqual(request)
-  expect(parseBrainRequest({ ...request, digest })).toBeUndefined()
-  expect(parseBrainRequest({ ...request, registrationId: digest })).toBeUndefined()
+it('accepts only a registration ID for inspecting or revoking a prior approval', () => {
+  for (const action of ['inspect', 'revoke']) {
+    const request = { action, profileId, registrationId: `brain:${'c'.repeat(32)}` }
+    expect(parseBrainRequest(request)).toEqual(request)
+    expect(parseBrainRequest({ action, profileId })).toBeUndefined()
+    expect(parseBrainRequest({ ...request, registrationId: digest })).toBeUndefined()
+    for (const extra of [{ digest }, { path: 'file' }, { sha256: digest }]) {
+      expect(parseBrainRequest({ ...request, ...extra })).toBeUndefined()
+    }
+  }
 })

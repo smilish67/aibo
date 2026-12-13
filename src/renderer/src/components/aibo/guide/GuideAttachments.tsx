@@ -96,6 +96,8 @@ export function GuideAttachments({
       ) : (
         <>
           <RecordHints
+            key={JSON.stringify([area.id, person.id])}
+            text={text}
             area={area}
             person={person}
             workspace={workspace}
@@ -105,7 +107,8 @@ export function GuideAttachments({
             disabled={blocked}
           />
           <KnowledgePicker
-            notes={area.records.notes}
+            area={area}
+            personId={person.id}
             channels={channels}
             value={knowledgeKeys}
             query={text}

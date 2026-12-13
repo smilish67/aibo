@@ -111,7 +111,7 @@ function ProposalRow({
           <DialogWarning>
             {t(
               'aibo.setup_proposals_replace',
-              'Registering this ID again replaces the current approval in this profile. Previous connections won’t transfer.'
+              'Replacing this approval stops its active requests. Reconnect affected colleagues in Character studio. Saved drafts remain.'
             )}
           </DialogWarning>
         )}
@@ -125,7 +125,9 @@ function ProposalRow({
         aria-describedby={id}
         onClick={() => onReview(item.digest)}
       >
-        {t('aibo.setup_proposals_review', 'Review proposal')}
+        {replaces
+          ? t('aibo.setup_replace_review', 'Review replacement')
+          : t('aibo.setup_proposals_review', 'Review proposal')}
       </Button>
     </li>
   )

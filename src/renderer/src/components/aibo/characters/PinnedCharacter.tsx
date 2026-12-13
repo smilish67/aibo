@@ -4,7 +4,8 @@ import {
   ChevronDown,
   ChevronRight,
   MessageCircle,
-  SlidersHorizontal
+  SlidersHorizontal,
+  X
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -16,7 +17,6 @@ import { currentWorkspaceId, matchWorkspace, workspaceCatalog } from '../area-ca
 import { useAreas, type Area } from '../area-store'
 import { openArea, useNavigation, workspaceArea } from '../area-navigation'
 import type { Colleague } from '../colleagues/model'
-import { addAreaFiles } from '../files'
 import { useStatusLabel, visitChat } from '../guide/GuideHistory'
 import { addressGuide } from '../guide/entry'
 import { destinationKey } from '../guide/GuidePeople'
@@ -25,9 +25,10 @@ import { guideChat } from '../sessions/guide-routing'
 import { dispatchStatus } from '../sessions/open-dispatch'
 import { CharacterFace } from './CharacterFace'
 import { useActivity } from './CharacterReply'
-import { ColleagueFolder } from './ColleagueFolder'
+import { ColleagueFolder, type FolderSelection } from './ColleagueFolder'
 import { activeProfile, requestLabel, requestState } from './pinned-request'
 import { useMarkWorkingChat } from '../tabs/PinnedWorkBorder'
+import { useDropReview } from './use-drop-review'
 import { usePinnedGuide } from './use-pinned-guide'
 
 export default function PinnedCharacter({ area }: { area: Area }) {
@@ -101,12 +102,14 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
   }
 
   const root = useRef<HTMLDivElement>(null)
+  const [dialog, setDialog] = useState<FolderSelection>()
+  const { review, saveDrop } = useDropReview()
   const accept = async (files: File[]) => {
     if (!profile || !files.length) {
       return
     }
     try {
-      const imported = await addAreaFiles(area, files, () => {
+      const imported = await saveDrop({ area, person, profileId: profile }, files, () => {
         toast.error(t('aibo.file_cleanup_failed', 'Could not remove an unused file copy.'))
       })
       if (!imported.length) {
@@ -149,7 +152,15 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
           <Chevron />
           <span className="truncate">{person.name}</span>
         </Button>
-        {profile && <ColleagueFolder area={area} person={person} profileId={profile} />}
+        {profile && (
+          <ColleagueFolder
+            area={area}
+            person={person}
+            profileId={profile}
+            dialog={dialog}
+            onChange={setDialog}
+          />
+        )}
         <IconAction
           label={t('aibo.cast_open', 'Open character studio')}
           onClick={() => openArea(area.id, 'characters', person.id)}
@@ -243,6 +254,36 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
             {t('aibo.cast_drop', 'Drop files here to keep a copy in this area.')}
           </p>
         </>
+      )}
+      {review && (
+        <div key={review.id} className="flex min-w-0 items-center gap-1">
+          <Button
+            type="button"
+            size="toolbar"
+            variant="outline"
+            className="min-w-0 flex-1"
+            aria-haspopup="dialog"
+            disabled={!!dialog}
+            onClick={() => {
+              const next = review.take()
+              if (next) {
+                setDialog((current) => current ?? next)
+              }
+            }}
+          >
+            <span className="truncate">
+              {t('aibo.cast_review_drop', 'Review dropped files ({{count}})', {
+                count: review.count
+              })}
+            </span>
+          </Button>
+          <IconAction
+            label={t('aibo.cast_dismiss_drop', 'Dismiss file review')}
+            onClick={review.dismiss}
+          >
+            <X />
+          </IconAction>
+        </div>
       )}
     </div>
   )

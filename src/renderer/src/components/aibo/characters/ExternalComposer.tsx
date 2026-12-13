@@ -1,5 +1,6 @@
 // @protected-copy scope=file
 import { useId } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { BrainEntry } from '../../../../../shared/aibo/brain-actions'
@@ -13,6 +14,7 @@ type Props = {
   entry?: BrainEntry
   value: string
   running?: AbortController
+  duplicateRisk: boolean
   busy: boolean
   disabled: boolean
   onChange: (value: string) => void
@@ -23,6 +25,7 @@ export function ExternalComposer({
   entry,
   value,
   running,
+  duplicateRisk,
   busy,
   disabled,
   onChange,
@@ -91,12 +94,23 @@ export function ExternalComposer({
           type="button"
           size="sm"
           variant="outline"
-          className="max-w-full"
+          className={
+            duplicateRisk ? 'h-auto min-h-8 max-w-full flex-wrap whitespace-normal' : 'max-w-full'
+          }
           disabled={!entry || busy || disabled || !text}
           onClick={onSubmit}
         >
           {entry && <bdi className="truncate">{entry.name} · </bdi>}
-          <span className="truncate">{t('aibo.external_send', 'Review and send for a draft')}</span>
+          {duplicateRisk ? (
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <TriangleAlert aria-hidden className="text-status-warning-text" />
+              {t('aibo.external_retry_risk', 'Possible duplicate · Review and resend')}
+            </span>
+          ) : (
+            <span className="truncate">
+              {t('aibo.external_send', 'Review and send for a draft')}
+            </span>
+          )}
         </Button>
       )}
     </>

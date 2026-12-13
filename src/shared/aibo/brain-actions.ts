@@ -4,7 +4,7 @@ import { isBrainKey, isBrainRegistrationId, type BrainRegistrationId } from './b
 export type BrainRequest = { profileId: string } & (
   | { action: 'list' | 'register' | 'discover' }
   | { action: 'review'; digest: string }
-  | { action: 'revoke'; registrationId: BrainRegistrationId }
+  | { action: 'inspect' | 'revoke'; registrationId: BrainRegistrationId }
 )
 
 export type BrainEntry = { registrationId: BrainRegistrationId; id: string; name: string }
@@ -51,7 +51,11 @@ export function parseBrainRequest(raw: unknown): BrainRequest | undefined {
     }
   }
   const registrationId = jsonProperty(value, 'registrationId')
-  if (count === 3 && action === 'revoke' && isBrainRegistrationId(registrationId)) {
+  if (
+    count === 3 &&
+    (action === 'inspect' || action === 'revoke') &&
+    isBrainRegistrationId(registrationId)
+  ) {
     return { profileId, action, registrationId }
   }
   return undefined

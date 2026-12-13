@@ -9,16 +9,18 @@ export type Status = AskOutcome | 'linked' | 'removed' | 'missing'
 
 export function InterruptedRequest({
   item,
+  onCheckDrafts,
   onClose
 }: {
   item: Interrupted
+  onCheckDrafts: () => void
   onClose: (edit: boolean) => void
 }) {
   const t = useTranslate()
   const editing = item.editing !== undefined
   return (
     <div className="space-y-2">
-      <ExternalFeedback status={item.status} />
+      <ExternalFeedback status={item.status} onCheckDrafts={onCheckDrafts} />
       <p className="text-xs text-muted-foreground">
         <bdi>{item.program}</bdi> ·{' '}
         {t(
@@ -26,14 +28,6 @@ export function InterruptedRequest({
           'Your text stays here until you close the window. Editing does not send it.'
         )}
       </p>
-      {(item.status === 'uncertain' || item.status === 'unsaved') && (
-        <DialogWarning>
-          {t(
-            'aibo.external_check_first',
-            'Check the external brain’s history and your Arcadia drafts. Sending again may duplicate the request.'
-          )}
-        </DialogWarning>
-      )}
       {!editing && (
         <p
           className="scrollbar-sleek max-h-36 overflow-auto whitespace-pre-wrap select-text"
@@ -56,7 +50,13 @@ export function InterruptedRequest({
   )
 }
 
-export function ExternalFeedback({ status }: { status: Status }) {
+export function ExternalFeedback({
+  status,
+  onCheckDrafts
+}: {
+  status: Status
+  onCheckDrafts?: () => void
+}) {
   const t = useTranslate()
   const messages = {
     linked: t('aibo.external_linked', 'Connection saved. Nothing sent.'),
@@ -89,6 +89,20 @@ export function ExternalFeedback({ status }: { status: Status }) {
     busy: t('aibo.external_busy', 'A request is already running. Wait for it to finish.'),
     cancelled: t('aibo.setup_external_cancelled', 'Cancelled.')
   } satisfies Record<Status, string>
+  if (onCheckDrafts && (status === 'uncertain' || status === 'unsaved')) {
+    return (
+      <DialogWarning role="alert">
+        {messages[status]}{' '}
+        {t(
+          'aibo.external_check_first',
+          'Check the external brain’s history and your Arcadia drafts. Sending again may duplicate the request.'
+        )}{' '}
+        <Button type="button" variant="link-underlined" size="inline" onClick={onCheckDrafts}>
+          {t('aibo.external_check_drafts', 'Check drafts in Arcadia')}
+        </Button>
+      </DialogWarning>
+    )
+  }
   const error = status && !['linked', 'removed', 'saved', 'cancelled'].includes(status)
   return error ? (
     <DialogError>{messages[status]}</DialogError>

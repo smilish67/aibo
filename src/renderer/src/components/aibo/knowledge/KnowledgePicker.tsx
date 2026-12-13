@@ -6,13 +6,16 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { Note, SharedChannels } from '../records/model'
+import type { Area } from '../area-schema'
+import type { SharedChannels } from '../records/model'
+import { canSuggestByTitle } from './preference-routing'
 import { sourceUpdates } from '../records/citation'
 import { availableNotes, standardKeys } from './standards'
 import { approvedKnowledge, rankKnowledge, resolveKnowledge, type KnowledgeEntry } from './model'
 
 type PickerProps = {
-  notes: Note[]
+  area: Pick<Area, 'records' | 'recordHints' | 'preferences'>
+  personId?: string
   channels: SharedChannels
   value: string[]
   onChange: (ids: string[]) => void
@@ -104,7 +107,8 @@ function RecordChoice({
 }
 
 export function KnowledgePicker({
-  notes,
+  area,
+  personId,
   channels,
   value,
   onChange,
@@ -113,6 +117,7 @@ export function KnowledgePicker({
 }: PickerProps) {
   const t = useTranslate()
   const [search, setSearch] = useState('')
+  const { notes } = area.records
   const available = availableNotes(notes, channels)
   const entries = approvedKnowledge(available)
   const standards = new Set(standardKeys(notes, channels))
@@ -133,7 +138,9 @@ export function KnowledgePicker({
   const selected = resolveKnowledge(entries, value)
   const invalid = selected.length !== value.length
   const ranked = rankKnowledge(entries, query, search)
-  const firstMatch = ranked.find(({ score, entry }) => score > 0 && entry.title)
+  const firstMatch = ranked.find(
+    ({ score, entry }) => score > 0 && entry.title && canSuggestByTitle(area, personId, entry.key)
+  )
   const selectedKeys = new Set(selected.map((item) => item.key))
   const remaining = [...standards].filter((key) => !selectedKeys.has(key))
   const choices = ranked.filter(({ entry }) => !selectedKeys.has(entry.key))

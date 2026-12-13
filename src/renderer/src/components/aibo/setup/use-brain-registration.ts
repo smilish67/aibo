@@ -5,6 +5,7 @@ import type { BrainRequest, BrainResult } from '../../../../../shared/aibo/brain
 
 export type Status = BrainResult['status'] | 'list-unavailable'
 const success = {
+  inspect: 'ok',
   discover: 'ok',
   register: 'registered',
   review: 'registered',
@@ -16,7 +17,7 @@ export function useBrainRegistration(profileId: string) {
   const busy = useRef(false)
   const [entries, setEntries] = useState<BrainResult['entries']>()
   const [proposals, setProposals] = useState<BrainResult['proposals']>()
-  const [stale, setStale] = useState(false)
+  const [stale, setStale] = useState<string>()
   const [status, setStatus] = useState<Status>()
   const [pending, setPending] = useState<SettingsRequest['action']>()
   const showPending = useDeferredPending(!!pending)
@@ -40,7 +41,7 @@ export function useBrainRegistration(profileId: string) {
     setStatus(undefined)
     if (loading) {
       setProposals(undefined)
-      setStale(false)
+      setStale(undefined)
       setEntries(undefined)
     }
     // Invoke while the native click is still active. The response never contains a path.
@@ -53,8 +54,8 @@ export function useBrainRegistration(profileId: string) {
       return
     }
     const { status: resultStatus, entries: list } = result
-    if (resultStatus === 'stale-proposal') {
-      setStale(true)
+    if (resultStatus === 'stale-proposal' && request.action === 'review') {
+      setStale(proposals?.items.find((row) => row.digest === request.digest)?.id)
       return
     }
     if (resultStatus === success[request.action] && Array.isArray(list)) {

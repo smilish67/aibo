@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Paperclip, X } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -13,16 +13,22 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceLink } from '../area-catalog'
 import type { Area } from '../area-store'
 import type { Colleague } from '../colleagues/model'
-import { hiddenHintCount, toggleHintAttachment, type HintChange } from '../knowledge/hint-model'
+import { hiddenHintCount, type HintChange } from '../knowledge/hint-model'
 import { setRecordHints } from '../knowledge/hint-settings'
-import { repeatedRecords, type RepeatedRecord } from '../knowledge/repeated'
+import { repeatedRecords } from '../knowledge/repeated'
 import type { SharedChannels } from '../records/model'
 
-type Props = {
+import { displayHint, RecordHint } from './RecordHint'
+import { preferredRecords } from '../knowledge/preference-routing'
+import { PreferenceList, RuleReview } from './PreferenceList'
+import type { RuleTarget } from '../knowledge/hint-settings'
+
+export type Props = {
+  text: string
   area: Area
   person: Colleague
   workspace: WorkspaceLink
@@ -32,139 +38,9 @@ type Props = {
   disabled: boolean
 }
 
-function displayHint({ entry, dates }: RepeatedRecord, t: Translate, locale: string) {
-  return {
-    key: entry.key,
-    dates,
-    title:
-      entry.title.replace(/[\p{Cc}\p{Bidi_Control}]/gu, ' ').trim() ||
-      t('aibo.recall_reference', 'Source reference'),
-    version: t('aibo.recall_version', 'Version {{version}}', { version: entry.version }),
-    date: new Date(dates[0]).toLocaleDateString(locale, { dateStyle: 'medium' })
-  }
-}
-
-function SendDates({ dates, name, recordId }: { dates: number[]; name: string; recordId: string }) {
-  const t = useTranslate()
-  const locale = useIntlLocale()
-  const stamp = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
-  const label = t('aibo.recall_dates', 'Sent directly to {{name}} in this area', { name })
-  return (
-    <div className="space-y-1 py-1 pl-6 text-xs wrap-anywhere">
-      <p>{label}</p>
-      <ul
-        tabIndex={0}
-        aria-label={label}
-        aria-describedby={recordId}
-        className="scrollbar-sleek flex max-h-24 flex-wrap gap-x-4 gap-y-1 overflow-y-auto rounded-sm text-muted-foreground tabular-nums select-text focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      >
-        {Array.from(
-          Map.groupBy(dates, (at) => stamp.format(at)),
-          ([minute, sends]) => (
-            <li key={minute}>
-              {minute}
-              {sends.length > 1 && <span> × {sends.length}</span>}
-            </li>
-          )
-        )}
-      </ul>
-    </div>
-  )
-}
-
-function RecordHint({
-  record: { key, title, version, dates, date },
-  person,
-  value,
-  onChange,
-  disabled,
-  onHide
-}: Pick<Props, 'person' | 'value' | 'onChange' | 'disabled'> & {
-  record: ReturnType<typeof displayHint>
-  onHide: () => void
-}) {
-  const t = useTranslate()
-  const recordId = useId()
-  const versionId = useId()
-  const selected = value.includes(key)
-  return (
-    <Collapsible asChild>
-      <li className="grid min-w-0 grid-cols-1 items-start gap-x-2 gap-y-1 py-1 @md/recall:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="min-w-0">
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost-inset"
-              className="group h-auto w-full min-w-0 items-start justify-start text-left whitespace-normal wrap-anywhere"
-            >
-              <ChevronRight
-                aria-hidden="true"
-                className="mt-0.5 group-data-[state=open]:rotate-90"
-              />
-              <span className="min-w-0 flex-1">
-                <span id={recordId} className="flex items-baseline gap-1.5">
-                  <bdi className="line-clamp-3 min-w-0 text-sm group-data-[state=open]:line-clamp-none">
-                    {title}
-                  </bdi>
-                  <span id={versionId} className="shrink-0 text-muted-foreground">
-                    {version}
-                  </span>
-                </span>
-                <span className="block font-normal text-muted-foreground">
-                  {t('aibo.recall_count', 'Sent directly {{total}} times', { total: dates.length })}
-                  {' · '}
-                  {t('aibo.recall_latest', 'Last sent {{date}}', { date })}
-                </span>
-              </span>
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <SendDates dates={dates} name={person.name} recordId={recordId} />
-          </CollapsibleContent>
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 @md/recall:pt-1">
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            className="w-24"
-            disabled={disabled}
-            aria-pressed={selected}
-            aria-label={
-              selected
-                ? t('aibo.recall_detach_title', 'Detach {{title}}', { title })
-                : t('aibo.recall_attach_title', 'Attach {{title}}', { title })
-            }
-            aria-describedby={versionId}
-            onClick={() => {
-              if (!disabled) {
-                onChange(toggleHintAttachment(value, key))
-              }
-            }}
-          >
-            {selected ? <X aria-hidden="true" /> : <Paperclip aria-hidden="true" />}
-            {selected ? t('aibo.recall_detach', 'Detach') : t('aibo.recall_attach', 'Attach')}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost-muted"
-            disabled={disabled}
-            aria-label={t('aibo.recall_hide_title', 'Hide suggestion for {{title}}', { title })}
-            aria-describedby={versionId}
-            onClick={onHide}
-          >
-            {t('aibo.recall_hide', 'Hide')}
-          </Button>
-        </div>
-      </li>
-    </Collapsible>
-  )
-}
-
 export function RecordHints({
   area,
+  text,
   person,
   workspace,
   channels,
@@ -180,12 +56,18 @@ export function RecordHints({
     () => hiddenHintCount(area.recordHints, person.id),
     [area.recordHints, person.id]
   )
+  const [target, setTarget] = useState<RuleTarget>()
+  const rules = area.preferences?.filter((rule) => rule.personId === person.id) ?? []
+  const repeated = useMemo(
+    () => repeatedRecords(area, person, channels, workspace),
+    [area, person, channels, workspace]
+  )
   const records = useMemo(
     () =>
-      repeatedRecords(area, person, channels, workspace)
-        .slice(0, 3)
-        .map((record) => displayHint(record, t, locale)),
-    [area, person, channels, workspace, t, locale]
+      preferredRecords(repeated, area.preferences, person.id, text).map((record) =>
+        displayHint(record, t, locale)
+      ),
+    [repeated, area.preferences, person.id, text, t, locale]
   )
   const [expanded, setExpanded] = useState<boolean>()
   const [pending, setPending] = useState<{ area: Area; change: HintChange }>()
@@ -219,7 +101,7 @@ export function RecordHints({
   }
   return (
     <Collapsible
-      open={expanded ?? (records.length > 0 || hiddenCount > 0)}
+      open={expanded ?? (records.length > 0 || hiddenCount > 0 || rules.length > 0)}
       onOpenChange={setExpanded}
       className="min-w-0"
     >
@@ -255,10 +137,21 @@ export function RecordHints({
                   value={value}
                   onChange={onChange}
                   disabled={disabled}
+                  onConfigure={() => setTarget({ area, personId: person.id, key: record.key })}
                   onHide={() => review({ personId: person.id, key: record.key })}
                 />
               ))}
             </ul>
+          )}
+          {rules.length > 0 && (
+            <PreferenceList
+              rules={rules}
+              area={area}
+              disabled={disabled}
+              repeated={repeated}
+              onEdit={setTarget}
+              showMiss={!records.length && repeated.length > 0}
+            />
           )}
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-1.5">
             <Label variant="dialog" className="min-h-6">
@@ -293,6 +186,17 @@ export function RecordHints({
           </div>
         </div>
       </CollapsibleContent>
+      {target && (
+        <RuleReview
+          target={target}
+          person={person}
+          area={area}
+          workspace={workspace}
+          channels={channels}
+          disabled={disabled}
+          onClose={() => setTarget(undefined)}
+        />
+      )}
       {!disabled && change && (typeof change === 'string' || hiding || restoring) && (
         <Dialog
           open

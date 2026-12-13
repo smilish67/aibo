@@ -234,6 +234,10 @@ export function reconnectArea(area: Area, workspace: WorkspaceLink): Area {
       : { draft: undefined, draftOrigin: undefined, draftKey: undefined, generated: undefined }),
     defaultBrain: matchesArea(area, workspace) ? area.defaultBrain : undefined,
     missingDefault: matchesArea(area, workspace) ? area.missingDefault : undefined,
+    preferences:
+      matchesArea(area, workspace) && area.instance === workspace.instance
+        ? area.preferences
+        : undefined,
     dispatches: matchesArea(area, workspace) ? area.dispatches : [],
     linkedIds: matchesArea(area, workspace) ? area.linkedIds : []
   }

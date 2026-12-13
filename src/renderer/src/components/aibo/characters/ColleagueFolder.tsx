@@ -33,10 +33,16 @@ import {
   type FolderTarget
 } from './folder-actions'
 
-export function ColleagueFolder(context: FolderContext) {
+export type FolderSelection = { target: FolderTarget; initial: FolderPlan['selected'] }
+
+type Props = FolderContext & {
+  dialog?: FolderSelection
+  onChange: (dialog?: FolderSelection) => void
+}
+
+export function ColleagueFolder({ dialog, onChange, ...context }: Props) {
   const t = useTranslate()
-  const [target, setTarget] = useState<FolderTarget>()
-  const close = useCallback(() => setTarget(undefined), [])
+  const close = useCallback(() => onChange(undefined), [onChange])
   if (
     typeof window === 'undefined' ||
     isWebClientLocation() ||
@@ -53,32 +59,32 @@ export function ColleagueFolder(context: FolderContext) {
     }
     const next = folderTarget(context)
     if (next) {
-      setTarget(next)
+      onChange({ target: next, initial: [] })
     } else {
       toast.error(t('aibo.folder_local_only', 'Open this area in its local workspace on this PC.'))
     }
   }
 
   return (
-    <Dialog open={!!target} onOpenChange={openChanged}>
+    <Dialog open={!!dialog} onOpenChange={openChanged}>
       <DialogTrigger asChild>
         <IconAction label={title}>
           <Folder />
         </IconAction>
       </DialogTrigger>
-      {target && <FolderDialog target={target} title={title} close={close} />}
+      {dialog && <FolderDialog {...dialog} title={title} close={close} />}
     </Dialog>
   )
 }
 
-type DialogProps = { target: FolderTarget; title: string; close: () => void }
+type DialogProps = FolderSelection & { title: string; close: () => void }
 
-function FolderDialog({ target, title, close }: DialogProps) {
+function FolderDialog({ target, initial, title, close }: DialogProps) {
   const t = useTranslate()
   const { area } = target
   const summaryId = useId()
   const files = useMemo(() => availableFiles(area.files), [area.files])
-  const [plan, setPlan] = useState<FolderPlan>({ selected: [] })
+  const [plan, setPlan] = useState<FolderPlan>({ selected: initial })
   const { selected, categories } = plan
   const { bytes, overLimit } = selectionSize(selected)
   const [folder, setFolder] = useState('')

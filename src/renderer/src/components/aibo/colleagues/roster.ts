@@ -19,6 +19,7 @@ export function savePeople(
     | 'companionId'
     | 'folderRules'
     | 'recordHints'
+    | 'preferences'
     | 'missingBrains'
     | 'externalBrains'
   >,
@@ -39,6 +40,7 @@ export function savePeople(
   const hints = area.recordHints
   return {
     people,
+    preferences: area.preferences?.filter((rule) => unchanged(rule.personId)),
     recordHints: hints && {
       ...hints,
       hidden: hints.hidden.filter((item) => retained(item.personId))

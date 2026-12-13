@@ -10,6 +10,7 @@ import { isArtifact, type Artifact } from './studio/artifact'
 import type { AreaFile } from './files'
 import { isSessionSnapshot, type SessionSnapshot } from './session-archive/metadata'
 import { hintSettings } from './knowledge/hint-model'
+import { preferenceSettings } from './knowledge/preferences'
 import { folderRulesSchema } from './characters/folder-rules'
 import {
   colleagueSchema,
@@ -53,6 +54,7 @@ export const areaEnvelope = z
       .catch(undefined),
     folderRules: folderRulesSchema,
     recordHints: hintSettings,
+    preferences: preferenceSettings,
     dispatches: z.array(dispatchSchema).default([]),
     generated: z.string().optional(),
     visitedAt: z.number().optional(),

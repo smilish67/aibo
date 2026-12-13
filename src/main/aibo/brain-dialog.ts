@@ -95,6 +95,30 @@ export async function brainDialog(
       )
       return result.answer === 'allowed'
     },
+    inspect: async ({ name, id }, { path, sha256 }) => {
+      if (!active() || !owner.isFocused()) {
+        return false
+      }
+      await dialog.showMessageBox(owner, {
+        type: 'info',
+        message: translateMain('aibo.brain_approval_details', 'Approved program details'),
+        detail: [
+          [name, id].join(' · '),
+          translateMain(
+            'aibo.brain_approval_snapshot',
+            'This path and SHA-256 were saved at approval. Aibo does not recheck the file here.'
+          ),
+          path,
+          ['SHA-256', sha256].join(' · ')
+        ].join('\n\n'),
+        buttons: [translateMain('aibo.brain_approval_close', 'Close')],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+        signal
+      })
+      return active()
+    },
     remove: async ({ name, id }) => {
       if (!active()) {
         return false

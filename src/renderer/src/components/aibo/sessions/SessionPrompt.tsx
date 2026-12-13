@@ -273,7 +273,8 @@ export function SessionPrompt({
         }}
       />
       <KnowledgePicker
-        notes={area.records.notes}
+        area={area}
+        personId={person?.id}
         channels={channels}
         query={prompt}
         value={selected}
