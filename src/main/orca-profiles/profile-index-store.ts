@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
@@ -63,6 +64,19 @@ export function ownProfileIndexInThisProcess(userDataPath: string): void {
     index: null,
     ensuredProfileId: null
   }
+}
+
+// Long-running IPC must recheck the active profile without initializing profiles or blocking
+// the main thread. A desktop without an exclusive index lock must read the current index.
+export async function readActiveOrcaProfileId(): Promise<string | undefined> {
+  const path = getOrcaProfileIndexPath()
+  const state = getOwnedState(path)
+  if (state) {
+    return state.index && state.index.activeProfileId === state.ensuredProfileId
+      ? state.index.activeProfileId
+      : undefined
+  }
+  return normalizeProfileIndex(JSON.parse(await readFile(path, 'utf8')))?.activeProfileId
 }
 
 export function releaseProfileIndexInThisProcess(): void {

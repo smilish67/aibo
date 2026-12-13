@@ -1,6 +1,9 @@
-import type { BrowserWindow } from 'electron'
+import { app, shell, type BrowserWindow } from 'electron'
 import { channels } from '../../shared/aibo/companion'
 import { isTrustedUIRendererMainFrame } from '../ipc/ui'
+import { readActiveOrcaProfileId } from '../orca-profiles/profile-index-store'
+import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
+import { colleagueFolder } from './colleague-folder'
 import { CompanionController } from './companion-controller'
 import { parseAction, validatedBounds } from './companion-policy'
 import { compareImpact, impactModels } from './impact-review'
@@ -10,46 +13,70 @@ const teardown = new Set<() => Promise<void>>()
 
 export function registerCompanionBridge(owner: BrowserWindow): void {
   const renderer = owner.webContents
+  const folderRequests = new Set<Promise<unknown>>()
   let controller: CompanionController | undefined
   let host: Electron.WebFrameMain | null = null
   let closing: Promise<void> | undefined
-  let reviews: AbortController | undefined
-  function stopReviews(): void {
-    reviews?.abort()
-    reviews = undefined
+  let requests: AbortController | undefined
+  function stopRequests(): void {
+    requests?.abort()
+    requests = undefined
   }
   function close(): Promise<void> {
-    stopReviews()
-    closing ??= (controller?.dispose() ?? Promise.resolve()).finally(() => teardown.delete(close))
+    stopRequests()
+    closing ??= (controller?.dispose() ?? Promise.resolve()).finally(async () => {
+      await Promise.allSettled(folderRequests)
+      teardown.delete(close)
+    })
     return closing
   }
   function permitted(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
     return !closing && event.sender === renderer && isTrustedUIRendererMainFrame(event)
   }
 
-  async function trustedRead<T>(
+  async function trustedRequest<T>(
     event: Electron.IpcMainInvokeEvent,
-    read: () => Promise<T>
+    run: () => Promise<T>
   ): Promise<T> {
     if (!permitted(event)) {
       throw new Error('허용되지 않은 요청이에요.')
     }
-    const result = await read()
+    const result = await run()
     if (!permitted(event)) {
       throw new Error('허용되지 않은 요청이에요.')
     }
     return result
   }
-  function reviewSignal(): AbortSignal {
-    reviews ??= new AbortController()
-    return reviews.signal
+  function requestSignal(): AbortSignal {
+    requests ??= new AbortController()
+    return requests.signal
   }
-  renderer.ipc.handle(channels.environment, (event) => trustedRead(event, inspectEnvironment))
+  renderer.ipc.handle(channels.colleagueFolder, (event, value: unknown) =>
+    trustedRequest(event, () => {
+      const signal = requestSignal()
+      const request = colleagueFolder(value, {
+        home: () => app.getPath('home'),
+        activeProfileId: async () => {
+          const profile = await readActiveOrcaProfileId()
+          return !signal.aborted && permitted(event) ? profile : undefined
+        },
+        openFolder: async (folder) => {
+          if (isBackgroundLaunch() || !owner.isVisible()) {
+            throw new Error('Folder reveal unavailable')
+          }
+          return shell.openPath(folder)
+        }
+      })
+      folderRequests.add(request)
+      return request.finally(() => folderRequests.delete(request))
+    })
+  )
+  renderer.ipc.handle(channels.environment, (event) => trustedRequest(event, inspectEnvironment))
   renderer.ipc.handle(channels.impactModels, (event) =>
-    trustedRead(event, () => impactModels(reviewSignal()))
+    trustedRequest(event, () => impactModels(requestSignal()))
   )
   renderer.ipc.handle(channels.compareImpact, (event, value: unknown) =>
-    trustedRead(event, () => compareImpact(value, reviewSignal()))
+    trustedRequest(event, () => compareImpact(value, requestSignal()))
   )
   renderer.ipc.handle(channels.action, (event, value: unknown) => {
     const action = parseAction(value)
@@ -91,13 +118,13 @@ export function registerCompanionBridge(owner: BrowserWindow): void {
   renderer.on('did-start-navigation', (event) => {
     if (event.isMainFrame && !event.isSameDocument) {
       host = null
-      stopReviews()
+      stopRequests()
       void controller?.disconnect()
     }
   })
   renderer.on('render-process-gone', () => {
     host = null
-    stopReviews()
+    stopRequests()
     void controller?.disconnect()
   })
   renderer.once('destroyed', () => void close())

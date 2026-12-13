@@ -1,8 +1,15 @@
 import { create } from 'zustand'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { maxDraftLength } from '../../../../../shared/aibo/companion'
+import type { FolderRequest } from './folder-request'
 
-type Draft = { recipientKey?: string; id: string; text: string; fromCompanion: boolean }
+type Draft = {
+  folder?: FolderRequest
+  recipientKey?: string
+  id: string
+  text: string
+  fromCompanion: boolean
+}
 type Guide = { profileId?: string; active?: string; drafts: Draft[]; pending: boolean }
 
 export const useGuide = create<Guide>(() => ({ drafts: [], pending: false }))
@@ -20,12 +27,18 @@ export function beginGuide(profileId: string, source?: string): void {
   useGuide.setState({ active: draft.id, drafts: first ? state.drafts : [draft, ...state.drafts] })
 }
 
-export function addressGuide(profileId: string, recipientKey: string): boolean {
+export function addressGuide(
+  profileId: string,
+  recipientKey: string,
+  folder?: FolderRequest
+): boolean {
   const state = useGuide.getState()
   if (state.profileId !== profileId || state.pending || state.active) {
     return false
   }
-  const prior = state.drafts.find((d) => d.recipientKey === recipientKey && !d.fromCompanion)
+  const prior =
+    !folder &&
+    state.drafts.find((d) => !d.folder && d.recipientKey === recipientKey && !d.fromCompanion)
   if (prior) {
     beginGuide(profileId, prior.id)
     return true
@@ -33,7 +46,13 @@ export function addressGuide(profileId: string, recipientKey: string): boolean {
   if (state.drafts.length >= 6) {
     return false
   }
-  const draft = { id: createNonSecureContextUuid(), recipientKey, text: '', fromCompanion: false }
+  const draft = {
+    id: createNonSecureContextUuid(),
+    recipientKey,
+    text: '',
+    fromCompanion: false,
+    folder
+  }
   useGuide.setState({ active: draft.id, drafts: [...state.drafts, draft] })
   return true
 }

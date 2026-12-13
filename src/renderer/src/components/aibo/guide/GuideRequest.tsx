@@ -49,6 +49,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
       current.pending ||
       blocked ||
       result ||
+      current.drafts.find((d) => d.id === id)?.folder !== proposal.folder ||
       current.drafts.find((d) => d.id === id)?.text !== proposal.text
     ) {
       return
@@ -78,7 +79,9 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
   function change(key: string) {
     select(key)
     useGuide.setState((s) => ({
-      drafts: s.drafts.map((d) => (d.id === id ? { ...d, recipientKey: key } : d))
+      drafts: s.drafts.map((d) =>
+        d.id === id ? { ...d, recipientKey: key, folder: undefined } : d
+      )
     }))
     setFailure(undefined)
   }
@@ -106,15 +109,20 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
             <DialogHeader>
               <DialogTitle>{t('aibo.guide_open', 'Ask Aibo')}</DialogTitle>
               <DialogDescription>
-                {draft?.fromCompanion
+                {draft?.folder
                   ? t(
-                      'aibo.guide_from',
-                      'From Amadeus. Check the transcript, workspace and recipient before sending.'
+                      'aibo.copies_intro',
+                      'Describe what to do with these copies. Changing colleagues removes their paths.'
                     )
-                  : t(
-                      'aibo.guide_intro',
-                      'Name a colleague, or describe the work to find someone across your areas.'
-                    )}
+                  : draft?.fromCompanion
+                    ? t(
+                        'aibo.guide_from',
+                        'From Amadeus. Check the transcript, workspace and recipient before sending.'
+                      )
+                    : t(
+                        'aibo.guide_intro',
+                        'Name a colleague, or describe the work to find someone across your areas.'
+                      )}
               </DialogDescription>
             </DialogHeader>
             <Textarea
@@ -141,6 +149,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
                   e.key === 'Enter' &&
                   !e.nativeEvent.isComposing &&
                   !draft?.fromCompanion &&
+                  !draft?.folder &&
                   person
                 ) {
                   e.preventDefault()
@@ -165,6 +174,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
                 key={person.key}
                 profile={profile}
                 target={person}
+                folder={draft?.folder}
                 text={text}
                 change={() => change('')}
                 busy={pending}

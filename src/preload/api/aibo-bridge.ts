@@ -1,8 +1,16 @@
 import { ipcRenderer } from 'electron'
+import { parseColleagueFolderInput } from '../../shared/aibo/colleague-folder'
 import { channels, type CompanionBridge, type CompanionState } from '../../shared/aibo/companion'
 import { handoffRequest } from '../../shared/aibo/companion-handoff'
 
 export const aiboDesktop: CompanionBridge = {
+  colleagueFolder: async (input) => {
+    const request = process.isMainFrame && parseColleagueFolderInput(input)
+    if (!request || (request.action === 'reveal' && !navigator.userActivation?.isActive)) {
+      throw new Error('colleague_folder_unavailable')
+    }
+    return ipcRenderer.invoke(channels.colleagueFolder, request)
+  },
   impactModels: () => ipcRenderer.invoke(channels.impactModels),
   compareImpact: (input) => ipcRenderer.invoke(channels.compareImpact, input),
   inspectEnvironment: () => ipcRenderer.invoke(channels.environment),

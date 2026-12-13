@@ -30,6 +30,7 @@ import { directSummary, guideChat, guideMember } from '../sessions/guide-routing
 import { dispatchStatus, latestInChat } from '../sessions/open-dispatch'
 import { CharacterFace } from './CharacterFace'
 import { useActivity } from './CharacterReply'
+import { ColleagueFolder } from './ColleagueFolder'
 
 export default function PinnedCharacter({ area }: { area: Area }) {
   const profile = useAreas((s) => s.profileId)
@@ -215,6 +216,7 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
           <Chevron />
           <span className="truncate">{person.name}</span>
         </Button>
+        {profile && <ColleagueFolder area={area} person={person} profileId={profile} />}
         <IconAction
           label={t('aibo.cast_open', 'Open character studio')}
           onClick={() => openArea(area.id, 'characters', person.id)}

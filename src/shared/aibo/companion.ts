@@ -1,4 +1,5 @@
 import { isHtmlDocumentCodeBlock, splitHtmlDocumentFences } from '../markdown/html-document-fences'
+import type { ColleagueFolderInput, ColleagueFolderResult } from './colleague-folder'
 import type { SetupEnvironment } from './setup-environment'
 
 export const companionTabs = [
@@ -114,6 +115,7 @@ export type ImpactResult = {
   reply: number
 }
 export type CompanionBridge = {
+  colleagueFolder: (input: ColleagueFolderInput) => Promise<ColleagueFolderResult>
   impactModels: () => Promise<string[]>
   compareImpact: (input: ImpactRequest) => Promise<ImpactResult>
   inspectEnvironment: () => Promise<SetupEnvironment>
@@ -124,6 +126,8 @@ export type CompanionBridge = {
   subscribe: (onChange: (state: CompanionState) => void) => () => void
 }
 export const maxDraftLength = 3000
+// A private request also includes the companion role, approved notes and reviewed file paths.
+export const maxGuidePromptLength = 12_000
 export const maxReplyLength = 512 * 1024
 
 // Treat the payload as source for review. Never parse the document into the host DOM.
@@ -145,6 +149,7 @@ export function companionHtml(reply: string): string | undefined {
   return undefined
 }
 export const channels = {
+  colleagueFolder: 'aibo:colleague-folder',
   environment: 'aibo:setup-environment',
   impactModels: 'aibo:impact-models',
   compareImpact: 'aibo:compare-impact',

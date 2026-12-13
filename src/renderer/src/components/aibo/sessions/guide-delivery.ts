@@ -1,9 +1,10 @@
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { maxDraftLength } from '../../../../../shared/aibo/companion'
+import { maxDraftLength, maxGuidePromptLength } from '../../../../../shared/aibo/companion'
 import { useAreas, type Area } from '../area-store'
 import type { WorkspaceLink } from '../area-catalog'
 import type { Colleague } from '../colleagues/model'
+import { folderContext, type FolderRequest } from '../guide/folder-request'
 import { knowledgeText, selectedKnowledgeValid } from '../knowledge/model'
 import { availableNotes } from '../knowledge/standards'
 import { recipientPrompt, type Dispatch } from './delegation'
@@ -36,6 +37,7 @@ export async function sendGuideRequest(args: {
   text: string
   resumeToken?: string
   knowledgeKeys?: string[]
+  folder?: FolderRequest
 }): Promise<Dispatch> {
   const { profileId, area, workspace, person, agents, resumeToken } = args
   const text = args.text.trim()
@@ -69,10 +71,16 @@ export async function sendGuideRequest(args: {
   if (!selectedKnowledgeValid(notes, keys) || !selectedKnowledgeValid(area.records.notes, keys)) {
     throw new SessionProblem('아르카디아 기록이나 근거가 바뀌었습니다. 다시 선택하세요.')
   }
-  const prompt = recipientPrompt(text, person, knowledgeText(notes, keys))
-  if (!text || prompt.length > maxDraftLength) {
+  const files =
+    args.folder && folderContext(args.folder, { profileId, area: current, person, workspace })
+  if (args.folder && !files) {
+    throw new SessionProblem('작업 폴더와 동료를 다시 확인하세요.')
+  }
+  const context = [files, knowledgeText(notes, keys)].filter(Boolean).join('\n\n')
+  const prompt = recipientPrompt(text, person, context)
+  if (!text || text.length > maxDraftLength || prompt.length > maxGuidePromptLength) {
     throw new SessionProblem(
-      '요청 내용을 입력하고 동료 역할과 첨부 기록을 포함해 3,000자 이내로 작성하세요.'
+      '부탁할 문장은 3,000자, 이름·역할 지침·기록·사본 경로와 안내까지 포함한 전체 내용은 12,000자 이내로 작성하세요.'
     )
   }
   const resume =

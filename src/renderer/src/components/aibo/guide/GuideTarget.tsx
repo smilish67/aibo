@@ -12,13 +12,14 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { maxDraftLength } from '../../../../../shared/aibo/companion'
+import { maxDraftLength, maxGuidePromptLength } from '../../../../../shared/aibo/companion'
 import { useAreas } from '../area-store'
 import { useCatalog } from '../area-catalog'
 import { openArea } from '../area-navigation'
 import { stamp } from '../records/citation'
 import { availableNotes } from '../knowledge/standards'
-import { KnowledgePicker } from '../knowledge/KnowledgePicker'
+import { folderContext, type FolderRequest } from './folder-request'
+import { GuideAttachments } from './GuideAttachments'
 import { knowledgeText, selectedKnowledgeValid } from '../knowledge/model'
 import { recipientPrompt } from '../sessions/delegation'
 import { guideResume, type sendGuideRequest } from '../sessions/guide-delivery'
@@ -34,6 +35,7 @@ type Props = {
   target: Destination
   text: string
   profile: string
+  folder?: FolderRequest
   busy: boolean
   blocked: boolean
   change: () => void
@@ -91,6 +93,7 @@ function Conversation({
   target: { person, area },
   text,
   profile,
+  folder,
   workspace,
   send,
   busy,
@@ -130,6 +133,7 @@ function Conversation({
   const unavailable = agents?.host !== workspace.host || !agents.chats.includes(person.agent)
   const channels = useAreas((s) => s.channels)
   const [attachments, setAttachments] = useState<{ target: string; keys: string[] }>()
+  const [confirmed, setConfirmed] = useState<string>()
   const recipient = JSON.stringify([
     profile,
     workspace.key,
@@ -143,11 +147,14 @@ function Conversation({
   const changed = knowledgeKeys.length > 0 && attachments?.target !== recipient
   const notes = knowledgeKeys.length ? availableNotes(area.records.notes, channels) : []
   const valid = !changed && selectedKnowledgeValid(notes, knowledgeKeys)
-  const context = valid ? knowledgeText(notes, knowledgeKeys) : ''
+  const files =
+    folder && (folderContext(folder, { profileId: profile, area, person, workspace }) ?? '')
+  const context = [files, valid && knowledgeText(notes, knowledgeKeys)].filter(Boolean).join('\n\n')
   const prompt = recipientPrompt(text.trim(), person, context)
-  const tooLong = prompt.length > maxDraftLength
+  const tooLong = text.length > maxDraftLength || prompt.length > maxGuidePromptLength
   const canSend =
     valid &&
+    (!folder || (!!files && confirmed === recipient)) &&
     !blocked &&
     !missing &&
     !waiting &&
@@ -174,54 +181,37 @@ function Conversation({
             agents,
             text,
             knowledgeKeys,
+            folder,
             resumeToken: resume?.token
           })
         }
       }}
       data-aibo-guide-send
     >
-      {changed ? (
-        <div className="space-y-2">
-          <DialogError>
-            {t(
-              'aibo.knowledge_chat_changed',
-              'The destination changed. Remove the attachments and select them again for this chat.'
-            )}
-          </DialogError>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            disabled={blocked}
-            onClick={() => setAttachments(undefined)}
-          >
-            {t('aibo.knowledge_clear_chat', 'Clear attachments')}
-          </Button>
-        </div>
-      ) : (
-        <KnowledgePicker
-          notes={area.records.notes}
-          channels={channels}
-          value={knowledgeKeys}
-          query={text}
-          disabled={blocked}
-          onChange={(keys) => setAttachments({ target: recipient, keys })}
-        />
-      )}
-      {context && (
-        <details className="min-w-0 text-xs">
-          <summary className="cursor-pointer">
-            {t('aibo.knowledge_preview', 'Review full request ({{length}} / 3,000)', {
-              length: prompt.length
-            })}
-          </summary>
-          <p className="scrollbar-sleek max-h-52 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 mt-2 select-text">
-            {prompt}
-          </p>
-        </details>
-      )}
+      <GuideAttachments
+        area={area}
+        channels={channels}
+        text={text}
+        blocked={blocked}
+        changed={changed}
+        knowledgeKeys={knowledgeKeys}
+        onChange={(keys) => setAttachments({ target: recipient, keys })}
+        hasContext={!!context}
+        prompt={prompt}
+        files={files}
+        canConfirm={!missing && token !== 'choose' && !unavailable}
+        checked={confirmed === recipient}
+        onCheck={(checked) => setConfirmed(checked ? recipient : undefined)}
+      />
       <div className="flex gap-2 items-center">
-        <Select disabled={blocked} value={token} onValueChange={setChoice}>
+        <Select
+          disabled={blocked}
+          value={token}
+          onValueChange={(value) => {
+            setConfirmed(undefined)
+            setChoice(value)
+          }}
+        >
           <SelectTrigger aria-label={select} className="w-full min-w-0 flex-1">
             <SelectValue />
           </SelectTrigger>
@@ -264,7 +254,7 @@ function Conversation({
         <DialogError>
           {t(
             'aibo.guide_length',
-            'Keep the request, instructions and attached records within 3,000 characters.'
+            'Keep your message within 3,000 characters and the full request, including the name, role, records and copy paths, within 12,000.'
           )}
         </DialogError>
       )}
