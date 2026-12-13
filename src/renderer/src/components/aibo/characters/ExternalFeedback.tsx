@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 import { useTranslate } from '@/i18n/use-translate'
-import { DialogError } from '@/components/ui/dialog-parts'
+import { DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import type { Interrupted } from './external-progress'
 import type { AskOutcome } from './external-request'
@@ -15,6 +15,7 @@ export function InterruptedRequest({
   onClose: (edit: boolean) => void
 }) {
   const t = useTranslate()
+  const editing = item.editing !== undefined
   return (
     <div className="space-y-2">
       <ExternalFeedback status={item.status} />
@@ -25,16 +26,28 @@ export function InterruptedRequest({
           'Your text stays here until you close the window. Editing does not send it.'
         )}
       </p>
-      <p
-        className="scrollbar-sleek max-h-36 overflow-auto whitespace-pre-wrap select-text"
-        dir="auto"
-      >
-        {item.input}
-      </p>
+      {(item.status === 'uncertain' || item.status === 'unsaved') && (
+        <DialogWarning>
+          {t(
+            'aibo.external_check_first',
+            'Check the external brain’s history and your Arcadia drafts. Sending again may duplicate the request.'
+          )}
+        </DialogWarning>
+      )}
+      {!editing && (
+        <p
+          className="scrollbar-sleek max-h-36 overflow-auto whitespace-pre-wrap select-text"
+          dir="auto"
+        >
+          {item.input}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" type="button" variant="outline" onClick={() => onClose(true)}>
-          {t('aibo.external_restore_text', 'Edit request again')}
-        </Button>
+        {!editing && (
+          <Button size="sm" type="button" variant="outline" onClick={() => onClose(true)}>
+            {t('aibo.external_restore_text', 'Edit request again')}
+          </Button>
+        )}
         <Button size="sm" type="button" variant="ghost-inset" onClick={() => onClose(false)}>
           {t('aibo.external_clear_text', 'Clear request text')}
         </Button>

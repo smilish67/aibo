@@ -19,6 +19,7 @@ import { savePeople } from '../sessions/delegation'
 import { amadeusFocus, StudioSlot } from '../companion/CompanionSlots'
 
 import { StudioCharacter } from './StudioCharacter'
+import { ExternalActivity } from './ExternalActivity'
 import { CharacterExchange } from './exchange/CharacterExchange'
 
 type Props = { area: Area; worktreeId: string; focusId?: string }
@@ -170,6 +171,9 @@ export default function CharacterStudio({ area, worktreeId, focusId }: Props) {
             </Button>
           )}
         </div>
+        {!stage && !edit && person && (
+          <ExternalActivity area={area} selected={person.id} onSelect={select} />
+        )}
         {!stage && !edit && (
           <RestoreColleagues
             area={area}

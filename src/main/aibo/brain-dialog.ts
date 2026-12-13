@@ -1,5 +1,5 @@
 // @protected-copy scope=file
-import { dialog, type BrowserWindow } from 'electron'
+import { app, dialog, type BrowserWindow } from 'electron'
 import type { BrainResult } from '../../shared/aibo/brain-actions'
 import { parseBrainRequest } from '../../shared/aibo/brain-actions'
 import { translateMain } from '../i18n/main-i18n'
@@ -55,6 +55,7 @@ export async function brainDialog(
   }
   const response = await manageBrains(request, {
     signal,
+    home: () => app.getPath('home'),
     current: async () => (await readActiveOrcaProfileId()) === request.profileId && active(),
     pick: async (kind) => (active() ? choose(owner, kind === 'proposal') : undefined),
     confirm: async ({ proposal, replaces }, exe) => {
@@ -116,5 +117,7 @@ export async function brainDialog(
       return result.answer === 'allowed'
     }
   })
-  return request.action === 'list' ? (blocked() ?? response) : response
+  return request.action === 'list' || request.action === 'discover'
+    ? (blocked() ?? response)
+    : response
 }

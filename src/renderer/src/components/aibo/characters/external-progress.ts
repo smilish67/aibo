@@ -5,6 +5,7 @@ import { askExternal, type ExternalTarget, type AskOutcome } from './external-re
 
 export type Interrupted = {
   input: string
+  editing?: string
   requestId: string
   program: string
   status: Exclude<AskOutcome, 'saved'>
@@ -23,21 +24,36 @@ export function useExternalProgress(target: ExternalTarget) {
   return pending((state) => state.get(key))
 }
 
-export function acknowledge(target: ExternalTarget, item: Interrupted) {
+export function useWaitingForExternal(profileId: string, areaId: string, personId: string) {
+  const key = JSON.stringify([profileId, areaId, personId])
+  return pending((state) => !!state.get(key)?.running)
+}
+
+export function reviseInterrupted(target: ExternalTarget, item: Interrupted, editing?: string) {
   const key = address(target)
   const next = new Map(pending.getState())
   if (next.get(key)?.interrupted !== item) {
     return false
   }
-  next.delete(key)
+  if (editing === undefined) {
+    next.delete(key)
+  } else {
+    next.set(key, { interrupted: { ...item, editing } })
+  }
   pending.setState(next, true)
   return true
 }
 
 // A request outlives its editor. Revocation, an identity change or explicit stop cancels it.
-export async function startExternal(target: ExternalTarget, entry: BrainEntry, input: string) {
+export async function startExternal(
+  target: ExternalTarget,
+  entry: BrainEntry,
+  input: string,
+  retry?: Interrupted
+) {
   const key = address(target)
-  if (pending.getState().has(key)) {
+  const active = pending.getState().get(key)
+  if (active?.running || active?.interrupted !== retry || (retry && retry.editing !== input)) {
     return 'busy'
   }
   const stop = new AbortController()
@@ -52,6 +68,14 @@ export async function startExternal(target: ExternalTarget, entry: BrainEntry, i
   const next = new Map(pending.getState())
   if (result === 'saved') {
     next.delete(key)
+  } else if (
+    retry &&
+    (retry.status === 'uncertain' || retry.status === 'unsaved') &&
+    result !== 'uncertain' &&
+    result !== 'unsaved'
+  ) {
+    // Cancelling a second attempt does not resolve the original delivery.
+    next.set(key, { interrupted: retry })
   } else {
     next.set(key, { interrupted: { requestId, input, status: result, program: entry.name } })
   }

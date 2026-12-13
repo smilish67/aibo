@@ -14,6 +14,7 @@ import {
 import type { BrainEntry, BrainRequest, BrainResult } from '../../shared/aibo/brain-actions'
 import { localBrainScope, readApprovals, type ApprovalBook } from './brain-approval-store'
 import { publishApprovals } from './brain-delivery'
+import { discoverBrainProposals, resolveBrainProposal } from './brain-discovery'
 import {
   inspectBrainExecutable,
   verifyBrainExecutable,
@@ -23,6 +24,7 @@ import { probeBrain } from './brain-probe'
 
 export type BrainReviewUI = {
   signal: AbortSignal
+  home: () => string
   current: () => Promise<boolean>
   pick: (kind: 'proposal' | 'executable') => Promise<string | undefined>
   confirm: (review: BrainReview, executable: BrainExecutable) => Promise<boolean>
@@ -88,26 +90,37 @@ function newId() {
   return randomUUID().replaceAll('-', '')
 }
 
+async function selectedProposal(ui: BrainReviewUI, digest: string | undefined) {
+  if (digest !== undefined) {
+    return resolveBrainProposal(ui.home(), digest).catch(() => undefined)
+  }
+  const file = await ui.pick('proposal')
+  return file ? proposalBytes(file).catch(() => undefined) : null
+}
+
 async function install(
   scope: BrainScope,
   ui: BrainReviewUI,
-  book: ApprovalBook
+  book: ApprovalBook,
+  digest: string | undefined
 ): Promise<BrainResult> {
-  const file = await ui.pick('proposal')
-  if (!file) {
+  const bytes = await selectedProposal(ui, digest)
+  if (bytes === null) {
     return { status: 'cancelled' }
   }
-  const bytes = await proposalBytes(file).catch(() => undefined)
   const proposal = bytes && parseBrainProposal(bytes)
   if (!proposal || !bytes) {
-    return { status: 'invalid-proposal' }
+    return { status: digest === undefined ? 'invalid-proposal' : 'stale-proposal' }
   }
-  if (!(await ui.current())) {
+  if (ui.signal.aborted || !(await ui.current())) {
     return { status: 'unavailable' }
   }
   const path = await ui.pick('executable')
   if (!path) {
     return { status: 'cancelled' }
+  }
+  if (ui.signal.aborted || !(await ui.current())) {
+    return { status: 'unavailable' }
   }
   const exe = await inspectBrainExecutable(path).catch(() => undefined)
   if (!exe) {
@@ -132,12 +145,22 @@ async function install(
   if (ui.signal.aborted || !(await ui.current())) {
     return { status: 'unavailable' }
   }
+  // The installer can change its offer while a native picker or confirmation sheet is open.
+  if (digest !== undefined && !(await selectedProposal(ui, digest))) {
+    return { status: 'stale-proposal' }
+  }
+  if (ui.signal.aborted || !(await ui.current())) {
+    return { status: 'unavailable' }
+  }
   if (!(await probeBrain(exe, ui.signal))) {
     return { status: 'probe-failed' }
   }
   const checked = await verifyBrainExecutable(path, exe).catch(() => undefined)
   if (!checked) {
     return { status: 'invalid-binary' }
+  }
+  if (digest !== undefined && !(await selectedProposal(ui, digest))) {
+    return { status: 'stale-proposal' }
   }
   const registrationId = `brain:${newId()}`
   const registry = registerBrain(
@@ -155,7 +178,7 @@ async function install(
   return commit(scope, ui, { registry, paths }, 'registered')
 }
 
-// The native sheet is the only source of paths or consent. Serialize across app windows.
+// Only the native sheet can supply an executable or grant consent. Serialize across app windows.
 export async function manageBrains(request: BrainRequest, ui: BrainReviewUI): Promise<BrainResult> {
   const { profileId, action } = request
   if (busy.has(profileId)) {
@@ -174,6 +197,13 @@ export async function manageBrains(request: BrainRequest, ui: BrainReviewUI): Pr
     if (action === 'list') {
       return { status: 'ok', entries: entries(book) }
     }
+    if (action === 'discover') {
+      const proposals = await discoverBrainProposals(ui.home()).catch(() => undefined)
+      if (ui.signal.aborted || !(await ui.current())) {
+        return { status: 'unavailable' }
+      }
+      return { status: 'ok', entries: entries(book), ...(proposals && { proposals }) }
+    }
     if (request.action === 'revoke') {
       const { registrationId } = request
       const row = findBrainRegistration(book.registry, registrationId)
@@ -188,7 +218,15 @@ export async function manageBrains(request: BrainRequest, ui: BrainReviewUI): Pr
       delete paths[registrationId]
       return await commit(scope, ui, { registry, paths }, 'revoked')
     }
-    return await install(scope, ui, book)
+    if (request.action === 'register' || request.action === 'review') {
+      return await install(
+        scope,
+        ui,
+        book,
+        request.action === 'review' ? request.digest : undefined
+      )
+    }
+    return { status: 'unavailable' }
   } catch {
     return { status: 'unavailable' }
   } finally {

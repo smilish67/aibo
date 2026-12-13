@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { toast } from 'sonner'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -113,6 +114,9 @@ export function CharacterActions({ area, person }: { area: Area; person: Colleag
         <MessageCircle />
         <span className="truncate">
           {t('aibo.cast_ask', 'Ask {{name}}', { name: person.name })}
+          {area.externalBrains?.some((link) => link.personId === person.id) && (
+            <> · {structuredAgentLabel(person.agent)}</>
+          )}
         </span>
       </Button>
       <Button

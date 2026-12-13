@@ -1,11 +1,10 @@
 // @protected-copy scope=file
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
 import { DialogWarning } from '@/components/ui/dialog-parts'
-import { Label } from '@/components/ui/label'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import {
   Select,
@@ -14,30 +13,28 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { BrainEntry } from '../../../../../shared/aibo/brain-actions'
 import { isBrainKey } from '../../../../../shared/aibo/brain-registry'
-import { maxDraftLength } from '../../../../../shared/aibo/companion'
 import { openArea } from '../area-navigation'
 import { useAreas } from '../area-store'
-import { recipientPrompt } from '../sessions/delegation'
 import { teamWorkspace } from '../sessions/team-routing'
 import { chooseExternal, connection, type ExternalTarget } from './external-request'
-import { acknowledge, startExternal, useExternalProgress } from './external-progress'
+import { ExternalComposer } from './ExternalComposer'
+import { reviseInterrupted, startExternal, useExternalProgress } from './external-progress'
 import { ExternalFeedback, InterruptedRequest, type Status } from './ExternalFeedback'
 export function ExternalBrain(target: ExternalTarget) {
   const { area, person, profileId, worktreeId } = target
   const t = useTranslate()
-  const field = useId()
   const [list, setList] = useState<BrainEntry[]>()
   const [busy, setBusy] = useState<'loading' | 'saving' | 'asking'>()
   const [status, report] = useState<Status>()
-  const [input, write] = useState('')
+  const [draft, write] = useState('')
   const pending = useRef(false)
   const { running, interrupted } = useExternalProgress(target) ?? {}
+  const input = interrupted?.editing ?? draft
   const disabled = useAreas(
     (s) => !!s.error || s.conflict || s.pending || s.profileId !== profileId
   )
@@ -75,9 +72,15 @@ export function ExternalBrain(target: ExternalTarget) {
       } else if (action === 'saving') {
         const saved = await chooseExternal(target, selected)
         report(saved ? (selected ? 'linked' : 'removed') : 'missing')
-      } else if (entry && !interrupted) {
-        const result = await startExternal(target, entry, input)
-        if (result === 'saved') {
+      } else if (entry && (!interrupted || interrupted.editing !== undefined)) {
+        const result = await startExternal(target, entry, input, interrupted)
+        if (
+          result === 'saved' ||
+          (interrupted &&
+            (interrupted.status === 'uncertain' || interrupted.status === 'unsaved') &&
+            result !== 'uncertain' &&
+            result !== 'unsaved')
+        ) {
           report(result)
         }
         write('')
@@ -111,7 +114,11 @@ export function ExternalBrain(target: ExternalTarget) {
             <span className="truncate">
               {t('aibo.external_heading', 'Ask with an external brain')}
             </span>
-            {!!previous.length && <Badge variant="compactMuted">{previous.length}</Badge>}
+            {!!previous.length && (
+              <Badge variant="compactMuted">
+                {t('aibo.external_record_count', 'Records · {{total}}', { total: previous.length })}
+              </Badge>
+            )}
             {interrupted && (
               <Badge variant="compactOutline">
                 {t('aibo.external_review_status', 'Check request')}
@@ -131,7 +138,7 @@ export function ExternalBrain(target: ExternalTarget) {
                 <p>
                   {t(
                     'aibo.external_about',
-                    'Choose an approved program for a separate text request. Regular chats keep their current brain.'
+                    'This choice is saved for this colleague in this area. It only applies to requests sent below. Chat keeps its own brain.'
                   )}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -205,58 +212,25 @@ export function ExternalBrain(target: ExternalTarget) {
                   <InterruptedRequest
                     item={interrupted}
                     onClose={(edit) => {
-                      if (acknowledge(target, interrupted) && edit) {
-                        write(interrupted.input)
-                      }
+                      reviseInterrupted(target, interrupted, edit ? interrupted.input : undefined)
                     }}
                   />
                 )}
-                {!interrupted && (entry || input) && (
-                  <>
-                    <Label htmlFor={field}>
-                      {t('aibo.external_ask', 'Request for {{name}}', { name: person.name })}
-                    </Label>
-                    <Textarea
-                      id={field}
-                      maxLength={maxDraftLength}
-                      disabled={!!running || !!busy}
+                {(!interrupted || interrupted.editing !== undefined) &&
+                  (entry || input || running) && (
+                    <ExternalComposer
+                      person={person}
+                      entry={entry}
                       value={input}
-                      onChange={(event) => write(event.target.value)}
+                      running={running}
+                      busy={!!busy}
+                      disabled={disabled}
+                      onChange={(value) =>
+                        interrupted ? reviseInterrupted(target, interrupted, value) : write(value)
+                      }
+                      onSubmit={() => void run('asking')}
                     />
-                    {input.trim() && (
-                      <div className="space-y-1 text-xs">
-                        <p>{t('aibo.external_preview', 'Full text sent to the program')}</p>
-                        <p
-                          dir="auto"
-                          className="scrollbar-sleek max-h-40 overflow-y-auto rounded-md border p-2 whitespace-pre-wrap select-text"
-                        >
-                          {recipientPrompt(input.trim(), person)}
-                        </p>
-                      </div>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {t(
-                        'aibo.external_draft',
-                        'Aibo sends only the text shown above. It saves the reply and a request excerpt as private sources in an Arcadia draft. You decide whether to approve it.'
-                      )}
-                    </p>
-                    {!running && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!entry || !!busy || disabled || !input.trim()}
-                        onClick={() => void run('asking')}
-                      >
-                        {t('aibo.external_send', 'Review and send for a draft')}
-                      </Button>
-                    )}
-                  </>
-                )}
-                {running && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => running.abort()}>
-                    {t('aibo.external_stop', 'Stop request')}
-                  </Button>
-                )}
+                  )}
               </>
             )}
             {status && <ExternalFeedback status={status} />}

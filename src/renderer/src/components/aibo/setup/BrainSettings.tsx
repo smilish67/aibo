@@ -1,7 +1,6 @@
 // @protected-copy scope=file
-import { useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pending'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -9,13 +8,12 @@ import { DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import type { BrainRequest, BrainResult } from '../../../../../shared/aibo/brain-actions'
+import type { BrainEntry as Entry } from '../../../../../shared/aibo/brain-actions'
+import { useBrainRegistration, type Status } from './use-brain-registration'
+import { BrainProposals } from './BrainProposals'
+import { BrainInstaller } from './BrainInstaller'
 
 type Props = { profileId: string }
-type Entry = NonNullable<BrainResult['entries']>[number]
-type Status = BrainResult['status'] | 'list-unavailable'
-const success = { list: 'ok', register: 'registered', revoke: 'revoked' } as const
-
 export function BrainSettings({ profileId }: Props) {
   const active = useAppStore((s) => !s.orcaProfileSwitching && s.activeOrcaProfileId === profileId)
   if (!active || !window.aiboWorkspace?.brains) {
@@ -28,62 +26,8 @@ function Registrations({ profileId }: Props) {
   const t = useTranslate()
   const refreshHint = useId()
   const blockedHint = useId()
-  const busy = useRef(false)
-  const [entries, setEntries] = useState<BrainResult['entries']>()
-  const [status, setStatus] = useState<Status>()
-  const [pending, setPending] = useState<BrainRequest['action']>()
-  const showPending = useDeferredPending(!!pending)
-
-  function current() {
-    const state = useAppStore.getState()
-    return !state.orcaProfileSwitching && state.activeOrcaProfileId === profileId
-  }
-
-  async function run(request: BrainRequest) {
-    const bridge = window.aiboWorkspace
-    if (busy.current || !current() || !bridge?.brains) {
-      return
-    }
-    if (request.action !== 'list' && !entries) {
-      return
-    }
-    busy.current = true
-    setPending(request.action)
-    setStatus(undefined)
-    if (request.action === 'list') {
-      setEntries(undefined)
-    }
-    // Invoke while the native click is still active. The response never contains a path.
-    const result: BrainResult = await bridge
-      .brains(request)
-      .catch(() => ({ status: 'unavailable' as const }))
-    busy.current = false
-    setPending(undefined)
-    if (!current()) {
-      return
-    }
-    const { status: resultStatus, entries: list } = result
-    if (resultStatus === success[request.action] && Array.isArray(list)) {
-      setEntries(list)
-      setStatus(resultStatus)
-      return
-    }
-    if (
-      request.action !== 'list' &&
-      (resultStatus === 'cancelled' ||
-        resultStatus === 'invalid-proposal' ||
-        resultStatus === 'invalid-binary' ||
-        resultStatus === 'probe-failed')
-    ) {
-      setStatus(resultStatus)
-      return
-    }
-    setEntries(undefined)
-    const failure = request.action === 'list' ? 'list-unavailable' : 'unavailable'
-    setStatus(resultStatus === 'background' || resultStatus === 'busy' ? resultStatus : failure)
-  }
-
-  const refresh = () => void run({ profileId, action: 'list' })
+  const { entries, status, pending, showPending, proposals, stale, run, refresh } =
+    useBrainRegistration(profileId)
   const listBlocked = !entries && !pending && !!status
   const feedback = status === 'registered' || status === 'revoked' || status === 'cancelled'
   const messages = {
@@ -94,6 +38,10 @@ function Registrations({ profileId }: Props) {
     'invalid-proposal': t(
       'aibo.setup_external_proposal',
       'Check the .aibo-brain.json format and proposal ID, then choose the file again.'
+    ),
+    'stale-proposal': t(
+      'aibo.proposal_changed',
+      'This proposal changed or is no longer available. Refresh the list and review it again.'
     ),
     'invalid-binary': t(
       'aibo.setup_external_binary',
@@ -121,7 +69,8 @@ function Registrations({ profileId }: Props) {
     )
   } satisfies Record<Status, string>
   const progress = {
-    list: t('aibo.setup_external_reading', 'Reading registrations…'),
+    discover: t('aibo.setup_external_reading', 'Reading registrations…'),
+    review: t('aibo.setup_external_registering', 'Registration in progress…'),
     register: t('aibo.setup_external_registering', 'Registration in progress…'),
     revoke: t('aibo.setup_external_removing', 'Removal in progress…')
   }
@@ -149,7 +98,7 @@ function Registrations({ profileId }: Props) {
               <p>
                 {t(
                   'aibo.setup_external_steps',
-                  'Choose a .aibo-brain.json proposal and then select the executable separately. After your approval, Aibo starts it without arguments and requests only an ACP initialization over stdio.'
+                  'Review a proposal below or use Register external brain to choose a .aibo-brain.json file. Select the executable separately. After approval, Aibo starts it without arguments and requests only ACP initialization over stdio.'
                 )}
               </p>
               <DialogWarning>
@@ -183,7 +132,7 @@ function Registrations({ profileId }: Props) {
               <p id={refreshHint} className="text-xs text-muted-foreground">
                 {t(
                   'aibo.setup_external_refresh_hint',
-                  '“Refresh list” checks only the external brains registered in this profile on this computer.'
+                  'Refresh list checks registrations in this profile and proposals in your home folder on this computer.'
                 )}
               </p>
               <p role="status" className="text-xs empty:sr-only">
@@ -200,6 +149,12 @@ function Registrations({ profileId }: Props) {
                     'List unavailable. Registration is disabled until the list loads.'
                   )}
                 </p>
+              )}
+              {entries && stale && <DialogError>{messages['stale-proposal']}</DialogError>}
+              {entries && entries.length > 0 && (
+                <h3 className="border-t pt-2 font-medium">
+                  {t('aibo.setup_approved_title', 'Approved in this profile')}
+                </h3>
               )}
               {entries && entries.length > 0 ? (
                 <ul
@@ -226,6 +181,15 @@ function Registrations({ profileId }: Props) {
                   {t('aibo.setup_external_empty', 'No external brains registered in this profile.')}
                 </p>
               ) : null}
+              {entries && (
+                <BrainProposals
+                  proposals={proposals}
+                  busy={!!pending || stale}
+                  registered={entries}
+                  onReview={(digest) => void run({ profileId, action: 'review', digest })}
+                />
+              )}
+              <BrainInstaller />
             </div>
           </CollapsibleContent>
         </Collapsible>

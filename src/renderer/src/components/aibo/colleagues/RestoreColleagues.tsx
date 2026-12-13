@@ -142,7 +142,7 @@ export function RestoreColleagues(props: Props) {
       <p className="text-xs text-muted-foreground">
         {t(
           'aibo.restore_hint',
-          'Only the colleagues below need a new brain. Choose one to reconnect. Their roles, files and chats stay in place. Nothing is sent now. Their next request starts a new chat with the default model.'
+          'The previous brain is unavailable for the colleagues below. Other colleagues are unaffected. Their roles, files and chats stay in place. Nothing is sent now. Their next request starts a new chat with the default model.'
         )}
       </p>
       <p className="text-xs text-muted-foreground">
