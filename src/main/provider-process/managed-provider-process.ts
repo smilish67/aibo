@@ -106,6 +106,28 @@ export function spawnManagedProviderProcess(
   launch: ProviderProcessLaunch,
   options: ManagedProviderProcessOptions
 ): ManagedProviderProcess {
+  return startManagedProvider(launch, options, providerSpawnAbsence)
+}
+
+export type ManagedProviderProbe = Omit<
+  ManagedProviderProcess,
+  'spawnAbsence' | 'executableMissing'
+>
+
+// A compatibility check needs an exit verdict only. Do not stat the executable or its
+// working directory synchronously to diagnose a failed launch in the desktop process.
+export function spawnManagedProviderProbe(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions
+): ManagedProviderProbe {
+  return startManagedProvider(launch, options, () => null)
+}
+
+function startManagedProvider(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions,
+  classifyAbsence: typeof providerSpawnAbsence
+): ManagedProviderProcess {
   const platform = options.platform ?? process.platform
   const closePolicy = options.policy ?? rootOnlyProviderClosePolicy
   const spec = createProviderSpawnSpec(
@@ -221,7 +243,7 @@ export function spawnManagedProviderProcess(
       return absence
     }
     if (spawnError) {
-      absence = providerSpawnAbsence(spawnError, launch.command, launch.cwd)
+      absence = classifyAbsence(spawnError, launch.command, launch.cwd)
       return absence
     }
     return null

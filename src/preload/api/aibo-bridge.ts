@@ -1,9 +1,17 @@
 import { ipcRenderer } from 'electron'
+import { parseBrainRequest } from '../../shared/aibo/brain-actions'
 import { parseColleagueFolderInput } from '../../shared/aibo/colleague-folder'
 import { channels, type CompanionBridge, type CompanionState } from '../../shared/aibo/companion'
 import { handoffRequest } from '../../shared/aibo/companion-handoff'
 
 export const aiboDesktop: CompanionBridge = {
+  brains: async (input) => {
+    const request = process.isMainFrame && parseBrainRequest(input)
+    if (!request || (request.action !== 'list' && !navigator.userActivation?.isActive)) {
+      return { status: 'unavailable' }
+    }
+    return ipcRenderer.invoke(channels.brains, request)
+  },
   colleagueFolder: async (input) => {
     const request = process.isMainFrame && parseColleagueFolderInput(input)
     if (!request || (request.action === 'reveal' && !navigator.userActivation?.isActive)) {

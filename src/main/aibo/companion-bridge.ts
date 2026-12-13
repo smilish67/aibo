@@ -4,6 +4,7 @@ import { isTrustedUIRendererMainFrame } from '../ipc/ui'
 import { readActiveOrcaProfileId } from '../orca-profiles/profile-index-store'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { colleagueFolder } from './colleague-folder'
+import { brainDialog } from './brain-dialog'
 import { CompanionController } from './companion-controller'
 import { parseAction, validatedBounds } from './companion-policy'
 import { compareImpact, impactModels } from './impact-review'
@@ -13,7 +14,7 @@ const teardown = new Set<() => Promise<void>>()
 
 export function registerCompanionBridge(owner: BrowserWindow): void {
   const renderer = owner.webContents
-  const folderRequests = new Set<Promise<unknown>>()
+  const backgroundRequests = new Set<Promise<unknown>>()
   let controller: CompanionController | undefined
   let host: Electron.WebFrameMain | null = null
   let closing: Promise<void> | undefined
@@ -25,7 +26,7 @@ export function registerCompanionBridge(owner: BrowserWindow): void {
   function close(): Promise<void> {
     stopRequests()
     closing ??= (controller?.dispose() ?? Promise.resolve()).finally(async () => {
-      await Promise.allSettled(folderRequests)
+      await Promise.allSettled(backgroundRequests)
       teardown.delete(close)
     })
     return closing
@@ -51,6 +52,13 @@ export function registerCompanionBridge(owner: BrowserWindow): void {
     requests ??= new AbortController()
     return requests.signal
   }
+  renderer.ipc.handle(channels.brains, (event, value: unknown) =>
+    trustedRequest(event, () => {
+      const request = brainDialog(owner, value, requestSignal(), () => permitted(event))
+      backgroundRequests.add(request)
+      return request.finally(() => backgroundRequests.delete(request))
+    })
+  )
   renderer.ipc.handle(channels.colleagueFolder, (event, value: unknown) =>
     trustedRequest(event, () => {
       const signal = requestSignal()
@@ -67,8 +75,8 @@ export function registerCompanionBridge(owner: BrowserWindow): void {
           return shell.openPath(folder)
         }
       })
-      folderRequests.add(request)
-      return request.finally(() => folderRequests.delete(request))
+      backgroundRequests.add(request)
+      return request.finally(() => backgroundRequests.delete(request))
     })
   )
   renderer.ipc.handle(channels.environment, (event) => trustedRequest(event, inspectEnvironment))

@@ -1,0 +1,201 @@
+import { randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
+import { lstatBigInt, open } from '../filesystem/asar-transparent-fs'
+import { brainProposalByteLimit, parseBrainProposal } from '../../shared/aibo/brain-proposal'
+import {
+  findBrainRegistration,
+  prepareBrainReview,
+  registerBrain,
+  revokeBrain,
+  type BrainReview,
+  type BrainScope,
+  type VerifiedBrainFile
+} from '../../shared/aibo/brain-registry'
+import type { BrainEntry, BrainRequest, BrainResult } from '../../shared/aibo/brain-actions'
+import {
+  localBrainScope,
+  readApprovals,
+  writeApprovals,
+  type ApprovalBook
+} from './brain-approval-store'
+import {
+  inspectBrainExecutable,
+  verifyBrainExecutable,
+  type BrainExecutable
+} from './brain-executable'
+import { probeBrain } from './brain-probe'
+
+export type BrainReviewUI = {
+  signal: AbortSignal
+  current: () => Promise<boolean>
+  pick: (kind: 'proposal' | 'executable') => Promise<string | undefined>
+  confirm: (review: BrainReview, executable: BrainExecutable) => Promise<boolean>
+  remove: (entry: BrainEntry) => Promise<boolean>
+}
+
+const busy = new Set<string>()
+
+async function proposalBytes(path: string) {
+  if (!path.endsWith('.aibo-brain.json')) {
+    return
+  }
+  const expected = await lstatBigInt(path)
+  if (!expected.isFile() || expected.size <= 0n || expected.size > BigInt(brainProposalByteLimit)) {
+    return
+  }
+  const handle = await open(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  )
+  try {
+    const actual = await handle.stat({ bigint: true })
+    if (
+      !actual.isFile() ||
+      actual.size !== expected.size ||
+      actual.dev !== expected.dev ||
+      actual.ino !== expected.ino
+    ) {
+      return
+    }
+    const data = Buffer.alloc(brainProposalByteLimit + 1)
+    const { bytesRead } = await handle.read(data, 0, data.length, 0)
+    return bytesRead === Number(expected.size) ? data.subarray(0, bytesRead) : undefined
+  } finally {
+    await handle.close()
+  }
+}
+
+function entries(book: ApprovalBook): BrainEntry[] {
+  return book.registry.flatMap((row) =>
+    row.state === 'approved'
+      ? [{ registrationId: row.registrationId, id: row.proposal.id, name: row.proposal.name }]
+      : []
+  )
+}
+
+async function commit(
+  scope: BrainScope,
+  ui: BrainReviewUI,
+  book: ApprovalBook,
+  status: 'registered' | 'revoked'
+): Promise<BrainResult> {
+  if (ui.signal.aborted || !(await ui.current())) {
+    return { status: 'unavailable' }
+  }
+  await writeApprovals(scope, book, async () => (await ui.current()) && !ui.signal.aborted)
+  return !ui.signal.aborted && (await ui.current())
+    ? { status, entries: entries(book) }
+    : { status: 'unavailable' }
+}
+
+function newId() {
+  return randomUUID().replaceAll('-', '')
+}
+
+async function install(
+  scope: BrainScope,
+  ui: BrainReviewUI,
+  book: ApprovalBook
+): Promise<BrainResult> {
+  const file = await ui.pick('proposal')
+  if (!file) {
+    return { status: 'cancelled' }
+  }
+  const bytes = await proposalBytes(file).catch(() => undefined)
+  const proposal = bytes && parseBrainProposal(bytes)
+  if (!proposal || !bytes) {
+    return { status: 'invalid-proposal' }
+  }
+  if (!(await ui.current())) {
+    return { status: 'unavailable' }
+  }
+  const path = await ui.pick('executable')
+  if (!path) {
+    return { status: 'cancelled' }
+  }
+  const exe = await inspectBrainExecutable(path).catch(() => undefined)
+  if (!exe) {
+    return { status: 'invalid-binary' }
+  }
+  const replaced = book.registry.find(
+    (row) => row.state === 'approved' && row.proposal.id === proposal.id
+  )
+  const selection: VerifiedBrainFile = {
+    ...scope,
+    selectionId: newId(),
+    fileId: exe.identity,
+    sha256: exe.sha256
+  }
+  const review = prepareBrainReview(bytes, selection, replaced?.registrationId ?? null)
+  if (!review || ui.signal.aborted || !(await ui.current())) {
+    return { status: 'unavailable' }
+  }
+  if (!(await ui.confirm(review, exe))) {
+    return { status: 'cancelled' }
+  }
+  if (ui.signal.aborted || !(await ui.current())) {
+    return { status: 'unavailable' }
+  }
+  if (!(await probeBrain(exe, ui.signal))) {
+    return { status: 'probe-failed' }
+  }
+  const checked = await verifyBrainExecutable(path, exe).catch(() => undefined)
+  if (!checked) {
+    return { status: 'invalid-binary' }
+  }
+  const registrationId = `brain:${newId()}`
+  const registry = registerBrain(
+    book.registry,
+    { decision: 'approved', review, registrationId },
+    { ...selection, fileId: checked.identity, sha256: checked.sha256 }
+  )
+  if (!registry) {
+    return { status: 'unavailable' }
+  }
+  const paths = { ...book.paths, [registrationId]: path }
+  if (replaced) {
+    delete paths[replaced.registrationId]
+  }
+  return commit(scope, ui, { registry, paths }, 'registered')
+}
+
+// The native sheet is the only source of paths or consent. Serialize across app windows.
+export async function manageBrains(request: BrainRequest, ui: BrainReviewUI): Promise<BrainResult> {
+  const { profileId, action } = request
+  if (busy.has(profileId)) {
+    return { status: 'busy' }
+  }
+  busy.add(profileId)
+  try {
+    if (ui.signal.aborted || !(await ui.current())) {
+      return { status: 'unavailable' }
+    }
+    const scope = localBrainScope(profileId)
+    const book = await readApprovals(scope)
+    if (ui.signal.aborted || !(await ui.current())) {
+      return { status: 'unavailable' }
+    }
+    if (action === 'list') {
+      return { status: 'ok', entries: entries(book) }
+    }
+    if (request.action === 'revoke') {
+      const { registrationId } = request
+      const row = findBrainRegistration(book.registry, registrationId)
+      const registry = revokeBrain(book.registry, scope, registrationId)
+      if (row?.state !== 'approved' || !registry) {
+        return { status: 'unavailable' }
+      }
+      if (!(await ui.remove({ registrationId, id: row.proposal.id, name: row.proposal.name }))) {
+        return { status: 'cancelled' }
+      }
+      const paths = { ...book.paths }
+      delete paths[registrationId]
+      return await commit(scope, ui, { registry, paths }, 'revoked')
+    }
+    return await install(scope, ui, book)
+  } catch {
+    return { status: 'unavailable' }
+  } finally {
+    busy.delete(profileId)
+  }
+}

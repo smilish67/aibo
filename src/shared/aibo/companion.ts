@@ -1,5 +1,6 @@
 import { isHtmlDocumentCodeBlock, splitHtmlDocumentFences } from '../markdown/html-document-fences'
 import type { ColleagueFolderInput, ColleagueFolderResult } from './colleague-folder'
+import type { BrainRequest, BrainResult } from './brain-actions'
 import type { SetupEnvironment } from './setup-environment'
 
 export const companionTabs = [
@@ -115,6 +116,7 @@ export type ImpactResult = {
   reply: number
 }
 export type CompanionBridge = {
+  brains: (input: BrainRequest) => Promise<BrainResult>
   colleagueFolder: (input: ColleagueFolderInput) => Promise<ColleagueFolderResult>
   impactModels: () => Promise<string[]>
   compareImpact: (input: ImpactRequest) => Promise<ImpactResult>
@@ -149,6 +151,7 @@ export function companionHtml(reply: string): string | undefined {
   return undefined
 }
 export const channels = {
+  brains: 'aibo:brains',
   colleagueFolder: 'aibo:colleague-folder',
   environment: 'aibo:setup-environment',
   impactModels: 'aibo:impact-models',

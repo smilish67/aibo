@@ -12,6 +12,11 @@ let bootIdentity: string | null | undefined
 let machineIdentity: string | null | undefined
 let ownProcessIdentity: string | null | undefined
 
+/** Profile ownership initializes this at startup. UI requests must not run OS probes. */
+export function cachedProfileMachineIdentity(): string | null {
+  return machineIdentity ?? null
+}
+
 /** A boot change proves exit only when the record belongs to this machine. */
 export function profileStateAccessMachineIdentity(): string | null {
   if (machineIdentity !== undefined) {

@@ -17,6 +17,7 @@ import { openArea, useNavigation, workspaceArea } from '../area-navigation'
 import { createArea, updateArea, useAreas, type Area } from '../area-store'
 import { ColleagueEditor, type Edit } from '../colleagues/ColleagueEditor'
 import type { Colleague } from '../colleagues/model'
+import { BrainSettings } from './BrainSettings'
 import { amadeusFocus } from '../companion/CompanionSlots'
 import { savePeople, type Dispatch } from '../sessions/delegation'
 import { BrainPicker } from './BrainPicker'
@@ -304,6 +305,7 @@ function SetupForm({
             />
           </fieldset>
         )}
+        {!editing && workspace.host === 'local' && <BrainSettings profileId={profile} />}
       </div>
     </div>
   )
