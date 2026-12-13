@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { app } from 'electron'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -50,6 +51,10 @@ export async function removeAgentHooksForUninstall(
 export function runAgentHooksUninstallPreflight(argv: readonly string[] = process.argv): boolean {
   if (!argv.includes(AGENT_HOOKS_UNINSTALL_FLAG)) {
     return false
+  }
+  if (IS_AIBO_WORKSPACE) {
+    app.exit(0)
+    return true
   }
   // Armed first: nothing below may leave the uninstaller waiting on an error box.
   const timeout = setTimeout(() => app.exit(1), UNINSTALL_HOOK_REMOVAL_TIMEOUT_MS)

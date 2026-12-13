@@ -56,7 +56,7 @@ const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL =
     ? JSON.stringify(orcaDiagnosticsTokenUrl)
     : 'null'
 
-const DARK_BUILD_DEFINES = darkBuildDefinesWithFold()
+const DESKTOP_DEFINES = { ...darkBuildDefinesWithFold(), AIBO_WORKSPACE: 'true' }
 const LAYOUT_OWNER_FOLD_PLUGINS = layoutOwnerSwitchFoldPlugins()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
@@ -232,7 +232,7 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      ...DARK_BUILD_DEFINES
+      ...DESKTOP_DEFINES
     },
     // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
     resolve: {
@@ -246,7 +246,7 @@ export const electronViteConfig: UserConfig = {
   },
   preload: {
     plugins: LAYOUT_OWNER_FOLD_PLUGINS,
-    define: DARK_BUILD_DEFINES,
+    define: DESKTOP_DEFINES,
     build: {
       minify: MAIN_MINIFY,
       externalizeDeps: false,
@@ -258,7 +258,7 @@ export const electronViteConfig: UserConfig = {
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      ...DARK_BUILD_DEFINES
+      ...DESKTOP_DEFINES
     },
     resolve: {
       alias: {

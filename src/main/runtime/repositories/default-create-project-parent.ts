@@ -1,3 +1,4 @@
+import { PROJECT_DIRECTORY } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -23,5 +24,5 @@ export function getDefaultCreateProjectParent(
   if (configured && isAbsolute(configured) && !isUntouchedDefault) {
     return configured
   }
-  return join(home, 'orca', 'projects')
+  return join(home, PROJECT_DIRECTORY, 'projects')
 }

@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import { once } from 'node:events'
 import { homedir } from 'node:os'
 import { app, ipcMain, shell } from 'electron'
@@ -78,6 +79,16 @@ export function registerOrcaUninstallHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  // The upstream uninstaller removes global hooks and the original app.
+  if (IS_AIBO_WORKSPACE) {
+    const unavailable = (): never => {
+      throw new Error('Remove Aibo using its own installation directory or system uninstaller.')
+    }
+    ipc.handle('orcaUninstall:getPlan', unavailable)
+    ipc.handle('orcaUninstall:runStep', unavailable)
+    ipc.handle('orcaUninstall:finish', unavailable)
+    return
+  }
   // Steps update the plan the renderer last read, so retries keep earlier results.
   let current: OrcaUninstallPlan | null = null
 

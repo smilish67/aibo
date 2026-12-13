@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { AiboTab } from '@/components/aibo/tabs/AiboTab'
 import { useTranslation } from 'react-i18next'
 import { shallow } from 'zustand/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
@@ -108,24 +109,20 @@ function TabBarItemRow({
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
   )
+  const usesUnifiedLabel =
+    item.type !== 'terminal' && item.type !== 'editor' && item.type !== 'browser'
   const liveTabLabel = useLiveTabLabel(
-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
-      ? item.unifiedTabId
-      : null,
-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
-      ? item.data.label
-      : ''
+    usesUnifiedLabel ? item.unifiedTabId : null,
+    usesUnifiedLabel ? item.data.label : ''
   )
   const effectiveItem: TabBarItem =
     item.type === 'terminal' && liveTerminalTitle !== item.data.title
       ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
       : item.type === 'agent-session' && liveTabLabel !== item.data.label
         ? { ...item, data: { ...item.data, label: liveTabLabel } }
-        : item.type === 'room' && liveTabLabel !== item.data.label
+        : usesUnifiedLabel && item.type !== 'agent-session' && liveTabLabel !== item.data.label
           ? { ...item, data: { ...item.data, label: liveTabLabel } }
-          : item.type === 'simulator' && liveTabLabel !== item.data.label
-            ? { ...item, data: { ...item.data, label: liveTabLabel } }
-            : item
+          : item
   const chatNaming = useStructuredChatTabNaming(
     item.type === 'agent-session' ? item.data : undefined
   )
@@ -192,7 +189,7 @@ function TabBarItemRow({
       chatNaming.userNamed
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
-    color: item.type === 'terminal' ? (item.data.color ?? null) : null,
+    color: item.type === 'terminal' || item.type === 'aibo' ? (item.data.color ?? null) : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
   }
   const shared = {
@@ -311,6 +308,11 @@ function TabBarItemRow({
                 : undefined
         }
       />
+    )
+  }
+  if (effectiveItem.type === 'aibo') {
+    return (
+      <AiboTab {...sortableTabProps} tab={effectiveItem.data} onActivate={actions.activateAibo} />
     )
   }
   if (effectiveItem.type === 'room') {

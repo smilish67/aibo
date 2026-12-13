@@ -1,3 +1,4 @@
+import { DEV_PROFILE_DIRECTORY } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { basename } from 'node:path'
 import { RuntimeClientError } from '../../runtime/connection/types'
 
@@ -47,7 +48,7 @@ export async function flushOrchestrationStdout(): Promise<void> {
 export function isDevCliInvocation(): boolean {
   return (
     process.env.ORCA_DEV_CLI_INVOCATION === '1' ||
-    (process.env.ORCA_USER_DATA_PATH?.includes('orca-dev') ?? false)
+    (process.env.ORCA_USER_DATA_PATH?.includes(DEV_PROFILE_DIRECTORY) ?? false)
   )
 }
 

@@ -1,4 +1,6 @@
 import { app, type BrowserWindow } from 'electron'
+import { IS_AIBO_WORKSPACE } from '../../../shared/app-lifecycle/identity/aibo-workspace'
+import { registerCompanionBridge } from '../../aibo/companion-bridge'
 import { createMainWindow, loadMainWindow } from '../../window/createMainWindow'
 import {
   recordCrashBreadcrumb,
@@ -208,6 +210,16 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
   state.mainWindow = window
+  if (IS_AIBO_WORKSPACE) {
+    registerCompanionBridge(window)
+    // Persist app grants and home templates even if the last window closes
+    // before Chromium's deferred local storage write.
+    window.on('close', () => {
+      if (!window.webContents.isDestroyed()) {
+        window.webContents.session.flushStorageData()
+      }
+    })
+  }
   // Before any await: no show (or fallback reveal) can fire before these listeners attach.
   trackMainWindowShown(window)
   state.hasOpenedMainWindow = true

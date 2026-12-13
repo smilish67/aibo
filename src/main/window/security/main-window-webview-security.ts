@@ -61,6 +61,8 @@ import {
 } from '../../browser/extensions/side-panel/browser-extension-side-panel-attach'
 import { associateBrowserExtensionSidePanelGuest } from '../../browser/extensions/side-panel/browser-extension-side-panel-guests'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../web-contents-listener-budget'
+import { ARTIFACT_PARTITION_PREFIX } from '../../../shared/aibo/artifact-guest'
+import { admitArtifactGuest, attachArtifactGuest } from '../../aibo/artifact-session'
 
 /** orca-preview is outside normal browser URL admission; require the doc partition and a main-minted user-preview grant. */
 function isAdmissibleDocPreviewAttach(partition: string, src: string): boolean {
@@ -134,6 +136,16 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     let attachArgument: string | null = null
     const normalizedSrc = normalizeBrowserNavigationUrl(src)
     const partition = typeof webPreferences.partition === 'string' ? webPreferences.partition : ''
+    if (partition.startsWith(ARTIFACT_PARTITION_PREFIX)) {
+      if (!admitArtifactGuest(partition, src)) {
+        event.preventDefault()
+        return
+      }
+      hardenPluginFrameGuestPreferences(webPreferences, pluginFrameGuestPreload, partition)
+      delete params.preload
+      delete params.allowpopups
+      return
+    }
     // Plugin partitions are their own rule: never a browser guest, never another plugin's origin.
     if (isPluginFramePartition(partition)) {
       if (!admitPluginFrameAttach(partition, src)) {
@@ -230,6 +242,9 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   })
 
   mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
+    if (attachArtifactGuest(guest, mainWindow.webContents)) {
+      return
+    }
     if (attachPluginFrameGuest(guest, mainWindow.webContents)) {
       return
     }

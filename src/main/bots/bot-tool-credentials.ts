@@ -1,6 +1,7 @@
 // A bot's tool credentials: each HTTP tool's real address with its saved headers, a source Orca fills
 // per call, or Orca's own sign-in to the app. Each entry is sealed whole on the host, bound to its bot
 // folder and id, so the bot's agent only ever gets Orca's relay address and its own token.
+import { CONFIG_DIRECTORY } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, rmSync } from 'node:fs'
@@ -50,12 +51,9 @@ export function useBotToolCredentialsRoot(root: string | null): void {
   rootOverride = root
 }
 
-const credentialsRoot = (): string =>
-  rootOverride ?? join(homedir(), '.orca', 'bot-tool-credentials')
-
 export const botToolCredentialsPath = (folder: string): string =>
   join(
-    credentialsRoot(),
+    rootOverride ?? join(homedir(), CONFIG_DIRECTORY, 'bot-tool-credentials'),
     `${createHash('sha256').update(resolve(folder)).digest('hex').slice(0, 32)}.json`
   )
 

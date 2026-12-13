@@ -106,16 +106,23 @@ function buildWorkspaceLayoutApplySchema() {
     split: NewGroupSplit
   })
 
-  /** A bot group's room tab; its entity is the group id. */
-  const OpenRoomTabCommand = z.object({
-    type: z.literal('openRoomTab'),
+  const drawnTab = {
     ...onTab,
-    botGroupId: z.string().min(1),
     groupId: z.string().min(1).optional(),
     afterTabId: z.string().min(1).optional(),
     index: z.number().int().nonnegative().optional(),
     createdAt: z.number().int().nonnegative().optional(),
     split: NewGroupSplit
+  }
+  const OpenRoomTabCommand = z.object({
+    ...drawnTab,
+    type: z.literal('openRoomTab'),
+    botGroupId: z.string().min(1)
+  })
+  const OpenAiboTabCommand = z.object({
+    ...drawnTab,
+    type: z.literal('openAiboTab'),
+    entityId: z.string().min(1)
   })
 
   /** A page the window added to a browser tab, under its own id. */
@@ -239,6 +246,7 @@ function buildWorkspaceLayoutApplySchema() {
       PromotePreviewTabCommand,
       OpenSimulatorTabCommand,
       OpenRoomTabCommand,
+      OpenAiboTabCommand,
       MoveTabToWorkspaceCommand,
       RenameEditorFilesCommand,
       SleepCommand,

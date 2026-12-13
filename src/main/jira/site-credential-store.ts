@@ -1,3 +1,4 @@
+import { CONFIG_DIRECTORY } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import {
   inCredentialFileOrder,
   credentialFileExists,
@@ -33,7 +34,7 @@ export async function getCredentialError(siteId: string): Promise<string | undef
 }
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return join(homedir(), CONFIG_DIRECTORY)
 }
 
 function getSiteFilePath(): string {

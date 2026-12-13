@@ -168,7 +168,7 @@ export function buildMobileSessionGroupProjection(
       order: applyUnifiedEditorTabIdsToLegacyOrder(
         getActiveTabNavOrder(buildLegacyNavOrderView(inputs), inputs.worktreeId, {
           editorIds: ids.editorIds
-        }),
+        }).filter((item) => item.type !== 'aibo'),
         inputs
       )
     }
@@ -180,7 +180,9 @@ export function buildMobileSessionGroupProjection(
   const order: VisibleTabRef[] = []
   const tabGroups: RuntimeMobileSessionTabGroup[] = []
   for (const group of getOrderedTabGroups(groups, inputs.tabGroupLayout)) {
-    const groupTabs = inputs.unifiedTabs.filter((tab) => tab.groupId === group.id)
+    const groupTabs = inputs.unifiedTabs.filter(
+      (tab) => tab.groupId === group.id && tab.contentType !== 'aibo'
+    )
     const visibleOrder = getGroupVisibleTabOrder(
       group,
       groupTabs,

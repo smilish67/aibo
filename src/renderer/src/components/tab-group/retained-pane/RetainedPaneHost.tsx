@@ -31,6 +31,7 @@ type RetainedPaneHostProps = {
   /** Called with the host each time it turns visible, including when it mounts visible. */
   onShown?: (host: HTMLElement) => void
   children: React.ReactNode
+  'data-aibo-overlay-tab-id'?: string
   'data-terminal-overlay-tab-id'?: string
   'data-structured-agent-session-overlay-tab-id'?: string
 }

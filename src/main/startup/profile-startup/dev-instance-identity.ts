@@ -1,9 +1,13 @@
+import {
+  IS_AIBO_WORKSPACE,
+  APPLICATION_ID
+} from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
 
-const BASE_APP_NAME = 'Orca'
-const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
+const BASE_APP_NAME = IS_AIBO_WORKSPACE ? 'Aibo' : 'Orca'
+const BASE_APP_USER_MODEL_ID = APPLICATION_ID
 const MAX_LABEL_LENGTH = 80
 
 export type DevInstanceIdentity = AppIdentity & {
@@ -15,6 +19,10 @@ export type DevInstanceIdentity = AppIdentity & {
 /** Electron fixes the Keychain service before ready. Rename dev only; packaged forks must retain their CFBundleName-derived encryption keys. */
 export function shouldApplyPreReadyAppName(identity: Pick<AppIdentity, 'isDev'>): boolean {
   return identity.isDev
+}
+
+export function getAgentHookEndpointNamespace(identity: DevInstanceIdentity): string | undefined {
+  return IS_AIBO_WORKSPACE || identity.isDev ? identity.appUserModelId : undefined
 }
 
 function cleanEnvValue(value: string | undefined): string | null {

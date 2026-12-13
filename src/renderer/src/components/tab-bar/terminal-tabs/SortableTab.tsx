@@ -371,6 +371,7 @@ export default function SortableTab({
             closable={closable}
             canPin={canPin}
             canContinueInTerminal={canContinueInTerminal}
+            isAibo={dragData.tabType === 'aibo'}
             onActivate={onActivate}
             onClose={onClose}
             onCloseOthers={onCloseOthers}

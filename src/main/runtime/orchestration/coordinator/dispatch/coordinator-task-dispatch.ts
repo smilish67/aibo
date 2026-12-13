@@ -1,3 +1,4 @@
+import { DEV_PROFILE_DIRECTORY } from '../../../../../shared/app-lifecycle/identity/aibo-workspace'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
@@ -101,7 +102,7 @@ export async function dispatchTaskToWorker(params: {
   })
 
   // Dev workers need orca-dev to reach the dev socket.
-  const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
+  const devMode = process.env.ORCA_USER_DATA_PATH?.includes(DEV_PROFILE_DIRECTORY)
   const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,

@@ -5,7 +5,10 @@ export function resolveGroupTabFromVisibleId(
   visibleId: string
 ): Tab | null {
   return (
-    groupTabs.find((candidate) => candidate.id === visibleId || candidate.entityId === visibleId) ??
-    null
+    groupTabs.find(
+      (candidate) =>
+        candidate.id === visibleId ||
+        (candidate.contentType !== 'aibo' && candidate.entityId === visibleId)
+    ) ?? null
   )
 }

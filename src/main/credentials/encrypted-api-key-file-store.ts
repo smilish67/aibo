@@ -1,3 +1,4 @@
+import { CONFIG_DIRECTORY } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import type { BigIntStats } from 'node:fs'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm, stat } from 'node:fs/promises'
@@ -50,7 +51,7 @@ export function createEncryptedApiKeyFileStore({
   }
 
   function getOrcaDir(): string {
-    return join(homedir(), '.orca')
+    return join(homedir(), CONFIG_DIRECTORY)
   }
 
   function getApiKeyPath(): string {

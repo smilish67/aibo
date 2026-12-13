@@ -146,7 +146,7 @@ export type LayoutCommand =
       fileId?: string
       contentType: Exclude<
         TabContentType,
-        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room'
+        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room' | 'aibo'
       >
       /** Present for edit-mode files, which are restored after restart. */
       file?: LayoutModel.LayoutEditorFile
@@ -220,6 +220,7 @@ export type LayoutCommand =
     })
   /** A bot group's room; `botGroupId` is the tab's entity: the group's id, or a thread's. */
   | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
+  | (On & DrawnTabPlacement & { type: 'openAiboTab'; tabId: string; entityId: string })
   | (On & { type: 'startPane'; paneKey: string })
   | (On & { type: 'restartPane'; paneKey: string })
   | (On & {

@@ -1,5 +1,5 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectNativeChatForkSourceOpenable } from './native-chat-fork-source-openable'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -19,6 +19,8 @@ import {
   type NativeChatWaitingAgentMail
 } from '@/components/native-chat/queue/NativeChatWaitingAgentMailActions'
 
+const ChatSource = lazy(() => import('@/components/aibo/sessions/ChatSource'))
+
 /** What the pane's transcript rows offer: rewind on prompts, fork on responses, the chat a
  *  "Forked from" divider opens, and Steer and Delete on other agents' waiting mail. */
 export function NativeChatRowActionsProvider({
@@ -27,7 +29,10 @@ export function NativeChatRowActionsProvider({
   forks,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
+  pane: Pick<
+    NativeChatStructuredViewProps,
+    'tabId' | 'agent' | 'target' | 'sessionId' | 'isVisible' | 'isFocusedGroup'
+  >
   chat: {
     rewind: { surface: NativeChatRewindSurface | undefined }
     waitingAgentMail: NativeChatWaitingAgentMail
@@ -67,6 +72,17 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
+                {worktreeId && pane.isVisible && pane.isFocusedGroup && (
+                  <Suspense fallback={null}>
+                    <ChatSource
+                      worktreeId={worktreeId}
+                      tabId={pane.tabId}
+                      sessionId={pane.sessionId}
+                      agent={agent}
+                      target={target}
+                    />
+                  </Suspense>
+                )}
                 {children}
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>

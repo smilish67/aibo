@@ -6,6 +6,7 @@ import { noteStructuredAgentSessionFence } from '@/components/native-chat/sessio
 import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  stagedDelivery,
   unstageStructuredLaunchPrompt,
   handBackStagedLaunchPrompt,
   type StagedStructuredLaunchPrompt,
@@ -83,12 +84,7 @@ function sendStagedPrompt(
       return { delivered: false, inComposer: handBackStagedLaunchPrompt(prompt), busy: true }
     }
     try {
-      const outcome = await sent.outcome
-      return {
-        delivered: outcome === 'recorded',
-        inComposer: !prompt.callerKeepsText && outcome === 'returned',
-        ...(outcome === 'unconfirmed' ? { unconfirmed: true as const } : {})
-      }
+      return stagedDelivery(prompt, sent.clientMessageId, await sent.settlement)
     } finally {
       unstageStructuredLaunchPrompt(prompt)
     }
@@ -168,7 +164,7 @@ export function settleStructuredAgentLaunchPrompt(args: {
         : { delivered: false, failureNotified: true }
     }
   )
-  const result = prompt
+  const result: Promise<StructuredPromptDeliveryResult> = prompt
     ? Promise.race([
         settled,
         prompt.whenCreateSettled.then(promptDeliveryResult),
@@ -178,12 +174,16 @@ export function settleStructuredAgentLaunchPrompt(args: {
         }))
       ])
     : settled
-  return result.then((outcome) => {
+  return result.then(({ clientMessageId, ...outcome }) => {
     if (outcome.delivered) {
       args.options.onPromptDelivered?.()
     }
-    return prompt?.recipientDiscarded
-      ? { ...outcome, recipientOwned: true as const, failureNotified: true }
+    if (prompt?.recipientDiscarded) {
+      return { ...outcome, recipientOwned: true as const, failureNotified: true }
+    }
+    // A repeated launch request shares its first staged message, even if the caller changed its text.
+    return clientMessageId && prompt?.text.trim() === args.options.prompt?.trim()
+      ? { ...outcome, clientMessageId }
       : outcome
   })
 }

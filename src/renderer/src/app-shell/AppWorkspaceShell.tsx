@@ -29,6 +29,7 @@ import type { FloatingWorkspacePanelState } from '../components/floating-termina
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
 
 const Landing = lazy(() => import('../components/onboarding/landing/Landing'))
+const AiboRuntime = lazy(() => import('../components/aibo/AiboRuntime'))
 const WorktreeCreationPanel = lazy(
   () => import('../components/worktree-creation/WorktreeCreationPanel')
 )
@@ -154,6 +155,9 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotShareReceiveMount />
+      <Suspense fallback={null}>
+        <AiboRuntime />
+      </Suspense>
       <BotTemplatesMount />
       <HandToBotMount />
       <SlackSetupMount />

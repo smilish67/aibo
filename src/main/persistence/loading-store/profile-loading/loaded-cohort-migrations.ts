@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../../shared/app-lifecycle/identity/aibo-workspace'
 import { randomUUID } from 'node:crypto'
 import {
   isTelemetryInstallId,
@@ -283,6 +284,7 @@ export class LoadedCohortMigrationOperations {
     assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   ): PersistedState {
     const existing = state.settings?.telemetry
+    const optedIn = IS_AIBO_WORKSPACE ? false : existing?.optedIn
     const installId = existing?.installId
     const validId = isTelemetryInstallId(installId)
     const inherited = parseOnboardingAgentSurfaceCohort(existing?.onboardingAgentSurfaceCohort)
@@ -291,7 +293,8 @@ export class LoadedCohortMigrationOperations {
       typeof existing?.existedBeforeTelemetryRelease === 'boolean' &&
       validId &&
       existing.onboardingAgentSurfaceCohort === inherited &&
-      (existing.optedIn === true || existing.optedIn === false || existing.optedIn === null)
+      existing.optedIn === optedIn &&
+      (typeof optedIn === 'boolean' || optedIn === null)
     ) {
       return state
     }
@@ -307,10 +310,9 @@ export class LoadedCohortMigrationOperations {
         telemetry: {
           ...existing,
           existedBeforeTelemetryRelease: resolvedExistedBefore,
-          // Preserve explicit true, false and null; only absence uses the cohort default.
           optedIn:
-            existing?.optedIn === true || existing?.optedIn === false || existing?.optedIn === null
-              ? existing.optedIn
+            typeof optedIn === 'boolean' || optedIn === null
+              ? optedIn
               : resolvedExistedBefore
                 ? null
                 : true,

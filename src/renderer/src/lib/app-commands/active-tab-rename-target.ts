@@ -7,9 +7,12 @@ export function resolveActiveTabRenameTarget(
   if (store.activeTabType === 'terminal') {
     return store.activeTabId
   }
-  if (store.activeTabType !== 'agent-session' || !activeWorktreeId) {
+  if (
+    (store.activeTabType !== 'agent-session' && store.activeTabType !== 'aibo') ||
+    !activeWorktreeId
+  ) {
     return null
   }
   const activeTab = store.getActiveTab(activeWorktreeId)
-  return activeTab?.contentType === 'agent-session' ? activeTab.id : null
+  return activeTab?.contentType === store.activeTabType ? activeTab.id : null
 }

@@ -1,3 +1,4 @@
+import { activateAiboTab } from '@/components/aibo/tabs/open'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -69,6 +70,9 @@ export function activateTabNumberShortcut(index: number, workspaceId?: string): 
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const worktreeId = target.worktreeId
+  if (target.contentType === 'aibo') {
+    return activateAiboTab(worktreeId, target.id)
+  }
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   store.focusGroup(worktreeId, target.groupId)
   selectTabNumberTarget(store, target, worktreeId, runtimeEnvironmentId)

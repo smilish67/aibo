@@ -27,6 +27,7 @@ export function getActiveUnifiedTabId({
   const activeUnifiedTabId = activeGroup?.activeTabId ?? null
   return activeTabType === 'terminal' ||
     activeTabType === 'editor' ||
+    activeTabType === 'aibo' ||
     activeTabType === 'agent-session'
     ? activeUnifiedTabId
     : null
@@ -63,8 +64,8 @@ export function isCurrentWorkspaceTab({
   }
   const visibleType = toVisibleTabType(tab.contentType)
   const storedType = activeTabTypeByWorktree[tab.worktreeId] ?? activeTabType
-  // A chat is only current through its group's active tab id, handled above.
-  if (storedType !== visibleType || visibleType === 'agent-session') {
+  // These tabs are only current through the group's active unified tab id.
+  if (storedType !== visibleType || visibleType === 'agent-session' || visibleType === 'aibo') {
     return false
   }
   return visibleType === 'terminal'

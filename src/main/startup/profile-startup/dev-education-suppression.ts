@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import {
   ONBOARDING_FINAL_STEP,
   ONBOARDING_FLOW_VERSION
@@ -19,6 +20,7 @@ export function shouldSuppressDevEducation(args: {
 }): boolean {
   const env = args.env ?? process.env
   return (
+    !IS_AIBO_WORKSPACE &&
     args.isDev &&
     env.ORCA_E2E_USER_DATA_DIR === undefined &&
     env[DEV_SHOW_FIRST_RUN_EDUCATION_ENV] !== '1'

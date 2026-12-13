@@ -6,6 +6,7 @@ import {
   FileText,
   GitCompare,
   Globe,
+  LayoutGrid,
   Loader2,
   MessageSquare,
   Search,
@@ -258,6 +259,9 @@ function getOpenTabIcon(option: Extract<ActiveOption, { kind: 'tab' }>['option']
   }
   if (contentType === 'simulator') {
     return <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
+  }
+  if (contentType === 'aibo') {
+    return <LayoutGrid className="size-3.5 shrink-0" aria-hidden="true" />
   }
   if (contentType === 'editor') {
     return <FileText className="size-3.5 shrink-0" aria-hidden="true" />

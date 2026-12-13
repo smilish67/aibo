@@ -106,8 +106,7 @@ const {
 const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
 const {
   applyWindowsInstallerArchiveFilter,
-  getWindowsInstallerArtifactName,
-  getWindowsUpdateChannelPublishOptions
+  getWindowsInstallerArtifactName
 } = require('./windows-package-architecture.cjs')
 
 applyWindowsInstallerArchiveFilter()
@@ -161,8 +160,7 @@ const devChannelBuildVersion = isHourlyChannel
     ? process.env.ORCA_ADHOC_BUILD_VERSION
     : undefined
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
-const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
-const appId = 'com.stablyai.orca'
+const appId = 'io.github.smilish67.aibo.workspace'
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -276,8 +274,6 @@ const rpmElectronRuntimeDependencies = [
 ]
 
 // Mirror OS document extensions: CJS packager cannot import TS; keep startup/os-opened-documents.ts and NSIS hooks aligned.
-const MARKDOWN_FILE_EXTENSIONS = ['md', 'markdown', 'mdx']
-const TABULAR_FILE_EXTENSIONS = ['csv', 'tsv']
 
 // Config loads without unused Windows addons; beforePack enforces target natives. Only @vscode/windows-process-tree has os:win32; workspace links prove no binary exists.
 const windowsRuntimeResources = existsSync(
@@ -321,8 +317,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Orca',
-  protocols: [{ name: 'Orca', schemes: ['orca'] }],
+  productName: 'Aibo',
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
   ...(devChannelBuildVersion
@@ -836,7 +831,7 @@ module.exports = {
     })
   },
   win: {
-    executableName: 'Orca',
+    executableName: 'Aibo',
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
@@ -882,29 +877,9 @@ module.exports = {
     artifactName: getWindowsInstallerArtifactName(),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
-    createDesktopShortcut: 'always',
-    // One NSIS include hosts update-guarded daemon cleanup and additive markdown Open With registration.
-    // Avoid fileAssociations: it would steal default .md ownership; see the include’s header.
-    include: resolve(__dirname, 'nsis', 'orca-installer-hooks.nsh')
+    createDesktopShortcut: 'always'
   },
   mac: {
-    // Alternate rank preserves Finder’s default; one entry per extension because app-builder globs the value as a string.
-    fileAssociations: [
-      ...MARKDOWN_FILE_EXTENSIONS.map((ext) => ({
-        ext,
-        name: 'Markdown Document',
-        description: 'Markdown Document',
-        role: 'Editor',
-        rank: 'Alternate'
-      })),
-      ...TABULAR_FILE_EXTENSIONS.map((ext) => ({
-        ext,
-        name: `${ext.toUpperCase()} Document`,
-        description: `${ext.toUpperCase()} Document`,
-        role: 'Editor',
-        rank: 'Alternate'
-      }))
-    ],
     // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Kept until
     // Kelvin decides. The update-manifest gate reads this from Info.plist.
     minimumSystemVersion: '13.4',
@@ -1001,7 +976,7 @@ module.exports = {
     // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
     mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],
     // Avoid GNOME Orca’s orca package and /usr/bin/orca names.
-    executableName: 'orca-ide',
+    executableName: 'aibo-workspace',
     // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
     icon: 'resources/build/icon.icns',
     desktop: {
@@ -1094,14 +1069,7 @@ module.exports = {
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.
   // beforeBuild performs targeted rebuild then returns false to skip optional cpu-features.
   npmRebuild: true,
-  publish: {
-    provider: 'github',
-    owner: 'stablyai',
-    repo: devChannelRepo ?? 'orca',
-    // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
-    releaseType: devChannelRepo ? 'prerelease' : 'draft',
-    ...getWindowsUpdateChannelPublishOptions()
-  }
+  publish: null
 }
 
 // Stamp the effective channel version where node-mode CLI code can read it.

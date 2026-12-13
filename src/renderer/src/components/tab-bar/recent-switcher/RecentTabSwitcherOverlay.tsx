@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { FileText, GitCompare, GitGraph, Globe2, TerminalSquare } from 'lucide-react'
+import { FileText, GitCompare, GitGraph, Globe2, LayoutGrid, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { RecentTabSwitcherItem } from './recent-tab-switching'
@@ -11,6 +11,9 @@ function TabIcon({ item }: { item: RecentTabSwitcherItem }): React.JSX.Element {
   }
   if (item.type === 'browser') {
     return <Globe2 className={className} />
+  }
+  if (item.type === 'aibo') {
+    return <LayoutGrid className={className} />
   }
   if (item.contentType === 'git-graph') {
     return <GitGraph className={className} />

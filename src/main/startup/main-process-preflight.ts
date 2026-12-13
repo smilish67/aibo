@@ -25,10 +25,7 @@ import {
 } from './process-failure/main-process-error-guards'
 import { configureRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
 import { isQuittingForUpdate, loadUpdaterService } from '../updater/updater-service-slot'
-import {
-  getDevInstanceIdentity,
-  shouldApplyPreReadyAppName
-} from './profile-startup/dev-instance-identity'
+import * as devInstance from './profile-startup/dev-instance-identity'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
@@ -96,6 +93,7 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
+import { prepareDesktopProfile, bindDesktopSession } from './profile-startup/desktop-profile'
 import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
@@ -117,6 +115,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   const isDev = !app.isPackaged
   // Resolve Windows appData before recovery/instance-lock steps can read userData.
   ensureWindowsAppDataPath(app)
+  prepareDesktopProfile()
+  configureDevUserDataPath(isDev)
+  bindDesktopSession()
   if (runProfileStateRecoveryPreflight()) {
     return false
   }
@@ -142,10 +143,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   if (state.isServeMode) {
     reserveServeStdoutForReadiness()
   }
-  state.devInstanceIdentity = getDevInstanceIdentity(isDev)
-  state.devAgentHookEndpointNamespace = state.devInstanceIdentity.isDev
-    ? state.devInstanceIdentity.appUserModelId
-    : undefined
+  const identity = devInstance.getDevInstanceIdentity(isDev)
+  state.devInstanceIdentity = identity
+  state.devAgentHookEndpointNamespace = devInstance.getAgentHookEndpointNamespace(identity)
   state.desktopActivationGate = createServeDesktopActivationGate({
     // Hold activation until the startup window exists; early second-instance activation otherwise opens a duplicate and aborts launch.
     initialState: 'initializing',
@@ -196,7 +196,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
   // Register before spawning so CLI/relay-shared tree killing can reach main's gate and breadcrumbs.
   installMainProcessTreeKillGate()
-  configureDevUserDataPath(isDev)
   configureOrcaUserDataPathEnv()
   // #16761: install the lazy environment accessor immediately after userData selection or early resolves can throw/memoize the wrong profile.
   setAppEnvironment(new ElectronAppEnvironment())
@@ -216,8 +215,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
 
   // Electron fixes the Keychain service name before ready; dev userData is already pinned so renaming cannot shift it.
-  if (state.devInstanceIdentity && shouldApplyPreReadyAppName(state.devInstanceIdentity)) {
-    app.setName(state.devInstanceIdentity.appName)
+  if (devInstance.shouldApplyPreReadyAppName(identity)) {
+    app.setName(identity.appName)
   }
   state.startupDiagnosticsEnabled = isStartupDiagnosticsEnabled()
   if (state.startupDiagnosticsEnabled) {

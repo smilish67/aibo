@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import path from 'node:path'
 import {
   getAppDataDir,
+  prepareAiboDevLaunch,
   getSharedDevUserDataPath,
   getWorktreeDevProfilesRoot,
   readDevInstanceRecord,
@@ -59,7 +60,10 @@ export function getDefaultSeedSource(env = process.env, platform = process.platf
   if (profileHasState(devProfile)) {
     return devProfile
   }
-  return path.join(getAppDataDir(env, platform), 'orca')
+  return path.join(
+    getAppDataDir(env, platform),
+    env.AIBO_WORKSPACE_LAUNCH === '1' ? 'AiboWorkspace' : 'orca'
+  )
 }
 
 async function readProfileStateDatabaseDomains(databasePath) {
@@ -206,6 +210,7 @@ function assertResettable(targetDir, repoRoot) {
 }
 
 async function main() {
+  prepareAiboDevLaunch()
   const options = parseArgs(process.argv.slice(2))
   if (options.help) {
     console.log(
@@ -213,7 +218,7 @@ async function main() {
         'Usage: pnpm dev:seed-profile [--from=<profile dir>] [--to=<profile dir>] [--reset]',
         '',
         'Copies projects, workspaces, settings, SSH targets, and the Orca account session into an empty',
-        "dev profile. Default --from: orca-dev, else the installed app's profile. Default --to: this",
+        "dev profile. Default --from: AiboWorkspace-dev, else the installed app's profile. Default --to: this",
         "worktree's `pnpm dev` profile. --reset first deletes an existing per-worktree profile."
       ].join('\n')
     )

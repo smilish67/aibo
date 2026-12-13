@@ -1,4 +1,5 @@
 import { app, type Event } from 'electron'
+import { shutdownCompanion } from '../../aibo/companion-bridge'
 import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-browser-bridge-reconcile'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
@@ -99,6 +100,7 @@ function installWillQuitHandler(): void {
       return
     }
     fenceMainProcessCloudOnQuit()
+    const companionShutdown = shutdownCompanion()
     stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
     state.core.uninstallHookStatusRepublish = null
     stopQuitService('keep-awake status updates', () => state.unsubscribeAgentAwakeStatusChanges?.())
@@ -156,6 +158,7 @@ function installWillQuitHandler(): void {
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
+            { name: 'aibo-companion', promise: companionShutdown },
             ...coreTeardowns,
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },

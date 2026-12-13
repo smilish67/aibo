@@ -52,6 +52,7 @@ import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-l
 import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 
+const AiboSidebar = lazyWithRetry(() => import('../aibo/AiboSidebar'))
 const SidebarBotsSection = lazyWithRetry(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
     default: module.SidebarBotsSection
@@ -336,6 +337,11 @@ function Sidebar({
                 <SidebarContentViewport>
                   {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
                   {activityInbox && sidebarBody === 'agents' ? null : <SidebarNav />}
+                  {sidebarBody !== 'agents' && (
+                    <React.Suspense fallback={null}>
+                      <AiboSidebar />
+                    </React.Suspense>
+                  )}
                   {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}
                 </SidebarContentViewport>
                 <SidebarSectionDragOverlay sidebarStyle={leftSidebarStyle} />

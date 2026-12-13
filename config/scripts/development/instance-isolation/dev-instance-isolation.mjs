@@ -28,6 +28,19 @@ const RUNNER_DERIVED_ENV_KEYS = [
   'ORCA_DEV_RENDERER_PORT'
 ]
 
+/** Keep inherited Orca launchers and profile pointers out of Aibo dev runs. */
+export function prepareAiboDevLaunch(env = process.env) {
+  if (env.AIBO_WORKSPACE_LAUNCH !== '1') {
+    if (env.ORCA_DEV_USER_DATA_PATH === env.ORCA_USER_DATA_PATH) {
+      delete env.ORCA_DEV_USER_DATA_PATH
+    }
+    delete env.ORCA_USER_DATA_PATH
+    delete env.ORCA_APP_EXECUTABLE
+    delete env.ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT
+  }
+  env.AIBO_WORKSPACE_LAUNCH = '1'
+}
+
 export function getAppDataDir(env = process.env, platform = process.platform) {
   if (platform === 'darwin') {
     return path.join(env.HOME ?? '', 'Library', 'Application Support')
@@ -39,11 +52,17 @@ export function getAppDataDir(env = process.env, platform = process.platform) {
 }
 
 export function getSharedDevUserDataPath(env = process.env, platform = process.platform) {
-  return path.join(getAppDataDir(env, platform), SHARED_DEV_PROFILE_DIR_NAME)
+  return path.join(
+    getAppDataDir(env, platform),
+    env.AIBO_WORKSPACE_LAUNCH === '1' ? 'AiboWorkspace-dev' : SHARED_DEV_PROFILE_DIR_NAME
+  )
 }
 
 export function getWorktreeDevProfilesRoot(env = process.env, platform = process.platform) {
-  return path.join(getAppDataDir(env, platform), WORKTREE_DEV_PROFILES_DIR_NAME)
+  return path.join(
+    getAppDataDir(env, platform),
+    env.AIBO_WORKSPACE_LAUNCH === '1' ? 'AiboWorkspace-dev-wt' : WORKTREE_DEV_PROFILES_DIR_NAME
+  )
 }
 
 export function getWorktreeDevUserDataPath(

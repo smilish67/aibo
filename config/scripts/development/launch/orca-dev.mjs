@@ -4,7 +4,10 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
-import { resolveDevCliUserDataPath } from '../instance-isolation/dev-instance-isolation.mjs'
+import {
+  prepareAiboDevLaunch,
+  resolveDevCliUserDataPath
+} from '../instance-isolation/dev-instance-isolation.mjs'
 
 const scriptPath = realpathSync(import.meta.filename)
 const scriptDir = path.dirname(scriptPath)
@@ -21,6 +24,7 @@ if (!existsSync(cliEntry)) {
 }
 
 // Why: target the profile this checkout's `pnpm dev` uses (per-worktree in linked worktrees).
+prepareAiboDevLaunch()
 process.env.ORCA_USER_DATA_PATH = resolveDevCliUserDataPath({ repoRoot })
 // Why: in a session this is easy to mistake for the session's own CLI; stderr keeps stdout parseable.
 if (process.env.ORCA_CLI_COMMAND) {

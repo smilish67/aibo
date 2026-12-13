@@ -33,6 +33,7 @@ type SortableTabContextMenuProps = {
   canPin?: boolean
   /** See `SortableTabProps.canContinueInTerminal`. */
   canContinueInTerminal?: boolean
+  isAibo?: boolean
   onSessionSwitchComplete?: () => void
   sessionSwitchOpening?: number | null
   onActivate: (tabId: string) => void
@@ -64,6 +65,7 @@ export function SortableTabContextMenu({
   closable = true,
   canPin = true,
   canContinueInTerminal = true,
+  isAibo = false,
   onSessionSwitchComplete,
   sessionSwitchOpening,
   onActivate,
@@ -92,7 +94,7 @@ export function SortableTabContextMenu({
 
   // Shown only on an orchestration worker the user kept open; returns it to auto-close.
   const onAllowAutoClose = useAllowAutoClose({
-    open,
+    open: open && !isAibo,
     tabId: tab.id,
     worktreeId: tab.worktreeId,
     sessionId: nativeChat?.sessionId
@@ -155,8 +157,8 @@ export function SortableTabContextMenu({
         menuKind="context"
         reference={{
           unifiedTabId,
-          kind: nativeChat ? 'chat' : 'terminal',
-          terminalTabId: nativeChat ? null : tab.id,
+          kind: isAibo ? 'aibo' : nativeChat ? 'chat' : 'terminal',
+          terminalTabId: nativeChat || isAibo ? null : tab.id,
           orcaSessionId: nativeChat?.sessionId ?? null
         }}
       />

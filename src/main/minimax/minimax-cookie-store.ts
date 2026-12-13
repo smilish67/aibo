@@ -1,3 +1,4 @@
+import { CONFIG_DIRECTORY } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import {
   inCredentialFileOrder,
   credentialFileExists,
@@ -21,7 +22,7 @@ type MiniMaxCookieEnvelope = {
 }
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return join(homedir(), CONFIG_DIRECTORY)
 }
 
 export function getMiniMaxCookiePath(): string {

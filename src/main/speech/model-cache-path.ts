@@ -1,3 +1,7 @@
+import {
+  PROFILE_DIRECTORY,
+  IS_AIBO_WORKSPACE
+} from '../../shared/app-lifecycle/identity/aibo-workspace'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, stat } from 'node:fs/promises'
@@ -56,7 +60,14 @@ export function getSpeechModelCacheDirCandidates(
     .digest('hex')
     .slice(0, WINDOWS_SAFE_CACHE_HASH_LENGTH)
   const candidates = getWindowsAsciiSharedDataRoots()
-    .map((root) => join(root, 'Orca', 'speech-models', requestedModelsDirHash))
+    .map((root) =>
+      join(
+        root,
+        IS_AIBO_WORKSPACE ? PROFILE_DIRECTORY : 'Orca',
+        'speech-models',
+        requestedModelsDirHash
+      )
+    )
     .filter((modelsDir) => !hasNonAsciiCharacters(modelsDir))
     .map((modelsDir) => ({ modelsDir, migrationSourceDir: requestedModelsDir }))
 

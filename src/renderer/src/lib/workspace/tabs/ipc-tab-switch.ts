@@ -1,3 +1,4 @@
+import { activateAiboTab } from '@/components/aibo/tabs/open'
 import { useAppStore } from '../../../store/index'
 import { getActiveTabNavOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import {
@@ -51,6 +52,12 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const worktreeId = store.activeWorktreeId
+  if (next.type === 'aibo') {
+    if (worktreeId) {
+      activateAiboTab(worktreeId, next.tabId ?? next.id)
+    }
+    return
+  }
   if (next.type === 'terminal') {
     store.setActiveTab(next.id)
     // Legacy terminal entity activation can choose another split copy; finish with exact unified ID.

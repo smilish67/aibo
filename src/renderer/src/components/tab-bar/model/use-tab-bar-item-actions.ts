@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { activateAiboTab } from '@/components/aibo/tabs/open'
 import { clearClientHostedBrowserRowSelection } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -41,6 +42,7 @@ export type TabBarItemActions = {
   activateFile: (fileId: string) => void
   activateBrowserTab: (tabId: string) => void
   activateAgentSession: (tabId: string) => void
+  activateAibo: (tabId: string) => void
   close: (tabId: string) => void
   closeFile: (fileId: string) => void
   closeBrowserTab: (tabId: string) => void
@@ -81,6 +83,8 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
         activateRealTab(() => latest.current.props.onActivateFile?.(fileId)),
       activateBrowserTab: (tabId) =>
         activateRealTab(() => latest.current.props.onActivateBrowserTab?.(tabId)),
+      activateAibo: (tabId) =>
+        activateRealTab(() => activateAiboTab(latest.current.props.worktreeId, tabId)),
       activateAgentSession: (tabId) =>
         activateRealTab(() => latest.current.props.onActivateAgentSession?.(tabId)),
       close: (tabId) => latest.current.props.onClose(tabId),

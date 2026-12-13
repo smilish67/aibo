@@ -16,6 +16,7 @@ const LazyRetainedBrowserPaneOverlayLayer = lazy(() =>
 const LazyEmulatorPaneOverlayLayer = lazy(
   () => import('../../emulator-pane/EmulatorPaneOverlayLayer')
 )
+const LazyAiboPaneOverlayLayer = lazy(() => import('@/components/aibo/tabs/AiboPaneOverlayLayer'))
 const LazyStructuredAgentSessionPaneOverlayLayer = lazy(
   () => import('../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer')
 )
@@ -66,6 +67,10 @@ export function WorkspacePaneOverlayLayers({
       state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'simulator') ??
       false
   )
+  const hasAiboTabs = useAppStore(
+    (state) =>
+      state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.contentType === 'aibo') ?? false
+  )
   const hasStructuredOrRoomTabs = useAppStore(
     (state) =>
       state.unifiedTabsByWorktree[worktreeId]?.some(
@@ -100,6 +105,11 @@ export function WorkspacePaneOverlayLayers({
       {mountEmulatorOverlay && hasEmulatorTabs ? (
         <Suspense fallback={null}>
           <LazyEmulatorPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
+        </Suspense>
+      ) : null}
+      {hasAiboTabs ? (
+        <Suspense fallback={null}>
+          <LazyAiboPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
         </Suspense>
       ) : null}
       {/* Chat retention bounds itself; its reader position lives only in the mounted view. */}

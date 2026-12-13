@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { app } from 'electron'
 import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
@@ -14,6 +15,14 @@ import type { UpdateCheckVariant } from './updater-types'
 
 export abstract class UpdaterMenuChecks extends UpdaterScheduling {
   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+    if (IS_AIBO_WORKSPACE) {
+      this.sendStatus({
+        state: 'error',
+        message: 'This build of Aibo requires a manual update from the Aibo project.',
+        userInitiated: true
+      })
+      return
+    }
     if (
       this.pendingQuitAndInstallTimer ||
       this.quitAndInstallInProgress ||

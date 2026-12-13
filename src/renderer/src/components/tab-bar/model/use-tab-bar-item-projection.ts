@@ -82,17 +82,16 @@ export function useTabBarItemProjection({
     [editorFiles]
   )
   const browserTabIds = useMemo(() => browserTabs?.map((tab) => tab.id) ?? [], [browserTabs])
-  const simulatorTabIds = useMemo(
+  const recordlessTabIds = useMemo(
     () =>
       unifiedTabs
-        .filter((tab) => tab.groupId === resolvedGroupId && tab.contentType === 'simulator')
-        .map((tab) => tab.id),
-    [unifiedTabs, resolvedGroupId]
-  )
-  const roomTabIds = useMemo(
-    () =>
-      unifiedTabs
-        .filter((tab) => tab.groupId === resolvedGroupId && tab.contentType === 'room')
+        .filter(
+          (tab) =>
+            tab.groupId === resolvedGroupId &&
+            (tab.contentType === 'simulator' ||
+              tab.contentType === 'room' ||
+              tab.contentType === 'aibo')
+        )
         .map((tab) => tab.id),
     [unifiedTabs, resolvedGroupId]
   )
@@ -107,8 +106,7 @@ export function useTabBarItemProjection({
         terminalIds,
         editorFileIds,
         browserTabIds,
-        simulatorTabIds,
-        roomTabIds,
+        recordlessTabIds,
         agentSessionTabIds,
         terminalMap,
         editorMap,
@@ -121,8 +119,7 @@ export function useTabBarItemProjection({
       terminalIds,
       editorFileIds,
       browserTabIds,
-      simulatorTabIds,
-      roomTabIds,
+      recordlessTabIds,
       agentSessionTabIds,
       terminalMap,
       editorMap,

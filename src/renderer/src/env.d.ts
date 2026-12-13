@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+import type { CompanionBridge } from '../../shared/aibo/companion'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { OnboardingFeatureSetupDeps } from '@/components/onboarding/onboarding-feature-setup'
 import type { editor, languages } from 'monaco-editor'
@@ -149,6 +150,7 @@ declare global {
     | undefined
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
   interface Window {
+    aiboWorkspace?: CompanionBridge
     __paneManagers?: Map<string, PaneManager>
     __onboardingFeatureSetupDeps?: OnboardingFeatureSetupDeps
     __terminalParkingDebug?: {

@@ -1,3 +1,7 @@
+import {
+  IS_AIBO_WORKSPACE,
+  PROFILE_DIRECTORY
+} from '../../../../shared/app-lifecycle/identity/aibo-workspace'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { access, mkdir, readdir } from 'node:fs/promises'
@@ -44,7 +48,7 @@ export type RelocatedDaemonHost = {
 
 const HOST_SUBDIR = 'daemon-host'
 // Keep runtimes out of roaming storage; match the NSIS uninstall root in config/nsis/orca-installer-hooks.nsh.
-const LOCAL_HOST_ROOT_NAME = 'Orca'
+const LOCAL_HOST_ROOT_NAME = IS_AIBO_WORKSPACE ? PROFILE_DIRECTORY : 'Orca'
 
 // Match getDaemonEntryPath() so relocation copies the same entry the install runtime would fork.
 function resolveEntrySourcePath(resourcesPath: string, observedEntryPath?: string): string {

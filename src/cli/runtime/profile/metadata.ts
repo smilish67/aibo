@@ -1,3 +1,4 @@
+import { PROFILE_DIRECTORY } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
@@ -85,7 +86,7 @@ export function getPlatformUserDataPath(
   homeDir = homedir()
 ): string {
   if (platform === 'darwin') {
-    return join(homeDir, 'Library', 'Application Support', 'orca')
+    return join(homeDir, 'Library', 'Application Support', PROFILE_DIRECTORY)
   }
   if (platform === 'win32') {
     const appData = process.env.APPDATA
@@ -95,8 +96,8 @@ export function getPlatformUserDataPath(
         'APPDATA is not set, so the Orca runtime metadata path cannot be resolved.'
       )
     }
-    return join(appData, 'orca')
+    return join(appData, PROFILE_DIRECTORY)
   }
   // Match Electron’s packaged userData path.
-  return join(process.env.XDG_CONFIG_HOME || join(homeDir, '.config'), 'orca')
+  return join(process.env.XDG_CONFIG_HOME || join(homeDir, '.config'), PROFILE_DIRECTORY)
 }

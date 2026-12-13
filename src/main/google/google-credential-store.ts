@@ -1,3 +1,4 @@
+import { CONFIG_DIRECTORY } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import { inCredentialFileOrder, credentialFileExists } from '../credentials/credential-file-io'
 // This host's Google client and each Google account signed in on it, in Orca's encrypted credential
 // files (an owner-only file where the OS keyring is missing, as for Linear). Never sent to Orca Cloud,
@@ -61,7 +62,7 @@ export const GoogleAccountRecordSchema = lazyZodSchema(() =>
 
 export type GoogleAccountRecord = z.infer<typeof GoogleAccountRecordSchema>
 
-const googleDir = () => join(homedir(), '.orca', 'google')
+const googleDir = () => join(homedir(), CONFIG_DIRECTORY, 'google')
 const clientPath = () => join(googleDir(), 'client.enc')
 const accountsDir = () => join(googleDir(), 'accounts')
 const defaultAccountPath = () => join(googleDir(), 'default-account.enc')

@@ -97,7 +97,7 @@ export function findApprovedPluginByFrameKey(frameKey: string): ValidDiscoveredP
 }
 
 /** A loopback listener that drops every connection: the proxy for traffic webRequest cannot see. */
-function startRefusingProxy(): Promise<number> {
+export function startRefusingProxy(): Promise<number> {
   refusingProxyPort ??= new Promise<number>((resolve, reject) => {
     const server: Server = createServer((socket: Socket) => socket.destroy())
     server.once('error', reject)

@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../../shared/app-lifecycle/identity/aibo-workspace'
 import {
   getCompletedFeatureTipIds,
   getOrderedUnseenFeatureTips,
@@ -96,6 +97,10 @@ export function getFeatureTipsAppOpenDecision(args: {
   webClient: boolean
   botsEnabled?: boolean
 }): FeatureTipsAppOpenDecision {
+  // Help stays available on demand without covering the assistant on launch.
+  if (IS_AIBO_WORKSPACE) {
+    return { kind: 'skip' }
+  }
   if (args.onboarding !== null && shouldShowOnboarding(args.onboarding)) {
     return { kind: 'suppress-for-onboarding' }
   }

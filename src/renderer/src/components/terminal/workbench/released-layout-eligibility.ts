@@ -3,7 +3,7 @@ import { isStructuredTab } from '../../../../../shared/agent-session/view/struct
 import { useAppStore } from '../../../store/index'
 import { isQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 
-/** True when every group's active view is drawn outside the layout (terminal, room or structured chat). */
+/** True when every group's active view is drawn outside the layout (terminal, room, Aibo or structured chat). */
 export function layoutHoldsOnlyOverlayViews(
   worktreeId: string,
   groups: readonly TabGroup[]
@@ -26,6 +26,7 @@ export function layoutHoldsOnlyOverlayViews(
       active !== undefined &&
       (active.contentType === 'terminal' ||
         active.contentType === 'room' ||
+        active.contentType === 'aibo' ||
         isStructuredTab(active))
     )
   })

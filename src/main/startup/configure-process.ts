@@ -1,3 +1,7 @@
+import {
+  IS_AIBO_WORKSPACE,
+  DEV_PROFILE_DIRECTORY
+} from '../../shared/app-lifecycle/identity/aibo-workspace'
 import { app } from 'electron'
 import { installBestEffortSocketTypeOfService } from '../network/best-effort-socket-type-of-service'
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
@@ -230,7 +234,7 @@ export function configureDevUserDataPath(isDev: boolean): void {
     return
   }
   // Why: launches that bypass the dev runner still need a dev-only path, or they overwrite the packaged app's runtime pointer under userData and break the orca CLI.
-  app.setPath('userData', join(app.getPath('appData'), 'orca-dev'))
+  app.setPath('userData', join(app.getPath('appData'), DEV_PROFILE_DIRECTORY))
 }
 
 function areSameE2EHomePath(left: string, right: string): boolean {
@@ -259,8 +263,8 @@ export function configureOrcaUserDataPathEnv(): void {
 
 export function shouldInstallManagedHooks(isDev: boolean): boolean {
   void isDev
-  // Codex hooks now target Orca-owned homes; retain installation until every agent has its own seam.
-  return true
+  // Some upstream hooks still manage files shared with other desktop clients.
+  return !IS_AIBO_WORKSPACE
 }
 
 export function installDevParentDisconnectQuit(isDev: boolean): void {

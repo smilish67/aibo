@@ -1,4 +1,5 @@
 // Seal legacy integration credentials after key loading; gh/glab own their tokens separately.
+import { CONFIG_DIRECTORY } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -49,7 +50,7 @@ function encFilesIn(dir: string): string[] {
 
 /** Keep credentials outside disposable ORCA_USER_DATA roots. */
 export function orcadCredentialRoot(): string {
-  return join(homedir(), '.orca')
+  return join(homedir(), CONFIG_DIRECTORY)
 }
 
 function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {

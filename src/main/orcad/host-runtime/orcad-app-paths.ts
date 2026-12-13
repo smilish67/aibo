@@ -1,4 +1,9 @@
 // Return real Node-host paths or throw: plausible catch-all directories can be forked as executables.
+import {
+  CONFIG_DIRECTORY,
+  PROFILE_DIRECTORY,
+  IS_AIBO_WORKSPACE
+} from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -20,7 +25,9 @@ export function resolveUserDataPath(): string {
     return explicit
   }
   const xdg = env('XDG_DATA_HOME')
-  return xdg ? join(xdg, 'Orca') : join(homedir(), '.orca')
+  return xdg
+    ? join(xdg, IS_AIBO_WORKSPACE ? PROFILE_DIRECTORY : 'Orca')
+    : join(homedir(), CONFIG_DIRECTORY)
 }
 
 function resolveAppDataPath(): string {

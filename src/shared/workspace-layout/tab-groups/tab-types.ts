@@ -27,6 +27,7 @@ export type TabContentType =
   | 'simulator'
   /** A bot group's room; its entity is the group id. */
   | 'room'
+  | 'aibo'
 
 export type WorkspaceVisibleTabType =
   | 'terminal'
@@ -34,6 +35,7 @@ export type WorkspaceVisibleTabType =
   | 'agent-session'
   | 'browser'
   | 'simulator'
+  | 'aibo'
 export type CtrlTabOrderMode = 'mru' | 'sequential'
 
 /** What each tab kind is, in one place, so a new kind must state every trait. */
@@ -56,7 +58,8 @@ export const TAB_CONTENT_TRAITS: Record<
   browser: { renderableWithoutRecord: false, visibleType: 'browser' },
   simulator: { renderableWithoutRecord: true, visibleType: 'simulator' },
   // A room is a chat surface, shown where an agent chat is.
-  room: { renderableWithoutRecord: true, visibleType: 'agent-session' }
+  room: { renderableWithoutRecord: true, visibleType: 'agent-session' },
+  aibo: { renderableWithoutRecord: true, visibleType: 'aibo' }
 }
 
 export function toVisibleTabType(contentType: TabContentType): WorkspaceVisibleTabType {

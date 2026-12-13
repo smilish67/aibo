@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import './runtime/app-launch/packaged-cli-interpreter'
+import { prepareAiboLaunch } from '../shared/app-lifecycle/identity/aibo-launch'
 
 // The SSH bridge runs here, but ORCA_CLI_CWD carries the remote caller's directory.
 function resolveInvocationCwd(): string {
@@ -22,6 +23,7 @@ export async function main(
 }
 
 if (require.main === module) {
+  prepareAiboLaunch(process.env)
   const argv = process.argv.slice(2)
   const cwd = resolveInvocationCwd()
   if (argv[0] === 'mcp' && argv[1] === 'stdio-bridge') {

@@ -1,4 +1,10 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
+import {
+  CONFIG_DIRECTORY,
+  PROFILE_DIRECTORY,
+  DEV_PROFILE_DIRECTORY,
+  IS_AIBO_WORKSPACE
+} from '../../shared/app-lifecycle/identity/aibo-workspace'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -101,16 +107,18 @@ export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): s
   const comparable = (path: string) => normalizeRuntimePathForComparison(path).toLowerCase()
   const userData = comparable(paths.userData)
   const standardProfiles = [
-    join(paths.appData, 'orca'),
-    join(paths.appData, 'orca-dev'),
-    join(paths.home, '.orca'),
-    ...(paths.xdgDataHome ? [join(paths.xdgDataHome, 'Orca')] : [])
+    join(paths.appData, PROFILE_DIRECTORY),
+    join(paths.appData, DEV_PROFILE_DIRECTORY),
+    join(paths.home, CONFIG_DIRECTORY),
+    ...(paths.xdgDataHome
+      ? [join(paths.xdgDataHome, IS_AIBO_WORKSPACE ? PROFILE_DIRECTORY : 'Orca')]
+      : [])
   ].map(comparable)
   const machineDataRoot =
     comparable(dirname(paths.userData)) === comparable(paths.home) &&
     MACHINE_DATA_ROOT.test(basename(userData))
   return standardProfiles.includes(userData) || machineDataRoot
-    ? join(paths.home, '.orca', 'bots')
+    ? join(paths.home, CONFIG_DIRECTORY, 'bots')
     : join(paths.userData, 'bots')
 }
 

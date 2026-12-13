@@ -1,3 +1,4 @@
+import { activateAiboTab } from '@/components/aibo/tabs/open'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
@@ -121,6 +122,12 @@ export function activateWorkspaceTabPaletteResult(
   const finalFailure = validateTarget(state, result)
   if (finalFailure) {
     return { status: 'failed', reason: finalFailure }
+  }
+
+  if (result.contentType === 'aibo') {
+    return activateAiboTab(result.worktreeId, result.tabId)
+      ? { status: 'activated' }
+      : { status: 'failed', reason: 'missing-tab' }
   }
 
   if (result.contentType === 'agent-session') {

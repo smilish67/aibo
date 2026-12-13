@@ -216,8 +216,9 @@ function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotT
     // A simulator needs the desktop to draw it; the window lists none either.
     case 'simulator':
       return []
-    // Old clients have no room view; a room reopens from its sidebar row.
+    // Older clients have no view for these desktop tabs.
     case 'room':
+    case 'aibo':
       return []
   }
 }

@@ -132,6 +132,7 @@ export type WindowLayoutCommand =
       split?: NewGroupSplit
     }
   | { type: 'promotePreviewTab'; tabId: string }
+  | (Omit<CommandOf<'openAiboTab'>, 'workspace'> & { groupId: string })
   | {
       type: 'openRoomTab'
       tabId: string

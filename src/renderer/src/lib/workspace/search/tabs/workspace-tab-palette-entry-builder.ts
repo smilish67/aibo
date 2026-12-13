@@ -201,8 +201,12 @@ export function buildWorktreeTabEntries(
       })
       continue
     }
-    if (tab.contentType === 'agent-session') {
-      const title = projectedStructuredChatTabName(tab, chatNames)
+    if (tab.contentType === 'agent-session' || tab.contentType === 'aibo') {
+      const isAibo = tab.contentType === 'aibo'
+      const title = isAibo
+        ? (tab.customLabel ?? readLiveTabLabel(tab.id, tab.label))
+        : projectedStructuredChatTabName(tab, chatNames)
+      const typeAliases = isAibo ? ['아이보', 'aibo'] : ['chat']
       seenTabIdentities.add(tabIdentity)
       entries.push({
         ...baseEntry,
@@ -210,7 +214,7 @@ export function buildWorktreeTabEntries(
         secondaryText: '',
         titleSearchText: title,
         secondarySearchTexts: [],
-        typeSearchAliases: ['chat'],
+        typeSearchAliases: typeAliases,
         document: documentFor(tabIdentity, {
           id: tab.id,
           title,
@@ -218,11 +222,11 @@ export function buildWorktreeTabEntries(
           worktreeName,
           branch,
           repoName,
-          typeAliases: ['chat']
+          typeAliases
         }),
         agentMetadata: [],
         // Why: a chat records its provider, as the tab strip's icon does.
-        occupantAgent: agentTypeToIconAgent(tab.agentSessionAgent)
+        occupantAgent: isAibo ? null : agentTypeToIconAgent(tab.agentSessionAgent)
       })
       continue
     }

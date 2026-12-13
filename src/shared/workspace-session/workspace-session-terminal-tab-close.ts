@@ -140,11 +140,12 @@ function deriveActiveSurface(
     }
   }
   if (activeUnified) {
+    const { contentType } = activeUnified
     return {
       terminalTabId: terminalFallback,
       browserTabId: browserFallback,
-      fileId: activeUnified.entityId,
-      type: activeUnified.contentType === 'simulator' ? 'simulator' : 'editor'
+      fileId: contentType === 'aibo' ? fileFallback : activeUnified.entityId,
+      type: contentType === 'aibo' || contentType === 'simulator' ? contentType : 'editor'
     }
   }
   if (fileFallback) {

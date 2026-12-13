@@ -136,6 +136,8 @@ export function structuredLaunchCallersHavePendingWork(
 export type StructuredPromptDeliveryResult = {
   delivered: boolean
   failureNotified: boolean
+  /** This caller's dispatched chat input. A queued card can turn into a different submission. */
+  clientMessageId?: string
   /** Not sent, and waiting in the new chat's composer, which now owns the text. */
   inComposer?: true
   /** An admitted recipient took ownership before it was explicitly discarded. */

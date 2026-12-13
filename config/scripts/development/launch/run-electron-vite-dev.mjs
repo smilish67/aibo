@@ -28,6 +28,7 @@ import { startDevStorageReclaim } from '../../worktree-storage/dev-storage-recla
 import {
   announceDevInstance,
   dropInheritedDevInstanceEnv,
+  prepareAiboDevLaunch,
   resolveDevInstancePorts,
   resolveDevProfile,
   writeWorktreeProfileMarker
@@ -462,6 +463,7 @@ function getElectronExecutable() {
   return path.join(repoRoot, 'node_modules', '.bin', 'electron')
 }
 
+prepareAiboDevLaunch()
 seedDevInstanceIdentityEnv()
 const devProfile = resolveDevProfile({
   repoRoot,

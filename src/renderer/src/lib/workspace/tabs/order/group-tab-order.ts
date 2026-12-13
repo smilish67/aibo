@@ -1,14 +1,15 @@
 import {
   toVisibleTabType,
   type Tab,
-  type TabGroup
+  type TabGroup,
+  type WorkspaceVisibleTabType
 } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '../../../../store/types'
 import { reconcileTabOrder } from './reconcile-tab-order'
 
 export type VisibleTabRef = {
-  type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator'
+  type: WorkspaceVisibleTabType
   id: string
   tabId?: string
 }
@@ -43,6 +44,9 @@ export function getGroupVisibleTabOrder(
         ? { type: 'browser', id: tab.entityId, tabId: tab.id }
         : null
     }
+    if (tab.contentType === 'aibo') {
+      return { type: 'aibo', id: tab.id, tabId: tab.id }
+    }
     if (tab.contentType === 'simulator') {
       return simulatorTabIds.has(tab.id) ? { type: 'simulator', id: tab.id, tabId: tab.id } : null
     }
@@ -54,7 +58,7 @@ export function getGroupVisibleTabOrder(
       ? { type: 'editor', id: tab.entityId, tabId: tab.id }
       : null
   }
-  // Reconcile the strip’s ID domain: terminals/browsers use entities, editors/simulators use unified tabs.
+  // Reconcile the strip’s ID domain: terminals/browsers use entities, editors, simulators and Aibo use unified tabs.
   const visibleIdOf = (tab: Tab): string =>
     tab.contentType === 'terminal' ||
     tab.contentType === 'browser' ||
@@ -69,6 +73,7 @@ export function getGroupVisibleTabOrder(
       editor: new Set<string>(),
       browser: new Set<string>(),
       simulator: new Set<string>(),
+      aibo: new Set<string>(),
       'agent-session': new Set<string>()
     }
     const result: VisibleTabRef[] = []
@@ -96,13 +101,14 @@ export function getGroupVisibleTabOrder(
   const terminalIds: string[] = []
   const editorIds: string[] = []
   const browserIds: string[] = []
-  const simulatorIds: string[] = []
+  const desktopTabIds: string[] = []
   const agentSessionIds: string[] = []
   const idsByType = {
     terminal: terminalIds,
     editor: editorIds,
     browser: browserIds,
-    simulator: simulatorIds,
+    simulator: desktopTabIds,
+    aibo: desktopTabIds,
     'agent-session': agentSessionIds
   }
   for (const tab of [...declaredTabs, ...groupTabs]) {
@@ -119,7 +125,8 @@ export function getGroupVisibleTabOrder(
         editor: 1,
         browser: 2,
         simulator: 3,
-        'agent-session': 4
+        aibo: 4,
+        'agent-session': 5
       } as const
       if (priority[ref.type] > priority[existing.type]) {
         continue
@@ -136,7 +143,7 @@ export function getGroupVisibleTabOrder(
     terminalIds,
     editorIds,
     browserIds,
-    simulatorIds,
+    desktopTabIds,
     agentSessionIds
   ).flatMap((visibleId) => {
     const ref = refByVisibleId.get(visibleId)
@@ -200,12 +207,15 @@ export function getActiveTabNavOrder(
     )
   }
 
+  const aiboIds = (state.unifiedTabsByWorktree[worktreeId] ?? [])
+    .filter((tab) => tab.contentType === 'aibo')
+    .map((tab) => tab.id)
   const visibleIds = reconcileTabOrder(
     state.tabBarOrderByWorktree[worktreeId],
     terminalIds,
     editorIds,
     browserIds,
-    simulatorIds,
+    [...simulatorIds, ...aiboIds],
     agentSessionIds
   )
   const terminalIdSet = new Set(terminalIds)
@@ -213,6 +223,7 @@ export function getActiveTabNavOrder(
   const browserIdSet = new Set(browserIds)
   const simulatorIdSet = new Set(simulatorIds)
   const agentSessionIdSet = new Set(agentSessionIds)
+  const aiboIdSet = new Set(aiboIds)
   const result: VisibleTabRef[] = []
   for (const id of visibleIds) {
     if (terminalIdSet.has(id)) {
@@ -223,6 +234,8 @@ export function getActiveTabNavOrder(
       result.push({ type: 'browser', id })
     } else if (simulatorIdSet.has(id)) {
       result.push({ type: 'simulator', id })
+    } else if (aiboIdSet.has(id)) {
+      result.push({ type: 'aibo', id, tabId: id })
     } else if (agentSessionIdSet.has(id)) {
       const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === id && candidate.contentType === 'agent-session'

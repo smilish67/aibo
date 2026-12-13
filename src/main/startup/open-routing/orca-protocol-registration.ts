@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import type { App } from 'electron'
 
 /**
@@ -9,7 +10,12 @@ export function registerOrcaProtocolClient(
   app: Pick<App, 'isPackaged' | 'isDefaultProtocolClient' | 'setAsDefaultProtocolClient'>,
   options: { platform: NodeJS.Platform; desktopLaunch: boolean }
 ): boolean {
-  if (options.platform !== 'win32' || !app.isPackaged || !options.desktopLaunch) {
+  if (
+    IS_AIBO_WORKSPACE ||
+    options.platform !== 'win32' ||
+    !app.isPackaged ||
+    !options.desktopLaunch
+  ) {
     return false
   }
   if (app.isDefaultProtocolClient('orca')) {

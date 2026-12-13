@@ -4,7 +4,7 @@ import type {
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
 
-export type TabReferenceKind = 'terminal' | 'chat' | 'editor' | 'browser'
+export type TabReferenceKind = 'terminal' | 'chat' | 'editor' | 'browser' | 'aibo'
 
 export type TabReference = {
   unifiedTabId: string

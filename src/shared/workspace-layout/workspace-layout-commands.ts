@@ -17,7 +17,7 @@ import type {
 } from './workspace-layout-command-types'
 import {
   openAgentSessionTab,
-  openRoomTab,
+  openRoomOrAiboTab,
   openBrowserTab,
   openEditorTab
 } from './commands/workspace-layout-content-commands'
@@ -63,7 +63,8 @@ const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'openBrowserTab',
   'openAgentSessionTab',
   'openSimulatorTab',
-  'openRoomTab'
+  'openRoomTab',
+  'openAiboTab'
 ])
 
 export function renameTabCommandsOf(command: RenameTabsCommand): CommandOf<'renameTab'>[] {
@@ -184,7 +185,8 @@ function applyCommand(
     case 'openAgentSessionTab':
       return openInNewGroup(model, command, (next) => openAgentSessionTab(next, command, context))
     case 'openRoomTab':
-      return openInNewGroup(model, command, (next) => openRoomTab(next, command, context))
+    case 'openAiboTab':
+      return openInNewGroup(model, command, (next) => openRoomOrAiboTab(next, command, context))
     case 'startPane':
       return startPane(model, command, context)
     case 'restartPane':

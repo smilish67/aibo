@@ -207,32 +207,34 @@ export function holdsBrowserPage(model: WorkspaceLayoutModel, pageId: string): b
   )
 }
 
-/** A bot group's room: a chat tab whose entity is the group, in the group's home workspace. */
-export function openRoomTab(
+/** Room and Aibo tabs carry their own entity without a terminal, file or browser record. */
+export function openRoomOrAiboTab(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'openRoomTab'>,
+  command: CommandOf<'openRoomTab'> | CommandOf<'openAiboTab'>,
   context: LayoutContext
 ): Applied {
-  const drawn = drawnTabOpen(
-    model,
-    command.workspace,
-    command.tabId,
-    (tab) => tab.kind === 'room' && tab.entityId === command.botGroupId,
-    true
-  )
+  const { workspace, tabId } = command
+  const kind = command.type === 'openRoomTab' ? 'room' : 'aibo'
+  const entityId = command.type === 'openRoomTab' ? command.botGroupId : command.entityId
+  const matches = (tab: LayoutTab): boolean => tab.kind === kind && tab.entityId === entityId
+  const drawn = drawnTabOpen(model, workspace, tabId, matches, true)
   if (drawn) {
     return drawn
   }
+  if (kind === 'aibo') {
+    const existing = model.workspaces[workspace]?.tabs.find(matches)
+    if (existing) {
+      return applied(model, { tabId: existing.id })
+    }
+  }
   const tab = contentTab(context, {
-    ...(command.tabId ? { id: command.tabId } : {}),
+    ...(tabId ? { id: tabId } : {}),
     ...(command.createdAt !== undefined ? { createdAt: command.createdAt } : {}),
-    kind: 'room',
-    entityId: command.botGroupId
+    kind,
+    entityId
   })
-  const target = withSendersGroup(model, command.workspace, command.groupId)
-  return applied(placeContentTab(target, command.workspace, tab, command, context).model, {
-    tabId: tab.id
-  })
+  const target = withSendersGroup(model, workspace, command.groupId)
+  return applied(placeContentTab(target, workspace, tab, command, context).model, { tabId: tab.id })
 }
 
 export function openAgentSessionTab(

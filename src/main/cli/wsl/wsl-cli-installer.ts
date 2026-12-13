@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
@@ -20,6 +21,7 @@ import {
   buildWslCliStatus,
   readWslCliCommandFile,
   resolveReadyWslCliState,
+  unsupportedWslCliStatus,
   WslCliLoginPathUnavailableError,
   WslCliUnreachableError,
   type WslCliRun,
@@ -66,6 +68,12 @@ export class WslCliInstaller {
   }
 
   async getStatus(): Promise<CliInstallStatus> {
+    if (IS_AIBO_WORKSPACE) {
+      return unsupportedWslCliStatus(
+        'launch_mode_unavailable',
+        'Aibo leaves the WSL CLI registration unchanged.'
+      )
+    }
     const ready = await resolveReadyWslCliState({
       platform: this.platform,
       distro: this.distro,
@@ -204,6 +212,9 @@ export class WslCliInstaller {
   }
 
   async install(precomputedStatus?: CliInstallStatus): Promise<CliInstallStatus> {
+    if (IS_AIBO_WORKSPACE) {
+      return this.getStatus()
+    }
     // Reuse repair's fresh probe to avoid duplicate WSL round trips.
     const status = precomputedStatus ?? (await this.getStatus())
     if (!status.supported || !status.commandPath || !status.launcherPath) {

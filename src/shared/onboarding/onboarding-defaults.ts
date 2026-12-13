@@ -4,11 +4,11 @@ import type { OnboardingChecklistState, OnboardingState } from './onboarding-sta
 export const ONBOARDING_FINAL_STEP = 5
 export const ONBOARDING_FLOW_VERSION = 4
 
-export function getDefaultOnboardingState(): OnboardingState {
+export function getDefaultOnboardingState(skipWizard = false): OnboardingState {
   return {
     flowVersion: ONBOARDING_FLOW_VERSION,
-    closedAt: null,
-    outcome: null,
+    closedAt: skipWizard ? Date.now() : null,
+    outcome: skipWizard ? 'dismissed' : null,
     lastCompletedStep: -1,
     checklist: {
       addedRepo: false,
@@ -22,7 +22,7 @@ export function getDefaultOnboardingState(): OnboardingState {
       addedFolder: false,
       openedFile: false,
       ranAgentOnFile: false,
-      dismissed: false
+      dismissed: skipWizard
     } satisfies OnboardingChecklistState
   }
 }

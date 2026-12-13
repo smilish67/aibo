@@ -14,7 +14,7 @@ export async function sendMessageToAgent(args: {
   prompt: string
   /** False leaves the prompt unsent in a terminal agent's input; a chat takes it in its composer instead. */
   submit?: boolean
-}): Promise<ActiveAgentNotesSendResult> {
+}): Promise<ActiveAgentNotesSendResult & { clientMessageId?: string }> {
   const { target, worktreeId, submit = true } = args
   const prompt = args.prompt.trim()
   if (!prompt) {
@@ -59,7 +59,10 @@ export async function sendMessageToAgent(args: {
   if (relaunched) {
     const result = await relaunched
     return result.delivered
-      ? { status: 'sent' }
+      ? {
+          status: 'sent',
+          ...(result.clientMessageId ? { clientMessageId: result.clientMessageId } : {})
+        }
       : result.unconfirmed
         ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
         : { status: 'not-writable', code: 'session-send-refused' }
@@ -74,9 +77,12 @@ export async function sendMessageToAgent(args: {
   if (!sent) {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
-  const outcome = await sent.outcome
+  const { outcome, disposition } = await sent.settlement
   return outcome === 'recorded'
-    ? { status: 'sent' }
+    ? {
+        status: 'sent',
+        ...(disposition === 'dispatched' ? { clientMessageId: sent.clientMessageId } : {})
+      }
     : outcome === 'unconfirmed'
       ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
       : { status: 'not-writable', code: 'session-send-refused' }

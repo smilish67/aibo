@@ -24,25 +24,26 @@ let receiver: ((message: unknown) => void) | null = null
 
 // Capture listeners in the isolated world see every real input first; page script can neither
 // forge `isTrusted` nor stop these from running.
-window.addEventListener('pointerdown', (event) => gestures.note(event), true)
-window.addEventListener(
-  'keydown',
-  (event) => {
-    gestures.note(event)
-    // Why its own channel: the page can post any envelope, so a save chord counts only from here.
-    if (event.isTrusted && !event.repeat && (event.metaKey || event.ctrlKey)) {
-      ipcRenderer.sendToHost(PRELOAD_PLUGIN_FRAME_KEY_CHANNEL, {
-        key: String(event.key).slice(0, 64),
-        code: String(event.code).slice(0, 64),
-        metaKey: event.metaKey,
-        ctrlKey: event.ctrlKey,
-        altKey: event.altKey,
-        shiftKey: event.shiftKey
-      })
-    }
-  },
-  true
-)
+const onPointer = (event: PointerEvent): void => gestures.note(event)
+const onKey = (event: KeyboardEvent): void => {
+  gestures.note(event)
+  // Why its own channel: the page can post any envelope, so a save chord counts only from here.
+  if (event.isTrusted && !event.repeat && (event.metaKey || event.ctrlKey)) {
+    ipcRenderer.sendToHost(PRELOAD_PLUGIN_FRAME_KEY_CHANNEL, {
+      key: String(event.key).slice(0, 64),
+      code: String(event.code).slice(0, 64),
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      shiftKey: event.shiftKey
+    })
+  }
+}
+function observeInput(): void {
+  window.addEventListener('pointerdown', onPointer, true)
+  window.addEventListener('keydown', onKey, true)
+}
+observeInput()
 
 /** A refused request still settles: the page gets the same error the host would have sent. */
 function refuse(message: unknown, refusal: PluginFrameSendRefusal): void {
@@ -87,9 +88,18 @@ if (process.isMainFrame && document.contentType === 'text/html') {
       },
       (receive: (message: unknown) => void) => {
         receiver = receive
-        ipcRenderer.on(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, (_event, message: unknown) =>
+        ipcRenderer.on(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, (_event, message: unknown) => {
           receive(message)
-        )
+          // The artifact bootstrap's document.open() cleared the capture listeners in every world.
+          if (
+            typeof message === 'object' &&
+            message &&
+            'type' in message &&
+            message.type === 'start'
+          ) {
+            observeInput()
+          }
+        })
       }
     ]
   })

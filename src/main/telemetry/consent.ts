@@ -1,5 +1,6 @@
 // Centralize runtime consent precedence. Environment/CI overrides never mutate persisted preference, so removing them restores user intent.
 
+import { IS_AIBO_WORKSPACE } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-consent-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -59,7 +60,7 @@ function resolveEnvOverride(): ConsentState | null {
   if (isEnvVarTruthy('DO_NOT_TRACK')) {
     return { effective: 'disabled', reason: 'do_not_track' }
   }
-  if (isEnvVarTruthy('ORCA_TELEMETRY_DISABLED')) {
+  if (IS_AIBO_WORKSPACE || isEnvVarTruthy('ORCA_TELEMETRY_DISABLED')) {
     return { effective: 'disabled', reason: 'orca_disabled' }
   }
   // Any nonempty CI marker disables transmission, including non-boolean build IDs.

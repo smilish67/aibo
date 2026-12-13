@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../shared/app-lifecycle/identity/aibo-workspace'
 import { mkdir, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
@@ -31,7 +32,7 @@ export class CliInstaller extends CliPathRegistration {
   }
 
   async getStatus(): Promise<CliInstallStatus> {
-    const defaultSpec = this.resolveInstallSpec()
+    const defaultSpec = IS_AIBO_WORKSPACE ? null : this.resolveInstallSpec()
     if (!defaultSpec) {
       return {
         platform: this.platform,
@@ -44,8 +45,10 @@ export class CliInstaller extends CliPathRegistration {
         supported: false,
         state: 'unsupported',
         currentTarget: null,
-        unsupportedReason: 'platform_not_supported',
-        detail: 'CLI registration is not implemented on this platform.'
+        unsupportedReason: IS_AIBO_WORKSPACE ? 'launch_mode_unavailable' : 'platform_not_supported',
+        detail: IS_AIBO_WORKSPACE
+          ? 'The bundled CLI is available inside Aibo terminals. System command registration is disabled.'
+          : 'CLI registration is not implemented on this platform.'
       }
     }
 
@@ -104,6 +107,9 @@ export class CliInstaller extends CliPathRegistration {
   }
 
   async install(): Promise<CliInstallStatus> {
+    if (IS_AIBO_WORKSPACE) {
+      return this.getStatus()
+    }
     return this.runAppImageRegistrationOperation(() => this.installUnlocked())
   }
 
@@ -161,6 +167,9 @@ export class CliInstaller extends CliPathRegistration {
   }
 
   async remove(): Promise<CliInstallStatus> {
+    if (IS_AIBO_WORKSPACE) {
+      return this.getStatus()
+    }
     return this.runAppImageRegistrationOperation(() => this.removeUnlocked())
   }
 

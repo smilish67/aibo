@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
+import { prepareAiboDevLaunch } from '../instance-isolation/dev-instance-isolation.mjs'
 import { getDefaultSeedSource, seedDevProfile } from './dev-profile-seed.mjs'
 
 const USAGE = `Usage: pnpm dev:fresh [--] [--keep] [--seed-from[=<profile dir>]] [-- <pnpm dev args>]
 
   --keep                 keep the temporary profile after exit
   --seed-from[=<dir>]    start from a slim copy of a profile (projects, workspaces, settings,
-                         SSH targets, account session); default: orca-dev, else the installed app
+                         SSH targets, account session); default: AiboWorkspace-dev, else the installed app
   ORCA_FRESH_PROFILE_DIR=<dir>   use (and keep) a fixed profile directory`
 
 const TEMP_PREFIX = 'orca-fresh-profile-'
@@ -39,6 +40,7 @@ function parseArgs(argv) {
   return options
 }
 
+prepareAiboDevLaunch()
 const argv = process.argv.slice(2)
 const options = parseArgs(argv[0] === '--' ? argv.slice(1) : argv)
 if (options.help) {

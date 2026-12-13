@@ -1,3 +1,4 @@
+import { DEV_PROFILE_DIRECTORY } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { dirname, join, resolve } from 'node:path'
 import { SERVE_USER_DATA_PATH_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import { getPlatformUserDataPath } from './metadata'
@@ -14,7 +15,7 @@ export function resolveLaunchUserDataPath(env: NodeJS.ProcessEnv = process.env):
   }
   if (launchesDevApp(env)) {
     return resolve(
-      env.ORCA_DEV_USER_DATA_PATH || join(dirname(getPlatformUserDataPath()), 'orca-dev')
+      env.ORCA_DEV_USER_DATA_PATH || join(dirname(getPlatformUserDataPath()), DEV_PROFILE_DIRECTORY)
     )
   }
   return getPlatformUserDataPath()

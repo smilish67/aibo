@@ -1,4 +1,4 @@
-//! Launches the Orca CLI by running the packaged Electron binary as Node.
+//! Launches Aibo's Orca-compatible CLI by running the packaged Electron binary as Node.
 //!
 //! Why a native binary rather than the `.cmd` alone: `cmd.exe` reparses `%*` and
 //! executes or truncates embedded newlines, so orchestration message bodies
@@ -40,21 +40,21 @@ fn main() {
 
     let Some(resources_directory) = launcher.parent().and_then(Path::parent) else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate Aibo.exe next to \"{}\"",
             launcher.display()
         ))
     };
     let Some(app_directory) = resources_directory.parent() else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate Aibo.exe next to \"{}\"",
             resources_directory.display()
         ))
     };
 
-    let electron_path = app_directory.join("Orca.exe");
+    let electron_path = app_directory.join("Aibo.exe");
     if !electron_path.is_file() {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate Aibo.exe next to \"{}\"",
             resources_directory.display()
         ));
     }
@@ -66,10 +66,38 @@ fn main() {
         .join("index.js");
     if !cli_path.is_file() {
         fail(&format!(
-            "Unable to locate the Orca CLI entrypoint at \"{}\"",
+            "Unable to locate the Aibo CLI entrypoint at \"{}\"",
             cli_path.display()
         ));
     }
+
+    // An Orca terminal can pass its own profile when starting this launcher.
+    let from_aibo = env::var("AIBO_WORKSPACE_LAUNCH").as_deref() == Ok("1");
+    if !from_aibo {
+        // Keep this in sync with prepareAiboLaunch. Stale discovery values can
+        // redirect an open request to the parent workspace.
+        for name in [
+            "ORCA_CLI_BIN_DIR",
+            "ORCA_APP_EXECUTABLE",
+            "ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT",
+            "ORCA_OPEN_COMMAND",
+            "ORCA_RUNTIME_SOURCE_ID",
+            "ORCA_RUNTIME_SOURCE_INCARNATION",
+            "ORCA_RUNTIME_SOURCE_PROFILE_PATH",
+        ] {
+            env::remove_var(name);
+        }
+    }
+    if !from_aibo || env::var_os("ORCA_USER_DATA_PATH").is_none_or(|path| path.is_empty()) {
+        let app_data = env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| fail("Unable to locate the Aibo workspace profile"));
+        env::set_var("ORCA_USER_DATA_PATH", app_data.join("AiboWorkspace"));
+        env::remove_var("ORCA_DEV_USER_DATA_PATH");
+    }
+    env::set_var("AIBO_WORKSPACE_LAUNCH", "1");
+    env::set_var("ORCA_TELEMETRY_DISABLED", "1");
 
     // Preserve duplicate PATH/Path entries by inheriting this process’s environment verbatim; an explicit map broke #12046.
     move_environment_variable("NODE_OPTIONS", "ORCA_NODE_OPTIONS");

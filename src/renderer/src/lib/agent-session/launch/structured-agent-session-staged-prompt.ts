@@ -11,6 +11,7 @@ import { publishStructuredAgentSessionSends } from '@/components/native-chat/ses
 import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionSendInput } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
+import type { StructuredAgentSessionSendSettlement } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
 import type { StructuredPromptDeliveryResult } from './structured-agent-session-launch-callers'
 
 type LaunchMessage = Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
@@ -58,6 +59,19 @@ export type StagedStructuredLaunchPrompt = {
 
 const staged = new Map<string, Set<StagedStructuredLaunchPrompt>>()
 
+export function stagedDelivery(
+  prompt: StagedStructuredLaunchPrompt,
+  clientMessageId: string,
+  { outcome, disposition }: StructuredAgentSessionSendSettlement
+): StagedDelivery {
+  return {
+    delivered: outcome === 'recorded',
+    inComposer: !prompt.callerKeepsText && outcome === 'returned',
+    ...(outcome === 'recorded' && disposition === 'dispatched' ? { clientMessageId } : {}),
+    ...(outcome === 'unconfirmed' ? { unconfirmed: true } : {})
+  }
+}
+
 export function stageStructuredLaunchPrompt(
   sessionId: string,
   text: string,
@@ -92,12 +106,9 @@ export function stageStructuredLaunchPrompt(
   const forSession = staged.get(sessionId) ?? new Set()
   forSession.add(prompt)
   staged.set(sessionId, forSession)
-  void prompt.slot?.outcome.then((outcome) => {
-    const result: StagedDelivery = {
-      delivered: outcome === 'recorded',
-      inComposer: !prompt.callerKeepsText && outcome === 'returned',
-      ...(outcome === 'unconfirmed' ? { unconfirmed: true } : {})
-    }
+  const { slot } = prompt
+  void slot?.settlement.then((settlement) => {
+    const result = stagedDelivery(prompt, slot.clientMessageId, settlement)
     if (!prompt.delivery) {
       prompt.delivery = Promise.resolve(result)
       unstageStructuredLaunchPrompt(prompt)
@@ -174,13 +185,9 @@ export function prepareStructuredLaunchPromptForCreate(
   const sent = prompt.slot?.create(target)
   prompt.createSend = sent ?? undefined
   prompt.delivery = sent
-    ? sent.outcome.then((outcome) => {
+    ? sent.settlement.then((settlement) => {
         unstageStructuredLaunchPrompt(prompt)
-        return {
-          delivered: outcome === 'recorded',
-          inComposer: !prompt.callerKeepsText && outcome === 'returned',
-          ...(outcome === 'unconfirmed' ? { unconfirmed: true as const } : {})
-        }
+        return stagedDelivery(prompt, sent.clientMessageId, settlement)
       })
     : Promise.resolve({ delivered: false, inComposer: !prompt.callerKeepsText }).then((outcome) => {
         unstageStructuredLaunchPrompt(prompt)

@@ -1,3 +1,4 @@
+import { IS_AIBO_WORKSPACE } from '../../../shared/app-lifecycle/identity/aibo-workspace'
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
@@ -60,7 +61,9 @@ export type UpdaterSetupOptions = {
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
   checkForUpdates(): void {
-    this.checkForUpdatesInBackground()
+    if (!IS_AIBO_WORKSPACE) {
+      this.checkForUpdatesInBackground()
+    }
   }
 
   checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
@@ -68,11 +71,13 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   }
 
   downloadUpdate(automatic = false): void {
-    super.downloadUpdate(automatic)
+    if (!IS_AIBO_WORKSPACE) {
+      super.downloadUpdate(automatic)
+    }
   }
 
   applyAutomaticUpdatesSetting(): void {
-    if (!this.areBackgroundUpdateChecksEnabled()) {
+    if (IS_AIBO_WORKSPACE || !this.areBackgroundUpdateChecksEnabled()) {
       this.clearAutomaticUpdateTimers()
       this.cancelInFlightBackgroundUpdateCheck()
       return
@@ -94,7 +99,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
   ): void {
-    super.quitAndInstall(trigger, isCurrentTeamRestart)
+    if (!IS_AIBO_WORKSPACE) {
+      super.quitAndInstall(trigger, isCurrentTeamRestart)
+    }
   }
 
   isQuittingForUpdate(): boolean {
@@ -147,7 +154,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
-    return super.listAvailableReleaseBuilds(channel, options)
+    return IS_AIBO_WORKSPACE ? [] : super.listAvailableReleaseBuilds(channel, options)
   }
 
   dismissNudge(): void {
@@ -194,7 +201,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       })
     }
 
-    if (!app.isPackaged) {
+    if (IS_AIBO_WORKSPACE || !app.isPackaged) {
       return
     }
 

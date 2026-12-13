@@ -40,6 +40,7 @@ export type TabBarItem =
       isPinned: boolean
       data: BrowserWorkspace & { tabId?: string }
     }
+  | { type: 'aibo'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
   | { type: 'simulator'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
   /** A bot group's room, drawn from its unified tab alone like the simulator. */
   | { type: 'room'; id: string; unifiedTabId: string; isPinned: boolean; data: Tab }
@@ -97,8 +98,7 @@ export function buildOrderedTabItems({
   terminalIds,
   editorFileIds,
   browserTabIds,
-  simulatorTabIds,
-  roomTabIds = [],
+  recordlessTabIds,
   agentSessionTabIds,
   terminalMap,
   editorMap,
@@ -110,8 +110,7 @@ export function buildOrderedTabItems({
   terminalIds: string[]
   editorFileIds: string[]
   browserTabIds: string[]
-  simulatorTabIds: string[]
-  roomTabIds?: string[]
+  recordlessTabIds: string[]
   agentSessionTabIds: string[]
   terminalMap: Map<string, TerminalTab & { unifiedTabId?: string }>
   editorMap: Map<string, OpenFile & { tabId?: string }>
@@ -124,7 +123,7 @@ export function buildOrderedTabItems({
     terminalIds,
     editorFileIds,
     browserTabIds,
-    [...simulatorTabIds, ...roomTabIds],
+    recordlessTabIds,
     agentSessionTabIds
   )
   const items: TabBarItem[] = []
@@ -166,7 +165,11 @@ export function buildOrderedTabItems({
       continue
     }
     const recordless = unifiedTabByVisibleId.get(id)
-    if (recordless?.contentType === 'simulator' || recordless?.contentType === 'room') {
+    if (
+      recordless?.contentType === 'simulator' ||
+      recordless?.contentType === 'room' ||
+      recordless?.contentType === 'aibo'
+    ) {
       items.push({
         type: recordless.contentType,
         id,
@@ -226,6 +229,9 @@ export function findActiveVisibleTabId(
     }
     if (item.type === 'simulator') {
       return active.activeTabType === 'simulator' && item.id === active.activeSimulatorTabId
+    }
+    if (item.type === 'aibo') {
+      return active.activeTabType === 'aibo' && item.id === active.activeTabId
     }
     if (item.type === 'agent-session' || item.type === 'room') {
       // Structured-chat callers pass their unified tab ID; the background terminal’s activeTabId cannot identify this item.

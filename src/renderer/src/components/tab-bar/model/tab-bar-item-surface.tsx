@@ -95,6 +95,9 @@ export function renderTabBarItems({
     if (item.type === 'simulator') {
       return activeTabType === 'simulator' && item.id === activeSimulatorTabId
     }
+    if (item.type === 'aibo') {
+      return activeTabType === 'aibo' && item.id === activeTabId
+    }
     if (item.type === 'agent-session' || item.type === 'room') {
       return activeTabType === 'agent-session' && item.id === activeTabId
     }

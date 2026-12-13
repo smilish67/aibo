@@ -6,12 +6,19 @@ import { expectTabFacts, type PendingTabFacts } from './layout-owner-pending-tab
 
 type ContentTabOpenCommand = Extract<
   WindowLayoutCommand,
-  { type: 'openBrowserTab' | 'openAgentSessionTab' | 'openSimulatorTab' | 'openRoomTab' }
+  {
+    type:
+      | 'openBrowserTab'
+      | 'openAgentSessionTab'
+      | 'openSimulatorTab'
+      | 'openRoomTab'
+      | 'openAiboTab'
+  }
 >
 
 export type ContentTabOpen = {
   worktreeId: string
-  /** What the tab shows: a browser record, chat session, bot group or the simulator tab itself. */
+  /** What the tab shows: a browser record, chat session, bot group, Aibo entity or simulator tab. */
   entityId: string
   command: ContentTabOpenCommand
   facts: Omit<PendingTabFacts, 'worktreeId' | 'tabId'>

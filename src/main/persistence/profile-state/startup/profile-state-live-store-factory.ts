@@ -1,4 +1,5 @@
 import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
+import { prepareInitialHomeDirectory } from '../../loading-store/profile-loading/initial-home-workspace'
 import { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
 import { hydrateProfileSecretsForLoad } from '../../loading-store/profile-loading/hydrate-profile-secrets'
 import { Store } from '../../loading-store/store'
@@ -62,6 +63,9 @@ export async function createLiveProfileStateStore(
       parsed,
       serializedState
     )
+    if (options.initializeHomeWorkspace && prepared.classification === 'neither') {
+      await prepareInitialHomeDirectory()
+    }
     const initialAuthorityState =
       initial.takeParsedState || hydratedParsed !== undefined
         ? { authority, takeParsedState: () => hydratedParsed }

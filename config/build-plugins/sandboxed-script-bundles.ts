@@ -17,6 +17,7 @@ export const ONE_BYTE_UNMINIFIED_OUTPUT = {
 } as const
 
 const GUEST_PRELOADS = [
+  { entry: 'src/preload/amadeus-guest.ts', fileName: 'amadeus-guest-preload.js' },
   { entry: 'src/preload/browser-extension-preload.ts', fileName: 'browser-extension-preload.js' },
   { entry: 'src/preload/browser-guest.ts', fileName: 'browser-guest-preload.js' },
   {
