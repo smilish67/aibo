@@ -1,18 +1,32 @@
 import { useState } from 'react'
-import { Check, Send } from 'lucide-react'
+import { BookOpen, Check, Send } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { Attachment, Citation, Field, FileChoice } from './controls'
+import { LinkPicker, NoteLinks, type NoteNavigation } from './NoteLinks'
+import { linkTarget, noteLinkLimit } from './note-links'
 import { promoteDraft, type Note, type Draft, type RecordsViewProps } from './model'
 
-export function NoteText({ draft, view }: { draft: Draft; view: RecordsViewProps }) {
+export function NoteText({
+  draft,
+  view,
+  navigation,
+  showTitle = true
+}: {
+  draft: Draft
+  view: RecordsViewProps
+  navigation?: NoteNavigation
+  showTitle?: boolean
+}) {
   const t = useTranslate()
   return (
     <div className="space-y-3">
-      <h2 className="select-text text-xl font-semibold break-words">{draft.title}</h2>
+      {showTitle && (
+        <h2 className="select-text text-xl font-semibold break-words">{draft.title}</h2>
+      )}
       <p className="select-text text-sm leading-6 whitespace-pre-wrap break-words">{draft.body}</p>
       <h3 className="text-xs font-semibold text-muted-foreground">
         {t('aibo.evidence_5d00ad', 'Evidence')}
@@ -22,6 +36,7 @@ export function NoteText({ draft, view }: { draft: Draft; view: RecordsViewProps
       )}
       {draft.source && <Citation source={draft.source} view={view} />}
       {draft.file && <Attachment file={draft.file} view={view} />}
+      {navigation && <NoteLinks navigation={navigation} links={draft.links} />}
     </div>
   )
 }
@@ -30,20 +45,32 @@ export function EditDraft({
   note,
   draft,
   view,
+  navigation,
   save,
   onCancel
 }: {
   note: Note
   draft: Draft
   view: RecordsViewProps
+  navigation: NoteNavigation
   save: (item: Note) => void
   onCancel: () => void
 }) {
   const t = useTranslate()
   const [confirming, confirm] = useState(false)
-  const ready = Boolean(
-    draft.title.trim() && draft.body.trim() && (draft.citation.trim() || draft.source)
+  const links = draft.links ?? []
+  const validLinks =
+    links.length <= noteLinkLimit &&
+    new Set(links.map((link) => link.noteId)).size === links.length &&
+    links.every((link) => linkTarget(navigation.notes, note.id, link))
+  const invalidLinks = !validLinks && (
+    <p role="alert" className="text-xs text-destructive">
+      {t('aibo.note_link_invalid', 'Remove unavailable or duplicate links before approving.')}
+    </p>
   )
+  const ready =
+    validLinks &&
+    Boolean(draft.title.trim() && draft.body.trim() && (draft.citation.trim() || draft.source))
   function change(patch: Partial<Draft>) {
     save({ ...note, draft: { ...draft, ...patch } })
   }
@@ -57,7 +84,8 @@ export function EditDraft({
             { value0: note.versions.length + 1 }
           )}
         </p>
-        <NoteText draft={draft} view={view} />
+        <NoteText draft={draft} view={view} navigation={navigation} />
+        {invalidLinks}
         <div className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="ghost" onClick={() => confirm(false)}>
             {t('aibo.back_to_editing_13cb82', 'Back to editing')}
@@ -72,12 +100,30 @@ export function EditDraft({
   }
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Badge variant="compactMuted">{t('aibo.draft_d9aaeb', 'Draft')}</Badge>
         {note.versions.length > 0 && (
-          <Button size="xs" variant="ghost" onClick={onCancel}>
-            {t('aibo.cancel_edits_b53a49', 'Cancel edits')}
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="ghost-muted-inset"
+              size="xs"
+              onClick={(event) =>
+                navigation.open(
+                  { noteId: note.id, version: note.versions.length },
+                  event.currentTarget
+                )
+              }
+            >
+              <BookOpen />
+              {t('aibo.note_link_read', 'View approved version {{version}}', {
+                version: note.versions.length
+              })}
+            </Button>
+            <Button size="xs" className="ml-auto" variant="ghost" onClick={onCancel}>
+              {t('aibo.cancel_edits_b53a49', 'Cancel edits')}
+            </Button>
+          </>
         )}
       </div>
       <Field label={t('aibo.heading_078b3a', 'Heading')}>
@@ -117,19 +163,37 @@ export function EditDraft({
         />
       </Field>
       {draft.source && <Citation source={draft.source} view={view} />}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <LinkPicker
+          navigation={navigation}
+          links={links}
+          onAdd={(link) => change({ links: [...links, link] })}
+        />
         <FileChoice value={draft.file} files={view.files} onChange={(file) => change({ file })} />
         {draft.file && <Attachment file={draft.file} view={view} />}
       </div>
+      <NoteLinks
+        navigation={navigation}
+        links={links}
+        onRemove={(index) => {
+          const remaining = links.filter((_, position) => position !== index)
+          change({ links: remaining.length ? remaining : undefined })
+        }}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">
-          {ready
-            ? t('aibo.this_stays_a_draft_until_0ca95f', 'This stays a draft until you approve it.')
-            : t(
-                'aibo.add_a_title_content_and_ab2c0c',
-                'Add a title, content, and evidence before approving.'
-              )}
-        </p>
+        {invalidLinks || (
+          <p className="text-xs text-muted-foreground">
+            {ready
+              ? t(
+                  'aibo.this_stays_a_draft_until_0ca95f',
+                  'This stays a draft until you approve it.'
+                )
+              : t(
+                  'aibo.add_a_title_content_and_ab2c0c',
+                  'Add a title, content, and evidence before approving.'
+                )}
+          </p>
+        )}
         <Button size="sm" disabled={!ready} onClick={() => confirm(true)}>
           {t('aibo.review_and_approve_641982', 'Review and approve')}
         </Button>

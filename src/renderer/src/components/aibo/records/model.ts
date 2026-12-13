@@ -1,3 +1,4 @@
+import { noteLinkLimit } from './note-links'
 import { watch } from './watch'
 import type { Area } from '../area-store'
 import type { RequestOrigin } from '../sessions/delegation'
@@ -62,24 +63,25 @@ const appointment = link.extend({
   details: z.string()
 })
 
+const noteLink = z.object({ noteId: id, version: z.number().int().positive() })
 const draft = z.object({
   title: z.string(),
   body: z.string(),
   citation: z.string(),
   file: link.optional(),
-  source: reference.optional()
+  source: reference.optional(),
+  links: z.array(noteLink).max(noteLinkLimit).optional()
 })
+const edition = draft
+  .extend({ title, body: title, approvedAt: z.number() })
+  .refine((d) => d.citation.trim() || d.source)
 const note = z
   .object({
     id,
     draft: draft.optional(),
     standard: id.optional(),
     watch: watch.optional(),
-    versions: z.array(
-      draft
-        .extend({ title, body: title, approvedAt: z.number() })
-        .refine((d) => d.citation.trim() || d.source)
-    )
+    versions: z.array(edition)
   })
   .refine((item) => item.draft || item.versions.length > 0)
 const rule = link.extend({
@@ -215,22 +217,19 @@ export function saveItem<T extends { id: string }>(all: T[], item: T): T[] {
   return [item, ...all.filter(({ id }) => id !== item.id)]
 }
 export function promoteDraft(item: Note, approvedAt: number): Note {
-  const draft = item.draft
-  if (!draft?.title.trim() || !draft.body.trim() || !(draft.citation.trim() || draft.source)) {
+  const approved = item.draft && edition.safeParse({ ...item.draft, approvedAt }).data
+  if (!approved) {
     return item
   }
   return {
     id: item.id,
     watch:
       item.watch &&
-      draft.source?.kind === 'channels' &&
-      item.versions.at(-1)?.source?.id === draft.source.id
+      approved.source?.kind === 'channels' &&
+      item.versions.at(-1)?.source?.id === approved.source.id
         ? { ...item.watch, auto: undefined, files: undefined }
         : undefined,
-    versions: [
-      ...item.versions,
-      { ...draft, title: draft.title.trim(), body: draft.body.trim(), approvedAt }
-    ]
+    versions: [...item.versions, approved]
   }
 }
 export function noteTitle(item: Note): string {

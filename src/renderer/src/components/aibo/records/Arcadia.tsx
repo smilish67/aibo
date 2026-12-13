@@ -1,7 +1,11 @@
 import { noteTarget } from './impact'
 import { useState } from 'react'
-import { BookOpen, Check, FilePenLine, History, Pencil } from 'lucide-react'
+import { BookOpen, Check, FilePenLine, Pencil, Network } from 'lucide-react'
 import { EditDraft, NoteText } from './NoteDraft'
+import { Backlinks, type NoteNavigation } from './NoteLinks'
+import { RecordMap } from './RecordMap'
+import type { NoteLink } from './note-links'
+import { NoteHistory, NoteReader } from './NoteReader'
 import { ChangedSource } from './ChangedSource'
 import { areaStandards } from '../knowledge/standards'
 import { AreaStandard, StandardBadge } from './AreaStandard'
@@ -43,17 +47,31 @@ export function NoteRow({
 function NoteDetails({
   item,
   view,
+  navigation,
+  openMap,
   save,
   discard
 }: {
   item: Note
   view: RecordsViewProps
+  navigation: NoteNavigation
+  openMap: () => void
   save: (item: Note) => void
   discard: () => void
 }) {
   const t = useTranslate()
   const [askDiscard, setAskDiscard] = useState(false)
   const current = item.versions.at(-1)
+  function revise(source?: Note['versions'][number]['source']) {
+    if (!current || item.draft) {
+      return
+    }
+    const { title, body, citation, file, links } = current
+    save({
+      ...item,
+      draft: { title, body, citation, file, source: source ?? current.source, links }
+    })
+  }
   return (
     <>
       {askDiscard && item.draft && (
@@ -81,6 +99,7 @@ function NoteDetails({
           note={item}
           draft={item.draft}
           view={view}
+          navigation={navigation}
           save={save}
           onCancel={() => setAskDiscard(true)}
         />
@@ -95,22 +114,23 @@ function NoteDetails({
                 })}
               </Badge>
               <span className="text-xs text-muted-foreground">{stamp(current.approvedAt)}</span>
-              <Button
-                size="xs"
-                variant="outline"
-                className="ml-auto"
-                onClick={() => {
-                  const { title, body, citation, file, source } = current
-                  save({ ...item, draft: { title, body, citation, file, source } })
-                }}
-              >
+              <Button size="xs" variant="outline" className="ml-auto" onClick={() => revise()}>
                 <Pencil />
                 {t('aibo.create_new_version_149bc5', 'Create new version')}
               </Button>
             </div>
-            <NoteText draft={current} view={view} />
+            <NoteText draft={current} view={view} navigation={navigation} />
           </>
         )
+      )}
+      {current && (
+        <div className="space-y-2">
+          <Backlinks navigation={navigation} />
+          <Button variant="outline" size="sm" onClick={openMap}>
+            <Network />
+            {t('aibo.map_open', 'Record map')}
+          </Button>
+        </div>
       )}
       {current && <AreaStandard note={item} view={view} save={save} />}
       {current?.source && (
@@ -118,14 +138,7 @@ function NoteDetails({
           view={view}
           target={noteTarget(item)}
           onWatch={(watch) => save({ ...item, watch })}
-          onDraft={
-            item.draft
-              ? undefined
-              : (source) => {
-                  const { title, body, citation, file } = current
-                  save({ ...item, draft: { title, body, citation, file, source } })
-                }
-          }
+          onDraft={item.draft ? undefined : revise}
         />
       )}
       {item.draft && !current && (
@@ -133,26 +146,7 @@ function NoteDetails({
           {t('aibo.delete_draft_5d07aa', 'Delete draft')}
         </Button>
       )}
-      {current && (
-        <section className="space-y-2 border-t pt-4">
-          <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <History className="size-3.5" />
-            {t('aibo.version_history_9964c4', 'Version history')}
-          </h3>
-          {item.versions.toReversed().map((edition, index) => (
-            <details key={item.versions.length - index} className="space-y-3">
-              <summary className="cursor-pointer rounded-md px-2 py-1.5 text-sm break-words hover:bg-accent">
-                {t('aibo.version_f0ed01', 'Version {{value0}} · {{value1}} · {{value2}}', {
-                  value0: item.versions.length - index,
-                  value1: stamp(edition.approvedAt),
-                  value2: edition.title
-                })}
-              </summary>
-              <NoteText draft={edition} view={view} />
-            </details>
-          ))}
-        </section>
-      )}
+      {current && <NoteHistory item={item} view={view} navigation={navigation} />}
     </>
   )
 }
@@ -160,12 +154,18 @@ function NoteDetails({
 export function Arcadia(view: RecordsViewProps) {
   const t = useTranslate()
   const { records, onChange } = view
+  const [map, setMap] = useState<NoteLink>()
   const [selected, select] = useState(view.focusId)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const standards = areaStandards(records.notes, view.channels)
+  const byId = new Map<string, Note | undefined>()
+  for (const note of records.notes) {
+    byId.set(note.id, byId.has(note.id) ? undefined : note)
+  }
   const list = records.notes.filter(
     (note) =>
+      byId.get(note.id) &&
       (filter !== 'standard' || note.standard) &&
       (filter !== 'draft' || note.draft) &&
       (filter !== 'approved' || note.versions.length) &&
@@ -183,7 +183,7 @@ export function Arcadia(view: RecordsViewProps) {
           )
       )
   )
-  const item = selected ? records.notes.find((n) => n.id === selected) : list[0]
+  const item = selected ? byId.get(selected) : list[0]
   function save(note: Note) {
     onChange({ ...records, notes: saveItem(records.notes, note) })
     select(note.id)
@@ -204,10 +204,13 @@ export function Arcadia(view: RecordsViewProps) {
     onChange({ ...records, notes: records.notes.filter((n) => n.id !== item.id) })
     select(undefined)
   }
+  if (map) {
+    return <RecordMap view={view} start={map} close={() => setMap(undefined)} />
+  }
   return (
     <Desk
       selected={selected}
-      create="새 초안"
+      create={t('aibo.nav_new_draft', 'New draft')}
       onCreate={create}
       onBack={() => select(undefined)}
       list={
@@ -231,6 +234,11 @@ export function Arcadia(view: RecordsViewProps) {
               ['standard', t('aibo.standard_label', 'Area standard')]
             ]}
           />
+          {byId.size < records.notes.length && (
+            <p role="alert" className="text-xs text-destructive">
+              {t('aibo.note_duplicate_ids', 'Records with duplicate IDs are unavailable.')}
+            </p>
+          )}
           <div>
             {list.map((n) => (
               <NoteRow
@@ -251,7 +259,27 @@ export function Arcadia(view: RecordsViewProps) {
       }
     >
       {item ? (
-        <NoteDetails key={item.id} item={item} view={view} save={save} discard={discard} />
+        <NoteReader
+          key={JSON.stringify([view.areaId, item.id])}
+          sourceId={item.id}
+          byId={byId}
+          view={view}
+        >
+          {(navigation) => (
+            <NoteDetails
+              item={item}
+              view={view}
+              navigation={navigation}
+              openMap={() => setMap({ noteId: item.id, version: item.versions.length })}
+              save={save}
+              discard={discard}
+            />
+          )}
+        </NoteReader>
+      ) : selected ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t('aibo.note_unavailable', 'This record is unavailable in this area.')}
+        </p>
       ) : (
         <div className="space-y-3 py-6">
           <h2 className="text-lg font-semibold">
