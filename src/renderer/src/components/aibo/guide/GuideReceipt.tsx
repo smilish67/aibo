@@ -1,3 +1,4 @@
+import { RequestedModel } from './RequestedModel'
 import { SentKnowledge } from '../knowledge/SentKnowledge'
 import { Check, ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,7 @@ export function Sent({ profile, result }: { profile: string; result: Receipt }) 
               {area.project} / {area.title} / {row.sender}
             </p>
             <p className="text-sm break-words">{row.directLabel}</p>
+            <RequestedModel area={area} row={row} />
             <SentKnowledge notes={area.records.notes} keys={row.knowledgeKeys} />
           </div>
           <div className="flex flex-wrap justify-end gap-2">

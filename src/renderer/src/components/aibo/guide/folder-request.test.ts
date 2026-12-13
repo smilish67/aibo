@@ -33,6 +33,7 @@ it('limits the reviewed paths to one local recipient, checkout and batch without
     { ...target, area: { ...area, id: 'other' } },
     { ...target, area: { ...area, instance: 'reopened' } },
     { ...target, person: { ...person, id: 'same-name' } },
+    { ...target, person: { ...person, chatModel: 'review/v2' } },
     { ...target, person: { ...person, instructions: '공유' } },
     { ...target, workspace: { ...workspace, host: 'runtime:other' as const } }
   ]) {

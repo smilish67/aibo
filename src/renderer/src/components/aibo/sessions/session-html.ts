@@ -3,6 +3,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { companionHtml } from '../../../../../shared/aibo/companion'
 
 export class SessionProblem extends Error {}
+export class ModelUnavailable extends SessionProblem {}
 
 export function latestReply(page: AgentSessionHistoryPage): AgentJournalRenderItem {
   const latest = page.latestTurn

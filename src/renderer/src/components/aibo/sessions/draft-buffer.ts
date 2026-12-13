@@ -88,16 +88,37 @@ function useStack(area: Area) {
   })
 }
 
+// An edit replaces the entry, but keeps the key so the editor stays mounted.
+export function promptBufferEntry(area: Area): Readonly<Prompt> | undefined {
+  const owner = owners.get(area)
+  return (
+    owner &&
+    useBuffers
+      .getState()
+      .stacks.get(owner.scope)
+      ?.find((item) => item.key === owner.key)
+  )
+}
+
+export function editPromptBuffer(area: Area, text: string): void {
+  const owner = owners.get(area)
+  const entries = owner && useBuffers.getState().stacks.get(owner.scope)
+  if (owner && entries && entries[0].key === owner.key && entries[0].text !== text) {
+    replace(owner.scope, [{ ...entries[0], text }, ...entries.slice(1)])
+  }
+}
+
 export function usePromptBuffer(area: Area): [string, (text: string) => void] {
   const prompts = useStack(area)
-  const owner = owners.get(area)
-  function edit(text: string) {
-    const entries = owner && useBuffers.getState().stacks.get(owner.scope)
-    if (owner && entries && entries[0].key === owner.key && entries[0].text !== text) {
-      replace(owner.scope, [{ ...entries[0], text }, ...entries.slice(1)])
-    }
+  return [prompts?.[0].text ?? '', (text) => editPromptBuffer(area, text)]
+}
+
+export function clearSubmittedPrompt(area: Area, submitted: Readonly<Prompt> | undefined): boolean {
+  if (!submitted || submitted !== promptBufferEntry(area)) {
+    return false
   }
-  return [prompts?.[0].text ?? '', edit]
+  clearPromptBuffer(area)
+  return true
 }
 
 export function clearPromptBuffer(area: Area): void {

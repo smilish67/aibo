@@ -173,6 +173,7 @@ export default function CharacterStudio({ area, worktreeId, focusId }: Props) {
           <StudioSlot areaId={area.id} />
         ) : active ? (
           <StudioCharacter
+            worktreeId={worktreeId}
             key={active.id + (edit ? 'editing' : 'saved')}
             area={area}
             person={active}

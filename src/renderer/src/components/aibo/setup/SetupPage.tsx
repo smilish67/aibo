@@ -219,6 +219,7 @@ function SetupForm({
                 </>
               )}
               <ColleagueEditor
+                worktreeId={workspace.id}
                 edit={editing.edit}
                 people={area?.people ?? []}
                 agents={agents}

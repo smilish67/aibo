@@ -15,6 +15,7 @@ import type { PromptDestination } from './SessionPrompt'
 import { DeliveryUncertain, startChat, sendToChat, type SessionAgents } from './session-actions'
 import { samePerson, currentOrigin, type RequestOrigin, type Dispatch } from './delegation'
 import { SessionProblem } from './session-html'
+import { promptBufferEntry } from './draft-buffer'
 import { teamWorkspace } from './team-routing'
 import { directSummary, directTabToken } from './guide-routing'
 
@@ -95,6 +96,12 @@ export async function deliverRequest(
     throw new SessionProblem('아르카디아 기록이나 근거가 바뀌었습니다. 다시 선택하세요.')
   }
   const fromDraft = !directLabel && !quick && !setup
+  const submitted = fromDraft ? promptBufferEntry(area) : undefined
+  const sameDraft = (current: Area) =>
+    !!submitted &&
+    promptBufferEntry(current) === submitted &&
+    current.draftKey === area.draftKey &&
+    current.draft === area.draft
   const origin = fromDraft ? area.draftOrigin : quick
   const teamArea = groupId || directLabel || setup ? area : undefined
   if (groupId && (!person || quick?.kind !== 'channels')) {
@@ -167,7 +174,7 @@ export async function deliverRequest(
         link.instance !== initial.instance ||
         current.title !== area.title ||
         current.project !== area.project ||
-        (fromDraft && (current.draftKey !== area.draftKey || current.draft !== area.draft)) ||
+        (fromDraft && !sameDraft(current)) ||
         !referencesValid(current) ||
         !currentOrigin(current, useAreas.getState().channels, origin)
       ) {
@@ -188,6 +195,7 @@ export async function deliverRequest(
       {
         worktreeId,
         agent: destination.agent,
+        ...(person?.chatModel && { chatModel: person.chatModel }),
         teamArea,
         host,
         canSend,
@@ -246,6 +254,7 @@ export async function deliverRequest(
     origin,
     at: Date.now(),
     agent: tab.agentSessionAgent,
+    ...(!('tab' in destination) && person?.chatModel && { requestedModel: person.chatModel }),
     tabId: tab.id,
     sessionId: tab.entityId,
     worktreeId,
@@ -264,7 +273,7 @@ export async function deliverRequest(
   updateArea(current.id, {
     ...(!current.linkedIds.includes(tab.id) ? { linkedIds: [tab.id, ...current.linkedIds] } : {}),
     dispatches: [record, ...current.dispatches].slice(0, 60),
-    ...(fromDraft && current.draftKey === area.draftKey && current.draft === area.draft
+    ...(fromDraft && sameDraft(current)
       ? { draft: undefined, draftKey: undefined, draftOrigin: undefined }
       : {})
   })

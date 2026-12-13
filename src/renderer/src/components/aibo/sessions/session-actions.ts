@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
@@ -63,6 +64,7 @@ type Launch = {
   worktreeId: string
   host?: ExecutionHostId
   agent: TuiAgent
+  chatModel?: string
   onOpened: (id: string, sessionId?: string) => void
   canSend?: () => boolean
   teamArea?: Area
@@ -119,10 +121,21 @@ export function startChat(args: Launch): Promise<void>
 export function startChat(args: Launch, prompt: string): Promise<string | undefined>
 export async function startChat(args: Launch, prompt?: string): Promise<string | void> {
   const host = launchHost(args)
+  const model = args.chatModel
+  if (model) {
+    const { requireBrainModel } = await import('../colleagues/require-brain-model')
+    await requireBrainModel({ agent: args.agent, host, worktreeId: args.worktreeId }, model)
+    if (launchHost(args) !== host || (args.canSend && !args.canSend())) {
+      throw new SessionProblem(
+        translate('aibo.brain_changed', 'Check the recipient and model again before sending.')
+      )
+    }
+  }
   const plan = planAgentSessionLaunch(useAppStore.getState(), {
     requestId: createNonSecureContextUuid(),
     workspace: worktreeLaunchWorkspace(args.worktreeId),
     requestedSurface: 'chat',
+    ...(model && { chatLaunchOptions: { model } }),
     selectedExecutionHostId: host,
     agent: args.agent,
     prompt,

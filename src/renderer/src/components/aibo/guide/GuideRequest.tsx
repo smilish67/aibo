@@ -17,7 +17,7 @@ import { openArea, setAreaDialog } from '../area-navigation'
 import { type Receipt, Sent } from './GuideReceipt'
 import { sendGuideRequest } from '../sessions/guide-delivery'
 import { DeliveryUncertain } from '../sessions/session-actions'
-import { SessionProblem } from '../sessions/session-html'
+import { ModelUnavailable, SessionProblem } from '../sessions/session-html'
 import { GuideHistory } from './GuideHistory'
 import { GuidePeople, rankedPeople } from './GuidePeople'
 import { GuideTarget, type Proposal } from './GuideTarget'
@@ -32,6 +32,7 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
   const people = rankedPeople(text, areas)
   const [selected, select] = useState<string | undefined>(draft?.recipientKey)
   const [result, setResult] = useState<Receipt>()
+  const [modelFailure, setModelFailure] = useState<{ key: string; message: string }>()
   const [failure, setFailure] = useState<{ message: string; uncertain: boolean }>()
   const person =
     selected === undefined
@@ -61,16 +62,20 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
       setResult({ row, areaId: proposal.area.id, resumed: !!proposal.resumeToken })
       useGuide.setState((s) => ({ drafts: s.drafts.filter((d) => d.id !== id) }))
     } catch (e) {
-      setFailure({
-        uncertain: e instanceof DeliveryUncertain || !(e instanceof SessionProblem),
-        message:
-          e instanceof SessionProblem
-            ? e.message
-            : t(
-                'aibo.team_route_uncertain',
-                'Check the original chat before retrying. Delivery could not be confirmed.'
-              )
-      })
+      if (e instanceof ModelUnavailable && person) {
+        setModelFailure({ key: person.key, message: e.message })
+      } else {
+        setFailure({
+          uncertain: e instanceof DeliveryUncertain || !(e instanceof SessionProblem),
+          message:
+            e instanceof SessionProblem
+              ? e.message
+              : t(
+                  'aibo.team_route_uncertain',
+                  'Check the original chat before retrying. Delivery could not be confirmed.'
+                )
+        })
+      }
     }
     if (useGuide.getState().active === id) {
       useGuide.setState({ pending: false })
@@ -179,6 +184,10 @@ export default function GuideRequest({ profile, id }: { profile: string; id: str
                 change={() => change('')}
                 busy={pending}
                 blocked={blocked}
+                modelFailure={modelFailure?.key === person.key ? modelFailure.message : undefined}
+                onModelReady={() =>
+                  setModelFailure((prior) => (prior === modelFailure ? undefined : prior))
+                }
                 send={(proposal) => void send(proposal)}
               />
             ) : people.length ? (

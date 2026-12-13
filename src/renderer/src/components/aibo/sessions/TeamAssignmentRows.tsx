@@ -1,6 +1,7 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { Textarea } from '@/components/ui/textarea'
+import { ModelNotice } from '../colleagues/ModelNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import type { useTeamAssignment } from './use-team-assignment'
 
@@ -79,7 +80,11 @@ export function Recipient({
           checked={!!choice}
           disabled={!choice && locked}
           onCheckedChange={(checked) =>
-            onChange(checked === true ? { member, task: '', fresh: !member.resume } : undefined)
+            onChange(
+              checked === true
+                ? { member, task: '', fresh: !member.resume || !!member.chatModel }
+                : undefined
+            )
           }
         />
         <Identity member={member} />
@@ -117,6 +122,7 @@ export function Recipient({
           ) : (
             <p className="text-xs text-muted-foreground">{t('aibo.team_form_new', 'New chat')}</p>
           )}
+          {member.chatModel && <ModelNotice model={member.chatModel} fresh={choice.fresh} />}
           <Textarea
             rows={2}
             aria-label={instruction}
@@ -141,6 +147,7 @@ export function RequestSummary({ choice, state }: { choice: Choice; state?: Deli
           ? t('aibo.team_form_new', 'New chat')
           : t('aibo.team_form_resume', 'Continue · {{title}}', { title: member.resume })}
       </p>
+      {member.chatModel && <ModelNotice model={member.chatModel} fresh={fresh} />}
       {state ? (
         <DeliveryStatus state={state} />
       ) : (

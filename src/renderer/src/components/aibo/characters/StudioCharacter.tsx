@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { toast } from 'sonner'
+import { ModelNotice } from '../colleagues/ModelNotice'
 import { ColleagueEditor, type Edit } from '../colleagues/ColleagueEditor'
 import type { useSessionAgents } from '../sessions/session-actions'
 import { Button } from '@/components/ui/button'
@@ -33,11 +34,13 @@ type Editor = {
   save: (person: Colleague) => void
 }
 export function StudioCharacter({
+  worktreeId,
   area,
   person,
   editor,
   edit
 }: {
+  worktreeId: string
   area: Area
   person: Colleague
   editor?: Editor
@@ -191,6 +194,7 @@ export function StudioCharacter({
       <div className="min-w-0 space-y-4">
         {editor ? (
           <ColleagueEditor
+            worktreeId={worktreeId}
             key={person.id}
             people={area.people}
             edit={editor.edit}
@@ -226,6 +230,7 @@ export function StudioCharacter({
                 <h3 className="font-semibold text-xl break-words">{name}</h3>
                 <span className="text-xs text-muted-foreground">
                   {area.title} · {structuredAgentLabel(person.agent)}
+                  {person.chatModel && <ModelNotice model={person.chatModel} fresh />}
                 </span>
               </div>
               <Button variant="outline" size="sm" onClick={edit}>

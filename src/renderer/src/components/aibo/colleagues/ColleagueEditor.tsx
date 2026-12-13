@@ -1,3 +1,4 @@
+import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { SessionAgents } from '../sessions/session-actions'
+import { BrainModelPicker, useBrainModels } from './BrainModelPicker'
 import { colleagueSchema, instructionsLimit, nameLimit, type Colleague } from './model'
 
 export type Edit = { original?: Colleague; draft: Colleague }
@@ -23,6 +25,7 @@ type Props = {
   allowOffline?: boolean
   edit: Edit
   agents: SessionAgents
+  worktreeId?: string
   people: Colleague[]
   onEdit: (edit: Edit) => void
   onSave: (person: Colleague) => void
@@ -35,6 +38,7 @@ export function sameProfile(a: Colleague | undefined, b: Colleague): boolean {
     a.name === b.name &&
     a.instructions === b.instructions &&
     a.agent === b.agent &&
+    a.chatModel === b.chatModel &&
     a.character?.modelId === b.character?.modelId &&
     a.character?.line === b.character?.line &&
     a.character?.voice.uri === b.character?.voice.uri &&
@@ -49,6 +53,7 @@ export function ColleagueEditor({
   allowOffline,
   edit,
   agents,
+  worktreeId,
   people,
   onEdit,
   onSave,
@@ -67,11 +72,21 @@ export function ColleagueEditor({
   const conflict = original ? !sameProfile(current, original) : Boolean(current)
   const available = agents?.chats.includes(draft.agent) === true
   const allowed = allowOffline || available || draft.agent === original?.agent
+  const catalog = useBrainModels(
+    draft,
+    worktreeId,
+    available && !conflict ? agents?.host : undefined
+  )
+  const unchecked =
+    draft.chatModel !== undefined &&
+    (draft.agent !== original?.agent || draft.chatModel !== original?.chatModel) &&
+    !catalog.models?.has(draft.chatModel)
   const parsed = colleagueSchema.safeParse(draft)
   const canSave =
     !disableSave &&
     !duplicate &&
     !conflict &&
+    !unchecked &&
     allowed &&
     parsed.success &&
     !sameProfile(original, parsed.data)
@@ -96,7 +111,13 @@ export function ColleagueEditor({
           }
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && !event.nativeEvent.isComposing && !event.defaultPrevented) {
+          if (
+            event.key === 'Escape' &&
+            !event.nativeEvent.isComposing &&
+            !event.defaultPrevented &&
+            event.target instanceof Node &&
+            event.currentTarget.contains(event.target)
+          ) {
             event.stopPropagation()
             onCancel()
           }
@@ -130,8 +151,8 @@ export function ColleagueEditor({
               disabled={!agents?.chats.length}
               onValueChange={(value) => {
                 const agent = agents?.chats.find((entry) => entry === value)
-                if (agent) {
-                  patch({ agent })
+                if (agent && agent !== draft.agent) {
+                  patch({ agent, chatModel: undefined })
                 }
               }}
             >
@@ -143,18 +164,20 @@ export function ColleagueEditor({
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {!available && (
-                  <SelectItem value={draft.agent} disabled>
-                    {structuredAgentLabel(draft.agent)}
-                  </SelectItem>
-                )}
-                {agents?.chats.map((agent) => (
-                  <SelectItem key={agent} value={agent}>
-                    {structuredAgentLabel(agent)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              <SecuritySurface>
+                <SelectContent position="popper" align="start">
+                  {!available && (
+                    <SelectItem value={draft.agent} disabled>
+                      {structuredAgentLabel(draft.agent)}
+                    </SelectItem>
+                  )}
+                  {agents?.chats.map((agent) => (
+                    <SelectItem key={agent} value={agent}>
+                      {structuredAgentLabel(agent)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </SecuritySurface>
             </Select>
             {agents && !available && (
               <p role="status" className="text-xs text-muted-foreground">
@@ -166,6 +189,16 @@ export function ColleagueEditor({
             )}
           </div>
         </div>
+        {(worktreeId || unchecked) && (
+          <BrainModelPicker
+            key={catalog.scope}
+            catalog={catalog}
+            value={draft.chatModel}
+            unchecked={unchecked}
+            disabled={disableSave || conflict}
+            onChange={(chatModel) => patch({ chatModel })}
+          />
+        )}
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-role`}>{t('aibo.people_role', 'Role and instructions')}</Label>
           <Textarea

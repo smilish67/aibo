@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { Area } from '../area-store'
+import { ModelNotice } from '../colleagues/ModelNotice'
 import type { Colleague } from '../colleagues/model'
 import type { Channel, Thread } from '../records/model'
 import { newId } from '../records/model'
@@ -80,6 +81,7 @@ function SubmitAssignment({
             ? t('aibo.assign_no_brain', 'This brain is currently unavailable.')
             : t('aibo.checking_agents_cd0530', 'Checking agents…')}
       </span>
+      {ready && person.chatModel && <ModelNotice fresh model={person.chatModel} />}
       <Button
         type="button"
         variant="outline"

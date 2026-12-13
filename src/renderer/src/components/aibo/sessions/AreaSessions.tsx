@@ -1,7 +1,16 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { ArrowUpRight, FileCode2, MessageSquare, Terminal, Unlink2 } from 'lucide-react'
+import { Activity, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import {
+  ArrowUpRight,
+  ChevronRight,
+  FileCode2,
+  MessageSquare,
+  Terminal,
+  Unlink2
+} from 'lucide-react'
 import { toast } from 'sonner'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pending'
@@ -16,9 +25,9 @@ import { SessionProblem } from './session-html'
 import { SessionMenus } from './SessionMenus'
 import { SessionPrompt } from './SessionPrompt'
 import { DraftSwitcher } from './DraftSwitcher'
-import { draftBufferKey, clearPromptBuffer } from './draft-buffer'
+import { clearSubmittedPrompt, draftBufferKey, promptBufferEntry } from './draft-buffer'
 import { ColleagueSettings } from '../colleagues/ColleagueSettings'
-import { savePeople } from './delegation'
+import { savePeople, type Dispatch } from './delegation'
 import { deliverRequest } from './deliver'
 import { DispatchResult } from './DispatchResult'
 import { updateArea, type Area } from '../area-store'
@@ -135,6 +144,54 @@ export function AreaSessions(props: AreaSessionsProps) {
   return <SessionPanel key={JSON.stringify([props.worktreeId, props.area.id])} {...props} />
 }
 
+function RecentRequests({ area }: { area: Area }) {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  // Defer older results until first use, then keep reply edits when the list folds.
+  const hasOpened = useLatchedOpen(open)
+  const recent = area.dispatches.slice(0, 5)
+  const earlier = area.dispatches.slice(recent.length)
+
+  function request(row: Dispatch) {
+    return (
+      <li key={row.token} className="pt-1 pb-2 first:pt-0 last:pb-0">
+        <DispatchResult row={row} area={area} />
+      </li>
+    )
+  }
+
+  return (
+    <section className="min-w-0 space-y-2 border-t pt-3">
+      <h2 className="text-sm font-semibold">{t('aibo.assign_recent', 'Recent requests')}</h2>
+      <ol className="divide-y">{recent.map(request)}</ol>
+      {earlier.length > 0 && (
+        <Collapsible open={open} onOpenChange={setOpen}>
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              size="toolbar"
+              variant="ghost-inset"
+              className="group h-auto min-h-7 max-w-full text-left whitespace-normal wrap-anywhere"
+            >
+              <ChevronRight className="size-3.5 group-data-[state=open]:rotate-90" />
+              {t('aibo.team_result_history', 'Earlier requests · {{total}}', {
+                total: earlier.length
+              })}
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+            {hasOpened && (
+              <Activity mode={open ? 'visible' : 'hidden'}>
+                <ol className="divide-y pt-2">{earlier.map(request)}</ol>
+              </Activity>
+            )}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </section>
+  )
+}
+
 type SessionAction = 'start' | 'send' | SessionTab
 
 async function runSessionAction(
@@ -204,6 +261,7 @@ function SessionPanel(props: AreaSessionsProps) {
         {!compact && (
           <>
             <ColleagueSettings
+              worktreeId={worktreeId}
               defaultBrain={area.defaultBrain}
               people={area.people}
               agents={agents}
@@ -221,6 +279,7 @@ function SessionPanel(props: AreaSessionsProps) {
               sending={pending === 'send'}
               onSend={(destination, prompt, clear, person, knowledgeKeys) => {
                 void run('send', async (signal) => {
+                  const submitted = promptBufferEntry(area)
                   await deliverRequest(
                     area,
                     worktreeId,
@@ -229,8 +288,8 @@ function SessionPanel(props: AreaSessionsProps) {
                     agents,
                     person
                   )
-                  clearPromptBuffer(area)
                   if (
+                    clearSubmittedPrompt(area, submitted) &&
                     !signal.aborted &&
                     draftBufferKey(latest.current.area) === draftBufferKey(area)
                   ) {
@@ -242,16 +301,7 @@ function SessionPanel(props: AreaSessionsProps) {
                 })
               }}
             />
-            {area.dispatches.length > 0 && (
-              <section className="min-w-0 space-y-2 border-t pt-3">
-                <h2 className="text-sm font-semibold">
-                  {t('aibo.assign_recent', 'Recent requests')}
-                </h2>
-                {area.dispatches.slice(0, 5).map((row) => (
-                  <DispatchResult key={row.token} row={row} area={area} />
-                ))}
-              </section>
-            )}
+            {area.dispatches.length > 0 && <RecentRequests area={area} />}
           </>
         )}
         <section

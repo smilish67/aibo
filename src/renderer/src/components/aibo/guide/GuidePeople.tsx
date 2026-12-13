@@ -27,6 +27,7 @@ export function destinationKey(area: Area, person: Colleague): string {
     person.id,
     person.name,
     person.agent,
+    person.chatModel,
     person.instructions
   ])
 }

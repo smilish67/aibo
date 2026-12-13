@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pending'
+import { ModelNotice } from '../colleagues/ModelNotice'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { maxDraftLength } from '../../../../../shared/aibo/companion'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -65,7 +66,7 @@ export function SessionPrompt({
   const [boundTo, setBoundTo] = useState<string>()
   const [pick, setPick] = useState<string>()
   const [selected, setSelected] = useState<string[]>([])
-  const [fresh, setFresh] = useState(false)
+  const [freshChoice, setFresh] = useState<{ target: string; fresh: boolean }>()
   const spinning = useDeferredPending(sending)
   const chats = sessions.filter((session) => session.tab.contentType === 'agent-session')
   const { people, dispatches, draftOrigin: origin } = area
@@ -89,6 +90,21 @@ export function SessionPrompt({
       person,
       origin
     )
+  const chatTarget = JSON.stringify([
+    area.id,
+    origin,
+    person?.id,
+    person?.name,
+    person?.instructions,
+    person?.agent,
+    person?.chatModel,
+    agents?.host,
+    prior?.tab.id,
+    prior?.tab.entityId,
+    prior?.tab.createdAt,
+    prior?.tab.executionHostId
+  ])
+  const fresh = freshChoice?.target === chatTarget ? freshChoice.fresh : !!person?.chatModel
   const agent = agents?.chats.find((id) => (person ? person.agent === id : `new:${id}` === value))
   const tab = person
     ? !fresh && prior
@@ -101,6 +117,7 @@ export function SessionPrompt({
     person?.id,
     person?.name,
     person?.instructions,
+    person?.chatModel,
     tab?.agentSessionAgent ?? agent,
     tab?.executionHostId ?? agents?.host,
     tab?.id,
@@ -143,7 +160,7 @@ export function SessionPrompt({
           value={person || destination ? value : ''}
           onValueChange={(v) => {
             setPick(v)
-            setFresh(false)
+            setFresh(undefined)
           }}
           disabled={disabled || !available}
         >
@@ -216,13 +233,14 @@ export function SessionPrompt({
                 ? t('aibo.assign_new', 'Start a new chat for {{name}}', { name: person.name })
                 : t('aibo.assign_no_brain', 'This brain is currently unavailable.')}
           </span>
+          {person.chatModel && <ModelNotice model={person.chatModel} fresh={!tab} />}
           {prior && agent && (
             <Button
               type="button"
               size="xs"
               variant="outline"
               disabled={disabled}
-              onClick={() => setFresh(!fresh)}
+              onClick={() => setFresh({ target: chatTarget, fresh: !fresh })}
             >
               {fresh
                 ? t('aibo.assign_resume', 'Continue prior chat')

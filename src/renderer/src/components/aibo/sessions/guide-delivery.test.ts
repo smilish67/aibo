@@ -6,14 +6,16 @@ import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { workspaceCatalog } from '../area-catalog'
 import { createArea, updateArea, useAreas } from '../area-store'
+import { readBrainModels } from '../colleagues/brain-catalog'
 import type { Colleague } from '../colleagues/model'
-import { dispatchSchema, type Dispatch } from './delegation'
+import { dispatchSchema, savePeople, type Dispatch } from './delegation'
 import { approvedKnowledge, sentEdition } from '../knowledge/model'
 import { promoteDraft } from '../records/model'
 import { guideResume, sendGuideRequest } from './guide-delivery'
 import { DeliveryUncertain, type SessionAgents } from './session-actions'
 import { SessionProblem } from './session-html'
 
+vi.mock('../colleagues/brain-catalog', () => ({ readBrainModels: vi.fn() }))
 vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
   beginStructuredAgentSessionProvisionalLaunch: vi.fn()
 }))
@@ -124,6 +126,16 @@ function available(token?: string) {
     token
   )
 }
+
+it('does not infer consent to resume from a single direct chat when a model is selected', () => {
+  const chosen = { ...person, chatModel: 'review/v2' }
+  updateArea(snapshot().area.id, { people: [chosen], dispatches: [later] })
+  const { area, workspace } = snapshot()
+  const state = useAppStore.getState()
+  const areas = useAreas.getState().areas
+  expect(guideResume(state, workspace, area, areas, chosen)).toBeUndefined()
+  expect(guideResume(state, workspace, area, areas, chosen, later.token)).toEqual(later)
+})
 
 it('never persists private requests as channel or ticket assignments', () => {
   expect(dispatchSchema.safeParse({ ...first, origin: draft.draftOrigin }).success).toBe(false)
@@ -300,4 +312,68 @@ it('invalidates a pinned source that receives new evidence while a new chat is b
     '채팅을 시작할 수 없습니다.'
   )
   expect(snapshot().area.dispatches).toEqual([later, first])
+})
+
+it('uses the original chat only by explicit choice and does not claim a model override there', async () => {
+  const { area } = snapshot()
+  const chosen = { ...person, chatModel: 'review/v2' }
+  const original = { ...later, requestedModel: 'review/v1' }
+  updateArea(area.id, { dispatches: [original, first] })
+  updateArea(area.id, savePeople(snapshot().area, [chosen]))
+  const args = { ...snapshot(), person: chosen }
+  expect(args.area.dispatches[0]).toEqual(original)
+  const selected = guideResume(
+    useAppStore.getState(),
+    args.workspace,
+    args.area,
+    useAreas.getState().areas,
+    chosen,
+    original.token
+  )
+  expect(selected).toEqual(original)
+  vi.mocked(sendMessageToAgent).mockResolvedValueOnce({
+    status: 'sent',
+    clientMessageId: 'continued'
+  })
+  const sent = await sendGuideRequest({ ...args, resumeToken: original.token })
+  expect(sent).toMatchObject({
+    sessionId: 'another',
+    tabId: 'second',
+    clientMessageId: 'continued'
+  })
+  expect(sent.requestedModel).toBeUndefined()
+  expect(snapshot().area.dispatches.slice(1)).toEqual([original, first])
+})
+
+it('starts a new chat for a model choice even when a previous direct conversation exists', async () => {
+  const chosen = { ...person, chatModel: 'review/v2' }
+  updateArea(snapshot().area.id, { people: [chosen] })
+  vi.mocked(readBrainModels).mockResolvedValueOnce([{ id: 'review/v2', label: 'Review' }])
+  const fresh = { ...tab, id: 'fresh-tab', entityId: 'fresh-chat' }
+  vi.mocked(beginStructuredAgentSessionProvisionalLaunch).mockImplementationOnce((launch) => {
+    if (!launch.hooks.beforeCreate?.()) {
+      return null
+    }
+    useAppStore.setState({ unifiedTabsByWorktree: { [worktreeId]: [tab, second, fresh] } })
+    launch.onTabOpenSettled?.(fresh.id)
+    return {
+      tab: null,
+      sessionId: null,
+      cancel: () => {},
+      settlement: Promise.resolve({ kind: 'structured', sessionId: fresh.entityId }),
+      promptDeliveryResult: Promise.resolve({
+        delivered: true,
+        failureNotified: false,
+        clientMessageId: 'first-send'
+      })
+    }
+  })
+  const sent = await sendGuideRequest({ ...snapshot(), person: chosen })
+  expect(sent).toMatchObject({
+    requestedModel: 'review/v2',
+    sessionId: 'fresh-chat',
+    tabId: 'fresh-tab',
+    clientMessageId: 'first-send'
+  })
+  expect(snapshot().area.dispatches).toEqual([sent, later, first])
 })

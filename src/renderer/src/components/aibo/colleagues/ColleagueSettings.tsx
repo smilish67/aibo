@@ -21,6 +21,7 @@ import { ColleagueEditor, type Edit } from './ColleagueEditor'
 import type { Colleague } from './model'
 
 type Props = {
+  worktreeId: string
   defaultBrain?: Colleague['agent']
   people: Colleague[]
   agents: SessionAgents
@@ -69,6 +70,7 @@ function RemoveColleague({
 }
 
 export function ColleagueSettings({
+  worktreeId,
   people,
   agents,
   defaultBrain,
@@ -144,6 +146,7 @@ export function ColleagueSettings({
           )}
           {edit ? (
             <ColleagueEditor
+              worktreeId={worktreeId}
               edit={edit}
               people={people}
               agents={agents}

@@ -110,7 +110,7 @@ export function CharacterReview(props: Props): React.JSX.Element {
                 )
               : t(
                   'aibo.exchange_export_scope',
-                  'Edits apply only to this copy. The file excludes the brain, device voice, chat history and workspace settings.'
+                  'Edits apply only to this copy. The file excludes the brain, new chat model, device voice, chat history and workspace settings.'
                 )}
           </DialogDescription>
         </DialogHeader>

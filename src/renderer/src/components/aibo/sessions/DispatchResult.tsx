@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { useCatalog } from '../area-catalog'
 import { saveChannels, updateArea, useAreas, type Area } from '../area-store'
@@ -71,6 +72,7 @@ function Result(props: DispatchRef & { inline?: boolean }) {
   const peers = activeDispatches(areas)
   const target = destinationState(area, channels, row, peers)
   const other = area.id !== viewer.id
+  const inSessionList = !inline && !other
   const areaLabel =
     area.project === area.title ? area.title : [area.project, area.title].join(' / ')
   const [reply, setReply] = useState<string>()
@@ -174,11 +176,17 @@ function Result(props: DispatchRef & { inline?: boolean }) {
         <Button
           size="toolbar"
           variant="ghost-inset"
-          className="min-w-0 max-w-full"
+          className={cn('min-w-0 max-w-full', inSessionList && 'h-auto min-h-7')}
           disabled={unavailable}
           onClick={() => navigate(openDispatch)}
         >
-          <span className="truncate">{row.sender}</span>
+          <span
+            className={
+              inSessionList ? 'min-w-0 text-left whitespace-normal wrap-anywhere' : 'truncate'
+            }
+          >
+            {row.sender}
+          </span>
           <ArrowUpRight />
         </Button>
         {other && (
@@ -239,7 +247,17 @@ function Result(props: DispatchRef & { inline?: boolean }) {
           </Button>
         )}
       </div>
-      {!inline && !other && <SentKnowledge notes={area.records.notes} keys={row.knowledgeKeys} />}
+      {inSessionList && row.requestedModel?.trim() && (
+        <dl className="flex min-w-0 flex-wrap items-baseline gap-x-2 px-2 text-xs wrap-anywhere">
+          <dt className="text-muted-foreground">
+            {t('aibo.assign_requested_model', 'Model ID requested for this new chat')}
+          </dt>
+          <dd className="min-w-0 select-text font-mono whitespace-pre-wrap">
+            <bdi>{row.requestedModel}</bdi>
+          </dd>
+        </dl>
+      )}
+      {inSessionList && <SentKnowledge notes={area.records.notes} keys={row.knowledgeKeys} />}
       {reply !== undefined && canRead && (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">

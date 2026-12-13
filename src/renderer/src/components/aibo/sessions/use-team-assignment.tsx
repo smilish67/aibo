@@ -94,6 +94,7 @@ export function useTeamAssignment(area: Area, channel: Channel, thread: Thread) 
           person.id,
           person.name,
           person.agent,
+          person.chatModel,
           person.instructions
         ])
       )
@@ -121,6 +122,7 @@ export function useTeamAssignment(area: Area, channel: Channel, thread: Thread) 
         project: target.project,
         name: person.name,
         brain: structuredAgentLabel(person.agent),
+        chatModel: person.chatModel,
         instructions: person.instructions,
         available: !reason,
         reason,

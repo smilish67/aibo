@@ -87,6 +87,7 @@ export const dispatchSchema = z
     sender: z.string().min(1),
     personId: z.string().optional(),
     agent: z.string(),
+    requestedModel: z.string().optional(),
     tabId: z.string(),
     createdAt: z.number(),
     sessionId: z.string(),
@@ -98,12 +99,12 @@ export const dispatchSchema = z
 export type Dispatch = z.infer<typeof dispatchSchema>
 
 export function samePerson(a: Colleague | undefined, b: Colleague): boolean {
+  return !!a && a.chatModel === b.chatModel && sameIdentity(a, b)
+}
+
+function sameIdentity(a: Colleague, b: Colleague): boolean {
   return (
-    !!a &&
-    a.id === b.id &&
-    a.name === b.name &&
-    a.instructions === b.instructions &&
-    a.agent === b.agent
+    a.id === b.id && a.name === b.name && a.instructions === b.instructions && a.agent === b.agent
   )
 }
 
@@ -116,7 +117,7 @@ export function savePeople(
   function unchanged(id: string): boolean {
     const before = previous.get(id)
     const after = ids.get(id)
-    return before?.length === 1 && after?.length === 1 && samePerson(before[0], after[0])
+    return before?.length === 1 && after?.length === 1 && sameIdentity(before[0], after[0])
   }
   const hints = area.recordHints
   return {

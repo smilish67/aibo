@@ -11,6 +11,9 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { ModelRetry } from './ModelRetry'
+import { RequestedModel } from './RequestedModel'
+import { ModelNotice } from '../colleagues/ModelNotice'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { maxDraftLength, maxGuidePromptLength } from '../../../../../shared/aibo/companion'
 import { useAreas } from '../area-store'
@@ -38,6 +41,8 @@ type Props = {
   folder?: FolderRequest
   busy: boolean
   blocked: boolean
+  modelFailure?: string
+  onModelReady: () => void
   change: () => void
   send: (proposal: Proposal) => void
 }
@@ -94,6 +99,8 @@ function Conversation({
   profile,
   folder,
   workspace,
+  modelFailure,
+  onModelReady,
   send,
   busy,
   blocked
@@ -107,18 +114,27 @@ function Conversation({
     (row) => row.directLabel && row.personId === person.id && latestInChat(area, row)
   )
   const latest = useAppStore((s) => guideResume(s, workspace, area, areas, person))
-  const [choice, setChoice] = useState<string>()
+  const target = JSON.stringify([
+    profile,
+    area.id,
+    workspace.instance,
+    workspace.host,
+    person.id,
+    person.agent,
+    person.chatModel
+  ])
+  const [choice, setChoice] = useState<{ target: string; value: string }>()
   const newChat = t('aibo.guide_start', 'Start a new chat')
   const select = t('aibo.guide_chat', 'Conversation')
   const explicitNew =
     /(?:새(?:로운)?\s*(?:대화|채팅|세션)|\bnew (?:conversation|session|chat)\b)/iu.test(text)
   const defaultChoice =
-    !candidates.length || explicitNew
+    !candidates.length || explicitNew || person.chatModel
       ? 'new'
       : candidates.length === 1 && latest
         ? latest.token
         : 'choose'
-  const token = choice ?? defaultChoice
+  const token = choice?.target === target ? choice.value : defaultChoice
   const resume = useAppStore((s) =>
     token === 'new' || token === 'choose'
       ? undefined
@@ -138,6 +154,7 @@ function Conversation({
     workspace.key,
     workspace.host,
     workspace.instance,
+    person.chatModel,
     token,
     resume?.sessionId,
     resume?.createdAt
@@ -152,7 +169,9 @@ function Conversation({
   const prompt = recipientPrompt(text.trim(), person, context)
   const canReview = valid && files !== '' && (!!context || !!person.instructions.trim())
   const tooLong = text.length > maxDraftLength || prompt.length > maxGuidePromptLength
+  const modelError = token === 'new' ? modelFailure : undefined
   const canSend =
+    !modelError &&
     valid &&
     (!folder || (!!files && confirmed === recipient)) &&
     !blocked &&
@@ -210,7 +229,7 @@ function Conversation({
           value={token}
           onValueChange={(value) => {
             setConfirmed(undefined)
-            setChoice(value)
+            setChoice({ target, value })
           }}
         >
           <SelectTrigger aria-label={select} className="w-full min-w-0 flex-1">
@@ -243,6 +262,18 @@ function Conversation({
           </Button>
         )}
       </div>
+      {person.chatModel && <ModelNotice model={person.chatModel} fresh={token === 'new'} />}
+      {resume && <RequestedModel area={area} row={resume} />}
+      {modelError && person.chatModel && (
+        <ModelRetry
+          message={modelError}
+          workspace={workspace}
+          agent={person.agent}
+          model={person.chatModel}
+          disabled={blocked || unavailable}
+          onReady={onModelReady}
+        />
+      )}
       {missing && (
         <DialogError>
           {t(

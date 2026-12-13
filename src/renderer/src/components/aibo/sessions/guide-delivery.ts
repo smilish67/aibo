@@ -22,6 +22,9 @@ export function guideResume(
   person: Colleague,
   preferredToken?: string
 ): Dispatch | undefined {
+  if (person.chatModel && preferredToken === undefined) {
+    return undefined
+  }
   const chat = guideChat(state, area, areas, person, preferredToken)
   return chat && guideWorkspaceMatches(chat.workspace, workspace) ? chat.row : undefined
 }
