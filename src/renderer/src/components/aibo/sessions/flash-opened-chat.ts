@@ -1,7 +1,7 @@
 import { EDITOR_REVEAL_FLASH_MS } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
 import { sameStructuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
-import { useDispatchTabFlash } from '../tabs/DispatchTabFlash'
+import { useDispatchTabFlash, type DispatchFlash } from '../tabs/DispatchTabFlash'
 import { guideChat } from './guide-routing'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -9,6 +9,8 @@ import type { WorkspaceLink } from '../area-catalog'
 import { type Area, useAreas, matchesArea } from '../area-store'
 import { matchesDispatch, type Dispatch } from './delegation'
 import { teamChatTab } from './team-routing'
+
+export type OnChatFlash = (flash: DispatchFlash) => (() => void) | undefined
 
 let cancelFlash: (() => void) | undefined
 let flashKey = 0
@@ -31,7 +33,8 @@ export function flashOpenedChat(
     row: Dispatch
     tab: { groupId: string }
     state: AppState
-  }
+  },
+  onFlash?: OnChatFlash
 ) {
   const { worktreeId, tabId, sessionId } = row
   function visible(state: AppState, previous?: AppState): boolean {
@@ -88,6 +91,9 @@ export function flashOpenedChat(
   if (!visible(useAppStore.getState())) {
     return
   }
+  clearChatFlash()
+  const flash = { worktreeId, groupId, tabId, sessionId, key: ++flashKey }
+  const stopGuide = onFlash?.(flash)
   function clear() {
     if (cancelFlash !== clear) {
       return
@@ -96,7 +102,10 @@ export function flashOpenedChat(
     stopApp()
     stopAreas()
     cancelFlash = undefined
-    useDispatchTabFlash.setState(null, true)
+    stopGuide?.()
+    if (useDispatchTabFlash.getState() === flash) {
+      useDispatchTabFlash.setState(null, true)
+    }
   }
   // A quick switch away and back must not replay the marker, even between React commits.
   const timer = setTimeout(clear, EDITOR_REVEAL_FLASH_MS)
@@ -111,5 +120,5 @@ export function flashOpenedChat(
     }
   })
   cancelFlash = clear
-  useDispatchTabFlash.setState({ worktreeId, groupId, tabId, sessionId, key: ++flashKey }, true)
+  useDispatchTabFlash.setState(flash, true)
 }

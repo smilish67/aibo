@@ -36,6 +36,7 @@ const areaEnvelope = z.object({
   draftKey: z.uuid().optional(),
   defaultBrain: colleagueSchema.shape.agent.optional().catch(undefined),
   companionId: z.string().min(1).max(128).optional(),
+  guideMotion: z.boolean().optional().catch(false),
   people: z.array(colleagueSchema).default([]),
   folderRules: folderRulesSchema,
   dispatches: z.array(dispatchSchema).default([]),

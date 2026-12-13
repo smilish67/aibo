@@ -9,12 +9,9 @@ import {
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
-import type { AppState } from '@/store/types'
-import { redactString } from '../../../../../shared/observability/redactor'
-import { clipAtWord } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { currentWorkspaceId, matchWorkspace, workspaceCatalog } from '../area-catalog'
 import { useAreas, updateArea, type Area } from '../area-store'
 import { openArea, useNavigation, workspaceArea } from '../area-navigation'
@@ -25,12 +22,14 @@ import { useStatusLabel, visitChat } from '../guide/GuideHistory'
 import { addressGuide } from '../guide/entry'
 import { destinationKey } from '../guide/GuidePeople'
 import { IconAction } from '../home/HomeControls'
-import { currentOrigin, sameOrigin, type Dispatch } from '../sessions/delegation'
-import { directSummary, guideChat, guideMember } from '../sessions/guide-routing'
-import { dispatchStatus, latestInChat } from '../sessions/open-dispatch'
+import { guideChat } from '../sessions/guide-routing'
+import { dispatchStatus } from '../sessions/open-dispatch'
 import { CharacterFace } from './CharacterFace'
 import { useActivity } from './CharacterReply'
 import { ColleagueFolder } from './ColleagueFolder'
+import { activeProfile, requestLabel, requestState } from './pinned-request'
+import { useMarkWorkingChat } from '../tabs/PinnedWorkBorder'
+import { usePinnedGuide } from './use-pinned-guide'
 
 export default function PinnedCharacter({ area }: { area: Area }) {
   const profile = useAreas((s) => s.profileId)
@@ -42,71 +41,6 @@ export default function PinnedCharacter({ area }: { area: Area }) {
   return person ? <Companion area={area} person={person} key={person.id} /> : null
 }
 
-type AreaState = ReturnType<typeof useAreas.getState>
-
-function activeProfile(app: AppState, profile?: string) {
-  return (
-    !!profile &&
-    app.activeOrcaProfileId === profile &&
-    !app.orcaProfileSwitching &&
-    app.workspaceSessionReady
-  )
-}
-
-function requestState(data: AreaState, area: Area, person: Colleague, row: Dispatch) {
-  if (
-    !data.ready ||
-    data.error ||
-    data.conflict ||
-    area.archived ||
-    !data.areas.includes(area) ||
-    data.areas.filter((a) => a.id === area.id).length !== 1 ||
-    area.companionId !== person.id ||
-    !guideMember(area, person) ||
-    row.setup ||
-    row.sender !== person.name ||
-    row.agent !== person.agent ||
-    area.dispatches.find((d) => d.personId === person.id) !== row
-  ) {
-    return
-  }
-  // Never fall back to an older chat if the latest assignment has been superseded.
-  const { origin } = row
-  if (
-    !latestInChat(area, row) ||
-    area.dispatches.find((d) => d.tabId === row.tabId) !== row ||
-    area.dispatches.some(
-      (d) =>
-        d.sessionId === row.sessionId &&
-        d.host === row.host &&
-        (d.personId !== person.id ||
-          !!d.directLabel !== !!row.directLabel ||
-          ((d.origin || origin) && !sameOrigin(d.origin, origin)))
-    ) ||
-    data.areas.flatMap((a) => a.dispatches).filter((d) => d.token === row.token).length !== 1 ||
-    (row.groupId && origin?.kind !== 'channels') ||
-    (origin && (!origin.sourceRevision || !currentOrigin(area, data.channels, origin))) ||
-    (origin?.kind === 'channels' &&
-      !data.channels.channels.some((c) => c.id === origin.channelId && c.areaIds.includes(area.id)))
-  ) {
-    return 'stale'
-  }
-  return 'current'
-}
-
-function requestLabel(area: Area, row: Dispatch, t: Translate) {
-  // Channel titles and tickets created from posts can contain the original message.
-  if (row.origin?.kind === 'channels') {
-    return t('aibo.cast_channel_request', 'Channel request')
-  }
-  const ticket = row.origin && area.records.tickets.find((item) => item.id === row.origin?.id)
-  if (row.origin && (!ticket || ticket.source || ticket.file)) {
-    return t('aibo.cast_ticket_request', 'Ticket request')
-  }
-  const title = redactString(row.directLabel ?? ticket?.title ?? '', 'server')
-  return clipAtWord(directSummary(title), 32) || t('aibo.cast_last', 'Latest request')
-}
-
 function Companion({ area, person }: { area: Area; person: Colleague }) {
   const t = useTranslate()
   const [show, expand] = useState(true)
@@ -115,8 +49,10 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
   const profile = useAreas((s) => s.profileId)
   const request = useAreas((s) => (show && row ? requestState(s, area, person, row) : undefined))
   const status = request === 'stale' ? 'stale' : request && activity
+  useMarkWorkingChat(status === 'working' && row?.directLabel ? row : undefined)
   const unavailable = status === 'stale' || status === 'closed'
   const description = useId()
+  const { bindHost, guide } = usePinnedGuide(area, person)
 
   function viewRequest() {
     const data = useAreas.getState()
@@ -160,7 +96,9 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
       toast.error(changed)
       return
     }
-    visitChat({ area, row, profile }, () => {}, changed)
+    const alreadyHere = app.activeView === 'terminal' && tab?.id === row.tabId
+    const onFlash = alreadyHere ? undefined : guide(workspace, row)
+    visitChat({ area, row, profile, onFlash }, () => {}, changed)
   }
 
   const root = useRef<HTMLDivElement>(null)
@@ -228,15 +166,17 @@ function Companion({ area, person }: { area: Area; person: Colleague }) {
         <>
           {person.character?.modelId && (
             <div className="h-40 w-full">
-              <CharacterFace
-                area={area}
-                name={person.name}
-                modelId={person.character.modelId}
-                compact
-                mood={
-                  status === 'working' ? 'thinking' : status === 'waiting' ? 'listening' : 'idle'
-                }
-              />
+              <div ref={bindHost} className="size-full">
+                <CharacterFace
+                  area={area}
+                  name={person.name}
+                  modelId={person.character.modelId}
+                  compact
+                  mood={
+                    status === 'working' ? 'thinking' : status === 'waiting' ? 'listening' : 'idle'
+                  }
+                />
+              </div>
             </div>
           )}
           {row && status ? (

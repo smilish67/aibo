@@ -18,7 +18,7 @@ import { type Area, useAreas, matchesArea } from '../area-store'
 import type { SharedChannels } from '../records/model'
 import { currentSessionTab, openAreaSession } from './area-session-tabs'
 import { destinationState, matchesDispatch, type Dispatch } from './delegation'
-import { clearChatFlash, flashOpenedChat } from './flash-opened-chat'
+import { clearChatFlash, flashOpenedChat, type OnChatFlash } from './flash-opened-chat'
 import { SessionProblem } from './session-html'
 import { teamChatTab, teamWorkspace } from './team-routing'
 
@@ -204,7 +204,7 @@ export function openDispatchSource(ref: DispatchRef): void {
   }
 }
 
-export function openDispatch(ref: DispatchRef): boolean {
+export function openDispatch(ref: DispatchRef, onFlash?: OnChatFlash): boolean {
   clearChatFlash()
   const { current, workspace, state } = live(ref)
   if (current?.key !== workspace.key || state.activeView !== 'terminal') {
@@ -232,7 +232,7 @@ export function openDispatch(ref: DispatchRef): boolean {
     return false
   }
   if (ref.profileId && row.directLabel && !row.setup) {
-    flashOpenedChat(ref.profileId, session)
+    flashOpenedChat(ref.profileId, session, onFlash)
   }
   return true
 }

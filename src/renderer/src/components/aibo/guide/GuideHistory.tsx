@@ -9,14 +9,19 @@ import { useAreas, type Area } from '../area-store'
 import { openArea } from '../area-navigation'
 import { stamp } from '../records/citation'
 import type { Dispatch } from '../sessions/delegation'
+import type { OnChatFlash } from '../sessions/flash-opened-chat'
 import { dispatchStatus, latestInChat, openDispatch } from '../sessions/open-dispatch'
 import { closeGuide } from './entry'
 
 type Reference = { area: Area; row: Dispatch; profile: string }
 
-export function visitChat({ area, row, profile }: Reference, onOpen: () => void, failed: string) {
+export function visitChat(
+  { area, row, profile, onFlash }: Reference & { onFlash?: OnChatFlash },
+  onOpen: () => void,
+  failed: string
+) {
   try {
-    if (openDispatch({ profileId: profile, area, viewer: area, row })) {
+    if (openDispatch({ profileId: profile, area, viewer: area, row }, onFlash)) {
       onOpen()
     }
   } catch {

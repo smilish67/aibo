@@ -1,5 +1,6 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DispatchTabFlash } from '@/components/aibo/tabs/DispatchTabFlash'
+import { PinnedWorkBorder } from '@/components/aibo/tabs/PinnedWorkBorder'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -237,6 +238,13 @@ export default function SortableTab({
         }
       }}
     >
+      {nativeChat && activityStatus === 'working' && (
+        <PinnedWorkBorder
+          worktreeId={tab.worktreeId}
+          tabId={unifiedTabId}
+          sessionId={nativeChat.sessionId}
+        />
+      )}
       {isActive && nativeChat && (
         <DispatchTabFlash
           worktreeId={tab.worktreeId}
