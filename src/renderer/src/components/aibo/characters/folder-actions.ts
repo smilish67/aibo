@@ -1,3 +1,5 @@
+import { preferredCategory } from './folder-rules'
+import { matchesFolderReceipt } from './folder-receipt'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceIsProvenLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
@@ -8,9 +10,11 @@ import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selec
 import {
   folderBatchLimit,
   folderFileLimit,
+  isFolderCategory,
   type ColleagueFolderInput,
   type ColleagueFolderKey,
-  type ColleagueFolderResult
+  type ColleagueFolderResult,
+  type FolderCategory
 } from '../../../../../shared/aibo/colleague-folder'
 import { isRuntimePathAbsolute } from '../../../../../shared/file-access/cross-platform-path'
 import { workspaceKeyOfRow } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -29,6 +33,11 @@ import { guideMember, guideWorkspaceMatches } from '../sessions/guide-routing'
 export type FolderContext = { area: Area; person: Colleague; profileId: string }
 export type FolderTarget = FolderContext & { workspace: WorkspaceLink }
 export type FolderAction = ColleagueFolderInput['action']
+export type FileCategories = ReadonlyMap<AreaFile, FolderCategory>
+export type FolderPlan = {
+  selected: AreaFile[]
+  categories?: FileCategories
+}
 
 function validName(name: string): boolean {
   return (
@@ -166,19 +175,39 @@ export function selectionSize(files: AreaFile[]) {
   return { bytes, overLimit: files.length > folderFileLimit || bytes > folderBatchLimit }
 }
 
-async function loadCopies(area: Area, selected: AreaFile[], signal: AbortSignal) {
+export function planFolderFiles(
+  selected: AreaFile[],
+  organize: boolean,
+  rules: ReadonlyMap<string, FolderCategory>,
+  previous?: FileCategories
+): FolderPlan {
+  if (!organize) {
+    return { selected }
+  }
+  const categories = new Map<AreaFile, FolderCategory>()
+  for (const file of selected) {
+    categories.set(file, previous?.get(file) ?? preferredCategory(file.title, rules))
+  }
+  return { selected, categories }
+}
+
+async function loadCopies(area: Area, { selected, categories }: FolderPlan, signal: AbortSignal) {
   const available = new Set(availableFiles(area.files))
   if (
     !selected.length ||
     selectionSize(selected).overLimit ||
     new Set(selected).size !== selected.length ||
-    selected.some((file) => !available.has(file))
+    (categories && categories.size !== selected.length) ||
+    selected.some(
+      (file) => !available.has(file) || (categories && !isFolderCategory(categories.get(file)))
+    )
   ) {
     throw new Error('Invalid selection')
   }
-  const files: { name: string; bytes: Uint8Array }[] = []
+  const files: Extract<ColleagueFolderInput, { action: 'copy' }>['files'] = []
   for (const file of selected) {
     signal.throwIfAborted()
+    const category = categories?.get(file)
     try {
       const { blob } = await readCopy(area.id, file.id)
       if (signal.aborted || blob.size !== file.size) {
@@ -186,7 +215,8 @@ async function loadCopies(area: Area, selected: AreaFile[], signal: AbortSignal)
       }
       const bytes = new Uint8Array(await blob.arrayBuffer())
       if (bytes.byteLength === file.size) {
-        files.push({ name: file.title, bytes })
+        const copy = { name: file.title, bytes }
+        files.push(category ? { ...copy, category } : copy)
       }
     } catch {
       // A missing library copy must not prevent exporting the remaining selected copies.
@@ -198,14 +228,14 @@ async function loadCopies(area: Area, selected: AreaFile[], signal: AbortSignal)
 export async function runFolderAction(
   target: FolderTarget,
   action: FolderAction,
-  selected: AreaFile[],
+  plan: FolderPlan,
   signal: AbortSignal
 ): Promise<ColleagueFolderResult | undefined> {
   const { profileId, area, person } = target
   const key: ColleagueFolderKey = { profileId, areaId: area.id, personId: person.id }
   const input: ColleagueFolderInput =
     action === 'copy'
-      ? { ...key, action, files: await loadCopies(area, selected, signal) }
+      ? { ...key, action, files: await loadCopies(area, plan, signal) }
       : { ...key, action }
   signal.throwIfAborted()
   const bridge = window.aiboWorkspace
@@ -213,12 +243,11 @@ export async function runFolderAction(
     return
   }
   const result = await bridge.colleagueFolder(input)
-  const maximum = input.action === 'copy' ? input.files.length : 0
   if (
     !isRuntimePathAbsolute(result.folder) ||
     /\p{Cc}/u.test(result.folder) ||
     !Array.isArray(result.copies) ||
-    result.copies.length > maximum ||
+    !matchesFolderReceipt(input, result.copies) ||
     result.copies.some((path) => !path.split(/[/\\]/u).every(validName))
   ) {
     throw new Error('Invalid folder result')

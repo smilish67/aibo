@@ -1,9 +1,8 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Folder, FolderOpen, FolderPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -14,14 +13,13 @@ import {
   DialogTrigger
 } from '@/components/ui/dialog'
 import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
-import { Label } from '@/components/ui/label'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { FolderReceipt, type Receipt } from './FolderReceipt'
-import { folderBatchLimit, folderFileLimit } from '../../../../../shared/aibo/colleague-folder'
+import { useTranslate } from '@/i18n/use-translate'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
-import type { AreaFile } from '../files/file-library'
 import { IconAction } from '../home/HomeControls'
+import { FolderFiles } from './FolderFiles'
+import { FolderReceipt, type Receipt } from './FolderReceipt'
+import { FolderCategoryCounts } from './FolderSorting'
 import {
   availableFiles,
   currentFolder,
@@ -31,6 +29,7 @@ import {
   watchFolder,
   type FolderAction,
   type FolderContext,
+  type FolderPlan,
   type FolderTarget
 } from './folder-actions'
 
@@ -75,14 +74,16 @@ export function ColleagueFolder(context: FolderContext) {
 type DialogProps = { target: FolderTarget; title: string; close: () => void }
 
 function FolderDialog({ target, title, close }: DialogProps) {
-  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const { area } = target
+  const summaryId = useId()
   const files = useMemo(() => availableFiles(area.files), [area.files])
-  const [selected, setSelected] = useState<AreaFile[]>([])
+  const [plan, setPlan] = useState<FolderPlan>({ selected: [] })
+  const { selected, categories } = plan
   const { bytes, overLimit } = selectionSize(selected)
   const [folder, setFolder] = useState('')
   const [receipt, setReceipt] = useState<Receipt>()
+  const receiptView = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState<'idle' | 'waiting' | 'working'>('idle')
   const busy = status !== 'idle'
@@ -98,6 +99,21 @@ function FolderDialog({ target, title, close }: DialogProps) {
       stop()
     }
   }, [target, close])
+
+  useLayoutEffect(() => {
+    if (receipt) {
+      receiptView.current?.focus()
+    }
+  }, [receipt])
+
+  function changePlan(next: FolderPlan) {
+    if (pending.current) {
+      return
+    }
+    setReceipt(undefined)
+    setError('')
+    setPlan(next)
+  }
 
   async function run(action: FolderAction | { path: string }) {
     if (pending.current || !currentFolder(target)) {
@@ -124,7 +140,7 @@ function FolderDialog({ target, title, close }: DialogProps) {
       if (action === 'copy') {
         setReceipt(undefined)
       }
-      const result = await runFolderAction(target, action, selected, job.signal)
+      const result = await runFolderAction(target, action, plan, job.signal)
       if (!live()) {
         return
       }
@@ -140,7 +156,7 @@ function FolderDialog({ target, title, close }: DialogProps) {
       setFolder(result.folder)
       if (action === 'copy') {
         setReceipt({ copies: result.copies, missed: selected.length - result.copies.length })
-        setSelected([])
+        setPlan({ selected: [] })
       } else {
         if (result.folder !== folder) {
           setReceipt(undefined)
@@ -183,162 +199,107 @@ function FolderDialog({ target, title, close }: DialogProps) {
   }
 
   return (
-    <DialogContent size="list" surface="security" scrollable busy={busy}>
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription className="[overflow-wrap:anywhere]">
-          {t(
-            'aibo.folder_description',
-            'This is a dedicated folder for this colleague in {{area}}. Originals stay in place. Copying does not automatically send files or paths to chat. You can review and share copy paths separately.',
-            { area: area.title }
-          )}
-        </DialogDescription>
-      </DialogHeader>
+    <DialogContent size="list" surface="security" scrollable busy={busy} className="flex flex-col">
+      <div className="scrollbar-sleek -m-1 min-h-24 space-y-3 overflow-y-auto scroll-py-1 p-1">
+        <DialogHeader>
+          <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
+          <DialogDescription className="[overflow-wrap:anywhere]">
+            {t(
+              'aibo.folder_description',
+              'This is a dedicated folder for this colleague in {{area}}. Originals stay in place. Copying does not automatically send files or paths to chat. You can review and share copy paths separately.',
+              { area: area.title }
+            )}
+          </DialogDescription>
+        </DialogHeader>
 
-      <section className="space-y-2">
-        <h3 className="text-sm font-medium">{t('aibo.folder_location', 'Location on this PC')}</h3>
-        <div className="flex items-start gap-1">
-          <code
-            dir="ltr"
-            className="min-w-0 flex-1 select-text font-mono text-xs leading-5 [overflow-wrap:anywhere]"
-          >
-            {folder ||
-              t('aibo.folder_home', 'Under {{root}} in your home folder', {
-                root: 'AiboCompanions'
-              })}
-          </code>
-          {!!receipt?.copies.length && (
-            <IconAction
-              label={t('aibo.folder_copy_path', 'Copy folder path')}
-              disabled={busy}
-              onClick={() => void run({ path: folder })}
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">
+            {t('aibo.folder_location', 'Location on this PC')}
+          </h3>
+          <div className="flex items-start gap-1">
+            <code
+              dir="ltr"
+              className="min-w-0 flex-1 select-text font-mono text-xs leading-5 [overflow-wrap:anywhere]"
             >
-              <Copy />
-            </IconAction>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'aibo.folder_access',
-            'Each profile and area has its own folder. Your usual file permissions apply. Files stay here without automatic backups.'
-          )}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void run('prepare')}
-          >
-            <FolderPlus />
-            {t('aibo.folder_prepare', 'Prepare folder')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void run('reveal')}
-          >
-            <FolderOpen />
-            {t('aibo.folder_reveal', 'Open folder')}
-          </Button>
-        </div>
-      </section>
+              {folder ||
+                t('aibo.folder_home', 'Under {{root}} in your home folder', {
+                  root: 'AiboCompanions'
+                })}
+            </code>
+            {!!receipt?.copies.length && (
+              <IconAction
+                label={t('aibo.folder_copy_path', 'Copy folder path')}
+                disabled={busy}
+                onClick={() => void run({ path: folder })}
+              >
+                <Copy />
+              </IconAction>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'aibo.folder_access',
+              'Each profile and area has its own folder. Your usual file permissions apply. Files stay here without automatic backups.'
+            )}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void run('prepare')}
+            >
+              <FolderPlus />
+              {t('aibo.folder_prepare', 'Prepare folder')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void run('reveal')}
+            >
+              <FolderOpen />
+              {t('aibo.folder_reveal', 'Open folder')}
+            </Button>
+          </div>
+        </section>
 
-      {receipt && !selected.length && (
-        <FolderReceipt
-          receipt={receipt}
-          busy={busy}
-          folder={folder}
+        {receipt && !selected.length && (
+          <div ref={receiptView} tabIndex={-1}>
+            <FolderReceipt
+              receipt={receipt}
+              busy={busy}
+              folder={folder}
+              target={target}
+              close={close}
+              copyPath={(path) => void run({ path })}
+            />
+          </div>
+        )}
+
+        <FolderFiles
           target={target}
-          close={close}
-          copyPath={(path) => void run({ path })}
+          files={files}
+          total={area.files.length}
+          plan={plan}
+          busy={busy}
+          onChange={changePlan}
         />
-      )}
+      </div>
 
-      <fieldset className="min-w-0 space-y-2 border-t pt-3">
-        <legend className="float-left w-full text-sm font-medium">
-          {t('aibo.folder_files', 'Area files')}
-        </legend>
-        <p className="clear-both text-xs text-muted-foreground">
-          {t(
-            'aibo.folder_limits',
-            'Select up to {{limit}} stored copies, {{size}} total per batch.',
-            {
-              limit: folderFileLimit,
-              size: formatBytes(folderBatchLimit)
-            }
-          )}
-        </p>
-        {files.length > 0 && (
-          <ul className="scrollbar-sleek max-h-44 overflow-y-auto rounded-md border p-1">
-            {files.map((file, index) => {
-              const name = files.some((other) => other !== file && other.title === file.title)
-                ? t('aibo.folder_duplicate', '{{name}} · #{{number}} · {{when}}', {
-                    name: file.title,
-                    number: index + 1,
-                    when: new Date(file.addedAt).toLocaleString(intlLocale)
-                  })
-                : file.title
-              const checked = selected.includes(file)
-              return (
-                <li
-                  key={file.id}
-                  data-current={checked}
-                  className="rounded-md px-2 py-1 hover:bg-accent hover:text-accent-foreground data-[current=true]:bg-accent data-[current=true]:text-accent-foreground"
-                >
-                  <Label variant="dialog" className="min-h-8 cursor-pointer">
-                    <Checkbox
-                      aria-label={name}
-                      checked={checked}
-                      disabled={busy}
-                      onCheckedChange={(value) => {
-                        if (pending.current) {
-                          return
-                        }
-                        setError('')
-                        setSelected((previous) =>
-                          value === true
-                            ? [...previous, file]
-                            : previous.filter((item) => item !== file)
-                        )
-                      }}
-                    />
-                    <bdi className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</bdi>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {formatBytes(file.size)}
-                    </span>
-                  </Label>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {!area.files.length && (
-          <p className="text-sm">
-            {t(
-              'aibo.folder_empty',
-              'No files yet. Add files in this area or drop them on the colleague in the sidebar.'
-            )}
-          </p>
-        )}
-        {files.length < area.files.length && (
-          <DialogError>
-            {t(
-              'aibo.folder_unavailable',
-              'Some files have missing or conflicting details. Add them to this area again.'
-            )}
-          </DialogError>
-        )}
+      <div className="shrink-0">
         {!!files.length && (
-          <p role="status" className="text-xs tabular-nums text-muted-foreground">
-            {t('aibo.folder_selection', 'Selected {{count}} · {{size}}', {
-              count: selected.length,
-              size: formatBytes(bytes)
-            })}
-          </p>
+          <div id={summaryId} role="status" aria-atomic="true" className="space-y-1">
+            <p className="text-xs tabular-nums text-muted-foreground">
+              {t('aibo.folder_selection', 'Selected {{count}} · {{size}}', {
+                count: selected.length,
+                size: formatBytes(bytes)
+              })}
+            </p>
+            {!!categories?.size && <FolderCategoryCounts categories={categories} />}
+          </div>
         )}
         {overLimit && (
           <DialogError>
@@ -348,30 +309,30 @@ function FolderDialog({ target, title, close }: DialogProps) {
             )}
           </DialogError>
         )}
-      </fieldset>
+        {error && <DialogError>{error}</DialogError>}
 
-      {error && <DialogError>{error}</DialogError>}
-
-      <DialogFooter
-        start={
-          status === 'working' && (
-            <span role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-              <LoadingSpinner className="size-4" />
-              {t('aibo.folder_working', 'Working…')}
-            </span>
-          )
-        }
-      >
-        <DialogCancel variant="ghost">{t('aibo.folder_close', 'Close')}</DialogCancel>
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy || !selected.length || overLimit}
-          onClick={() => void run('copy')}
+        <DialogFooter
+          start={
+            status === 'working' && (
+              <span role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+                <LoadingSpinner className="size-4" />
+                {t('aibo.folder_working', 'Working…')}
+              </span>
+            )
+          }
         >
-          {t('aibo.folder_copy', 'Copy selected files')}
-        </Button>
-      </DialogFooter>
+          <DialogCancel variant="ghost">{t('aibo.folder_close', 'Close')}</DialogCancel>
+          <Button
+            type="button"
+            size="sm"
+            aria-describedby={files.length ? summaryId : undefined}
+            disabled={busy || !selected.length || overLimit}
+            onClick={() => void run('copy')}
+          >
+            {t('aibo.folder_copy', 'Copy selected files')}
+          </Button>
+        </DialogFooter>
+      </div>
     </DialogContent>
   )
 }

@@ -1,4 +1,4 @@
-import { readdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import {
   chmod,
   mkdir,
@@ -22,6 +22,14 @@ const prepare = { ...key, action: 'prepare' }
 const failure = /^colleague_folder_unavailable$/
 const file = (name: string, ...data: number[]) => ({ name, bytes: new Uint8Array(data) })
 const copy = { ...key, action: 'copy', files: [file('first.txt', 1), file('second.txt', 2)] }
+const grouped = {
+  ...copy,
+  files: [
+    { ...file('first.txt', 1), category: 'audio' },
+    { ...file('second.txt', 2), category: 'documents' },
+    { ...file('first.txt', 3), category: 'audio' }
+  ]
+}
 
 async function setup() {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'aibo-colleague-')))
@@ -91,6 +99,40 @@ it('isolates concurrent batches and copies only the selected views in input orde
   expect(opened).toEqual([])
 })
 
+it('keeps confirmed categories as siblings and preserves input order across concurrent batches', async () => {
+  const { host } = await setup()
+  const [a, b] = await Promise.all([
+    colleagueFolder(grouped, host),
+    colleagueFolder(
+      { ...copy, files: grouped.files.filter((file) => file.category === 'audio') },
+      host
+    )
+  ])
+  const first = dirname(dirname(a.copies[0]))
+  const second = dirname(dirname(b.copies[0]))
+  expect(a.folder).toBe(b.folder)
+  expect(first).toMatch(/^copy-[a-zA-Z0-9]+$/)
+  expect(second).toMatch(/^copy-[a-zA-Z0-9]+$/)
+  expect(first).not.toBe(second)
+  expect(a.copies).toEqual([
+    join(first, 'audio', '01-first.txt'),
+    join(first, 'documents', '02-second.txt'),
+    join(first, 'audio', '03-first.txt')
+  ])
+  expect(b.copies).toEqual([
+    join(second, 'audio', '01-first.txt'),
+    join(second, 'audio', '02-first.txt')
+  ])
+  const contents = await Promise.all(
+    [...a.copies, ...b.copies].map((path) => readFile(join(a.folder, path)))
+  )
+  expect(contents.map((bytes) => [...bytes])).toEqual([[1], [2], [3], [1], [3]])
+  expect(await readdir(join(b.folder, second))).toEqual(['audio'])
+  if (process.platform !== 'win32') {
+    expect((await stat(join(a.folder, first, 'audio'))).mode & 0o777).toBe(0o700)
+  }
+})
+
 it('contains hostile Windows and POSIX names, shortcuts, colliding leaves and multibyte titles', async () => {
   const { host } = await setup()
   const files = [
@@ -136,6 +178,8 @@ it('rejects invalid or oversized requests and stale profiles before preparing an
     { ...copy, files: [] },
     { ...copy, files: [file('ok'), { name: 'bad', bytes: [1] }] },
     { ...copy, files: [{ ...file('ok'), sourcePath: home }] },
+    { ...copy, files: [{ ...file('ok'), category: '../escape' }] },
+    { ...copy, files: [grouped.files[0], file('missing')] },
     { ...copy, files: Array.from({ length: 17 }, () => file('empty')) },
     { ...copy, files: Array.from({ length: 16 }, () => chunk) }
   ]) {
@@ -189,7 +233,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 // Trigger a concurrent change from observable disk state, independent of timing or call count.
-function afterFirstFile(folder: string, change: (batch: string) => string) {
+function afterWrite(folder: string, path: string, change: (batch: string) => string) {
   let done = false
   let active = key.profileId
   return () => {
@@ -197,7 +241,7 @@ function afterFirstFile(folder: string, change: (batch: string) => string) {
       const name = readdirSync(folder).find((entry) => entry.startsWith('copy-'))
       if (name) {
         const batch = join(folder, name)
-        if (statSync(join(batch, '01-first.txt'), { throwIfNoEntry: false })?.size) {
+        if (statSync(join(batch, path), { throwIfNoEntry: false })?.size) {
           done = true
           active = change(batch)
         }
@@ -211,7 +255,7 @@ it('rolls back an interrupted batch without deleting prior user files', async ()
   const { host } = await setup()
   const { folder } = await colleagueFolder(prepare, host)
   await writeFile(join(folder, 'existing'), 'keep')
-  const activeProfileId = afterFirstFile(folder, () => 'different')
+  const activeProfileId = afterWrite(folder, '01-first.txt', () => 'different')
   await expect(colleagueFolder(copy, { ...host, activeProfileId })).rejects.toThrow(failure)
   expect(await readdir(folder)).toEqual(['existing'])
   expect(await readFile(join(folder, 'existing'), 'utf8')).toBe('keep')
@@ -220,7 +264,7 @@ it('rolls back an interrupted batch without deleting prior user files', async ()
 it('does not overwrite a collision or remove user changes made during rollback', async () => {
   const { host } = await setup()
   const { folder } = await colleagueFolder(prepare, host)
-  const activeProfileId = afterFirstFile(folder, (batch) => {
+  const activeProfileId = afterWrite(folder, '01-first.txt', (batch) => {
     writeFileSync(join(batch, '01-first.txt'), 'my revision')
     writeFileSync(join(batch, '02-second.txt'), 'my file', { flag: 'wx' })
     return key.profileId
@@ -229,6 +273,59 @@ it('does not overwrite a collision or remove user changes made during rollback',
   const [batch] = await readdir(folder)
   expect(await readFile(join(folder, batch, '01-first.txt'), 'utf8')).toBe('my revision')
   expect(await readFile(join(folder, batch, '02-second.txt'), 'utf8')).toBe('my file')
+})
+
+it('removes the empty category directories and batch on a profile switch mid-copy', async () => {
+  const { host } = await setup()
+  const { folder } = await colleagueFolder(prepare, host)
+  const activeProfileId = afterWrite(folder, join('documents', '02-second.txt'), () => 'different')
+  await expect(colleagueFolder(grouped, { ...host, activeProfileId })).rejects.toThrow(failure)
+  expect(await readdir(folder)).toEqual([])
+})
+
+it('never adopts or removes a category created by someone else in the new batch', async () => {
+  const { host } = await setup()
+  const { folder } = await colleagueFolder(prepare, host)
+  const activeProfileId = afterWrite(folder, join('audio', '01-first.txt'), (batch) => {
+    mkdirSync(join(batch, 'documents'), { mode: 0o700 })
+    return key.profileId
+  })
+  await expect(colleagueFolder(grouped, { ...host, activeProfileId })).rejects.toThrow(failure)
+  const [batch] = await readdir(folder)
+  expect(await readdir(join(folder, batch))).toEqual(['documents'])
+  expect(await readdir(join(folder, batch, 'documents'))).toEqual([])
+})
+
+it('leaves a redirected category untouched and rolls back its unaffected sibling', async () => {
+  const { root, host } = await setup()
+  const { folder } = await colleagueFolder(prepare, host)
+  const outside = join(root, 'outside')
+  await mkdir(outside, { mode: 0o700 })
+  await writeFile(join(outside, '01-first.txt'), 'mine')
+  const activeProfileId = afterWrite(folder, join('documents', '02-second.txt'), (batch) => {
+    renameSync(join(batch, 'audio'), join(batch, 'moved'))
+    symlinkSync(outside, join(batch, 'audio'), 'junction')
+    return key.profileId
+  })
+  await expect(colleagueFolder(grouped, { ...host, activeProfileId })).rejects.toThrow(failure)
+  const [batch] = await readdir(folder)
+  expect((await readdir(join(folder, batch))).sort()).toEqual(['audio', 'moved'])
+  expect(await readFile(join(folder, batch, 'moved', '01-first.txt'))).toEqual(Buffer.from([1]))
+  expect(await readdir(outside)).toEqual(['01-first.txt'])
+  expect(await readFile(join(outside, '01-first.txt'), 'utf8')).toBe('mine')
+})
+
+it('checks earlier categories for Git markers before reporting success', async () => {
+  const { host } = await setup()
+  const { folder } = await colleagueFolder(prepare, host)
+  const activeProfileId = afterWrite(folder, join('audio', '03-first.txt'), (batch) => {
+    writeFileSync(join(batch, 'documents', '.git'), 'gitdir: ../admin')
+    return key.profileId
+  })
+  await expect(colleagueFolder(grouped, { ...host, activeProfileId })).rejects.toThrow(failure)
+  const [batch] = await readdir(folder)
+  expect(await readdir(join(folder, batch))).toEqual(['documents'])
+  expect(await readdir(join(folder, batch, 'documents'))).toEqual(['.git'])
 })
 
 it('does not expose shell diagnostics or absolute paths on a failed reveal', async () => {

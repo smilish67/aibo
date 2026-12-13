@@ -17,6 +17,7 @@ import { DocumentConflict, readDocuments, saveDocument } from './area-persistenc
 import type { WorkspaceLink } from './area-catalog'
 import { isSessionSnapshot, type SessionSnapshot } from './session-archive/metadata'
 
+import { folderRulesSchema } from './characters/folder-rules'
 import { colleagueSchema } from './colleagues/model'
 import { dispatchSchema, requestOrigin } from './sessions/delegation'
 
@@ -36,6 +37,7 @@ const areaEnvelope = z.object({
   defaultBrain: colleagueSchema.shape.agent.optional().catch(undefined),
   companionId: z.string().min(1).max(128).optional(),
   people: z.array(colleagueSchema).default([]),
+  folderRules: folderRulesSchema,
   dispatches: z.array(dispatchSchema).default([]),
   generated: z.string().optional(),
   visitedAt: z.number().optional(),
@@ -215,10 +217,9 @@ export function saveChannels(channels: SharedChannels): void {
   useAreas.setState({ channels })
   persist('channels', channels)
 }
-export function updateArea(
-  id: string,
-  change: Partial<Area> | ((area: Area) => Partial<Area>)
-): void {
+type AreaChange = Partial<Area> | ((area: Area) => Partial<Area>)
+
+export function updateArea(id: string, change: AreaChange): void {
   const { areas } = useAreas.getState()
   const current = areas.find((area) => area.id === id)
   if (!current) {

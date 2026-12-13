@@ -108,14 +108,14 @@ export function samePerson(a: Colleague | undefined, b: Colleague): boolean {
 }
 
 export function savePeople(
-  area: Pick<Area, 'people' | 'dispatches' | 'companionId'>,
+  area: Pick<Area, 'people' | 'dispatches' | 'companionId' | 'folderRules'>,
   people: Colleague[]
 ): Partial<Area> {
+  const ids = new Set(people.map((person) => person.id))
   return {
     people,
-    ...(area.companionId && !people.some((p) => p.id === area.companionId)
-      ? { companionId: undefined }
-      : {}),
+    folderRules: area.folderRules?.filter((rule) => ids.has(rule.personId)),
+    ...(area.companionId && !ids.has(area.companionId) ? { companionId: undefined } : {}),
     dispatches: area.dispatches.map((row) =>
       !row.personId ||
       people.some(

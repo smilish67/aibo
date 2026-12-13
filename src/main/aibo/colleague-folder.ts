@@ -1,10 +1,11 @@
 import { constants, type BigIntStats } from 'node:fs'
-import { lstat, open, rmdir, unlink } from 'node:fs/promises'
+import { lstat, open, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   parseColleagueFolderInput,
   type ColleagueFolderInput,
-  type ColleagueFolderResult
+  type ColleagueFolderResult,
+  type FolderCategory
 } from '../../shared/aibo/colleague-folder'
 import { normalizeBrowserDownloadFilename } from '../../shared/browser/downloads/browser-download-filename'
 import { ColleagueDirectory } from './colleague-directory'
@@ -15,16 +16,21 @@ type FolderHost = {
   openFolder: (folder: string) => Promise<string>
 }
 type CopyRequest = Extract<ColleagueFolderInput, { action: 'copy' }>
-type CreatedFile = { path: string; identity: BigIntStats }
+type CreatedFile = { path: string; identity: BigIntStats; category: FolderCategory | undefined }
 const createOnly =
   constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
 
-function copyName(name: string, index: number): string {
+function copyName(name: string, index: number, base: string): string {
+  // Keep room for the separator, ordinal and a possible .bin on older Windows tools.
+  const maxLength = process.platform === 'win32' ? Math.min(96, 259 - base.length - 8) : 96
+  if (maxLength < 8) {
+    throw new Error('Folder path too long')
+  }
   // The index survives case folding, Unicode normalization and component truncation.
   const leaf = normalizeBrowserDownloadFilename(
     name.normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '_'),
     'win32',
-    { maxLength: 96, countsBytes: true }
+    { maxLength, countsBytes: true }
   ).replace(/^[.\s]+/u, '')
   // File managers may resolve shortcuts (including remote icons) on folder display.
   const shortcut = /\.(?:lnk|url|scf|website|webloc|desktop|library-ms|search-ms)$/i.test(leaf)
@@ -54,13 +60,13 @@ async function unchanged({ path, identity }: CreatedFile): Promise<boolean> {
 
 async function writeCopy(
   path: string,
-  bytes: Uint8Array,
+  { bytes, category }: CopyRequest['files'][number],
   created: CreatedFile[],
   directory: ColleagueDirectory,
   authorize: () => Promise<void>
 ): Promise<void> {
-  await directory.verify()
   await authorize()
+  await directory.verify()
   const handle = await open(path, createOnly, 0o600)
   let file: CreatedFile | undefined
   try {
@@ -68,13 +74,13 @@ async function writeCopy(
     if (!identity.isFile() || identity.nlink !== 1n || identity.size !== 0n) {
       throw new Error('Unexpected file')
     }
-    file = { path, identity }
+    file = { path, identity, category }
     created.push(file)
+    await authorize()
     await directory.verify()
     if (!(await unchanged(file))) {
       throw new Error('File changed')
     }
-    await authorize()
     try {
       await handle.writeFile(bytes)
     } finally {
@@ -92,15 +98,11 @@ async function writeCopy(
   }
 }
 
-async function undoBatch(
-  directory: ColleagueDirectory,
-  batchPath: string,
-  created: CreatedFile[]
-): Promise<void> {
+async function undoCopies(directory: ColleagueDirectory, created: CreatedFile[]): Promise<void> {
   // Never recurse. A replacement or a new file belongs to the user.
   for (const file of created) {
     try {
-      await directory.verifyIdentity()
+      await directory.verifyIdentity(file.category)
       if (await unchanged(file)) {
         await unlink(file.path)
       }
@@ -108,8 +110,6 @@ async function undoBatch(
       // Leave ambiguous entries in place.
     }
   }
-  await directory.verifyIdentity()
-  await rmdir(batchPath)
 }
 
 async function copyFiles(
@@ -122,10 +122,12 @@ async function copyFiles(
   const copies: string[] = []
   try {
     for (const [index, file] of files.entries()) {
-      const name = copyName(file.name, index)
-      await writeCopy(join(batch.base, name), file.bytes, created, directory, authorize)
-      copies.push(join(batch.name, name))
+      const base = await directory.copyBase(batch, file.category, authorize)
+      const name = copyName(file.name, index, base)
+      await writeCopy(join(base, name), file, created, directory, authorize)
+      copies.push(join(batch.name, file.category ?? '', name))
     }
+    await authorize()
     await directory.verify()
     for (const [index, file] of created.entries()) {
       if (
@@ -135,10 +137,10 @@ async function copyFiles(
         throw new Error('Incomplete copy')
       }
     }
-    await authorize()
     return copies
   } catch (error) {
-    await undoBatch(directory, batch.path, created).catch(() => {})
+    await undoCopies(directory, created)
+    await directory.removeEmptyBatch(batch).catch(() => {})
     throw error
   }
 }
