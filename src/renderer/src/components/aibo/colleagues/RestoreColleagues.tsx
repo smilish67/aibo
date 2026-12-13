@@ -74,7 +74,10 @@ function RestoreRow({
     <li className="flex min-w-0 flex-wrap items-center gap-2">
       <div className="min-w-0 flex-1 basis-40 wrap-anywhere">
         <span className="font-medium">{person.name}</span>
-        <p className="text-xs text-muted-foreground">
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">
+            {t('aibo.restore_previous', 'Previous brain and model')}
+          </summary>
           <bdi>{person.agent}</bdi>
           {person.chatModel && (
             <>
@@ -82,7 +85,7 @@ function RestoreRow({
               · <bdi>{person.chatModel}</bdi>
             </>
           )}
-        </p>
+        </details>
       </div>
       {agents?.host && agents.chats.length ? (
         <>
@@ -139,7 +142,13 @@ export function RestoreColleagues(props: Props) {
       <p className="text-xs text-muted-foreground">
         {t(
           'aibo.restore_hint',
-          'Their previous brains are unavailable. Reconnecting keeps their roles, files and past chats. Future requests start a new chat with the new brain’s default model. Nothing is sent now.'
+          'Only the colleagues below need a new brain. Choose one to reconnect. Their roles, files and chats stay in place. Nothing is sent now. Their next request starts a new chat with the default model.'
+        )}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'aibo.restore_history',
+          'In Sessions, look under Linked sessions for open chats and Past sessions for saved entries. You can reopen a chat when its original workspace and provider are available.'
         )}
       </p>
       <ul className="space-y-2">

@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import {
+  isBrainKey,
+  isBrainRegistrationId,
+  type BrainRegistrationId
+} from '../../../../shared/aibo/brain-registry'
 import type { HomeLayout } from './home/home-layout'
 import type { AreaRecords } from './records/model'
 import { isArtifact, type Artifact } from './studio/artifact'
@@ -33,6 +38,14 @@ export const areaEnvelope = z
     companionId: z.string().min(1).max(128).optional(),
     guideMotion: z.boolean().optional().catch(false),
     people: z.array(savedColleague).default([]),
+    externalBrains: z
+      .array(
+        z.strictObject({
+          personId: z.string().refine(isBrainKey),
+          registrationId: z.custom<BrainRegistrationId>(isBrainRegistrationId)
+        })
+      )
+      .optional(),
     folderRules: folderRulesSchema,
     recordHints: hintSettings,
     dispatches: z.array(dispatchSchema).default([]),

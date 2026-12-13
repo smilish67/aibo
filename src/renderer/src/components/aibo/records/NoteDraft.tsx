@@ -59,7 +59,7 @@ function ReplyEvidence({ original }: { original: NonNullable<Draft['directReply'
           <p className="text-muted-foreground">
             {t(
               'aibo.direct_source_scope',
-              'The excerpt and original reply stay private. Check your own text for sensitive details before sharing.'
+              'The excerpt and original reply stay private after approval. Check your own text before sharing.'
             )}
           </p>
         </>
@@ -83,7 +83,10 @@ function NoteSaveStatus({ editing = false }: { editing?: boolean }) {
       </p>
     )
   }
-  if (pending && showSaving) {
+  if (pending) {
+    if (!showSaving) {
+      return null
+    }
     return (
       <p role="status" className="text-xs text-muted-foreground">
         {t('aibo.web_clip_saving', 'Saving changes…')}
@@ -91,11 +94,8 @@ function NoteSaveStatus({ editing = false }: { editing?: boolean }) {
     )
   }
   return editing ? (
-    <p className="text-xs text-muted-foreground">
-      {t(
-        'aibo.note_draft_autosave',
-        'Draft edits save automatically. Approval is a separate step.'
-      )}
+    <p role="status" className="text-xs text-muted-foreground">
+      {t('aibo.note_draft_autosave', 'Draft saved. Changes save automatically.')}
     </p>
   ) : null
 }
@@ -200,7 +200,7 @@ export function EditDraft({
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="compactMuted">{t('aibo.draft_d9aaeb', 'Draft')}</Badge>
         {draft.directReply && (
-          <Badge variant="compactMuted">{t('aibo.direct_private', 'Private')}</Badge>
+          <Badge variant="compactMuted">{t('aibo.direct_private', 'Private source')}</Badge>
         )}
         {note.versions.length > 0 && (
           <>

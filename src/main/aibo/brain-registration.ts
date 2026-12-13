@@ -12,12 +12,8 @@ import {
   type VerifiedBrainFile
 } from '../../shared/aibo/brain-registry'
 import type { BrainEntry, BrainRequest, BrainResult } from '../../shared/aibo/brain-actions'
-import {
-  localBrainScope,
-  readApprovals,
-  writeApprovals,
-  type ApprovalBook
-} from './brain-approval-store'
+import { localBrainScope, readApprovals, type ApprovalBook } from './brain-approval-store'
+import { publishApprovals } from './brain-delivery'
 import {
   inspectBrainExecutable,
   verifyBrainExecutable,
@@ -82,7 +78,7 @@ async function commit(
   if (ui.signal.aborted || !(await ui.current())) {
     return { status: 'unavailable' }
   }
-  await writeApprovals(scope, book, async () => (await ui.current()) && !ui.signal.aborted)
+  await publishApprovals(scope, book, async () => (await ui.current()) && !ui.signal.aborted)
   return !ui.signal.aborted && (await ui.current())
     ? { status, entries: entries(book) }
     : { status: 'unavailable' }

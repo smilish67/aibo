@@ -5,6 +5,8 @@ import { readActiveOrcaProfileId } from '../orca-profiles/profile-index-store'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { colleagueFolder } from './colleague-folder'
 import { brainDialog } from './brain-dialog'
+import { createBrainAsks } from './brain-ask-dialog'
+import { stopBrainRequests } from './brain-delivery'
 import { CompanionController } from './companion-controller'
 import { parseAction, validatedBounds } from './companion-policy'
 import { compareImpact, impactModels } from './impact-review'
@@ -52,6 +54,19 @@ export function registerCompanionBridge(owner: BrowserWindow): void {
     requests ??= new AbortController()
     return requests.signal
   }
+  const asks = createBrainAsks(owner)
+  renderer.ipc.on(channels.cancelBrainAsk, (event, id: unknown) => {
+    if (permitted(event)) {
+      asks.cancel(id)
+    }
+  })
+  renderer.ipc.handle(channels.askBrain, (event, value: unknown) =>
+    trustedRequest(event, () => {
+      const request = asks.ask(value, requestSignal(), () => permitted(event))
+      backgroundRequests.add(request)
+      return request.finally(() => backgroundRequests.delete(request))
+    })
+  )
   renderer.ipc.handle(channels.brains, (event, value: unknown) =>
     trustedRequest(event, () => {
       const request = brainDialog(owner, value, requestSignal(), () => permitted(event))
@@ -141,5 +156,6 @@ export function registerCompanionBridge(owner: BrowserWindow): void {
 }
 
 export async function shutdownCompanion(): Promise<void> {
+  stopBrainRequests()
   await Promise.all([...teardown].map((close) => close()))
 }

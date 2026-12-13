@@ -13,6 +13,7 @@ import { releaseDetachedCopy } from '../files/appearance-copies'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { CharacterFace, type Mood } from './CharacterFace'
 import { CharacterActions } from './CharacterActions'
+import { ExternalBrain } from './ExternalBrain'
 import { CharacterReply, useActivity } from './CharacterReply'
 import StageEditor from './StageEditor'
 import {
@@ -244,6 +245,21 @@ export function StudioCharacter({
                 t('aibo.cast_no_role', 'You can set tone and responsibilities in the editor.')}
             </p>
             <CharacterActions area={area} person={person} />
+            {profileId && window.aiboWorkspace?.askBrain && (
+              <ExternalBrain
+                key={JSON.stringify([
+                  profileId,
+                  area.id,
+                  person.id,
+                  person.name,
+                  person.instructions
+                ])}
+                area={area}
+                person={person}
+                profileId={profileId}
+                worktreeId={worktreeId}
+              />
+            )}
             <CharacterReply key={row?.token} area={area} person={person} onSpeech={onSpeech} />
           </>
         )}

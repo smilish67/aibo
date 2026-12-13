@@ -1,10 +1,23 @@
 import { ipcRenderer } from 'electron'
 import { parseBrainRequest } from '../../shared/aibo/brain-actions'
+import { isAskId, parseBrainAsk } from '../../shared/aibo/brain-ask'
 import { parseColleagueFolderInput } from '../../shared/aibo/colleague-folder'
 import { channels, type CompanionBridge, type CompanionState } from '../../shared/aibo/companion'
 import { handoffRequest } from '../../shared/aibo/companion-handoff'
 
 export const aiboDesktop: CompanionBridge = {
+  askBrain: async (input) => {
+    const request = process.isMainFrame && parseBrainAsk(input)
+    if (!request || !navigator.userActivation?.isActive) {
+      return { status: 'unavailable' }
+    }
+    return ipcRenderer.invoke(channels.askBrain, request)
+  },
+  cancelBrainAsk: (id) => {
+    if (process.isMainFrame && isAskId(id)) {
+      ipcRenderer.send(channels.cancelBrainAsk, id)
+    }
+  },
   brains: async (input) => {
     const request = process.isMainFrame && parseBrainRequest(input)
     if (!request || (request.action !== 'list' && !navigator.userActivation?.isActive)) {

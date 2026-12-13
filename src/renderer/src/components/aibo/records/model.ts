@@ -78,6 +78,9 @@ const draft = z.object({
     .object({
       request: z.string().min(1).max(100),
       quote: z.string().min(1).max(maxReplyLength),
+      external: z
+        .strictObject({ profileId: id, areaId: id, personId: id, registrationId: id })
+        .optional(),
       attribution: id.optional(),
       label: id.optional()
     })

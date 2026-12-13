@@ -14,7 +14,13 @@ function sameIdentity(a: Colleague, b: Colleague): boolean {
 export function savePeople(
   area: Pick<
     Area,
-    'people' | 'dispatches' | 'companionId' | 'folderRules' | 'recordHints' | 'missingBrains'
+    | 'people'
+    | 'dispatches'
+    | 'companionId'
+    | 'folderRules'
+    | 'recordHints'
+    | 'missingBrains'
+    | 'externalBrains'
   >,
   people: Colleague[]
 ): Partial<Area> {
@@ -38,6 +44,7 @@ export function savePeople(
       hidden: hints.hidden.filter((item) => retained(item.personId))
     },
     folderRules: area.folderRules?.filter((rule) => retained(rule.personId)),
+    externalBrains: area.externalBrains?.filter((item) => retained(item.personId)),
     ...(area.companionId && !retained(area.companionId) ? { companionId: undefined } : {}),
     dispatches: area.dispatches.map((row) =>
       !row.personId || unchanged(row.personId) ? row : { ...row, personId: undefined }

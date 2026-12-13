@@ -13,6 +13,8 @@ import type { BrainRequest, BrainResult } from '../../../../../shared/aibo/brain
 
 type Props = { profileId: string }
 type Entry = NonNullable<BrainResult['entries']>[number]
+type Status = BrainResult['status'] | 'list-unavailable'
+const success = { list: 'ok', register: 'registered', revoke: 'revoked' } as const
 
 export function BrainSettings({ profileId }: Props) {
   const active = useAppStore((s) => !s.orcaProfileSwitching && s.activeOrcaProfileId === profileId)
@@ -24,9 +26,11 @@ export function BrainSettings({ profileId }: Props) {
 
 function Registrations({ profileId }: Props) {
   const t = useTranslate()
+  const refreshHint = useId()
+  const blockedHint = useId()
   const busy = useRef(false)
   const [entries, setEntries] = useState<BrainResult['entries']>()
-  const [status, setStatus] = useState<BrainResult['status']>()
+  const [status, setStatus] = useState<Status>()
   const [pending, setPending] = useState<BrainRequest['action']>()
   const showPending = useDeferredPending(!!pending)
 
@@ -40,9 +44,15 @@ function Registrations({ profileId }: Props) {
     if (busy.current || !current() || !bridge?.brains) {
       return
     }
+    if (request.action !== 'list' && !entries) {
+      return
+    }
     busy.current = true
     setPending(request.action)
     setStatus(undefined)
+    if (request.action === 'list') {
+      setEntries(undefined)
+    }
     // Invoke while the native click is still active. The response never contains a path.
     const result: BrainResult = await bridge
       .brains(request)
@@ -53,18 +63,28 @@ function Registrations({ profileId }: Props) {
       return
     }
     const { status: resultStatus, entries: list } = result
-    if (resultStatus === 'registered' || resultStatus === 'revoked' || resultStatus === 'ok') {
+    if (resultStatus === success[request.action] && Array.isArray(list)) {
       setEntries(list)
-      setStatus(list ? resultStatus : 'unavailable')
+      setStatus(resultStatus)
       return
     }
-    if (resultStatus === 'unavailable' || resultStatus === 'busy') {
-      setEntries(undefined)
+    if (
+      request.action !== 'list' &&
+      (resultStatus === 'cancelled' ||
+        resultStatus === 'invalid-proposal' ||
+        resultStatus === 'invalid-binary' ||
+        resultStatus === 'probe-failed')
+    ) {
+      setStatus(resultStatus)
+      return
     }
-    setStatus(resultStatus)
+    setEntries(undefined)
+    const failure = request.action === 'list' ? 'list-unavailable' : 'unavailable'
+    setStatus(resultStatus === 'background' || resultStatus === 'busy' ? resultStatus : failure)
   }
 
   const refresh = () => void run({ profileId, action: 'list' })
+  const listBlocked = !entries && !pending && !!status
   const feedback = status === 'registered' || status === 'revoked' || status === 'cancelled'
   const messages = {
     registered: t('aibo.setup_external_registered', 'External brain registered.'),
@@ -87,11 +107,19 @@ function Registrations({ profileId }: Props) {
       'aibo.setup_external_busy',
       'Another request is in progress. Wait for it to finish and refresh the list.'
     ),
+    background: t(
+      'aibo.setup_external_background',
+      'Aibo blocks access to the external brain list and program launches in the background. Open the desktop app normally and select “Refresh list” while the window is visible.'
+    ),
+    'list-unavailable': t(
+      'aibo.setup_external_list_error',
+      'Couldn’t read this profile’s external brain list. Wait for the profile to open, unlock the system keychain if needed, then select “Refresh list”.'
+    ),
     unavailable: t(
       'aibo.setup_external_unavailable',
-      'Could not confirm the result. Check the active desktop profile and refresh the list.'
+      'Couldn’t confirm the registration change. Refresh the list in the same profile before trying again.'
     )
-  } satisfies Record<BrainResult['status'], string>
+  } satisfies Record<Status, string>
   const progress = {
     list: t('aibo.setup_external_reading', 'Reading registrations…'),
     register: t('aibo.setup_external_registering', 'Registration in progress…'),
@@ -115,7 +143,7 @@ function Registrations({ profileId }: Props) {
               <p>
                 {t(
                   'aibo.setup_external_scope',
-                  'Manage external brains for this profile. Viewing the list runs no programs. Connecting them to colleagues and sending requests are not supported yet.'
+                  'Register or revoke a program here. Viewing the list runs no programs. In Character studio, choose a colleague and use Ask with an external brain for a separate text request.'
                 )}
               </p>
               <p>
@@ -135,7 +163,8 @@ function Registrations({ profileId }: Props) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={!!pending}
+                  disabled={!!pending || !entries}
+                  aria-describedby={listBlocked ? blockedHint : undefined}
                   onClick={() => void run({ profileId, action: 'register' })}
                 >
                   {t('aibo.setup_external_register', 'Register external brain')}
@@ -145,17 +174,32 @@ function Registrations({ profileId }: Props) {
                   variant="ghost-inset"
                   size="sm"
                   disabled={!!pending}
+                  aria-describedby={refreshHint}
                   onClick={refresh}
                 >
                   {t('aibo.setup_external_refresh', 'Refresh list')}
                 </Button>
               </div>
+              <p id={refreshHint} className="text-xs text-muted-foreground">
+                {t(
+                  'aibo.setup_external_refresh_hint',
+                  '“Refresh list” checks only the external brains registered in this profile on this computer.'
+                )}
+              </p>
               <p role="status" className="text-xs empty:sr-only">
                 {pending && showPending && progress[pending]}
                 {feedback && messages[status]}
               </p>
               {status && status !== 'ok' && !feedback && (
                 <DialogError>{messages[status]}</DialogError>
+              )}
+              {listBlocked && (
+                <p id={blockedHint} className="text-xs text-muted-foreground">
+                  {t(
+                    'aibo.setup_external_list_blocked',
+                    'List unavailable. Registration is disabled until the list loads.'
+                  )}
+                </p>
               )}
               {entries && entries.length > 0 ? (
                 <ul

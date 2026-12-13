@@ -16,6 +16,7 @@ export type BrainResult = {
     | 'invalid-proposal'
     | 'invalid-binary'
     | 'probe-failed'
+    | 'background'
     | 'unavailable'
     | 'busy'
   entries?: BrainEntry[]

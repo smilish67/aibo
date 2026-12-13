@@ -92,7 +92,7 @@ function TicketVersions({
   page?: NoteLink
 }) {
   const t = useTranslate()
-  const { linked, previous, latest } = versions
+  const { linked, latest } = versions
   if (page && page.noteId !== linked.noteId) {
     return null
   }
@@ -118,9 +118,6 @@ function TicketVersions({
               version: linked.version
             })}
           </Button>
-          {previous && !page && (
-            <Badge variant="compactOutline">{t('aibo.map_earlier', 'Earlier approval')}</Badge>
-          )}
           <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
             {t('aibo.nav_arcadia', 'Arcadia')}
             {linked.title && ` · ${linked.title}`}
@@ -145,6 +142,13 @@ function TicketVersions({
               {latest.title}
             </span>
           )}
+          <p className="basis-full text-xs text-muted-foreground">
+            {t(
+              'aibo.note_task_stays',
+              'Viewing the latest version keeps this ticket linked to version {{version}}.',
+              { version: linked.version }
+            )}
+          </p>
         </div>
       )}
     </div>

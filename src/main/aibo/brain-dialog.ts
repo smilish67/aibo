@@ -37,10 +37,23 @@ export async function brainDialog(
   if (!request) {
     return { status: 'unavailable' }
   }
-  function active() {
-    return !signal.aborted && trusted() && !isBackgroundLaunch() && canConfirmInWindow(owner)
+  function blocked(): BrainResult | undefined {
+    if (signal.aborted || !trusted() || owner.isDestroyed()) {
+      return { status: 'unavailable' }
+    }
+    if (isBackgroundLaunch() || !canConfirmInWindow(owner)) {
+      return { status: 'background' }
+    }
+    return undefined
   }
-  return manageBrains(request, {
+  const refusal = blocked()
+  if (refusal) {
+    return refusal
+  }
+  function active() {
+    return !blocked()
+  }
+  const response = await manageBrains(request, {
     signal,
     current: async () => (await readActiveOrcaProfileId()) === request.profileId && active(),
     pick: async (kind) => (active() ? choose(owner, kind === 'proposal') : undefined),
@@ -103,4 +116,5 @@ export async function brainDialog(
       return result.answer === 'allowed'
     }
   })
+  return request.action === 'list' ? (blocked() ?? response) : response
 }
