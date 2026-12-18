@@ -29,7 +29,7 @@ if (lab) {
 }
 const folder = await mkdtemp(join(tmpdir(), 'aibo-qa-'))
 const capture = process.env.AIBO_SHOTS
-const site = 'http://127.0.0.1:4594'
+import { startVerification, verificationSite as site } from './verification.mjs'
 const shots = []
 const logs = []
 docker('volume', 'inspect', volume)
@@ -90,17 +90,7 @@ try {
       break
     await delay(250)
   }
-  // A page we own consumes the verification event without persisting its value.
-  docker(
-    'exec',
-    '-d',
-    cid,
-    'node',
-    '-e',
-    `require('node:http').createServer((req,res)=>{
- res.setHeader("content-type","text/html");res.end('<title>Aibo Test</title><input autocomplete="one-time-code" maxlength="6" oninput="this.disabled=true"/>')
- }).listen(4594,'127.0.0.1')`
-  )
+  const confirmed = await startVerification(docker, cid)
   const credentials = {
     email: randomUUID() + '@example.invalid',
     password: randomBytes(18).toString('hex')
@@ -284,7 +274,9 @@ try {
   assert.equal((await posted).status(), 200)
   assert.equal((await api(path)).state, 'injected')
   assert.equal((await api(root + '/anchors'))[0].status, 'active')
-  console.log('Mobile approval → isolated server DOM injection')
+  for (let i = 0; i < 12 && confirmed() === 0; i++) await delay(150)
+  assert.equal(confirmed(), 1, 'one six-digit DOM event followed by an empty field')
+  console.log('Mobile approval → isolated server DOM injection → confirmed input cleared')
   if (target) {
     host = await orcaHost(target)
     const secret = docker('exec', cid, 'cat', '/data/.secrets/relay')
