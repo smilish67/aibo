@@ -9,17 +9,18 @@
     "migrate": "tsx db/migrate.ts"
   },
   "dependencies": {
-    "@aibo/protocol": "1.0.0",
     "@aibo/adapters": "1.0.0",
+    "@aibo/protocol": "1.0.0",
+    "@fastify/multipart": "^9.3.0",
     "@fastify/static": "^8.3.0",
     "@fastify/websocket": "^11.2.0",
-    "@fastify/multipart": "^9.3.0",
+    "cron-parser": "^5.4.0",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",
     "pg": "^8.16.0",
     "tsx": "^4.20.0",
     "ws": "^8.18.3",
-    "zod": "^4.2.0",
-    "cron-parser": "^5.4.0"
+    "yauzl": "^3.4.0",
+    "zod": "^4.2.0"
   }
 }

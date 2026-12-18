@@ -1,0 +1,186 @@
+.aibo-studio {
+  container: studio / inline-size;
+  height: 100%;
+  overflow: auto;
+  color: #e6e8ee;
+  background: #10131a;
+  font:
+    14px/1.55 Inter,
+    'Pretendard',
+    system-ui,
+    sans-serif;
+  padding: clamp(16px, 3vw, 42px);
+  box-sizing: border-box;
+  color-scheme: dark;
+}
+.aibo-studio * {
+  box-sizing: border-box;
+}
+.aibo-studio
+  :is(header, nav, footer, .studio-mounts, .studio-emotes, .studio-mounts span, small, [role='status']) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.aibo-studio :is(header, nav, .studio-editor, .studio-mounts, [role='status']) {
+  max-width: 1060px;
+  margin: auto;
+}
+.aibo-studio header {
+  justify-content: space-between;
+  padding-bottom: 20px;
+}
+.aibo-studio h1 {
+  font-size: 23px;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.aibo-studio h2 {
+  font-size: 18px;
+  margin-top: 14px;
+}
+.aibo-studio :is(p, small, code) {
+  color: #98a5ba;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.aibo-studio small {
+  color: #5eead4;
+  gap: 2px;
+  font-size: 11px;
+}
+.aibo-studio button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #e0e6f2;
+  background: #1c2230;
+  border: 1px solid #303847;
+  border-radius: 8px;
+  min-height: 35px;
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.aibo-studio button:hover:not(:disabled) {
+  background: #272f40;
+}
+.aibo-studio button[aria-pressed='true'] {
+  border-color: #737bde;
+  color: #c6cbff;
+  background: #202343;
+}
+.aibo-studio .studio-apply {
+  background: #545bc7;
+  border-color: #6b75eb;
+  color: white;
+}
+.aibo-studio button:disabled {
+  opacity: 0.53;
+  cursor: default;
+}
+.aibo-studio :focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 2px;
+}
+.aibo-studio [role='status'] {
+  color: #b9c4fa;
+  padding: 10px 0;
+  min-height: 28px;
+}
+.aibo-studio .studio-mounts {
+  margin-top: 12px;
+  color: #a9b6c8;
+}
+.aibo-studio .studio-editor {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.9fr) minmax(316px, 1.1fr);
+  gap: clamp(18px, 4cqw, 50px);
+  align-items: start;
+}
+.aibo-studio aside {
+  position: sticky;
+  top: 0;
+  text-align: center;
+}
+.aibo-studio .studio-preview {
+  height: clamp(300px, 52dvh, 640px);
+  background: radial-gradient(ellipse at 50% 48%, #303953, #151925 76%);
+  border-radius: 16px;
+}
+.aibo-studio .studio-emotes {
+  justify-content: center;
+  margin-top: 14px;
+  gap: 5px;
+}
+.aibo-studio .studio-emotes button {
+  font-size: 12px;
+  padding-inline: 8px;
+}
+.aibo-studio aside p {
+  margin-top: 13px;
+  min-height: 24px;
+}
+.aibo-studio fieldset {
+  padding: 0 0 22px;
+  margin: 0 0 18px;
+  border: 0;
+  border-bottom: 1px solid #293040;
+  min-width: 0;
+}
+.aibo-studio legend {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.aibo-studio label {
+  display: grid;
+  gap: 6px;
+  color: #adb8cc;
+  font-size: 12px;
+  margin: 12px 0;
+}
+.aibo-studio :is(input:not([type='file']), textarea) {
+  background: #171b24;
+  border: 1px solid #303744;
+  color: #e6eaff;
+  border-radius: 7px;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  width: 100%;
+  resize: vertical;
+  accent-color: #878df3;
+}
+.aibo-studio input[type='range'] {
+  padding: 0;
+  cursor: pointer;
+}
+.aibo-studio .studio-map {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 85px 1fr 1fr;
+  margin: 8px 0;
+}
+.aibo-studio footer {
+  justify-content: flex-end;
+}
+.aibo-studio .studio-empty {
+  text-align: center;
+  padding: 10vh 16px;
+}
+@container studio (max-width:690px) {
+  .aibo-studio .studio-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aibo-studio aside {
+    position: relative;
+  }
+  .aibo-studio .studio-preview {
+    height: 40dvh;
+  }
+}

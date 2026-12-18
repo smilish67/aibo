@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { mkdir, readdir } from 'node:fs/promises'
+import { resolve, join } from 'node:path'
+import { Readable } from 'node:stream'
+import type { FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { CharacterManifest, Emotion, Id } from '@aibo/protocol'
+import { sql } from '../../db/connect.ts'
+import { fail, type Module } from '../contract.ts'
+import { Handle, asset, inspectMount, installZip } from './mount.ts'
+import { voiceStream } from './stream.ts'
+
+const base = '/api/workspaces/:workspaceId'
+const path = base + '/characters'
+const params = z.object({ workspaceId: Id })
+const speech = z.strictObject({
+  handle: Handle,
+  sessionId: Id,
+  text: z.string().trim().min(1).max(2048),
+  emotion: Emotion.default('neutral'),
+  voice: CharacterManifest.shape.voice.optional()
+})
+type Stored = { id: string; manifest_json: string; is_active: number }
+const unpack = (row: Stored) => ({
+  id: row.id,
+  manifest: CharacterManifest.parse(JSON.parse(row.manifest_json)),
+  active: !!row.is_active
+})
+async function worker(endpoint: string, init: RequestInit = {}) {
+  if (!process.env.VOICE_URL) fail(503, 'voice_unavailable')
+  const res = await fetch(new URL(endpoint, process.env.VOICE_URL), {
+    signal: AbortSignal.timeout(180_000),
+    ...init
+  }).catch(() => fail(503, 'voice_unavailable'))
+  if (!res.ok) {
+    await res.body?.cancel()
+    fail(503, 'voice_unavailable')
+  }
+  return res
+}
+export const installCharacters: Module = async (ctx) => {
+  const { app, db } = ctx
+  const root = resolve(ctx.dataRoot, 'characters')
+  await mkdir(root, { recursive: true })
+  const access = async (req: FastifyRequest, admin = false) => {
+    const { workspaceId } = params.parse(req.params)
+    const actor = await ctx.security.actor(req, workspaceId, admin)
+    if (admin && actor.role !== 'owner') fail(403, 'owner_only')
+    return actor
+  }
+  // Only the personal instance operator can discover host-mounted files.
+  async function checkOperator(userId: string) {
+    const operator = await db.one(sql`SELECT id FROM users ORDER BY created_at,id LIMIT 1`)
+    if (operator?.id !== userId) fail(403, 'operator_only')
+  }
+  async function find(workspaceId: string, handle: string) {
+    const data = await db.one<Stored>(
+      sql`SELECT id,manifest_json,is_active FROM characters WHERE workspace_id=${workspaceId} AND handle=${handle}`
+    )
+    if (!data) fail(404, 'character_not_found')
+    return unpack(data)
+  }
+  async function save(workspaceId: string, m: CharacterManifest) {
+    const text = JSON.stringify
+    const row = await db.one<Stored>(sql`INSERT INTO characters
+    (id,workspace_id,name,handle,model_mount_path,tts_voice_id,tts_config_json,persona_prompt,emotion_map_json,manifest_json)
+    VALUES (${randomUUID()},${workspaceId},${m.displayName},${m.handle},${m.live2d.modelJsonPath},${m.voice.voiceId},${text(m.voice)},${m.personaPrompt},${text(m.emotionMap)},${text(m)})
+    ON CONFLICT(workspace_id,handle) DO UPDATE SET name=excluded.name,tts_voice_id=excluded.tts_voice_id,
+      tts_config_json=excluded.tts_config_json,persona_prompt=excluded.persona_prompt,
+      emotion_map_json=excluded.emotion_map_json,manifest_json=excluded.manifest_json
+    RETURNING id,manifest_json,is_active`)
+    if (!row) fail(500, 'character_not_saved')
+    if (row.is_active)
+      await ctx.security.publish({ workspaceId }, { type: 'character:active', handle: m.handle })
+    return unpack(row)
+  }
+  app.get(path, async (req) => {
+    const { workspaceId } = await access(req)
+    return (
+      await db.rows<Stored>(
+        sql`SELECT id,manifest_json,is_active FROM characters WHERE workspace_id=${workspaceId} ORDER BY is_active DESC,name`
+      )
+    ).map(unpack)
+  })
+  app.get(path + '/mounts', async (req) => {
+    const actor = await access(req, true)
+    await checkOperator(actor.user.id)
+    const result = []
+    for (const dir of await readdir(root, { withFileTypes: true })) {
+      if (!dir.isDirectory() || !Handle.safeParse(dir.name).success) continue
+      try {
+        const m = await inspectMount(join(root, dir.name), dir.name)
+        result.push({ handle: m.handle, displayName: m.displayName, valid: true })
+      } catch {
+        result.push({ handle: dir.name, displayName: dir.name, valid: false })
+      }
+    }
+    return result
+  })
+  app.post(path, async (req) => {
+    const actor = await access(req, true)
+    await ctx.security.guard(actor, { action: 'character.register', tier: 1, label: '캐릭터 등록' })
+    if (req.isMultipart()) {
+      const file = await req.file()
+      if (!file) fail(400, 'missing_archive')
+      const manifest = await installZip(root, await file.toBuffer())
+      return save(actor.workspaceId, manifest)
+    }
+    await checkOperator(actor.user.id)
+    const { handle } = z.strictObject({ handle: Handle }).parse(req.body)
+    if (
+      await db.one(
+        sql`SELECT id FROM characters WHERE workspace_id=${actor.workspaceId} AND handle=${handle}`
+      )
+    )
+      fail(409, 'already_registered')
+    return save(
+      actor.workspaceId,
+      await inspectMount(join(root, handle), handle).catch(() => fail(422, 'invalid_mount'))
+    )
+  })
+  app.put(path + '/:handle', async (req) => {
+    const actor = await access(req, true)
+    const { handle } = z.object({ handle: Handle }).parse(req.params)
+    const current = await find(actor.workspaceId, handle)
+    const next = CharacterManifest.parse(req.body)
+    if (next.handle !== handle || next.live2d.modelJsonPath !== current.manifest.live2d.modelJsonPath)
+      fail(400, 'mount_immutable')
+    await ctx.security.guard(actor, { action: 'character.edit', tier: 1, label: '캐릭터 설정 변경' })
+    return save(actor.workspaceId, next)
+  })
+  app.post(path + '/:handle/activate', async (req) => {
+    const actor = await access(req, true)
+    const { workspaceId } = actor
+    const { handle } = z.object({ handle: Handle }).parse(req.params)
+    const character = await find(workspaceId, handle)
+    await inspectMount(join(root, handle), handle).catch(() => fail(422, 'invalid_mount'))
+    await ctx.security.guard(actor, { action: 'character.activate', tier: 1, label: '활성 캐릭터 변경' })
+    await db.transaction(async (tx) => {
+      if (tx.dialect === 'pg')
+        await tx.one(sql`SELECT id FROM workspaces WHERE id=${workspaceId} FOR UPDATE`)
+      await tx.rows(
+        sql`UPDATE characters SET is_active=0 WHERE workspace_id=${workspaceId} AND is_active=1`
+      )
+      await tx.rows(
+        sql`UPDATE characters SET is_active=1 WHERE workspace_id=${workspaceId} AND id=${character.id}`
+      )
+    })
+    await ctx.security.publish({ workspaceId }, { type: 'character:active', handle })
+    return { ...character, active: true }
+  })
+  app.get(path + '/:handle/assets/*', async (req, reply) => {
+    const { workspaceId } = await access(req)
+    const { handle, '*': name } = z.object({ handle: z.string(), '*': z.string() }).parse(req.params)
+    const runtime = handle === 'runtime'
+    if (!runtime) await find(workspaceId, Handle.parse(handle))
+    const { file, info, type } = await asset(join(root, handle), name, runtime)
+    const etag = '"' + info.size + '-' + info.mtimeMs + '"'
+    reply
+      .header('Cache-Control', 'private, max-age=3600')
+      .header('ETag', etag)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Cross-Origin-Resource-Policy', 'same-origin')
+    if (req.headers['if-none-match'] === etag) return reply.code(304).send()
+    return reply.type(type).send(createReadStream(file))
+  })
+  app.get(base + '/voice/health', async (req) => {
+    await access(req)
+    try {
+      const response = await worker('/health', { signal: AbortSignal.timeout(2500) })
+      return z
+        .object({ ready: z.boolean(), voices: z.array(z.string()).default([]) })
+        .parse(await response.json())
+    } catch {
+      return { ready: false, voices: [] }
+    }
+  })
+  app.post(base + '/voice/speak', async (req, reply) => {
+    const actor = await access(req)
+    const data = speech.parse(req.body)
+    const { manifest } = await find(actor.workspaceId, data.handle)
+    if (data.voice && actor.role !== 'owner') fail(403, 'owner_only')
+    const controller = new AbortController()
+    reply.raw.on('close', () => controller.abort())
+    const res = await worker('/speak', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, voice: data.voice ?? manifest.voice }),
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(180000)])
+    })
+    return reply
+      .header('Cache-Control', 'no-store')
+      .type('application/x-ndjson')
+      .send(Readable.from(voiceStream(res, data.sessionId), { objectMode: false }))
+  })
+  app.post(base + '/voice/transcribe', async (req) => {
+    await access(req)
+    const file = await req.file({ limits: { fileSize: 12 * 1024 * 1024 } })
+    if (!file || !/^audio\/(webm|x-wav|wav|ogg|mp4|mpeg|flac)$/.test(file.mimetype))
+      fail(400, 'invalid_audio')
+    const form = new FormData()
+    form.append(
+      'file',
+      new Blob([Uint8Array.from(await file.toBuffer())], { type: file.mimetype }),
+      'speech.' + file.mimetype.split('/')[1]
+    )
+    const res = await worker('/transcribe', { method: 'POST', body: form })
+    return z.object({ text: z.string().max(32768) }).parse(await res.json())
+  })
+}
