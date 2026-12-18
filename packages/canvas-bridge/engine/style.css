@@ -121,6 +121,9 @@ article[data-spotlight] {
     0 0 40px #ffc34c3a;
   z-index: 2;
 }
+article[data-kind='anchor'][data-spotlight] {
+  border-top-color: var(--accent);
+}
 header,
 footer {
   display: flex;

@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checkShell, desktop } from './fixture.mjs'
 
-const create = '보드에 산출물 만들기'
+async function ask(page, root, response, text) {
+  const input = page.getByLabel('아이보에게 질문', { exact: true })
+  await input.fill(text)
+  const result = await response(root + '/instructions', () => input.press('Enter'))
+  assert.match((await result.json()).text, /보드에 저장/)
+}
 
 test('T3.2 · saved documents and subtitles reopen as text in file tabs without promotion', async (t) => {
   const { page, button, field, active, tab, api, response, root } = await desktop(t)
@@ -11,12 +16,20 @@ test('T3.2 · saved documents and subtitles reopen as text in file tabs without 
     ['subtitle', '장면.srt', '1\n00:00:01,000 --> 00:00:02,000\n안녕하세요.\n']
   ]
   for (const [kind, title, text] of examples) {
-    await button('산출물').press('Enter')
-    await page.getByRole('combobox', { name: '산출물 종류' }).selectOption(kind)
-    await field('제목').fill(title)
-    await field('내용').fill(text)
-    const saved = await response(root + '/board', () => button(create).press('Enter'))
-    assert.equal((await saved.json()).cardType, 'artifact')
+    await ask(
+      page,
+      root,
+      response,
+      '“' +
+        title +
+        '” ' +
+        (kind === 'document' ? '문서' : '자막') +
+        '를 만들어 줘\n```\n' +
+        text +
+        '\n```'
+    )
+    const saved = (await api(root + '/board')).find((c) => c.payload.title === title)
+    assert.equal(saved.cardType, 'artifact')
     await active.getByRole('article', { name: title }).waitFor()
   }
   await page.reload()
@@ -43,25 +56,21 @@ test('T3.2 · saved documents and subtitles reopen as text in file tabs without 
   await checkShell(page)
 })
 
-test('T5.1 · session catalog, trusted default, manifest preview and real promotion', async (t) => {
+test('T5.1 · agent-created tool, empty start, saved manifest preview and real promotion', async (t) => {
   const { page, active, button, dialog, root, ws, frame, api, response, tab } = await desktop(t)
   const path = ws + '/apps/catalog'
   assert.equal((await fetch(new URL(path, page.url()))).status, 401)
-  const catalog = await response(path, () => button('산출물').click(), 'GET')
-  const tools = await catalog.json()
+  assert.deepEqual(await api(path), [])
+  await ask(page, root, response, '5분마다 API 지출을 확인하는 “오늘 사용량” 도구를 만들어 줘')
+  const tools = await api(path)
   assert.equal(tools.length, 1)
   const [watchdog] = tools
   assert.equal(watchdog.id, 'api-cost-watchdog')
-  await dialog.getByRole('combobox', { name: '등록된 도구' }).waitFor()
-  assert.equal(await dialog.getByRole('combobox', { name: '등록된 도구' }).inputValue(), watchdog.id)
-  await dialog.getByText(/5분마다/).waitFor()
-  await dialog
-    .getByText(watchdog.mcpTools.map((tool) => tool.description).join(' · '), { exact: true })
-    .waitFor()
-  await dialog.getByText('매니페스트 보기').press('Enter')
-  assert.deepEqual(JSON.parse(await dialog.locator('details[open] pre').textContent()), watchdog)
-  const saved = await response(root + '/board', () => button(create).click())
-  const card = await saved.json()
+  assert.equal(watchdog.name, '오늘 사용량')
+  assert.equal(watchdog.schedule, '*/5 * * * *')
+  assert.equal(await dialog.count(), 0)
+  const [card] = await api(root + '/board')
+  assert.equal(card.payload.summary, watchdog.mcpTools.map((t) => t.description).join(' · '))
   assert.deepEqual(card.payload.manifest, watchdog)
   assert.deepEqual(await api(ws + '/apps'), [])
   const article = active.getByRole('article', { name: watchdog.name })
@@ -75,33 +84,53 @@ test('T5.1 · session catalog, trusted default, manifest preview and real promot
 
   // Valid schema, unregistered implementation. It must stay previewable only.
   const altered = { ...watchdog, entrypoint: './other.ts' }
-  await api(root + '/board', { cardType: 'artifact', payload: { title: '복사본', manifest: altered } })
+  await api(
+    root + '/board',
+    { cardType: 'artifact', payload: { title: '복사본', manifest: altered } },
+    'POST',
+    400
+  )
+  await page.route('**' + root + '/board', async (route) => {
+    const res = await route.fetch()
+    const json = await res.json()
+    await route.fulfill({
+      response: res,
+      json: [
+        ...json,
+        { ...card, id: 'legacy', x: 20, y: 350, payload: { title: '복사본', manifest: altered } }
+      ]
+    })
+  })
+  await page.reload()
   const copy = active.getByRole('article', { name: '복사본' })
   await copy.getByRole('button', { name: /미리보기/ }).waitFor()
   assert.equal(await copy.getByRole('button', { name: '전역 앱 승격' }).count(), 0)
 })
 
-test('catalog retry and selection of a second tool from a simulated catalog', async (t) => {
-  const { page, ws, root, button, dialog, response, api } = await desktop(t)
+test('the agent can build a different scheduled tool, a transient policy lookup failure blocks promotion until retry', async (t) => {
+  const { page, ws, root, button, active, response, api } = await desktop(t)
   const path = ws + '/apps/catalog'
-  const [watchdog] = await api(path)
-  const probe = {
-    ...watchdog,
-    id: 'probe',
-    name: '진행률 점검',
-    schedule: '*/3 * * * *',
-    entrypoint: './probe.mjs',
-    mcpTools: [{ name: 'inspect', description: '남은 항목 확인' }],
-    mobileSheet: { widgets: [] }
-  }
-  await page.route('**' + path, (route) => route.fulfill({ json: [watchdog, probe] }))
-  await page.route('**' + path, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 })
-  await button('산출물').click()
+  await page.route(
+    (url) => url.pathname === path,
+    (route) => route.fulfill({ status: 503, json: {} })
+  )
+  await ask(
+    page,
+    root,
+    response,
+    '평일 오전 9시마다 이슈 완료율을 확인하는 “작업 점검” 도구를 만들어 줘'
+  )
+  await button('다시 시도').waitFor()
+  const article = active.getByRole('article', { name: '작업 점검' })
+  await article.getByRole('button', { name: /미리보기/ }).waitFor()
+  assert.equal(await article.getByRole('button', { name: '전역 앱 승격' }).count(), 0)
+  await page.unrouteAll({ behavior: 'wait' })
   await button('다시 시도').click()
-  await dialog.getByRole('combobox', { name: '등록된 도구' }).selectOption({ label: probe.name })
-  await dialog.getByText(/3분마다/).waitFor()
-  await dialog.getByText('남은 항목 확인', { exact: true }).waitFor()
-  const saved = await response(root + '/board', () => button(create).click())
-  assert.deepEqual((await saved.json()).payload.manifest, probe)
+  await article.getByRole('button', { name: '전역 앱 승격' }).waitFor()
+  const [probe] = await api(path)
+  assert.equal(probe.schedule, '0 9 * * 1-5')
+  assert.equal(probe.name, '작업 점검')
+  assert.notEqual(probe.id, 'api-cost-watchdog')
+  assert.deepEqual((await api(root + '/board'))[0].payload.manifest, probe)
   assert.deepEqual(await api(ws + '/apps'), [])
 })

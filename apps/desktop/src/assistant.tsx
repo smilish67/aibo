@@ -180,7 +180,7 @@ export function Assistant({
     edit('')
   }
   return (
-    <aside className="d-assistant" aria-label="아이보 비서">
+    <aside className="d-assistant" aria-label="아이보 비서" data-testid="right-amadeus-panel">
       <div className="d-row d-toolbar">
         <Sparkles />
         <strong>{name}</strong>

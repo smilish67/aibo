@@ -273,6 +273,7 @@ export function installBoard(ctx: Context) {
   app.post(path, async (req) => {
     const { actor, projectId } = await access(ctx, req, '보드에 카드 추가')
     const data = input.parse(req.body)
+    if (data.cardType === 'artifact') fail(400, 'agent_output_required')
     await validate(ctx, actor, projectId, data.cardType, data.payload)
     const value = await db.transaction(async (tx) => {
       await lockProject(tx, projectId)
@@ -291,7 +292,7 @@ export function installBoard(ctx: Context) {
     )
     if (!existing || item.cardType !== existing.card_type) fail(404, 'unknown_card')
     const immutable =
-      ['anchor', 'live_ref'].includes(item.cardType) ||
+      ['anchor', 'live_ref', 'artifact'].includes(item.cardType) ||
       !!(await db.one(sql`SELECT card_id FROM project_documents WHERE card_id=${id}`))
     if (!immutable) await validate(ctx, actor, projectId, item.cardType, item.payload)
     const payload = immutable ? card(existing).payload : item.payload

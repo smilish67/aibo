@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { randomInt, createHash } from 'node:crypto'
+import { randomInt, createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { sql } from '../db/connect.ts'
 import { installDesk } from '../src/desk/index.ts'
@@ -114,16 +114,22 @@ test(
       server.close()
       server.closeAllConnections()
     })
-    const { owner, create, base, project, p, db } = await live(t, [installDesk, installBrowser])
+    const { owner, create, base, project, p, db } = await live(t, [
+      installDesk,
+      installBrowser,
+      assistant({}, async () => null)
+    ])
     const primary = owner.api
     const secondary = await create()
     const devices = await primary(project + '/devices')
     assert.equal(devices.length, 2)
     assert(devices.some((d: { current: boolean; id: string }) => d.current && d.id === owner.deviceId))
-    const anchor = await primary(project + '/anchors', 'POST', {
-      title: '검증',
-      goalPrompt: '테스트 페이지 확인'
+    const { anchorId } = await primary(project + '/instructions', 'POST', {
+      projectId: p,
+      id: randomUUID(),
+      prompt: '테스트 페이지 확인 작업을 시작해 줘'
     })
+    const anchor = { id: anchorId }
     const browser = project + '/anchors/' + anchor.id + '/browser'
     const board = { id: 'board', kind: 'board', title: '보드' }
     const setTab = (url: string) =>

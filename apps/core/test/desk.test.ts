@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BoardCard, SessionAnchor, TabSpace } from '@aibo/protocol'
+import { assistant } from '../src/assistant/index.ts'
+import { randomUUID } from 'node:crypto'
 import { fixture } from './fixture.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { sql } from '../db/connect.ts'
@@ -41,7 +43,7 @@ test('uploaded bytes are project-scoped, never active HTML or unclaimed private 
 })
 
 test('pinned board, independent tabs, scoped takeover, return and completed-only batch close', async (t) => {
-  const { app, base, p, events } = await fixture(t, [installDesk])
+  const { app, base, p, events } = await fixture(t, [installDesk, assistant({}, async () => null)])
   const root = base + '/projects/' + p
   const read = async (path: string) => (await app.inject({ url: root + path })).json()
   const post = async (path: string, payload: object = {}) =>
@@ -54,9 +56,14 @@ test('pinned board, independent tabs, scoped takeover, return and completed-only
   const space = { ...origin, tabs: [...origin.tabs, free], activeTabId: free.id }
   assert.equal((await put(space)).statusCode, 200)
   assert.deepEqual(await read('/board'), [])
-  const row = SessionAnchor.parse(
-    (await post('/anchors', { title: '이번 주 문서', goalPrompt: '이번 주에 바뀐 문서' })).json()
-  )
+  assert.equal((await post('/anchors', { title: '수동', goalPrompt: '거절' })).statusCode, 404)
+  const created = await post('/instructions', {
+    projectId: p,
+    id: randomUUID(),
+    prompt: '이번 주 문서 검토 작업을 시작해 줘'
+  })
+  const row = SessionAnchor.parse((await read('/anchors'))[0])
+  assert.equal(created.json().anchorId, row.id)
   const url = '/anchors/' + row.id
   const owned = { id: 'owned', kind: 'file', title: '초안', anchorId: row.id, viewChanges: true }
   assert.equal(

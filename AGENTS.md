@@ -2,6 +2,8 @@
 
 Read docs/AIBO-HANDOVER-SPEC.md and docs/interfaces.md before making changes. The supplied HTML is visual reference only. For the UX branch the maintainer explicitly superseded the MIT-only and clean-room sourcing requirements on 2026-12-18. See docs/ux/upstream.md for the new scope. Keep the original handover intact as the v1 record.
 
+Read docs/UX-RULES.md before any product change. The user's prohibitions in it take precedence over conflicting examples in the handover. The coordinator freezes tests/e2e/ux-rules.spec.ts with the user's four assertions. Do not edit, weaken or skip the UX gate. Before any worker integration, independently audit the five checks in section 6 against the proposed tree and require all five to pass. Never run the old deployment or GPU workers as part of UX checks.
+
 - Workers must never modify packages/protocol, apps/core/db, apps/core/src/contract.ts, the handover, or the contract lock. Ask the coordinator for any required change.
 - Own only the paths named in your dispatch. Do not edit the root lockfile or shared package metadata. Commit your changes on your own branch. No pushes, merging, history rewriting, other workers, or configuration changes by workers.
 - Read the pinned upstream UI sources for your feature. Prefer working upstream components with their actual interactions and native Aibo data. Record file locations, revisions, changes and attribution for every reused part. Preserve license and copyright notices. Use only the vetted sources in docs/ux/upstream.md. Never import proprietary bundles, private product assets or unreviewed remote executable code. No separate app logins, hosted dependencies or iframe replicas.

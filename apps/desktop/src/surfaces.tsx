@@ -228,6 +228,7 @@ export function changes(before: string, after: string) {
   }
   return out.concat(a.slice(m, m + 3).map((s) => '  ' + s)).join('\n')
 }
+export type NoteDraft = { text: string; base: string; revision?: number }
 export function Viewer({
   tab,
   path,
@@ -235,7 +236,7 @@ export function Viewer({
   card,
   refresh,
   drafts
-}: Surface & { card?: BoardCard; refresh: () => void; drafts: Set<string> }) {
+}: Surface & { card?: BoardCard; refresh: () => void; drafts: Map<string, NoteDraft> }) {
   const { client, run, writable } = useHost()
   const attachment = string(card?.payload.attachmentId)
   const url = attachment ? path + '/files/' + encodeURIComponent(attachment) : undefined
@@ -248,13 +249,13 @@ export function Viewer({
   const [original, compare] = useState<{ name: string; text: string }>()
   const baseline = useRef<HTMLInputElement>(null)
   const [retry, load] = useState(0)
-  const [edit, write] = useState<{ text: string; base: string; revision?: number }>()
+  const [edit, write] = useState<NoteDraft | undefined>(() => drafts.get(tab.id))
   useEffect(() => {
-    if (edit) drafts.add(tab.id)
+    if (edit) drafts.set(tab.id, edit)
     return () => {
       drafts.delete(tab.id)
     }
-  }, [!!edit, drafts, tab.id])
+  }, [edit, drafts, tab.id])
   useEffect(() => {
     set(undefined)
     fail(false)
@@ -559,7 +560,8 @@ export function Terminal({ path, tab, patch, active }: Surface & { active: boole
               })
             }
           >
-            <Plus />새 세션
+            <Plus />
+            터미널 열기
           </button>
         )}
       </div>

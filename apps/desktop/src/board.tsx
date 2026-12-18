@@ -1,20 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mountBoard } from '@aibo/canvas-bridge'
 import { post } from '@aibo/client'
-import type { BoardCard, CanvasToAiboEvent, SessionAnchor } from '@aibo/protocol'
-import { Box, FileText, LayoutGrid, NotebookPen, Sparkles, Upload } from 'lucide-react'
-import {
-  Dialog,
-  Entry,
-  Status,
-  string,
-  titleOf,
-  updated,
-  useEvents,
-  useHost,
-  type Spotlight
-} from './shared'
-import { Artifact, matchesManifest, useCatalog } from './artifact'
+import type { BoardCard, CanvasToAiboEvent } from '@aibo/protocol'
+import { FileText, LayoutGrid, NotebookPen, Upload } from 'lucide-react'
+import { Status, titleOf, updated, useEvents, useHost, type Spotlight } from './shared'
+import { matchesManifest, useCatalog } from './artifact'
 
 type Props = {
   p: string
@@ -28,13 +18,12 @@ type Props = {
   closeOwned: (id: string) => void
   spot?: Spotlight
   clear: () => void
-  onAnchor: (a: SessionAnchor) => void
 }
 type Handle = Awaited<ReturnType<typeof mountBoard>>
 const isDrive = (c: BoardCard) => c.cardType === 'live_ref' && c.payload.refType === 'drive'
 
 export function Board(props: Props) {
-  const { client, writable, notify, run, ask, insert, chooseRefs, focus } = useHost()
+  const { client, writable, notify, run, ask, insert, chooseRefs } = useHost()
   const { cards, p, path, active, reload, highlight, spot } = props
   const root = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null)
@@ -44,10 +33,11 @@ export function Board(props: Props) {
   const [error, fail] = useState(false)
   const [drop, drag] = useState(false)
   const [busy, uploading] = useState(false)
-  const [modal, show] = useState<'노트' | '세션 앵커' | '산출물'>()
-  const hide = () => show(undefined)
+  const [memo, setMemo] = useState(false)
+  const [draft, changeDraft] = useState('')
+  const [writing, write] = useState(false)
   const hasTools = cards.some((c) => c.cardType === 'artifact' && c.payload.manifest)
-  const catalog = useCatalog(writable && (modal === '산출물' || hasTools))
+  const catalog = useCatalog(writable && hasTools, p)
   const hasDrive = cards.some(isDrive)
   const previousActive = useRef(active)
   useEffect(() => {
@@ -288,16 +278,9 @@ export function Board(props: Props) {
               <Upload />
               {busy ? '업로드 중' : '파일'}
             </button>
-            <button onClick={() => show('노트')}>
+            <button onClick={() => setMemo(!memo)} aria-pressed={memo}>
               <NotebookPen />
-              노트
-            </button>
-            <button onClick={() => show('산출물')}>
-              <Box />
-              산출물
-            </button>
-            <button className="d-primary" onClick={() => show('세션 앵커')}>
-              <Sparkles />새 세션
+              메모
             </button>
           </>
         ) : (
@@ -305,57 +288,68 @@ export function Board(props: Props) {
         )}
       </div>
       {error && <Status error={true} reload={() => retry((n) => n + 1)} />}
+      {!!catalog.error && hasTools && (
+        <div className="d-row d-warning">
+          도구의 실행 권한을 확인하지 못했습니다. <button onClick={catalog.reload}>다시 시도</button>
+        </div>
+      )}
+      {memo && active && writable && !page && (
+        <form
+          className="d-quick-memo"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!draft.trim() || writing) return
+            write(true)
+            run(async () => {
+              try {
+                const [heading, ...body] = draft.trim().split('\n')
+                const text = body.join('\n').trim() || heading
+                await insert(p, 'material', {
+                  title: heading.slice(0, 200),
+                  text,
+                  summary: text.slice(0, 360)
+                })
+                reload()
+                changeDraft('')
+                setMemo(false)
+              } finally {
+                write(false)
+              }
+            })
+          }}
+        >
+          <textarea
+            aria-label="메모 내용"
+            autoFocus
+            maxLength={32768}
+            rows={3}
+            placeholder="메모를 입력하세요. 첫 줄이 제목이 됩니다."
+            value={draft}
+            onChange={(e) => changeDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                setMemo(false)
+              }
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                e.currentTarget.form?.requestSubmit()
+              }
+            }}
+          />
+          <div className="d-row">
+            <button className="d-end" type="button" onClick={() => setMemo(false)}>
+              접기
+            </button>
+            <button type="submit" disabled={writing || !draft.trim()} className="d-primary">
+              메모 추가
+            </button>
+          </div>
+        </form>
+      )}
       <div className="d-flex" ref={root} />
       {drop && <div className="d-drop">보드에 파일 놓기</div>}
-      {active && modal && (
-        <Dialog title={modal + ' 만들기'} close={hide}>
-          {modal === '산출물' ? (
-            <Artifact
-              catalog={catalog}
-              save={async (payload) => {
-                const c = await insert(p, 'artifact', payload)
-                reload()
-                hide()
-                focus(p, c.id)
-              }}
-            />
-          ) : (
-            <Entry
-              label="만들기"
-              submit={async (data) => {
-                const title = String(data.get('title')).trim(),
-                  text = String(data.get('text')).trim()
-                if (modal === '노트') {
-                  await insert(p, 'material', { title, text, summary: text.slice(0, 360) })
-                  reload()
-                } else {
-                  const a = await client.request<SessionAnchor>(
-                    path + '/anchors',
-                    post({ title, goalPrompt: text, colorAccent: string(data.get('color')) })
-                  )
-                  props.onAnchor(a)
-                }
-                hide()
-              }}
-            >
-              <label>
-                제목
-                <input name="title" required maxLength={200} />
-              </label>
-              <label>
-                {modal === '노트' ? '내용' : '작업 목표'}
-                <textarea name="text" required rows={5} maxLength={32768} />
-              </label>
-              {modal === '세션 앵커' && (
-                <label>
-                  세션 색상
-                  <input name="color" type="color" defaultValue="#818cf8" />
-                </label>
-              )}
-            </Entry>
-          )}
-        </Dialog>
-      )}
     </section>
   )
 }

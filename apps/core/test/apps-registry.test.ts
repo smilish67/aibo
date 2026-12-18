@@ -57,13 +57,17 @@ test('production pins §7 and registration rejects ambiguous names or missing po
   assert.throws(() => new Registry([{ ...probe, scheduledTool: 'inspect' }]), /scheduled tool/)
 })
 
-test('workspace catalog exposes only trusted manifests before promotion, without registering apps', async (t) => {
+test('empty workspaces never inherit runtime examples. Only actually emitted registered manifests may be promoted', async (t) => {
   for (const [install, expected] of [
     [installApps, [costWatchdog.manifest]],
     [appsModule(new Registry([costWatchdog, probe])), [costWatchdog.manifest, probe.manifest]]
   ] as const) {
-    const { app, actor, base, events } = await fixture(t, [install])
+    const { app, actor, base, events, db, p } = await fixture(t, [install])
     const url = base + '/apps/catalog'
+    assert.deepEqual((await app.inject({ url })).json(), [])
+    for (const manifest of [costWatchdog.manifest, probe.manifest])
+      await db.rows(sql`INSERT INTO board_cards(id,project_id,card_type,payload_json,x,y,created_by)
+      VALUES(${manifest.id},${p},'artifact',${JSON.stringify({ manifest })},0,0,${actor.user.id})`)
     actor.role = 'guest'
     const response = await app.inject({ url })
     assert.equal(response.statusCode, 200)

@@ -35,7 +35,7 @@ import {
   type Spotlight
 } from './shared'
 import { Board } from './board'
-import { Browser, Viewer, Terminal } from './surfaces'
+import { Browser, Viewer, Terminal, type NoteDraft } from './surfaces'
 
 const kinds = {
   board: ['보드', LayoutGrid],
@@ -121,6 +121,28 @@ function useTabs(path: string) {
     const s = latest.current!
     persist({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...data } : t)) })
   }
+  function restore(
+    previous: TabSpace,
+    closed: Tab[],
+    drafts: Map<string, NoteDraft>,
+    edits: Map<string, NoteDraft>
+  ) {
+    const current = latest.current
+    if (!current || current.projectId !== previous.projectId) return
+    const tabs = [...current.tabs]
+    const restored = closed.filter((tab) => !tabs.some((next) => tab.id === next.id))
+    if (tabs.length + restored.length > 128) return notify('탭을 닫고 다시 시도하세요.')
+    for (const tab of restored) {
+      tabs.splice(previous.tabs.indexOf(tab), 0, tab)
+      const edit = edits.get(tab.id)
+      if (edit) drafts.set(tab.id, edit)
+    }
+    const activeTabId = restored.some((t) => t.id === previous.activeTabId)
+      ? previous.activeTabId
+      : current.activeTabId
+    persist({ ...current, tabs, activeTabId })
+    return queue.current
+  }
   function close(id: string) {
     const s = latest.current!
     if (id === s.tabs[0].id) return
@@ -142,6 +164,8 @@ function useTabs(path: string) {
     patch,
     add,
     close,
+    restore,
+    snapshot: () => latest.current,
     wait: () => queue.current,
     retry: () => (space ? persist(space) : reload((n) => n + 1))
   }
@@ -170,8 +194,7 @@ export function Desk({ active, project, target, setSight }: Props) {
   const strip = useRef<HTMLDivElement>(null)
   const modal = dialog === 'plus' || chosen
   const [closing, lock] = useState(false)
-  const drafts = useRef(new Set<string>())
-  const [discard, confirmClose] = useState<{ owner?: string; tab?: string }>()
+  const drafts = useRef(new Map<string, NoteDraft>())
   const [restored, markRestored] = useState(false)
   useEffect(() => {
     if (restored || !anchors.data || !focused) return
@@ -254,13 +277,30 @@ export function Desk({ active, project, target, setSight }: Props) {
         show()
       })
   }, [target, active, space])
+  function offerUndo(before: TabSpace, closed: Tab[]) {
+    if (!closed.length) return
+    const edits = new Map<string, NoteDraft>()
+    for (const t of closed) {
+      const edit = drafts.current.get(t.id)
+      if (edit) edits.set(t.id, edit)
+    }
+    const summary = closed.length > 1 ? '탭 ' + closed.length + '개' : '‘' + closed[0].title + '’ 탭'
+    notify(summary + ' 닫음' + (edits.size ? ' · 저장하지 않은 메모 포함' : ''), () => {
+      void tabs.restore(before, closed, drafts.current, edits)?.then(() => anchors.reload())
+    })
+  }
   function close(id: string) {
     if (split === id) {
       notify('제어권을 반환한 뒤 닫으세요.')
       tabs.select(id)
       return
     }
-    if (drafts.current.has(id)) return confirmClose({ tab: id })
+    const before = tabs.snapshot()
+    if (!before || before.tabs[0].id === id) return
+    offerUndo(
+      before,
+      before.tabs.filter((t) => t.id === id)
+    )
     tabs.close(id)
   }
   useEffect(() => {
@@ -319,15 +359,19 @@ export function Desk({ active, project, target, setSight }: Props) {
       anchorId
     })
   }
-  function closeOwned(id: string, force = false) {
+  function closeOwned(id: string) {
     if (closing) return
-    if (!force && space?.tabs.some((t) => t.anchorId === id && drafts.current.has(t.id)))
-      return confirmClose({ owner: id })
     lock(true)
     run(async () => {
       try {
         await tabs.wait()
+        const before = tabs.snapshot()
         const next = await client.request<TabSpace>(path + '/anchors/' + id + '/close-tabs', post())
+        if (before)
+          offerUndo(
+            before,
+            before.tabs.filter((t) => t.anchorId === id)
+          )
         tabs.apply(next)
         anchors.reload()
         hide()
@@ -373,73 +417,77 @@ export function Desk({ active, project, target, setSight }: Props) {
   })
   return (
     <section className="d-desk" hidden={!active} inert={closing} data-project={p}>
-      <div className="d-tabs d-row">
-        <div
-          role="tablist"
-          ref={strip}
-          onWheel={(e) => {
-            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY
-          }}
-        >
-          {space.tabs.map((t) => {
-            const Icon = kinds[t.kind][1],
-              a = owner(t.anchorId)
-            return (
-              <div
-                className={'d-tab' + (a && cardHover === a.id ? ' lit' : '')}
-                key={t.id}
-                style={{ borderTopColor: a?.colorAccent }}
-                onPointerEnter={() => lightCard(t.anchorId || null)}
-                onPointerLeave={() => lightCard(null)}
-                onAuxClick={(e) => {
-                  if (e.button === 1) close(t.id)
-                }}
-              >
-                <button
-                  role="tab"
-                  aria-selected={focused.id === t.id}
-                  title={t.title}
-                  onClick={() => tabs.select(t.id)}
-                  onFocus={() => lightCard(t.anchorId || null)}
-                  onBlur={() => lightCard(null)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                    const list = space.tabs
-                    const index =
-                      (list.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length
-                    tabs.select(list[index].id)
-                    ;(
-                      strip.current?.querySelectorAll('button[role=tab]')[index] as HTMLButtonElement
-                    )?.focus()
+      {active && (
+        <div className="d-tabs d-row">
+          <div
+            role="tablist"
+            data-testid="project-tab-bar"
+            ref={strip}
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY
+            }}
+          >
+            {space.tabs.map((t) => {
+              const Icon = kinds[t.kind][1],
+                a = owner(t.anchorId)
+              return (
+                <div
+                  className={'d-tab' + (a && cardHover === a.id ? ' lit' : '')}
+                  data-testid={'tab-item-from-project-' + project.keyPrefix.toLowerCase()}
+                  key={t.id}
+                  style={{ borderTopColor: a?.colorAccent }}
+                  onPointerEnter={() => lightCard(t.anchorId || null)}
+                  onPointerLeave={() => lightCard(null)}
+                  onAuxClick={(e) => {
+                    if (e.button === 1) close(t.id)
                   }}
                 >
-                  <Icon style={{ color: a?.colorAccent }} />
-                  <span className="d-truncate">{t.title}</span>
-                </button>
-                {t.kind !== 'board' && (
-                  <button title={t.title + ' 닫기'} onClick={() => close(t.id)}>
-                    <X />
+                  <button
+                    role="tab"
+                    aria-selected={focused.id === t.id}
+                    title={t.title}
+                    onClick={() => tabs.select(t.id)}
+                    onFocus={() => lightCard(t.anchorId || null)}
+                    onBlur={() => lightCard(null)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                      const list = space.tabs
+                      const index =
+                        (list.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length
+                      tabs.select(list[index].id)
+                      ;(
+                        strip.current?.querySelectorAll('button[role=tab]')[index] as HTMLButtonElement
+                      )?.focus()
+                    }}
+                  >
+                    <Icon style={{ color: a?.colorAccent }} />
+                    <span className="d-truncate">{t.title}</span>
                   </button>
-                )}
-              </div>
-            )
-          })}
+                  {t.kind !== 'board' && (
+                    <button title={t.title + ' 닫기'} onClick={() => close(t.id)}>
+                      <X />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <button title="새 탭" onClick={() => popup('plus')}>
+            <Plus />
+          </button>
+          {tabs.error != null && (
+            <button className="d-warning" onClick={tabs.retry}>
+              저장 재시도
+            </button>
+          )}
+          {split && !divided && (
+            <button onClick={() => tabs.select(split)}>
+              <Columns2 />
+              제어 중
+            </button>
+          )}
         </div>
-        <button title="새 탭" onClick={() => popup('plus')}>
-          <Plus />
-        </button>
-        {tabs.error != null && (
-          <button className="d-warning" onClick={tabs.retry}>
-            저장 재시도
-          </button>
-        )}
-        {split && !divided && (
-          <button onClick={() => tabs.select(split)}>
-            <Columns2 />
-            제어 중
-          </button>
-        )}
-      </div>
+      )}
       {control && (
         <div className="d-row d-toolbar d-control">
           <button onClick={() => popup(control.id)} style={{ color: control.colorAccent }}>
@@ -489,11 +537,6 @@ export function Desk({ active, project, target, setSight }: Props) {
                     closeOwned={closeOwned}
                     spot={spot}
                     clear={() => point(undefined)}
-                    onAnchor={(a) => {
-                      anchors.reload()
-                      cards.reload()
-                      popup(a.id)
-                    }}
                   />
                 ) : (
                   <Status {...cards} />
@@ -516,27 +559,7 @@ export function Desk({ active, project, target, setSight }: Props) {
           )
         })}
       </div>
-      {active && discard && (
-        <Dialog title="저장하지 않은 노트가 있습니다" close={() => confirmClose(undefined)}>
-          <p>탭을 닫으면 편집한 내용이 사라집니다.</p>
-          <div className="d-row">
-            <button onClick={() => confirmClose(undefined)}>계속 편집</button>
-            <button
-              className="d-warning"
-              onClick={() => {
-                if (discard.owner) {
-                  hide()
-                  closeOwned(discard.owner, true)
-                } else if (discard.tab) tabs.close(discard.tab)
-                confirmClose(undefined)
-              }}
-            >
-              저장하지 않고 닫기
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {active && modal && !discard && (
+      {active && modal && (
         <Dialog title={chosen?.title || '새 탭'} close={hide}>
           <div className="d-stack">
             {chosen && (

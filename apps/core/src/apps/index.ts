@@ -1,4 +1,5 @@
 import { Id } from '@aibo/protocol'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { sql } from '../../db/connect.ts'
 import { fail, type Module } from '../contract.ts'
@@ -39,7 +40,23 @@ export function appsModule(registry: Registry): Module {
     app.get(path + '/catalog', async (req) => {
       const { workspaceId } = workspace.parse(req.params)
       await ctx.security.actor(req, workspaceId)
-      return registry.catalog()
+      // A private implementation registry is not a preset library. Only offer
+      // promotion of tools that the assistant has actually produced here.
+      const { projectId } = z.object({ projectId: Id.optional() }).parse(req.query)
+      if (projectId) await ctx.security.actor(req, workspaceId, false, projectId)
+      const cards = await db.rows<{ payload_json: string }>(sql`SELECT c.payload_json FROM board_cards c
+        JOIN projects p ON p.id=c.project_id WHERE p.workspace_id=${workspaceId} AND p.archived_at IS NULL
+        AND c.card_type='artifact' ${projectId ? sql`AND c.project_id=${projectId}` : sql.empty()}`)
+      const result = new Map()
+      for (const c of cards) {
+        try {
+          const { manifest } = registry.resolve(JSON.parse(c.payload_json).manifest)
+          result.set(JSON.stringify(manifest), manifest)
+        } catch {
+          // Ordinary documents and legacy tools without matching policies are preview-only.
+        }
+      }
+      return [...result.values()]
     })
     app.get(path + '/:id/kv', async (req) => {
       const { workspaceId, id } = params.parse(req.params)
@@ -87,7 +104,10 @@ export function appsModule(registry: Registry): Module {
           })
           const result = await db.transaction(async (tx) => {
             const current = await find(registry, tx, actor, id, true)
-            if (current.entry !== row.entry || current.project_id !== row.project_id)
+            if (
+              !isDeepStrictEqual(current.entry.manifest, row.entry.manifest) ||
+              current.project_id !== row.project_id
+            )
               fail(409, 'app_unavailable')
             authorize(current)
             if (enabled) {

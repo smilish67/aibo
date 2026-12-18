@@ -14,6 +14,7 @@ import { personal } from './personal.ts'
 import { workAction } from './actions.ts'
 import { browse, browserRequest } from '../browser/index.ts'
 import { selectedMaterials } from './materials.ts'
+import { produce } from './artifacts.ts'
 
 const prompt = z
   .string()
@@ -127,8 +128,13 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         }
         const note = memo(text)
         if (note && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
-        const goal = text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/)?.[1]?.trim()
-        if (goal && !cards.length) {
+        const goal = (
+          text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/)?.[1] ??
+          text.match(
+            /^([^:\n]{1,170}?)(?:\s+작업)?(?:을|를)?\s+(?:시작해|맡아서\s*진행해)\s*(?:줘|주세요|줄래)[.!?]?$/u
+          )?.[1]
+        )?.trim()
+        if (goal && !/(?:하지\s*마|말고|예시|방법|어떻게|금지|취소)/.test(goal)) {
           await ctx.security.guard(a, {
             tier: 1,
             action: 'anchor.create',
@@ -149,6 +155,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
             anchorId: entry.id,
             target: { tabId: 'board', blockId: entry.id }
           }
+        }
+        const output = await produce(ctx, a, p, sessionId, text, cards, model, excerpts)
+        if (output) {
+          if (output.target) await record('tool', '작업 결과를 보드에 저장')
+          return output
         }
         if (!cards.length) {
           const action = await workAction(ctx, a, p, sessionId, text)

@@ -19,10 +19,10 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
     assert.ok(packet.result)
     return packet.result
   }
-  await button(page, '산출물').click()
-  const card = await submitted(page, project + '/board', () =>
-    button(page, '보드에 산출물 만들기').click()
-  )
+  const input = page.getByLabel('아이보에게 질문')
+  await input.fill('“' + manifest.name + '”이라는 이름으로 5분마다 API 비용을 확인하는 도구를 만들어 줘')
+  await submitted(page, project + '/instructions', () => input.press('Enter'))
+  const [card] = await api(project + '/board')
   assert.equal(card.cardType, 'artifact')
   assert.deepEqual(card.payload.manifest, manifest)
   assert.deepEqual(await list(), [])

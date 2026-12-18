@@ -69,6 +69,7 @@ export async function createAnchor(
 ) {
   const result = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
+    input.parse(fields)
     const accent = fields.colorAccent ?? colors[(await owned(tx, a, p)).length % colors.length]!
     const inserted =
       await tx.one(sql`INSERT INTO session_anchors(id,project_id,user_id,title,goal_prompt,color_accent,status)
@@ -135,10 +136,6 @@ export function installTabs(ctx: Context) {
   app.get(path, async (req) => {
     const { actor, projectId } = await access(ctx, req)
     return owned(db, actor, projectId)
-  })
-  app.post(path, async (req) => {
-    const { actor, projectId } = await access(ctx, req, '세션 시작')
-    return createAnchor(ctx, actor, projectId, input.parse(req.body))
   })
   app.patch(path + '/:anchorId', async (req) => {
     const { actor, projectId } = await access(ctx, req, '세션 상태 변경')

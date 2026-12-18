@@ -277,7 +277,12 @@ try {
     await button(phone, '아이보').click()
     await phone.locator('[data-stage=ready]').first().waitFor()
   }
-  const anchor = await api(root + '/anchors', { title: '인증 확인', goalPrompt: '실습용 페이지 확인' })
+  const { anchorId } = await api(root + '/instructions', {
+    id: randomUUID(),
+    projectId: p,
+    prompt: '실습용 페이지 확인 작업을 시작해 줘'
+  })
+  const anchor = { id: anchorId }
   const board = { kind: 'board', id: 'board', title: '보드' }
   await api(
     root + '/tabs',

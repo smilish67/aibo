@@ -151,10 +151,9 @@ export async function desktop(t, site) {
   const id = await project('기록실', 'DOC')
   const root = ws + '/projects/' + id
   async function note(name, body) {
-    await button('노트').click()
-    await field('제목').fill(name)
-    await field('내용').fill(body)
-    const res = await response(root + '/board', () => button('만들기').click())
+    await button('메모').click()
+    await field('메모 내용').fill(name + '\n' + body)
+    const res = await response(root + '/board', () => button('메모 추가').click())
     const card = await res.json()
     await active.locator('[data-card-id="' + card.id + '"]').waitFor()
     return card

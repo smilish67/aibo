@@ -473,6 +473,16 @@
 .d-board .d-toolbar {
   gap: 2px;
 }
+.d-quick-memo {
+  padding: 10px 14px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+}
+.d-quick-memo textarea {
+  width: 100%;
+  line-height: 1.55;
+  font-size: 14px;
+}
 .d-drop {
   pointer-events: none;
   position: absolute;

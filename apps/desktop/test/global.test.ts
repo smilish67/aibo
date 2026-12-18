@@ -184,8 +184,9 @@ test('받은 편지함과 전역 앱 · 프로젝트 전환, 정산 전과 한�
   assert.ok(!(await view.innerText()).includes('Google'))
   await open(page, '전역 앱')
   await button(view, '프로젝트 보드 열기').click()
-  await button(page, '산출물').click()
-  await submitted(page, project + '/board', () => button(page, '보드에 산출물 만들기').click())
+  const request = page.getByLabel('아이보에게 질문')
+  await request.fill('5분마다 API 사용 비용을 확인하는 도구를 "API 비용 워치독"으로 만들어 줘')
+  await submitted(page, project + '/instructions', () => request.press('Enter'))
   const [changed] = await Promise.all([
     ws.waitForEvent(
       'framereceived',

@@ -102,7 +102,21 @@ test('three canvas hooks resolve trusted selections and 2500 ms targets, only ar
     send(actor, { type: 'canvas:promote_artifact', projectId: p, blockId: blockIds[0] }),
     /artifact_required/
   )
-  const artifact = await add('비용 점검', 'artifact')
+  const rejected = await app.inject({
+    url,
+    method: 'POST',
+    payload: { cardType: 'artifact', payload: { title: '임의 생성' } }
+  })
+  assert.equal(rejected.statusCode, 400)
+  await send(actor, {
+    type: 'canvas:ask_amadeus',
+    projectId: p,
+    blockIds: [],
+    prompt: '5분마다 API 비용을 확인하는 도구를 만들어 줘'
+  })
+  const artifact = (await app.inject({ url }))
+    .json()
+    .find((c: { cardType: string }) => c.cardType === 'artifact').id
   await send(actor, { type: 'canvas:promote_artifact', projectId: p, blockId: artifact })
   assert.equal(promoted, artifact)
 })

@@ -14,7 +14,7 @@ import { installSecurity } from '../src/security/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installApps } from '../src/apps/index.ts'
 import { runScheduledApps } from '../src/apps/runtime.ts'
-import { watchdog } from '../src/apps/worker.ts'
+import { assistant } from '../src/assistant/index.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
 import { runDreaming } from '../src/arcadia/memory.ts'
 import { localDay } from '../src/apps/clock.ts'
@@ -30,6 +30,7 @@ async function server(data: string) {
     [
       installSecurity,
       installDesk,
+      assistant({}, async () => null),
       installApps,
       installArcadia,
       async (c) => {
@@ -112,10 +113,13 @@ if (process.argv.includes('--replica')) {
         return res.json()
       }
       const p = (await post('/projects', { name: '시험', keyPrefix: 'GT' })).id
-      const card = await post('/projects/' + p + '/board', {
-        cardType: 'artifact',
-        payload: { manifest: watchdog }
+      await post('/projects/' + p + '/instructions', {
+        projectId: p,
+        id: randomUUID(),
+        prompt: '5분마다 API 비용을 확인하는 도구를 만들어 줘'
       })
+      const [card] = (await app.inject({ url: base + '/projects/' + p + '/board', headers })).json()
+      assert.equal(card.cardType, 'artifact')
       const { id } = (await ctx.hooks.promote!(actor, p, card.id)) as { id: string }
       assert.equal((await app.inject(base + '/apps')).statusCode, 401)
       assert.equal((await app.inject(base + '/arcadia/notes')).statusCode, 401)

@@ -34,6 +34,12 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
     ['board', 'file', 'web']
   )
   assert.equal(first.activeTabId, first.tabs[1].id)
+  await response(root + '/tabs', () => title('회의록 닫기').click(), 'PUT')
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  assert.equal(await tab('회의록').count(), 0)
+  await response(root + '/tabs', () => button('실행 취소').click(), 'PUT')
+  assert.deepEqual(await api(root + '/tabs'), first)
+  assert.equal(await field('노트 편집').inputValue(), draft)
   assert.equal((await api(root + '/board')).length, 1)
   const chat = field('아이보에게 질문')
   await chat.fill('남은 이슈 알려 줘')
@@ -357,14 +363,15 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
   await field('웹 주소').fill('남길 자유 탭')
   const free = (await api(root + '/tabs')).tabs[1]
   await response(root + '/tabs', () => tab('보드').click(), 'PUT')
-  await button('새 세션').click()
-  await field('제목').fill('문서 비교')
-  await field('작업 목표').fill('두 문서 교정')
-  await field('세션 색상').fill('#21865e')
-  const created = await response(root + '/anchors', () => button('만들기').click())
-  const anchor = await created.json()
+  const chat = field('아이보에게 질문')
+  await chat.fill('문서 비교 작업을 시작해 줘')
+  const created = await response(root + '/instructions', () => chat.press('Enter'))
+  const [anchor] = await api(root + '/anchors')
+  assert.equal((await created.json()).anchorId, anchor.id)
+  assert.equal(anchor.title, '문서 비교')
+  await active.locator('article[data-anchor="' + anchor.id + '"] [data-action=open]').click()
   const path = root + '/anchors/' + anchor.id
-  assert.equal(anchor.colorAccent, '#21865e')
+  assert.match(anchor.colorAccent, /^#[a-f0-9]{6}$/i)
   const openOwned = async (name) => {
     const pick = dialog.getByRole('button', { name, exact: true })
     await response(root + '/tabs', () => pick.click(), 'PUT')
@@ -375,7 +382,14 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
   await openOwned('둘째 문서')
   await response(root + '/tabs', () => tab('보드').click(), 'PUT')
   const card = active.locator('article[data-anchor="' + anchor.id + '"]')
-  const color = 'rgb(33, 134, 94)'
+  const color =
+    'rgb(' +
+    anchor.colorAccent
+      .slice(1)
+      .match(/../g)
+      .map((v) => parseInt(v, 16))
+      .join(', ') +
+    ')'
   assert.equal(await card.evaluate((el) => getComputedStyle(el).borderTopColor), color)
   const owned = (await api(root + '/tabs')).tabs.filter((v) => v.anchorId === anchor.id)
   assert.equal(owned.length, 2)
@@ -441,6 +455,7 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
   await card.getByText('진행 중').waitFor()
   await response(root + '/tabs', () => tab(target.title).click(), 'PUT')
   await response(path, () => button('세션 완료').click(), 'PATCH')
+  await field('노트 편집').fill('검토 중인 변경')
   await response(path + '/close-tabs', () => button('관련 탭 닫기').click())
   await tab(target.title).waitFor({ state: 'detached' })
   assert.deepEqual(await tabs.allTextContents(), ['보드', '웹 브라우저'])
@@ -452,4 +467,11 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
   assert.deepEqual(final.tabs[1], free)
   await tab('웹 브라우저').click()
   assert.equal(await field('웹 주소').inputValue(), '남길 자유 탭')
+  await response(root + '/tabs', () => button('실행 취소').click(), 'PUT')
+  assert.equal(await field('노트 편집').inputValue(), '검토 중인 변경')
+  assert.deepEqual(
+    (await current()).ownedTabIds,
+    owned.map((v) => v.id)
+  )
+  assert.deepEqual((await api(root + '/tabs')).tabs, [final.tabs[0], free, ...owned])
 })

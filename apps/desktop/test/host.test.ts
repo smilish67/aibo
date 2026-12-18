@@ -10,6 +10,7 @@ import { createApp } from '../../core/src/app.ts'
 import { installSecurity } from '../../core/src/security/index.ts'
 import { installDesk } from '../../core/src/desk/index.ts'
 import { installApps } from '../../core/src/apps/index.ts'
+import { assistant as assistantModule } from '../../core/src/assistant/index.ts'
 import { installWork } from '../../core/src/work/index.ts'
 import { installCharacters } from '../../core/src/characters/index.ts'
 import type { Context, Actor } from '../../core/src/contract.ts'
@@ -38,6 +39,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
       installCharacters,
       installDesk,
       installApps,
+      assistantModule({}, async () => null),
       async (ctx) => {
         core = ctx
         ctx.hooks.canvas = async (a, event) => {
@@ -152,7 +154,11 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
       terminalActions++
       return route.fulfill({ json: { ok: true } })
     }
-    if (url.pathname.endsWith('/instructions')) {
+    if (
+      url.pathname.endsWith('/instructions') &&
+      req.postDataJSON().blockIds?.length === 2 &&
+      !/만들어|시작해/.test(req.postDataJSON().prompt)
+    ) {
       const { blockIds, id } = req.postDataJSON()
       asked = blockIds.length
       const text = '선택한 두 자료를 확인했습니다.'
@@ -184,10 +190,9 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
     await tab('보드').waitFor()
   }
   async function note(name: string) {
-    await button('노트').click()
-    await field('제목').fill(name)
-    await field('내용').fill('첫 줄\n다음 줄')
-    await button('만들기').click()
+    await button('메모').click()
+    await field('메모 내용').fill(name + '\n첫 줄\n다음 줄')
+    await button('메모 추가').click()
     await cards.getByText(name, { exact: true }).waitFor()
   }
   const password = randomUUID(),
@@ -282,10 +287,10 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
     'Three isolated projects, background web and note state, inline changes, 50px rail, six global routes, search and Escape'
   )
   await tab('보드').click()
-  await button('새 세션').click()
-  await field('제목').fill('문서 점검')
-  await field('작업 목표').fill('자료 대조')
-  await button('만들기').click()
+  const instruction = field('아이보에게 질문')
+  await instruction.fill('문서 점검 작업을 시작해 줘')
+  await instruction.press('Enter')
+  await page.locator('.d-desk:visible article[data-anchor] [data-action=open]').click()
   await dialog.getByRole('button', { name: '작업 초안' }).click()
   await button('제어권 인수').click()
   await button('제어권 반환').waitFor()
@@ -294,7 +299,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   assert.equal((await panels.first().boundingBox())!.width, (await panels.last().boundingBox())!.width)
   await shot('split')
   await button('제어권 반환').click()
-  await button('새 세션').waitFor()
+  await button('메모').waitFor()
   const ws = '/api/workspaces/' + actor.workspaceId
   const root = ws + '/projects/' + projectId
   const [anchor] = await (await page.request.get(origin + root + '/anchors')).json()
@@ -333,8 +338,8 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
     () => document.querySelectorAll('.d-desk:not([hidden]) [role=tab]').length === 3
   )
   await tab('보드').click()
-  await button('산출물').click()
-  await button('보드에 산출물 만들기').click()
+  await instruction.fill('5분마다 API 비용을 확인하는 도구를 만들어 줘')
+  await instruction.press('Enter')
   await button('전역 앱 승격').click()
   const snapshot = await (await page.request.get(origin + root + '/board')).json()
   manifest = AppManifest.parse(

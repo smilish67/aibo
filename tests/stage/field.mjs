@@ -2,7 +2,7 @@
 // Tailscale. The foreground operator chooses a password, owns a second device
 // and explicitly sends a synthetic challenge to it. No real service is involved.
 import { execFileSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline/promises'
 import { stat } from 'node:fs/promises'
@@ -163,10 +163,12 @@ async function main() {
     await api(space + '/characters', { handle })
     await api(space + '/characters/' + handle + '/activate', {})
     await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
-    const anchor = await api(root + '/anchors', {
-      title: '시험용 인증',
-      goalPrompt: '임시 페이지에서 입력과 삭제를 확인합니다.'
+    const { anchorId } = await api(root + '/instructions', {
+      id: randomUUID(),
+      projectId: p,
+      prompt: '시험용 인증 확인 작업을 시작해 줘'
     })
+    const anchor = { id: anchorId }
     await api(
       root + '/tabs',
       {

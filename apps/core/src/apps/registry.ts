@@ -3,6 +3,7 @@ import { AppManifest } from '@aibo/protocol'
 import type { z } from 'zod'
 import { fail } from '../contract.ts'
 import { cron, due } from './clock.ts'
+import type { Query } from '../../db/connect.ts'
 
 export type Values = Record<string, unknown>
 type Tool = {
@@ -22,6 +23,7 @@ export type Builtin = {
   tools: Record<string, Tool>
   scheduledTool: string
   initial: Values
+  measure?: (tx: Query, projectId: string, day: string) => Promise<Values>
   settings: z.ZodType<Values>
   widgets: (state: Readonly<Values>, now: Date) => Values
   spend?: (input: unknown, now: Date) => Values
@@ -34,7 +36,10 @@ type Entry = Omit<Builtin, 'tools'> & {
 export class Registry {
   private readonly entries = new Map<string, Entry>()
 
-  constructor(builtins: readonly Builtin[]) {
+  constructor(
+    builtins: readonly Builtin[],
+    private generated?: (manifest: AppManifest) => Builtin | undefined
+  ) {
     const names = new Set<string>()
     for (const builtin of builtins) {
       const manifest = AppManifest.parse(builtin.manifest)
@@ -71,8 +76,18 @@ export class Registry {
     if (!input || typeof input !== 'object' || !('id' in input) || typeof input.id !== 'string')
       fail(422, 'unregistered_app')
     const entry = this.entries.get(input.id)
-    if (!entry || !isDeepStrictEqual(input, entry.manifest)) fail(422, 'unregistered_app')
-    return entry
+    if (entry && isDeepStrictEqual(input, entry.manifest)) return entry
+    if (this.generated) {
+      const data = AppManifest.safeParse(input)
+      const generated = data.success && this.generated(data.data)
+      if (generated && isDeepStrictEqual(input, generated.manifest))
+        return new Registry([generated]).resolveStatic(input.id)
+    }
+    fail(422, 'unregistered_app')
+  }
+
+  private resolveStatic(id: string): Entry {
+    return this.entries.get(id) ?? fail(422, 'unregistered_app')
   }
 
   scheduled(now: Date) {

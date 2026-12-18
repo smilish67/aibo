@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { sql } from '../db/connect.ts'
 import { installApps } from '../src/apps/index.ts'
-import { watchdog } from '../src/apps/worker.ts'
+import { checkDefinition } from '../src/apps/checks.ts'
+import { randomUUID } from 'node:crypto'
 import { runScheduledApps } from '../src/apps/runtime.ts'
 import { localDay } from '../src/apps/clock.ts'
 import { installDesk } from '../src/desk/index.ts'
@@ -51,13 +52,11 @@ async function setup(t: TestContext) {
     guards.push(input)
   }
   const artifact = async (spec: object, cardType = 'artifact') => {
-    const res = await app.inject({
-      url: base + '/projects/' + p + '/board',
-      method: 'POST',
-      payload: { cardType, payload: { manifest: spec } }
-    })
-    assert.equal(res.statusCode, 200)
-    return res.json().id as string
+    // Deliberately corrupted definitions can only be seeded internally.
+    const id = randomUUID()
+    await f.db.rows(sql`INSERT INTO board_cards(id,project_id,card_type,payload_json,x,y,created_by)
+      VALUES(${id},${p},${cardType},${JSON.stringify({ manifest: spec })},0,0,${actor.user.id})`)
+    return id
   }
   const block = await artifact(manifest)
   const promote = (id = block) => ctx.hooks.promote!(actor, p, id)
@@ -72,7 +71,7 @@ async function setup(t: TestContext) {
 }
 
 test('§7 registered manifest only, DB card scope, idempotent promotion, no script execution', async (t) => {
-  assert.deepEqual(watchdog, manifest)
+  assert.deepEqual(checkDefinition('spend', manifest.name, manifest.schedule).manifest, manifest)
   const { app, base, id, ctx, block, actor, p, promote, artifact, db, events } = await setup(t)
   const list = async () => (await app.inject(base + '/apps')).json()
   const expected = {
@@ -90,7 +89,7 @@ test('§7 registered manifest only, DB card scope, idempotent promotion, no scri
   await assert.rejects(promote(await artifact(manifest, 'material')), { code: 'artifact_not_found' })
   for (const bad of [
     { entrypoint: './uploaded.ts' },
-    { schedule: '* * * * *' },
+    { schedule: '*/7 * * * *' },
     { id: 'unknown' },
     { mcpTools: [...manifest.mcpTools, { name: 'exec', description: '실행' }] }
   ]) {

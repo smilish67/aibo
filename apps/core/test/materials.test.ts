@@ -7,6 +7,7 @@ import { BoardCard } from '@aibo/protocol'
 import { sql } from '../db/connect.ts'
 import { summary } from '../src/assistant/grounding.ts'
 import { selectedMaterials } from '../src/assistant/materials.ts'
+import { insertCard } from '../src/desk/board.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { fixture } from './fixture.ts'
@@ -34,6 +35,7 @@ async function setup(t: TestContext) {
     return response.json<{ id: string; url: string }>()
   }
   async function insert(payload: BoardCard['payload'], cardType = 'material') {
+    if (cardType === 'artifact') return insertCard(f.db, f.actor, f.p, { cardType, payload })
     const response = await f.app.inject({ url: board, method: 'POST', payload: { cardType, payload } })
     assert.equal(response.statusCode, 200)
     return BoardCard.parse(response.json())

@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { due, localDay } from './clock.ts'
+import { resolveCheck } from './checks.ts'
 import { Id, type Role } from '@aibo/protocol'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { Registry, type Values } from './registry.ts'
 import { costWatchdog } from './worker.ts'
 
-export const production = new Registry([costWatchdog])
+export const production = new Registry([costWatchdog], resolveCheck)
 export const bodyLimit = 16 * 1024
 
 export async function state(tx: Query, appId: string): Promise<Values> {
@@ -172,10 +175,15 @@ export async function callTool(
   })
   const result = await ctx.db.transaction(async (tx) => {
     const current = await find(registry, tx, actor, id, tool.tier !== 0)
-    if (!current.enabled || current.project_id !== app.project_id || current.entry !== app.entry)
+    if (
+      !current.enabled ||
+      current.project_id !== app.project_id ||
+      !isDeepStrictEqual(current.entry.manifest, app.entry.manifest)
+    )
       fail(409, 'app_unavailable')
     if (skip(current)) return
-    const { data, updates } = tool.run(await state(tx, id), now)
+    const sample = await current.entry.measure?.(tx, current.project_id, localDay(now))
+    const { data, updates } = tool.run({ ...(await state(tx, id)), ...sample }, now)
     if (tool.tier === 1) {
       if (updates) await put(tx, id, updates, now)
       // A delayed manual request must not rewind the scheduler's durable minute claim.
@@ -199,13 +207,8 @@ export async function callTool(
 }
 
 export async function runScheduledApps(ctx: Context, now: Date, registry = production) {
-  const scheduled = registry.scheduled(now)
-  if (!scheduled.size) return 0
-  const slugs = sql.join(
-    [...scheduled.keys()].map((slug) => sql`${slug}`),
-    sql`,`
-  )
   const jobs = await ctx.db.rows<{
+    manifest_json: string
     id: string
     slug: string
     workspace_id: string
@@ -214,9 +217,9 @@ export async function runScheduledApps(ctx: Context, now: Date, registry = produ
     email: string
     name: string
   }>(sql`
- SELECT a.id,a.slug,a.workspace_id,a.owner_id,m.role,u.email,u.name FROM global_apps a
+ SELECT a.id,a.slug,a.workspace_id,a.owner_id,m.role,u.email,u.name,a.manifest_json FROM global_apps a
  JOIN workspace_members m ON m.workspace_id=a.workspace_id AND m.user_id=a.owner_id
- JOIN users u ON u.id=a.owner_id WHERE a.enabled=1 AND m.role<>'guest' AND a.slug IN (${slugs})`)
+ JOIN users u ON u.id=a.owner_id WHERE a.enabled=1 AND m.role<>'guest'`)
   let count = 0
   for (const job of jobs) {
     const actor: Actor = {
@@ -226,7 +229,8 @@ export async function runScheduledApps(ctx: Context, now: Date, registry = produ
       deviceId: 'scheduler'
     }
     try {
-      const entry = scheduled.get(job.slug)!
+      const entry = registry.resolve(readJSON(job.manifest_json))
+      if (!due(entry.manifest.schedule, now)) continue
       if (await callTool(registry, ctx, actor, job.id, entry.scheduledTool, now, true)) count++
     } catch {
       ctx.app.log.error({ worker: 'apps' }, 'App execution failed')

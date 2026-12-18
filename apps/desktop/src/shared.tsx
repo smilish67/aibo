@@ -27,7 +27,7 @@ export type RefChip = { id: string; title: string }
 export type Host = ShellProps & {
   writable: boolean
   root: string
-  notify: (s: string) => void
+  notify: (s: string, undo?: () => void) => void
   run: (f: () => Promise<unknown>, success?: string) => void
   go: (s: Section, id?: string) => void
   open: NonNullable<WorkViewProps['onOpen']>

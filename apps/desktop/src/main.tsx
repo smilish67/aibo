@@ -51,18 +51,27 @@ function Shell(props: ShellProps) {
   const root = workspacePath(workspace.id)
   const [route, navigate] = useState<Route>()
   const [target, direct] = useState<Spotlight>()
-  const [toast, show] = useState<{ text: string }>()
+  const [toast, show] = useState<{ text: string; undo?: () => void }>()
+  const [background, queue] = useState<string>()
   const [refs, remember] = useState<Record<string, RefChip[]>>({})
   const [sights, update] = useState<Record<string, string>>({})
   const key = useRef(0)
   const writable = workspace.role !== 'guest'
-  const notify = (text: string) => show({ text })
+  const notify: Host['notify'] = (text, undo) => {
+    if (undo) show({ text, undo })
+    else queue(text)
+  }
   useEffect(() => {
     if (toast) {
-      const t = setTimeout(() => show(undefined), 4200)
+      const t = setTimeout(() => show(undefined), 10000)
       return () => clearTimeout(t)
     }
   }, [toast])
+  useEffect(() => {
+    if (!background) return
+    const t = setTimeout(() => queue(undefined), 4200)
+    return () => clearTimeout(t)
+  }, [background])
   const run: Host['run'] = (f, s) => {
     void f().then(
       () => {
@@ -159,10 +168,26 @@ function Shell(props: ShellProps) {
           ))}
         {!route && !current && <Welcome />}
       </Layout>
+      {background && (
+        <div className="d-toast" style={toast ? { bottom: 80 } : undefined} role="status">
+          {background}
+          <button aria-label="알림 닫기" onClick={() => queue(undefined)}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
       {toast && (
         <div className="d-toast" role="status">
           {toast.text}
-          <button aria-label="알림 닫기" onClick={() => show(undefined)}>
+          <button
+            onClick={() => {
+              show(undefined)
+              toast.undo?.()
+            }}
+          >
+            실행 취소
+          </button>
+          <button aria-label="실행 취소 알림 닫기" onClick={() => show(undefined)}>
             <X size={15} />
           </button>
         </div>
@@ -337,7 +362,13 @@ function Layout({
         {(Object.keys(sections) as (keyof typeof sections)[]).map((s) => {
           const Icon = sections[s]
           return (
-            <button key={s} title={labels[s]} aria-current={route?.section === s} onClick={() => go(s)}>
+            <button
+              key={s}
+              title={labels[s]}
+              data-testid={'nav-' + s}
+              aria-current={route?.section === s}
+              onClick={() => go(s)}
+            >
               <Icon />
               {!mini && labels[s]}
               {s === 'inbox' && amount > 0 && <em>{amount}</em>}
@@ -366,6 +397,7 @@ function Layout({
             <button
               key={v.id}
               title={v.name}
+              data-testid={'project-switch-' + v.keyPrefix.toLowerCase()}
               aria-current={p === v.id && !route}
               onClick={() => back(v.id)}
             >

@@ -1,6 +1,6 @@
 {
   "id": "api-cost-watchdog",
-  "name": "API 비용 워치독",
+  "name": "지출 점검",
   "version": "1.0.0",
   "schedule": "*/5 * * * *",
   "entrypoint": "./worker.ts",

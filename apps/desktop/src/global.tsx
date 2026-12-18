@@ -698,7 +698,8 @@ function Apps() {
           <section className="d-card d-stack">
             <h3>{filtered ? '이 프로젝트에서 승격한 앱이 없습니다.' : '아직 등록된 앱이 없습니다.'}</h3>
             <p>
-              프로젝트 보드에서 산출물을 만들고 ‘전역 앱 승격’을 누르면 예약한 주기에 맞춰 실행됩니다.
+              아마데우스에게 필요한 도구를 부탁하세요. 보드에 도착한 도구를 전역 앱으로 승격할 수
+              있습니다.
             </p>
             {projectId && <button onClick={() => focus(projectId)}>프로젝트 보드 열기</button>}
           </section>

@@ -1,16 +1,17 @@
-# 전역 앱과 API 비용 워치독
+# 대화에서 만든 점검 도구와 전역 앱
 
 Core에서 `installSecurity` 다음에 `installApps`를 등록한다. 모든 경로 앞에
 `/api/workspaces/:workspaceId`를 붙이고 기존 Core 세션을 사용한다. 별도 공개 리스너가 없다.
 
 ## 승격
 
-1. [manifest.json](./manifest.json)을 객체로 읽고 프로젝트의 `POST /projects/:projectId/board`에
-   `{cardType:"artifact",payload:{title:"API 비용 워치독",manifest}}`를 보낸다.
+1. 프로젝트 대화에서 원하는 지표, 이름과 주기를 말한다. 아마데우스가 요청으로 도구 정의를 만들고 보드에 배치한다.
+   지출, 이슈 완료율, 기한이 있는 미해결 이슈 중 마감일을 넘기지 않은 비율을 지원한다. 일반 보드 쓰기 API는 산출물 생성을 거절한다.
+   [manifest.json](./manifest.json)은 지출 계산 정책의 내부 기본값이다. 도구 목록은 빈 상태에서 시작한다.
 2. 보드에서 승격을 누르면 캔버스 라우터가 검증한 `canvas:promote_artifact` 이벤트로
    `await ctx.hooks.promote(actor, projectId, blockId)`를 호출한다.
-3. Core가 DB에서 해당 프로젝트의 산출물 카드를 다시 읽는다. §7의 매니페스트와 일치해야 하며,
-   Core가 직접 가져온 [worker.ts](./worker.ts)만 실행한다. 업로드 경로나 코드는 로드하지 않는다.
+3. Core가 DB에서 해당 프로젝트의 산출물 카드를 다시 읽는다. 서버가 [계산 정책](./checks.ts)으로 재구성한 정의와 모든 속성이 일치해야 한다.
+   비용은 [worker.ts](./worker.ts)에서, 이슈 통계는 원본 프로젝트의 현재 이슈에서 계산한다. 업로드 경로나 코드는 로드하지 않는다.
    같은 카드의 재승격은 기존 설정을 유지한다. 워크스페이스별로 슬러그 하나에 앱 하나를 등록한다.
 
 ## 모바일과 데스크톱
