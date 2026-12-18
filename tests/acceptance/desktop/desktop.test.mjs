@@ -87,7 +87,10 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
   for (const name of ['통합 검색', '받은 편지함', '이슈', '채널', '아르카디아', '캐릭터제작소']) {
     if (name === '통합 검색') await page.keyboard.press('Control+k')
     else await title(name).click()
-    await page.locator('.d-global > .d-toolbar').getByText(name, { exact: true }).waitFor()
+    await page.locator('.d-top').getByText(name, { exact: true }).waitFor()
+    assert.equal(await page.locator('.d-global').getAttribute('aria-label'), name)
+    await button('기록실 프로젝트로 돌아가기').waitFor()
+    assert.equal(await page.locator('.d-global > .d-toolbar').count(), 0)
     assert.deepEqual(
       await page.locator('.d-global').boundingBox(),
       await page.locator('.d-stage').boundingBox()

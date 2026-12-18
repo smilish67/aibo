@@ -215,6 +215,21 @@
   color: #626e87;
   width: 14px;
 }
+.d-top .d-return {
+  background: #202632;
+  max-width: min(24vw, 220px);
+  min-width: 32px;
+  flex: none;
+}
+.d-return svg {
+  flex: none;
+}
+@media (max-width: 960px) {
+  .d-top .d-return span,
+  .d-top .d-return kbd {
+    display: none;
+  }
+}
 .d-top .d-source {
   flex: none;
   color: #b4bed1;
@@ -698,13 +713,11 @@
 }
 .d-discussion .d-empty {
   margin: auto;
-  font-size: 12px;
-  line-height: 1.8;
-}
-.d-discussion .d-empty svg {
-  width: 21px;
-  height: 21px;
-  color: #7883b1;
+  max-width: 280px;
+  padding: 16px;
+  font-size: 13px;
+  line-height: 1.65;
+  text-wrap: balance;
 }
 .d-message {
   white-space: pre-wrap;
@@ -888,6 +901,9 @@
   .d-compose textarea {
     height: 28px;
     padding: 2px 6px;
+  }
+  .d-assistant:not(:has(.d-context)) .d-compose {
+    grid-column: 1/-1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -169,6 +169,7 @@ function Shell(props: ShellProps) {
         spot={spot}
         assistant={
           <Assistant
+            section={route?.section}
             sight={sight}
             refs={p ? (refs[p] ?? []) : []}
             lines={p ? (chat.lines[p] ?? []) : []}
@@ -315,6 +316,9 @@ function Layout({
     return () => window.removeEventListener('keydown', key)
   })
   const amount = inbox.count
+  const returnName = projects.find((v) => v.id === route?.returnTo)?.name
+  const backLabel = returnName ? returnName + ' 프로젝트로 돌아가기' : '이전 화면으로 돌아가기'
+  const modKey = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘' : 'Ctrl+'
   const close = () => setModal(undefined)
   return (
     <div
@@ -322,6 +326,19 @@ function Layout({
       style={{ '--side': right + 'px' } as React.CSSProperties}
     >
       <header className="d-top d-row">
+        {route && (
+          <button
+            className="d-return"
+            title={backLabel + ' (Esc)'}
+            aria-label={backLabel}
+            aria-keyshortcuts="Escape"
+            onClick={() => back()}
+          >
+            <ArrowLeft />
+            <span className="d-truncate">{returnName || '돌아가기'}</span>
+            <kbd>Esc</kbd>
+          </button>
+        )}
         {width >= 1100 && (
           <button
             title={mini ? '레일 펼치기' : '레일 접기'}
@@ -340,7 +357,9 @@ function Layout({
           <ChevronDown />
         </button>
         <ChevronRight />
-        <b className="d-truncate">{route ? labels[route.section] : current?.name || '프로젝트'}</b>
+        <b className="d-truncate" aria-current="page">
+          {route ? labels[route.section] : current?.name || '프로젝트'}
+        </b>
         <span className="d-end" />
         {reauth && (
           <a className="d-warning" href="/api/google/start">
@@ -374,7 +393,7 @@ function Layout({
           )}
           {h.queued > 0 && ' · 대기 ' + h.queued}
         </span>
-        <button onClick={newWindow} title="새 창 (⌘N)">
+        <button onClick={newWindow} title={'새 창 (' + modKey + 'N)'}>
           <SquareArrowOutUpRight />
         </button>
         <button title="계정 및 작업공간" className="d-avatar" onClick={() => setModal('account')}>
@@ -386,7 +405,7 @@ function Layout({
           <Search />
           {!mini && (
             <>
-              통합 검색 <kbd className="d-end">⌘ K</kbd>
+              통합 검색 <kbd className="d-end">{modKey}K</kbd>
             </>
           )}
         </button>
@@ -461,16 +480,7 @@ function Layout({
       >
         {children}
         {route && (
-          <section className="d-global" key={route.key}>
-            <div className="d-row d-toolbar">
-              <button onClick={() => back()}>
-                <ArrowLeft />
-                {projects.find((v) => v.id === route.returnTo)?.name || '돌아가기'}
-                <kbd>ESC</kbd>
-              </button>
-              <ChevronRight />
-              <b>{labels[route.section]}</b>
-            </div>
+          <section className="d-global" key={route.key} aria-label={labels[route.section]}>
             <div className="d-flex">
               <Global route={route} inbox={inbox} />
             </div>

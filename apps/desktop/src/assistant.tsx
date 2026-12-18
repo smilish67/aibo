@@ -8,7 +8,7 @@ import {
   type ShellProps
 } from '@aibo/client'
 import { ArrowUp, Eye, Image, Mic, Sparkles, Square, Volume2, X } from 'lucide-react'
-import { failure, useHost, type RefChip } from './shared'
+import { failure, useHost, type Section, type RefChip } from './shared'
 
 type Line = { id: string; text: string; mine?: boolean; anchorId?: string; error?: boolean }
 export function useConversation({ client }: ShellProps, notify: (s: string) => void) {
@@ -61,11 +61,13 @@ export function useConversation({ client }: ShellProps, notify: (s: string) => v
 }
 
 export function Assistant({
+  section,
   sight,
   lines,
   refs,
   pending
 }: {
+  section?: Section
   sight: string
   lines: Line[]
   refs: RefChip[]
@@ -96,6 +98,21 @@ export function Assistant({
   const recorder = useRef<MediaRecorder | null>(null)
   const [voice, mode] = useState<'listening' | 'waiting' | 'off'>('off')
   const disabled = !p || !writable
+  const prompt = !p
+    ? '먼저 프로젝트를 선택하세요.'
+    : !writable
+      ? '게스트는 대화를 요청할 수 없습니다.'
+      : refs.length
+        ? '선택한 자료로 어떤 일을 할까요?'
+        : section === 'channels'
+          ? '대화를 맡기려면 메시지 메뉴에서 ‘아이보에게 위임’을 선택하세요.'
+          : section === 'issues'
+            ? '이슈를 열고 ‘아이보에게 위임’을 누르면 그 일을 맡길 수 있어요.'
+            : section
+              ? '프로젝트에 관해 궁금한 점을 물어보세요.'
+              : sight === '보드'
+                ? '보드의 자료를 선택하거나 바로 질문하세요.'
+                : '지금 작업 중인 프로젝트에 관해 물어보세요.'
   const session = useRef(0)
   useEffect(() => {
     mode('off')
@@ -218,16 +235,7 @@ export function Assistant({
         </b>
       </div>
       <div className="d-discussion" role="log" ref={history}>
-        {!lines.length && (
-          <div className="d-empty">
-            <Sparkles />
-            {!p
-              ? '프로젝트를 선택하세요'
-              : !writable
-                ? '게스트는 대화를 요청할 수 없습니다.'
-                : '보드에서 자료를 선택하거나 여기에서 질문하세요.'}
-          </div>
-        )}
+        {!lines.length && <div className="d-empty">{prompt}</div>}
         {lines.map((l) => (
           <div key={l.id} className={'d-message' + (l.mine ? ' d-mine' : '')}>
             <small>{l.mine ? '나' : l.error ? '전송 실패' : name}</small>
@@ -252,27 +260,29 @@ export function Assistant({
           재생 정지
         </button>
       )}
-      <div className="d-context">
-        <small>참조된 보드 오브젝트 · {refs.length}</small>
-        {refs.map((r) => (
-          <span key={r.id}>
-            <button onClick={() => focus(p!, r.id)} className="d-truncate">
-              {r.title}
-            </button>
-            <button
-              aria-label={r.title + ' 참조 해제'}
-              onClick={() =>
-                chooseRefs(
-                  p!,
-                  refs.filter((t) => t.id !== r.id)
-                )
-              }
-            >
-              <X />
-            </button>
-          </span>
-        ))}
-      </div>
+      {refs.length > 0 && (
+        <div className="d-context">
+          <small>참조된 보드 오브젝트 · {refs.length}</small>
+          {refs.map((r) => (
+            <span key={r.id}>
+              <button onClick={() => focus(p!, r.id)} className="d-truncate">
+                {r.title}
+              </button>
+              <button
+                aria-label={r.title + ' 참조 해제'}
+                onClick={() =>
+                  chooseRefs(
+                    p!,
+                    refs.filter((t) => t.id !== r.id)
+                  )
+                }
+              >
+                <X />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="d-compose">
         <textarea
           ref={input}
