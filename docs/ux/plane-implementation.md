@@ -24,14 +24,27 @@
 | [schedule.tsx](../../packages/work-ui/src/plane/schedule.tsx) | 달력의 날짜 이동 검증과 간트 조작 조건을 옮겼다. 날짜 그리기와 포인터 캡처는 Aibo 구현이다. | [calendar/day-tile.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/calendar/day-tile.tsx) · [calendar/utils.ts](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/calendar/utils.ts) · [gantt/base-gantt-root.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/gantt/base-gantt-root.tsx) |
 | [project.tsx](../../packages/work-ui/src/plane/project.tsx) | 식별자 자동 동기화 전환, 접수 탐색·처리 후 이동, 보류와 중복 선택을 Aibo 권한과 트랜잭션에 연결했다. | [create/root.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/projects/create/root.tsx) · [create/common-attributes.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/project/create/common-attributes.tsx) · [project/form.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/project/form.tsx) · [content/inbox-issue-header.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/inbox/content/inbox-issue-header.tsx) · [sidebar/root.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/inbox/sidebar/root.tsx) · [modals/snooze-issue-modal.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/inbox/modals/snooze-issue-modal.tsx) · [modals/select-duplicate.tsx](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/inbox/modals/select-duplicate.tsx) |
 
-원본과 코드가 가장 많이 일치하는 부분은 표의 키보드 훅과 식별자 너비 계산이다. 나머지는 위 파일의 상태 전이, 검증, 배치와 입력 처리를 부분적으로 이식했다. MobX 저장소, Next 라우터, Plane 서버, 원격 자산, 상용 모듈을 포함하지 않는다. [화면 진입점](../../packages/work-ui/src/issues.tsx), context, properties, markdown, 범위가 한정된 style.css, Core, 테스트는 Aibo에서 작성했다. 기존 React, lucide-react, Zod, SQL 연결과 Playwright를 사용한다. 패키지와 잠금 파일의 변경은 없다.
+원본과 코드가 가장 많이 일치하는 부분은 표의 키보드 훅과 식별자 너비 계산이다. 나머지는 위 파일의 상태 전이, 검증, 배치와 입력 처리를 부분적으로 이식했다. MobX 저장소, Next 라우터, Plane 서버, 원격 자산, 상용 모듈을 포함하지 않는다. [화면 진입점](../../packages/work-ui/src/issues.tsx), context, properties, markdown, drafts, approval, 범위가 한정된 style.css, Core, 테스트는 Aibo에서 작성했다. 기존 React, lucide-react, Zod, SQL 연결과 Playwright를 사용한다. 패키지와 잠금 파일의 변경은 없다.
 
 ## 데이터와 권한
 
 - [issues.ts](../../apps/core/src/work/issues.ts)는 기존 이슈 ID, 프로젝트별 채번, 상태 그룹, 댓글과 `issue:changed` 경로를 유지한다. 첫 담당자를 기존 `assigneeId`에도 기록한다. [plane-details.ts](../../apps/core/src/work/plane-details.ts)는 라벨과 담당자를 최대 400건씩 묶어 읽고 부모 순환, 잘못된 날짜와 타 프로젝트 참조를 거부한다. 이력에는 본문, URL, 첨부 내용과 제목의 과거 원문을 남기지 않는다.
 - [plane-projects.ts](../../apps/core/src/work/plane-projects.ts)는 기존 워크스페이스 안에 `issue-catalog`, 프로젝트 안에 `issue-settings`, `issue-views`, `issue-intake`를 추가한다. 로그인한 Aibo 사용자와 멤버십을 매 요청에서 확인한다. 게스트는 읽기 전용이다. 프로젝트 관리자 역할은 워크스페이스 소유자에 대응한다. 접수 검토와 설정 변경은 소유자에게 한정한다. 보기 갱신은 잠금 해제 상태와 작성자를 함께 검사한다.
-- 코디네이터가 제공한 `006_issue_tools.sql`과 제목 길이 255 계약을 사용한다. 개인 보기, 초안, 펼침 상태, 미리보기와 현재 조건은 이 브라우저의 localStorage에 계정·워크스페이스·조회 범위별로 저장한다. 전체 범위의 초안도 대상 프로젝트를 보존하며 현재 조회 가능한 것만 표시한다. 저장 공간을 공유하는 기기에서 이 데이터는 암호화되지 않으며 다른 기기로 동기화되지 않는다.
+- 코디네이터가 제공한 `006_issue_tools.sql`과 제목 길이 255 계약을 사용한다. 개인 보기, 작성 중인 댓글과 이슈 초안, 펼침 상태, 미리보기와 현재 조건은 이 브라우저의 localStorage에 계정·워크스페이스·조회 범위별로 저장한다. 이슈 초안은 실제 대상 프로젝트를 키로 사용한다. 전체 워크스페이스와 해당 프로젝트 양쪽에서 같은 초안을 열 수 있다. 이전 버전에서 전체 범위에 저장한 초안도 현재 접근 가능한 프로젝트에 한해 표시한다. 저장 공간을 공유하는 기기에서 이 데이터는 암호화되지 않으며 다른 기기로 동기화되지 않는다.
 - 링크는 사용자 정보가 없는 HTTP(S) 주소로 제한한다. 관련 이슈는 단방향이다. 첨부는 기존 파일 업로드 후 같은 프로젝트의 파일만 연결한다. 비공개 채널 첨부는 제외한다. 업로드와 연결은 별도 요청이므로 연결 실패 시 파일은 프로젝트에 남을 수 있다. 본문은 굵게, 기울임, 취소선, 코드와 Ctrl/⌘ B·I를 지원한다. HTML을 주입하거나 외부 이미지를 불러오지 않는다. 전체 서식 편집기와 동시 편집은 포함하지 않는다.
+
+## 첫 독립 검수에서 발견된 결함과 수정
+
+2026-12-18 독립 검수에서 `50412072`의 §6 ③이 X로 판정됐다. 수정 전 브라우저에서 빈 작성 창, 받은 편지함 왕복, 표 초점, 보드 중복 클릭의 네 회귀 검사가 실패하는 것을 확인했다. 아래는 이 브랜치에서 고친 범위다. 통합 재검수는 별도로 필요하다.
+
+| 검수 번호 | 원인과 수정 | 재검증 |
+|---|---|---|
+| 1 | 한 번이라도 입력했는지를 보던 조건을 제거했다. [drafts.ts](../../packages/work-ui/src/plane/drafts.ts)가 공백, 기본 속성, 원래 입력값을 비교한다. 빈 상태로 돌아오면 즉시 닫고 의미 있는 변경만 기기에 저장한다. | C → Esc, x → Backspace → Esc, 공백 입력 후 닫기에서 작성 창과 초안 버튼이 모두 사라진다. 내용이 있으면 실행 취소가 가능하다. |
+| 2 | 빠른 추가의 제목을 사용자 입력으로 유지한다. 검색 결과 이동 직전에 현재 편집기의 저장을 끝내며 실패하면 폼에 남는다. 수정 초안은 원래 ID와 변경 전 속성을 보관해 변경분만 PATCH한다. 초안 목록에 개별 삭제와 실행 취소를 추가했다. | 빠른 추가 → 전체 작성 → Esc → 다시 열기 → 본문 작성 → Ctrl K → 대화 이동 → 복원, 용량 부족 후 재시도, 수정 중 새로고침과 범위 전환 후 기존 ID 유지, 작성 중인 댓글 복구를 확인했다. |
+| 3 | [approval.ts](../../packages/work-ui/src/plane/approval.ts)가 사용자·로그인 기기·워크스페이스·프로젝트·대상 경로에 따라 승인 ID를 sessionStorage에 보관한다. 저장 공간에 접근할 수 없을 때는 현재 창의 메모리만 사용한다. [plane-approval.ts](../../apps/core/src/work/plane-approval.ts)는 기존 Tier 2 가드의 승인 대상에 로그인 세션의 deviceId, 항목 종류와 ID를 함께 넣는다. 승인 후 성공하거나 서버가 무효 판정한 ID는 버린다. | 단일 창에서 라벨 및 이슈 삭제 요청 → 받은 편지함 승인 → 같은 대상 재선택 → 삭제 성공. 대기 중 다시 요청해도 같은 ID로 409가 돌아온다. Core에서 다른 로그인 세션, 다른 구성원과 다른 대상의 재사용을 거부했다. |
+| 4 | 기존 onBoard 콜백은 완료 결과를 반환하지 않는다. 데스크톱에서는 [detail.tsx](../../packages/work-ui/src/plane/detail.tsx)가 같은 프로젝트 보드 API의 응답까지 기다리고 반환된 카드 ID를 셸 onOpen에 전달한다. 진행 중에는 재클릭을 막고 성공 후 화면이 남아 있으면 기존 카드를 열도록 전환한다. | 첫 요청을 지연한 뒤 실패 응답을 주어 재클릭 차단과 재시도를 확인했다. 새 프로젝트 목록 갱신, 셸 이동과 서버 중복 제거는 통합 담당자 범위다. |
+| 5 | 공유 링크의 주소 유지와 새로고침은 셸 담당 범위다. | 이번 브랜치에서는 변경·검증하지 않았다. |
+| 6 | 표에서 연 상세를 닫을 때 셀 자체로 초점을 복구한다. | Tab 진입 후 Space와 Enter 각각에서 Esc 직후 ↓로 다음 행, ↑로 원래 행에 이동했다. |
 
 ## 조작별 범위
 
@@ -47,7 +60,7 @@
 | PL06 | 이슈·그룹·깊이 조합으로 최근 100개 펼침을 보관한다. | 새로 고침 후 복원을 검증했다. 같은 항목의 다른 그룹 키는 코드 확인. |
 | PL07 | 그룹의 빠른 추가가 제목에 초점을 두고 그룹 속성을 채운다. Enter 제출, Esc와 바깥 클릭 닫기, 전체 양식 전환을 제공한다. | 브라우저에서 빈 값, Esc와 제출을 확인했다. |
 | PL08 | 제목의 공백, 255자와 256자 경계를 검사한다. | 브라우저와 Core 검증. 계약과 같은 문자열 길이 단위다. |
-| PL09 | 변경된 새 양식에만 기기 초안 저장, 폐기, 계속 작성을 제공한다. | 브라우저에서 초안 복원과 저장 공간 오류 후 재시도를 검증했다. |
+| PL09 | 별도 확인 없이 변경분을 기기 초안으로 저장한다. 실행 취소, 초안 삭제와 이어쓰기를 제공한다. | 브라우저에서 초안 복원과 저장 공간 오류 후 재시도를 검증했다. |
 | PL10 | 연속 작성은 프로젝트를 유지하고 제목에 다시 초점을 둔다. | 브라우저에서 연속·일반 작성을 거쳤다. Aibo의 단일 이슈 유형만 지원한다. |
 | PL11 | 알림에서 링크와 식별번호를 복사하고 새 탭으로 연다. | 클립보드를 격리한 브라우저에서 두 값과 새 탭 대상 URL을 확인했다. `/?workspace=…&issue=…` 재진입은 셸 통합 검증이 남았다. |
 | PL12 | 사본의 제목에 ‘사본 · ’을 붙여 생성 양식을 연다. | 브라우저에서 취소 후 원본 건수를 확인했다. 이력과 댓글은 복제하지 않는다. |
@@ -66,15 +79,15 @@
 | PL25 | 목록은 그룹을 해제할 수 있고 칸반은 최소 한 축을 유지한다. | 브라우저에서 그룹 전환, 해제 제한은 코드 확인. |
 | PL26 | 칸반은 같은 기준을 두 축에 넣지 못하게 하고 보조 축만 해제할 수 있다. | 브라우저에서 상태와 우선순위 설정 및 해제. |
 | PL27 | 자동 정렬 간 방향을 보존하고 수동 정렬에서는 방향을 숨긴다. | 브라우저에서 마감일, 생성일, 수동 순서로 전환했다. 순번은 이슈별로 공유한다. |
-| PL28 | 빈 그룹 숨김과 그룹별 접기·펼치기를 지원한다. | 브라우저에서 빈 그룹을 숨기고 예정 열을 접었다 다시 열었다. |
+| PL28 | 목록에서는 빈 그룹을 기본으로 숨긴다. 칸반은 데스크톱의 빈 열을 유지하고 표시 선택을 레이아웃별로 기억한다. | 브라우저에서 빈 그룹을 숨기고 예정 열을 접었다 다시 열었다. |
 | PL29 | 칸반에서 두 축의 변경을 한 PATCH로 저장한다. | 실제 드래그 후 응답의 상태와 우선순위를 확인했다. |
 | PL30 | 출발 담당자만 빼고 도착 담당자를 중복 없이 합친다. | 격리 사용자 세 명으로 이동 후 두 담당자 ID를 비교했다. |
 | PL31 | 작성자가 어느 축에든 있거나 읽기 전용이면 이동하지 못한다. | 브라우저에서 작성자 주축과 게스트를 확인했다. 보조 축 제한은 코드 확인. |
-| PL32 | 끄는 동안 영구 삭제 영역을 보여 주고 대상 확인과 기존 Core 승인을 거친다. | 브라우저에서 놓기와 취소 후 잔존을 확인했다. 가역적인 보관과 복원은 실행 취소를 제공한다. |
+| PL32 | 끄는 동안 영구 삭제 영역을 보여 주고 대상 확인과 기존 Core 승인을 거친다. | 브라우저에서 놓기와 취소 후 잔존, 별도 승인 후 삭제를 확인했다. 가역적인 보관과 복원은 실행 취소를 제공한다. |
 | PL33 | 개인 보기와 프로젝트 공유 보기에 조건과 레이아웃을 저장하고 바로 선택한다. | 브라우저에서 다시 연 보드, Core에서 구성원의 공유 보기 생성을 확인했다. |
 | PL34 | 소유자만 갱신·잠금 해제할 수 있다. 잠기면 레이아웃과 표시 설정을 숨긴다. | 브라우저의 세 계정과 Core 권한 검사. 타인의 갱신은 카탈로그를 새로 불러올 때 확인한다. |
 | PL35 | 목록·표에서 다중 선택 체크박스를 두지 않고 간트의 일괄 편집도 제공하지 않는다. | 공개판의 부재 조건으로 코드와 화면을 확인했다. |
-| PL36 | 표에서 방향키, Enter와 Space를 처리한다. | 브라우저에서 가로·세로 초점과 Enter로 상세 진입을 확인했다. |
+| PL36 | 표에서 방향키, Enter와 Space를 처리한다. | 브라우저에서 가로·세로 초점, Enter와 Space로 상세 진입 후 Esc로 셀에 복귀해 탐색을 계속했다. |
 | PL37 | 월·주 달력에서 마감일을 옮기고 시작일 전이면 거부한다. | 브라우저에서 앞선 날짜 거부와 이동 성공, Core에서 범위 검증. |
 | PL38 | 간트에서 막대와 양 끝을 포인터나 좌우 키로 이동하며 수동 정렬에서만 행을 끌 수 있다. | 브라우저에서 세 손잡이의 응답 날짜를 검증했다. 행 재정렬과 키 조작은 코드 확인. |
 | PL39 | 영문·숫자 이름에서 최대 10자 식별자를 제안하고 직접 편집한 뒤 자동 갱신을 멈춘다. | 브라우저에서 자동 제안과 수동 수정 후 유지 확인. 영문이 없는 경우 직접 입력한다. |
@@ -95,18 +108,18 @@ npm run build -w @aibo/desktop
 npm run test:work
 PLANE_SHOTS=/tmp/aibo-ux-1218/qa/plane node --import tsx --test --test-concurrency=1 tests/acceptance/work/plane.test.mjs tests/acceptance/work/plane-mobile.mjs
 WORK_BROWSER=1 WORK_SHOTS=/tmp/aibo-ux-1218/qa/plane node_modules/.bin/tsx --test apps/core/test/work.test.ts
-node --import tsx --test --test-name-pattern='T2.1|T3.2 · issue|T3.2 · @아마데우스|T3.2 · Core rejects cross-project' tests/acceptance/desktop/{desktop,delegate}.test.mjs
+node --import tsx --test --test-concurrency=1 tests/acceptance/desktop/{desktop,delegate}.test.mjs
 ```
 
 | 범위 | 결과 |
 |---|---|
 | 계약·타입·단위 및 통합 | 계약 18개 일치, 타입 검사 통과, 84/84 통과 |
-| 9절 T2.1, T2.2 | 5/5 통과. 인증된 SQLite에서 이슈 생성 11.5ms, 상태 변경 12.8ms, 필터 6.0ms, 댓글 8.5ms. 각각 100ms 이내였다. 단일 실행의 결과이며 대규모 부하 수치는 아니다. |
-| Plane 추가 브라우저 여정 | 단독 재실행 8/8 통과. 데스크톱 7건과 모바일 1건을 포함한다. 브라우저 저장 용량 부족, 클립보드와 본문 통신 장애를 테스트 안에서 대체하거나 유도했다. |
+| 9절 T2.1, T2.2 | 5/5 통과. 인증된 SQLite에서 이슈 생성 7.5ms, 상태 변경 8.6ms, 필터 3.0ms, 댓글 9.0ms. 각각 100ms 이내였다. 단일 실행의 결과이며 대규모 부하 수치는 아니다. |
+| Plane 추가 브라우저 여정 | 13/13 통과. 데스크톱 12건과 모바일 1건을 포함한다. 브라우저 저장 용량 부족, 클립보드, 본문 통신 장애와 첫 보드 등록의 지연·503 응답을 테스트 안에서 대체하거나 유도했다. |
 | 기존 업무 컴포넌트 | 5/5 통과. 데스크톱과 축소 화면, 테스트용 보안 구성 사용. |
-| 데스크톱 연계 | 선별한 4/4 통과. 위임, 검색·실시간 참조, 다른 프로젝트 참조 거부와 기존 딥 링크를 포함한다. |
+| 데스크톱 연계 | 두 파일의 9/9 통과. 프로젝트 탭 격리, 전역 화면 전환, 위임, 검색·실시간 참조, 다른 프로젝트 참조 거부와 기존 딥 링크를 포함한다. |
 
-스크린샷은 `/tmp/aibo-ux-1218/qa/plane/`에 두었다. `empty-1920.png`, `create-1920.png`, `single-1920.png`, `peek-1920.png`, `detail-1920.png`에서 빈 상태와 단일 이슈의 흐름을 볼 수 있다. `list-1366.png`, `kanban-1366.png`, `sheet-1366.png`는 좁은 데스크톱에서 우측 패널을 유지한다. `assignment-1620.png`, `calendar-1620.png`, `gantt-1620.png`, `intake-1620.png`는 배정, 일정과 접수 화면이다. `mobile-{create,detail,single,board}-390.png`는 390×844 터치 에뮬레이션이다.
+스크린샷은 `/tmp/aibo-ux-1218/qa/plane/`에 두었다. `empty-1920.png`, `create-1920.png`, `single-1920.png`, `peek-1920.png`, `detail-1920.png`에서 빈 상태와 단일 이슈의 흐름을 볼 수 있다. `list-1366.png`, `kanban-1366.png`, `sheet-1366.png`는 좁은 데스크톱에서 우측 패널을 유지한다. `assignment-1620.png`, `calendar-1620.png`, `gantt-1620.png`, `intake-1620.png`는 배정, 일정과 접수 화면이다. `mobile-{create,detail,single,board}-390.png`는 390×844 터치 에뮬레이션이다. `mobile-{single,create,undo}-320.png`에서 320×568 단일 이슈, 작성과 초안 실행 취소를 확인할 수 있다. `draft-undo-1620.png`는 데스크톱의 초안 저장 결과다.
 
 이 브랜치의 모바일 셸은 미리보기 스크립트와 같은 로컬 커밋 `820157a20219106429a7c50ea2d13dccc79724fe`에서 임시 디렉터리로 꺼내 현재 업무 UI와 빌드했다. 모바일은 탭과 속성 편집을 검증했다. 칸반과 달력의 HTML 드래그는 데스크톱에서 검증했다. PostgreSQL, 모바일 실기기, 실제 클립보드, 원본 Plane과의 픽셀 비교, 전체 통합 브랜치는 검증하지 않았다. Vite는 큰 청크 경고를 출력했다.
 
@@ -116,8 +129,8 @@ node --import tsx --test --test-name-pattern='T2.1|T3.2 · issue|T3.2 · @아마
 |---|---|---|
 | 1 | O | 에이전트 산출물·앵커·규칙을 수동 생성하는 UI를 추가하지 않았다. |
 | 2 | O | 제품 화면은 카탈로그와 이슈 응답을 사용한다. 테스트용 데이터는 테스트 안에서만 생성한다. |
-| 3 | O | 빠른 입력을 제공한다. 보관·복원·보류에는 실행 취소를 둔다. 초안 선택, 영구 삭제와 거절 확인은 PL09·32·43의 지정 경로다. |
+| 3 | O | 빠른 입력을 제공한다. 보관·복원·보류에는 실행 취소를 둔다. PL09는 최신 지시에 따라 확인창을 없애고 자동 저장과 실행 취소로 바꿨다. PL32의 영구 삭제와 PL43의 거절에만 확인 단계를 유지한다. |
 | 4 | O | 새 탭 종류, 실행 스트립, 캔버스 체크박스, 모바일 카드 꽂기를 추가하지 않았다. 업무 화면에서 우측 패널을 유지하고 Esc로 복귀한다. |
 | 5 | X | 이 작업 트리에 `tests/e2e/ux-rules.spec.ts`가 없다. 변경 없이 전체 실행하고 독립 검수하는 단계는 통합 담당자에게 남아 있다. |
 
-이 점검은 담당 경로에 한정된다. 별도 감사와 통합 승인은 진행하지 않았다.
+이 점검은 담당 경로에 한정된다. 이전 통합 트리의 동결 검사는 독립 검수에서 통과했으나 수정본의 동결 검사와 독립 재검수는 남아 있다.

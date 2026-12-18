@@ -540,15 +540,26 @@ export function Toolbar() {
             {(close) => (
               <>
                 {drafts.map((d) => (
-                  <button
-                    key={d.draftId}
-                    onClick={() => {
-                      close()
-                      edit(d)
-                    }}
-                  >
-                    {d.seed?.title || '제목 없음'}
-                  </button>
+                  <div key={d.draftId} className="pl-line pl-draft">
+                    <button
+                      onClick={() => {
+                        close()
+                        edit(d)
+                      }}
+                    >
+                      {d.seed?.title?.trim() || '제목 없음'}
+                      {d.editId ? ' · 수정' : d.accept ? ' · 접수 수락' : ''}
+                    </button>
+                    <button
+                      aria-label={(d.seed?.title?.trim() || '제목 없음') + ' 초안 삭제'}
+                      onClick={() => {
+                        close()
+                        c.discard(d)
+                      }}
+                    >
+                      <X />
+                    </button>
+                  </div>
                 ))}
               </>
             )}
@@ -557,6 +568,7 @@ export function Toolbar() {
         {canWrite && (
           <button
             className="aw-primary"
+            aria-label={project ? '새 이슈' : '새 프로젝트'}
             title={project ? '새 이슈 (C)' : '새 프로젝트'}
             onClick={() => (project ? edit({ project }) : setManage('newProject'))}
           >

@@ -76,11 +76,12 @@ export function useShortcuts() {
       if (pair && key !== 'i') return
       if ((key === 'c' || (pair && key === 'i')) && c.project && c.canWrite) {
         handled()
-        c.edit({ project: c.project })
+        if (!c.handoff.current || c.handoff.current()) c.edit({ project: c.project })
         return
       }
       if (key === 'v' && !c.locked && !c.intake) {
         handled()
+        if (c.handoff.current && !c.handoff.current()) return
         c.configure({ layout: c.view.layout === 'list' ? 'kanban' : 'list' })
         cursor.current = 0
         return
@@ -197,6 +198,7 @@ export function Commands() {
           hit,
           run: () => {
             close()
+            if (c.handoff.current && !c.handoff.current()) return
             if (hit.kind === 'issue') {
               c.open(hit.id)
               c.p.onOpen?.('issue', hit.id, hit.projectId)
@@ -210,6 +212,7 @@ export function Commands() {
           shortcut: 'N I · C',
           run: () => {
             close()
+            if (c.handoff.current && !c.handoff.current()) return
             c.edit({ project: c.project })
           }
         })
@@ -238,6 +241,7 @@ export function Commands() {
           shortcut: 'V',
           run: () => {
             close()
+            if (c.handoff.current && !c.handoff.current()) return
             c.configure({ layout: c.view.layout === 'list' ? 'kanban' : 'list' })
           }
         })

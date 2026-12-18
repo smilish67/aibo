@@ -21,10 +21,11 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
     await rm(dir, { recursive: true, force: true })
   })
   async function account(name: string) {
+    const login = { email: randomUUID() + '@example.invalid', password: randomUUID() }
     const reg = await app.inject({
       method: 'POST',
       url: '/api/auth/register',
-      payload: { name, email: randomUUID() + '@example.invalid', password: randomUUID() }
+      payload: { name, ...login }
     })
     assert.equal(reg.statusCode, 200)
     const cookie = reg.cookies[0]
@@ -43,7 +44,14 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
       assert.equal(res.statusCode, status, method + ' ' + url.split('?')[0])
       return res.json()
     }
-    return { id: reg.json().user.id as string, request }
+    async function otherDevice() {
+      const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: login })
+      assert.equal(res.statusCode, 200)
+      const device = res.cookies[0]
+      return (url: string) =>
+        app.inject({ method: 'DELETE', url, cookies: { [device.name]: device.value } })
+    }
+    return { id: reg.json().user.id as string, request, otherDevice }
   }
   const owner = await account('소유자'),
     member = await account('구성원'),
@@ -154,6 +162,26 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
   assert.equal(accepted.issue.issueKey, 'PLAN-4')
   await api(review, { action: 'accept', issue: { title: '중복' } }, 'PATCH', 409)
   assert.equal((await api(create)).length, 4)
+  const secondSession = await owner.otherDevice()
+  for (const kind of ['labels', 'cycles', 'modules']) {
+    const resource = a + '/' + kind
+    const target = await api(resource, {
+      name: '검수',
+      ...(kind === 'labels' ? { color: '#ff00aa' } : {})
+    })
+    const url = resource + '/' + target.id
+    const { approvalId } = await api(url, undefined, 'DELETE', 409)
+    assert(approvalId)
+    const retry = url + '?approvalId=' + approvalId
+    assert.equal((await api(retry, undefined, 'DELETE', 409)).approvalId, approvalId)
+    assert.equal((await api(ws + '/approvals')).length, 1)
+    await api(ws + '/approvals/' + approvalId, { decision: 'approve' })
+    assert.equal((await secondSession(retry)).statusCode, 403)
+    await member.request(retry, undefined, 'DELETE', 403)
+    await api(path + '?approvalId=' + approvalId, undefined, 'DELETE', 403)
+    assert.equal((await api(retry, undefined, 'DELETE')).id, target.id)
+    await api(retry, undefined, 'DELETE', 404)
+  }
   await api(ws + '/members/' + member.id, undefined, 'DELETE')
   for (const endpoint of [catalog, path, path + '/activity', intake])
     await member.request(endpoint, undefined, 'GET', 403)

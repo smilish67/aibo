@@ -138,7 +138,7 @@ export function planeProjects(ctx: Context) {
     const people = await db.rows(
       sql`SELECT u.id,u.name FROM users u JOIN workspace_members w ON w.user_id=u.id WHERE w.workspace_id=${a.workspaceId} ORDER BY u.name,u.id`
     )
-    return { role: a.role, userId: a.user.id, projects, libraries, people }
+    return { deviceId: a.deviceId, role: a.role, userId: a.user.id, projects, libraries, people }
   })
   app.put(project + '/issue-settings', async (req) => {
     const a = await actor(ctx, req)

@@ -27,6 +27,7 @@ import {
   Square,
   X
 } from 'lucide-react'
+import type { AiboClient } from '@aibo/protocol'
 import { person, stamp, useData, write } from '../shared.tsx'
 import { Pop, usePlane } from './context.tsx'
 import { BodyInput, Markdown } from './markdown.tsx'
@@ -105,7 +106,7 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
   )
   const [sortOrder, setSortOrder] = useStored(storage + 'activity_sort_order', 'asc')
   const activityTabs = { all: '전체', activity: '변경 기록', comment: '댓글' }
-  const [text, set] = useState('')
+  const [text, set] = useStored(storage + 'comment.' + row.projectId + '.' + row.id, '')
   const [saving, save] = useState(false)
   const url = path + '/issues/' + row.id
   const comments = useData<Comment[]>(client, url + '/comments', version)
@@ -138,6 +139,7 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
             e.currentTarget.form?.requestSubmit()
         }}
         maxLength={32768}
+        readOnly={saving}
         aria-label="댓글"
         placeholder="댓글 작성"
       />
@@ -472,6 +474,77 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
     </div>
   )
 }
+// onBoard is a fire-and-forget callback. Use the same Core write with
+// onOpen so the button follows completion, including a failed request.
+const pins = new WeakMap<AiboClient, Map<string, Promise<{ id: string }>>>()
+function BoardReference({ row }: { row: Row }) {
+  const c = usePlane()
+  const key = c.path + '/projects/' + row.projectId + '/board'
+  const target = key + '/' + row.id
+  const active = useRef(false)
+  const open = useRef(c.p.onOpen)
+  open.current = c.p.onOpen
+  const [busy, setBusy] = useState(() => !!pins.get(c.client)?.has(target))
+  const [card, setCard] = useState('')
+  useEffect(() => {
+    active.current = true
+    const current = pins.get(c.client)?.get(target)
+    if (current)
+      void current.then(
+        (value) => {
+          if (active.current) {
+            setCard(value.id)
+            setBusy(false)
+          }
+        },
+        () => {
+          if (active.current) setBusy(false)
+        }
+      )
+    else setBusy(false)
+    return () => {
+      active.current = false
+    }
+  }, [c.client, target])
+  function insert() {
+    if (card) return c.p.onOpen?.('board', card, row.projectId)
+    const pending = pins.get(c.client) ?? new Map<string, Promise<{ id: string }>>()
+    if (busy || pending.has(target)) return
+    const payload = {
+      refType: 'issue',
+      refId: row.id,
+      title: row.issueKey + ' ' + row.title,
+      status: c.opt.states.get(row.stateId)?.name
+    }
+    if (!c.p.onOpen) return c.p.onBoard?.(row.projectId, payload)
+    setBusy(true)
+    const promise = write<{ id: string }>(c.client, key, { cardType: 'live_ref', payload })
+    pins.set(c.client, pending)
+    pending.set(target, promise)
+    void promise
+      .then(
+        (value) => {
+          if (!active.current) return
+          setCard(value.id)
+          c.setError('')
+          open.current?.('board', value.id, row.projectId)
+        },
+        (e) => {
+          if (active.current) c.failure(e)
+        }
+      )
+      .finally(() => {
+        pending.delete(target)
+        if (active.current) setBusy(false)
+      })
+  }
+  return (
+    <button className="aw-board" aria-busy={busy} disabled={busy} onClick={insert}>
+      {card ? '보드에서 열기' : '보드에 참조 추가'}
+    </button>
+  )
+}
+
 const peekOptions = {
   'side-peek': { icon: PanelRight, label: '측면' },
   modal: { icon: Square, label: '중앙 창' },
@@ -622,21 +695,7 @@ export function Detail({ id }: { id: string }) {
                     아이보에게 위임
                   </button>
                 )}
-                {canWrite && !p.compact && p.onBoard && (
-                  <button
-                    className="aw-board"
-                    onClick={() =>
-                      p.onBoard?.(row.projectId, {
-                        refType: 'issue',
-                        refId: id,
-                        title: row.issueKey + ' ' + row.title,
-                        status: c.opt.states.get(row.stateId)?.name
-                      })
-                    }
-                  >
-                    보드에 참조 추가
-                  </button>
-                )}
+                {canWrite && !p.compact && p.onBoard && <BoardReference row={row} />}
               </div>
               <Connections row={row} disabled={disabled} />
             </div>

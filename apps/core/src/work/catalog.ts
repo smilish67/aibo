@@ -3,7 +3,8 @@ import { Label, Color, Id, type IssueState } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Context, fail } from '../contract.ts'
-import { actor, base, checkMembers, destructive, existing, lock, params, project } from './common.ts'
+import { approveDeletion } from './plane-approval.ts'
+import { actor, base, checkMembers, existing, lock, params, project } from './common.ts'
 
 const defaults = [
   ['backlog', '백로그', '#969ba8'],
@@ -141,7 +142,12 @@ export function catalog(ctx: Context) {
     app.delete(path + '/:id', async (req) => {
       const a = await actor(ctx, req)
       const { projectId, id } = params(req)
-      await destructive(ctx, req, a, projectId, id)
+      const target = await existing<{ name: string }>(
+        db,
+        sql`SELECT name FROM ${name} WHERE ${scope(projectId, id)}`
+      )
+      const kind = table === 'labels' ? '라벨' : table === 'cycles' ? '사이클' : '모듈'
+      await approveDeletion(ctx, req, a, projectId, table, id, kind + ' 영구 삭제 · ' + target.name)
       return db.transaction(async (tx) => {
         await existing(tx, sql`SELECT id FROM ${name} WHERE ${scope(projectId, id)}${lock(tx)}`)
         if (table !== 'labels') {

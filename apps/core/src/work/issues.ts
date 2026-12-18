@@ -3,18 +3,8 @@ import { Id, Priority, StateGroup, Issue } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
-import {
-  actor,
-  base,
-  bodyText,
-  checkMembers,
-  destructive,
-  existing,
-  list,
-  now,
-  params,
-  project
-} from './common.ts'
+import { actor, base, bodyText, checkMembers, existing, list, now, params, project } from './common.ts'
+import { approveDeletion } from './plane-approval.ts'
 import { states } from './catalog.ts'
 
 import {
@@ -134,7 +124,6 @@ export function issues(ctx: Context) {
         project_id: params(req).projectId ?? f.projectId,
         state_id: f.stateId,
         priority: f.priority,
-
         reporter_id: f.reporterId,
         cycle_id: f.cycleId,
         module_id: f.moduleId
@@ -199,7 +188,15 @@ export function issues(ctx: Context) {
   app.delete(path, async (req) => {
     const a = await actor(ctx, req)
     const row = await issue(db, a, params(req).issueId)
-    await destructive(ctx, req, a, row.projectId, row.id)
+    await approveDeletion(
+      ctx,
+      req,
+      a,
+      row.projectId,
+      'issues',
+      row.id,
+      '이슈 영구 삭제 · ' + row.issueKey
+    )
     await db.rows(sql`DELETE FROM issues WHERE id=${row.id}`)
     await changed(ctx, a, row)
     return { id: row.id }

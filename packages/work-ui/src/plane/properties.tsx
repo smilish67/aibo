@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { StateGroup } from '@aibo/protocol'
 import { person, stamp, Overlay, type Person } from '../shared.tsx'
+import { useDeletion } from './approval.ts'
 import { Alert, Pop, usePlane } from './context.tsx'
 import {
   day,
@@ -363,11 +364,13 @@ export function Actions({ row: r }: { row: Row }) {
   )
 }
 export function DeleteDialog() {
-  const { deleting, setDeleting, run, client, path, reload, close, selected, storage } = usePlane()
-  const approvalKey = 'aibo.issue.approval.' + storage + deleting?.id
-  const [approval, setApproval] = useState(() => sessionStorage.getItem(approvalKey) ?? '')
+  const { deleting, setDeleting, path, close, selected, setError } = usePlane()
+  const deletion = useDeletion(deleting?.projectId ?? '', path + '/issues/' + deleting?.id)
   if (!deleting) return null
-  const dismiss = () => setDeleting(undefined)
+  const dismiss = () => {
+    setError('')
+    setDeleting(undefined)
+  }
   return (
     <Overlay title="이슈 삭제 확인" close={dismiss}>
       <Alert />
@@ -380,28 +383,15 @@ export function DeleteDialog() {
           <button onClick={dismiss}>취소</button>
           <button
             className="pl-danger"
+            disabled={deletion.busy}
             onClick={() =>
-              void run(async () => {
-                try {
-                  await client.request(
-                    path + '/issues/' + deleting.id + (approval ? '?approvalId=' + approval : ''),
-                    { method: 'DELETE' }
-                  )
-                  if (selected === deleting.id) close()
-                  sessionStorage.removeItem(approvalKey)
-                  reload()
-                  dismiss()
-                } catch (e) {
-                  const id = (e as { details?: { approvalId?: string } }).details?.approvalId
-                  if (id) sessionStorage.setItem(approvalKey, id)
-                  else sessionStorage.removeItem(approvalKey)
-                  setApproval(id ?? '')
-                  throw e
-                }
+              void deletion.remove(() => {
+                if (selected === deleting.id) close()
+                dismiss()
               })
             }
           >
-            {approval ? '승인 후 삭제' : '삭제 요청'}
+            {deletion.label}
           </button>
         </div>
       </div>

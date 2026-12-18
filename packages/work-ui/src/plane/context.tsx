@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useDraftBook } from './drafts.ts'
 import { base, useData, write, type Props } from '../shared.tsx'
 import {
   defaults,
@@ -12,7 +13,13 @@ import {
   type View
 } from './model.ts'
 
-type Prefs = { config: Config; selected?: string; modified?: boolean; privateViews: View[] }
+type Prefs = {
+  emptyGroups?: Partial<Record<Config['layout'], boolean>>
+  config: Config
+  selected?: string
+  modified?: boolean
+  privateViews: View[]
+}
 export function useController(
   p: Props,
   catalog: Catalog,
@@ -44,14 +51,18 @@ export function useController(
   const [undo, setUndo] = useState<{ run: () => void }>()
   function notify(text: string, reverse?: () => void) {
     message(text)
+    if (reverse) setCreated(undefined)
     setUndo(reverse ? { run: reverse } : undefined)
   }
-  const [created, toast] = useState<Row>()
+  const [created, setCreated] = useState<Row>()
+  function toast(row?: Row) {
+    if (row) notify('')
+    setCreated(row)
+  }
   const [palette, setPalette] = useState(false)
   const [picker, pick] = useState<'state' | 'priority' | 'assignee'>()
   const [saveView, setSaveView] = useState<'create' | 'update'>()
-  const [storedDrafts, setDrafts] = useStored<Editor[]>(storage + 'drafts', [])
-  const drafts = storedDrafts.filter((d) => catalog.libraries.some((l) => l.id === d.project))
+  const book = useDraftBook(catalog, p.workspaceId, notify, setError)
   const root = useRef<HTMLElement>(null)
   const lastFocus = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -114,7 +125,11 @@ export function useController(
     ) as Config['filters']
   }
   function configure(change: Partial<Config>) {
-    if (!locked) setPrefs({ ...prefs, modified: true, config: { ...view, ...change } })
+    if (locked) return
+    const emptyGroups = { ...prefs.emptyGroups, [view.layout]: change.empty ?? view.empty }
+    const layout = change.layout ?? view.layout
+    const empty = emptyGroups[layout] ?? (layout === 'kanban' && !p.compact)
+    setPrefs({ ...prefs, emptyGroups, modified: true, config: { ...view, ...change, empty } })
   }
   const opt = useMemo(() => options(catalog), [catalog])
   const rows = useMemo(() => opt.apply(all, view), [all, opt, config])
@@ -129,7 +144,9 @@ export function useController(
     })
   }
   function open(id: string, asPage = false, source?: HTMLElement | null) {
-    if (!selected) lastFocus.current = source ?? (document.activeElement as HTMLElement)
+    if (!selected)
+      lastFocus.current =
+        source?.closest<HTMLElement>('td') ?? source ?? (document.activeElement as HTMLElement)
     select(id)
     setFull(asPage)
     pick(undefined)
@@ -168,6 +185,7 @@ export function useController(
     setError(
       (
         {
+          invalid_approval: '승인 기한이 지났거나 사용할 수 없는 승인입니다. 삭제를 다시 요청하세요.',
           approval_required: '받은 편지함에서 승인한 후 다시 요청하세요.',
           circular_parent: '하위 이슈를 상위 이슈로 지정할 수 없습니다.',
           invalid_range: '날짜 범위를 확인하세요.',
@@ -274,8 +292,7 @@ export function useController(
     pick,
     saveView,
     setSaveView,
-    drafts,
-    setDrafts,
+    ...book,
     root,
     canWrite,
     admin,

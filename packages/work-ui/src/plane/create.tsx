@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { Overlay, write } from '../shared.tsx'
 import { Alert, Pop, usePlane } from './context.tsx'
+import { changed, useHandoff } from './drafts.ts'
 import { BodyInput } from './markdown.tsx'
 import { Multi, Options } from './properties.tsx'
 import { priorityOptions, validTitle, type Editor, type Row, type Patch } from './model.ts'
@@ -37,20 +38,36 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const ref = useRef<HTMLFormElement>(null)
-  function onClose() {
+  function reset() {
     setIsOpen(false)
     setName('')
     setError('')
   }
+  function onClose() {
+    if (busy) return false
+    if (
+      name.trim() &&
+      project &&
+      !c.preserve({ project, seed: { ...seed, title: name }, draftId: crypto.randomUUID() })
+    )
+      return false
+    reset()
+    return true
+  }
+  useHandoff(c.handoff, isOpen, onClose)
   useEffect(() => {
-    if (!isOpen) return
-    ref.current?.querySelector('input')?.focus()
+    if (!isOpen || c.palette) return
+    const el = ref.current?.querySelector('input')
+    if (el && document.activeElement !== el) el.focus()
     const outside = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
+      if (!ref.current?.contains(e.target as Node) && !onClose()) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
     }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [isOpen])
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [isOpen, c.palette, name, busy])
   if (!project || !c.canWrite) return null
   const prefix = c.catalog.projects.find((p) => p.id === project)?.keyPrefix
   return isOpen ? (
@@ -103,10 +120,11 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
       />
       <button
         type="button"
+        disabled={busy}
         aria-label="작성 창으로 전환"
         onClick={() => {
-          onClose()
-          c.edit({ project, seed: { ...seed, title: name } })
+          reset()
+          c.edit({ project, seed: { ...seed, title: name }, fromQuick: true })
         }}
       >
         <Maximize2 />
@@ -169,35 +187,47 @@ export function Created() {
 }
 export function IssueForm({ initial }: { initial: Editor }) {
   const c = usePlane()
-  const { accept, editId, draftId } = initial
+  const { accept, editId } = initial
+  const [draftId, setDraftId] = useState(initial.draftId)
+  const [baseline, resetBaseline] = useState<Patch>(
+    initial.fromQuick ? { ...initial.seed, title: undefined } : (initial.seed ?? {})
+  )
   const issueTitleRef = useRef<HTMLInputElement>(null)
   const [project, setProject] = useState(initial.project)
   const [data, setData] = useState<Patch>(initial.seed ?? {})
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const [storageError, setStorageError] = useState(false)
   const [createMore, setCreateMore] = useState(false)
   const [attempted, attempt] = useState(false)
-  const [changed, dirty] = useState(false)
   const library = c.library(project)
   const title = data.title ?? ''
   const error = validTitle(title)
   const dates = data.startDate && data.dueDate && data.startDate > data.dueDate
   const set = (patch: Patch) => {
     setData((d) => ({ ...d, ...patch }))
-    dirty(true)
   }
   const done = () => {
     c.edit(undefined)
     c.setError('')
   }
   const close = () => {
-    if (!busy) {
-      if (changed && !accept && !editId) setConfirm(true)
-      else done()
-    }
+    if (busy) return false
+    const modified = changed(data, baseline, library.states[0]?.id)
+    if (
+      modified &&
+      !c.preserve({
+        project,
+        seed: data,
+        draftId: draftId ?? crypto.randomUUID(),
+        editId,
+        original: editId ? (initial.original ?? initial.seed) : undefined,
+        accept: accept ? { id: accept.id } : undefined
+      })
+    )
+      return false
+    done()
+    return true
   }
-  const others = c.drafts.filter((d) => d.draftId !== draftId)
+  useHandoff(c.handoff, true, close)
   const candidates = c.all
     .filter((r) => r.projectId === project && r.id !== editId && !r.archivedAt)
     .map((r) => ({ id: r.id, name: r.issueKey + ' ' + r.title }))
@@ -214,7 +244,8 @@ export function IssueForm({ initial }: { initial: Editor }) {
           { action: 'accept', issue: data },
           'PATCH'
         )
-        accept.done()
+        accept.done?.()
+        c.finish(draftId)
         c.reload()
         done()
         return
@@ -223,7 +254,8 @@ export function IssueForm({ initial }: { initial: Editor }) {
         ? Object.fromEntries(
             Object.entries(data).filter(
               ([key, value]) =>
-                JSON.stringify(initial.seed?.[key as keyof Patch]) !== JSON.stringify(value)
+                JSON.stringify((initial.original ?? initial.seed)?.[key as keyof Patch]) !==
+                JSON.stringify(value)
             )
           )
         : data
@@ -239,11 +271,12 @@ export function IssueForm({ initial }: { initial: Editor }) {
       )
       c.reload()
       if (!editId) c.toast(saved)
-      if (draftId) c.setDrafts(others)
+      c.finish(draftId)
       if (createMore) {
         setData({})
         attempt(false)
-        dirty(false)
+        resetBaseline({})
+        setDraftId(undefined)
         requestAnimationFrame(() => issueTitleRef.current?.focus())
       } else {
         done()
@@ -257,6 +290,8 @@ export function IssueForm({ initial }: { initial: Editor }) {
       <Alert />
       <form
         className="pl-form"
+        inert={busy}
+        aria-busy={busy}
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
@@ -272,7 +307,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
           <select
             aria-label="프로젝트"
             value={project}
-            disabled={!!editId || !!accept || !!c.scope}
+            disabled={!!editId || !!accept || !!c.scope || !!draftId}
             onChange={(e) => {
               setProject(e.target.value)
               setData({
@@ -283,7 +318,6 @@ export function IssueForm({ initial }: { initial: Editor }) {
                 dueDate: data.dueDate,
                 assigneeIds: data.assigneeIds
               })
-              dirty(true)
             }}
           >
             <Options items={c.catalog.projects} />
@@ -416,42 +450,6 @@ export function IssueForm({ initial }: { initial: Editor }) {
           </button>
         </footer>
       </form>
-      {confirm && (
-        <Overlay title="초안을 저장할까요?" close={() => setConfirm(false)}>
-          <div className="aw-pad">
-            <p>이 기기의 내 계정에서 나중에 이어서 작성할 수 있습니다.</p>
-            {storageError && (
-              <p role="alert">
-                초안을 저장할 수 없습니다. 브라우저 저장 공간을 확인하거나 작성을 계속하세요.
-              </p>
-            )}
-            <div className="aw-actions">
-              <button
-                onClick={() => {
-                  c.setDrafts(others)
-                  done()
-                }}
-              >
-                변경 폐기
-              </button>
-              <button onClick={() => setConfirm(false)}>작성 계속</button>
-              <button
-                className="aw-primary"
-                onClick={() => {
-                  const stored = c.setDrafts(
-                    [...others, { project, seed: data, draftId: draftId ?? crypto.randomUUID() }],
-                    true
-                  )
-                  if (stored) done()
-                  else setStorageError(true)
-                }}
-              >
-                초안 저장
-              </button>
-            </div>
-          </div>
-        </Overlay>
-      )}
     </Overlay>
   )
 }

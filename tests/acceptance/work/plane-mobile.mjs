@@ -91,7 +91,9 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   const button = (name) => page.getByRole('button', { name, exact: true })
   const shot = async (name) => {
     if (process.env.PLANE_SHOTS)
-      await page.screenshot({ path: process.env.PLANE_SHOTS + '/' + name + '-390.png' })
+      await page.screenshot({
+        path: process.env.PLANE_SHOTS + '/' + name + '-' + page.viewportSize().width + '.png'
+      })
   }
   await page.goto(origin + '/mobile/')
   await button('업무').tap()
@@ -116,6 +118,28 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   await page.locator('.aw-kanban').waitFor()
   await shot('mobile-board')
   assert.equal((await api(issues)).length, 1)
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    true
+  )
+  await page.setViewportSize({ width: 320, height: 568 })
+  await button('목록 보기').tap()
+  await shot('mobile-single')
+  await button('새 이슈').tap()
+  const name = page.getByLabel('제목', { exact: true })
+  await name.fill('모바일 작성 중')
+  await shot('mobile-create')
+  const create = await button('이슈 생성').boundingBox()
+  assert(create.y >= 0 && create.y + create.height <= 568)
+  await button('취소').tap()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await shot('mobile-undo')
+  await button('초안 열기').tap()
+  await button('모바일 작성 중').tap()
+  assert.equal(await name.inputValue(), '모바일 작성 중')
+  await button('이슈 생성').tap()
+  await page.getByRole('heading', { name: '모바일 작성 중' }).waitFor()
+  assert.equal((await api(issues)).length, 2)
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     true

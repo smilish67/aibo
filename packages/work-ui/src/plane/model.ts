@@ -88,7 +88,7 @@ export const defaults: Config = {
   subGroup: '',
   order: 'updatedAt',
   desc: true,
-  empty: true,
+  empty: false,
   properties: ['key', 'priority', 'state', 'label', 'dueDate', 'assignee'],
   filters: {}
 }
@@ -118,6 +118,7 @@ export type Library = {
   views: View[]
 }
 export type Catalog = {
+  deviceId: string
   userId: string
   role: Role
   projects: Project[]
@@ -160,7 +161,9 @@ export type Editor = {
   seed?: Patch
   editId?: string
   draftId?: string
-  accept?: { id: string; done: () => void }
+  original?: Patch
+  fromQuick?: boolean
+  accept?: { id: string; done?: () => void }
 }
 export const validTitle = (value: string) =>
   !value.trim() ? '제목을 입력하세요.' : value.length > 255 ? '제목은 255자까지 입력할 수 있습니다.' : ''

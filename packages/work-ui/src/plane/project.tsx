@@ -15,6 +15,7 @@ import { useState, useEffect, type FormEvent } from 'react'
 import { Trash2, Plus, RefreshCw, X } from 'lucide-react'
 import type { Project } from '@aibo/protocol'
 import { Overlay, person, stamp, write, useData } from '../shared.tsx'
+import { useDeletion } from './approval.ts'
 import { Alert, usePlane } from './context.tsx'
 import { day, plusDays, keys, type Item } from './model.ts'
 const kinds = { cycles: '사이클', modules: '모듈', labels: '라벨' }
@@ -31,15 +32,21 @@ function nullable(data: FormData, key: string) {
   return data.get(key) || null
 }
 function Catalog() {
-  const { p, path: base, catalog, run, refresh, project, lib: library } = usePlane()
+  const { p, path: base, catalog, run, refresh, project, lib: library, setError } = usePlane()
   const [kind, setKind] = useState<Kind>('cycles')
   const [id, select] = useState('')
   const item = library[kind].find((i) => i.id === id)
   const path = base + '/projects/' + project + '/' + kind
-  const [approval, setApproval] = useState('')
-  useEffect(() => setApproval(''), [kind, id, project])
+  const deletion = useDeletion(project, path + '/' + id)
+  const [saving, setSaving] = useState(false)
+  const busy = saving || deletion.busy
+  useEffect(() => {
+    setError('')
+  }, [kind, id, project, setError])
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy) return
+    setSaving(true)
     const data = new FormData(e.currentTarget)
     const patch = {
       ...Object.fromEntries(data),
@@ -58,7 +65,7 @@ function Catalog() {
       )
       select(saved.id)
       refresh()
-    })
+    }).finally(() => setSaving(false))
   }
   return (
     <div className="aw-pad">
@@ -66,6 +73,7 @@ function Catalog() {
         {names.map((n) => (
           <button
             key={n}
+            disabled={busy}
             aria-pressed={kind === n}
             onClick={() => {
               setKind(n)
@@ -76,7 +84,7 @@ function Catalog() {
           </button>
         ))}
       </div>
-      <select aria-label="관리 항목" value={id} onChange={(e) => select(e.target.value)}>
+      <select disabled={busy} aria-label="관리 항목" value={id} onChange={(e) => select(e.target.value)}>
         <option value="">새 {kinds[kind]}</option>
         {options(library[kind])}
       </select>
@@ -121,30 +129,13 @@ function Catalog() {
           </>
         )}
         <div className="aw-actions">
-          <button className="aw-primary">저장</button>
+          <button disabled={busy} className="aw-primary">
+            저장
+          </button>
           {item && (
-            <button
-              type="button"
-              onClick={() =>
-                void run(async () => {
-                  try {
-                    await p.client.request(
-                      path + '/' + id + (approval ? '?approvalId=' + approval : ''),
-                      { method: 'DELETE' }
-                    )
-                    select('')
-                    refresh()
-                  } catch (error) {
-                    setApproval(
-                      (error as { details?: { approvalId?: string } }).details?.approvalId ?? ''
-                    )
-                    throw error
-                  }
-                })
-              }
-            >
+            <button type="button" disabled={busy} onClick={() => void deletion.remove(() => select(''))}>
               <Trash2 />
-              {approval ? '승인 후 삭제' : '삭제 요청'}
+              {deletion.label}
             </button>
           )}
         </div>
@@ -274,7 +265,7 @@ function Settings() {
   )
 }
 export function Manage() {
-  const { manage, setManage, catalog, project } = usePlane()
+  const { manage, setManage, catalog, project, setError } = usePlane()
   const label = {
     catalog: '항목 관리',
     settings: '기능 설정',
@@ -288,7 +279,10 @@ export function Manage() {
         (manage === 'newProject' ? '' : catalog.projects.find((x) => x.id === project)?.name + ' · ') +
         label[manage]
       }
-      close={() => setManage(undefined)}
+      close={() => {
+        setError('')
+        setManage(undefined)
+      }}
     >
       <Alert />
       {manage === 'catalog' ? (
@@ -317,7 +311,7 @@ export function Intake() {
   const { project, lib, client, run, canWrite, admin, catalog } = c
   const path = c.path + '/projects/' + project + '/issue-intake'
   const [version, refresh] = useState(0)
-  const tickets = useData<Ticket[]>(client, lib.settings.intake ? path : undefined, version)
+  const tickets = useData<Ticket[]>(client, lib.settings.intake ? path : undefined, version + c.version)
   const [closed, tab] = useState(false)
   const [id, select] = useState('')
   const [modal, set] = useState<'decline' | 'new' | 'duplicate' | 'snooze'>()
