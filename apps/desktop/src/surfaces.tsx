@@ -1,0 +1,620 @@
+import { useEffect, useRef, useState } from 'react'
+import { RequestError, post } from '@aibo/client'
+import type { BoardCard, Tab } from '@aibo/protocol'
+import {
+  ArrowRight,
+  Download,
+  ExternalLink,
+  FileDiff,
+  Globe,
+  Monitor,
+  Pin,
+  Play,
+  Plus,
+  RefreshCw,
+  Save
+} from 'lucide-react'
+import {
+  Dialog,
+  Status,
+  failure,
+  string,
+  updated,
+  useEvents,
+  useHost,
+  useResource,
+  webUrl
+} from './shared'
+
+type Surface = { tab: Tab; path: string; patch: (data: Partial<Tab>) => void }
+type Device = { id: string; current: boolean }
+export function Browser({
+  tab,
+  path,
+  p,
+  patch,
+  wait
+}: Surface & { p: string; wait: () => Promise<void> }) {
+  const { notify, insert, run, writable } = useHost()
+  const [address, set] = useState(tab.url || '')
+  const [version, refresh] = useState(0)
+  const [manage, launch] = useState(false)
+  const url = webUrl(tab.url)
+  const vm = tab.kind === 'vm'
+  const Icon = vm ? Monitor : Globe
+  return (
+    <section className="d-browser">
+      <form
+        className="d-row d-toolbar"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const value = address.trim()
+          const next = webUrl(value.includes('://') ? value : 'https://' + value)
+          if (!next) return notify('사용자 정보가 없는 외부 HTTP 또는 HTTPS 주소를 입력하세요.')
+          set(next)
+          patch({ title: new URL(next).hostname.slice(0, 200), url: next })
+          refresh((n) => n + 1)
+        }}
+      >
+        <Icon />
+        <input
+          aria-label={vm ? '원격 VM 주소' : '웹 주소'}
+          placeholder={vm ? '원격 VM의 웹 콘솔 주소' : '웹 주소 입력'}
+          value={address}
+          onChange={(e) => set(e.target.value)}
+          onFocus={(e) => e.target.select()}
+          autoComplete="off"
+          className="d-grow"
+        />
+        <button title="이동">
+          <ArrowRight />
+        </button>
+        {url && (
+          <>
+            <button type="button" onClick={() => refresh((v) => v + 1)} title="새로고침">
+              <RefreshCw />
+            </button>
+            {writable && (
+              <button
+                type="button"
+                title="보드에 링크 카드로 저장"
+                onClick={() =>
+                  run(
+                    () => insert(p, 'material', { title: tab.title, url, summary: url }),
+                    '보드에 링크를 저장했습니다.'
+                  )
+                }
+              >
+                <Pin />
+              </button>
+            )}
+            <a target="_blank" href={url} rel="noreferrer" title="외부 브라우저에서 열기">
+              <ExternalLink />
+            </a>
+            {tab.anchorId && !vm && writable && (
+              <button type="button" title="브라우저 워커 실행" onClick={() => launch(true)}>
+                <Play />
+                워커
+              </button>
+            )}
+          </>
+        )}
+      </form>
+      {url ? (
+        <iframe
+          key={version}
+          src={url}
+          title={tab.title}
+          referrerPolicy="no-referrer"
+          sandbox="allow-forms allow-scripts"
+          allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'"
+        />
+      ) : (
+        <div className="d-empty">
+          <Icon />
+          {vm ? '원격 VM 웹 콘솔의 주소를 입력하세요.' : '주소를 입력해 웹 페이지를 여세요.'}
+          <small>이곳에서 열리지 않는 사이트는 외부 브라우저로 열 수 있습니다.</small>
+        </div>
+      )}
+      {manage && <Worker tab={tab} path={path} wait={wait} close={() => launch(false)} />}
+    </section>
+  )
+}
+function Worker({
+  path,
+  tab,
+  close,
+  wait
+}: Pick<Surface, 'tab' | 'path'> & { close: () => void; wait: () => Promise<void> }) {
+  const { client, run, notify } = useHost()
+  const devices = useResource<Device[]>(path + '/devices')
+  const [deviceId, select] = useState(''),
+    [busy, lock] = useState(false)
+  return (
+    <Dialog title="브라우저 워커" close={close}>
+      <div className="d-stack">
+        <p>{tab.url}</p>
+        {!devices.data ? (
+          <Status {...devices} />
+        ) : (
+          <>
+            <label>
+              2단계 인증 기기
+              <select value={deviceId} onChange={(e) => select(e.target.value)}>
+                <option value="">현재 기기</option>
+                {devices.data
+                  .filter((d) => !d.current)
+                  .map((d) => (
+                    <option value={d.id} key={d.id}>
+                      {d.id}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button
+              className="d-primary"
+              disabled={busy}
+              onClick={() => {
+                lock(true)
+                run(async () => {
+                  try {
+                    await wait()
+                    const result = await client.request<{ challengeId?: string; title: string }>(
+                      path + '/anchors/' + tab.anchorId + '/browser',
+                      post({ tabId: tab.id, deviceId: deviceId || undefined })
+                    )
+                    notify(
+                      result.challengeId
+                        ? '지정한 기기에서 인증 요청을 확인하세요.'
+                        : '워커 실행 · ' + result.title
+                    )
+                    close()
+                  } finally {
+                    lock(false)
+                  }
+                })
+              }}
+            >
+              현재 주소에서 실행
+            </button>
+          </>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
+// Bound the matrix on large files, retaining unchanged context at both ends.
+export function changes(before: string, after: string) {
+  if (before === after) return '변경된 내용이 없습니다.'
+  const a = before.split('\n'),
+    b = after.split('\n')
+  let first = 0,
+    m = a.length,
+    n = b.length
+  while (first < m && first < n && a[first] === b[first]) first++
+  while (m > first && n > first && a[m - 1] === b[n - 1]) {
+    m--
+    n--
+  }
+  const out = a.slice(Math.max(first - 3, 0), first).map((s) => '  ' + s)
+  const h = m - first,
+    w = n - first
+  if ((h + 1) * (w + 1) > 300000 || !h || !w) {
+    for (let i = first; i < m; i++) out.push('- ' + a[i])
+    for (let j = first; j < n; j++) out.push('+ ' + b[j])
+  } else {
+    const matrix = Array.from({ length: h + 1 }, () => new Uint32Array(w + 1))
+    for (let i = h - 1; i >= 0; i--)
+      for (let j = w - 1; j >= 0; j--)
+        matrix[i][j] =
+          a[first + i] === b[first + j]
+            ? 1 + matrix[i + 1][j + 1]
+            : Math.max(matrix[i + 1][j], matrix[i][j + 1])
+    let i = 0,
+      j = 0
+    while (i < h || j < w) {
+      if (i < h && j < w && a[first + i] === b[first + j]) {
+        out.push('  ' + a[first + i++])
+        j++
+      } else if (i < h && (j === w || matrix[i + 1][j] >= matrix[i][j + 1]))
+        out.push('- ' + a[first + i++])
+      else out.push('+ ' + b[first + j++])
+    }
+  }
+  return out.concat(a.slice(m, m + 3).map((s) => '  ' + s)).join('\n')
+}
+export function Viewer({
+  tab,
+  path,
+  patch,
+  card,
+  refresh,
+  drafts
+}: Surface & { card?: BoardCard; refresh: () => void; drafts: Set<string> }) {
+  const { client, run, writable } = useHost()
+  const attachment = string(card?.payload.attachmentId)
+  const url = attachment ? path + '/files/' + encodeURIComponent(attachment) : undefined
+  const [media, set] = useState<{
+    src?: string
+    kind: 'image' | 'video' | 'audio' | 'text' | 'binary'
+    text?: string
+  }>()
+  const [failed, fail] = useState(false)
+  const [original, compare] = useState<{ name: string; text: string }>()
+  const baseline = useRef<HTMLInputElement>(null)
+  const [retry, load] = useState(0)
+  const [edit, write] = useState<{ text: string; base: string; revision?: number }>()
+  useEffect(() => {
+    if (edit) drafts.add(tab.id)
+    return () => {
+      drafts.delete(tab.id)
+    }
+  }, [!!edit, drafts, tab.id])
+  useEffect(() => {
+    set(undefined)
+    fail(false)
+    if (!url) return
+    let dead = false,
+      object = ''
+    const abort = new AbortController()
+    const preview = async () => {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        redirect: 'error',
+        cache: 'no-store',
+        signal: abort.signal
+      })
+      if (!response.ok) throw Error()
+      const blob = await response.blob()
+      if (dead) return
+      const mime = blob.type.split(';')[0]
+      const kind = /^image\/(png|jpeg|gif|webp|avif)$/.test(mime)
+        ? 'image'
+        : /^audio\//.test(mime)
+          ? 'audio'
+          : /^video\//.test(mime)
+            ? 'video'
+            : undefined
+      if (kind) {
+        object = URL.createObjectURL(blob)
+        set({ src: object, kind })
+        return
+      }
+      if (
+        blob.size <= 1500000 &&
+        (/^(text\/|application\/(json|xml))/.test(mime) ||
+          /\.(md|txt|csv|srt|vtt|json|tsx?|jsx?|css|py|html)$/i.test(tab.title))
+      ) {
+        const text = await blob.text()
+        if (!dead) set({ kind: 'text', text })
+      } else set({ kind: 'binary' })
+    }
+    void preview().catch(() => {
+      if (!dead) fail(true)
+    })
+    return () => {
+      dead = true
+      abort.abort()
+      if (object) URL.revokeObjectURL(object)
+    }
+  }, [url, retry])
+  if (!card) return <div className="d-empty">자료가 없거나 접근할 수 없습니다.</div>
+  const d = card.payload
+  const saved =
+    media?.text ??
+    (d.manifest ? JSON.stringify(d.manifest, null, 2) : string(d.text) || string(d.summary))
+  const body = edit?.text ?? saved
+  const before =
+    original?.text ?? edit?.base ?? (typeof d.previousText === 'string' ? d.previousText : saved)
+  const editable = writable && !url && card.cardType === 'material'
+  return (
+    <section className="d-view">
+      <div className="d-row d-toolbar">
+        <b className="d-truncate">{tab.title}</b>
+        <span className="d-end" />
+        {url && (
+          <a download={tab.title} href={url}>
+            <Download />
+            다운로드
+          </a>
+        )}
+        {(!url || media?.kind === 'text') && (
+          <button
+            aria-pressed={!!tab.viewChanges}
+            onClick={() => patch({ viewChanges: !tab.viewChanges })}
+          >
+            <FileDiff />
+            변경점 보기
+          </button>
+        )}
+        {editable && (
+          <button
+            disabled={!edit}
+            onClick={() =>
+              run(async () => {
+                if (!edit) return
+                try {
+                  await client.request(
+                    path + '/board/' + card.id,
+                    updated('PUT', {
+                      ...card,
+                      revision: edit.revision,
+                      payload: { ...d, previousText: edit.base, text: body, summary: body.slice(0, 360) }
+                    })
+                  )
+                  write(undefined)
+                } finally {
+                  refresh()
+                }
+              }, '노트를 저장했습니다.')
+            }
+          >
+            <Save />
+            저장
+          </button>
+        )}
+      </div>
+      {tab.viewChanges && (!url || media?.kind === 'text') && (
+        <div className="d-row d-toolbar">
+          <input
+            type="file"
+            hidden
+            ref={baseline}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file)
+                run(async () => {
+                  if (file.size > 1500000) throw new RequestError(413, 'too_large')
+                  compare({ name: file.name, text: await file.text() })
+                })
+            }}
+          />
+          <small>
+            {original?.name ??
+              (edit ? '저장된 내용' : typeof d.previousText === 'string' ? '이전 버전' : '현재 파일')}
+          </small>
+          <button className="d-end" onClick={() => baseline.current?.click()}>
+            비교 원본 선택
+          </button>
+          {original && <button onClick={() => compare(undefined)}>원본 해제</button>}
+        </div>
+      )}
+      {edit && edit.revision !== card.revision && (
+        <button className="d-warning" onClick={() => write(undefined)}>
+          다른 변경이 있습니다 · 내 편집을 버리고 최신 내용 보기
+        </button>
+      )}
+      {url && !media ? (
+        <Status error={failed} reload={() => load((v) => v + 1)} />
+      ) : media?.kind === 'image' ? (
+        <img src={media.src} alt={tab.title} />
+      ) : media?.kind === 'audio' ? (
+        <audio src={media.src} controls />
+      ) : media?.kind === 'video' ? (
+        <video src={media.src} controls />
+      ) : media?.kind === 'binary' ? (
+        <div className="d-empty">다운로드하여 확인할 수 있는 형식입니다.</div>
+      ) : tab.viewChanges ? (
+        <ChangeView before={before} after={body} />
+      ) : editable ? (
+        <textarea
+          value={body}
+          aria-label="노트 편집"
+          maxLength={32768}
+          onChange={(e) =>
+            write({
+              text: e.target.value,
+              base: edit?.base ?? saved,
+              revision: edit?.revision ?? card.revision
+            })
+          }
+        />
+      ) : (
+        <pre>{body}</pre>
+      )}
+    </section>
+  )
+}
+
+function ChangeView({ before, after }: { before: string; after: string }) {
+  const summary = changes(before, after)
+  const lines = summary.split('\n')
+  if (lines.length > 2500) return <pre>{summary}</pre>
+  return (
+    <pre className="d-changes">
+      {lines.map((line, i) => (
+        <span
+          key={i}
+          className={line.startsWith('+ ') ? 'added' : line.startsWith('- ') ? 'removed' : ''}
+        >
+          {line + '\n'}
+        </span>
+      ))}
+    </pre>
+  )
+}
+type Session = { id: string; title: string }
+type Command = { text: string; enter?: boolean } | { key: 'ctrlC' | 'tab' | 'arrowUp' | 'arrowDown' }
+export function Terminal({ path, tab, patch, active }: Surface & { active: boolean }) {
+  const { client, run, go, writable, notify } = useHost()
+  const base = path + '/terminal/sessions'
+  const list = useResource<Session[]>(base)
+  const id = tab.resourceId
+  const [output, set] = useState(''),
+    [error, fail] = useState(''),
+    [version, retry] = useState(0)
+  const pending = useRef(new Map<string, { url: string; body: Command }>())
+  useEffect(() => () => pending.current.clear(), [])
+  const display = useRef<HTMLPreElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const cursor = useRef<string | undefined>(undefined)
+  const url = base + '/' + encodeURIComponent(id || '')
+  useEffect(() => {
+    set('')
+    cursor.current = undefined
+    fail('')
+  }, [id])
+  useEffect(() => {
+    if (!id || !active) return
+    const abort = new AbortController()
+    let timer: number
+    async function read() {
+      try {
+        const data = await client.request<{ text: string; cursor: string; reset?: boolean }>(
+          url + (cursor.current === undefined ? '' : '?cursor=' + encodeURIComponent(cursor.current)),
+          { signal: abort.signal }
+        )
+        if (abort.signal.aborted) return
+        cursor.current = data.cursor
+        set((prev) => ((data.reset ? '' : prev) + data.text).slice(-250000))
+        fail('')
+        timer = window.setTimeout(read, 700)
+      } catch (e) {
+        if (!abort.signal.aborted) fail(failure(e))
+      }
+    }
+    void read()
+    return () => {
+      abort.abort()
+      clearTimeout(timer)
+    }
+  }, [active, id, version])
+  useEffect(() => {
+    if (display.current) display.current.scrollTop = display.current.scrollHeight
+  }, [output])
+  function choose(s: Session) {
+    patch({ resourceId: s.id, title: s.title.slice(0, 200) })
+  }
+  useEvents((e) => {
+    if (e.type !== 'auth:resolved') return
+    const action = pending.current.get(e.id)
+    if (!action) return
+    pending.current.delete(e.id)
+    run(() => client.request(action.url, post({ ...action.body, approvalId: e.id })))
+  })
+  function send(body: Command) {
+    if (!id || !writable) return
+    const endpoint = url + '/input'
+    run(async () => {
+      try {
+        await client.request(endpoint, post(body))
+      } catch (e) {
+        if (
+          e instanceof RequestError &&
+          e.status === 409 &&
+          e.code === 'approval_required' &&
+          typeof e.details.approvalId === 'string'
+        ) {
+          const approvalId = e.details.approvalId
+          pending.current.set(approvalId, { url: endpoint, body })
+          window.setTimeout(() => pending.current.delete(approvalId), 900000)
+          notify('명령 실행은 승인 후 진행됩니다.')
+          go('inbox')
+        } else throw e
+      }
+    })
+  }
+  return (
+    <section className="d-terminal">
+      <div className="d-toolbar d-row">
+        <select
+          aria-label="터미널 세션"
+          value={id || ''}
+          onChange={(e) => {
+            const s = list.data?.find((r) => r.id === e.target.value)
+            if (s) choose(s)
+          }}
+        >
+          <option disabled value="">
+            세션 선택
+          </option>
+          {list.data?.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.title}
+            </option>
+          ))}
+        </select>
+        <button
+          title="세션 새로고침"
+          onClick={() => {
+            list.reload()
+            retry((n) => n + 1)
+          }}
+        >
+          <RefreshCw />
+        </button>
+        {writable && (
+          <button
+            onClick={() =>
+              run(async () => {
+                const s = await client.request<Session>(base, post())
+                list.reload()
+                choose(s)
+              })
+            }
+          >
+            <Plus />새 세션
+          </button>
+        )}
+      </div>
+      {!list.data && list.error instanceof RequestError && list.error.status === 503 ? (
+        <div className="d-empty">
+          서버에서 Orca 기기를 페어링하고 세션을 다시 불러오세요.
+          <button onClick={list.reload}>다시 연결</button>
+        </div>
+      ) : !list.data ? (
+        <Status {...list} />
+      ) : !id ? (
+        <div className="d-empty">연결할 세션을 선택하거나 새로 만드세요.</div>
+      ) : (
+        <>
+          {error && (
+            <button className="d-warning" onClick={() => retry((n) => n + 1)}>
+              {error} 다시 연결
+            </button>
+          )}
+          <pre ref={display}>{output}</pre>
+          {writable && (
+            <form
+              className="d-row"
+              onSubmit={(e) => {
+                e.preventDefault()
+                send({ text: input.current!.value, enter: true })
+                input.current!.value = ''
+              }}
+            >
+              <input
+                className="d-grow"
+                ref={input}
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="명령 입력"
+                disabled={!!error}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return
+                  const key =
+                    e.ctrlKey && e.key === 'c'
+                      ? 'ctrlC'
+                      : e.key === 'ArrowUp'
+                        ? 'arrowUp'
+                        : e.key === 'ArrowDown'
+                          ? 'arrowDown'
+                          : e.key === 'Tab' && !e.shiftKey
+                            ? 'tab'
+                            : null
+                  if (key) {
+                    e.preventDefault()
+                    send({ key })
+                  }
+                }}
+              />
+              <button disabled={!!error}>전송</button>
+            </form>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
