@@ -151,17 +151,24 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   await title('설계실').click()
   assert.equal(await field('원격 VM 주소').inputValue(), '설계실 초안')
   assert.deepEqual(await tabs(), ['보드', '원격 VM'])
+  const projectId = await desk.getAttribute('data-project')
   assert.equal(host.windows().length, 1)
   await title('레일 접기').click()
   assert.equal((await page.locator('.d-rail').boundingBox()).width, 50)
   const panel = await page.locator('.d-assistant').elementHandle()
   for (const name of ['받은 편지함', '이슈', '채널', '아르카디아', '전역 앱', '캐릭터제작소']) {
     await title(name).click()
-    await page.locator('.d-global > .d-toolbar').getByText(name, { exact: true }).waitFor()
+    await page.locator('.d-top').getByText(name, { exact: true }).waitFor()
+    await button('설계실 프로젝트로 돌아가기').waitFor()
+    const scene = page.locator('.d-global')
+    assert.equal(await scene.getAttribute('aria-label'), name)
+    assert.deepEqual(await scene.boundingBox(), await page.locator('.d-stage').boundingBox())
+    assert.equal(await page.getByRole('dialog').count(), 0)
     assert(await panel.isVisible())
     assert.equal(await desk.count(), 0)
     await page.keyboard.press('Escape')
     assert.equal(await field('원격 VM 주소').inputValue(), '설계실 초안')
+    assert.equal(await desk.getAttribute('data-project'), projectId)
   }
   t.diagnostic(
     'T3.1 · two project drafts, sandboxed loopback web preview, 50 px rail, six globals, same assistant, Escape'
@@ -184,42 +191,88 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
   await button('변경점 보기').click()
   await tab('보드').click()
-  await button('노트').click()
-  await field('제목').fill('검토 자료')
-  await field('내용').fill('검토할 내용')
-  await button('만들기').click()
+  await button('메모').click()
+  await field('메모 내용').fill('검토 자료\n검토할 내용')
+  await button('메모 추가').click()
   await desk.getByRole('article', { name: '검토 자료' }).waitFor()
-  await button('새 세션').click()
-  await field('제목').fill('자료 검토')
-  await field('작업 목표').fill('자료 교정')
-  await field('세션 색상').fill('#21865e')
-  await button('만들기').click()
-  await page.getByRole('dialog').getByRole('button', { name: '검토 자료', exact: true }).click()
+
+  async function read(path) {
+    const res = await page.request.get(origin + path)
+    assert.equal(res.status(), 200, path)
+    return res.json()
+  }
+  const [workspace] = await read('/api/workspaces')
+  const root = '/api/workspaces/' + workspace.id + '/projects/' + projectId
+  async function submit(path, action, method = 'POST') {
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url() === origin + root + path && r.request().method() === method),
+      action()
+    ])
+    assert.equal(res.status(), 200, path)
+    return res.json()
+  }
+  const chat = field('아이보에게 질문')
+  await chat.fill('자료 검토 작업을 시작해 줘')
+  const reply = await submit('/instructions', () => chat.press('Enter'))
+  const [anchor] = await read(root + '/anchors')
+  assert.equal(anchor.id, reply.anchorId)
+  assert.equal(anchor.title, '자료 검토')
+  assert.match(anchor.colorAccent, /^#[a-f0-9]{6}$/i)
+  const rgb = anchor.colorAccent
+    .slice(1)
+    .match(/../g)
+    .map((v) => parseInt(v, 16))
+  const color = 'rgb(' + rgb.join(', ') + ')'
+  const card = desk.locator('article[data-anchor="' + anchor.id + '"]')
+  assert.equal(await card.evaluate((el) => getComputedStyle(el).borderTopColor), color)
+  await card.locator('[data-action=open]').click()
+  const dialog = page.getByRole('dialog', { name: anchor.title })
+  async function openOwned(name) {
+    const pick = dialog.getByRole('button', { name, exact: true })
+    const space = await submit('/tabs', () => pick.click(), 'PUT')
+    const current = space.tabs.find((item) => item.id === space.activeTabId)
+    assert.equal(current.title, name)
+    assert.equal(current.anchorId, anchor.id)
+    assert.equal(
+      await tab(name).evaluate((el) => getComputedStyle(el.parentElement).borderTopColor),
+      color
+    )
+    return current.id
+  }
+  const webId = await openOwned('웹 브라우저')
+  await button(anchor.title).click()
+  const noteId = await openOwned('검토 자료')
   const owned = tab('검토 자료')
-  assert.equal(
-    await owned.evaluate((el) => getComputedStyle(el.parentElement).borderTopColor),
-    'rgb(33, 134, 94)'
-  )
-  await button('제어권 인수').click()
+  const path = '/anchors/' + anchor.id
+  const waiting = await submit(path + '/takeover', () => button('제어권 인수').click())
+  assert.equal(waiting.status, 'waiting_approval')
+  assert.deepEqual(waiting.ownedTabIds, [webId, noteId])
   await button('제어권 반환').waitFor()
+  await card.getByText('승인 대기').waitFor()
+  assert.equal(await field('노트 편집').inputValue(), '검토할 내용')
   const panes = page.getByRole('tabpanel')
-  const widths = await panes.evaluateAll((nodes) =>
-    nodes.map((node) => node.getBoundingClientRect().width)
+  assert.equal(await panes.count(), 2)
+  const [left, right] = await Promise.all(
+    ['보드', '검토 자료'].map((name) => page.getByRole('tabpanel', { name, exact: true }).boundingBox())
   )
-  assert.equal(widths.length, 2)
-  assert(widths[0] > 0 && Math.abs(widths[0] - widths[1]) <= 1)
-  await button('제어권 반환').click()
+  assert(left.width > 0 && Math.abs(left.width - right.width) <= 1)
+  assert(left.y === right.y && Math.abs(left.x + left.width - right.x) <= 1)
+  const returned = await submit(path + '/return', () => button('제어권 반환').click())
+  assert.equal(returned.status, 'active')
   await button('제어권 반환').waitFor({ state: 'hidden' })
+  await card.getByText('진행 중').waitFor()
   assert.equal(await panes.count(), 1)
+  assert.equal(await tab('보드').getAttribute('aria-selected'), 'true')
   await owned.click()
-  await button('세션 완료').click()
-  await button('관련 탭 닫기').click()
+  const completed = await submit(path, () => button('세션 완료').click(), 'PATCH')
+  assert.equal(completed.status, 'completed')
+  await submit(path + '/close-tabs', () => button('관련 탭 닫기').click())
   await owned.waitFor({ state: 'detached' })
   assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  assert.deepEqual((await read(root + '/anchors'))[0].ownedTabIds, [])
   t.diagnostic(
-    'T3.3 · upload, inline comparison, anchor accent, takeover ' +
-      widths.join('/') +
-      ' px, return, owned-only close'
+    `T3.3 · upload, inline comparison, agent anchor and two tab accents ${color}, ` +
+      `takeover ${left.width}/${right.width} px, return, owned-only close`
   )
 
   // Capture the OS handoff in the test process. Never launch an external browser.
@@ -232,13 +285,18 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   const consent = origin + '/api/google/start'
   for (const [launch, destination] of [
     [() => page.keyboard.press('Control+n'), local],
-    [() => title('새 창 (⌘N)').click(), consent]
+    [() => title('새 창 (Ctrl+N)').click(), consent]
   ]) {
     const [second] = await Promise.all([host.waitForEvent('window'), launch()])
     await second.locator('.d-network.online').waitFor()
     assert.equal(second.url(), origin + '/')
     assert(await second.evaluate(() => !window.opener && !window.require && !window.process))
     assert.equal(host.windows().length, 2)
+    await second.getByTitle('기록실', { exact: true }).click()
+    await second.getByRole('tab', { name: '127.0.0.1', exact: true }).waitFor()
+    await second.frameLocator('.d-desk:visible iframe').getByText('Preview').waitFor()
+    assert.deepEqual(await second.getByRole('tab').allTextContents(), ['보드', '127.0.0.1'])
+    assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
     // Playwright considers a prevented renderer navigation pending. Observe
     // cancellation in the main process, then retire this window.
     const native = await host.browserWindow(second)

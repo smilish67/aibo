@@ -134,6 +134,7 @@ apps/desktop/native/test/desktop.mjs
 apps/desktop/native/test/desktop.sh
 apps/desktop/native/test/local.mjs
 apps/desktop/native/test/policy.test.cjs
+apps/desktop/native/test/workspace.mjs
 apps/desktop/package.json
 apps/desktop/public/ORCA-LICENSE.txt
 apps/desktop/src/artifact.tsx
