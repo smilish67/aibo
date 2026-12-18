@@ -16,7 +16,7 @@ export const Issue = z.object({
   projectId: Id,
   sequenceId: z.int().positive(),
   issueKey: z.string().regex(/^[A-Z][A-Z0-9]*-\d+$/),
-  title: Label,
+  title: z.string().trim().min(1).max(255),
   descriptionMd: z.string(),
   stateId: Id,
   priority: Priority,

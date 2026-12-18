@@ -7,12 +7,14 @@
   "apps/core/db/migrations/003_personal.sql": "e3894fc50ddb0092855fd6526aa102e9b70ae402b3aa38e3ca5b76a75c88b807",
   "apps/core/db/migrations/004_search.pg.sql": "8e3adcc1007ae03c8f2ce843192639b979be8a14591336a929601c4c96acc01d",
   "apps/core/db/migrations/004_search.sqlite.sql": "fd7386e53ec6d4319eb9884c20ccb32ab83c8b3ff51733f895efc6625450357f",
+  "apps/core/db/migrations/005_conversations.sql": "0ec9fbefc06ba472f2f84689e75fddaeda720bb61a4fd3095e3764b88b3bdd9c",
+  "apps/core/db/migrations/006_issue_tools.sql": "98f94fca3a50aab93e48b72c85682141e6ac5ac16c3a8d4075027a2a96709d3f",
   "apps/core/src/contract.ts": "0bcd7934a9347807a3523e929544c88521bf0a6d6ba7d6019de3c2d9a1e58d28",
   "docs/AIBO-HANDOVER-SPEC.md": "770ab8fbc984e485f9ec8df1a9b2864aa849cf169f40497d5dfc5403719a8e36",
   "packages/protocol/package.json": "bfa918c709dc43f483b1f08f67ccde2d21a5d00e78032f8bc62b90ff4b1cb1a1",
   "packages/protocol/src/domain.ts": "fb99d45e66a87169b1b43f0cbbc54bc7e832336068c6e02a3af76688a8a947c7",
   "packages/protocol/src/events.ts": "09743f4a1dbaba2cd3fa797012269b860c4aa053c96aa2abfe271a0dd96438a9",
   "packages/protocol/src/index.ts": "84e906e1b43c3342bfe286f610d7eca3cb7650c52002d0314bfcf0a46e3dcdbf",
-  "packages/protocol/src/wire.ts": "550a480dfe548c8f364d53325d24e25f73c23eee77af3b2a29a40e9a57f45c7d",
+  "packages/protocol/src/wire.ts": "a73965596b9463313f6488f2558db26b0d36aa3fed35b7091944158dd6a147ae",
   "packages/protocol/test/protocol.test.ts": "b7ad9f36d91ae3dec2bdb47f35e2d8f4e7986f87debfa3cac4f824cfce3ec95c"
 }
