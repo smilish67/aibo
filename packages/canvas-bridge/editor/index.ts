@@ -25,7 +25,12 @@ export const mount: MountDocument = async (container, options) => {
   root.lang = 'ko'
   const viewport = document.createElement('div')
   const changes = new Subject<DocumentMode>()
+  let active: BlockStdScope | undefined
   function reset() {
+    if (active) {
+      active.event.active = false
+      active.selection.clear()
+    }
     for (const menu of document.querySelectorAll('affine-slash-menu')) {
       if (
         'context' in menu &&
@@ -34,6 +39,8 @@ export const mount: MountDocument = async (container, options) => {
         menu.remove()
     }
     tools?.reset()
+    active = undefined
+    viewport.replaceChildren()
   }
   let tools: ReturnType<typeof controls> | undefined
   function destroy() {
@@ -44,10 +51,13 @@ export const mount: MountDocument = async (container, options) => {
     changes.complete()
   }
   try {
-    const { store, ...api } = openDocument(options, lifetime.signal)
+    const { store, ...api } = openDocument(
+      options,
+      lifetime.signal,
+      (blob) => tools?.retry(blob) ?? Promise.resolve(false)
+    )
     const { extensions, ...links } = documentLinks(store, options, lifetime.signal)
     const { importFile, ...exports } = conversions(store, lifetime.signal)
-    let active: BlockStdScope
     const theme = installTheme(container, root, lifetime.signal)
     let mode: DocumentMode | undefined
     let primary = options.mode
@@ -74,11 +84,11 @@ export const mount: MountDocument = async (container, options) => {
     container.append(root)
     let pageScroll = 0
     async function setMode(next: DocumentMode) {
-      if (lifetime.signal.aborted || next === mode) return
-      if (mode === 'page') pageScroll = viewport.scrollTop
+      if (lifetime.signal.aborted || (next === mode && active)) return
+      if (mode === 'page' && active) pageScroll = viewport.scrollTop
       reset()
-      viewport.replaceChildren()
       mode = next
+      if (root.closest('[hidden]')) return
       viewport.className = 'affine-' + mode + '-viewport'
       root.ariaLabel = mode === 'page' ? '문서 본문' : '자유 캔버스'
       const std = new BlockStdScope({
@@ -114,17 +124,33 @@ export const mount: MountDocument = async (container, options) => {
       if (editor.isConnected) tools!.bind(std, next)
       if (editor.isConnected && next === 'page') viewport.scrollTop = pageScroll
     }
+    // The desktop keeps inactive tabs mounted. Disconnecting the native view
+    // releases its global keyboard dispatcher and body portals. Keep the same
+    // store for background synchronization, history and later resumption.
+    const visibility = new MutationObserver(() => {
+      if (!mode || lifetime.signal.aborted) return
+      if (root.closest('[hidden]')) {
+        if (mode === 'page' && active) pageScroll = viewport.scrollTop
+        reset()
+      } else if (!active) {
+        void setMode(mode).catch((error) => options.onError?.(error))
+      }
+    })
+    for (let el: HTMLElement | null = root; el; el = el.parentElement)
+      visibility.observe(el, { attributes: true, attributeFilter: ['hidden'] })
+    lifetime.signal.addEventListener('abort', () => visibility.disconnect(), { once: true })
     await setMode(options.mode)
     // AFFiNE / BlockSuite contributors, MIT. Host splits the title and handles IME.
     // https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/blocksuite/affine/fragments/doc-title/src/doc-title.ts#L89-L132
     // 2026-12-18: support a separate Korean title field outside editor-host.
     async function focusStart(prepend?: string) {
-      if (lifetime.signal.aborted || store.readonly) return
+      if (lifetime.signal.aborted || store.readonly || root.closest('[hidden]')) return
       if (mode !== 'page') {
         await setMode('page')
         if (lifetime.signal.aborted) return
         options.onModeChange?.('page')
       }
+      if (!active) return
       const note = pageNote(store)
       const existing =
         prepend === undefined &&

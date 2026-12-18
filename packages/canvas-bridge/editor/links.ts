@@ -9,8 +9,8 @@ import {
   type DocLinkClickedEvent
 } from '@blocksuite/affine/inlines/reference'
 import { DocDisplayMetaProvider, DocDisplayMetaService } from '@blocksuite/affine/shared/services'
-import { TableBlockModel } from '@blocksuite/affine/model'
-import type { Store, BlockModel, Text, ExtensionType } from '@blocksuite/store'
+import { DatabaseBlockModel, TableBlockModel } from '@blocksuite/affine/model'
+import { type Store, type BlockModel, Text, type ExtensionType } from '@blocksuite/store'
 import { Subject } from 'rxjs'
 import { computed, signal } from '@preact/signals-core'
 import type { DocumentOptions, DocumentChoice } from '../src/document-types.ts'
@@ -129,6 +129,9 @@ export function documentLinks(store: Store, options: DocumentOptions, lifetime: 
       scan(block.text)
       if (block instanceof TableBlockModel)
         for (const cell of Object.values(block.props.cells)) scan(cell.text)
+      if (block instanceof DatabaseBlockModel)
+        for (const row of Object.values(block.props.cells))
+          for (const cell of Object.values(row)) if (cell.value instanceof Text) scan(cell.value)
       block.children.forEach(visit)
     }
     if (store.root) visit(store.root)

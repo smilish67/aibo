@@ -16,6 +16,8 @@ import { AttachmentViewExtension } from '@blocksuite/affine-block-attachment/vie
 import { BookmarkViewExtension } from '@blocksuite/affine-block-bookmark/view'
 import { CalloutViewExtension } from '@blocksuite/affine-block-callout/view'
 import { CodeBlockViewExtension } from '@blocksuite/affine-block-code/view'
+import { DatabaseViewExtension } from '@blocksuite/affine-block-database/view'
+import { DatabaseStoreExtension } from '@blocksuite/affine-block-database/store'
 import { DividerViewExtension } from '@blocksuite/affine-block-divider/view'
 import { EdgelessTextViewExtension } from '@blocksuite/affine-block-edgeless-text/view'
 import { FrameViewExtension } from '@blocksuite/affine-block-frame/view'
@@ -93,6 +95,7 @@ export const views = new ViewExtensionManager([
   BookmarkViewExtension,
   CalloutViewExtension,
   CodeBlockViewExtension,
+  DatabaseViewExtension,
   DividerViewExtension,
   EdgelessTextViewExtension,
   FrameViewExtension,
@@ -134,6 +137,7 @@ export const stores = new StoreExtensionManager([
   BookmarkStoreExtension,
   CalloutStoreExtension,
   CodeStoreExtension,
+  DatabaseStoreExtension,
   DividerStoreExtension,
   EdgelessTextStoreExtension,
   FrameStoreExtension,

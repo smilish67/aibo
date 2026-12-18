@@ -8,8 +8,62 @@ import {
   titleMiddleware
 } from '@blocksuite/affine/shared/adapters'
 import { createAssetsArchive } from '@blocksuite/affine/widgets/linked-doc'
+import { webLink } from './url.ts'
 import type { Store } from '@blocksuite/store'
 import { maxFileSize, pageNote } from './document.ts'
+
+function offlineHtml(file: string) {
+  // A document without a browsing context cannot execute scripts or load
+  // resources while parsing an adapter's output. Keep only local image assets.
+  const doc = document.implementation.createHTMLDocument()
+  doc.documentElement.innerHTML = file
+  doc
+    .querySelectorAll(
+      'base,link,meta:not([charset]),script,iframe,object,embed,svg,math,form,template,video,audio,source'
+    )
+    .forEach((el) => el.remove())
+  for (const el of doc.querySelectorAll('*')) {
+    for (const { name, value } of Array.from(el.attributes)) {
+      if (name === 'href' && el.localName === 'a' && webLink(value)) {
+        el.setAttribute('rel', 'noopener noreferrer')
+        continue
+      }
+      if (
+        name === 'src' &&
+        el.localName === 'img' &&
+        /^assets\/[\w-]{43}=\.[a-z0-9]{1,12}$/i.test(value)
+      )
+        continue
+      if (
+        /^(on|src|href|xlink:|ping|poster|background|action|formaction)/i.test(name) ||
+        (name === 'style' && /url\s*\(|@import|\\/i.test(value))
+      )
+        el.removeAttribute(name)
+    }
+  }
+  const policy = doc.createElement('meta')
+  policy.httpEquiv = 'Content-Security-Policy'
+  policy.content =
+    "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+  doc.head.prepend(policy)
+  return '<!doctype html>\n' + doc.documentElement.outerHTML
+}
+
+function archiveName(input: unknown, used: Set<string>) {
+  const safe =
+    String(input ?? '')
+      .normalize()
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '_')
+      .replace(/^[ .]+|[ .]+$/g, '')
+      .slice(0, 72) || '첨부 파일'
+  const dot = safe.lastIndexOf('.')
+  const base = dot > 0 ? safe.slice(0, dot) : safe
+  const ext = dot > 0 ? safe.slice(dot) : ''
+  let name = safe
+  for (let i = 2; used.has(name.toLowerCase()); i++) name = base + ' (' + i + ')' + ext
+  used.add(name.toLowerCase())
+  return name
+}
 
 export function conversions(store: Store, lifetime: AbortSignal) {
   async function convert(format: 'markdown' | 'html') {
@@ -37,20 +91,66 @@ export function conversions(store: Store, lifetime: AbortSignal) {
         result.file = result.file
           .replace('<head>', () => '<head><meta charset="utf-8">' + tab.outerHTML)
           .replace('<!--BlockSuiteDocTitlePlaceholder-->', () => (title ? heading.outerHTML : ''))
+        result.file = offlineHtml(result.file)
       }
       lifetime.throwIfAborted()
-      return { ...result, assets: job.assets }
+      // Transformer.dispose() clears its map, even when the caller still
+      // needs the binary payloads to construct a ZIP.
+      return { ...result, assets: new Map(job.assets) }
     } finally {
       job[Symbol.dispose]()
     }
   }
   async function exportFile(format: 'markdown' | 'html') {
     const { file, assetsIds, assets } = await convert(format)
-    const content = new Blob([file], { type: 'text/' + format })
-    if (!assetsIds.length) return content
-    if (!assets) throw Error('첨부 파일이 없습니다.')
-    const zip = await createAssetsArchive(assets, assetsIds)
-    await zip.file(format === 'markdown' ? 'index.md' : 'index.html', content)
+    const attachments = store.getBlocksByFlavour('affine:attachment').map(({ model }) => {
+      const { name, sourceId } = model.props as { name: string; sourceId: string }
+      return { name, sourceId }
+    })
+    // Markdown skips missing images silently. Check the original sources
+    // as well and include any image that only appears on the canvas.
+    const images = store
+      .getBlocksByFlavour('affine:image')
+      .map(({ model }) => (model.props as { sourceId: string }).sourceId)
+    const ids = new Set([...assetsIds, ...images])
+    for (const id of ids) {
+      if (assets.has(id)) continue
+      const blob = await store.blobSync.get(id)
+      if (!blob) throw Error('이미지를 불러오지 못했습니다.')
+      assets.set(id, blob)
+    }
+    const type = 'text/' + format
+    if (!ids.size && !attachments.length) return new Blob([file], { type })
+    const zip = await createAssetsArchive(assets, [...ids])
+    const names = new Set<string>()
+    const links: string[] = []
+    for (const { sourceId, name } of attachments) {
+      lifetime.throwIfAborted()
+      const blob = await store.blobSync.get(sourceId)
+      if (!blob) throw Error('첨부 파일을 불러오지 못했습니다.')
+      const filename = archiveName(name, names)
+      await zip.folder('attachments').file(filename, blob)
+      const path =
+        'attachments/' + encodeURIComponent(filename).replaceAll('(', '%28').replaceAll(')', '%29')
+      if (format === 'html') {
+        const a = document.createElement('a')
+        a.download = filename
+        a.setAttribute('href', path)
+        a.textContent = filename
+        links.push('<li>' + a.outerHTML + '</li>')
+      } else {
+        const label = filename.replace(/([\\\[\]*_<>])/g, '\\$1')
+        links.push('- [' + label + '](' + path + ')')
+      }
+    }
+    let body = file
+    if (links.length)
+      body =
+        format === 'html'
+          ? file.replace('</body>', () => '<h2>첨부 파일</h2><ul>' + links.join('') + '</ul></body>')
+          : file + '\n## 첨부 파일\n\n' + links.join('\n') + '\n'
+    lifetime.throwIfAborted()
+    await zip.file(format === 'markdown' ? 'index.md' : 'index.html', new Blob([body], { type }))
     return zip.generate()
   }
   // https://unpkg.com/@blocksuite/affine-widget-linked-doc@0.22.4/src/transformers/markdown.ts

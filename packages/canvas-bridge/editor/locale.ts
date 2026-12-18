@@ -16,11 +16,15 @@ const names: Record<string, string> = {
   'Code Block': '코드 블록',
   Quote: '인용문',
   Divider: '구분선',
+  Code: '인라인 코드',
   Bold: '굵게',
   Italic: '기울임',
   Underline: '밑줄',
   Strikethrough: '취소선',
   Table: '표',
+  Database: '데이터베이스',
+  'Table View': '데이터베이스 표',
+  'Kanban View': '칸반 보드',
   Image: '이미지',
   Link: '링크',
   Attachment: '파일 첨부',
@@ -40,8 +44,12 @@ const names: Record<string, string> = {
   Delete: '삭제'
 }
 
+export function labelFor(text: string) {
+  return names[text] ?? text.replace(/^Heading (\d)$/, '제목 $1')
+}
+
 export function localize(item: SlashMenuItem): SlashMenuItem {
-  const name = names[item.name] ?? item.name.replace(/^Heading (\d)$/, '제목 $1')
+  const name = labelFor(item.name)
   const group = item.group?.replace(
     /_(.+)@/,
     (_, key) => '_' + (names[key] ?? key) + '@'

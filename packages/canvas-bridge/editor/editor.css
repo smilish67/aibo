@@ -128,7 +128,7 @@
   right: 0;
   top: 44px;
   bottom: 0;
-  width: min(288px, 85%);
+  width: min(334px, 90%);
   z-index: 5;
   border-left: 1px solid var(--affine-border-color);
   box-shadow: -8px 0 18px #0001;
@@ -167,4 +167,30 @@
 }
 .aibo-document :is(affine-page-root, affine-edgeless-note, rich-text):focus-visible {
   outline: none;
+}
+
+.aibo-document .aibo-uploads {
+  position: absolute;
+  z-index: 12;
+  bottom: 72px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+}
+.aibo-document .aibo-uploads > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--affine-border-color);
+  background: var(--affine-background-primary-color);
+  color: var(--affine-text-primary-color);
+  padding: 10px;
+}
+.aibo-document .aibo-uploads span {
+  overflow-wrap: anywhere;
+}
+.aibo-document .aibo-uploads button {
+  white-space: nowrap;
+  color: inherit;
+  cursor: pointer;
 }

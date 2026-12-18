@@ -72,7 +72,66 @@ async function start(options: Partial<DocumentOptions> = {}) {
   })
   await mode(options.mode ?? 'page')
 }
+// Read the actual native models to distinguish persisted geometry and
+// block nesting from changes in the position of a viewport or a preview.
+function inspect() {
+  type Block = {
+    id: string
+    xywh: string
+    text?: { toString(): string }
+    children: Block[]
+    props: { displayMode?: string }
+    elementModels: {
+      type: string
+      id: string
+      xywh: string
+      source?: { id?: string }
+      target?: { id?: string }
+    }[]
+  }
+  const host = container.querySelector<HTMLElement>('editor-host') as HTMLElement & {
+    store: { getBlocksByFlavour(flavour: string): { model: Block }[] }
+    selection: { value: { toJSON(): { elements?: string[]; blockId?: string } }[] }
+  }
+  const models = (name: string) => host.store.getBlocksByFlavour('affine:' + name).map((b) => b.model)
+  const geometry = (model: { id: string; xywh: string }) => ({
+    id: model.id,
+    rect: JSON.parse(model.xywh) as number[]
+  })
+  return {
+    notes: models('note').map((model) => ({
+      ...geometry(model),
+      display: model.props.displayMode,
+      rows: model.children.map((b) => ({
+        text: b.text?.toString(),
+        children: b.children.map((c) => c.text?.toString())
+      }))
+    })),
+    frames: models('frame').map(geometry),
+    elements: models('surface')[0].elementModels.map((model) => ({
+      ...geometry(model),
+      type: model.type,
+      source: model.source?.id,
+      target: model.target?.id
+    })),
+    selected: host.selection.value.flatMap((sel) => sel.toJSON().elements ?? [sel.toJSON().blockId])
+  }
+}
 const editorFixture = {
+  inspect,
+  retryFixture() {
+    let attempts = 0
+    return start({
+      onError: () => {
+        attempts++
+      },
+      putBlob: async (id, blob) => {
+        if (attempts !== 1) throw Error('저장소 연결 끊김')
+        blobs.set(id, blob)
+        attempts++
+      }
+    })
+  },
   start,
   mode,
   board,

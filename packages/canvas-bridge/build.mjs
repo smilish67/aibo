@@ -19,6 +19,9 @@ await build({
   esbuild: { target: 'es2022', supported: { decorators: false, 'class-field': false } },
   resolve: {
     alias: [
+      { find: '#aibo-connector-snap', replacement: resolve('editor/connector-snap.ts') },
+      { find: '#aibo-locale', replacement: resolve('editor/locale.ts') },
+      { find: '#aibo-url', replacement: resolve('editor/url.ts') },
       { find: /^zod$/, replacement: 'zod/v3' },
       { find: '#blocksuite', replacement: resolve('engine/blocksuite.ts') }
     ]

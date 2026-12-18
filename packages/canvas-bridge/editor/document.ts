@@ -1,5 +1,10 @@
 import { FeatureFlagService, EmbedIframeService } from '@blocksuite/affine/shared/services'
-import { NoteBlockModel, NoteDisplayMode, TableBlockModel } from '@blocksuite/affine/model'
+import {
+  DatabaseBlockModel,
+  NoteBlockModel,
+  NoteDisplayMode,
+  TableBlockModel
+} from '@blocksuite/affine/model'
 import { SurfaceBlockModel } from '@blocksuite/affine/blocks/surface'
 import { Text, type BlockModel, type Store, type YBlock } from '@blocksuite/store'
 import * as Y from 'yjs'
@@ -74,13 +79,44 @@ function plainText(store: Store) {
       const value = (block.props as Record<string, unknown>)[key]
       if (value && block !== store.root) lines.push(String(value))
     }
+    if (block instanceof DatabaseBlockModel) {
+      const { cells, columns } = block.props
+      const fields = columns.filter((column) => column.type !== 'title')
+      if (fields.length) lines.push(fields.map((column) => column.name).join('\t'))
+      for (const row of block.children) {
+        visit(row)
+        const values = fields.map((column) => {
+          const value = cells[row.id]?.[column.id]?.value
+          if (value == null) return ''
+          if (column.type === 'select' || column.type === 'multi-select') {
+            const options = column.data.options
+            const ids = Array.isArray(value) ? value : [value]
+            return Array.isArray(options)
+              ? options
+                  .filter((option) => ids.includes(option?.id))
+                  .map((option) => option.value)
+                  .join(', ')
+              : ''
+          }
+          return value instanceof Text || ['string', 'number', 'boolean'].includes(typeof value)
+            ? String(value)
+            : ''
+        })
+        if (values.some(Boolean)) lines.push(values.join('\t'))
+      }
+      return
+    }
     block.children.forEach(visit)
   }
   if (store.root) visit(store.root)
   return lines.join('\n')
 }
 
-export function openDocument(options: DocumentOptions, signal: AbortSignal) {
+export function openDocument(
+  options: DocumentOptions,
+  signal: AbortSignal,
+  retry: (blob: Blob) => Promise<boolean>
+) {
   const { id, readOnly, onError } = options
   const doc = boardDocument(id)
   if (doc.meta) doc.meta.title = ''
@@ -109,12 +145,18 @@ export function openDocument(options: DocumentOptions, signal: AbortSignal) {
   }
   source.set = async (key, blob) => {
     if (readOnly || signal.aborted) throw Error('파일을 추가할 수 없습니다.')
-    try {
-      if (blob.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있습니다.')
-      await options.putBlob?.(key, blob)
-    } catch (error) {
-      if (!signal.aborted) onError?.(error)
-      throw Error('파일을 저장할 수 없습니다.')
+    if (blob.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있습니다.')
+    if (!/^[A-Za-z0-9_-]{43}=$/.test(key)) throw Error('잘못된 파일 키입니다.')
+    while (options.putBlob) {
+      signal.throwIfAborted()
+      try {
+        await options.putBlob(key, blob)
+        break
+      } catch (error) {
+        if (!signal.aborted) onError?.(error)
+        if (signal.aborted || !(await retry(blob)))
+          throw new DOMException('파일 전송 취소', 'AbortError')
+      }
     }
     signal.throwIfAborted()
     return write(key, new Blob([blob], { type: blob.type }))
@@ -155,6 +197,8 @@ export function openDocument(options: DocumentOptions, signal: AbortSignal) {
       for (const [key, block] of blocks) {
         const flavour = block.get('sys:flavour')
         if (
+          // BlockSuite uses block IDs inside generated selectors and styles.
+          !/^[\p{L}\p{N}_.:-]{1,256}$/u.test(key) ||
           typeof flavour !== 'string' ||
           !store.schema.flavourSchemaMap.has(flavour) ||
           key !== block.get('sys:id')

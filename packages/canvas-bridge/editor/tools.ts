@@ -1,9 +1,9 @@
 import { html, render, type TemplateResult } from 'lit'
 import { BlockSelection, TextSelection, type BlockStdScope } from '@blocksuite/std'
 import { GfxController } from '@blocksuite/std/gfx'
-import { PresentTool } from '@blocksuite/affine/blocks/frame'
+import { PresentTool, type NavigatorMode } from '@blocksuite/affine/blocks/frame'
 import { textFormatConfigs } from '@blocksuite/affine/inlines/preset'
-import { SlashMenuExtension, type SlashMenuItem } from '@blocksuite/affine/widgets/slash-menu'
+import { SlashMenuExtension } from '@blocksuite/affine/widgets/slash-menu'
 import {
   NotificationExtension,
   SidebarExtension,
@@ -12,7 +12,8 @@ import {
 } from '@blocksuite/affine/shared/services'
 import { signal } from '@preact/signals-core'
 import { addBlockButton } from './add-block.ts'
-import { localize } from './locale.ts'
+import { webLink } from './url.ts'
+import { labelFor } from './locale.ts'
 import type { DocumentMode } from '../src/document-types.ts'
 
 const icon = (d: string) =>
@@ -51,6 +52,26 @@ export function controls(
     panelKey = undefined
     bar.querySelectorAll('[aria-expanded]').forEach((el) => el.setAttribute('aria-expanded', 'false'))
   }
+  function present(mode?: NavigatorMode) {
+    if (!active?.host.isConnected || root.closest('[hidden]')) return
+    if (!active.store.getBlocksByFlavour('affine:frame').length) {
+      notice('프레임을 먼저 추가하세요. F 키를 누르고 영역을 드래그하면 됩니다.')
+      return
+    }
+    const gfx = active.get(GfxController)
+    const cards = Array.from(
+      panel.querySelectorAll<HTMLElement & { status: string; frame: { id: string } }>(
+        'affine-frame-card'
+      )
+    )
+    const startFrameId =
+      cards.find((card) => card.status === 'selected')?.frame.id ?? gfx.selection.selectedElements[0]?.id
+    closePanel()
+    active.event.active = true
+    const options = { mode, startFrameId }
+    gfx.tool.setTool(PresentTool, options)
+  }
+  panel.addEventListener('aibo-present', (e) => present((e as CustomEvent<NavigatorMode>).detail))
   function openPanel(key = 'outline') {
     if (!root.isConnected || active.store.readonly) return
     closePanel()
@@ -106,7 +127,14 @@ export function controls(
           }
           form.onsubmit = (event) => {
             event.preventDefault()
-            if (root.isConnected) resolve({ externalUrl: input.value })
+            const url = webLink(input.value)
+            if (!url) {
+              input.setCustomValidity('다른 사이트의 전체 http 또는 https 주소를 입력하세요.')
+              input.reportValidity()
+              input.oninput = () => input.setCustomValidity('')
+              return
+            }
+            if (root.isConnected) resolve({ externalUrl: url })
             dismiss()
           }
           input.onblur = (event) => {
@@ -156,7 +184,36 @@ export function controls(
       }
     })
   ]
+  // Keep each failed upload tied to the current document. Do not insert a
+  // block or write its snapshot until the host has actually stored the bytes.
+  const cancellations = new Set<() => void>()
+  const uploads = document.createElement('div')
+  uploads.className = 'aibo-uploads'
+  root.append(uploads)
+  function retry(blob: Blob) {
+    if (!root.isConnected || root.closest('[hidden]')) return Promise.resolve(false)
+    return new Promise<boolean>((resolve) => {
+      const row = document.createElement('div')
+      row.role = 'alert'
+      const close = (again: boolean) => {
+        row.remove()
+        cancellations.delete(cancel)
+        resolve(again)
+      }
+      const cancel = () => close(false)
+      cancellations.add(cancel)
+      const name = blob instanceof File ? blob.name : '첨부 파일'
+      render(
+        html`<span>${name} 저장 실패</span>
+          <button type="button" @click=${() => close(true)}>다시 시도</button>
+          <button type="button" @click=${cancel}>취소</button>`,
+        row
+      )
+      uploads.append(row)
+    })
+  }
   function reset() {
+    cancellations.forEach((cancel) => cancel())
     cleanup()
     dismiss()
     closePanel()
@@ -232,10 +289,7 @@ export function controls(
         conversion(name)
       sep()
       for (const config of textFormatConfigs) {
-        const label =
-          config.name === 'Code'
-            ? '인라인 코드'
-            : localize({ name: config.name, action() {} } satisfies SlashMenuItem).name
+        const label = labelFor(config.name)
         const btn = button(
           label,
           () => config.action(std.host),
@@ -250,7 +304,7 @@ export function controls(
         })
       }
       sep()
-      for (const name of ['Table', 'Image', 'Attachment']) conversion(name)
+      for (const name of ['Table', 'Table View', 'Kanban View', 'Image', 'Attachment']) conversion(name)
     }
     const fill = document.createElement('span')
     bar.append(fill)
@@ -262,19 +316,7 @@ export function controls(
     toggle('outline', '목차')
     if (mode === 'edgeless') {
       toggle('frame', '프레임')
-      button(
-        '발표',
-        () => {
-          closePanel()
-          if (!store.getBlocksByFlavour('affine:frame').length) {
-            notice('프레임을 먼저 추가하세요. F 키를 누르고 영역을 드래그하면 됩니다.')
-            return
-          }
-          std.event.active = true
-          std.get(GfxController).tool.setTool(PresentTool)
-        },
-        icon('M3 4h18v12H3z M12 16v4 M7 21l5-3 5 3 M10 7l5 3-5 3z')
-      )
+      button('발표', () => present(), icon('M3 4h18v12H3z M12 16v4 M7 21l5-3 5 3 M10 7l5 3-5 3z'))
       button(
         '캔버스 단축키',
         () =>
@@ -313,5 +355,5 @@ export function controls(
       block.unsubscribe()
     }
   }
-  return { bind, reset, extensions }
+  return { bind, reset, extensions, retry }
 }

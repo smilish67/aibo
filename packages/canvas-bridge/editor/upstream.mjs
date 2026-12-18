@@ -4,6 +4,177 @@
 // Labels include the default names for new frames. Never translate user text.
 // See docs/ux/editor-implementation.md for the pinned paths and behavior changes.
 const labels = {
+  'affine-block-table/src/table-cell': {
+    "name: 'Background color'": "name: '배경색'",
+    "name: 'Default'": "name: '기본'",
+    "name: 'Clear column style'": "name: '열 서식 지우기'",
+    "name: 'Clear row style'": "name: '행 서식 지우기'",
+    "name: 'Clear row contents'": "name: '행 내용 지우기'",
+    "name: 'Clear column contents'": "name: '열 내용 지우기'",
+    "name: 'Clear contents'": "name: '내용 지우기'",
+    "name: 'Insert Left'": "name: '왼쪽에 열 추가'",
+    "name: 'Insert Right'": "name: '오른쪽에 열 추가'",
+    "name: 'Insert Above'": "name: '위에 행 추가'",
+    "name: 'Insert Below'": "name: '아래에 행 추가'",
+    "name: 'Move Up'": "name: '위로 이동'",
+    "name: 'Move Down'": "name: '아래로 이동'",
+    "name: 'Move Left'": "name: '왼쪽으로 이동'",
+    "name: 'Move Right'": "name: '오른쪽으로 이동'",
+    "name: 'Copy'": "name: '복사'",
+    "name: 'Paste'": "name: '붙여넣기'",
+    "name: 'Duplicate'": "name: '복제'",
+    "name: 'Delete'": "name: '삭제'"
+  },
+  'affine-widget-toolbar/src/utils': {
+    'aria-label="More menu"': 'aria-label="더 보기"',
+    "'More'": "'더 보기'"
+  },
+  'affine-block-code/src/code-toolbar/components/lang-button': { 'Search for a language': '언어 검색' },
+  'affine-block-code/src/code-toolbar/components/code-toolbar': {
+    'aria-label="More"': 'aria-label="더 보기"',
+    "'More'": "'더 보기'"
+  },
+  'affine-block-code/src/code-toolbar/config': {
+    "'Copy code'": "'코드 복사'",
+    "'Caption'": "'설명'",
+    "'Wrap'": "'자동 줄바꿈'",
+    "'Cancel wrap'": "'자동 줄바꿈 해제'",
+    "'Line number'": "'줄 번호 표시'",
+    "'Cancel line number'": "'줄 번호 숨기기'",
+    "'Duplicate'": "'복제'",
+    "'Delete'": "'삭제'"
+  },
+  'affine-block-code/src/code-block': {
+    "'Plain Text'": "'일반 텍스트'",
+    "'Copied to clipboard'": "'클립보드에 복사했습니다.'"
+  },
+  'affine-fragment-frame-panel/src/header/frames-setting-menu': {
+    'Preview Settings': '미리보기 설정',
+    'Fill Screen': '화면 채우기',
+    'Playback Settings': '재생 설정',
+    'Dark background': '어두운 배경',
+    'Hide toolbar': '도구 모음 숨기기'
+  },
+  'affine-block-frame/src/present/frame-order-button': { "'Frame Order'": "'프레임 순서'" },
+  'affine-block-frame/src/present/navigator-setting-button': {
+    "'Settings'": "'설정'",
+    'Playback Settings': '재생 설정',
+    'Black background': '검은 배경',
+    'Hide toolbar': '도구 모음 숨기기',
+    'Frame Order': '프레임 순서'
+  },
+  'data-view/src/core/component/tags/multi-tag-select': { 'Type here...': '값 입력…' },
+  'data-view/src/view-presets/table/pc/table-view-ui-logic': { 'New Group': '새 그룹' },
+  'affine-block-database/src/components/title/index': { Untitled: '제목 없음' },
+  'affine-block-database/src/database-block': {
+    "'Database title'": "'데이터베이스 제목'",
+    "'Copy'": "'복사'",
+    "'Delete Database'": "'데이터베이스 삭제'",
+    "'Copied to clipboard'": "'클립보드에 복사했습니다.'"
+  },
+  'affine-block-database/src/data-source': { "prefix = 'Column'": "prefix = '속성'" },
+  'affine-block-database/src/detail-panel/block-renderer': { Untitled: '제목 없음' },
+  'data-view/src/core/detail/detail': { 'Add Property': '속성 추가' },
+  'data-view/src/core/common/property-menu': { 'Property name': '속성 이름' },
+  'data-view/src/widget-presets/tools/presets/search/search': { 'Search...': '검색…' },
+  'data-view/src/view-presets/kanban/define': { 'Kanban View': '칸반 보드' },
+  'data-view/src/view-presets/table/define': { 'Table View': '표 보기' },
+  'data-view/src/widget-presets/tools/presets/table-add-row/add-row': { 'New Record': '새 항목' },
+  'data-view/src/view-presets/table/stats/column-stats-column': {
+    Calculate: '계산',
+    "name: 'None'": "name: '없음'"
+  },
+  'affine-block-database/src/properties/title/define': { "name: 'Title'": "name: '제목'" },
+  'affine-block-database/src/properties/rich-text/define': { "name: 'Text'": "name: '텍스트'" },
+  'affine-block-database/src/properties/link/define': { "name: 'Link'": "name: '링크'" },
+  'affine-block-database/src/properties/created-time/define': {
+    "name: 'Created Time'": "name: '만든 시간'"
+  },
+  'data-view/src/property-presets/select/define': { "name: 'Select'": "name: '선택'" },
+  'data-view/src/property-presets/multi-select/define': { "name: 'Multi-select'": "name: '다중 선택'" },
+  'data-view/src/property-presets/number/define': { "name: 'Number'": "name: '숫자'" },
+  'data-view/src/property-presets/checkbox/define': { "name: 'Checkbox'": "name: '체크박스'" },
+  'data-view/src/property-presets/date/define': { "name: 'Date'": "name: '날짜'" },
+  'data-view/src/property-presets/progress/define': { "name: 'Progress'": "name: '진행률'" },
+  'data-view/src/core/group-by/renderer/select-group': { Ungroups: '그룹 없음' },
+  'data-view/src/core/group-by/renderer/string-group': { Ungroups: '그룹 없음' },
+  'data-view/src/core/group-by/renderer/number-group': { Ungroups: '그룹 없음' },
+  'data-view/src/view-presets/table/pc/header/database-header-column': {
+    "name: 'Number Format'": "name: '숫자 형식'",
+    "name: 'Hide In View'": "name: '이 보기에서 숨기기'",
+    "name: 'Filter'": "name: '필터'",
+    "name: 'Sort Ascending'": "name: '오름차순 정렬'",
+    "name: 'Sort Descending'": "name: '내림차순 정렬'",
+    "name: 'Insert Left Column'": "name: '왼쪽에 열 삽입'",
+    "name: 'Insert Right Column'": "name: '오른쪽에 열 삽입'",
+    "name: 'Move Left'": "name: '왼쪽으로 이동'",
+    "name: 'Move Right'": "name: '오른쪽으로 이동'",
+    "name: 'Duplicate'": "name: '복제'",
+    "name: 'Delete'": "name: '삭제'"
+  },
+  'data-view/src/widget-presets/views-bar/views-view': {
+    'Create ${v.model.defaultName}': '${v.model.defaultName} 만들기',
+    "placeholder: 'View name'": "placeholder: '보기 이름'",
+    "name: 'Edit View'": "name: '보기 편집'",
+    "name: 'Move Left'": "name: '왼쪽으로 이동'",
+    "name: 'Move Right'": "name: '오른쪽으로 이동'",
+    "name: 'Duplicate'": "name: '복제'",
+    "name: 'Delete'": "name: '삭제'"
+  },
+  'data-view/src/widget-presets/tools/presets/view-options/view-options': {
+    "placeholder: 'View name'": "placeholder: '보기 이름'",
+    "name: 'Properties'": "name: '속성'",
+    "name: 'Filter'": "name: '필터'",
+    "name: 'Sort'": "name: '정렬'",
+    "name: 'Group'": "name: '그룹'",
+    "name: 'Layout'": "name: '레이아웃'",
+    "name: 'Duplicate'": "name: '복제'",
+    "name: 'Delete'": "name: '삭제'"
+  },
+  'data-view/src/widget-presets/quick-setting-bar/filter/group-panel-view': {
+    "name: 'Add filter'": "name: '필터 추가'",
+    "name: 'Add filter group'": "name: '필터 그룹 추가'",
+    "name: 'And'": "name: '그리고'",
+    "name: 'Or'": "name: '또는'",
+    "name: 'Duplicate'": "name: '복제'",
+    "name: 'Delete'": "name: '삭제'"
+  },
+  'data-view/src/widget-presets/quick-setting-bar/sort/root-panel': {
+    "name: 'Add sort'": "name: '정렬 추가'",
+    "name: 'Delete'": "name: '삭제'"
+  },
+  'data-view/src/view-presets/kanban/pc/menu': {
+    "name: 'Expand Card'": "name: '카드 열기'",
+    "name: 'Move To'": "name: '이동'",
+    "name: 'Insert Before'": "name: '앞에 추가'",
+    "name: 'Insert After'": "name: '뒤에 추가'",
+    "name: 'Delete Card'": "name: '카드 삭제'"
+  },
+  'affine-block-surface-ref/src/components/placeholder': {
+    'The ${matchedType.name.toLowerCase()} is deleted or not in this doc.':
+      '이 문서에서 원본을 찾을 수 없습니다.',
+    'The ${matchedType.name.toLowerCase()} is inserted but cannot display in edgeless mode. Switch to page mode to view the block.':
+      '페이지 모드에서 삽입한 항목을 볼 수 있습니다.'
+  },
+  'affine-block-root/src/edgeless/configs/toolbar/misc': {
+    "'Lock'": "'잠그기'",
+    "'Click to unlock'": "'잠금 해제'",
+    "'Release from group'": "'그룹에서 빼기'",
+    "'Group'": "'그룹'",
+    "'Frame'": "'프레임'",
+    "'Align objects'": "'개체 정렬'",
+    "'Draw connector'": "'연결선 그리기'"
+  },
+  'data-view/src/view-presets/table/pc/group': {
+    "name: 'Ungroup'": "name: '그룹 해제'",
+    "name: 'Delete Cards'": "name: '카드 삭제'",
+    'New Record': '새 항목'
+  },
+  'data-view/src/view-presets/kanban/pc/group': {
+    '              Add\n': '              추가\n',
+    "name: 'Ungroup'": "name: '그룹 해제'",
+    "name: 'Delete Cards'": "name: '카드 삭제'"
+  },
   'affine-block-attachment/src/configs/toolbar': {
     "'Card view'": "'카드 보기'",
     "'Embed view'": "'미리보기'",
@@ -74,7 +245,7 @@ const labels = {
       'F 키를 누르고 영역을 드래그해 발표할 프레임을 만드세요.'
   },
   'affine-fragment-frame-panel/src/header/frame-panel-header': {
-    'All frames': '전체 프레임',
+    'All frames': '프레임',
     'All Frames Settings': '프레임 설정',
     '>Presentation</span': '>발표</span'
   },
@@ -130,6 +301,9 @@ const labels = {
       '페이지에서 이 노트를 숨깁니다.',
     'Note removed from Page Mode': '페이지에서 노트를 숨겼습니다.',
     'Note displayed in Page Mode': '페이지에 노트를 표시했습니다.',
+    "'Slicer'": "'노트 나누기'",
+    "'Cutting mode'": "'노트 나누기'",
+    "'Size'": "'크기'",
     'Auto height': '자동 높이',
     'Customized height': '높이 지정'
   },
@@ -162,6 +336,13 @@ const labels = {
     "label: 'Delete'": "label: '삭제'"
   },
   'affine-block-root/src/edgeless/configs/toolbar/more': {
+    "'Group section'": "'그룹 만들기'",
+    "'Reload'": "'다시 불러오기'",
+    "'Frame section'": "'프레임 만들기'",
+    "'Bring to Front'": "'맨 앞으로'",
+    "'Bring Forward'": "'앞으로'",
+    "'Send Backward'": "'뒤로'",
+    "'Send to Back'": "'맨 뒤로'",
     "label: 'Delete'": "label: '삭제'",
     "label: 'Copy'": "label: '복사'",
     "label: 'Duplicate'": "label: '복제'"
@@ -170,21 +351,188 @@ const labels = {
 
 export function adapt(code, id) {
   const path = id.split('/@blocksuite/').at(-1).replace(/\.ts$/, '')
+  // The canvas also keeps an origin for client-to-model conversion. A pure
+  // translation of a fixed-size pane never triggers ResizeObserver.
+  if (path === 'std/src/gfx/viewport')
+    return code
+      .replace('.pipe(debounceTime(200))', '')
+      .replace(
+        '  clearViewportElement() {',
+        `
+      private readonly _refreshOrigin = () => {
+        if(!this._shell) return
+        this._cachedBoundingClientRect = this._shell.getBoundingClientRect()
+        this._left = this._cachedBoundingClientRect.left
+        this._top = this._cachedBoundingClientRect.top
+        this._forceCompleteResize()
+      }
+      clearViewportElement() {
+        this._shell?.removeEventListener('pointerdown', this._refreshOrigin, true)`
+      )
+      .replace(
+        'this._resizeObserver.observe(el);',
+        `this._resizeObserver.observe(el);
+        el.addEventListener('pointerdown',this._refreshOrigin,true);`
+      )
+  // The host can change height between mounting and pointerdown, long
+  // before the next one-second poll. The native dispatcher owns cleanup.
+  if (path === 'std/src/event/control/pointer') {
+    const anchor = 'this._startPolling();'
+    if (!code.includes(anchor)) throw Error('BlockSuite pointer lifecycle changed')
+    return code.replace(
+      anchor,
+      anchor +
+        `
+      const {host, disposables} = this._dispatcher
+      const refresh = () => this._updateRect()
+      host.addEventListener('pointerdown',refresh,true)
+      disposables.add(()=>host.removeEventListener('pointerdown',refresh,true))`
+    )
+  }
+  if (path === 'affine-inline-footnote/src/footnote-node/footnote-node')
+    return (
+      "import {webLink} from '#aibo-url';\n" +
+      code.replace(
+        "window.open(url, '_blank')",
+        "if (webLink(url)) window.open(webLink(url), '_blank','noopener,noreferrer')"
+      )
+    )
+  if (path === 'affine-components/src/link-preview/link')
+    return (
+      "import {webLink} from '#aibo-url';\n" +
+      code.replace('const { url } = this;', 'const url = webLink(this.url); if (!url) return null;')
+    )
+  if (path === 'store/src/adapter/assets')
+    return code.replace(
+      "return guessExt.at(-1) ?? 'blob';",
+      "const suffix=guessExt.at(-1); return /^[a-z0-9]{1,12}$/i.test(suffix ?? '') ? suffix : 'blob';"
+    )
+  if (path === 'affine-block-frame/src/frame-tool')
+    code = code.replace(
+      '    this._frame = null;',
+      '    this.doc.captureSync();\n    this._frame = null;'
+    )
+  // The default canvas tool handles the same click and re-selects the
+  // original note. Apply the slicer's selection after that event finishes.
+  if (path === 'affine-widget-note-slicer/src/note-slicer')
+    return code.replace(
+      /this\._selection\.set\(\{\s*elements: \[newNoteId\],\s*editing: false,\s*\}\);/,
+      `requestAnimationFrame(() => {
+        if(this.isConnected && doc.getModelById(newNoteId))
+          this._selection.set({elements:[newNoteId],editing:false})
+      });`
+    )
+  // Keep the default page visibility action and make the native slicer
+  // available independently for notes with multiple blocks.
+  if (path === 'affine-block-note/src/configs/toolbar')
+    code = code.replace(
+      /length === 1 &&\s*ctx.features.getFlag\('enable_advanced_block_visibility'\)(?=\s*\);\s*},\s*run\(ctx\) \{\s*ctx.std.get\(EdgelessLegacySlotIdentifier\).toggleNoteSlicer)/,
+      'length === 1 && ctx.getSurfaceModelsByType(NoteBlockModel)[0].children.length > 1'
+    )
+  // Row titles are implicit in 0.22.4. The original serializer includes a title
+  // cell in every row, but drops its header and shifts the property names left.
+  if (path === 'affine-block-database/src/adapters/utils')
+    return code.replace(
+      'headers: columns,',
+      "headers: [columns.find(c=>c.type==='title') ?? { name: '제목',type:'title',id:'title',data:{} }, ...columns.filter(c=>c.type!=='title')],"
+    )
+  // Preserve the selected frame before setTool() clears the native selection.
+  if (path === 'affine-fragment-frame-panel/src/header/frame-panel-header')
+    code = code.replace(
+      /    setTimeout\(\(\) => \{\s*this\._gfx\.tool\.setTool\(PresentTool,[^]*?\}, 100\);/,
+      "    this.dispatchEvent(new CustomEvent('aibo-present', {bubbles:true,composed:true,detail:this._navigatorMode}));"
+    )
+  // Backport the AFFiNE connector tool's Shift gesture and anchor selection.
+  // https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/blocksuite/affine/gfx/connector/src/connector-manager.ts#L197-L217
+  if (path === 'affine-gfx-connector/src/connector-tool')
+    return (
+      `import {resolveConnectorDragPoint} from '#aibo-connector-snap'
+            import {getAnchors} from './connector-manager'
+            ` +
+      code
+        .replace(
+          'this.findTargetByPoint([e.x, e.y]);',
+          'this.findTargetByPoint([e.x,e.y], e.keys.shift || this.gfx.keyboard.shiftKey$.peek());'
+        )
+        .replace('findTargetByPoint(point: IVec) {', 'findTargetByPoint(point: IVec, shift = false) {')
+        .replace(
+          'const excludedIds = [];',
+          `
+        if (shift && this._mode === ConnectorToolMode.Dragging) {
+          const { id, position } = _connector.source
+          const element = id && this.gfx.getElementById(id)
+          const origin = element
+            ? position ? element.getRelativePointLocation(position)
+                : { anchors: getAnchors(element).map(anchor => anchor.point) }
+            : position
+          const snap = resolveConnectorDragPoint({ origin, point, shift })
+          if (snap.snapped) {
+            this._overlay?.clear()
+            this.gfx.updateElement(_connector, {target: {position:snap.point}})
+            return
+          }
+        }
+        const excludedIds = [];`
+        )
+    )
+  // Do not open an attachment under the application's origin. The file may
+  // be active HTML or SVG regardless of the extension and reported MIME type.
+  if (path === 'affine-block-attachment/src/attachment-block')
+    return code.replace("window.open(blobUrl, '_blank')", 'this.download()')
+  if (path === 'affine-block-attachment/src/embed')
+    return code.replace(/  \{\n    name: 'pdf',[^]*?(?=  \{\n    name: 'video',)/, '')
+  if (
+    path === 'affine-block-database/src/properties/title/icon' ||
+    path === 'data-view/src/property-presets/image/cell-renderer'
+  )
+    return code.replace(
+      'return html`<img',
+      "if (!/^data:image\\/(?:png|gif|jpeg|webp|avif);base64,/i.test(this.value ?? '')) return null; return html`<img"
+    )
+  if (path === 'affine-block-database/src/properties/link/cell-renderer')
+    return code.replace('href="${linkText}"', 'href="${normalizeUrl(linkText)}"')
+  if (path === 'affine-inline-link/src/link-node/affine-link')
+    return code
+      .replace('href=${this.link}', 'href=${this.link || nothing}')
+      .replace('import { css, html }', 'import { css, html, nothing }')
   // These commands require a multi-document AFFiNE workspace and embed schemas.
   // Aibo uses its own authenticated creation flow through the @ menu.
   if (path === 'affine-block-root/src/configs/toolbar')
-    code = code.replace('    turnIntoDatabase,\n    turnIntoLinkedDoc,', '')
+    code =
+      "import {labelFor} from '#aibo-locale';\n" +
+      code
+        .replace('    turnIntoLinkedDoc,', '')
+        .replace("'Create Table'", "'데이터베이스로 변환'")
+        .replace('aria-label="Conversions"', 'aria-label="블록 변환"')
+        .replace('aria-label=${name}', 'aria-label=${labelFor(name)}')
+        .replace('<span class="label">${name}', '<span class="label">${labelFor(name)}')
+        .replace('tooltip: name,', 'tooltip: labelFor(name),')
   if (path === 'affine-block-root/src/edgeless/configs/toolbar/more')
     code = code.replace(/\/\/ Conversions Group[^]*?\/\/ Deleting Group/, '// Deleting Group')
+  if (path === 'affine-block-attachment/src/utils')
+    code = code.replace(
+      /(const propsArray = await Promise\.all\([^]*?\n  \));/g,
+      "$1.catch(error => { if(error?.name==='AbortError') return []; throw error; });\n  if (!propsArray.length) return [];"
+    )
   // Use BlockSuite's native HTML input path on every platform. Release on cancel.
   if (path === 'affine-shared/src/utils/file/filesys')
     return code
       .replace("'showOpenFilePicker' in window &&", 'false &&')
       .replace("'cancel', () => resolve(null)", "'cancel', () => {input.remove(); resolve(null)}")
   if (path === 'affine-shared/src/utils/url')
+    return (
+      `import { webLink } from '#aibo-url';
+      export const normalizeUrl = webLink;
+      export const isValidUrl = (value: unknown) => !!webLink(value);
+      ` + code.slice(code.indexOf('// https://en.wikipedia.org/wiki/Top-level_domain'))
+    )
+  if (
+    path === 'affine-inline-reference/src/adapters/markdown/inline-delta' ||
+    path === 'affine-inline-reference/src/adapters/html/inline-delta'
+  )
     return code.replace(
-      '// Formatted',
-      "if (!url || !ALLOWED_SCHEMES.has(url.protocol.slice(0,-1))) return '';"
+      /      const title = configs.get[^]*?return (?:mdast|hast);/,
+      "      return {type: 'text', value: configs.get(`title:${reference.pageId}`) || '접근할 수 없는 문서'};"
     )
   if (path === 'affine-block-bookmark/src/components/bookmark-card')
     code = code.replace(': icon\n', ': false\n').replace('!this.loading && image', 'false')
@@ -215,6 +563,10 @@ export function adapt(code, id) {
   // Only the active fullscreen presenter owns these keys.
   if (path === 'affine-block-frame/src/edgeless-toolbar/presentation-toolbar')
     code = code
+      .replace(
+        'this._cachedIndex = this._currentFrameIndex;',
+        'this._cachedIndex = Math.max(0,this._frames.findIndex(frame => frame.id === opts?.startFrameId));'
+      )
       .replace(
         'this._bindHotKey();',
         `this._bindHotKey();
