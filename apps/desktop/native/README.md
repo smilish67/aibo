@@ -36,6 +36,8 @@ unzip -tq Aibo-1.0.0-win32-x64.zip
 
 ## Section 9 verification
 
+Run `Aibo.exe --aibo-check` to load the real Core sign-in form in a hidden, temporary profile. It exits without entering credentials or requesting device access. Exit 0 means the form rendered, 2 indicates a connection failure, 3 a timeout, 4 a renderer failure, 5 an unexpected origin and 6 a missing sign-in form.
+
 After the build and runtime installation, run `npm test` and `npm run test:desktop` here. The latter requires Linux with unprivileged user and network namespaces, util-linux, iproute2, Xvfb and xauth. It starts the real Core entry point with disposable SQLite and a fresh home under `/tmp`. Playwright launches sandboxed Electron on a private X display inside a loopback-only network namespace.
 
 - T3.1 covers retry, login and WebSocket, two isolated project drafts, 50 px rail, six global destinations with the same assistant, Escape, independent windows, last-window exit and restoration across process restart.

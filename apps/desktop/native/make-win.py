@@ -57,6 +57,7 @@ def build():
         for path in FILES:
             add(APP + path, (HERE / path).read_text(encoding='utf-8').encode())
         add(APP + 'package.json', json.dumps(manifest).encode())
+        add('START-KO.txt', (HERE / 'START-KO.txt').read_text(encoding='utf-8').encode('utf-8-sig'))
         add('LICENSE-Aibo.txt', (HERE.parents[2] / 'LICENSE').read_text(encoding='utf-8').encode())
 
     with zipfile.ZipFile(temporary) as bundle:

@@ -125,4 +125,44 @@ test('an explicit instruction acts once, scopes project memory and never treats 
   assert.equal(prompts.length, 1)
   assert.equal(prompts[0].context, '- [프로젝트 ' + p + '] use this')
   assert.doesNotMatch(JSON.stringify(prompts), /복사금지|스레드 위임|첫 자막의 시작 시각|avoid this/)
+  const key = process.env.AIBO_MODEL_FILE_CONTEXT
+  process.env.AIBO_MODEL_FILE_CONTEXT = '0'
+  t.after(() => {
+    if (key === undefined) delete process.env.AIBO_MODEL_FILE_CONTEXT
+    else process.env.AIBO_MODEL_FILE_CONTEXT = key
+  })
+  const transcript: unknown[] = []
+  ctx.hooks.transcript = async (_actor, _session, event) => {
+    transcript.push(event)
+  }
+  const form = new FormData()
+  form.set(
+    'file',
+    new Blob(['첫 장면은 서울역입니다.\npassword=hidden_sample\n둘째 장면은 용산입니다.'], {
+      type: 'text/plain'
+    }),
+    'notes.md'
+  )
+  const upload = await fetch(origin + project + '/files', {
+    method: 'POST',
+    body: form,
+    headers: { origin, cookie }
+  })
+  assert.equal(upload.status, 200)
+  const file = await api(project + '/board', 'POST', {
+    cardType: 'material',
+    payload: { title: '장면 메모', attachmentId: (await upload.json()).id }
+  })
+  const local = await ask('선택한 자료의 내용을 확인해 줘', randomUUID(), p, 200, [file.id])
+  assert.match(local.text, /서울역입니다/)
+  assert.doesNotMatch(local.text, /hidden_sample/)
+  assert.equal(prompts.length, 1)
+  process.env.AIBO_MODEL_FILE_CONTEXT = '1'
+  await ask('장면별 장소를 알려 줘', randomUUID(), p, 200, [file.id])
+  assert.equal(prompts.length, 2)
+  assert.match(prompts[1].references[0], /용산입니다/)
+  assert.doesNotMatch(prompts[1].references[0], /hidden_sample/)
+  await ask('별도 대화')
+  assert.doesNotMatch(JSON.stringify(prompts[2]), /용산입니다|서울역|장면별 장소/)
+  assert.doesNotMatch(JSON.stringify(transcript), /용산입니다|서울역|hidden_sample/)
 })

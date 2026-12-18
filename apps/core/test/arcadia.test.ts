@@ -201,6 +201,9 @@ test('scope enforcement for actors, anchors, projects and discovery', async (t) 
   assert.equal((await app.inject(base + '/arcadia/notes?projectId=foreign')).statusCode, 403)
   actor.role = 'guest'
   assert.equal((await vote(q.id)).statusCode, 403)
+  for (const path of ['questions', 'notes', 'index', 'wiki/docs/notes.md']) {
+    assert.equal((await app.inject(base + '/arcadia/' + path)).statusCode, 403)
+  }
   await assert.rejects(record(korean))
   actor.role = 'member'
   const peer = randomUUID()

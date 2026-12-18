@@ -1,13 +1,18 @@
 const { app, BrowserWindow, Menu, screen, session, shell } = require('electron')
 const { join } = require('node:path')
-const { mkdirSync } = require('node:fs')
+const { mkdirSync, mkdtempSync, rmSync } = require('node:fs')
 const { coreOrigin, desktop, preview, microphone } = require('./policy.cjs')
 const { restore, installLifecycle } = require('./orca.cjs')
 
 const origin = coreOrigin(process.env.AIBO_CORE_ORIGIN)
 const home = origin + '/'
 const consent = origin + '/api/google/start'
-const profile = join(app.getPath('appData'), 'Aibo')
+// The portable self-check must never open a normal window, sign in, persist a
+// session, invoke an external handler or disturb an existing Aibo profile.
+const check = process.argv.includes('--aibo-check')
+const profile = check
+  ? mkdtempSync(join(app.getPath('temp'), 'aibo-check-'))
+  : join(app.getPath('appData'), 'Aibo')
 mkdirSync(profile, { recursive: true, mode: 0o700 })
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
@@ -50,8 +55,30 @@ function openDesktop() {
       spellcheck: false
     }
   })
-  installLifecycle(win, maximized, file)
+  if (!check) installLifecycle(win, maximized, file)
   const wc = win.webContents
+  if (check) {
+    const timer = setTimeout(() => app.exit(3), 30000)
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
+    wc.on('will-redirect', (event) => event.preventDefault())
+    wc.on('will-navigate', (event) => event.preventDefault())
+    wc.on('render-process-gone', () => app.exit(4))
+    wc.loadURL(home)
+      .then(async () => {
+        if (!desktop(wc.getURL(), origin)) return app.exit(5)
+        const ok = await wc.executeJavaScript(`(async () => {
+          for (let n = 0; n < 80; n++) {
+            if (document.querySelector('input[name=email]') && document.querySelector('input[name=password]')) return true
+            await new Promise(resolve => setTimeout(resolve, 125))
+          }
+          return false
+        })()`)
+        clearTimeout(timer)
+        app.exit(ok ? 0 : 6)
+      })
+      .catch(() => app.exit(2))
+    return
+  }
   const trusted = () => desktop(wc.getURL(), origin)
   wc.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame) {
@@ -116,14 +143,21 @@ function openDesktop() {
 }
 
 app.on('window-all-closed', () => app.quit())
+if (check)
+  app.on('quit', () => {
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 2 })
+    } catch {}
+  })
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   const ses = session.defaultSession
-  ses.setPermissionCheckHandler((wc, permission, requestingOrigin, details) =>
-    microphone(origin, wc, permission, details, requestingOrigin)
+  ses.setPermissionCheckHandler(
+    (wc, permission, requestingOrigin, details) =>
+      !check && microphone(origin, wc, permission, details, requestingOrigin)
   )
   ses.setPermissionRequestHandler((wc, permission, callback, details) =>
-    callback(microphone(origin, wc, permission, details))
+    callback(!check && microphone(origin, wc, permission, details))
   )
   ses.setDevicePermissionHandler(() => false)
   openDesktop()

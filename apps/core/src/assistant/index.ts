@@ -13,6 +13,7 @@ import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
 import { personal } from './personal.ts'
 import { workAction } from './actions.ts'
 import { browse, browserRequest } from '../browser/index.ts'
+import { selectedMaterials } from './materials.ts'
 
 const prompt = z
   .string()
@@ -111,7 +112,9 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       const { projectId: p, prompt: text, blockIds } = data
       const sid = scope(a, p),
         topic = history.get(sid) ?? []
-      const cards = blockIds.length ? await select(ctx, a, p, blockIds) : []
+      const originals = blockIds.length ? await select(ctx, a, p, blockIds) : []
+      const cards = blockIds.length ? await selectedMaterials(ctx, a, p, originals) : []
+      const excerpts = cards.some((card, i) => card !== originals[i])
       let privateLookup = false
       const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
         ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
@@ -189,6 +192,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           : {
               text: '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
             }
+        // No file contents in prompts or history without an explicit owner opt-in.
+        if (excerpts) {
+          privateLookup = true
+          if (process.env.AIBO_MODEL_FILE_CONTEXT !== '1') return fallback
+        }
         // Do not export channel or personal Drive contents through the answer adapter.
         if (cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))) return fallback
         const references = cards.slice(0, 24).map((c) => summary(c).slice(0, 1200))
@@ -221,12 +229,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       await membership(ctx.db, a, a.workspaceId, true, p)
       if (resolved.target)
         await record('tool', '참조 ' + resolved.target.tabId + ' ' + (resolved.target.blockId ?? ''))
-      await record('assistant', resolved.text)
+      const restricted =
+        excerpts || cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))
+      await record('assistant', restricted ? '선택한 자료를 확인하고 답변했습니다.' : resolved.text)
       // Personal Google and restricted thread excerpts stay out of later model prompts.
-      if (
-        !privateLookup &&
-        !cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))
-      ) {
+      if (!privateLookup && !restricted) {
         topic.push(
           { role: 'user', content: scrub(text) },
           { role: 'assistant', content: scrub(resolved.text) }

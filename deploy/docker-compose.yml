@@ -57,6 +57,7 @@ services:
       AIBO_MODEL_URL: ${AIBO_MODEL_URL:-}
       AIBO_MODEL: ${AIBO_MODEL:-}
       AIBO_MODEL_KEY: ${AIBO_MODEL_KEY:-}
+      AIBO_MODEL_FILE_CONTEXT: ${AIBO_MODEL_FILE_CONTEXT:-0}
       AIBO_TIMEZONE: ${AIBO_TIMEZONE:-Asia/Seoul}
     volumes:
       - app-data:/data
