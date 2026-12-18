@@ -144,7 +144,7 @@ test('T6.1 · 실제 대화 → 단일 야간 검증 → 모바일 저장 및 �
   const saved = await index()
   assert.equal(saved, '- [프로젝트 ' + projectId + '] ' + preference)
   await page.locator('.d-global').getByTitle('새로고침', { exact: true }).click()
-  await page.getByText(saved, { exact: true }).waitFor()
+  await page.getByText('인수 시험 · ' + preference, { exact: true }).waitFor()
   await page.getByText('새 질문이 없습니다.', { exact: true }).waitFor()
   assert.equal((await api(base + '/index')).contentMd, saved)
   assert.equal((await member(base + '/index')).contentMd, '')

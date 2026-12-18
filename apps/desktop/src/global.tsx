@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, Check, File, Pin, Play, RefreshCw, ShieldCheck } from 'lucide-react'
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  CircleCheck,
+  File,
+  Pin,
+  Play,
+  RefreshCw,
+  ShieldCheck
+} from 'lucide-react'
 import { CharacterStudio, RequestError, post } from '@aibo/client'
 import { ChannelsView, IssuesView, SearchView } from '@aibo/work-ui'
-import type { AppManifest, WorkViewProps } from '@aibo/protocol'
-import { Status, useHost, useResource, updated, webUrl, type Route } from './shared'
+import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
+import { Status, failure, useHost, useResource, updated, webUrl, type Route } from './shared'
+import './global.css'
 
 type Approval = { id: string; projectId?: string; label: string; expiresAt: string }
 type Challenge = Approval & { approvalStatus: string; approvalId: string }
@@ -19,7 +30,6 @@ type App = {
 }
 type Question = {
   id: string
-  patternSummary: string
   proposedRuleMd: string
   evidenceTranscriptIds: string[]
   status: string
@@ -106,28 +116,51 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
         />
       )
     case 'inbox':
-      return <Inbox queue={inbox} />
     case 'apps':
-      return <Apps />
     case 'arcadia':
+      if (!h.writable) return <p className="d-empty">워크스페이스 멤버만 확인할 수 있습니다.</p>
+      if (route.section === 'inbox') return <Inbox queue={inbox} />
+      if (route.section === 'apps') return <Apps />
       return <Arcadia />
   }
 }
-function Scope({ filtered, set }: { filtered: boolean; set: (v: boolean) => void }) {
+function StageHeader({
+  title,
+  filtered,
+  set,
+  reload
+}: {
+  title: string
+  filtered: boolean
+  set: (v: boolean) => void
+  reload: () => void
+}) {
   const { projects, projectId: p } = useHost()
-  if (!p) return null
+  const project = projects.find((x) => x.id === p)
   return (
-    <button aria-pressed={filtered} onClick={() => set(!filtered)}>
-      {filtered && <Check />}
-      {projects.find((x) => x.id === p)?.name}만 보기
-    </button>
+    <header className="d-row">
+      <h2>{title}</h2>
+      <span className="d-end" />
+      {project && (
+        <button aria-pressed={filtered} onClick={() => set(!filtered)}>
+          {filtered && <Check />}
+          {project.name}만 보기
+        </button>
+      )}
+      <button title="새로고침" onClick={reload}>
+        <RefreshCw />
+      </button>
+    </header>
   )
 }
 function Inbox({ queue }: { queue: Queue }) {
-  const { writable, client, root, run, projectId: p } = useHost()
+  const { projects, client, root, run, projectId: p } = useHost()
   const { approvals, challenges, reload } = queue
   const [filtered, set] = useState(false)
-  const match = (v: Approval) => !filtered || p === v.projectId
+  const names = new Map(projects.map((project) => [project.id, project.name]))
+  const match = (v: Approval) =>
+    (!v.projectId || names.has(v.projectId)) && (!filtered || p === v.projectId)
+  const scope = (v: Approval) => (v.projectId ? names.get(v.projectId) : '워크스페이스')
   const pending = approvals.data?.filter(match)
   const codes = challenges.data?.filter((c) => match(c) && c.approvalStatus === 'approved')
   function decide(id: string, decision: string) {
@@ -144,28 +177,26 @@ function Inbox({ queue }: { queue: Queue }) {
   }
   return (
     <div className="d-scroll">
-      <div className="d-page">
-        <div className="d-row">
-          <h2>승인 및 인증</h2>
-          <span className="d-end" />
-          <Scope filtered={filtered} set={set} />
-          <button title="새로고침" onClick={reload}>
-            <RefreshCw />
-          </button>
-        </div>
-        {!writable ? (
-          <p>승인 요청은 멤버만 확인할 수 있습니다.</p>
-        ) : !pending || !codes ? (
+      <div className="d-page d-overview">
+        <StageHeader title="승인 및 인증" filtered={filtered} set={set} reload={reload} />
+        {!pending || !codes ? (
           <Status error={approvals.error || challenges.error} reload={reload} />
         ) : (
           <>
-            {!pending.length && !codes.length && <p className="d-card">처리할 요청이 없습니다.</p>}
+            {!pending.length && !codes.length && (
+              <p className="d-row">
+                <CircleCheck />
+                처리할 요청이 없습니다.
+              </p>
+            )}
             {pending.map((a) => (
-              <div className="d-card d-row" key={a.id}>
+              <div className="d-card d-row d-request" key={a.id}>
                 <ShieldCheck />
                 <div>
-                  {a.label}
-                  <small>{date(a.expiresAt)}까지</small>
+                  <b>{a.label}</b>
+                  <small>
+                    {scope(a)} · {date(a.expiresAt)}까지
+                  </small>
                 </div>
                 <button className="d-end" onClick={() => decide(a.id, 'reject')}>
                   거절
@@ -178,7 +209,7 @@ function Inbox({ queue }: { queue: Queue }) {
             {codes.map((c) => (
               <form
                 key={c.id}
-                className="d-card d-stack"
+                className="d-card d-stack d-request"
                 autoComplete="off"
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -194,8 +225,12 @@ function Inbox({ queue }: { queue: Queue }) {
                   }, '인증번호를 전달했습니다.')
                 }}
               >
-                <b>{c.label}</b>
-                <small>{date(c.expiresAt)}까지 · 이 기기에서 한 번만 입력할 수 있습니다.</small>
+                <div>
+                  <b>{c.label}</b>
+                  <small>
+                    {scope(c)} · {date(c.expiresAt)}까지 · 이 기기에서 한 번만 입력할 수 있습니다.
+                  </small>
+                </div>
                 <div className="d-row">
                   <input
                     aria-label="인증번호"
@@ -226,11 +261,42 @@ function Google() {
   const connect = [events.error, files.error].some(
     (e) => e instanceof RequestError && e.code === 'google_reauth'
   )
+  if (
+    events.error instanceof RequestError &&
+    files.error instanceof RequestError &&
+    events.error.code === files.error.code &&
+    (connect || events.error.code === 'google_not_configured')
+  ) {
+    return (
+      <section>
+        <h3 className="d-row">
+          <CalendarDays />
+          Google 캘린더 및 Drive
+        </h3>
+        <div className="d-row">
+          <p>{failure(events.error)}</p>
+          {connect ? (
+            <a href="/api/google/start">Google 계정 연결</a>
+          ) : (
+            <button
+              onClick={() => {
+                events.reload()
+                files.reload()
+              }}
+            >
+              <RefreshCw />
+              다시 시도
+            </button>
+          )}
+        </div>
+      </section>
+    )
+  }
   return (
     <>
       <div className="d-row">
         <CalendarDays />
-        <h2>Google 캘린더</h2>
+        <h3>Google 캘린더</h3>
         <span className="d-end" />
         <button aria-pressed={!week} onClick={() => change(false)}>
           오늘
@@ -262,7 +328,7 @@ function Google() {
       )}
       <div className="d-row">
         <File />
-        <h2>최근 Drive 문서</h2>
+        <h3>최근 Drive 문서</h3>
         <button className="d-end" title="Drive 새로고침" onClick={files.reload}>
           <RefreshCw />
         </button>
@@ -303,173 +369,445 @@ function Google() {
     </>
   )
 }
+// The index is Core's current verified subset. Accepted question history can
+// also contain superseded or evicted rules, so it cannot stand in for the index.
+function savedRules(content: string, names: Map<string, string>, projectId: string | null) {
+  const rules: string[] = []
+  for (const line of content.split('\n')) {
+    if (!line) continue
+    const match = /^- \[프로젝트 ([^\]]+)\] (.+)$/.exec(line)
+    if (!match) {
+      if (!projectId && !line.startsWith('- [프로젝트')) rules.push(line)
+      continue
+    }
+    const [, id, rule] = match
+    const name = names.get(id)
+    if (name && (!projectId || id === projectId)) rules.push(name + ' · ' + rule)
+  }
+  return rules
+}
+
+function pendingQuestions(questions: Question[], notes: Note[], projectId: string | null) {
+  const bySource = new Map(notes.map((n) => [n.sourceTranscriptId, n]))
+  return questions.flatMap((q) => {
+    if (q.status !== 'pending') return []
+    // A summary is prose, never a project identifier. Only link the candidate
+    // records referenced by this user's question, all in the same scope.
+    if (new Set(q.evidenceTranscriptIds).size !== q.evidenceTranscriptIds.length) return []
+    const evidence: Note[] = []
+    for (const source of q.evidenceTranscriptIds) {
+      const note = bySource.get(source)
+      if (
+        !note ||
+        note.status !== 'candidate' ||
+        note.contentMd !== q.proposedRuleMd ||
+        (evidence.length && note.projectId !== evidence[0].projectId)
+      )
+        return []
+      evidence.push(note)
+    }
+    const id = evidence[0]?.projectId
+    if (projectId && projectId !== id) return []
+    return [{ q, evidence, id }]
+  })
+}
+
+function MorningQuestion({
+  question,
+  evidence,
+  project,
+  reload
+}: {
+  question: Question
+  evidence: Note[]
+  project: string
+  reload: () => void
+}) {
+  const { client, root, run, notify } = useHost()
+  const [saving, setSaving] = useState(false)
+  function decide(decision: 'accept' | 'dismiss') {
+    setSaving(true)
+    run(async () => {
+      try {
+        const path = root + '/arcadia/questions/' + encodeURIComponent(question.id)
+        await client.request(path, post({ decision }))
+        notify(decision === 'accept' ? '규칙으로 저장했습니다.' : '질문을 넘겼습니다.')
+      } catch (error) {
+        if (error instanceof RequestError && error.code === 'evidence_changed')
+          notify('근거가 달라져 규칙을 저장할 수 없습니다.')
+        else throw error
+      } finally {
+        setSaving(false)
+        reload()
+      }
+    })
+  }
+  return (
+    <article className="d-card d-stack d-request">
+      <div className="d-row">
+        <b>{project}</b>
+        <span className="d-state">승인 대기</span>
+        <small className="d-end">{question.shownDate}</small>
+      </div>
+      <div className="d-proposal">{question.proposedRuleMd}</div>
+      <div className="d-row">
+        <p>{evidence.length > 1 && '같은 요청이 반복됐습니다. '}앞으로 이 규칙을 적용할까요?</p>
+        <div className="d-row d-end">
+          <button disabled={saving} onClick={() => decide('dismiss')}>
+            넘기기
+          </button>
+          <button disabled={saving} className="d-primary" onClick={() => decide('accept')}>
+            규칙으로 저장
+          </button>
+        </div>
+      </div>
+      {evidence.length > 0 && (
+        <details>
+          <summary>근거 기록 {evidence.length}건 보기</summary>
+          <ol className="d-records">
+            {evidence.map((note) => (
+              <li key={note.id}>
+                <time dateTime={note.createdAt}>{date(note.createdAt)}</time>
+                <div>{note.contentMd}</div>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </article>
+  )
+}
+
 function Arcadia() {
-  const { root, projectId: p, writable, client, run } = useHost()
+  const { root, projects, projectId, refresh } = useHost()
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
   const path = root + '/arcadia'
   const q = useResource<Question[]>(path + '/questions', ['arcadia:question'])
   const n = useResource<Note[]>(path + '/notes', ['arcadia:question'])
   const index = useResource<{ contentMd: string }>(path + '/index', ['arcadia:question'])
   const [filtered, set] = useState(false)
-  const notes = n.data?.filter((v) => !filtered || v.projectId === p)
-  const questions = q.data?.filter((v) => v.status === 'pending')
-  const decide = (id: string, decision: string) =>
-    run(async () => {
-      await client.request(path + '/questions/' + id, post({ decision }))
-      q.reload()
-      n.reload()
-      index.reload()
-    })
+  const scope = filtered ? projectId : null
+  const names = new Map(projects.map((p) => [p.id, p.name]))
+  const notes = n.data?.filter(
+    (v) => (v.projectId === null || names.has(v.projectId)) && (!scope || v.projectId === scope)
+  )
+  const questions = q.data && notes && pendingQuestions(q.data, notes, scope)
+  const rules = index.data && savedRules(index.data.contentMd, names, scope)
+  function reload() {
+    void refresh()
+    q.reload()
+    n.reload()
+    index.reload()
+  }
+  const error = q.error || n.error || index.error
   return (
     <div className="d-scroll">
-      <div className="d-page">
-        <div className="d-row">
-          <h2>아르카디아</h2>
-          <span className="d-end" />
-          <Scope filtered={filtered} set={set} />
-          <button
-            title="새로고침"
-            onClick={() => {
-              q.reload()
-              n.reload()
-              index.reload()
-            }}
-          >
-            <RefreshCw />
-          </button>
-        </div>
-        {!filtered && (
-          <>
-            <h3>아침 질문</h3>
-            {!questions ? (
-              <Status {...q} />
-            ) : !questions.length ? (
-              <p>새 질문이 없습니다.</p>
-            ) : (
-              questions.map((v) => (
-                <div className="d-card" key={v.id}>
-                  <b>{v.patternSummary}</b>
-                  <pre>{v.proposedRuleMd}</pre>
-                  <small>
-                    {v.shownDate} · 근거 대화 {v.evidenceTranscriptIds.length}개
-                  </small>
-                  {writable && (
-                    <div className="d-row">
-                      <button onClick={() => decide(v.id, 'dismiss')}>넘기기</button>
-                      <button className="d-primary" onClick={() => decide(v.id, 'accept')}>
-                        규칙으로 저장
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-            <h3>확인한 규칙</h3>
-            {index.data ? (
-              <pre className="d-card">{index.data.contentMd || '저장된 규칙이 없습니다.'}</pre>
-            ) : (
-              <Status {...index} />
-            )}
-          </>
-        )}
-        <h3>기록</h3>
-        {!notes ? (
-          <Status {...n} />
-        ) : !notes.length ? (
-          <p>아직 기록이 없습니다.</p>
+      <div className="d-page d-overview">
+        <StageHeader title="아르카디아" filtered={filtered} set={set} reload={reload} />
+        {error ? (
+          <Status error={error} reload={reload} />
         ) : (
-          notes.map((v) => (
-            <div className="d-card" key={v.id}>
-              <small>
-                {date(v.createdAt)} · {v.status}
-              </small>
-              <pre>{v.contentMd}</pre>
-            </div>
-          ))
+          <>
+            <section aria-label="아침 질문">
+              <h3>아침 질문</h3>
+              {!questions ? (
+                <Status reload={reload} />
+              ) : !questions.length ? (
+                <p>새 질문이 없습니다.</p>
+              ) : (
+                questions.map(({ q: question, evidence, id }) => (
+                  <MorningQuestion
+                    key={question.id}
+                    question={question}
+                    project={id ? names.get(id)! : '워크스페이스'}
+                    evidence={evidence}
+                    reload={reload}
+                  />
+                ))
+              )}
+            </section>
+            <section aria-label="확인한 규칙">
+              <h3>확인한 규칙</h3>
+              {!rules ? (
+                <Status {...index} />
+              ) : !rules.length ? (
+                <p>저장된 규칙이 없습니다.</p>
+              ) : (
+                <ul className="d-records">
+                  {rules.map((rule, i) => (
+                    <li key={i} className="d-row">
+                      <span className="d-state">
+                        <Check />
+                        승인 완료
+                      </span>
+                      <span>{rule}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            {!scope && <Wiki path={path + '/wiki'} />}
+            <section aria-label="기록">
+              <h3>기록</h3>
+              {!notes ? (
+                <Status {...n} />
+              ) : !notes.length ? (
+                <p>아직 기록이 없습니다.</p>
+              ) : (
+                <ol className="d-records">
+                  {notes.map((v) => (
+                    <li key={v.id}>
+                      <div className="d-row">
+                        <b>{v.projectId ? names.get(v.projectId) : '워크스페이스'}</b>
+                        <small>{v.status === 'candidate' ? '규칙 후보' : '기록됨'}</small>
+                        <time className="d-end" dateTime={v.createdAt}>
+                          {date(v.createdAt)}
+                        </time>
+                      </div>
+                      <div>{v.contentMd}</div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </>
         )}
       </div>
     </div>
   )
 }
+
+function Wiki({ path }: { path: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="d-wiki" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <BookOpen /> 위키 문서방 · 읽기 전용
+      </summary>
+      {open && <WikiReader path={path} />}
+    </details>
+  )
+}
+
+function WikiReader({ path }: { path: string }) {
+  const { client } = useHost()
+  const [room, setRoom] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [content, setContent] = useState<string>()
+  const validRoom = Id.safeParse(room).success
+  const validName = Id.safeParse(name).success
+  async function request(action: 'enable' | 'disable' | 'read') {
+    if (busy || !validRoom || (action === 'read' && !validName)) return
+    setBusy(true)
+    setMessage('')
+    setContent(undefined)
+    const base = path + '/' + encodeURIComponent(room)
+    try {
+      if (action === 'read') {
+        const doc = await client.request<{ contentMd: string }>(base + '/' + encodeURIComponent(name))
+        setContent(doc.contentMd)
+      } else {
+        const enabled = action === 'enable'
+        await client.request(base, updated('PUT', { enabled }))
+        setMessage(
+          enabled ? '이 문서방의 읽기를 허용했습니다.' : '이 문서방의 읽기 허용을 해제했습니다.'
+        )
+      }
+    } catch (error) {
+      setMessage(
+        error instanceof RequestError && error.code === 'wiki_unavailable'
+          ? '연결된 문서방과 읽기 허용 여부, 문서 이름을 확인하세요.'
+          : failure(error)
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="d-stack">
+      <p>기본값은 꺼짐입니다. 서버에 연결된 문서방만 읽을 수 있습니다.</p>
+      <div className="d-row">
+        <input
+          aria-label="문서방 ID"
+          placeholder="문서방 ID"
+          value={room}
+          disabled={busy}
+          onChange={(e) => {
+            setRoom(e.target.value)
+            setMessage('')
+            setContent(undefined)
+          }}
+        />
+        <button disabled={busy || !validRoom} onClick={() => request('enable')}>
+          읽기 허용
+        </button>
+        <button disabled={busy || !validRoom} onClick={() => request('disable')}>
+          허용 해제
+        </button>
+      </div>
+      <form
+        className="d-row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void request('read')
+        }}
+      >
+        <input
+          aria-label="문서 이름"
+          placeholder="문서 이름 (.md 제외)"
+          value={name}
+          disabled={busy}
+          onChange={(e) => {
+            setName(e.target.value)
+            setMessage('')
+            setContent(undefined)
+          }}
+        />
+        <button disabled={busy || !validRoom || !validName}>문서 열기</button>
+      </form>
+      {((room && !validRoom) || (name && !validName)) && (
+        <small>
+          영문이나 숫자로 시작하고 영문, 숫자, 밑줄, 마침표, 콜론, 하이픈만 사용하세요. 최대 128자입니다.
+        </small>
+      )}
+      {(message || busy) && <p role="status">{busy ? '처리 중…' : message}</p>}
+      {content !== undefined && <pre className="d-card">{content || '빈 문서입니다.'}</pre>}
+    </div>
+  )
+}
+
 function Apps() {
-  const { root } = useHost()
-  const apps = useResource<App[]>(root + '/apps', ['app:changed'])
+  const { root, projectId, focus } = useHost()
+  const [filtered, set] = useState(false)
+  const query = filtered && projectId ? '?projectId=' + encodeURIComponent(projectId) : ''
+  const [revision, bump] = useState(0)
+  const apps = useResource<App[]>(root + '/apps' + query, ['app:changed'])
   return (
     <div className="d-scroll">
-      <div className="d-page">
-        <div className="d-row">
-          <h2>전역 앱</h2>
-          <button title="새로고침" className="d-end" onClick={apps.reload}>
-            <RefreshCw />
-          </button>
-        </div>
+      <div className="d-page d-overview">
+        <StageHeader
+          title="전역 앱"
+          filtered={filtered}
+          set={set}
+          reload={() => {
+            apps.reload()
+            bump((n) => n + 1)
+          }}
+        />
         {!apps.data ? (
           <Status {...apps} />
         ) : !apps.data.length ? (
-          <p className="d-card">보드에서 반복 작업을 위한 산출물을 전역 앱으로 승격하세요.</p>
+          <section className="d-card d-stack">
+            <h3>{filtered ? '이 프로젝트에서 승격한 앱이 없습니다.' : '아직 등록된 앱이 없습니다.'}</h3>
+            <p>
+              프로젝트 보드에서 산출물을 만들고 ‘전역 앱 승격’을 누르면 예약한 주기에 맞춰 실행됩니다.
+            </p>
+            {projectId && <button onClick={() => focus(projectId)}>프로젝트 보드 열기</button>}
+          </section>
         ) : (
-          apps.data.map((a) => <AppPanel key={a.id} app={a} refresh={apps.reload} />)
+          apps.data.map((a) => <AppPanel key={a.id + ':' + revision} app={a} refresh={apps.reload} />)
         )}
       </div>
     </div>
   )
 }
+
+function appStatus(status?: string | null) {
+  switch (status) {
+    case 'no_data':
+      return '정산 자료 없음'
+    case 'ok':
+      return '정상'
+    case 'over_limit':
+      return '일일 한도 도달'
+    case 'error':
+    case 'failed':
+      return '실행 실패'
+    default:
+      return '결과 미확인'
+  }
+}
+
+type AppResult = { status?: string; totalUsd?: number | null; daily_limit_usd?: number }
+
 function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
   const { root, writable, run, client } = useHost()
   const path = root + '/apps/' + encodeURIComponent(app.id)
   const kv = useResource<Record<string, unknown>>(path + '/kv', ['app:changed'])
-  const [result, show] = useState('')
-  const enabled = writable && app.enabled
+  const [result, show] = useState<AppResult>()
+  const [busy, setBusy] = useState(false)
+  const enabled = writable && app.enabled && !busy
+  const schedule = app.manifest.schedule === '*/5 * * * *' ? '5분마다' : app.manifest.schedule
+  function execute(tool: string) {
+    setBusy(true)
+    show(undefined)
+    run(async () => {
+      try {
+        show(await client.request<AppResult>(path + '/tools/' + encodeURIComponent(tool), post()))
+        kv.reload()
+        refresh()
+      } finally {
+        setBusy(false)
+      }
+    })
+  }
   return (
     <section className="d-card d-stack">
       <div className="d-row">
         <h3>{app.name}</h3>
-        <small>
-          {app.enabled ? '사용 중' : '사용 중지'} · v{app.manifest.version}
-        </small>
+        <small>v{app.manifest.version}</small>
+        <span className="d-end d-state">{app.enabled ? '사용 중' : '사용 중지'}</span>
       </div>
-      <small>
-        실행 주기 {app.manifest.schedule} ·{' '}
-        {app.lastRunAt ? date(app.lastRunAt) + ' ' + (app.lastStatus || '') : '실행 기록 없음'}
-      </small>
+      <div className="d-row d-schedule">
+        <span>실행 주기 · {schedule}</span>
+        {app.lastRunAt ? (
+          <>
+            <span>최근 실행 · {date(app.lastRunAt)}</span>
+            <b className={app.lastStatus === 'over_limit' ? 'd-warning' : undefined}>
+              {appStatus(app.lastStatus)}
+            </b>
+          </>
+        ) : (
+          <span>{app.enabled ? '첫 예약 실행 대기 중' : '실행 기록 없음'}</span>
+        )}
+      </div>
       {!kv.data ? (
         <Status {...kv} />
       ) : (
         app.manifest.mobileSheet.widgets.map((w, i) => {
           if (w.type === 'action')
             return (
-              <button
-                key={i}
-                disabled={!enabled}
-                className="d-primary"
-                onClick={() =>
-                  run(async () => {
-                    const output = await client.request(
-                      path + '/tools/' + encodeURIComponent(w.tool),
-                      post()
-                    )
-                    show(JSON.stringify(output, null, 2) ?? '실행했습니다.')
-                    kv.reload()
-                    refresh()
-                  })
-                }
-              >
+              <button key={i} disabled={!enabled} className="d-primary" onClick={() => execute(w.tool)}>
                 <Play />
-                {w.label}
+                {busy ? '실행 중…' : w.label}
               </button>
             )
-          const v = Number(kv.data![w.key])
+          const v = kv.data![w.key]
+          if (typeof v !== 'number' || !Number.isFinite(v))
+            return (
+              <p key={i}>
+                {w.label} ·{' '}
+                {w.key === 'spend_ratio'
+                  ? '오늘 정산 자료를 기다리고 있습니다.'
+                  : '값을 확인할 수 없습니다.'}
+              </p>
+            )
           if (w.type === 'progress')
             return (
               <label key={i}>
-                {w.label} {Number.isFinite(v) ? Math.round(v * 100) + '%' : '측정 전'}
-                <progress value={Number.isFinite(v) ? v : 0} max={1} />
+                {w.label} {Math.round(v * 100)}%
+                <progress value={Math.min(v, 1)} max={1} />
               </label>
             )
           return (
             <Slider
               key={w.key + v}
               label={w.label || (w.key === 'daily_limit_usd' ? '일일 한도 (USD)' : w.key)}
-              value={Number.isFinite(v) ? v : w.min}
+              value={v}
               {...{ min: w.min, max: w.max, step: w.step }}
               enabled={enabled}
               save={(value) =>
@@ -482,7 +820,13 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
           )
         })
       )}
-      {result && <pre>{result}</pre>}
+      {result && (
+        <pre role="status">
+          직접 실행 결과 · {result.status ? appStatus(result.status) : '실행 완료'}
+          {typeof result.totalUsd === 'number' && ` · 사용액 ${result.totalUsd}달러`}
+          {typeof result.daily_limit_usd === 'number' && ` · 한도 ${result.daily_limit_usd}달러`}
+        </pre>
+      )}
     </section>
   )
 }
