@@ -144,5 +144,59 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     true
   )
+  // A separate browser context gets a real guest login and cannot inherit the author's controls or drafts.
+  const guest = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    locale: 'ko-KR',
+    serviceWorkers: 'block',
+    hasTouch: true,
+    isMobile: true
+  })
+  guest.setDefaultTimeout(8000)
+  guest.on('pageerror', (e) => errors.push(e.name))
+  await guest.route(
+    (url) => url.origin !== origin,
+    (route) => route.abort()
+  )
+  await guest.routeWebSocket(
+    (url) => url.origin !== origin.replace('http:', 'ws:'),
+    (route) => route.close()
+  )
+  const registration = await guest.request.post(origin + '/api/auth/register', {
+    headers: { origin },
+    data: { name: '검토자', email: randomUUID() + '@example.invalid', password: randomUUID() }
+  })
+  assert.equal(registration.status(), 200)
+  const { user } = await registration.json()
+  await api(ws + '/invites', { userId: user.id, role: 'guest' })
+  await guest.addInitScript(
+    ([key, value]) => localStorage.setItem(key, value),
+    ['aibo:space:' + user.id, ws.split('/').at(-1)]
+  )
+  await guest.goto(origin + '/mobile/')
+  await guest.getByRole('button', { name: '업무', exact: true }).tap()
+  await guest.getByRole('button', { name: '이슈', exact: true }).tap()
+  const scope = guest.locator('.plane')
+  await scope.locator('.aw-open').getByText('기록 보관 기간 검토').tap()
+  await scope.locator('.pl-detail h3').waitFor()
+  await scope.getByText(/읽기 전용/).waitFor()
+  assert.equal(await scope.locator('.pl-detail select:enabled').count(), 0)
+  assert.equal(
+    await scope
+      .getByRole('button', {
+        name: /새 이슈|빠른 추가|초안 열기|위임|보드에 참조|구독|삭제 요청|하위 이슈 만들기/
+      })
+      .count(),
+    0
+  )
+  assert.equal(await scope.locator('[title="제목 편집"],[title="설명 편집"],textarea').count(), 0)
+  if (process.env.PLANE_SHOTS)
+    await guest.screenshot({ path: process.env.PLANE_SHOTS + '/mobile-guest-390.png' })
+  const denied = await guest.request.post(origin + issues, {
+    headers: { origin },
+    data: { title: '권한 확인' }
+  })
+  assert.equal(denied.status(), 403)
+  assert.equal((await api(issues)).length, 2)
   assert.deepEqual(errors, [])
 })

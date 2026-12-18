@@ -1,10 +1,50 @@
 import { useSyncExternalStore } from 'react'
-import { Id } from '@aibo/protocol'
+import { Id, type AiboClient } from '@aibo/protocol'
 import { usePlane } from './context.tsx'
 
-// The displayed list scope may change while visiting the inbox. Keep the
-// original login + exact API resource, never a project-wide "last approval".
-const volatile = new Map<string, string>()
+type Client = Pick<AiboClient, 'request'>
+const valid = (value: unknown): value is string => Id.safeParse(value).success
+const resources = ['issues', 'labels', 'cycles', 'modules']
+
+// Never derive a DELETE request from web storage, caller-supplied URLs or
+// the inbox label. The authenticated Core resolves an approved action for
+// this exact login. Its original Tier 2 guard independently consumes it.
+export async function finalizePlaneApproval(
+  client: Client,
+  userId: string,
+  workspaceId: string,
+  approvalId: string
+): Promise<boolean> {
+  if (![userId, workspaceId, approvalId].every(valid)) return false
+  const base = '/api/workspaces/' + workspaceId
+  const row = await client.request<Record<string, unknown>>(base + '/plane-approvals/' + approvalId)
+  if (
+    !row ||
+    row.ready !== true ||
+    row.approvalId !== approvalId ||
+    row.userId !== userId ||
+    row.workspaceId !== workspaceId ||
+    row.method !== 'DELETE' ||
+    row.action !== 'plane.delete' ||
+    !valid(row.projectId) ||
+    !valid(row.targetId) ||
+    typeof row.kind !== 'string' ||
+    !resources.includes(row.kind) ||
+    Object.keys(row).length !== 9
+  )
+    return false
+  const path =
+    row.kind === 'issues'
+      ? base + '/issues/'
+      : base + '/projects/' + row.projectId + '/' + row.kind + '/'
+  const result = await client.request<{ id: string }>(
+    path + row.targetId + '?approvalId=' + approvalId,
+    { method: 'DELETE' }
+  )
+  if (result?.id !== row.targetId) throw new Error('삭제 결과를 확인할 수 없습니다.')
+  return true
+}
+
 // A modal can close and reopen before the first response arrives.
 const pending = new Set<string>()
 const listeners = new Set<() => void>()
@@ -17,58 +57,37 @@ function subscribe(fn: () => void) {
 function publish() {
   for (const fn of listeners) fn()
 }
-function recall(key: string) {
-  try {
-    return sessionStorage.getItem(key) || volatile.get(key)
-  } catch {
-    return volatile.get(key)
-  }
-}
-function remember(key: string, id?: string) {
-  if (id) volatile.set(key, id)
-  else volatile.delete(key)
-  try {
-    if (id) sessionStorage.setItem(key, id)
-    else sessionStorage.removeItem(key)
-  } catch {
-    /* The same window still has its in-memory retry. */
-  }
-}
-
 export function useDeletion(projectId: string, url: string) {
   const c = usePlane()
-  const key =
-    'aibo.plane.delete.' +
-    JSON.stringify([c.catalog.deviceId, c.p.userId, c.p.workspaceId, projectId, url])
-  const state = useSyncExternalStore(subscribe, () => (pending.has(key) ? null : (recall(key) ?? '')))
-  const busy = state === null
-  const approval = state ?? recall(key)
-  async function remove(success: () => void) {
-    if (busy || pending.has(key)) return
+  const key = JSON.stringify([c.catalog.deviceId, c.p.userId, c.p.workspaceId, projectId, url])
+  const busy = useSyncExternalStore(subscribe, () => pending.has(key))
+  async function remove() {
+    if (pending.has(key)) return
     pending.add(key)
     publish()
     try {
       await c.run(async () => {
         try {
-          await c.client.request(url + (approval ? '?approvalId=' + encodeURIComponent(approval) : ''), {
-            method: 'DELETE'
-          })
+          await c.client.request(url, { method: 'DELETE' })
         } catch (e) {
-          const { code, details } = e as { code?: string; details?: { approvalId?: string } }
-          const parsed = Id.safeParse(details?.approvalId)
-          if (code === 'approval_required' && parsed.success) remember(key, parsed.data)
-          else if (code === 'invalid_approval' || code === 'not_found') remember(key)
-          throw e
+          const error = e as { status?: number; code?: string; details?: { approvalId?: unknown } }
+          if (
+            error.status !== 409 ||
+            error.code !== 'approval_required' ||
+            !valid(error.details?.approvalId)
+          )
+            throw e
+          c.setDeleting(undefined)
+          c.setManage(undefined)
+          c.notify('받은 편지함에서 승인하면 즉시 삭제됩니다.')
+          return
         }
-        remember(key)
-        c.reload()
-        c.refresh()
-        success()
+        throw new Error('삭제 승인 요청을 확인할 수 없습니다.')
       })
     } finally {
       pending.delete(key)
       publish()
     }
   }
-  return { busy, remove, label: approval ? '승인 후 삭제' : '삭제 요청' }
+  return { busy, remove }
 }

@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { request, chromium } from 'playwright'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { build } from 'esbuild'
 import { desktop } from '../desktop/fixture.mjs'
 
 const screenshot = async (page, name) => {
@@ -635,51 +637,76 @@ test('Plane regression · same-window Tier 2 approval follows the exact label an
     await page.getByRole('dialog').getByRole('button', { name: '라벨', exact: true }).click()
     await field('관리 항목').selectOption(label.id)
   }
-  const approve = async () => {
-    await press('Escape')
-    await page.getByTitle('받은 편지함', { exact: true }).click()
-    const yes = page.getByRole('button', { name: '승인', exact: true })
-    await yes.click()
-    await yes.waitFor({ state: 'hidden' })
-  }
-  const del = async (name, status, approvalId = null) => {
+  const account = (await api('/api/auth/me')).user.id
+  const installed = readFileSync('apps/desktop/src/global.tsx', 'utf8').includes('finalizePlaneApproval')
+  await bridge(page)
+  async function requestDelete() {
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'DELETE'),
-      page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+      page.getByRole('dialog').getByRole('button', { name: '삭제 요청', exact: true }).click()
     ])
-    assert.equal(res.status(), status)
-    assert.equal(new URL(res.url()).searchParams.get('approvalId'), approvalId)
-    return res.json()
+    assert.equal(res.status(), 409)
+    const { approvalId } = await res.json()
+    assert(approvalId)
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    return approvalId
+  }
+  const finalize = (approvalId) =>
+    page.evaluate(
+      (params) => window.planeTest.finalize(...params),
+      [account, ws.split('/').at(-1), approvalId]
+    )
+  async function approve(approvalId, url, label) {
+    assert.equal(await finalize(approvalId), false)
+    const queue = await api(ws + '/approvals')
+    assert.equal(queue.length, 1)
+    assert(queue[0].label.includes(label) && queue[0].label.includes('승인 즉시 실행'))
+    await page.getByTitle('받은 편지함', { exact: true }).click()
+    const yes = page.getByRole('button', { name: '승인', exact: true })
+    const deleted = page.waitForResponse(
+      (r) => r.request().method() === 'DELETE' && r.url().endsWith(url + '?approvalId=' + approvalId)
+    )
+    await yes.click()
+    await yes.waitFor({ state: 'hidden' })
+    // This branch predates the integrating shell. Simulate only the
+    // post-approval call site until that shell is present.
+    if (!installed) assert.equal(await finalize(approvalId), true)
+    assert.equal((await deleted).status(), 200)
+    assert.equal(await finalize(approvalId), false)
+    assert.equal(await page.getByRole('dialog').count(), 0)
   }
   await manage()
-  const first = await del('삭제 요청', 409)
-  assert(first.approvalId)
-  await del('승인 후 삭제', 409, first.approvalId)
-  assert.equal((await api(ws + '/approvals')).length, 1)
-  await approve()
-  await manage()
-  await button('승인 후 삭제').waitFor({ timeout: 1800 })
-  await field('관리 항목').selectOption(retained.id)
-  await button('삭제 요청').waitFor()
+  const first = await requestDelete()
+  await button('프로젝트 설정').click()
+  await button('사이클, 모듈, 라벨 관리').click()
+  await page.getByRole('dialog').getByRole('button', { name: '라벨', exact: true }).click()
   await field('관리 항목').selectOption(label.id)
-  await del('승인 후 삭제', 200, first.approvalId)
+  assert.equal(await requestDelete(), first)
+  await page.evaluate(
+    (args) => {
+      sessionStorage.setItem('aibo.plane.delete.' + JSON.stringify(args), '../../unrelated')
+    },
+    [account, ws, root + '/labels/' + retained.id]
+  )
+  await approve(first, root + '/labels/' + label.id, label.name)
   assert.deepEqual(
     (await api(root + '/labels')).map((l) => l.id),
     [retained.id]
   )
-  await press('Escape')
-  const issueDelete = async () => {
-    await button(issue.issueKey + ' 더 보기').click()
-    await button('삭제 요청').click()
-    await page.getByRole('dialog', { name: '이슈 삭제 확인' }).waitFor()
-  }
-  await issueDelete()
-  const second = await del('삭제 요청', 409)
-  await approve()
   await open()
   await button('전체 워크스페이스').click()
-  await issueDelete()
-  await del('승인 후 삭제', 200, second.approvalId)
+  await button(issue.issueKey + ' 더 보기').click()
+  await button('삭제 요청').click()
+  await page.getByRole('dialog', { name: '이슈 삭제 확인' }).waitFor()
+  await page.evaluate(() =>
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('denied', 'SecurityError')
+      }
+    })
+  )
+  const second = await requestDelete()
+  await approve(second, ws + '/issues/' + issue.id, issue.issueKey)
   assert.equal((await api(root + '/issues')).length, 0)
   assert.equal((await api(ws + '/approvals')).length, 0)
 })
@@ -765,4 +792,366 @@ test('Plane regression · preserve a changed issue as an edit across scope and r
   assert.equal(rows[0].id, row.id)
   assert.equal(rows[0].title, '수정한 제목')
   assert.equal(rows[0].descriptionMd, '수정한 본문')
+})
+
+// Browser adapter for the two new shell callbacks. Uses the real bundled
+// work-ui exports and the same authenticated Core without editing the shell.
+async function bridge(page) {
+  const built = await build({
+    bundle: true,
+    write: false,
+    jsx: 'automatic',
+    loader: { '.css': 'empty' },
+    define: { 'process.env.NODE_ENV': '"production"' },
+    stdin: {
+      resolveDir: process.cwd(),
+      loader: 'tsx',
+      contents: `
+      import {createRoot} from 'react-dom/client'
+      import {IssuesView,finalizePlaneApproval} from '@aibo/work-ui'
+      import {request} from '@aibo/client'
+      const client={request,subscribe:()=>()=>{},send:()=>{}}
+      window.planeTest={
+        finalize:(...params)=>finalizePlaneApproval(client,...params),
+        mount:(props)=>{
+          const host=document.createElement('main')
+          host.className='test-focus'
+          document.body.replaceChildren(host)
+          Object.assign(host.style,{position:'fixed',inset:0})
+          const root=createRoot(host)
+          window.planeTest.unmount=()=>root.unmount()
+          window.planeTest.changes=[]
+          function focus(id){
+            window.planeTest.changes.push(id??null)
+            const url=new URL(location.href)
+            if(id)url.searchParams.set('issue',id)
+            else url.searchParams.delete('issue')
+            history.replaceState(null,'',url)
+          }
+          root.render(<IssuesView client={client} {...props} onFocusChange={focus}/>)
+        }
+      }`
+    }
+  })
+  await page.evaluate(built.outputFiles[0].text)
+}
+test('Plane QA2 · closed filter Escape, quick input focus exit, storage failures and keyboard navigation', async (t) => {
+  const { open, button, field, page, press, create } = await setup(t)
+  await create('상태 선택 검사')
+  await open()
+  await button('목록 보기').click()
+  for (let i = 0; i < 22 && !(await page.locator('select[aria-label="상태 필터"]:focus').count()); i++)
+    await press('Tab')
+  await page.locator('select[aria-label="상태 필터"]:focus').waitFor()
+  await press('Escape')
+  await page.getByRole('tab', { name: '보드', exact: true }).waitFor()
+  await open()
+  const quick = async (name) => {
+    await page.locator('.pl-add').first().click()
+    await field('빠른 제목').fill(name)
+  }
+  await quick('키보드 이동')
+  await press('Shift+Tab')
+  await press('Escape')
+  await page.getByRole('tab', { name: '보드', exact: true }).waitFor()
+  await open()
+  await button('초안 열기').click()
+  await button('키보드 이동').waitFor()
+  await press('Escape')
+  await quick('기기 저장 오류')
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem
+    window.restoreStorage = () => {
+      Storage.prototype.setItem = save
+    }
+    Storage.prototype.setItem = function (...args) {
+      if (args[0].endsWith('.drafts')) throw new DOMException('quota', 'QuotaExceededError')
+      return save.apply(this, args)
+    }
+  })
+  await page.getByTitle('받은 편지함', { exact: true }).click()
+  await page.locator('.plane [role=alert]').waitFor()
+  assert.equal(await field('빠른 제목').inputValue(), '기기 저장 오류')
+  await page.evaluate(() => window.restoreStorage())
+  await page.getByTitle('받은 편지함', { exact: true }).click()
+  await open()
+  await button('초안 열기').click()
+  await button('기기 저장 오류').waitFor()
+  await press('Escape')
+  await quick('창 전환')
+  await page.evaluate(() =>
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('denied', 'SecurityError')
+      }
+    })
+  )
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  await open()
+  await button('초안 열기').click()
+  await button('창 전환').waitFor()
+  await press('Escape')
+  // A keyboard-activated rail link dispatches click without pointerdown.
+  await quick('클릭 없는 키보드 이동')
+  await page.getByTitle('받은 편지함', { exact: true }).focus()
+  await press('Enter')
+  await page.locator('.plane').waitFor({ state: 'detached' })
+  await open()
+  await button('초안 열기').click()
+  await button('클릭 없는 키보드 이동').waitFor()
+})
+
+test('Plane QA2 · drain outstanding patches across close and preserve conflicts', async (t) => {
+  const { open, page, button, field, create, api, ws, rows, detail } = await setup(t)
+  const row = await create('원래 제목')
+  const url = ws + '/issues/' + row.id
+  await open()
+  const gate = Promise.withResolvers()
+  const seen = []
+  await page.route('**' + url, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      seen.push(route.request().postDataJSON().title)
+      if (seen.length === 1) await gate.promise
+    }
+    await route.continue()
+  })
+  await rows.click()
+  await page.getByTitle('제목 편집').click()
+  const started = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(url))
+  await field('이슈 제목').fill('중간 제목')
+  await started
+  const complete = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && r.request().postDataJSON().title === '마지막 제목'
+  )
+  try {
+    await field('이슈 제목').fill('마지막 제목')
+    await button('상세 닫기').click()
+    assert.deepEqual(seen, ['중간 제목'])
+  } finally {
+    gate.resolve()
+  }
+  assert.equal((await complete).status(), 200)
+  assert.equal((await api(url)).title, '마지막 제목')
+  assert.deepEqual(seen, ['중간 제목', '마지막 제목'])
+  await rows.getByText('마지막 제목').click()
+  await detail.getByTitle('설명 편집').click()
+  await api(url, { descriptionMd: '동료의 기록' }, 'PATCH')
+  const refused = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(url))
+  await field('이슈 설명').fill('내가 작성한 기록')
+  await button('상세 닫기').click()
+  assert.equal((await refused).status(), 409)
+  assert.equal((await api(url)).descriptionMd, '동료의 기록')
+  await rows.click()
+  await detail.getByText('동료의 기록', { exact: true }).waitFor()
+  await detail.getByText('내가 작성한 기록', { exact: true }).waitFor()
+  await screenshot(page, 'edit-conflict-1620')
+  await button('계속 편집').click()
+  assert.equal(await field('이슈 설명').inputValue(), '내가 작성한 기록')
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(url))
+  await button('내 변경 적용').click()
+  assert.equal((await saved).status(), 200)
+  await detail.locator('.pl-recover').waitFor({ state: 'detached' })
+  assert.equal((await api(url)).descriptionMd, '내가 작성한 기록')
+})
+
+test('Plane QA2 · initial and unmount stay silent, user focus changes update the URL', async (t) => {
+  const { page, api, create, ws, detail, button, rows } = await setup(t)
+  const first = await create('링크로 연 이슈')
+  const second = await create('목록에서 연 이슈')
+  await bridge(page)
+  const props = {
+    workspaceId: ws.split('/').at(-1),
+    userId: (await api('/api/auth/me')).user.id,
+    focusId: first.id
+  }
+  await page.evaluate((p) => window.planeTest.mount(p), props)
+  await detail.getByRole('heading', { name: first.title }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.planeTest.changes), [])
+  await button('상세 닫기').click()
+  await rows.getByText(second.title).click()
+  await detail.getByRole('heading', { name: second.title }).waitFor()
+  await button('미리보기 방식').click()
+  await button('중앙 창').click()
+  await button('상세 페이지 열기').click()
+  assert.equal(new URL(page.url()).searchParams.get('issue'), second.id)
+  await page.evaluate(() => window.planeTest.unmount())
+  assert.deepEqual(await page.evaluate(() => window.planeTest.changes), [null, second.id])
+  const integrated = ['main', 'global'].some((file) =>
+    readFileSync('apps/desktop/src/' + file + '.tsx', 'utf8').includes('onFocusChange')
+  )
+  if (integrated) {
+    await page.goto(new URL('/?workspace=' + props.workspaceId + '&issue=' + first.id, page.url()).href)
+    await detail.getByRole('heading', { name: first.title }).waitFor()
+    await button('상세 닫기').click()
+    assert.equal(new URL(page.url()).searchParams.has('issue'), false)
+    await rows.getByText(second.title).click()
+    await detail.getByRole('heading', { name: second.title }).waitFor()
+    assert.equal(new URL(page.url()).searchParams.get('issue'), second.id)
+  }
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  if (!integrated) {
+    await bridge(page)
+    await page.evaluate(
+      (p) => window.planeTest.mount({ ...p, focusId: new URL(location.href).searchParams.get('issue') }),
+      props
+    )
+  }
+  await detail.getByRole('heading', { name: second.title }).waitFor()
+})
+
+test('Plane QA2 · reject substituted approval targets and propagate execution failure', async () => {
+  const { finalizePlaneApproval } = await import('../../../packages/work-ui/src/plane/approval.ts')
+  const valid = {
+    ready: true,
+    userId: 'owner',
+    workspaceId: 'ws',
+    projectId: 'project',
+    targetId: 'target',
+    approvalId: 'approval',
+    method: 'DELETE',
+    kind: 'issues',
+    action: 'plane.delete'
+  }
+  let entry = valid
+  let failed = false
+  const calls = []
+  const client = {
+    async request(path, init) {
+      if (!init) {
+        assert.equal(path, '/api/workspaces/ws/plane-approvals/approval')
+        return entry
+      }
+      assert.deepEqual(init, { method: 'DELETE' })
+      calls.push(path)
+      if (failed)
+        throw Object.assign(new Error('invalid_approval'), { status: 403, code: 'invalid_approval' })
+      return { id: 'target' }
+    }
+  }
+  const finish = (id = 'approval') => finalizePlaneApproval(client, 'owner', 'ws', id)
+  for (const invalid of ['../approval', 'approval?x=evil', '', null])
+    assert.equal(await finish(invalid), false)
+  for (const other of [
+    { ready: false },
+    { ready: 'true' },
+    { action: 'work.delete' },
+    { userId: 'other' },
+    { workspaceId: 'other' },
+    { projectId: '..' },
+    { targetId: '../files' },
+    { approvalId: 'other' },
+    { method: 'POST' },
+    { kind: 'files' },
+    { kind: 'issues/' },
+    { url: '/api/other' }
+  ]) {
+    entry = { ...valid, ...other }
+    assert.equal(await finish(), false)
+  }
+  assert.deepEqual(calls, [])
+  for (const kind of ['issues', 'cycles', 'modules', 'labels']) {
+    entry = { ...valid, kind }
+    assert.equal(await finish(), true)
+    assert.equal(
+      calls.at(-1),
+      '/api/workspaces/ws/' +
+        (kind === 'issues' ? '' : 'projects/project/') +
+        kind +
+        '/target?approvalId=approval'
+    )
+  }
+  failed = true
+  await assert.rejects(finish(), { status: 403, code: 'invalid_approval' })
+})
+
+test('Plane QA2 · forced unmount while normal draft storage and sessionStorage fail', async (t) => {
+  const { page, api, ws, button, field, open } = await setup(t)
+  await bridge(page)
+  const props = { workspaceId: ws.split('/').at(-1), userId: (await api('/api/auth/me')).user.id }
+  await page.evaluate((p) => window.planeTest.mount(p), props)
+  await page.locator('.pl-add').first().click()
+  await field('빠른 제목').fill('경로 교체 전에 작성')
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.endsWith('.drafts')) throw new DOMException('quota', 'QuotaExceededError')
+      return original.call(this, key, value)
+    }
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('denied', 'SecurityError')
+      }
+    })
+    window.planeTest.unmount()
+  })
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  await open()
+  await button('초안 열기').click()
+  await button('경로 교체 전에 작성').click()
+  assert.equal(await field('제목').inputValue(), '경로 교체 전에 작성')
+  await field('제목').fill('다시 이은 초안')
+  await button('취소').click()
+  await button('초안 열기').click()
+  await button('다시 이은 초안').waitFor()
+  assert.equal(await button('경로 교체 전에 작성').count(), 0)
+})
+
+test('Plane QA2 · a peer update between queued title patches survives reload and draft undo', async (t) => {
+  const { page, api, ws, open, button, field, detail, create, rows } = await setup(t)
+  const row = await create('작성 전 제목')
+  const path = ws + '/issues/' + row.id
+  await open()
+  await rows.click()
+  await detail.getByTitle('제목 편집').click()
+  await page.evaluate(() =>
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('denied', 'SecurityError')
+      }
+    })
+  )
+  const gate = Promise.withResolvers()
+  const ready = Promise.withResolvers()
+  let count = 0
+  await page.route('**' + path, async (route) => {
+    const req = route.request()
+    if (req.method() === 'PATCH' && ++count === 1) {
+      const response = await route.fetch()
+      ready.resolve(response.status())
+      await gate.promise
+      return route.fulfill({ response })
+    }
+    await route.continue()
+  })
+  const refused = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.status() === 409)
+  try {
+    await field('이슈 제목').fill('저장한 중간 제목')
+    assert.equal(await Promise.race([ready.promise, page.waitForTimeout(5000)]), 200)
+    await field('이슈 제목').fill('마지막 작성 내용')
+    await button('상세 닫기').click()
+    await api(path, { title: '나중에 저장된 다른 제목' }, 'PATCH')
+  } finally {
+    gate.resolve()
+  }
+  await refused
+  assert.equal(count, 2)
+  assert.equal((await api(path)).title, '나중에 저장된 다른 제목')
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  await open()
+  await rows.click()
+  await detail.getByRole('heading', { name: '나중에 저장된 다른 제목' }).waitFor()
+  await detail.getByText('마지막 작성 내용', { exact: true }).waitFor()
+  await button('내 변경 취소').click()
+  await detail.locator('.pl-recover').waitFor({ state: 'detached' })
+  await button('실행 취소').click()
+  await detail.getByText('마지막 작성 내용', { exact: true }).waitFor()
+  await button('계속 편집').click()
+  assert.equal(await field('이슈 제목').inputValue(), '마지막 작성 내용')
+  await page.keyboard.press('Escape')
+  await button('내 변경 취소').click()
+  assert.equal((await api(path)).title, '나중에 저장된 다른 제목')
 })

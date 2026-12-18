@@ -128,14 +128,15 @@ function Catalog() {
             </label>
           </>
         )}
+        {item && <small>받은 편지함에서 삭제를 승인하면 선택한 항목을 즉시 삭제합니다.</small>}
         <div className="aw-actions">
           <button disabled={busy} className="aw-primary">
             저장
           </button>
           {item && (
-            <button type="button" disabled={busy} onClick={() => void deletion.remove(() => select(''))}>
+            <button type="button" disabled={busy} onClick={() => void deletion.remove()}>
               <Trash2 />
-              {deletion.label}
+              삭제 요청
             </button>
           )}
         </div>

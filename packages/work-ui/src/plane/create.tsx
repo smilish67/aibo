@@ -38,35 +38,38 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const ref = useRef<HTMLFormElement>(null)
+  const identity = useRef('')
+  function snapshot() {
+    return { project, seed: { ...seed, title: name }, draftId: identity.current }
+  }
   function reset() {
+    release()
     setIsOpen(false)
     setName('')
     setError('')
   }
   function onClose() {
     if (busy) return false
-    if (
-      name.trim() &&
-      project &&
-      !c.preserve({ project, seed: { ...seed, title: name }, draftId: crypto.randomUUID() })
-    )
-      return false
+    if (name.trim() && project && !c.preserve(snapshot())) return false
     reset()
     return true
   }
-  useHandoff(c.handoff, isOpen, onClose)
+  const release = useHandoff(c.handoff, isOpen, onClose, () => {
+    if (name.trim() && project) c.recoverDraft(snapshot())
+  })
   useEffect(() => {
     if (!isOpen || c.palette) return
     const el = ref.current?.querySelector('input')
     if (el && document.activeElement !== el) el.focus()
-    const outside = (e: PointerEvent) => {
+    const outside = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node) && !onClose()) {
         e.preventDefault()
         e.stopPropagation()
       }
     }
-    document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
+    // Cancelling pointerdown alone does not cancel the subsequent click.
+    document.addEventListener('click', outside, true)
+    return () => document.removeEventListener('click', outside, true)
   }, [isOpen, c.palette, name, busy])
   if (!project || !c.canWrite) return null
   const prefix = c.catalog.projects.find((p) => p.id === project)?.keyPrefix
@@ -76,8 +79,9 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
       className="pl-quick"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
-          e.preventDefault()
           e.stopPropagation()
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          e.preventDefault()
           onClose()
         }
       }}
@@ -94,6 +98,8 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
               ...seed,
               title: name
             })
+            c.finish(snapshot())
+            identity.current = crypto.randomUUID()
             c.toast(row)
             setName('')
             c.reload()
@@ -135,7 +141,14 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
       {error && <small role="alert">{error}</small>}
     </form>
   ) : (
-    <button className="pl-add" onClick={() => setIsOpen(true)} title={prefix + '에 빠른 추가'}>
+    <button
+      className="pl-add"
+      onClick={() => {
+        identity.current = crypto.randomUUID()
+        setIsOpen(true)
+      }}
+      title={prefix + '에 빠른 추가'}
+    >
       <Plus />
       빠른 추가
     </button>
@@ -205,29 +218,30 @@ export function IssueForm({ initial }: { initial: Editor }) {
   const set = (patch: Patch) => {
     setData((d) => ({ ...d, ...patch }))
   }
+  const identity = useRef('')
+  const draft = () => ({
+    project,
+    seed: data,
+    draftId: draftId ?? (identity.current ||= crypto.randomUUID()),
+    editId,
+    original: editId ? (initial.original ?? initial.seed) : undefined,
+    accept: accept ? { id: accept.id } : undefined
+  })
   const done = () => {
+    release()
     c.edit(undefined)
     c.setError('')
   }
   const close = () => {
     if (busy) return false
     const modified = changed(data, baseline, library.states[0]?.id)
-    if (
-      modified &&
-      !c.preserve({
-        project,
-        seed: data,
-        draftId: draftId ?? crypto.randomUUID(),
-        editId,
-        original: editId ? (initial.original ?? initial.seed) : undefined,
-        accept: accept ? { id: accept.id } : undefined
-      })
-    )
-      return false
+    if (modified && !c.preserve(draft())) return false
     done()
     return true
   }
-  useHandoff(c.handoff, true, close)
+  const release = useHandoff(c.handoff, true, close, () => {
+    if (changed(data, baseline, library.states[0]?.id)) c.recoverDraft(draft())
+  })
   const candidates = c.all
     .filter((r) => r.projectId === project && r.id !== editId && !r.archivedAt)
     .map((r) => ({ id: r.id, name: r.issueKey + ' ' + r.title }))
@@ -245,7 +259,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
           'PATCH'
         )
         accept.done?.()
-        c.finish(draftId)
+        c.finish(draft())
         c.reload()
         done()
         return
@@ -260,23 +274,33 @@ export function IssueForm({ initial }: { initial: Editor }) {
           )
         : data
       if (editId && !Object.keys(payload).length) {
+        c.finish(draft())
         done()
         return
       }
+      const original = initial.original ?? initial.seed
+      const expected = editId
+        ? {
+            deviceId: c.catalog.deviceId,
+            title: 'title' in payload ? original?.title : undefined,
+            descriptionMd: 'descriptionMd' in payload ? original?.descriptionMd : undefined
+          }
+        : undefined
       const saved = await write<Row>(
         c.client,
         editId ? c.path + '/issues/' + editId : endpoint + '/issues',
-        payload,
+        { ...payload, expected },
         editId ? 'PATCH' : 'POST'
       )
       c.reload()
       if (!editId) c.toast(saved)
-      c.finish(draftId)
+      c.finish(draft())
       if (createMore) {
         setData({})
         attempt(false)
         resetBaseline({})
         setDraftId(undefined)
+        identity.current = ''
         requestAnimationFrame(() => issueTitleRef.current?.focus())
       } else {
         done()

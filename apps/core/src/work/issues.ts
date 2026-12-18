@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
 import { actor, base, bodyText, checkMembers, existing, list, now, params, project } from './common.ts'
-import { approveDeletion } from './plane-approval.ts'
+import { approveDeletion, installPlaneApprovals } from './plane-approval.ts'
 import { states } from './catalog.ts'
 
 import {
@@ -116,6 +116,7 @@ const commentFields = sql`id,issue_id AS "issueId",author_id AS "authorId",autho
 export function issues(ctx: Context) {
   const { app, db } = ctx
   planeProjects(ctx)
+  installPlaneApprovals(ctx)
   for (const path of [base, project])
     app.get(path + '/issues', async (req) => {
       const f = filter.parse(req.query)
@@ -161,7 +162,20 @@ export function issues(ctx: Context) {
   app.get(path, async (req) => issue(db, await actor(ctx, req), params(req).issueId))
   app.patch(path, async (req) => {
     const a = await actor(ctx, req)
-    const patch = input.partial().extend({ archived: z.boolean().optional() }).parse(req.body)
+    const { expected, ...patch } = input
+      .partial()
+      .extend({
+        archived: z.boolean().optional(),
+        expected: z
+          .strictObject({
+            deviceId: Id,
+            title: z.string().max(255).optional(),
+            descriptionMd: z.string().max(100000).optional()
+          })
+          .optional()
+      })
+      .parse(req.body)
+    if (expected && expected.deviceId !== a.deviceId) fail(403, 'login_changed')
     const row = await db.transaction(async (tx) => {
       // Serialize concurrent reparenting before walking ancestors, including opposite edge inserts.
       if (patch.parentId && tx.dialect === 'pg')
@@ -169,6 +183,13 @@ export function issues(ctx: Context) {
           sql`SELECT id FROM projects WHERE workspace_id=${a.workspaceId} AND id=(SELECT project_id FROM issues WHERE id=${params(req).issueId}) FOR UPDATE`
         )
       const prev = await issue(tx, a, params(req).issueId, true)
+      // Compare the edited fields under the same lock as the update. A
+      // parallel priority or label edit need not invalidate a title change.
+      if (expected)
+        for (const field of ['title', 'descriptionMd'] as const) {
+          if (expected[field] !== undefined && expected[field] !== prev[field])
+            fail(409, 'edit_conflict')
+        }
       if (prev.archivedAt && (patch.archived !== false || Object.keys(patch).length !== 1))
         fail(409, 'issue_archived')
       const i = { ...prev, ...patch }
@@ -195,7 +216,7 @@ export function issues(ctx: Context) {
       row.projectId,
       'issues',
       row.id,
-      '이슈 영구 삭제 · ' + row.issueKey
+      '이슈 영구 삭제 · ' + row.issueKey + ' ' + row.title
     )
     await db.rows(sql`DELETE FROM issues WHERE id=${row.id}`)
     await changed(ctx, a, row)

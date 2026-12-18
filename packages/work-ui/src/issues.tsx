@@ -18,6 +18,12 @@ export function IssuesView(p: Props) {
 }
 function Workspace(p: Props) {
   const [scope, setScope] = useState(p.projectId ?? '')
+  const [initial, setInitial] = useState(p.focusId)
+  useEffect(() => setInitial(p.focusId), [p.focusId])
+  const focus = (id?: string) => {
+    setInitial(undefined)
+    p.onFocusChange?.(id)
+  }
   const [version, setVersion] = useState(0)
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
   const { data, error } = useData<Catalog>(
@@ -46,7 +52,12 @@ function Workspace(p: Props) {
         </div>
       </section>
     )
-  return <Issues key={scope} args={[p, data, scope, setScope, refresh]} />
+  return (
+    <Issues
+      key={scope}
+      args={[{ ...p, focusId: initial, onFocusChange: focus }, data, scope, setScope, refresh]}
+    />
+  )
 }
 function Issues({ args }: { args: Parameters<typeof useController> }) {
   const c = useController(...args)
@@ -60,8 +71,20 @@ function Issues({ args }: { args: Parameters<typeof useController> }) {
         className={root(c.p) + ' plane'}
         aria-label="이슈"
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && (e.target as Element).closest('input,select,textarea'))
+          if (e.key !== 'Escape' || e.defaultPrevented) return
+          if (e.nativeEvent.isComposing || e.keyCode === 229) {
             e.stopPropagation()
+            return
+          }
+          const el = e.target as HTMLElement
+          if (
+            el.matches(
+              'input:is(:not([type]),[type=text],[type=search],[type=url]),textarea,[contenteditable=true]'
+            )
+          ) {
+            e.stopPropagation()
+            el.blur()
+          }
         }}
       >
         <Keys />

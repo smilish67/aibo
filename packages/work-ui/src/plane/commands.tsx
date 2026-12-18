@@ -52,7 +52,22 @@ export function useShortcuts() {
           handled()
           return
         }
-        if (typing) return
+        if (target.closest?.('.pl-quick')) return
+        if (c.handoff.current && !c.handoff.current()) {
+          handled()
+          return
+        }
+        if (
+          typing &&
+          typing.matches(
+            'textarea,input:not([type=date],[type=checkbox],[type=radio],[type=file],[type=color]),[contenteditable=true]'
+          )
+        )
+          return
+        if (typing && CSS.supports('selector(:open)') && typing.matches(':open')) {
+          e.stopPropagation()
+          return
+        }
         if (c.selected) {
           handled()
           c.close()

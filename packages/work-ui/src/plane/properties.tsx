@@ -364,7 +364,7 @@ export function Actions({ row: r }: { row: Row }) {
   )
 }
 export function DeleteDialog() {
-  const { deleting, setDeleting, path, close, selected, setError } = usePlane()
+  const { deleting, setDeleting, path, setError } = usePlane()
   const deletion = useDeletion(deleting?.projectId ?? '', path + '/issues/' + deleting?.id)
   if (!deleting) return null
   const dismiss = () => {
@@ -378,20 +378,11 @@ export function DeleteDialog() {
         <p>
           {deleting.issueKey} · {deleting.title}
         </p>
-        <p>이 이슈와 댓글을 영구 삭제하려면 받은 편지함의 승인이 필요합니다.</p>
+        <p>받은 편지함에서 승인하면 이 이슈와 댓글을 즉시 영구 삭제합니다.</p>
         <div className="aw-actions">
           <button onClick={dismiss}>취소</button>
-          <button
-            className="pl-danger"
-            disabled={deletion.busy}
-            onClick={() =>
-              void deletion.remove(() => {
-                if (selected === deleting.id) close()
-                dismiss()
-              })
-            }
-          >
-            {deletion.label}
+          <button className="pl-danger" disabled={deletion.busy} onClick={() => void deletion.remove()}>
+            삭제 요청
           </button>
         </div>
       </div>

@@ -136,6 +136,7 @@ export function useController(
   const row = selected ? index.get(selected) : undefined
   function close() {
     const id = selected
+    if (id) p.onFocusChange?.()
     select(undefined)
     setFull(false)
     requestAnimationFrame(() => {
@@ -147,12 +148,16 @@ export function useController(
     if (!selected)
       lastFocus.current =
         source?.closest<HTMLElement>('td') ?? source ?? (document.activeElement as HTMLElement)
+    if (id !== selected) p.onFocusChange?.(id)
     select(id)
     setFull(asPage)
     pick(undefined)
   }
   useEffect(() => {
-    if (p.focusId && (!scope || index.has(p.focusId))) open(p.focusId)
+    if (p.focusId && (!scope || index.has(p.focusId))) {
+      select(p.focusId)
+      setFull(false)
+    }
   }, [p.focusId, !!data.data])
   useEffect(
     () =>
@@ -185,8 +190,10 @@ export function useController(
     setError(
       (
         {
+          edit_conflict: '다른 변경이 먼저 저장됐습니다. 기존 내용을 확인해 주세요.',
+          login_changed: '다시 로그인한 후 변경 내용을 확인하세요.',
           invalid_approval: '승인 기한이 지났거나 사용할 수 없는 승인입니다. 삭제를 다시 요청하세요.',
-          approval_required: '받은 편지함에서 승인한 후 다시 요청하세요.',
+          approval_required: '받은 편지함에서 승인 요청을 확인하세요.',
           circular_parent: '하위 이슈를 상위 이슈로 지정할 수 없습니다.',
           invalid_range: '날짜 범위를 확인하세요.',
           invalid_reference: '같은 프로젝트의 항목만 연결할 수 있습니다.',
@@ -247,7 +254,10 @@ export function useController(
     path,
     client,
     scope,
-    setScope,
+    setScope: (next: string) => {
+      if (scope !== next && selected) p.onFocusChange?.()
+      setScope(next)
+    },
     project,
     catalog,
     lib,

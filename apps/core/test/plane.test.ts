@@ -48,8 +48,8 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
       const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: login })
       assert.equal(res.statusCode, 200)
       const device = res.cookies[0]
-      return (url: string) =>
-        app.inject({ method: 'DELETE', url, cookies: { [device.name]: device.value } })
+      return (url: string, method: 'GET' | 'DELETE' = 'DELETE') =>
+        app.inject({ method, url, cookies: { [device.name]: device.value } })
     }
     return { id: reg.json().user.id as string, request, otherDevice }
   }
@@ -163,6 +163,24 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
   await api(review, { action: 'accept', issue: { title: '중복' } }, 'PATCH', 409)
   assert.equal((await api(create)).length, 4)
   const secondSession = await owner.otherDevice()
+  const { deviceId } = await api(catalog)
+  const expected = { deviceId, title: root.title }
+  await api(
+    path,
+    { title: '로그인 불일치', expected: { ...expected, deviceId: randomUUID() } },
+    'PATCH',
+    403
+  )
+  await member.request(path, { descriptionMd: '다른 편집' }, 'PATCH')
+  await api(path, { title: '저장한 제목', expected }, 'PATCH')
+  assert.equal(
+    (await api(path, { title: '늦게 도착한 수정', expected }, 'PATCH', 409)).code,
+    'edit_conflict'
+  )
+  const latest = await api(path)
+  assert.equal(latest.title, '저장한 제목')
+  assert.equal(latest.descriptionMd, '다른 편집')
+  assert.deepEqual(await api(ws + '/plane-approvals/' + randomUUID()), { ready: false })
   for (const kind of ['labels', 'cycles', 'modules']) {
     const resource = a + '/' + kind
     const target = await api(resource, {
@@ -172,16 +190,51 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
     const url = resource + '/' + target.id
     const { approvalId } = await api(url, undefined, 'DELETE', 409)
     assert(approvalId)
+    const lookup = ws + '/plane-approvals/' + approvalId
+    assert.deepEqual(await api(lookup), { ready: false })
+    assert.equal((await api(url, undefined, 'DELETE', 409)).approvalId, approvalId)
     const retry = url + '?approvalId=' + approvalId
     assert.equal((await api(retry, undefined, 'DELETE', 409)).approvalId, approvalId)
     assert.equal((await api(ws + '/approvals')).length, 1)
     await api(ws + '/approvals/' + approvalId, { decision: 'approve' })
+    assert.deepEqual(await api(lookup), {
+      ready: true,
+      approvalId,
+      userId: owner.id,
+      workspaceId: ws.split('/').at(-1),
+      projectId: a.split('/').at(-1),
+      action: 'plane.delete',
+      method: 'DELETE',
+      kind,
+      targetId: target.id
+    })
+    assert.deepEqual((await secondSession(lookup, 'GET')).json(), { ready: false })
+    assert.deepEqual(await member.request(lookup), { ready: false })
+    assert.deepEqual(await guest.request(lookup), { ready: false })
     assert.equal((await secondSession(retry)).statusCode, 403)
     await member.request(retry, undefined, 'DELETE', 403)
     await api(path + '?approvalId=' + approvalId, undefined, 'DELETE', 403)
     assert.equal((await api(retry, undefined, 'DELETE')).id, target.id)
+    assert.deepEqual(await api(lookup), { ready: false })
     await api(retry, undefined, 'DELETE', 404)
   }
+  const rejected = await api(path, undefined, 'DELETE', 409)
+  const rejectedURL = ws + '/plane-approvals/' + rejected.approvalId
+  await api(ws + '/approvals/' + rejected.approvalId, { decision: 'reject' })
+  assert.deepEqual(await api(rejectedURL), { ready: false })
+  await api(path + '?approvalId=' + rejected.approvalId, undefined, 'DELETE', 403)
+  const pending = await api(path, undefined, 'DELETE', 409)
+  await api(ws + '/approvals/' + pending.approvalId, { decision: 'approve' })
+  const other = await api('/api/workspaces', {
+    name: '두 번째 공간',
+    slug: 'plane-' + randomUUID().slice(0, 8)
+  })
+  assert.deepEqual(await api('/api/workspaces/' + other.id + '/plane-approvals/' + pending.approvalId), {
+    ready: false
+  })
+  await api(path, { title: '승인 후 이름 변경' }, 'PATCH')
+  await api(path + '?approvalId=' + pending.approvalId, undefined, 'DELETE', 403)
+  assert.equal((await api(path)).title, '승인 후 이름 변경')
   await api(ws + '/members/' + member.id, undefined, 'DELETE')
   for (const endpoint of [catalog, path, path + '/activity', intake])
     await member.request(endpoint, undefined, 'GET', 403)

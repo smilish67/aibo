@@ -46,6 +46,7 @@
     color: #c9d1de;
   }
   & select:disabled {
+    appearance: none;
     cursor: default;
     opacity: 0.85;
   }
@@ -1374,7 +1375,9 @@
     padding: 5px 6px;
     min-height: 30px;
   }
-  & .pl-date:has(input:disabled) {
+  & :is(.pl-date, .pl-priority):has(:disabled) {
+    background: transparent;
+    pointer-events: none;
     cursor: default;
   }
   & .pl-list .pl-props > div:empty {
@@ -1518,5 +1521,23 @@
     & > button[aria-label='프로젝트 선택'] {
       max-width: 76px;
     }
+  }
+}
+
+.aibo-work.plane .pl-recover {
+  background: var(--aw-raised);
+  border-left: 2px solid #f3c786;
+  padding: 8px 12px;
+  margin-top: 6px;
+  font-size: 13px;
+  & p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 150px;
+    overflow: auto;
+  }
+  & button {
+    margin: 4px 6px 0 0;
+    border: 1px solid #414a5c;
   }
 }

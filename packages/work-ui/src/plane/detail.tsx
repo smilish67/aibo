@@ -30,9 +30,21 @@ import {
 import type { AiboClient } from '@aibo/protocol'
 import { person, stamp, useData, write } from '../shared.tsx'
 import { Pop, usePlane } from './context.tsx'
+import { checkpoint, recover } from './recovery.ts'
+import { useTextSave } from './text-save.ts'
 import { BodyInput, Markdown } from './markdown.tsx'
 import { Actions, Property, Options } from './properties.tsx'
-import { keys, priorities, propNames, useStored, validTitle, type Row, type Prop } from './model.ts'
+import {
+  keys,
+  priorities,
+  propNames,
+  useStored,
+  read,
+  persist,
+  validTitle,
+  type Row,
+  type Prop
+} from './model.ts'
 
 type Comment = { id: string; createdAt: string; authorId: string; authorType: string; bodyMd: string }
 type Activity = {
@@ -99,14 +111,29 @@ function Change({ item, row }: { item: Activity; row: Row }) {
   )
 }
 function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
-  const { storage, version, client, path, run, catalog, reload } = usePlane()
+  const { storage, version, client, path, run, catalog, reload, p } = usePlane()
   const [activeTabKey, setActiveTabKey] = useStored<keyof typeof activityTabs>(
     storage + 'issue_activity_active_tab',
     'all'
   )
   const [sortOrder, setSortOrder] = useStored(storage + 'activity_sort_order', 'asc')
   const activityTabs = { all: '전체', activity: '변경 기록', comment: '댓글' }
-  const [text, set] = useStored(storage + 'comment.' + row.projectId + '.' + row.id, '')
+  const scope = JSON.stringify([p.userId, p.workspaceId, row.projectId, row.id])
+  const key = 'aibo.plane.comment.' + scope
+  const fallback = key + '.' + catalog.deviceId
+  const legacy = storage + 'comment.' + row.projectId + '.' + row.id
+  const [text, setText] = useState(() => {
+    const saved = recover(fallback, read(key, read(legacy, '')))
+    return typeof saved === 'string' ? saved : ''
+  })
+  const [volatile, setVolatile] = useState(false)
+  function set(next: string) {
+    setText(next)
+    if (persist(key, next)) {
+      checkpoint(fallback, null)
+      setVolatile(false)
+    } else setVolatile(!checkpoint(fallback, next))
+  }
   const [saving, save] = useState(false)
   const url = path + '/issues/' + row.id
   const comments = useData<Comment[]>(client, url + '/comments', version)
@@ -143,6 +170,7 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
         aria-label="댓글"
         placeholder="댓글 작성"
       />
+      {volatile && <small role="alert">댓글을 이 창에서만 보존합니다.</small>}
       <button className="aw-primary" disabled={saving || !text.trim()}>
         댓글 등록
       </button>
@@ -190,47 +218,34 @@ function InlineText({
   field: 'title' | 'descriptionMd'
   disabled: boolean
 }) {
-  const { patch, p } = usePlane()
+  const { p, notify } = usePlane()
   const title = field === 'title'
-  const [editing, edit] = useState(false)
-  const [value, set] = useState(row[field])
-  const [dirty, mark] = useState(false)
-  const [saving, save] = useState(false)
-  const [failed, fail] = useState(false)
-  const [composing, compose] = useState(false)
-  const current = useRef(value)
+  const [input, setInput] = useState<string>()
+  const trigger = useRef<HTMLDivElement>(null)
+  const editing = input !== undefined
+  const {
+    writer,
+    edit: draft,
+    busy: saving,
+    error: failed,
+    volatile
+  } = useTextSave(row, field, disabled)
+  const value = input ?? draft?.value ?? row[field]
+  const conflict = draft && !!failed && draft.base !== row[field]
   const error = title ? validTitle(value) : ''
-  useEffect(() => {
-    if (!dirty && !editing) {
-      set(row[field])
-      current.current = row[field]
-    }
-  }, [row[field], editing, dirty])
-  async function flush() {
-    if (disabled || error || !dirty || saving || composing) return
-    save(true)
-    const ok = await patch(row, { [field]: value })
-    if (ok && value === current.current) mark(false)
-    fail(!ok)
-    save(false)
+  const compose = writer.compose
+  const onChange = (text: string) => {
+    setInput(text)
+    writer.change(text)
   }
-  useEffect(() => {
-    if (!dirty || saving || failed || composing || error) return
-    const timer = setTimeout(() => void flush(), 750)
-    return () => clearTimeout(timer)
-  }, [dirty, value, saving, failed, composing, error])
-  function reset() {
-    edit(false)
-    set(row[field])
-    current.current = row[field]
-    mark(false)
-    fail(false)
+  const begin = () => {
+    writer.begin(row[field])
+    setInput(value)
   }
-  function onChange(next: string) {
-    set(next)
-    current.current = next
-    mark(true)
-    fail(false)
+  const finish = () => {
+    writer.compose(false)
+    void writer.flush()
+    setInput(undefined)
   }
   const props = {
     'aria-label': title ? '이슈 제목' : '이슈 설명',
@@ -239,18 +254,14 @@ function InlineText({
     onCompositionStart: () => compose(true),
     onCompositionEnd: () => compose(false),
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value),
-    onBlur: () => {
-      if (!error && !failed) {
-        void flush()
-        edit(false)
-      }
-    },
+
     onKeyDown: (e: React.KeyboardEvent) => {
       if (e.nativeEvent.isComposing) return
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        reset()
+        finish()
+        requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
       }
       if (e.key === 'Enter' && (title || e.ctrlKey || e.metaKey)) {
         e.preventDefault()
@@ -264,7 +275,12 @@ function InlineText({
     <Markdown value={row.descriptionMd || '설명 없음'} />
   )
   return (
-    <div className="pl-inline">
+    <div
+      className="pl-inline"
+      onBlur={(e) => {
+        if (editing && !e.currentTarget.contains(e.relatedTarget)) finish()
+      }}
+    >
       {editing && !disabled ? (
         <>
           {title ? (
@@ -275,7 +291,6 @@ function InlineText({
               value={value}
               change={onChange}
               composing={compose}
-              blur={props.onBlur}
               keyDown={props.onKeyDown}
             />
           )}
@@ -286,12 +301,13 @@ function InlineText({
         content
       ) : (
         <div
+          ref={trigger}
           tabIndex={0}
-          onClick={() => edit(true)}
+          onClick={begin}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault()
-              edit(true)
+              begin()
             }
           }}
           title={title ? '제목 편집' : '설명 편집'}
@@ -300,15 +316,39 @@ function InlineText({
         </div>
       )}
       {saving && <small>저장 중…</small>}
-      {failed && (
-        <button
-          onClick={() => {
-            fail(false)
-            edit(true)
-          }}
-        >
-          저장 실패 · 다시 편집
-        </button>
+      {volatile && <small role="alert">이 창에서만 입력을 보존합니다. 저장 결과를 확인하세요.</small>}
+      {draft && (failed || (!editing && error)) && (
+        <div className="pl-recover" role="alert">
+          <strong>
+            {conflict ? '다른 변경이 먼저 저장됐습니다.' : error || '저장되지 않은 입력이 있습니다.'}
+          </strong>
+          {!editing && (
+            <>
+              <p>{value}</p>
+              <button onClick={begin}>계속 편집</button>
+            </>
+          )}
+          {editing && <p>저장된 값 · {row[field]}</p>}
+          {!error && (
+            <button
+              onClick={() => {
+                setInput(undefined)
+                writer.retry(row[field])
+              }}
+            >
+              {conflict ? '내 변경 적용' : '다시 저장'}
+            </button>
+          )}
+          <button
+            onClick={() => {
+              writer.discard()
+              setInput(undefined)
+              notify('입력한 변경을 취소했습니다.', () => writer.restore(draft))
+            }}
+          >
+            내 변경 취소
+          </button>
+        </div>
       )}
     </div>
   )
@@ -676,6 +716,7 @@ export function Detail({ id }: { id: string }) {
               <InlineText row={row} field="title" disabled={disabled} />
               <small>
                 {person(c.catalog.people, row.reporterId)} 작성 · {stamp(row.createdAt)}
+                {!canWrite && ' · 읽기 전용'}
               </small>
               {data.error ? (
                 <div role="alert">

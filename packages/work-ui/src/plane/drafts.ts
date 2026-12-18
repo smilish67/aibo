@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { type Catalog, type Editor, type Patch, read, persist } from './model.ts'
 
+import { checkpoint, recover } from './recovery.ts'
+import { Id } from '@aibo/protocol'
 type Notify = (text: string, undo?: () => void) => void
 type Draft = Editor & { draftId: string }
 export type Handoff = RefObject<(() => boolean) | null>
@@ -17,16 +19,37 @@ export function useDraftBook(
     'aibo.plane.v2.' + JSON.stringify([catalog.userId, workspace, project]) + '.drafts'
   function entries(project: string) {
     const items = read<Draft[]>(key(project), [])
-    return Array.isArray(items)
-      ? items.filter((d) => d?.draftId && d.project && d.seed && changed(d.seed, {}, undefined))
-      : []
+    return Array.isArray(items) ? items.filter((d) => safe(d)) : []
+  }
+  const fallbackKey =
+    'aibo.plane.recovery.' + JSON.stringify([catalog.userId, workspace, catalog.deviceId])
+  function safe(d: Draft) {
+    return (
+      d &&
+      Id.safeParse(d.draftId).success &&
+      Id.safeParse(d.project).success &&
+      (!d.editId || Id.safeParse(d.editId).success) &&
+      (!d.accept || Id.safeParse(d.accept.id).success) &&
+      d.seed &&
+      changed(d.seed, {}, undefined)
+    )
+  }
+  function backups() {
+    const items = recover<Draft[]>(fallbackKey, [])
+    return Array.isArray(items) ? items.filter(safe) : []
+  }
+  function recoverDraft(draft: Draft) {
+    if (!safe(draft)) return
+    if (update(draft, draft)) return
+    checkpoint(fallbackKey, [draft, ...backups().filter((d) => d.draftId !== draft.draftId)])
   }
   // Include legacy drafts written while viewing the whole workspace.
   const drafts = useMemo(() => {
     const projects = new Set(catalog.libraries.map((l) => l.id))
-    return ['', ...projects]
-      .flatMap(entries)
-      .filter((d) => projects.has(d.project) && (!d.accept || catalog.role === 'owner'))
+    const all = new Map([...['', ...projects].flatMap(entries), ...backups()].map((d) => [d.draftId, d]))
+    return [...all.values()].filter(
+      (d) => projects.has(d.project) && (!d.accept || catalog.role === 'owner')
+    )
   }, [catalog, workspace, version])
   useEffect(() => {
     const update = (e: StorageEvent) => {
@@ -42,6 +65,11 @@ export function useDraftBook(
     if (!persist(key(slot), items)) {
       setError('초안을 저장할 수 없습니다. 브라우저 저장 공간을 확인하거나 작성을 계속하세요.')
       return false
+    }
+    const backup = backups()
+    if (backup.some((d) => d.draftId === draft.draftId)) {
+      const rest = backup.filter((d) => d.draftId !== draft.draftId)
+      checkpoint(fallbackKey, rest.length ? rest : null)
     }
     refresh((v) => v + 1)
     return true
@@ -61,11 +89,17 @@ export function useDraftBook(
     notify('초안을 삭제했습니다.', () => update(draft, draft))
     return true
   }
-  function finish(id?: string) {
-    const draft = drafts.find((d) => d.draftId === id)
-    if (draft) update(draft)
+  // A route can be replaced between submission and response. Remove
+  // only the submitted snapshot or the draft it originally resumed.
+  function finish(submitted: Draft) {
+    const match = (d: Draft) => d.draftId === submitted.draftId
+    const latest =
+      backups().find(match) ?? entries(submitted.project).find(match) ?? entries('').find(match)
+    if (!latest) return
+    const same = (d?: Draft) => JSON.stringify(d?.seed) === JSON.stringify(latest.seed)
+    if (same(submitted) || same(drafts.find(match))) update(latest)
   }
-  return { drafts, discard, preserve, finish, handoff }
+  return { drafts, discard, preserve, finish, handoff, recoverDraft }
 }
 
 // Empty text, absent optional values and a cleared picker mean the same
@@ -91,14 +125,18 @@ export function changed(data: Patch, baseline: Patch, defaultState: string | und
 
 // Search can unmount the issue surface in a single event. Persist synchronously
 // before routing, and keep the form mounted if the browser rejects the write.
-export function useHandoff(ref: Handoff, active: boolean, close: () => boolean) {
+export function useHandoff(ref: Handoff, active: boolean, close: () => boolean, backup: () => void) {
   const last = useRef(close)
+  const latestBackup = useRef(backup)
+  const released = useRef(false)
   useLayoutEffect(() => {
     last.current = close
+    latestBackup.current = backup
   })
   useLayoutEffect(() => {
     if (!active) return
-    const save = () => last.current()
+    released.current = false
+    const save = () => released.current || last.current()
     ref.current = save
     const leave = (e: BeforeUnloadEvent) => {
       if (!save()) {
@@ -106,10 +144,19 @@ export function useHandoff(ref: Handoff, active: boolean, close: () => boolean) 
         e.returnValue = true
       }
     }
+    const snapshot = () => {
+      if (!released.current) latestBackup.current()
+    }
+    window.addEventListener('pagehide', snapshot)
     window.addEventListener('beforeunload', leave)
     return () => {
       window.removeEventListener('beforeunload', leave)
+      window.removeEventListener('pagehide', snapshot)
       if (ref.current === save) ref.current = null
+      snapshot()
     }
   }, [active, ref])
+  return () => {
+    released.current = true
+  }
 }
