@@ -20,6 +20,8 @@ The default origin is `http://127.0.0.1:4310`. For a private Tailscale deploymen
 - The persistent profile is `Aibo` under Electron's per-user application data directory, including `%APPDATA%\Aibo` on Windows. Windows share authentication. The last normally closed window saves its geometry.
 - Cmd/Ctrl+N and the renderer’s new-window button open independent sandboxed windows at the same desktop root. There is no preload, IPC bridge or Node integration. Only the trusted main document can request microphone audio.
 - Files remain in the renderer’s viewer. Web and VM previews use its sandboxed HTTP(S) frames and may be blocked by the destination’s framing policy. Arbitrary external popups and top-level links are blocked, including the browser tab’s external link.
+- External website addresses in conversations, issue text, related links, Calendar, Drive and the browser tab have a copy control in the native client. If clipboard access is denied, the address can be selected manually. Regular browsers open these links in a new tab.
+- Only the focused Aibo main frame may request a sanitized clipboard write. The host denies clipboard reads, background windows, previews and arbitrary frames. The startup check grants no permissions.
 - “열기” on a created issue starts another sandboxed Aibo window. Only the same Core home and validated workspace links for an issue, thread or document are eligible. The host rejects POST data, fragments, extra parameters and API responses. It discards opener access and renderer window options.
 - Google consent opens the fixed Core `/api/google/start` route in the system browser. Sign in to that Core account in the browser first. Start and callback must share the same device session. The host never copies credentials between profiles. Refresh the desktop after consent.
 
@@ -50,6 +52,16 @@ python3 make-win.py --local
 check=$(mktemp -d)
 unzip -q out/Aibo-Local-1.0.0-win32-x64.zip -d "$check"
 node test/local.mjs "$check"
+```
+
+To exercise the same extracted application with a real Electron utility process, install the native dependencies in this directory and run the following on Linux with network namespaces and Xvfb. The test uses only its own loopback device, temporary home and display. It verifies a two-window session, an attachment download, release of port 4317, and a full restart with the same conversation, restored issue and document. This uses the Linux executable of the pinned Electron version. The Windows startup check appears below.
+
+```sh
+npm ci
+npm run runtime
+test ! -e out/unpacked
+unzip -q out/Aibo-Local-1.0.0-win32-x64.zip -d out/unpacked
+npm run test:packaged
 ```
 
 The maker stages the Core, adapters and protocol from the desktop source ZIP. It installs the locked production dependencies for those workspaces in a temporary directory with scripts and optional binaries disabled. TypeScript emits ESM and rewrites relative extensions. The Arcadia reader imports the same compiled validator directly. SQL migrations, the snapshot worker, the built desktop and the source offer ship inside `resources/app`. See `apps/desktop/dist/source.html` there for the source ZIP, license and notices. The Orca adaptations below remain unchanged.

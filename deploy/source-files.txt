@@ -133,6 +133,7 @@ apps/desktop/native/stage.mjs
 apps/desktop/native/test/desktop.mjs
 apps/desktop/native/test/desktop.sh
 apps/desktop/native/test/local.mjs
+apps/desktop/native/test/packaged.mjs
 apps/desktop/native/test/policy.test.cjs
 apps/desktop/native/test/workspace.mjs
 apps/desktop/package.json
@@ -325,6 +326,7 @@ packages/work-ui/src/plane/toolbar.tsx
 packages/work-ui/src/plane/trash.tsx
 packages/work-ui/src/search.tsx
 packages/work-ui/src/shared.tsx
+packages/work-ui/src/web-link.tsx
 packages/work-ui/src/work.css
 packages/work-ui/test/client.tsx
 packages/work-ui/test/serve.ts

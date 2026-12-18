@@ -616,6 +616,9 @@ test('첨부 실패 후 취소한 파일은 저장·재접속 시에도 전송�
     const block = doc.locator('affine-attachment')
     await expect(block).toHaveCount(1)
     await expect(block).toContainText('추가한 원고.txt')
+    // The successful command must leave the returned empty line editable.
+    await page.keyboard.type('draft')
+    await expect(doc.locator('affine-paragraph').first()).toContainText('draft')
     await expect.poll(async () => (await saved(id)).plainText).toContain('추가한 원고.txt')
     assert.equal(posts.length, 3)
     assert.notEqual(posts[0], posts[1])
@@ -917,7 +920,7 @@ async function includeInNewPage({ page, editor, headline, open, btn, saved }, ti
   await card.getByRole('button', { name: '포함하여 편집' }).press('Enter')
   const child = card.locator('[data-aibo-embedded]')
   await expect(child.locator('affine-paragraph').first()).toBeVisible({ timeout: 15000 })
-  return { card, child }
+  return { card, child, parentId: id }
 }
 
 test('AF-31 · 포함된 원고 안의 @참조에 원격 제목 변경과 휴지통 이동 및 복원을 반영한다', async (t) => {
@@ -1103,6 +1106,7 @@ test('포함 문서의 첨부 재시도 중에도 글은 저장되고 카드를 
       return r.abort('failed')
     })
     for (const [i, fold] of [true, false].entries()) {
+      await page.setViewportSize({ width: fold ? 1366 : 390, height: 800 })
       await line.click()
       await chooseAttachment(page, child, '거절.txt')
       await expect(child.getByRole('button', { name: '다시 시도', exact: true })).toBeVisible()
@@ -1112,6 +1116,17 @@ test('포함 문서의 첨부 재시도 중에도 글은 저장되고 카드를 
       await page.keyboard.press('Control+s')
       const read = async () => (await api(folder + '/' + original.id)).plainText
       await expect.poll(read).toContain('확인' + i)
+      // The original has saved while this attachment still needs a choice.
+      // Neither the status nor the error can cover the nested editor tools.
+      const more = child.getByRole('button', { name: '편집 도구 더 보기', exact: true })
+      await more.click()
+      await expect(more).toHaveAttribute('aria-expanded', 'true')
+      await page.keyboard.press('Escape')
+      await expect(more).toHaveAttribute('aria-expanded', 'false')
+      const importer = child.getByRole('button', { name: '가져오기', exact: true })
+      if (await importer.isVisible()) await importer.click({ trial: true })
+      await child.getByRole('button', { name: '다시 시도', exact: true }).click({ trial: true })
+      await page.setViewportSize({ width: 1366, height: 800 })
       if (fold) {
         await card.getByRole('button', { name: '카드로 보기' }).click()
         await expect(child).toHaveCount(0)
@@ -1128,6 +1143,224 @@ test('포함 문서의 첨부 재시도 중에도 글은 저장되고 카드를 
     await btn('캔버스 보기').click()
     await expect(editor.locator('affine-edgeless-note').first()).toBeVisible()
     await host.open()
+  })
+})
+
+test('포함 문서의 첨부 오류 직후 재시도와 취소가 첫 클릭에 동작한다', async (t) => {
+  const host = await mounted(t)
+  const { page, api, folder, failure } = host
+  await failure('immediate-attachment', async () => {
+    const original = await api(folder, { title: '녹음 원고', initialText: '본문' })
+    const { child } = await includeInNewPage(host, '녹음 원고')
+    const line = child.locator('affine-paragraph').first()
+    const posts = []
+    await page.route('**/files?documentAsset=*', (r) => {
+      posts.push(new URL(r.request().url()).searchParams.get('documentAsset'))
+      return posts.length === 2 ? r.continue() : r.abort('failed')
+    })
+    await page.setViewportSize({ width: 390, height: 800 })
+    const read = async () => (await api(folder + '/' + original.id)).plainText
+    const row = child.locator('.aibo-uploads [role=group]')
+    const clickOnce = async (name) => {
+      const button = row.getByRole('button', { name, exact: true })
+      await expect(button).toBeVisible()
+      await expect(page.locator('.d-toast')).toHaveCount(0)
+      const { x, y, width, height } = await button.boundingBox()
+      // A locator click could silently wait until an overlapping toast expired.
+      assert.equal(
+        await page.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.textContent,
+          [x + width / 2, y + height / 2]
+        ),
+        name
+      )
+      await page.mouse.click(x + width / 2, y + height / 2)
+      await expect(row).toHaveCount(0)
+    }
+    await line.click()
+    await chooseAttachment(page, child, '회의 녹음 수정사항 최종 원고.txt')
+    await expect(row).toContainText('저장 실패')
+    await line.click()
+    await page.keyboard.press('End')
+    await page.keyboard.insertText(' 검토함')
+    await page.keyboard.press('Control+s')
+    await expect.poll(read).toContain('검토함')
+    await clickOnce('다시 시도')
+    await expect.poll(read).toContain('최종 원고.txt')
+    await expect(page.locator('.d-toast')).toHaveCount(0)
+    await line.click()
+    await chooseAttachment(page, child, '취소할 파일.txt')
+    await clickOnce('취소')
+    assert.equal(posts.length, 3)
+    assert.equal(posts[0], posts[1])
+    assert.notEqual(posts[1], posts[2])
+    assert.doesNotMatch(await read(), /취소할 파일/)
+    await expect(child.locator('affine-attachment')).toHaveCount(1)
+  })
+})
+
+for (const width of [390, 1366]) {
+  for (const nested of [false, true]) {
+    test(`첨부 오류에서 바로 이어 쓰기 · ${nested ? '포함 문서' : '페이지'} ${width}×800`, async (t) => {
+      const host = await mounted(t)
+      const { page, editor, api, open, headline, folder, saved, failure } = host
+      await failure(`attachment-focus-${width}-${nested}`, async () => {
+        const key = page.keyboard
+        const title = '수정 원고'
+        let id, scope, parent
+        if (nested) {
+          id = (await api(folder, { title, initialText: '첫 줄\nabXY.' })).id
+          const { child, parentId } = await includeInNewPage(host, title)
+          scope = child
+          parent = parentId
+          await saved(parent)
+        } else {
+          id = await open()
+          await headline.fill(title)
+          await headline.press('Enter')
+          await key.type('first')
+          await key.press('Enter')
+          await key.type('abXY.')
+          await saved(id)
+          scope = editor
+        }
+        await page.setViewportSize({ width, height: 800 })
+        const read = async (target = id) => (await api(folder + '/' + target)).plainText
+        const before = parent && (await read(parent))
+        const line = scope.locator('affine-paragraph').nth(1)
+        const row = scope.locator('.aibo-uploads [role=group]')
+        const retry = row.getByRole('button', { name: '다시 시도' })
+        const cancel = row.getByRole('button', { name: '취소' })
+        const posts = []
+        let accept = false
+        await page.route('**/files?documentAsset=*', (route) => {
+          posts.push(new URL(route.request().url()).searchParams.get('documentAsset'))
+          return accept ? route.continue() : route.abort('failed')
+        })
+        const act = async (keyboard, button, action = 'Enter') => {
+          if (keyboard) {
+            for (const step of ['Alt+F10', 'End', 'Tab']) await key.press(step)
+            if (button === cancel) await key.press('Tab')
+            await expect(button).toBeFocused()
+            await key.press(action)
+          } else {
+            const { x, y, width, height } = await button.boundingBox()
+            await page.mouse.click(x + width / 2, y + height / 2)
+          }
+        }
+        let text = 'ab'
+        const type = async (input) => {
+          await key.type(input)
+          text += input
+          await expect(line).toContainText(text + '.')
+          await expect.poll(async () => (await read()).split('\n')[1]).toBe(text + '.')
+          if (parent) assert.equal(await read(parent), before)
+        }
+        await line.click()
+        await key.press('End')
+        for (const keyboard of [false, true]) {
+          const name = keyboard ? '다음.txt' : '처음.txt'
+          await chooseAttachment(page, scope, name)
+          await expect(row).toContainText(name)
+          // Change the selection after the failure, before entering the row.
+          if (keyboard) {
+            text = text.slice(0, -1)
+          } else {
+            await key.press('ArrowLeft')
+            await key.press('Shift+ArrowLeft')
+          }
+          await key.press('Shift+ArrowLeft')
+          await expect
+            .poll(() => page.evaluate(() => getSelection().toString()))
+            .toBe(keyboard ? 'c' : 'XY')
+          const count = posts.length
+          await act(keyboard, retry)
+          await expect.poll(() => posts.length).toBe(count + 1)
+          await expect(row).toContainText(name)
+          await type('r')
+          accept = true
+          await act(keyboard, retry)
+          await expect.poll(read).toContain(name)
+          await type('s')
+          assert.equal(posts[count], posts[count - 1])
+          assert.equal(posts[count + 1], posts[count - 1])
+          accept = false
+          await chooseAttachment(page, scope, '취소.txt')
+          await expect(row).toContainText('취소.txt')
+          await act(keyboard, cancel, 'Space')
+          await type('c')
+        }
+        await chooseAttachment(page, scope, '닫기.txt')
+        await expect(row).toContainText('닫기.txt')
+        await act(true, retry, 'Escape')
+        await type('e')
+        await expect(row).toHaveCount(0)
+        assert.equal(posts.length, 9)
+        assert.doesNotMatch(await read(), /취소\.txt|닫기\.txt/)
+        await page.reload()
+        await expect(line).toContainText(text + '.', { timeout: 15000 })
+        await expect(scope.locator('affine-attachment')).toHaveCount(2)
+        if (parent) assert.equal(await read(parent), before)
+      })
+    })
+  }
+}
+
+test('포함 문서 첨부 재시도가 끝나도 부모 입력과 전역 화면을 가로채지 않는다', async (t) => {
+  const host = await mounted(t)
+  const { page, editor, folder, api, failure } = host
+  await failure('attachment-focus-away', async () => {
+    const original = await api(folder, { title: '원고', initialText: '원본' })
+    const { child, parentId: parent } = await includeInNewPage(host, original.title)
+    const read = async (id) => (await api(folder + '/' + id)).plainText
+    const line = child.locator('affine-paragraph').first()
+    const key = page.keyboard
+    await page.setViewportSize({ width: 1366, height: 800 })
+    for (const navigate of [false, true]) {
+      const release = Promise.withResolvers()
+      t.after(() => release.resolve())
+      let posts = 0
+      await page.route(
+        '**/files?documentAsset=*',
+        async (route) => {
+          if (++posts === 1) return route.abort('failed')
+          await release.promise
+          await route.continue()
+        },
+        { times: 2 }
+      )
+      const name = navigate ? '이동.txt' : '작성.txt'
+      await line.click()
+      await key.press('End')
+      await chooseAttachment(page, child, name)
+      await child.locator('.aibo-uploads').getByRole('button', { name: '다시 시도' }).click()
+      await key.type('x')
+      await expect.poll(() => posts).toBe(2)
+      await expect(line).toContainText(navigate ? '원본xx' : '원본x')
+      if (navigate) {
+        await page.getByTestId('nav-issues').click()
+        await expect(editor).toHaveCount(0)
+      } else {
+        await editor.locator('affine-paragraph').first().click()
+        await key.press('End')
+        await key.type('a')
+      }
+      release.resolve()
+      await expect.poll(() => read(original.id)).toContain(name)
+      if (navigate) {
+        await expect(page.locator('.d-global')).toBeVisible()
+        await expect(editor).toHaveCount(0)
+        await key.press('Escape')
+        await expect(line).toContainText('원본xx', { timeout: 15000 })
+      } else {
+        await key.type('b')
+        await expect.poll(() => read(parent)).toContain('공유할 문장ab')
+      }
+      assert.equal(posts, 2)
+    }
+    assert.equal((await read(original.id)).split('\n')[0], '원본xx')
+    assert.doesNotMatch(await read(parent), /원본|이동\.txt|작성\.txt/)
+    await expect(child.locator('.aibo-uploads [role=group]')).toHaveCount(0)
   })
 })
 

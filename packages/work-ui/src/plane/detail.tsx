@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import type { AiboClient } from '@aibo/protocol'
 import { person, stamp, useData, write } from '../shared.tsx'
+import { WebLink } from '../web-link.tsx'
 import { Pop, usePlane } from './context.tsx'
 import { checkpoint, recover } from './recovery.ts'
 import { useTextSave } from './text-save.ts'
@@ -559,9 +560,7 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
       ))}
       {row.links.map((href) => (
         <div key={href} className="pl-line">
-          <a href={href} target="_blank" rel="noreferrer">
-            {href}
-          </a>
+          <WebLink href={href}>{href}</WebLink>
           {!disabled && (
             <button
               aria-label="링크 제거"
@@ -687,7 +686,7 @@ function Origin({ url }: { url: string }) {
     </button>
   )
 }
-export function Detail({ id }: { id: string }) {
+export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
   const c = usePlane()
   const { p, client, path, canWrite, full, mode, setMode, version, rows, open, close, library } = c
   const [retry, again] = useState(0)
@@ -857,6 +856,7 @@ export function Detail({ id }: { id: string }) {
             )}
           </div>
         )}
+        {feedback}
       </aside>
     </>
   )

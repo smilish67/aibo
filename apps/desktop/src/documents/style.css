@@ -452,6 +452,8 @@
 }
 
 [data-aibo-embedded] {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 180px;
   min-width: 0;
@@ -459,19 +461,23 @@
   isolation: isolate;
 }
 .dp-nested {
-  height: 100%;
+  flex: 1 1 0;
   min-height: 0;
   min-width: 0;
 }
 [data-aibo-embedded] > div[role='status'] {
-  position: absolute;
-  inset: 5px 8px auto auto;
-  z-index: 4;
+  /* The nested editor has its own toolbar and attachment retry controls.
+     Keep status in the card's layout instead of covering those targets. */
+  flex: 0 0 auto;
+  max-height: 33%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: end;
   font: 12px/1.6 system-ui;
-  padding: 3px 6px;
+  padding: 3px 8px;
   color: #c4cee4;
   background: #1d2434;
-  border-radius: 4px;
+  border-top: 1px solid #32394a;
 }
 [data-aibo-embedded] > div[role='status'] button {
   margin-left: 6px;

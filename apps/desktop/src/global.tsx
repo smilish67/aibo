@@ -11,7 +11,7 @@ import {
   ShieldCheck
 } from 'lucide-react'
 import { CharacterStudio, RequestError, post } from '@aibo/client'
-import { ChannelsView, IssuesView, SearchView } from '@aibo/work-ui'
+import { ChannelsView, IssuesView, SearchView, WebLink } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
 import {
   Status,
@@ -349,13 +349,7 @@ function Google() {
       ) : (
         events.data.map((a) => (
           <div className="d-card" key={a.id}>
-            {webUrl(a.url) ? (
-              <a target="_blank" rel="noreferrer" href={webUrl(a.url)}>
-                {a.title}
-              </a>
-            ) : (
-              a.title
-            )}
+            {webUrl(a.url) ? <WebLink href={webUrl(a.url)}>{a.title}</WebLink> : a.title}
             <small>
               {date(a.start)} – {date(a.end)}
             </small>
@@ -376,9 +370,7 @@ function Google() {
       ) : (
         files.data.map((f) => (
           <div key={f.id} className="d-card d-row">
-            <a href={webUrl(f.url)} rel="noreferrer" target="_blank">
-              {f.name}
-            </a>
+            <WebLink href={webUrl(f.url)}>{f.name}</WebLink>
             {p && writable && webUrl(f.url) && (
               <button
                 className="d-end"

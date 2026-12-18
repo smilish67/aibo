@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Nodes, Root } from 'mdast'
+import { WebLink } from '../web-link.tsx'
 import {
   Bold,
   Italic,
@@ -184,16 +185,9 @@ export function Markdown({ value, changeTask, taskPending }: ReadProps) {
         const href = safeLink(node.url)
         if (!href) return literal()
         return (
-          <a
-            key={key}
-            href={href}
-            title={href}
-            rel="noopener noreferrer"
-            target="_blank"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <WebLink key={key} href={href} title={href}>
             {node.children.length ? children() : href}
-          </a>
+          </WebLink>
         )
       }
       default:

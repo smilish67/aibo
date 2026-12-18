@@ -11,6 +11,7 @@ import {
   QuickSearchExtension
 } from '@blocksuite/affine/shared/services'
 import { signal } from '@preact/signals-core'
+import { keepUploadParagraph } from './attachments.ts'
 import { arrangeTools } from './overflow.ts'
 import { addBlockButton } from './add-block.ts'
 import { webLink } from './url.ts'
@@ -192,18 +193,56 @@ export function controls(
   const uploads = document.createElement('div')
   uploads.className = 'aibo-uploads'
   root.append(uploads)
+  // Return focus while the user still owns this row. Upload completion and
+  // background dismissal must never move focus after navigation or another edit.
+  function resumeEditing(row: HTMLElement, retry: boolean) {
+    if (
+      !row.contains(document.activeElement) ||
+      row.closest('[hidden]') ||
+      !active?.host.isConnected ||
+      active.store.readonly
+    )
+      return
+    const { host, selection } = active
+    const body = host.querySelector<HTMLElement>('affine-page-root')
+    const native = document.getSelection()
+    if (!body?.isContentEditable || body.closest('editor-host') !== host || !native) return
+    // A native range retained across blur can be newer than BlockSuite's
+    // throttled selectionchange. Use the model only if that range is gone.
+    const belongs = (node: Node | null) =>
+      (node instanceof Element ? node : node?.parentElement)?.closest('editor-host') === host
+    if (belongs(native.anchorNode) && belongs(native.focusNode)) {
+      body.focus({ preventScroll: true })
+    } else {
+      const text = selection.find(TextSelection)
+      const range = text && host.range?.textSelectionToRange(text)
+      if (!range || !belongs(range.startContainer) || !belongs(range.endContainer)) return
+      const { startContainer, startOffset, endContainer, endOffset } = range
+      body.focus({ preventScroll: true })
+      if (text.reverse) native.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset)
+      else native.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset)
+    }
+    if (retry && native.focusNode && native.isCollapsed) {
+      const block = host.range?.getClosestBlock(native.focusNode)
+      if (block) keepUploadParagraph(block.model)
+    }
+  }
   function retry(blob: Blob) {
-    if (!root.isConnected || root.closest('[hidden]')) return Promise.resolve(false)
+    if (!root.isConnected || root.closest('[hidden]')) return
     return new Promise<boolean>((resolve) => {
       const row = document.createElement('div')
       row.role = 'group'
-      const close = (again: boolean) => {
-        if (!cancellations.delete(cancel)) return
-        row.remove()
-        resolve(again)
+      const close = (choice: 'retry' | 'cancel' | 'dismiss') => {
+        if (!cancellations.delete(dismissRow)) return
+        try {
+          if (choice !== 'dismiss') resumeEditing(row, choice === 'retry')
+        } finally {
+          row.remove()
+          resolve(choice === 'retry')
+        }
       }
-      const cancel = () => close(false)
-      cancellations.add(cancel)
+      const dismissRow = () => close('dismiss')
+      cancellations.add(dismissRow)
       const name = blob instanceof File ? blob.name : '첨부 파일'
       row.ariaLabel = name + ' 저장 실패'
       row.onkeydown = (event) => {
@@ -213,12 +252,12 @@ export function controls(
         }
         event.preventDefault()
         event.stopPropagation()
-        cancel()
+        close('cancel')
       }
       render(
-        html`<span role="alert">${name} 저장 실패</span>
-          <button type="button" @click=${() => close(true)}>다시 시도</button>
-          <button type="button" @click=${cancel}>취소</button>`,
+        html`<span role="alert" title=${name}>저장 실패 · ${name}</span>
+          <button type="button" @click=${() => close('retry')}>다시 시도</button>
+          <button type="button" @click=${() => close('cancel')}>취소</button>`,
         row
       )
       uploads.append(row)

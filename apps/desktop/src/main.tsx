@@ -258,6 +258,15 @@ function Layout({
   const mini = collapsed || width < 1100
   const right = clampRightSidebarPanelWidth(size, width, mini ? 50 : 232)
   const [reauth, banner] = useState(false)
+  const [activity, setActivity] = useState<{ label: string }>()
+  useEffect(() => {
+    setActivity(undefined)
+  }, [route, p])
+  useEffect(() => {
+    if (!activity) return
+    const timer = setTimeout(() => setActivity(undefined), 4200)
+    return () => clearTimeout(timer)
+  }, [activity])
   const inbox = useInbox()
   const current = projects.find((v) => v.id === p)
   const stage = useRef<HTMLElement>(null)
@@ -289,7 +298,9 @@ function Layout({
             ?.getClientRects().length
         )
           break
-        notify(e.label)
+        // A routine Tier 1 notice belongs to the header. Keep the working
+        // area, its own feedback and actionable alerts available.
+        setActivity({ label: e.label })
         break
       case 'ws:error':
         notify('요청을 완료하지 못했습니다. 권한과 연결을 확인하세요.')
@@ -386,7 +397,9 @@ function Layout({
         <b className="d-truncate" aria-current="page">
           {route ? labels[route.section] : current?.name || '프로젝트'}
         </b>
-        <span className="d-end" />
+        <span className="d-activity d-truncate" role="status" title={activity?.label}>
+          {activity?.label}
+        </span>
         {reauth && !localReview && (
           <a className="d-warning" href="/api/google/start">
             Google 다시 연결

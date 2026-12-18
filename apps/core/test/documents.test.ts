@@ -170,7 +170,13 @@ test('backlinks locate a source block, preserve version copies and suppress temp
   await api(path, 'GET', undefined, 404)
 })
 test('document assets are immutable, de-duplicated per project and never interpreted as an executable', async (t) => {
-  const { app, data, api, root, actor } = await session(t)
+  const { app, data, api, root, actor, ctx } = await session(t)
+  const notices: string[] = []
+  const guard = ctx.security.guard
+  ctx.security.guard = async (actor, input) => {
+    notices.push(input.tier + '/' + input.action)
+    await guard(actor, input)
+  }
   const part = (body: string) =>
     app.inject({
       method: 'POST',
@@ -184,6 +190,7 @@ test('document assets are immutable, de-duplicated per project and never interpr
     })
   const a = await part('원본')
   assert.equal(a.statusCode, 200)
+  assert.deepEqual(notices, ['1/document.edit', '1/document.edit'])
   const { id, url } = a.json()
   assert.equal((await part('원본')).json().id, id)
   assert.equal((await part('바뀐 파일')).statusCode, 409)

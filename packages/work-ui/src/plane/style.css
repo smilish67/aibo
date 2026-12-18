@@ -1052,6 +1052,24 @@
   & .pl-toast > svg {
     color: #69c79f;
   }
+  /* When a new issue opens immediately, leave the title, description and
+     assignment actions visible even in a short window. */
+  & .pl-detail > .pl-toast {
+    position: static;
+    transform: none;
+    flex: none;
+    width: auto;
+    max-width: none;
+    max-height: 40%;
+    overflow: auto;
+    padding-block: 4px;
+    border: 0;
+    border-top: 1px solid var(--aw-line);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--aw-panel);
+    z-index: auto;
+  }
   & .pl-toast a {
     display: flex;
     align-items: center;

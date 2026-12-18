@@ -61,6 +61,8 @@ function Workspace(p: Props) {
 }
 function Issues({ args }: { args: Parameters<typeof useController> }) {
   const c = useController(...args)
+  const feedback = c.manage !== 'catalog' && !c.trashProject && <Created />
+  const inDetail = c.selected && c.created?.id === c.selected && !c.undo
   const Layout = { list: ListBoard, kanban: ListBoard, sheet: Sheet, gantt: Gantt, calendar: Calendar }[
     c.view.layout
   ]
@@ -113,9 +115,9 @@ function Issues({ args }: { args: Parameters<typeof useController> }) {
             <Layout />
           )}
         </div>
-        {c.selected && <Detail key={c.selected} id={c.selected} />}
+        {c.selected && <Detail key={c.selected} id={c.selected} feedback={inDetail && feedback} />}
         <Alert />
-        {c.manage !== 'catalog' && !c.trashProject && <Created />}
+        {!inDetail && feedback}
         {c.manage && c.canWrite && (c.lib || c.manage === 'newProject') && <Manage />}
         {c.saveView && <SaveView />}
         {c.editor && c.canWrite && c.library(c.editor.project) && <IssueForm initial={c.editor} />}

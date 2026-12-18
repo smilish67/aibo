@@ -1,4 +1,5 @@
 export { IssuesView } from './issues.tsx'
 export { ChannelsView } from './channels.tsx'
 export { SearchView } from './search.tsx'
+export { WebLink } from './web-link.tsx'
 import './work.css'

@@ -2,6 +2,46 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { desktop } from './fixture.mjs'
 
+test('작은 창에서 보드 다음에 만든 이슈의 제목과 열기 동작을 알림이 가리지 않는다', async (t) => {
+  const { page, note, title, button, field } = await desktop(t)
+  await page.setViewportSize({ width: 600, height: 400 })
+  await note('원고', '검토할 부분')
+  await page.locator('.d-top .d-activity').filter({ hasText: '보드에 카드 추가' }).waitFor()
+  await title('이슈').click()
+  await button('새 이슈').click()
+  const name = '인터뷰 원고 검토'
+  await field('제목').fill(name)
+  await button('이슈 생성').click()
+  const detail = page.getByRole('complementary', { name: '이슈 상세' })
+  const heading = detail.getByRole('heading', { name })
+  const feedback = detail.locator('.pl-toast')
+  const link = feedback.getByRole('link', { name: '열기', exact: true })
+  await link.waitFor()
+  await heading.waitFor()
+  assert.equal(await page.locator('.d-toast').count(), 0)
+  assert.doesNotMatch(await page.locator('.d-top').innerText(), /보드에 카드 추가/)
+  for (const size of [
+    { width: 600, height: 400 },
+    { width: 390, height: 800 },
+    { width: 1366, height: 768 }
+  ]) {
+    await page.setViewportSize(size)
+    for (const target of [heading, link, feedback.getByRole('button', { name: '알림 닫기' })]) {
+      const hit = await target.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      })
+      assert.ok(hit, size.width + 'px · ' + (await target.innerText()))
+    }
+    if (process.env.PLANE_SHOTS)
+      await page.screenshot({ path: process.env.PLANE_SHOTS + '/created-' + size.width + '.png' })
+  }
+  await feedback.getByRole('button', { name: '알림 닫기' }).click()
+  await feedback.waitFor({ state: 'hidden' })
+  await heading.click()
+  assert.equal(await field('이슈 제목').inputValue(), name)
+})
+
 test('shared links switch to an authorized workspace, reveal issue and reply, and refuse foreign spaces', async (t) => {
   const { page, api } = await desktop(t)
   const origin = new URL(page.url()).origin

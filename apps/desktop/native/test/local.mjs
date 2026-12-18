@@ -122,6 +122,25 @@ test(
     await page.keyboard.press('Escape')
     await page.getByTestId('project-tab-bar').waitFor()
     const checkReopen = await workspaceJourney(page)
+    // The last conversation includes the original issue message. A link
+    // remains usable when a client has explicitly refused clipboard access.
+    await page.getByTitle('채널', { exact: true }).click()
+    const msg = page.getByLabel('메시지', { exact: true }).filter({ visible: true })
+    const address = 'https://example.invalid/proof?word=1#next'
+    await msg.fill('[원문](' + address + ')')
+    await msg.press('Enter')
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined })
+    })
+    const copy = page.getByRole('button', { name: '주소 복사 · example.invalid' })
+    await copy.click()
+    const picked = page.getByLabel('외부 주소 직접 복사')
+    assert.equal(await picked.inputValue(), address)
+    assert.equal(await picked.evaluate((el) => el.selectionEnd - el.selectionStart), address.length)
+    await picked.press('Escape')
+    await picked.waitFor({ state: 'hidden' })
+    assert.equal(await copy.evaluate((el) => el === document.activeElement), true)
+    assert.equal(context.pages().length, 1)
     // A half-open request must not strand the service on the review port.
     const partial = connect({ host, port: first.port })
     t.after(() => partial.destroy())

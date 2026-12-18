@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { sql } from '../../db/connect.ts'
 import { fail, type Context } from '../contract.ts'
-import { access, projectKeys, projectRoot, lockProject } from './access.ts'
+import { access, projectKeys, projectRoot, lockProject, type DeskAction } from './access.ts'
 import { imageType } from '../work/attachments.ts'
 
 const files = projectRoot + '/files'
@@ -112,13 +112,18 @@ export function installFiles(ctx: Context) {
     return row ?? null
   })
   app.post(files, async (req) => {
-    const { actor, projectId, workspaceId } = await access(ctx, req, '프로젝트에 파일 추가')
+    // Keep both access checks. Route notices for editor blobs to the same
+    // surface as document edits so a late notice cannot replace a recovery hint.
+    const action: DeskAction = Object.hasOwn(req.query ?? {}, 'documentAsset')
+      ? { action: 'document.edit', label: '문서에 파일 추가' }
+      : '프로젝트에 파일 추가'
+    const { actor, projectId, workspaceId } = await access(ctx, req, action)
     const { documentAsset } = z.object({ documentAsset: blobKey.optional() }).parse(req.query)
     const part = await req.file()
     if (!part) fail(400, 'file_required')
     const bytes = await part.toBuffer()
     if (part.file.truncated) fail(413, 'file_too_large')
-    await access(ctx, req, '프로젝트에 파일 추가')
+    await access(ctx, req, action)
     const id = randomUUID()
     const filename =
       Array.from(part.filename.replace(/[\\/\u0000-\u001f\u007f]/g, '_'))

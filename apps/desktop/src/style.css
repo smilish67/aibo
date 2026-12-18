@@ -210,6 +210,12 @@
   flex-wrap: nowrap;
   gap: 5px;
 }
+.d-top .d-activity {
+  flex: 1 1 0;
+  color: var(--muted);
+  text-align: end;
+  font-size: 12px;
+}
 .d-top > svg,
 .d-toolbar > svg {
   color: #626e87;

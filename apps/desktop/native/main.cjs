@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, screen, session, shell } = require('electron')
 const { join } = require('node:path')
 const { mkdirSync, mkdtempSync, rmSync } = require('node:fs')
-const { coreOrigin, desktop, preview, microphone } = require('./policy.cjs')
+const { coreOrigin, desktop, preview, microphone, canCopy } = require('./policy.cjs')
 const { restore, installLifecycle } = require('./orca.cjs')
 
 // Only the separately built review archive opts in. Never select it by URL or environment.
@@ -179,7 +179,11 @@ app.whenReady().then(async () => {
       !local && !check && microphone(origin, wc, permission, details, requestingOrigin)
   )
   ses.setPermissionRequestHandler((wc, permission, callback, details) =>
-    callback(!local && !check && microphone(origin, wc, permission, details))
+    callback(
+      !check &&
+        (canCopy(origin, wc, permission, details) ||
+          (!local && microphone(origin, wc, permission, details)))
+    )
   )
   ses.setDevicePermissionHandler(() => false)
   if (local) {

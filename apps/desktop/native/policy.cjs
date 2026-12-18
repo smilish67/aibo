@@ -66,4 +66,18 @@ function microphone(origin, contents, permission, details, requestingOrigin) {
     : details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio'
 }
 
-module.exports = { coreOrigin, desktop, preview, microphone }
+function canCopy(origin, contents, permission, details) {
+  return (
+    permission === 'clipboard-sanitized-write' &&
+    !!origin &&
+    !!contents &&
+    !contents.isDestroyed() &&
+    contents.isFocused() &&
+    details.isMainFrame === true &&
+    !details.embeddingOrigin &&
+    desktop(contents.getURL(), origin) &&
+    desktop(details.requestingUrl, origin)
+  )
+}
+
+module.exports = { coreOrigin, desktop, preview, microphone, canCopy }

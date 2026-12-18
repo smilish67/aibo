@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { RequestError, post } from '@aibo/client'
+import { WebLink } from '@aibo/work-ui'
 import type { BoardCard, Tab } from '@aibo/protocol'
 import {
   ArrowRight,
@@ -95,9 +96,9 @@ export function Browser({
                 <Pin />
               </button>
             )}
-            <a target="_blank" href={url} rel="noreferrer" title="외부 브라우저에서 열기">
+            <WebLink href={url} title="외부 브라우저에서 열기" compact>
               <ExternalLink />
-            </a>
+            </WebLink>
             {tab.anchorId && !vm && writable && (
               <button type="button" title="브라우저 워커 실행" onClick={() => launch(true)}>
                 <Play />
