@@ -1,6 +1,6 @@
 # Optional Aibo desktop host
 
-The native package is outside the npm workspaces. It loads the production desktop at `/` from an already running Aibo Core. Core owns the renderer, API, session and WebSocket. Closing the last window exits Electron and leaves Core running.
+The native package is outside the npm workspaces. The standard host loads the production desktop at `/` from an already running Aibo Core. Closing the last window leaves that separate server running. The [local review edition](#self-contained-windows-local-review-edition) starts its own loopback Core and shuts it down with the last window. Each edition uses its own Windows profile.
 
 ## Launch
 
