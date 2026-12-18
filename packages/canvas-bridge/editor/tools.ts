@@ -224,8 +224,11 @@ export function controls(
       uploads.append(row)
     })
   }
-  function reset() {
+  function dismissAttachmentRetries() {
     cancellations.forEach((cancel) => cancel())
+  }
+  function reset() {
+    dismissAttachmentRetries()
     cleanup()
     dismiss()
     closePanel()
@@ -371,5 +374,5 @@ export function controls(
       block.unsubscribe()
     }
   }
-  return { bind, reset, extensions, retry }
+  return { bind, reset, extensions, retry, dismissAttachmentRetries }
 }

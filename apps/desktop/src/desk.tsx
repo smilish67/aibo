@@ -35,6 +35,7 @@ import {
   type Spotlight
 } from './shared'
 import { Board } from './board'
+import type { DocumentTarget } from './links'
 import { Browser, Viewer, Terminal, type TabDraft } from './surfaces'
 
 const kinds = {
@@ -51,7 +52,13 @@ const status = {
   completed: '완료',
   archived: '보관됨'
 }
-type Props = { project: Project; active: boolean; target?: Spotlight; setSight: (title: string) => void }
+type Props = {
+  project: Project
+  active: boolean
+  target?: Spotlight
+  documentTarget?: DocumentTarget
+  setSight: (title: string) => void
+}
 
 function useTabs(path: string) {
   const { client, notify } = useHost()
@@ -171,7 +178,7 @@ function useTabs(path: string) {
   }
 }
 
-export function Desk({ active, project, target, setSight }: Props) {
+export function Desk({ active, project, target, setSight, documentTarget }: Props) {
   const { client, writable, notify, run, open, workspace } = useHost()
   const p = project.id,
     path = projectPath(workspace.id, p)
@@ -185,6 +192,15 @@ export function Desk({ active, project, target, setSight }: Props) {
   const [split, take] = useState<string>()
   const [spot, point] = useState<Spotlight>()
   const seen = useRef<Spotlight | undefined>(undefined)
+  const [opened, openDocument] = useState<DocumentTarget>()
+  const [documentTitle, setDocumentTitle] = useState<string>()
+  const handled = useRef<DocumentTarget | undefined>(undefined)
+  useEffect(() => {
+    if (!active || !space || !documentTarget || handled.current === documentTarget) return
+    handled.current = documentTarget
+    tabs.select(space.tabs[0].id)
+    openDocument(documentTarget)
+  }, [documentTarget, active, space])
   const focused = space?.tabs.find((t) => t.id === space.activeTabId)
   const owner = (id?: string) => anchors.data?.find((a) => a.id === id)
   const chosen = owner(dialog)
@@ -241,7 +257,7 @@ export function Desk({ active, project, target, setSight }: Props) {
       take(undefined)
   })
   useEffect(() => {
-    if (focused) setSight(focused.title)
+    if (focused) setSight(focused.kind === 'board' && documentTitle ? documentTitle : focused.title)
     if (active) {
       strip.current
         ?.querySelector('[aria-selected=true]')
@@ -253,7 +269,7 @@ export function Desk({ active, project, target, setSight }: Props) {
           ?.focus()
       }
     }
-  }, [focused?.id, focused?.title, active])
+  }, [focused?.id, focused?.title, active, documentTitle])
   useEffect(() => {
     if (!active || !space || !target || target === seen.current) return
     seen.current = target
@@ -315,6 +331,13 @@ export function Desk({ active, project, target, setSight }: Props) {
         return
       const key = e.key.toLowerCase(),
         list = space!.tabs
+      if (
+        e
+          .composedPath()
+          .some((el) => el instanceof HTMLElement && el.classList.contains('aibo-document')) &&
+        !['w', 'tab'].includes(key)
+      )
+        return
       if (key === 't') popup('plus')
       else if (key === 'w') close(space!.activeTabId)
       else if (key === 'tab')
@@ -338,6 +361,16 @@ export function Desk({ active, project, target, setSight }: Props) {
   function preview(c: BoardCard, anchorId?: string) {
     const d = c.payload
     hide()
+    if (c.cardType === 'material' && d.documentId === c.id) {
+      tabs.select(space!.tabs[0].id)
+      openDocument({
+        kind: 'document',
+        id: c.id,
+        projectId: p,
+        mode: d.defaultMode === 'edgeless' ? 'edgeless' : 'page'
+      })
+      return
+    }
     if (c.cardType === 'anchor') {
       const id = string(d.anchorId) || c.id
       if (!owner(id)) return notify('세션을 만든 사용자만 제어할 수 있습니다.')
@@ -534,6 +567,8 @@ export function Desk({ active, project, target, setSight }: Props) {
                     open={preview}
                     highlight={tabHover || (divided ? control?.id : null) || null}
                     onHighlight={lightTab}
+                    documentTarget={opened}
+                    documentTitle={setDocumentTitle}
                     closeOwned={closeOwned}
                     spot={spot}
                     clear={() => point(undefined)}

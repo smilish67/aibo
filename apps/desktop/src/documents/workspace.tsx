@@ -1,0 +1,465 @@
+// Adapted 2026-12-18 from AddPageButton by AFFiNE contributors (MIT).
+// https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/modules/app-sidebar/views/add-page-button/index.tsx
+// The Aibo board owns the view. Templates, history and links share the same project identity.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  ArchiveRestore,
+  ChevronDown,
+  FilePlus2,
+  FileText,
+  Files,
+  LayoutTemplate,
+  Network,
+  PanelLeft,
+  Search,
+  Star,
+  Trash2,
+  X
+} from 'lucide-react'
+import { post } from '@aibo/client'
+import type { BoardCard } from '@aibo/protocol'
+import type { DocumentMode } from '@aibo/canvas-bridge'
+import { Status, updated, useEvents, useHost, useResource, type Spotlight } from '../shared'
+import type { DocumentTarget } from '../links'
+import { date, useDocumentPreferences } from './preferences'
+import { type DocumentSync, type PageSummary, type PageData, type ReferenceLocation } from './sync'
+import { Page } from './page'
+import './style.css'
+
+type Props = {
+  path: string
+  p: string
+  cards: BoardCard[]
+  active: boolean
+  target?: DocumentTarget
+  spot?: Spotlight
+  title: (name?: string) => void
+  reload: () => void
+  children: (tools: ReactNode, showing: boolean) => ReactNode
+}
+export type CreateOptions = {
+  mode?: DocumentMode
+  title?: string
+  fromId?: string
+  fromRevision?: number
+  initialText?: string
+}
+type Selection = { id: string; mode?: DocumentMode; focus?: boolean; location?: ReferenceLocation }
+type Filter = 'all' | 'starred' | 'templates' | 'trash'
+const filters = { all: '전체', starred: '즐겨찾기', templates: '템플릿', trash: '휴지통' } as const
+
+export function Documents({ path, p, cards, active, target, spot, title, reload, children }: Props) {
+  const { client, run, notify, writable, workspace, user } = useHost()
+  const scope = JSON.stringify([user.id, workspace.id, p])
+  const preferences = useDocumentPreferences(scope)
+  const { settings, change, star } = preferences
+  const [selection, select] = useState<Selection>()
+  const [hidden, suspend] = useState(false)
+  const [drawer, show] = useState(settings.pinned)
+  const [filter, filterBy] = useState<Filter>('all')
+  const [search, query] = useState('')
+  const [text, setText] = useState('')
+  const [menu, drop] = useState(false)
+  const [busy, work] = useState(false)
+  const busyRef = useRef(false)
+  const dialog = useRef<HTMLDivElement>(null)
+  const outer = useRef<HTMLDivElement>(null)
+  const current = useRef<DocumentSync | undefined>(undefined)
+  const board = !selection || hidden
+  const base = path + '/documents'
+  const visible = active && (drawer || menu || !!settings.template || !!selection)
+  const entries = useResource<PageSummary[]>(visible ? base : undefined)
+  const list = useResource<PageSummary[]>(
+    visible && drawer && (text || filter === 'trash')
+      ? base + '?' + new URLSearchParams({ archived: filter === 'trash' ? '1' : '0', q: text })
+      : undefined
+  )
+  const result = text || filter === 'trash' ? list : entries
+  const templates = entries.data?.filter((item) => item.template) ?? []
+  const favorite = (id: string) => settings.starred.includes(id)
+  const shown = result.data?.filter((item) =>
+    filter === 'starred' ? favorite(item.id) : filter === 'templates' ? item.template : true
+  )
+  const choices = useMemo(
+    () =>
+      cards
+        .filter((c) => c.payload.documentId === c.id)
+        .map((c) => ({ id: c.id, title: String(c.payload.title || '제목 없음') })),
+    [cards]
+  )
+  const last = useRef<DocumentTarget | undefined>(undefined)
+  const lastSpot = useRef<Spotlight | undefined>(undefined)
+  const requery = () => {
+    entries.reload()
+    list.reload()
+  }
+  useEvents((e) => {
+    if (!visible || !('projectId' in e) || e.projectId !== p) return
+    if (e.type === 'board:changed' || (e.type === 'aibo:insert_card' && e.cardType === 'material'))
+      requery()
+  })
+  useEffect(() => {
+    const timer = setTimeout(() => setText(search.trim()), 140)
+    return () => clearTimeout(timer)
+  }, [search])
+  useEffect(() => {
+    if (!active) drop(false)
+    if (!active || !menu) return
+    const outside = (e: PointerEvent) => {
+      if (!dialog.current?.contains(e.target as Node)) drop(false)
+    }
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        drop(false)
+      }
+    }
+    window.addEventListener('pointerdown', outside, true)
+    window.addEventListener('keydown', close, true)
+    return () => {
+      window.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('keydown', close, true)
+    }
+  }, [active, menu])
+  async function acquire() {
+    if (busyRef.current) return false
+    busyRef.current = true
+    work(true)
+    const sync = current.current
+    if (sync?.dirty && !(await sync.flush())) {
+      suspend(false)
+      notify('먼저 열린 문서의 저장 상태를 확인하세요.')
+      release()
+      return false
+    }
+    return true
+  }
+  function release() {
+    busyRef.current = false
+    work(false)
+  }
+  function showSelection(next: Selection) {
+    drop(false)
+    if (!settings.pinned || (outer.current?.clientWidth ?? 0) < 720) show(false)
+    suspend(false)
+    select(next)
+  }
+  function open(id: string, mode?: DocumentMode, location?: ReferenceLocation) {
+    run(async () => {
+      if (!(await acquire())) return
+      try {
+        showSelection({ id, mode, location })
+      } finally {
+        release()
+      }
+    })
+  }
+  async function produce(options: CreateOptions) {
+    const page = await client.request<PageData>(base, post(options))
+    reload()
+    requery()
+    return page
+  }
+  function create(options: CreateOptions) {
+    drop(false)
+    run(async () => {
+      if (!(await acquire())) return
+      try {
+        const page = await produce(options)
+        showSelection({ id: page.id, mode: page.mode, focus: true })
+      } finally {
+        release()
+      }
+    })
+  }
+  function createDefault() {
+    const template = templates.find((row) => row.id === settings.template)
+    if (template) create({ fromId: template.id })
+    else if (settings.mode === 'ask') drop(true)
+    else create({ mode: settings.mode })
+  }
+  function dismiss() {
+    current.current = undefined
+    select(undefined)
+    title(undefined)
+    requery()
+    reload()
+  }
+  useEffect(() => {
+    if (!active || !target || last.current === target) return
+    last.current = target
+    open(target.id, target.mode)
+  }, [active, target])
+  // A spotlight must reach the board even if the current page is offline.
+  // Suspend the page in place. Its live Y.Doc and unsaved draft remain owned by this project.
+  useEffect(() => {
+    if (!spot || !active || spot === lastSpot.current) return
+    lastSpot.current = spot
+    if (selection) {
+      suspend(true)
+      title(undefined)
+    }
+    drop(false)
+  }, [spot, active, selection])
+  useEffect(() => {
+    if (!active || !drawer) return
+    const dismiss = (e: KeyboardEvent) => {
+      if (
+        e.key !== 'Escape' ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        !outer.current?.contains(e.target as Node)
+      )
+        return
+      if ((e.target as Element)?.closest?.('.aibo-document')) return
+      if (search) query('')
+      else if (!settings.pinned) show(false)
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', dismiss)
+    return () => window.removeEventListener('keydown', dismiss)
+  }, [active, drawer, settings.pinned, search])
+  function starButton(item: PageSummary) {
+    return (
+      <button
+        title={favorite(item.id) ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+        aria-pressed={favorite(item.id)}
+        onClick={() => star(item.id)}
+      >
+        <Star fill={favorite(item.id) ? 'currentColor' : 'none'} />
+      </button>
+    )
+  }
+  function restore(id: string, revision: number) {
+    run(async () => {
+      await client.request(base + '/' + id, updated('PUT', { revision, archived: false }))
+      requery()
+      reload()
+      if (selection?.id === id) dismiss()
+      notify('보드에 문서를 복원했습니다.')
+    })
+  }
+  const library = (
+    <button aria-label="문서함" title="문서함" aria-pressed={drawer} onClick={() => show(!drawer)}>
+      <Files />
+      <span>문서함</span>
+    </button>
+  )
+  const make = writable && (
+    <div ref={dialog} className="dp-create">
+      <button
+        title="새 문서"
+        aria-label="새 문서"
+        disabled={busy || (!!settings.template && !entries.data && !entries.error)}
+        onClick={createDefault}
+      >
+        <FilePlus2 />
+        <span>새 문서</span>
+      </button>
+      <button
+        title="새 문서 옵션"
+        aria-label="새 문서 옵션"
+        aria-expanded={menu}
+        onClick={() => drop(!menu)}
+      >
+        <ChevronDown />
+      </button>
+      {menu && (
+        <div className="dp-menu dp-add" aria-label="새 문서 옵션">
+          <button onClick={() => create({ mode: 'page' })}>
+            <FileText />빈 페이지
+          </button>
+          <button onClick={() => create({ mode: 'edgeless' })}>
+            <Network />빈 캔버스
+          </button>
+          {templates.map((row) => (
+            <button key={row.id} onClick={() => create({ fromId: row.id })}>
+              <LayoutTemplate />
+              <span className="d-truncate">{row.title || '제목 없음'}</span>
+            </button>
+          ))}
+          <hr />
+          <label>
+            기본 보기
+            <select
+              aria-label="기본 보기"
+              value={settings.mode}
+              onChange={(e) =>
+                change({ mode: e.target.value as DocumentMode | 'ask', template: undefined })
+              }
+            >
+              <option value="page">페이지</option>
+              <option value="edgeless">캔버스</option>
+              <option value="ask">매번 묻기</option>
+            </select>
+          </label>
+          {!!templates.length && (
+            <label>
+              기본 템플릿
+              <select
+                aria-label="기본 템플릿"
+                value={settings.template || ''}
+                onChange={(e) => change({ template: e.target.value || undefined })}
+              >
+                <option value="">없음</option>
+                {templates.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.title || '제목 없음'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+    </div>
+  )
+  return (
+    <div
+      ref={outer}
+      className="dp-shell"
+      aria-busy={busy}
+      data-active-document={board ? undefined : selection.id}
+    >
+      {drawer && (
+        <aside className="dp-library" aria-label="문서함">
+          <div className="d-row">
+            <strong>문서함</strong>
+            <button
+              className="d-end"
+              aria-label="문서함 고정"
+              aria-pressed={settings.pinned}
+              onClick={() => change({ pinned: !settings.pinned })}
+            >
+              <PanelLeft />
+            </button>
+            <button
+              aria-label="문서함 닫기"
+              onClick={() => {
+                show(false)
+                change({ pinned: false })
+              }}
+            >
+              <X />
+            </button>
+          </div>
+          <label className="dp-filter">
+            <Search />
+            <input
+              type="search"
+              aria-label="문서 찾기"
+              placeholder="제목 또는 본문 검색"
+              value={search}
+              maxLength={255}
+              onChange={(e) => query(e.target.value)}
+            />
+          </label>
+          <div className="dp-kinds">
+            {(Object.keys(filters) as Filter[]).map((key) => (
+              <button
+                key={key}
+                title={filters[key]}
+                aria-label={filters[key]}
+                aria-pressed={filter === key}
+                onClick={() => filterBy(key)}
+              >
+                {key === 'trash' ? <Trash2 /> : filters[key]}
+              </button>
+            ))}
+          </div>
+          <div className="dp-entries">
+            {!shown ? (
+              <Status {...result} />
+            ) : !shown.length ? (
+              <p>
+                {text
+                  ? '검색한 내용이 없습니다.'
+                  : filter === 'all'
+                    ? '새 문서에서 글을 쓰거나 캔버스를 펼쳐 보세요.'
+                    : filter === 'templates'
+                      ? '문서 메뉴에서 템플릿으로 지정할 수 있습니다.'
+                      : filters[filter] + '에 문서가 없습니다.'}
+              </p>
+            ) : (
+              shown.map((item) => (
+                <div className="dp-entry" key={item.id}>
+                  <button
+                    aria-current={!board && selection.id === item.id}
+                    onClick={() => open(item.id, item.mode)}
+                  >
+                    {item.mode === 'edgeless' ? <Network /> : <FileText />}
+                    <span className="d-truncate">
+                      <strong className="d-truncate">{item.title || '제목 없음'}</strong>
+                      <small className="d-truncate">{item.excerpt || date(item.updatedAt)}</small>
+                    </span>
+                  </button>
+                  {item.archivedAt
+                    ? writable && (
+                        <button title="복원" onClick={() => restore(item.id, item.revision)}>
+                          <ArchiveRestore />
+                        </button>
+                      )
+                    : starButton(item)}
+                </div>
+              ))
+            )}
+          </div>
+        </aside>
+      )}
+      <div className="dp-main">
+        <div className="dp-view" hidden={!board}>
+          {children(
+            <>
+              {board && library}
+              {board && make}
+              {selection && board && (
+                <button title="직전 문서로" onClick={() => suspend(false)}>
+                  이어서 쓰기
+                </button>
+              )}
+            </>,
+            board
+          )}
+        </div>
+        {selection && (
+          <div className="dp-view" hidden={board}>
+            <Page
+              key={selection.id}
+              {...{
+                path,
+                p,
+                active: active && !board,
+                options: selection,
+                scope,
+                choices,
+                current,
+                preferences,
+                open,
+                create,
+                produce,
+                dismiss,
+                restore,
+                reload: () => {
+                  reload()
+                  requery()
+                },
+                title
+              }}
+              tools={
+                <>
+                  {!board && library}
+                  {!board && make}
+                </>
+              }
+              back={() => {
+                suspend(true)
+                title(undefined)
+                void current.current?.flush()
+              }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { mountBoard } from '@aibo/canvas-bridge'
 import { post } from '@aibo/client'
 import type { BoardCard, CanvasToAiboEvent } from '@aibo/protocol'
 import { FileText, LayoutGrid, NotebookPen, Upload } from 'lucide-react'
 import { Status, titleOf, updated, useEvents, useHost, type Spotlight } from './shared'
 import { matchesManifest, useCatalog } from './artifact'
+import { Documents } from './documents/workspace'
+import type { DocumentTarget } from './links'
 
 type Props = {
   p: string
@@ -22,7 +24,27 @@ type Props = {
 type Handle = Awaited<ReturnType<typeof mountBoard>>
 const isDrive = (c: BoardCard) => c.cardType === 'live_ref' && c.payload.refType === 'drive'
 
-export function Board(props: Props) {
+export function Board({
+  documentTarget,
+  documentTitle,
+  ...props
+}: Props & { documentTarget?: DocumentTarget; documentTitle: (title?: string) => void }) {
+  return (
+    <Documents
+      path={props.path}
+      p={props.p}
+      active={props.active}
+      target={documentTarget}
+      title={documentTitle}
+      reload={props.reload}
+      spot={props.spot}
+      cards={props.cards}
+    >
+      {(tools, showing) => <Canvas {...props} active={props.active && showing} tools={tools} />}
+    </Documents>
+  )
+}
+function Canvas(props: Props & { tools: ReactNode }) {
   const { client, writable, notify, run, ask, insert, chooseRefs } = useHost()
   const { cards, p, path, active, reload, highlight, spot } = props
   const root = useRef<HTMLDivElement>(null),
@@ -258,9 +280,10 @@ export function Board(props: Props) {
       <div className="d-row d-toolbar">
         <button onClick={() => toggle(!page)} title="보드 보기 전환">
           {page ? <FileText /> : <LayoutGrid />}
-          {page ? '문서' : '캔버스'}
+          {page ? '자료 목록' : '캔버스'}
         </button>
         <small>{cards.length}개</small>
+        {props.tools}
         <span className="d-end" />
         {writable && !page ? (
           <>

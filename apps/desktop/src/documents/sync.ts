@@ -1,4 +1,9 @@
-import type { DocumentMode } from '../../../../packages/canvas-bridge/src/document-types'
+import type {
+  DocumentMode,
+  ReferenceLocation
+} from '../../../../packages/canvas-bridge/src/document-types'
+import { Id } from '@aibo/protocol'
+export type { ReferenceLocation }
 import { RequestError } from '../../../../packages/client/src/transport.ts'
 import type { AiboClient } from '@aibo/protocol'
 
@@ -32,6 +37,27 @@ type Editor = {
   apply: (bytes: Uint8Array) => Promise<void> | void
   snapshot: () => Content
   references?: () => string[]
+  referenceLocations?: () => ReferenceLocation[]
+}
+
+// Excerpts are a navigation aid. Always preserve the underlying snapshot,
+// even if a pasted document has invalid links or very large database rows.
+export function linkIndex(ids: string[], hints?: ReferenceLocation[]) {
+  const references = [...new Set(ids.filter((id) => Id.safeParse(id).success))].slice(0, 500)
+  if (!hints) return { references }
+  const allowed = new Set(references)
+  const locations: ReferenceLocation[] = []
+  let room = 256 * 1024 - 2
+  const utf8 = new TextEncoder()
+  for (const hint of hints) {
+    if (locations.length === 500) break
+    if (!allowed.has(hint.targetId) || /[\u0000-\u001f]/u.test(hint.blockId)) continue
+    const cost = utf8.encode(JSON.stringify(hint)).length + (locations.length ? 1 : 0)
+    if (cost > room) continue
+    locations.push(hint)
+    room -= cost
+  }
+  return { references, locations }
 }
 export type SaveState = {
   phase: 'ready' | 'pending' | 'saving' | 'conflict' | 'error' | 'archived' | 'revoked'
@@ -91,6 +117,7 @@ export class DocumentSync {
   #retries = 0
   #warning?: string
   #assets = new Map<string, Promise<void>>()
+  #insertions = new Set<Promise<void>>()
   #uploads = new AbortController()
 
   constructor(
@@ -100,14 +127,20 @@ export class DocumentSync {
     private editor: Editor,
     private listener: (state: SaveState) => void,
     private readonly readonlyView: boolean,
-    private draft?: { store: Cache; key: string }
+    private draft?: { store: Cache; key: string },
+    private children?: ReadonlySet<DocumentSync>
   ) {
     this.#current = first
     this.#baseTitle = this.#title = first.title
     this.#state(first.archivedAt ? 'archived' : 'ready')
   }
-  get dirty() {
-    return this.#dirty !== this.#ack || this.#assets.size > 0
+  get dirty(): boolean {
+    return (
+      this.#dirty !== this.#ack ||
+      this.#assets.size > 0 ||
+      this.#insertions.size > 0 ||
+      (!!this.children?.size && [...this.children].some((child) => child.dirty))
+    )
   }
   get revision() {
     return this.#current.revision
@@ -117,6 +150,7 @@ export class DocumentSync {
   }
   #state(phase: SaveState['phase'], message?: string) {
     const { revision, updatedAt, template, backlinks, references } = this.#current
+    if (phase === 'ready' && this.#insertions.size) phase = 'saving'
     if (!this.#disposed)
       this.listener({
         phase,
@@ -131,6 +165,7 @@ export class DocumentSync {
       })
   }
   remember() {
+    this.children?.forEach((child) => child.remember())
     if (!this.draft || this.#disposed || this.readonlyView) return
     try {
       const { store, key } = this.draft
@@ -151,8 +186,9 @@ export class DocumentSync {
       this.#warning = '이 탭에 임시 보관할 공간이 부족합니다. 저장 전까지 창을 열어 두세요.'
     }
   }
-  async start(local?: Local) {
+  async start(local?: Local, included: string[] = []) {
     if (this.readonlyView || this.#current.archivedAt) return
+    for (const snapshot of included) await this.editor.apply(decode(snapshot))
     if (local) {
       await this.editor.apply(decode(local.snapshot))
       if (local.title.trim() !== local.baseTitle) {
@@ -163,7 +199,7 @@ export class DocumentSync {
         }
       }
     }
-    if (local || !this.#current.snapshot) {
+    if (local || included.length || !this.#current.snapshot) {
       this.#content = this.editor.snapshot()
       this.#changed()
       await this.flush()
@@ -285,9 +321,12 @@ export class DocumentSync {
       if (!content) break
       const title = this.#title.trim()
       const snapshot = b64(content.data)
-      const references = this.editor.references?.() ?? this.#current.references
-      const body = { revision: this.revision, title, snapshot, plainText: content.plainText, references }
       try {
+        const index = linkIndex(
+          this.editor.references?.() ?? this.#current.references,
+          this.editor.referenceLocations?.()
+        )
+        const body = { revision: this.revision, title, snapshot, plainText: content.plainText, ...index }
         const ack = await this.client.request<Saved>(this.path, {
           method: 'PUT',
           body: JSON.stringify(body)
@@ -309,9 +348,31 @@ export class DocumentSync {
     this.#state(this.#dirty !== this.#ack ? 'pending' : 'ready')
     if (this.#dirty !== this.#ack) this.#timer = setTimeout(() => void this.flush(), 300)
   }
-  flush() {
+  async flush(): Promise<boolean> {
     clearTimeout(this.#timer)
-    return this.#serial(() => this.#save()).then(() => !this.dirty && !this.#blocked)
+    // A file POST is only the first part of the command. The editor still
+    // needs to decode the asset and commit its reference to the Y.Doc.
+    const writes = this.children
+      ? [...this.children].filter((child) => child.dirty).map((child) => child.flush())
+      : []
+    const [, ...included] = await Promise.all([this.#serial(() => this.#save()), ...writes])
+    // Neither a slow attachment nor an unanswered retry should block a
+    // concurrent text save. Flush again for the newly inserted block.
+    if (this.#insertions.size) {
+      await Promise.all([...this.#insertions])
+      await this.#serial(() => this.#save())
+    }
+    return !this.dirty && !this.#blocked && included.every(Boolean)
+  }
+  trackAttachment(pending: Promise<void>) {
+    if (this.#disposed || this.#blocked || this.readonlyView) return
+    this.#insertions.add(pending)
+    if (this.#other === undefined) this.#state('saving')
+    void pending.then(() => {
+      this.#insertions.delete(pending)
+      if (!this.#blocked && !this.#disposed && this.#other === undefined && !this.dirty)
+        this.#state('ready')
+    })
   }
   async putBlob(key: string, blob: Blob) {
     if (this.readonlyView || this.#blocked || this.#disposed) throw Error('read_only')
@@ -338,5 +399,6 @@ export class DocumentSync {
     this.#disposed = true
     this.#uploads.abort()
     this.#assets.clear()
+    this.#insertions.clear()
   }
 }

@@ -234,7 +234,10 @@ export function installDocuments(ctx: Context) {
   })
 
   app.post(base, { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
-    const { actor, projectId } = await access(ctx, req, '문서 만들기')
+    const { actor, projectId } = await access(ctx, req, {
+      action: 'document.edit',
+      label: '문서 만들기'
+    })
     const data = creation.parse(req.body)
     if ((data.fromRevision && !data.fromId) || (data.fromId && data.initialText !== undefined))
       fail(400, 'invalid_document_source')

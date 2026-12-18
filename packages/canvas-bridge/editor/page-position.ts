@@ -41,14 +41,37 @@ function anotherEditorHasFocus(root: HTMLElement) {
   )
 }
 
-export function viewPosition(viewport: HTMLElement, canvas = false) {
+export type PageBookmark = {
+  top?: number
+  saved?: { from: SavedPoint; to?: SavedPoint; reverse: boolean }
+}
+type Child = { blockId: string; target: string; position?: PageBookmark }
+
+export function viewPosition(viewport: HTMLElement, canvas = false, position: PageBookmark = {}) {
+  // The parent outlives its child editors. Retain only the active card's Yjs
+  // points and scroll offset, never the detached host or the child store.
+  let child: Child | undefined
+  let pendingChild: Child | undefined
+  function enterCard(next: Child) {
+    position.saved = undefined
+    pendingChild = undefined
+    child = next
+  }
+  function isPendingChild(blockId: string, target: string) {
+    return pendingChild?.blockId === blockId && pendingChild.target === target
+  }
+  function resumeChild(blockId: string, target: string): PageBookmark {
+    if (!isPendingChild(blockId, target)) return {}
+    const saved = pendingChild?.position
+    pendingChild = undefined
+    return saved ?? {}
+  }
   let autoFit: boolean | undefined
   let cancelPending: (() => void) | undefined
   function cancelRestore() {
+    pendingChild = undefined
     cancelPending?.()
   }
-  let top = 0
-  let saved: { from: SavedPoint; to?: SavedPoint; reverse: boolean } | undefined
   function bind(std: BlockStdScope) {
     const { host, store, selection } = std
     const session = new AbortController()
@@ -72,27 +95,38 @@ export function viewPosition(viewport: HTMLElement, canvas = false) {
     const visible = () => !signal.aborted && host.isConnected && !viewport.closest('[hidden]')
     // Removing the old host can enqueue a scroll-to-zero event that fires
     // in the next view. Ignore it until the first frame has restored position.
-    let restoring = !!(top || saved)
+    let restoring = !!(position.top || position.saved)
+    pendingChild = child?.position ? child : undefined
+    // Card input stops bubbling at the card. Returning to the outer host
+    // explicitly gives its selection ownership again.
+    host.addEventListener(
+      'focusin',
+      () => {
+        child = pendingChild = undefined
+      },
+      { signal }
+    )
     const rememberScroll = () => {
-      if (!restoring && visible() && viewport.clientHeight) top = viewport.scrollTop
+      if (!restoring && visible() && viewport.clientHeight) position.top = viewport.scrollTop
     }
     const remember = (text?: TextSelection) => {
-      if (!text || store.readonly) return
+      if (child || !text || store.readonly) return
       const from = bookmark(store, text.from)
       const to = text.to ? bookmark(store, text.to) : undefined
-      saved = from && (!text.to || to) ? { from, to, reverse: text.reverse } : undefined
+      position.saved = from && (!text.to || to) ? { from, to, reverse: text.reverse } : undefined
     }
     const changes = selection.slots.changed.subscribe(() => {
       if (!visible() || restoring) return
-      if (selection.find(BlockSelection) || (gfx && !gfx.selection.editing)) saved = undefined
+      if (selection.find(BlockSelection) || (gfx && !gfx.selection.editing)) position.saved = undefined
       else remember(selection.find(TextSelection))
     })
     const capture = () => {
       rememberScroll()
       if (gfx && !gfx.selection.editing) return
       const native = document.getSelection()
-      if (!native?.rangeCount || !host.contains(native.anchorNode) || !host.contains(native.focusNode))
-        return
+      const belongs = (node: Node | null) =>
+        (node instanceof Element ? node : node?.parentElement)?.closest('editor-host') === host
+      if (!native?.rangeCount || !belongs(native.anchorNode) || !belongs(native.focusNode)) return
       const range = native.getRangeAt(0)
       const reverse =
         !range.collapsed &&
@@ -104,6 +138,12 @@ export function viewPosition(viewport: HTMLElement, canvas = false) {
     // display:none takes effect scrollTop reads as zero, even in an observer.
     viewport.addEventListener('scroll', rememberScroll, { signal, passive: true })
     host.addEventListener('focusout', capture, { signal, capture: true })
+    // A linked page can be waiting for the host long after our first frame.
+    // Never take focus back if the user has already moved on.
+    if (restoring || pendingChild) {
+      for (const type of ['pointerdown', 'keydown', 'wheel', 'beforeinput'])
+        document.addEventListener(type, cancelRestore, { signal, capture: true, once: true })
+    }
     if (restoring) {
       const stop = () => {
         restoring = false
@@ -111,14 +151,13 @@ export function viewPosition(viewport: HTMLElement, canvas = false) {
         cancelPending = undefined
       }
       cancelPending = stop
-      for (const type of ['pointerdown', 'keydown', 'wheel', 'beforeinput'])
-        document.addEventListener(type, stop, { signal, capture: true, once: true })
       const restore = () => {
         cancelPending = undefined
         restoring = false
         if (!visible()) return
+        const { top = 0, saved } = position
         viewport.scrollTop = top
-        if (!saved || anotherEditorHasFocus(viewport)) return
+        if (!saved || store.readonly || anotherEditorHasFocus(viewport)) return
         const from = resolve(store, saved.from)
         const to = saved.to ? resolve(store, saved.to) : null
         if (!from || to === undefined) return
@@ -160,5 +199,5 @@ export function viewPosition(viewport: HTMLElement, canvas = false) {
       changes.unsubscribe()
     }
   }
-  return { bind, cancelRestore }
+  return { bind, cancelRestore, enterCard, isPendingChild, resumeChild }
 }

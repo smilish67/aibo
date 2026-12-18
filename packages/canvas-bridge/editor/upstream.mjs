@@ -351,6 +351,22 @@ const labels = {
 
 export function adapt(code, id) {
   const path = id.split('/@blocksuite/').at(-1).replace(/\.ts$/, '')
+  // Pointer re-entry must not transfer keyboard ownership from a focused
+  // child to its ancestor. The two hosts share one document dispatcher.
+  if (path === 'std/src/event/dispatcher')
+    return code.replace(
+      '!this.host.contains(activeElement)',
+      "activeElement.closest('editor-host') !== this.host"
+    )
+  // A browser range spanning an embed can intersect blocks from two stores.
+  // Identical block IDs (e.g. the first paragraph) are common across pages.
+  if (path === 'std/src/inline/range/range-manager')
+    return code
+      .replace('if (!block) return null;', 'if (!block || block.host !== this.std.host) return null;')
+      .replace(
+        'range.intersectsNode(el) && match(el)',
+        'el.host === this.std.host && range.intersectsNode(el) && match(el)'
+      )
   // The canvas also keeps an origin for client-to-model conversion. A pure
   // translation of a fixed-size pane never triggers ResizeObserver.
   if (path === 'std/src/gfx/viewport')
@@ -519,13 +535,10 @@ export function adapt(code, id) {
         .replace('tooltip: name,', 'tooltip: labelFor(name),')
   if (path === 'affine-block-root/src/edgeless/configs/toolbar/more')
     code = code.replace(/\/\/ Conversions Group[^]*?\/\/ Deleting Group/, '// Deleting Group')
-  // Uploads may finish after a tab switch. Reject stale view commands before
-  // either adding the block or deleting the paragraph they would replace.
+  // Wait for BlockSuite's complete attachment command, including image
+  // decoding. A detached view must never run focus or selection commands.
   if (path === 'affine-block-attachment/src/utils' || path === 'affine-block-image/src/utils')
-    code = code.replace(
-      /(const propsArray = await Promise\.all\([^]*?\n  \));/g,
-      "$1.catch(error => { if(error?.name==='AbortError') return []; throw error; });\n  if (!propsArray.length || !std.host.isConnected || std.host.closest('[hidden]')) return [];"
-    )
+    code = attachmentCommands(code, path)
   // Use BlockSuite's native HTML input path on every platform. Release on cancel.
   if (path === 'affine-shared/src/utils/file/filesys')
     return code
@@ -607,4 +620,47 @@ export function adapt(code, id) {
     code = code.replaceAll(input, output)
   }
   return code
+}
+
+function attachmentCommands(source, path) {
+  const image = path.includes('block-image')
+  let commands = 0
+  const adapted = source.replace(
+    /(const propsArray = await Promise\.all\([^]*?\n  \));([^]*?)return blockIds;/g,
+    (_, upload, body) => {
+      commands++
+      let capture = ''
+      if (body.includes('gfx.surface')) {
+        // Save placement now. The old viewport may be disposed by the time
+        // the user returns to this project. Never use the next view's camera.
+        const end = body.indexOf('const xy = [x, y];') + 'const xy = [x, y];'.length
+        capture =
+          body.slice(0, end).replace('propsArray.length', 'files.length') +
+          '\nconst surface = gfx.surface;' +
+          (image ? '\nconst indices = files.map(() => gfx.layer.generateIndex());' : '')
+        body = body
+          .slice(end)
+          .replace('gfx.layer.generateIndex()', 'indices[i]')
+          .replace('gfx.surface);', 'surface);\nif (!visible) return [];')
+      }
+      const sibling = body.includes('std.store.addSiblingBlocks(')
+      if (sibling) body = body.replace('std.store.addSiblingBlocks(', 'transfer.insertBeside(')
+      return `const originalHost = std.host;
+      const owner = std.store;
+      const transfer = beginAttachment(owner${sibling ? ', targetModel' : ''});
+      try {
+        ${capture}
+        ${upload}.catch(error => { if (error?.name === 'AbortError') return []; throw error; });
+        const visible = originalHost.isConnected && !originalHost.closest('[hidden]');
+        if (!propsArray.length || (!visible && !transfer.canInsert())) return [];
+        ${body.replaceAll('std.store.', 'owner.')}
+        return visible ? blockIds : [];
+      } finally {
+        transfer.finish();
+      }`
+    }
+  )
+  if (commands !== (image ? 3 : 2))
+    throw Error('Unexpected BlockSuite attachment implementation: ' + path)
+  return "import {beginAttachment} from '#aibo-attachments';\n" + adapted
 }

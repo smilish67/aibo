@@ -31,11 +31,7 @@ export type Host = ShellProps & {
   run: (f: () => Promise<unknown>, success?: string) => void
   go: (s: Section, id?: string) => void
   open: NonNullable<WorkViewProps['onOpen']>
-  insert: (
-    p: string,
-    type: 'material' | 'artifact' | 'live_ref',
-    payload: BoardCard['payload']
-  ) => Promise<BoardCard>
+  insert: (p: string, type: 'material' | 'live_ref', payload: BoardCard['payload']) => Promise<BoardCard>
   focus: (p: string, id?: string) => void
   ask: (p: string, text: string, ids?: string[]) => Promise<void>
   chooseRefs: (p: string, refs: RefChip[]) => void
@@ -58,6 +54,8 @@ export function failure(e: unknown) {
       approval_required: '받은 편지함에서 승인이 필요합니다.',
       invalid_approval: '승인이 거절되었거나 만료되었습니다.',
       stale_card: '다른 변경이 있어 최신 보드를 불러왔습니다. 다시 시도하세요.',
+      stale_document: '문서가 변경되었습니다. 최신 내용을 확인한 뒤 다시 시도하세요.',
+      document_not_found: '이 프로젝트에 문서가 없거나 열람 권한이 없습니다.',
       challenge_pending: '인증 요청을 먼저 처리하세요.',
       verification_needed: '인증을 마친 후 다시 시도하세요.',
       relay_unavailable: 'Orca 연결이 필요합니다. 서버에서 기기를 페어링하세요.',

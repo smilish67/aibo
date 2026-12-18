@@ -6,6 +6,7 @@ export type SharedLink =
   | { kind: 'invalid' }
 
 const targets = ['issue', 'thread', 'document'] as const
+export type DocumentTarget = Extract<SharedLink, { kind: 'document' }>
 
 export function readLink(query: URLSearchParams, workspace: string): SharedLink | undefined {
   const links = targets.filter((kind) => query.has(kind))

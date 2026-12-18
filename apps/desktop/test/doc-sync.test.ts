@@ -1,7 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Y from 'yjs'
-import { DocumentSync, b64, decode, readDraft, type SaveState } from '../src/documents/sync.ts'
+import {
+  DocumentSync,
+  b64,
+  decode,
+  linkIndex,
+  readDraft,
+  type SaveState
+} from '../src/documents/sync.ts'
 import { RequestError } from '../../../packages/client/src/transport.ts'
 import { fixture } from '../../core/test/fixture.ts'
 import { installDesk } from '../../core/src/desk/index.ts'
@@ -177,4 +184,23 @@ test('two editors merge Yjs changes, preserve conflicting titles, and recover a 
   resume.insert('업로드 없이도 계속')
   assert(await resume.sync.flush())
   assert.equal(attempts, 1)
+})
+
+test('the index only includes valid targets, capped by UTF-8 byte length rather than string length', () => {
+  const hints = Array.from({ length: 500 }, (_, n) => ({
+    targetId: 'allowed',
+    blockId: 'block' + n,
+    kind: 'block' as const,
+    preview: '참'.repeat(250)
+  }))
+  const index = linkIndex(
+    ['allowed', 'allowed', 'invalid/thing', 'second'],
+    [{ ...hints[0], targetId: 'other' }, { ...hints[0], blockId: 'broken\n' }, ...hints]
+  )
+  assert.deepEqual(index.references, ['allowed', 'second'])
+  const result = index.locations!
+  assert.ok(result.length > 250 && result.length < 400)
+  assert.equal(result[0].blockId, 'block0')
+  assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 256 * 1024)
+  assert.equal(linkIndex(Array.from({ length: 510 }, (_, i) => 'id' + i)).references.length, 500)
 })

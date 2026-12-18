@@ -19,6 +19,7 @@ await build({
   esbuild: { target: 'es2022', supported: { decorators: false, 'class-field': false } },
   resolve: {
     alias: [
+      { find: '#aibo-attachments', replacement: resolve('editor/attachments.ts') },
       { find: '#aibo-connector-snap', replacement: resolve('editor/connector-snap.ts') },
       { find: '#aibo-locale', replacement: resolve('editor/locale.ts') },
       { find: '#aibo-url', replacement: resolve('editor/url.ts') },

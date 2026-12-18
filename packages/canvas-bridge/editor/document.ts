@@ -11,6 +11,7 @@ import * as Y from 'yjs'
 import { boardDocument } from '../engine/document.ts'
 import type { DocumentOptions } from '../src/document-types.ts'
 import { stores } from './extensions.ts'
+import { registerAttachments } from './attachments.ts'
 
 export const maxFileSize = 32 * 1024 * 1024 // Core multipart upload limit
 const remote = Symbol('remote')
@@ -173,6 +174,13 @@ export function openDocument(
     return filtered
   }
   const store = doc.getStore({ id }).load()
+  if (!readOnly && options.onAttachment)
+    registerAttachments(store, {
+      signal,
+      track: options.onAttachment,
+      move: options.onAttachmentMoved,
+      fallback: () => pageNote(store)
+    })
   signal.addEventListener(
     'abort',
     () => {

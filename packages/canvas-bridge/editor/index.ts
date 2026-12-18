@@ -14,6 +14,7 @@ import { maxFileSize, openDocument, pageNote } from './document.ts'
 import { focusTextModel } from '@blocksuite/affine/rich-text'
 import { Text } from '@blocksuite/store'
 import { documentLinks } from './links.ts'
+import { bindPageCards, insertDocumentCard, nestedPosition } from './embed.ts'
 import { conversions } from './adapters.ts'
 import { views } from './extensions.ts'
 import { localize } from './locale.ts'
@@ -26,7 +27,11 @@ export const mount: MountDocument = async (container, options) => {
   root.lang = 'ko'
   const viewport = document.createElement('div')
   const changes = new Subject<DocumentMode>()
-  const positions = { page: viewPosition(viewport), edgeless: viewPosition(viewport, true) }
+  const bookmark = options.nested ? nestedPosition(container, options.id) : undefined
+  const positions = {
+    page: viewPosition(viewport, false, bookmark),
+    edgeless: viewPosition(viewport, true)
+  }
   let releaseView: (() => void) | undefined
   let active: BlockStdScope | undefined
   function reset() {
@@ -123,7 +128,17 @@ export const mount: MountDocument = async (container, options) => {
       config.items = (ctx) => (typeof items === 'function' ? items(ctx) : items).map(localize)
       const editor = std.render()
       viewport.append(editor)
+      bindPageCards(std, options, next, positions[next])
       await editor.updateComplete
+      // A nested contenteditable is skipped in the native Tab order. The
+      // default editor-host tab stop consumes Tab without placing a caret.
+      if (options.nested && !store.readonly && next === 'page') {
+        const body = editor.querySelector<HTMLElement>('affine-page-root')
+        if (body) {
+          editor.tabIndex = -1
+          body.tabIndex = 0
+        }
+      }
       if (editor.isConnected) tools!.bind(std, next)
       if (editor.isConnected) releaseView = positions[next].bind(std)
     }
@@ -169,7 +184,19 @@ export const mount: MountDocument = async (container, options) => {
     function insertText(value: string) {
       if (!root.closest('[hidden]')) api.insertText(value)
     }
-    return { ...api, ...links, ...exports, insertText, focusStart, setMode, destroy }
+    return {
+      ...api,
+      ...links,
+      ...exports,
+      insertText,
+      focusStart,
+      setMode,
+      dismissAttachmentRetries: tools.dismissAttachmentRetries,
+      destroy,
+      insertDocumentCard(targetId) {
+        if (active && !root.closest('[hidden]')) insertDocumentCard(active, targetId, pageNote)
+      }
+    }
   } catch (error) {
     destroy()
     throw error

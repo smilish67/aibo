@@ -44,7 +44,7 @@ import { Assistant, useConversation } from './assistant'
 import { replaceLink } from './links'
 import { Desk } from './desk'
 import { Global, useInbox } from './global'
-import { consumeLink } from './links'
+import { consumeLink, type DocumentTarget } from './links'
 import './style.css'
 
 function Shell(props: ShellProps) {
@@ -53,6 +53,7 @@ function Shell(props: ShellProps) {
   const [route, navigate] = useState<Route>()
   const [target, direct] = useState<Spotlight>()
   const [waiting, waitForProject] = useState<Spotlight>()
+  const [documentTarget, openDocument] = useState<DocumentTarget>()
   const [toast, show] = useState<{ text: string; undo?: () => void }>()
   const [background, queue] = useState<string>()
   const [refs, remember] = useState<Record<string, RefChip[]>>({})
@@ -95,6 +96,9 @@ function Shell(props: ShellProps) {
     if (!link) return
     if (link.kind === 'issue' || link.kind === 'thread') {
       go(link.kind === 'issue' ? 'issues' : 'channels', link.id)
+    } else if (link.kind === 'document' && projects.some((project) => project.id === link.projectId)) {
+      selectProject(link.projectId)
+      openDocument(link)
     } else {
       notify('이 링크를 열 수 없습니다. 워크스페이스와 접근 권한을 확인하세요.')
     }
@@ -185,6 +189,7 @@ function Shell(props: ShellProps) {
               project={v}
               active={!route && p === v.id}
               target={target?.projectId === v.id ? target : undefined}
+              documentTarget={documentTarget?.projectId === v.id ? documentTarget : undefined}
               setSight={(value) => update((prev) => ({ ...prev, [v.id]: value }))}
             />
           ))}
@@ -277,7 +282,9 @@ function Layout({
           e.feedbackSurface === 'document' &&
           !route &&
           document
-            .querySelector('.d-desk:not([hidden]) .dp-view:not([hidden]) .dp-saved')
+            .querySelector(
+              '.d-desk:not([hidden]) .dp-shell:is([aria-busy="true"], [data-active-document])'
+            )
             ?.getClientRects().length
         )
           break
@@ -312,6 +319,13 @@ function Layout({
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
       const mod = e.ctrlKey || e.metaKey
+      if (
+        mod &&
+        e
+          .composedPath()
+          .some((el) => el instanceof HTMLElement && el.classList.contains('aibo-document'))
+      )
+        return
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         go('search')
