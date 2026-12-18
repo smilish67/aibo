@@ -1,0 +1,250 @@
+import { randomUUID } from 'node:crypto'
+import { Id, type Message as WireMessage, type Channel } from '@aibo/protocol'
+import { z } from 'zod'
+import { sql, type Query } from '../../db/connect.ts'
+import { type Actor, type Context, fail } from '../contract.ts'
+import {
+  actor,
+  announce,
+  base,
+  bodyText,
+  channel,
+  checkProject,
+  existing,
+  getChannel,
+  list,
+  now,
+  params,
+  visible
+} from './common.ts'
+import { claimFiles } from './attachments.ts'
+import { changed, createIssue, issue } from './issues.ts'
+
+type Message = WireMessage & { replyCount: number }
+const fields = sql`m.id,m.channel_id AS "channelId",m.parent_message_id AS "parentMessageId",m.author_id AS "authorId",m.author_type AS "authorType",m.content_md AS "contentMd",m.is_pinned AS "isPinned",m.linked_issue_id AS "linkedIssueId",m.created_at AS "createdAt",m.client_msg_id AS "clientMsgId",m.edited_at AS "editedAt",m.deleted_at AS "deletedAt",
+ (SELECT CAST(count(*) AS INTEGER) FROM messages r WHERE r.parent_message_id=m.id AND r.channel_id=m.channel_id AND r.deleted_at IS NULL) AS "replyCount"`
+type Reaction = { messageId: string; userId: string; emoji: string }
+type FileRow = { messageId: string; id: string; filename: string; mimeType: string; sizeBytes: number }
+async function enrich(db: Query, rows: Message[]) {
+  if (!rows.length) return []
+  const ids = list(rows.map((m) => m.id))
+  const reactions = await db.rows<Reaction>(
+    sql`SELECT message_id AS "messageId",user_id AS "userId",emoji FROM message_reactions WHERE message_id IN (${ids}) ORDER BY created_at,user_id`
+  )
+  const files = await db.rows<FileRow>(
+    sql`SELECT message_id AS "messageId",id,filename,mime_type AS "mimeType",CAST(size_bytes AS INTEGER) AS "sizeBytes" FROM attachments WHERE message_id IN (${ids}) ORDER BY created_at,id`
+  )
+  return rows.map((m) => ({
+    ...m,
+    isPinned: !!m.isPinned,
+    reactions: reactions.filter((r) => r.messageId === m.id),
+    attachments: files.filter((f) => f.messageId === m.id)
+  }))
+}
+async function message(db: Query, a: Actor, id: string, channelId?: string) {
+  const row = await existing<Message>(
+    db,
+    sql`SELECT ${fields} FROM messages m JOIN channels c ON c.id=m.channel_id
+ WHERE ${visible(a)} AND m.id=${id} AND m.deleted_at IS NULL ${channelId ? sql`AND c.id=${channelId}` : sql.empty()}`
+  )
+  return (await enrich(db, [row]))[0]
+}
+const sendInput = z
+  .strictObject({
+    clientMsgId: Id.optional(),
+    client_msg_id: Id.optional(),
+    parentMessageId: Id.nullish(),
+    contentMd: bodyText,
+    attachmentIds: z.array(Id).max(8).default([]),
+    projectId: Id.optional()
+  })
+  .refine((d) => !d.clientMsgId || !d.client_msg_id || d.clientMsgId === d.client_msg_id)
+const assistant = /(?:^|\s)@(?:아마데우스|amadeus)(?=$|[\s,.!?，。])/iu
+
+// Writers serialize on the channel row (SQLite uses BEGIN IMMEDIATE). Advance the
+// timestamp even within the same millisecond so a late insert never precedes a read.
+async function send(tx: Query, a: Actor, c: Channel, d: z.infer<typeof sendInput>) {
+  const clientId = d.clientMsgId ?? d.client_msg_id ?? randomUUID()
+  const prior = await tx.one<{ id: string }>(
+    sql`SELECT id FROM messages WHERE channel_id=${c.id} AND author_id=${a.user.id} AND client_msg_id=${clientId}`
+  )
+  if (prior) {
+    const row = await message(tx, a, prior.id, c.id)
+    if (
+      row.contentMd !== d.contentMd ||
+      row.parentMessageId !== (d.parentMessageId ?? null) ||
+      row.attachments
+        .map((f) => f.id)
+        .sort()
+        .join() !== [...d.attachmentIds].sort().join()
+    )
+      fail(409, 'idempotency_conflict')
+    return { row, inserted: false }
+  }
+  if (d.parentMessageId) {
+    const root = await message(tx, a, d.parentMessageId, c.id)
+    if (root.parentMessageId) fail(400, 'nested_reply')
+  }
+  const latest = await tx.one<{ stamp: string }>(
+    sql`SELECT max(created_at) AS stamp FROM messages WHERE channel_id=${c.id}`
+  )
+  const stamp = new Date(
+    Math.max(Date.now(), latest?.stamp ? Date.parse(latest.stamp) + 1 : 0)
+  ).toISOString()
+  const id = randomUUID()
+  await tx.rows(sql`INSERT INTO messages(id,channel_id,parent_message_id,author_id,author_type,client_msg_id,content_md,created_at)
+ VALUES(${id},${c.id},${d.parentMessageId ?? null},${a.user.id},'user',${clientId},${d.contentMd},${stamp})`)
+  await claimFiles(tx, a, c.id, id, d.attachmentIds)
+  await tx.rows(sql`INSERT INTO read_cursors(user_id,channel_id,unread_count)
+ SELECT w.user_id,${c.id},1 FROM workspace_members w WHERE w.workspace_id=${a.workspaceId} AND w.user_id<>${a.user.id}
+ AND (${c.kind}='public' OR EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=${c.id} AND cm.user_id=w.user_id))
+ ON CONFLICT(user_id,channel_id) DO UPDATE SET unread_count=read_cursors.unread_count+1,updated_at=${now()}`)
+  return { row: await message(tx, a, id, c.id), inserted: true }
+}
+const cursorFields = sql`last_read_message_id AS "lastReadMessageId",unread_count AS "unreadCount"`
+async function read(tx: Query, a: Actor, c: Channel, id: string) {
+  const m = await message(tx, a, id, c.id)
+  const prev = await tx.one<{ id: string; created_at: string }>(
+    sql`SELECT m.id,m.created_at FROM read_cursors r JOIN messages m ON m.id=r.last_read_message_id WHERE r.user_id=${a.user.id} AND r.channel_id=${c.id}`
+  )
+  const last = prev && prev.created_at >= m.createdAt ? prev : { id, created_at: m.createdAt }
+  return tx.one(sql`INSERT INTO read_cursors(user_id,channel_id,last_read_message_id,unread_count)
+ VALUES(${a.user.id},${c.id},${last.id},(SELECT count(*) FROM messages WHERE channel_id=${c.id} AND author_id<>${a.user.id} AND deleted_at IS NULL AND created_at>${last.created_at}))
+ ON CONFLICT(user_id,channel_id) DO UPDATE SET last_read_message_id=excluded.last_read_message_id,unread_count=excluded.unread_count,updated_at=${now()} RETURNING ${cursorFields}`)
+}
+export function messages(ctx: Context) {
+  const { app, db } = ctx
+  const path = channel + '/messages'
+  app.get(base + '/messages/:id', async (req) => message(db, await actor(ctx, req), params(req).id))
+  app.get(path, async (req) => {
+    const a = await actor(ctx, req)
+    const c = await getChannel(db, a, params(req).channelId)
+    const q = z
+      .object({
+        parentMessageId: Id.optional(),
+        before_message_id: Id.optional(),
+        beforeMessageId: Id.optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(40),
+        pinned: z.literal('true').optional(),
+        mentions: z.literal('true').optional()
+      })
+      .parse(req.query)
+    const before = q.before_message_id ?? q.beforeMessageId
+    const cursor = before ? await message(db, a, before, c.id) : undefined
+    const parent = q.parentMessageId
+    const all = q.pinned || q.mentions
+    if (cursor && !all && cursor.parentMessageId !== (parent ?? null)) fail(400, 'invalid_cursor')
+    if (parent) await message(db, a, parent, c.id)
+    const rows =
+      await db.rows<Message>(sql`SELECT ${fields} FROM messages m JOIN channels c ON c.id=m.channel_id
+ WHERE ${visible(a)} AND m.channel_id=${c.id} AND m.deleted_at IS NULL
+ ${parent ? sql`AND m.parent_message_id=${parent}` : all ? sql.empty() : sql`AND m.parent_message_id IS NULL`}
+ ${q.pinned ? sql`AND m.is_pinned=1` : sql.empty()}
+ ${q.mentions ? sql`AND m.content_md LIKE ${'%@' + a.user.name.replace(/[!%_]/g, '!$&') + '%'} ESCAPE '!'` : sql.empty()}
+ ${cursor ? sql`AND (m.created_at,m.id)<(${cursor.createdAt},${cursor.id})` : sql.empty()}
+ ORDER BY m.created_at DESC,m.id DESC LIMIT ${q.limit}`)
+    return enrich(db, rows.reverse())
+  })
+  app.post(path, async (req) => {
+    const a = await actor(ctx, req)
+    const d = sendInput.parse(req.body)
+    const { row, inserted, c } = await db.transaction(async (tx) => {
+      const c = await getChannel(tx, a, params(req).channelId, true)
+      if (d.projectId) await checkProject(tx, a, d.projectId)
+      if (c.projectId && d.projectId && c.projectId !== d.projectId) fail(400, 'project_mismatch')
+      if (assistant.test(d.contentMd) && !(c.projectId ?? d.projectId)) fail(400, 'project_required')
+      return { c, ...(await send(tx, a, c, d)) }
+    })
+    if (inserted) {
+      await announce(ctx, a, { type: 'channel:message', channelId: c.id, message: row })
+      const projectId = c.projectId ?? d.projectId
+      if (projectId && assistant.test(row.contentMd)) {
+        const prompt = c.kind === 'public' ? row.contentMd : '비공개 대화에서 위임 요청이 도착했습니다.'
+        try {
+          if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')
+          await ctx.hooks.delegate(a, projectId, prompt, row.id)
+        } catch {
+          await ctx.security.publish(
+            { workspaceId: a.workspaceId, userId: a.user.id },
+            { type: 'auth:notice', label: '메시지를 전송했지만 위임하지 못했습니다.' }
+          )
+        }
+      }
+    }
+    return row
+  })
+  app.post(channel + '/read', async (req) => {
+    const a = await actor(ctx, req)
+    const { messageId } = z.strictObject({ messageId: Id }).parse(req.body)
+    const channelId = params(req).channelId
+    const result = await db.transaction(async (tx) =>
+      read(tx, a, await getChannel(tx, a, channelId, true), messageId)
+    )
+    await ctx.security.publish(
+      { workspaceId: a.workspaceId, userId: a.user.id, channelId },
+      { type: 'channel:changed', channelId }
+    )
+    return result
+  })
+  for (const action of ['reactions', 'promote', 'edit', 'remove'] as const) {
+    const method = action === 'edit' ? 'PATCH' : action === 'remove' ? 'DELETE' : 'POST'
+    app.route({
+      method,
+      url: path + '/:id' + (method === 'POST' ? '/' + action : ''),
+      async handler(req) {
+        const a = await actor(ctx, req)
+        const { channelId, id } = params(req)
+        const result = await db.transaction(async (tx) => {
+          const c = await getChannel(tx, a, channelId, true)
+          const row = await message(tx, a, id, c.id)
+          if (action === 'promote') {
+            if (row.linkedIssueId) return issue(tx, a, row.linkedIssueId)
+            const d = z.strictObject({ projectId: Id.optional() }).parse(req.body ?? {})
+            const p = c.projectId ?? d.projectId ?? fail(400, 'project_required')
+            if (d.projectId && d.projectId !== p) fail(400, 'project_mismatch')
+            const data =
+              c.kind === 'public'
+                ? {
+                    title: Array.from(row.contentMd.split('\n')[0]).slice(0, 100).join(''),
+                    descriptionMd: row.contentMd
+                  }
+                : { title: '비공개 대화 후속 작업' }
+            const created = await createIssue(tx, a, p, data)
+            await tx.rows(sql`UPDATE messages SET linked_issue_id=${created.id} WHERE id=${id}`)
+            return created
+          }
+          if (action === 'reactions') {
+            const { emoji } = z.strictObject({ emoji: z.string().trim().min(1).max(32) }).parse(req.body)
+            const prior = await tx.one(
+              sql`DELETE FROM message_reactions WHERE message_id=${id} AND user_id=${a.user.id} AND emoji=${emoji} RETURNING message_id`
+            )
+            if (!prior)
+              await tx.rows(
+                sql`INSERT INTO message_reactions(message_id,user_id,emoji) VALUES(${id},${a.user.id},${emoji})`
+              )
+          } else if (action === 'edit') {
+            const { contentMd, isPinned } = z
+              .strictObject({ contentMd: bodyText.optional(), isPinned: z.boolean().optional() })
+              .parse(req.body)
+            if (contentMd && row.authorId !== a.user.id) fail(403, 'not_author')
+            await tx.rows(
+              sql`UPDATE messages SET content_md=${contentMd ?? row.contentMd},is_pinned=${Number(isPinned ?? row.isPinned)},edited_at=${contentMd ? now() : row.editedAt} WHERE id=${id}`
+            )
+          } else {
+            if (row.authorId !== a.user.id) fail(403, 'not_author')
+            if (row.replyCount) fail(409, 'thread_has_replies')
+            await tx.rows(sql`UPDATE messages SET deleted_at=${now()} WHERE id=${id}`)
+            await tx.rows(
+              sql`UPDATE read_cursors SET unread_count=unread_count-1 WHERE channel_id=${channelId} AND user_id<>${a.user.id} AND unread_count>0 AND (last_read_message_id IS NULL OR (SELECT created_at FROM messages WHERE id=last_read_message_id)<${row.createdAt})`
+            )
+            return { id }
+          }
+          return message(tx, a, id, c.id)
+        })
+        await announce(ctx, a, { type: 'channel:changed', channelId, messageId: id })
+        if ('issueKey' in result) await changed(ctx, a, result)
+        return result
+      }
+    })
+  }
+}

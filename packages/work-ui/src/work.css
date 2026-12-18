@@ -1,0 +1,637 @@
+.aibo-work {
+  --aw-base: #16171a;
+  --aw-panel: #1b1c20;
+  --aw-raised: #23252a;
+  --aw-line: #303238;
+  --aw-muted: #a1a6b0;
+  --aw-text: #e8e9ec;
+  --aw-accent: #acbfff;
+  container: aibo-work / inline-size;
+  color-scheme: dark;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background: var(--aw-base);
+  color: var(--aw-text);
+  font:
+    400 13px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    'Pretendard',
+    'Noto Sans KR',
+    sans-serif;
+  text-align: left;
+  letter-spacing: -0.015em;
+}
+.aibo-work * {
+  box-sizing: border-box;
+  min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #474950 transparent;
+}
+.aibo-work :is(input, button, select, textarea) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+  line-height: 1.45;
+  border: 1px solid var(--aw-line);
+  background: var(--aw-base);
+  padding: 7px 9px;
+  border-radius: 6px;
+  max-width: 100%;
+}
+.aibo-work button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 30px;
+  border-color: transparent;
+  cursor: pointer;
+  padding: 5px 8px;
+  background: transparent;
+  color: #c8cbd2;
+  white-space: nowrap;
+}
+.aibo-work button:hover,
+.aibo-work button:focus-visible {
+  background: #2e3036;
+  color: white;
+}
+.aibo-work button[aria-pressed='true'],
+.aibo-work button[aria-selected='true'] {
+  background: #30384f;
+  color: #cfdaff;
+}
+.aibo-work button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.aibo-work :is(button, input, textarea, select, a):focus-visible {
+  outline: 2px solid #97acff;
+  outline-offset: -2px;
+}
+.aibo-work button.aw-primary {
+  background: #b6c6ff;
+  color: #161c2e;
+  font-weight: 650;
+  padding-inline: 12px;
+}
+.aibo-work button.aw-primary:hover {
+  background: #ccd6ff;
+}
+.aibo-work :is(input, textarea, select):not([hidden], [type='checkbox'], [type='radio']) {
+  width: 100%;
+}
+.aibo-work textarea {
+  display: block;
+  resize: vertical;
+  min-height: 58px;
+}
+.aibo-work select {
+  cursor: pointer;
+}
+.aibo-work svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+.aibo-work :is(p, h3, h4) {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.aibo-work small,
+.aibo-work time {
+  color: var(--aw-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.aibo-work .aw-bar,
+.aibo-work .aw-actions,
+.aibo-work .aw-meta,
+.aibo-work .aw-filters,
+.aibo-work .aw-tags {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex: none;
+}
+.aibo-work .aw-bar {
+  padding: 9px 14px;
+  min-height: 50px;
+  border-bottom: 1px solid var(--aw-line);
+  flex-wrap: wrap;
+  background: var(--aw-panel);
+}
+.aibo-work .aw-bar strong {
+  font-size: 14px;
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex: 1 1 42px;
+}
+.aibo-work .aw-bar input:not([hidden], [type='checkbox'], [type='radio']) {
+  flex: 1 1 140px;
+}
+.aibo-work .aw-actions,
+.aibo-work .aw-tags {
+  flex-wrap: wrap;
+}
+.aibo-work .aw-body {
+  display: flex;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.aibo-work .aw-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1;
+}
+.aibo-work .aw-detail,
+.aibo-work .aw-conversation {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.aibo-work .aw-detail {
+  border-left: 1px solid var(--aw-line);
+  flex: 0 0 min(45%, 430px);
+  background: var(--aw-panel);
+}
+.aibo-work .aw-pad {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.aibo-work .aw-pad > * {
+  flex: none;
+}
+.aibo-work .aw-detail h3 {
+  font-size: 19px;
+  line-height: 1.45;
+}
+.aibo-work .aw-tags span {
+  padding: 2px 6px;
+  background: #292b32;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  color: #c8cbd2;
+  font-size: 12px;
+}
+.aibo-work .aw-detail h4 {
+  border-top: 1px solid var(--aw-line);
+  padding-top: 16px;
+}
+.aibo-work .aw-detail form button {
+  margin-top: 8px;
+}
+.aibo-work .aw-empty {
+  padding: 36px 14px;
+  color: var(--aw-muted);
+  text-align: center;
+  flex: 1;
+}
+.aibo-work .aw-alert,
+.aibo-work [role='alert'] {
+  color: #f4b4b4;
+}
+.aibo-work .aw-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  background: #352626;
+}
+.aibo-work .aw-alert button {
+  margin-left: auto;
+}
+.aibo-work dialog {
+  position: fixed;
+  padding: 0;
+  width: min(480px, calc(100vw - 28px));
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #454850;
+  background: var(--aw-panel);
+  color: inherit;
+  border-radius: 12px;
+  box-shadow: 0 26px 80px #0007;
+  margin: auto;
+}
+.aibo-work dialog::backdrop {
+  background: rgba(4, 5, 7, 0.62);
+}
+.aibo-work dialog .aw-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.aibo-work .aw-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.aibo-work .aw-wide {
+  grid-column: 1/-1;
+}
+.aibo-work .aw-form label {
+  display: grid;
+  gap: 5px;
+  color: #c5c9d2;
+}
+.aibo-work fieldset {
+  border: 1px solid var(--aw-line);
+  border-radius: 6px;
+  max-height: 180px;
+  overflow: auto;
+}
+.aibo-work label.aw-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+}
+.aibo-work .aw-filters {
+  padding: 6px 12px;
+  overflow: auto;
+  border-bottom: 1px solid var(--aw-line);
+}
+.aibo-work .aw-filters select:not([hidden], [type='checkbox'], [type='radio']) {
+  width: auto;
+  max-width: 155px;
+  flex: none;
+  padding: 4px;
+  color: #c0c4cc;
+  font-size: 12px;
+  border-color: transparent;
+}
+.aibo-work .aw-issue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px;
+  border-bottom: 1px solid #27292e;
+  min-height: 42px;
+}
+.aibo-work .aw-issue:hover,
+.aibo-work .aw-issue[data-selected='true'],
+.aibo-work .aw-message:hover {
+  background: #202227;
+}
+.aibo-work .aw-open {
+  flex: 1;
+  padding: 4px 0;
+  justify-content: start;
+  gap: 12px;
+}
+.aibo-work .aw-open span,
+.aibo-work .aw-rooms nav span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aibo-work .aw-open small {
+  flex: none;
+  min-width: 50px;
+  text-align: left;
+}
+.aibo-work [data-priority='urgent'] {
+  color: #ffa297;
+}
+.aibo-work [data-priority='high'] {
+  color: #efc38f;
+}
+.aibo-work .aw-status {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  width: 105px;
+}
+.aibo-work .aw-status button {
+  padding: 4px;
+}
+.aibo-work .aw-target {
+  max-width: 34%;
+}
+.aibo-work .aw-status select {
+  font-size: 12px;
+  padding: 3px 0;
+  background: transparent;
+  border: none;
+}
+.aibo-work .aw-status option {
+  background: var(--aw-panel);
+}
+.aibo-work .aw-kanban {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+}
+.aibo-work .aw-kanban > section {
+  flex: 1 0 222px;
+  background: var(--aw-panel);
+  border-radius: 8px;
+  overflow: auto;
+  padding: 8px;
+}
+.aibo-work .aw-kanban h4 {
+  padding: 5px;
+}
+.aibo-work .aw-kanban .aw-issue {
+  flex-wrap: wrap;
+  gap: 5px;
+  border: 1px solid var(--aw-line);
+  border-radius: 7px;
+  background: var(--aw-raised);
+  padding: 10px;
+  margin-top: 7px;
+}
+.aibo-work .aw-kanban .aw-open {
+  order: -1;
+  flex: 1 0 100%;
+  align-items: start;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.aibo-work .aw-kanban .aw-open span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.aibo-work .aw-avatar {
+  display: inline-grid;
+  place-items: center;
+  background: #384359;
+  color: #d1dfff;
+  width: 25px;
+  height: 25px;
+  font-size: 12px;
+  flex: none;
+  border-radius: 50%;
+}
+.aibo-work .aw-rooms nav {
+  background: var(--aw-panel);
+  width: clamp(145px, 21%, 240px);
+  padding: 10px 8px;
+  overflow: auto;
+  border-right: 1px solid var(--aw-line);
+}
+.aibo-work .aw-rooms nav button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.aibo-work .aw-rooms nav b {
+  margin-left: auto;
+  font-size: 11px;
+  background: #b6c6ff;
+  color: #172034;
+  border-radius: 12px;
+  min-width: 19px;
+  padding: 1px 5px;
+}
+.aibo-work .aw-topic {
+  display: block;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--aw-line);
+  max-height: 25%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.aibo-work .aw-feed {
+  padding-block: 10px;
+  overflow-anchor: none;
+}
+.aibo-work .aw-message {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  padding: 8px 14px;
+}
+.aibo-work .aw-message .aw-avatar {
+  margin-top: 2px;
+  width: 31px;
+  height: 31px;
+  border-radius: 9px;
+}
+.aibo-work .aw-message[data-delivery='sending'] {
+  opacity: 0.72;
+}
+.aibo-work .aw-message[data-delivery='failed'] [role='status'] {
+  color: #ffa998;
+}
+.aibo-work .aw-content {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.aibo-work .aw-content p {
+  margin-top: 2px;
+  font-size: 14px;
+}
+.aibo-work .aw-meta {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aibo-work .aw-meta svg {
+  color: #f7ca85;
+  width: 13px;
+}
+.aibo-work .aw-content button {
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px 6px;
+}
+.aibo-work .aw-reply {
+  color: var(--aw-accent);
+}
+.aibo-work .aw-menu {
+  padding: 4px;
+}
+.aibo-work .aw-menuitems > button {
+  justify-content: start;
+}
+.aibo-work dialog:has(.aw-menuitems) {
+  width: min(310px, 90vw);
+}
+.aibo-work .aw-menuitems {
+  gap: 2px;
+  padding: 8px;
+}
+.aibo-work .aw-composer {
+  background: var(--aw-raised);
+  border: 1px solid #3a3e45;
+  border-radius: 10px;
+  position: relative;
+  margin: 8px 14px 14px;
+  padding: 7px;
+  flex: none;
+}
+.aibo-work .aw-composer:focus-within {
+  border-color: #869ad1;
+}
+.aibo-work .aw-composer textarea {
+  background: none;
+  border: 0;
+  outline: none;
+  resize: none;
+  min-height: 45px;
+  padding: 5px;
+}
+.aibo-work .aw-composer button.aw-primary {
+  margin-left: auto;
+}
+.aibo-work .aw-suggest {
+  display: grid;
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  border-radius: 8px;
+  padding: 5px;
+  background: var(--aw-raised);
+  border: 1px solid #4b4e55;
+  max-height: 30dvh;
+  overflow: auto;
+  box-shadow: 0 6px 18px #0005;
+}
+.aibo-work .aw-suggest button {
+  justify-content: start;
+}
+.aibo-work .aw-file {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--aw-accent);
+  margin-block: 6px;
+}
+.aibo-work .aw-file img {
+  display: block;
+  max-height: 210px;
+  max-width: 100%;
+  border-radius: 6px;
+}
+.aibo-work .aw-hit {
+  width: 100%;
+  justify-content: start;
+  align-items: start;
+  white-space: normal;
+  text-align: left;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--aw-line);
+  overflow-wrap: anywhere;
+}
+.aibo-work .aw-hit small {
+  display: block;
+}
+.aibo-work .aw-focus {
+  animation: aw-spotlight 2500ms ease-out;
+}
+@keyframes aw-spotlight {
+  0%,
+  65% {
+    background-color: #34436b;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.aibo-work.aw-compact .aw-board {
+  display: none;
+}
+@container aibo-work (max-width:920px) {
+  .aibo-work .aw-conversation:has(+ .aw-thread) {
+    visibility: hidden;
+  }
+  .aibo-work .aw-rooms .aw-detail {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+  }
+}
+@container aibo-work (max-width:710px) {
+  .aibo-work .aw-list:has(+ .aw-detail) {
+    visibility: hidden;
+  }
+  .aibo-work .aw-detail {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+  }
+  .aibo-work .aw-rooms {
+    flex-direction: column;
+  }
+  .aibo-work .aw-rooms nav {
+    width: 100%;
+    display: flex;
+    flex: none;
+    padding: 5px 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--aw-line);
+  }
+  .aibo-work .aw-rooms nav button {
+    width: auto;
+    max-width: 190px;
+  }
+  .aibo-work .aw-board {
+    display: none;
+  }
+  .aibo-work .aw-bar {
+    padding: 7px 9px;
+    gap: 3px;
+  }
+  .aibo-work .aw-bar button {
+    padding: 6px;
+    min-height: 36px;
+  }
+  .aibo-work .aw-issue {
+    padding: 6px 9px;
+    gap: 5px;
+  }
+  .aibo-work .aw-issue time,
+  .aibo-work .aw-issue > [data-priority='none'] {
+    display: none;
+  }
+  .aibo-work .aw-open {
+    align-items: start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .aibo-work .aw-open span {
+    max-width: 100%;
+  }
+  .aibo-work .aw-message {
+    padding: 9px 10px;
+    gap: 8px;
+  }
+  .aibo-work .aw-composer {
+    margin: 6px 9px 10px;
+  }
+  .aibo-work .aw-composer textarea {
+    font-size: 16px;
+  }
+  .aibo-work .aw-actions button,
+  .aibo-work .aw-menu {
+    min-height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aibo-work .aw-focus {
+    animation-timing-function: step-end;
+  }
+}

@@ -1,0 +1,81 @@
+import { useEffect, useState, useRef } from 'react'
+import { Search, Hash, CircleDot } from 'lucide-react'
+import { type Props, root, useWork, useData, Empty } from './shared.tsx'
+type Hit = {
+  id: string
+  kind: 'issue' | 'thread'
+  title: string
+  summary: string
+  issueKey?: string
+  projectId?: string
+}
+export function SearchView(p: Props & { query?: string }) {
+  const w = useWork(p)
+  const [value, set] = useState(p.query ?? '')
+  const [query, search] = useState(value.trim())
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => set(p.query ?? ''), [p.query])
+  useEffect(() => {
+    const id = setTimeout(() => search(value.trim()), 140)
+    return () => clearTimeout(id)
+  }, [value])
+  const { data, error } = useData<Hit[]>(
+    p.client,
+    query
+      ? w.path + '/search?q=' + encodeURIComponent(query) + (w.scope ? '&projectId=' + w.scope : '')
+      : undefined
+  )
+  return (
+    <section
+      className={root(p)}
+      aria-label="통합 검색"
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+          e.preventDefault()
+          input.current?.select()
+        }
+      }}
+    >
+      <header className="aw-bar">
+        <Search />
+        <input
+          ref={input}
+          autoFocus
+          aria-label="통합 검색"
+          maxLength={200}
+          placeholder="이슈, 채널과 스레드 검색"
+          value={value}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && query === value.trim() && data?.[0])
+              p.onOpen?.(data[0].kind, data[0].id, data[0].projectId ?? undefined)
+          }}
+        />
+        {w.toggle}
+      </header>
+      <div className="aw-scroll">
+        {!query ? (
+          <Empty>검색할 단어를 입력하세요.</Empty>
+        ) : !data?.length ? (
+          <Empty error={error} loading={!data}>
+            검색 결과가 없습니다.
+          </Empty>
+        ) : (
+          data.map((hit) => (
+            <button
+              className="aw-hit"
+              key={hit.kind + hit.id}
+              onClick={() => p.onOpen?.(hit.kind, hit.id, hit.projectId ?? undefined)}
+            >
+              {hit.kind === 'issue' ? <CircleDot /> : <Hash />}
+              <span>
+                {hit.issueKey} {hit.title}
+                <small>{hit.summary}</small>
+              </span>
+            </button>
+          ))
+        )}
+      </div>
+    </section>
+  )
+}
