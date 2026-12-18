@@ -48,6 +48,7 @@ uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log
 
 ```bash
 # Isolated deterministic tests (tiny generated fixtures, no external downloads)
+python3 -m pip install -r requirements-test.txt
 python3 -m unittest discover -s tests -p "test_worker.py" -v
 
 # Optional real GPU/local audio backend test (uses existing local models via env)
