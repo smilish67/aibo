@@ -1,0 +1,563 @@
+// npm run build -w @aibo/desktop && node --import tsx --test tests/acceptance/work/plane.test.mjs
+import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
+import { request, chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { desktop } from '../desktop/fixture.mjs'
+
+const screenshot = async (page, name) => {
+  if (process.env.PLANE_SHOTS)
+    await page.screenshot({ path: process.env.PLANE_SHOTS + '/' + name + '.png' })
+}
+async function setup(t) {
+  const host = await desktop(t)
+  const { page, root, ws, api } = host
+  const open = async () => {
+    await page.getByTitle('이슈', { exact: true }).click()
+    await page.locator('.plane .pl-top').waitFor()
+  }
+  const button = (name) => page.locator('.plane').getByRole('button', { name, exact: true })
+  const field = (name) =>
+    page.locator('.plane').getByLabel(name, { exact: true }).filter({ visible: true })
+  const press = (key) => page.keyboard.press(key)
+  const patch = async (id, action) => host.response(ws + '/issues/' + id, action, 'PATCH')
+  const create = async (title, fields = {}) => api(root + '/issues', { title, ...fields })
+  const show = async (layout) => button(layout + ' 보기').click()
+  const detail = page.getByRole('complementary', { name: '이슈 상세' })
+  const rows = page.locator('.aw-open')
+  return { ...host, button, field, press, patch, create, show, open, detail, rows }
+}
+test('Plane · keyboard creation, draft recovery, autosave, peek focus, subscription, comments, files', async (t) => {
+  const { page, open, button, press, field, detail, api, root, rows, patch, ws, response } =
+    await setup(t)
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await open()
+  await page.getByText('첫 번째 이슈를 만들어 보세요.').waitFor()
+  assert.equal(await page.locator('.plane dialog[open]').count(), 0)
+  assert.equal(await page.getByRole('button', { name: /산출물 만들기|새 세션|규칙 만들기/ }).count(), 0)
+  await screenshot(page, 'empty-1920')
+  await press('n')
+  await press('Escape')
+  await press('i')
+  assert.equal(await page.locator('.plane dialog[open]').count(), 0)
+  await press('n')
+  await press('i')
+  const title = field('제목')
+  await title.fill(' ')
+  await button('이슈 생성').click()
+  await page.getByText('제목을 입력하세요.').waitFor()
+  await title.fill('a'.repeat(256))
+  await page.getByText('제목은 255자까지 입력할 수 있습니다.').waitFor()
+  await title.fill('문장 단위 자막 검토')
+  await press('Control+k')
+  await field('통합 검색').waitFor()
+  await press('Control+k')
+  await title.waitFor()
+  await press('Escape')
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.endsWith('.drafts')) {
+        Storage.prototype.setItem = original
+        throw new DOMException('storage full', 'QuotaExceededError')
+      }
+      return original.call(this, key, value)
+    }
+  })
+  await button('초안 저장').click()
+  await page.getByText(/초안을 저장할 수 없습니다/).waitFor()
+  await button('초안 저장').click()
+  await button('초안 열기').click()
+  await button('문장 단위 자막 검토').click()
+  assert.equal(await title.inputValue(), '문장 단위 자막 검토')
+  await field('설명').fill('첫 장면 **강조** 부분을 확인합니다.')
+  await screenshot(page, 'create-1920')
+  const row = await (await response(root + '/issues', () => button('이슈 생성').click())).json()
+  await detail.getByRole('heading', { name: row.title }).waitFor()
+  // Keep clipboard operations inside the disposable page, away from the host clipboard.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          window.copiedIssue = value
+        }
+      }
+    })
+  })
+  const toast = page.locator('.pl-toast')
+  await toast.getByTitle('식별번호 복사').click()
+  assert.equal(await page.evaluate(() => window.copiedIssue), row.issueKey)
+  await button('새 이슈 링크 복사').click()
+  const link = new URL(await page.evaluate(() => window.copiedIssue))
+  assert.equal(link.origin, new URL(page.url()).origin)
+  assert.equal(link.searchParams.get('issue'), row.id)
+  assert.equal(link.searchParams.get('workspace'), ws.split('/').at(-1))
+  assert.equal(await toast.locator('a').getAttribute('href'), link.href)
+  assert.equal(await toast.locator('a').getAttribute('target'), '_blank')
+  await button('알림 닫기').click()
+  await button('상세 닫기').click()
+  await rows.waitFor()
+  assert.equal(await rows.count(), 1)
+  await screenshot(page, 'single-1920')
+  await rows.click()
+  await screenshot(page, 'peek-1920')
+  await press('Escape')
+  await detail.waitFor({ state: 'detached' })
+  assert(await rows.evaluate((el) => el === document.activeElement))
+  await rows.click()
+  await press('p')
+  await button('긴급').click()
+  await detail.locator('[data-priority="urgent"]').waitFor()
+  await press('i')
+  await detail.getByText('검수자', { exact: true }).waitFor()
+  await press('s')
+  await button('진행 중').click()
+  await detail.getByRole('button', { name: 'DOC-1 완료 상태로 전환' }).waitFor()
+  await press('a')
+  await button('검수자').waitFor()
+  await press('Escape')
+  await button('구독').click()
+  await button('구독 해제').click()
+  await button('구독').waitFor()
+  await detail.getByRole('heading').click()
+  await patch(row.id, () => field('이슈 제목').fill('대화 자막 검토'))
+  await field('이슈 제목').press('Escape')
+  await detail.getByRole('heading', { name: '대화 자막 검토' }).waitFor()
+  await detail.getByTitle('설명 편집').click()
+  const body = field('이슈 설명')
+  await body.evaluate((el) => el.setSelectionRange(0, 4))
+  const edited = await (await patch(row.id, () => press('Control+i'))).json()
+  assert.equal(edited.descriptionMd, '_첫 장면_ **강조** 부분을 확인합니다.')
+  await body.press('Control+Enter')
+  await detail.locator('em').getByText('첫 장면').waitFor()
+  await button('변경 기록').click()
+  assert.equal(await field('댓글').count(), 0)
+  await button('댓글').click()
+  await button('오래된 순').click()
+  await field('댓글').fill('수정본 준비')
+  await press('Control+Enter')
+  await detail.getByText('수정본 준비').waitFor()
+  await button('전체').click()
+  await button('연결 추가').click()
+  await field('외부 링크').fill('https://example.invalid/reference')
+  await button('추가').click()
+  await detail.getByRole('link', { name: 'https://example.invalid/reference' }).waitFor()
+  await field('파일 첨부').setInputFiles({
+    name: '검토.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('확인')
+  })
+  const file = detail.getByRole('link', { name: '검토.txt' })
+  await file.waitFor()
+  const result = await page.request.get(new URL(await file.getAttribute('href'), page.url()).href)
+  assert.equal(await result.text(), '확인')
+  for (const [name, mode] of [
+    ['중앙 창', 'modal'],
+    ['전체 화면', 'full-screen'],
+    ['측면', 'side-peek']
+  ]) {
+    await button('미리보기 방식').click()
+    await button(name).click()
+    assert.equal(await detail.getAttribute('data-mode'), mode)
+  }
+  await button('상세 페이지 열기').click()
+  assert.equal(await detail.getAttribute('data-mode'), 'page')
+  await screenshot(page, 'detail-1920')
+  await button('상세 닫기').click()
+  await button('DOC-1 더 보기').click()
+  await button('사본 만들기').click()
+  assert.equal(await title.inputValue(), '사본 · 대화 자막 검토')
+  await button('취소').click()
+  assert.equal((await api(root + '/issues')).length, 1)
+  const url = ws + '/issues/' + row.id
+  await page.route('**' + url, (route) => route.abort(), { times: 1 })
+  await rows.click()
+  await button('다시 시도').click()
+  await detail.getByText('강조').waitFor()
+  await button('상세 닫기').click()
+  await press('Escape')
+  await page.getByRole('tab', { name: '보드', exact: true }).waitFor()
+})
+
+test('Plane · group quick add, hierarchy persistence, views, two-axis board drag and sheet', async (t) => {
+  const { page, api, open, button, field, press, show, patch, root, create, rows } = await setup(t)
+  const states = await api(root + '/states')
+  const { user } = await api('/api/auth/me')
+  const label = await api(root + '/labels', { name: '접근성', color: '#7dcba9' })
+  const row = await create('첫 화면 안내 문구 정리', {
+    priority: 'urgent',
+    assigneeIds: [user.id],
+    labelIds: [label.id]
+  })
+  const child = await create('대체 텍스트 보완', {
+    parentId: row.id,
+    priority: 'high',
+    stateId: states[1].id
+  })
+  await create('화면 낭독 순서 확인', {
+    stateId: states[2].id,
+    priority: 'medium',
+    assigneeIds: [user.id],
+    labelIds: [label.id]
+  })
+  await create('키보드로 검색 열기', { stateId: states[3].id, priority: 'low' })
+  await create('화면 폭에 따른 줄바꿈 검토 '.repeat(13), { stateId: states[2].id })
+  await page.setViewportSize({ width: 1366, height: 820 })
+  await open()
+  await button('DOC-1 하위 이슈').click()
+  assert.equal(await rows.filter({ hasText: child.title }).count(), 2)
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  await open()
+  await page.locator('.aw-open').filter({ hasText: child.title }).nth(1).waitFor()
+  const quick = page.locator('[data-group=unstarted]').getByRole('button', { name: '빠른 추가' })
+  await quick.click()
+  await press('Enter')
+  await page.getByText('제목을 입력하세요.').waitFor()
+  await press('Escape')
+  assert.equal(await field('빠른 제목').count(), 0)
+  await quick.click()
+  await field('빠른 제목').fill('명도 대비 조정')
+  await press('Enter')
+  await rows.filter({ hasText: '명도 대비 조정' }).waitFor()
+  await press('Escape')
+  await button('알림 닫기').click()
+  await screenshot(page, 'list-1366')
+  await button('전체 워크스페이스').click()
+  await field('상태 필터').selectOption('started')
+  await button('필터').click()
+  await field('우선순위 필터').selectOption('medium')
+  await press('Escape')
+  await button('조건 접기').click()
+  await button('조건 펼치기').click()
+  assert.equal(await rows.count(), 1)
+  await button('우선순위 조건 삭제').click()
+  assert.equal(await rows.count(), 2)
+  await button('초기화').click()
+  await show('칸반')
+  await button('표시 설정').click()
+  await field('보조 그룹').selectOption('priority')
+  assert.equal(await field('그룹 기준').locator('option[value=priority]').count(), 0)
+  await field('정렬 기준').selectOption('dueDate')
+  await field('정렬 기준').selectOption('createdAt')
+  assert.equal(await field('정렬 방향').inputValue(), 'desc')
+  await field('정렬 기준').selectOption('sortOrder')
+  assert.equal(await field('정렬 방향').count(), 0)
+  await press('Escape')
+  const card = page.locator('[data-group=backlog][data-lane=urgent] [data-issue="' + row.id + '"]')
+  const destination = page.locator('[data-group=unstarted][data-lane=high]')
+  const moved = await (await patch(row.id, () => card.dragTo(destination))).json()
+  assert.equal(moved.priority, 'high')
+  assert.equal(moved.stateId, states[1].id)
+  await destination.getByText(row.title).waitFor()
+  await button('표시 설정').click()
+  await field('보조 그룹').selectOption('')
+  await page.getByRole('switch', { name: '빈 그룹 표시' }).click()
+  await button('생성일').click()
+  await button('시작일').click()
+  await press('Escape')
+  await button('예정 그룹').click()
+  await button('예정 그룹').click()
+  await screenshot(page, 'kanban-1366')
+  await button('저장된 보기').click()
+  await button('새 보기로 저장').click()
+  await field('보기 이름').fill('일정 보드')
+  await button('보기 저장').click()
+  await page.locator('.pl-toolbar').getByText('일정 보드').waitFor()
+  await show('표')
+  const cell = page.locator('.pl-sheet tbody tr').first().locator('td').first()
+  await cell.focus()
+  await press('ArrowRight')
+  await press('ArrowDown')
+  assert.equal(await page.locator('td:focus').evaluate((td) => td.cellIndex), 1)
+  await press('ArrowLeft')
+  await press('Enter')
+  await page.locator('.pl-detail').waitFor()
+  await press('Escape')
+  await screenshot(page, 'sheet-1366')
+  await button('저장된 보기').click()
+  await page.locator('.pl-pop:popover-open').getByText('일정 보드').click()
+  await page.locator('.aw-kanban').waitFor()
+  assert.equal((await api(root + '/issues')).length, 6)
+})
+
+test('Plane · calendar validates drop; Gantt moves and resizes both ends', async (t) => {
+  const { page, api, open, show, create, ws, patch, button } = await setup(t)
+  const today = await page.evaluate(() => new Intl.DateTimeFormat('sv-SE').format(new Date()))
+  const date = (d) =>
+    new Date(Date.parse(today.slice(0, 8) + '12') + d * 86400000).toISOString().slice(0, 10)
+  const row = await create('대화 기록 내보내기', { startDate: date(0), dueDate: date(2) })
+  await open()
+  await show('달력')
+  const tile = (n) => page.locator('[data-day="' + date(n) + '"]')
+  const card = page.locator('.pl-event')
+  await card.dragTo(tile(-1))
+  await page
+    .getByRole('alert')
+    .getByText(/시작일보다 빠를 수 없습니다/)
+    .waitFor()
+  assert.equal((await api(ws + '/issues/' + row.id)).dueDate, date(2))
+  await page.getByRole('alert').getByRole('button').click()
+  await patch(row.id, () => card.dragTo(tile(4)))
+  await tile(4).getByText(row.title).waitFor()
+  await screenshot(page, 'calendar-1620')
+  await show('간트')
+  await button(row.issueKey + ' 일정으로 이동').click()
+  async function shift(name, n) {
+    const bar = button(row.issueKey + ' ' + name)
+    const pos = await bar.boundingBox()
+    const x = pos.x + pos.width / 2,
+      y = pos.y + pos.height / 2
+    const result = await patch(row.id, async () => {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 38 * n, y, { steps: 6 })
+      await page.mouse.up()
+    })
+    return result.json()
+  }
+  assert.equal((await shift('일정 이동', 2)).startDate, date(2))
+  assert.equal((await shift('시작일 조정', -1)).startDate, date(1))
+  assert.equal((await shift('마감일 조정', 2)).dueDate, date(8))
+  await screenshot(page, 'gantt-1620')
+})
+
+test('Plane · project identifiers, feature switches and intake review', async (t) => {
+  const { page, button, api, open, root, field, press, create } = await setup(t)
+  await create('기존 일정')
+  await api(root.split('/projects/')[0] + '/projects', { name: '다른 일정', keyPrefix: 'OTHER' })
+  await open()
+  await button('프로젝트 선택').click()
+  await button('프로젝트 만들기').click()
+  await field('프로젝트 이름').fill('Capture tasks')
+  assert.equal(await field('식별자').inputValue(), 'CAPTURETAS')
+  await field('식별자').fill('d.o-c')
+  await field('프로젝트 이름').fill('이벤트 점검')
+  assert.equal(await field('식별자').inputValue(), 'DOC')
+  assert(await button('프로젝트 생성').isDisabled())
+  await press('Escape')
+  await button('프로젝트 설정').click()
+  await button('일반 설정').click()
+  await field('식별자').fill('o.t-her')
+  assert.equal(await field('식별자').inputValue(), 'OTHER')
+  assert(await button('변경사항 저장').isDisabled())
+  await page.getByText('이미 사용 중인 식별자입니다.').waitFor()
+  await press('Escape')
+  await button('프로젝트 접수').click()
+  await button('기능 설정').click()
+  await page.getByRole('switch', { name: '접수' }).click()
+  await page.getByRole('switch', { name: '모듈' }).click()
+  await button('설정 저장').click()
+  for (const title of ['기존 일정과 동일', '검토 제외', '첫 일정']) {
+    await button('새 접수').click()
+    await field('제목').fill(title)
+    await field('설명').fill('다음 일정 검토')
+    await button('접수 등록').click()
+    await page.locator('.pl-intake-screen h3').getByText(title).waitFor()
+  }
+  await press('ArrowUp')
+  await page.locator('.pl-intake-screen h3').getByText('기존 일정과 동일').waitFor()
+  await press('ArrowDown')
+  await button('보류').click()
+  await button('날짜 적용').click()
+  await button('실행 취소').click()
+  await page.locator('.pl-intake-screen h3').getByText('첫 일정').waitFor()
+  await screenshot(page, 'intake-1620')
+  await button('수락').click()
+  assert.equal(await field('제목').inputValue(), '첫 일정')
+  await button('수락 및 생성').click()
+  await page.locator('.pl-intake-screen h3').getByText('검토 제외').waitFor()
+  await button('거절').click()
+  await button('거절 확인').click()
+  await page.locator('.pl-intake-screen h3').getByText('기존 일정과 동일').waitFor()
+  await button('중복 지정').click()
+  await field('원본 검색').fill('기존')
+  await page.locator('.aw-hit').getByText(/DOC-1/).click()
+  await page.getByText('접수 건이 없습니다.').waitFor()
+  await button('종료').click()
+  assert.equal(await page.locator('.pl-ticket').count(), 3)
+  assert.equal((await api(root + '/issues')).length, 2)
+  await button('접수 닫기').click()
+  await button('전체 워크스페이스').click()
+  await button('표시 설정').click()
+  await field('그룹 기준').waitFor()
+  assert.equal(await field('그룹 기준').locator('option[value=module]').count(), 0)
+})
+
+test('Plane · multi-assignee drop, read-only grouping, guarded delete and archive undo', async (t) => {
+  const { page, open, button, field, api, create, show, ws, press, patch, root } = await setup(t)
+  const users = [(await api('/api/auth/me')).user.id]
+  const origin = new URL(page.url()).origin
+  for (const name of ['기획자', '편집자']) {
+    const session = await request.newContext({ baseURL: origin })
+    try {
+      const res = await session.post('/api/auth/register', {
+        data: { email: randomUUID() + '@example.invalid', password: randomUUID(), name },
+        headers: { origin }
+      })
+      assert.equal(res.status(), 200)
+      const { user } = await res.json()
+      await api(ws + '/invites', { userId: user.id })
+      users.push(user.id)
+    } finally {
+      await session.dispose()
+    }
+  }
+  const row = await create('두 명에게 배정한 기록', { assigneeIds: users.slice(0, 2) })
+  await open()
+  await show('칸반')
+  const group = async (value) => {
+    await button('표시 설정').click()
+    await field('그룹 기준').selectOption(value)
+    await press('Escape')
+  }
+  await group('assignee')
+  const card = (id) => page.locator('[data-group="' + id + '"] [data-issue="' + row.id + '"]')
+  await screenshot(page, 'assignment-1620')
+  const result = await (
+    await patch(row.id, () =>
+      card(users[0])
+        .locator('.aw-open')
+        .dragTo(page.locator('[data-group="' + users[2] + '"]'))
+    )
+  ).json()
+  assert.deepEqual(result.assigneeIds, users.slice(1))
+  await card(users[2]).waitFor()
+  assert.equal(await card(users[0]).count(), 0)
+  await group('reporter')
+  assert.equal(await card(users[0]).getAttribute('draggable'), 'false')
+  await group('state')
+  const originBox = await card('backlog').boundingBox()
+  await page.mouse.move(originBox.x + 20, originBox.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(originBox.x + 33, originBox.y + 35, { steps: 8 })
+  const trash = page.locator('.pl-delete')
+  await trash.waitFor()
+  const target = await trash.boundingBox()
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 })
+  await page.mouse.up()
+  await page.getByRole('dialog', { name: '이슈 삭제 확인' }).waitFor()
+  await button('취소').click()
+  assert.equal((await api(root + '/issues')).length, 1)
+  await button('DOC-1 더 보기').click()
+  await button('보관').click()
+  await button('실행 취소').click()
+  await card('backlog').waitFor()
+  assert.equal((await api(ws + '/issues/' + row.id)).archivedAt, null)
+})
+
+test('Plane · continuous creation, boundary titles and sub-issue expansion cap', async (t) => {
+  const { open, create, button, press, field, rows, page, api, root, response, detail } = await setup(t)
+  let parent = await create('문서 목록')
+  for (let level = 1; level <= 4; level++)
+    parent = await create('하위 ' + level, { parentId: parent.id })
+  await open()
+  for (let i = 1; i <= 4; i++)
+    await button('DOC-' + i + ' 하위 이슈')
+      .last()
+      .click()
+  await detail.getByRole('heading', { name: '하위 3' }).waitFor()
+  await button('상세 닫기').click()
+  assert.equal(await rows.filter({ hasText: '하위 4' }).count(), 1)
+  await press('c')
+  await field('제목').fill('A'.repeat(255))
+  await field('연속 작성').check()
+  await response(root + '/issues', () => button('이슈 생성').click())
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('name') === 'title' && document.activeElement.value === ''
+  )
+  await field('제목').fill('이어 쓰는 항목')
+  await field('연속 작성').uncheck()
+  await button('이슈 생성').click()
+  await detail.getByRole('heading', { name: '이어 쓰는 항목' }).waitFor()
+  assert.equal((await api(root + '/issues')).length, 7)
+})
+
+test('Plane · authenticated peer sees shared view lock, guest has no edits, revocation closes access', async (t) => {
+  const { open, create, api, button, field, page, ws, root } = await setup(t)
+  const row = await create('공유할 보기')
+  await api(
+    root + '/issue-settings',
+    { timezone: 'Asia/Seoul', views: 1, cycles: 1, modules: 1, intake: 1 },
+    'PUT'
+  )
+  await api(root + '/issue-intake', { title: '공유 검토' })
+  await open()
+  await button('전체 워크스페이스').click()
+  await button('저장된 보기').click()
+  await button('새 보기로 저장').click()
+  await field('보기 이름').fill('잠긴 일정')
+  await field('보기 잠금').check()
+  await button('보기 저장').click()
+  await page.locator('.pl-toolbar').getByText('잠긴 일정').waitFor()
+  assert.equal(await button('표시 설정').count(), 0)
+  const origin = new URL(page.url()).origin
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  for (const role of ['member', 'guest']) {
+    const peer = await browser.newPage({
+      viewport: { width: 1366, height: 820 },
+      serviceWorkers: 'block',
+      locale: 'ko-KR'
+    })
+    peer.setDefaultTimeout(8000)
+    await peer.route(
+      (u) => u.origin !== origin,
+      (route) => route.abort()
+    )
+    await peer.routeWebSocket(
+      (u) => u.origin !== origin.replace('http:', 'ws:'),
+      (socket) => socket.close()
+    )
+    const registration = await peer.request.post(origin + '/api/auth/register', {
+      headers: { origin },
+      data: { email: randomUUID() + '@example.invalid', name: '문서 검토자', password: randomUUID() }
+    })
+    const { user } = await registration.json()
+    await api(ws + '/invites', { userId: user.id, role })
+    await peer.goto(origin)
+    await peer.locator('.d-network.online').waitFor()
+    await peer.getByTitle('이슈', { exact: true }).click()
+    const action = (name) => peer.locator('.plane').getByRole('button', { name, exact: true })
+    await action('전체 워크스페이스').click()
+    await action('저장된 보기').click()
+    await peer.locator('.pl-pop:popover-open').getByText('잠긴 일정').click()
+    await peer
+      .locator('.pl-toolbar>button[aria-expanded=false]')
+      .filter({ hasText: '잠긴 일정' })
+      .waitFor()
+    assert.equal(await action('표시 설정').count(), 0)
+    await action('저장된 보기').click()
+    await peer.locator('.pl-pop:popover-open').getByText('잠긴 일정').waitFor()
+    assert.equal(await action('잠금 해제').count(), 0)
+    assert.equal(await action('현재 보기 수정').count(), 0)
+    await peer.keyboard.press('Escape')
+    if (role === 'member') {
+      await action('프로젝트 접수').click()
+      for (const name of ['수락', '거절']) {
+        await action(name).click()
+        const denied = peer
+          .getByRole('alert')
+          .filter({ hasText: '관리자만 접수 건을 처리할 수 있습니다.' })
+        await denied.waitFor()
+        await denied.getByRole('button').click()
+      }
+      assert.equal((await api(root + '/issue-intake'))[0].status, 'pending')
+      await action('접수 닫기').click()
+      await peer.locator('.aw-open').waitFor()
+    }
+    if (role === 'guest') {
+      assert.equal(await action('새 이슈').count(), 0)
+      assert.equal(await peer.locator('.aw-issue').getAttribute('draggable'), 'false')
+      assert(await peer.getByLabel(row.issueKey + ' 상태', { exact: true }).isDisabled())
+      await peer.locator('.aw-open').click()
+      await peer.locator('.pl-detail h3').waitFor()
+      assert.equal(await peer.getByLabel('댓글', { exact: true }).count(), 0)
+    }
+    await api(ws + '/members/' + user.id, undefined, 'DELETE')
+    await peer.locator('.aw-open').waitFor({ state: 'detached' })
+    const result = await peer.request.get(origin + root + '/issues')
+    assert.equal(result.status(), 403)
+    await peer.close()
+  }
+})

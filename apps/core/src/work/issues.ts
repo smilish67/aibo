@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Id, Label, Priority, StateGroup, type Issue } from '@aibo/protocol'
+import { Id, Priority, StateGroup, Issue } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
@@ -17,8 +17,18 @@ import {
 } from './common.ts'
 import { states } from './catalog.ts'
 
-const input = z.strictObject({
-  title: Label,
+import {
+  attributes,
+  details,
+  hydrate,
+  saveDetails,
+  recordChanges,
+  type RecordRow
+} from './plane-details.ts'
+import { planeProjects } from './plane-projects.ts'
+export const input = z.strictObject({
+  ...attributes,
+  title: Issue.shape.title,
   descriptionMd: z.string().max(100000).optional(),
   stateId: Id.optional(),
   priority: Priority.optional(),
@@ -43,31 +53,17 @@ const filter = z
   .partial()
 const fields = sql`i.id,i.project_id AS "projectId",i.sequence_id AS "sequenceId",i.issue_key AS "issueKey",i.title,i.description_md AS "descriptionMd",i.state_id AS "stateId",i.priority,i.assignee_id AS "assigneeId",i.reporter_id AS "reporterId",i.cycle_id AS "cycleId",i.module_id AS "moduleId",i.due_date AS "dueDate",i.created_at AS "createdAt",i.updated_at AS "updatedAt"`
 const source = (a: Actor) =>
-  sql`FROM issues i JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL`
-async function withLabels(db: Query, rows: Issue[]) {
-  if (!rows.length) return []
-  const map = new Map<string, string[]>()
-  for (let start = 0; start < rows.length; start += 500) {
-    const ids = rows.slice(start, start + 500).map((i) => i.id)
-    for (const row of await db.rows<{ issue_id: string; label_id: string }>(
-      sql`SELECT issue_id,label_id FROM issue_labels WHERE issue_id IN (${list(ids)}) ORDER BY label_id`
-    )) {
-      const labels = map.get(row.issue_id) ?? []
-      labels.push(row.label_id)
-      map.set(row.issue_id, labels)
-    }
-  }
-  return rows.map((row) => ({ ...row, labelIds: map.get(row.id) ?? [] }))
-}
+  sql`FROM issues i LEFT JOIN issue_details d ON d.issue_id=i.id JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL`
 export async function issue(db: Query, a: Actor, id: string, write = false) {
-  const row = await existing<Issue>(
+  const row = await existing<RecordRow>(
     db,
-    sql`SELECT ${fields} ${source(a)} AND i.id=${id}${write && db.dialect === 'pg' ? sql` FOR UPDATE OF i` : sql.empty()}`
+    sql`SELECT ${fields},${details(a)} ${source(a)} AND i.id=${id}${write && db.dialect === 'pg' ? sql` FOR UPDATE OF i` : sql.empty()}`
   )
-  return (await withLabels(db, [row]))[0]
+  return (await hydrate(db, [row]))[0]
 }
 async function validate(tx: Query, a: Actor, p: string, data: Partial<z.infer<typeof input>>) {
-  if (data.assigneeId) await checkMembers(tx, a, [data.assigneeId])
+  if (data.assigneeIds && data.assigneeId !== undefined) fail(400, 'ambiguous_assignee')
+  await checkMembers(tx, a, data.assigneeIds ?? (data.assigneeId ? [data.assigneeId] : []))
   for (const [table, id] of [
     ['cycles', data.cycleId],
     ['modules', data.moduleId],
@@ -112,9 +108,12 @@ export async function createIssue(
     data.stateId ?? groups.find((s) => s.stateGroup === 'backlog')?.id ?? fail(409, 'missing_backlog')
   await validate(tx, a, p, data)
   await tx.rows(sql`INSERT INTO issues(id,project_id,sequence_id,issue_key,title,description_md,state_id,priority,assignee_id,reporter_id,cycle_id,module_id,due_date)
- VALUES(${id},${p},${n},${prefix + '-' + n},${data.title},${data.descriptionMd ?? ''},${stateId},${data.priority ?? 'none'},${data.assigneeId ?? null},${a.user.id},${data.cycleId ?? null},${data.moduleId ?? null},${data.dueDate ?? null})`)
+ VALUES(${id},${p},${n},${prefix + '-' + n},${data.title},${data.descriptionMd ?? ''},${stateId},${data.priority ?? 'none'},${data.assigneeIds?.[0] ?? data.assigneeId ?? null},${a.user.id},${data.cycleId ?? null},${data.moduleId ?? null},${data.dueDate ?? null})`)
   if (data.labelIds) await setLabels(tx, p, id, data.labelIds)
-  return issue(tx, a, id)
+  await saveDetails(tx, a, p, id, data)
+  const saved = await issue(tx, a, id)
+  await recordChanges(tx, a, saved)
+  return saved
 }
 export async function changed(ctx: Context, a: Actor, row: Issue) {
   await ctx.security.publish(
@@ -126,6 +125,7 @@ export async function changed(ctx: Context, a: Actor, row: Issue) {
 const commentFields = sql`id,issue_id AS "issueId",author_id AS "authorId",author_type AS "authorType",body_md AS "bodyMd",created_at AS "createdAt"`
 export function issues(ctx: Context) {
   const { app, db } = ctx
+  planeProjects(ctx)
   for (const path of [base, project])
     app.get(path + '/issues', async (req) => {
       const f = filter.parse(req.query)
@@ -134,7 +134,7 @@ export function issues(ctx: Context) {
         project_id: params(req).projectId ?? f.projectId,
         state_id: f.stateId,
         priority: f.priority,
-        assignee_id: f.assigneeId,
+
         reporter_id: f.reporterId,
         cycle_id: f.cycleId,
         module_id: f.moduleId
@@ -142,6 +142,10 @@ export function issues(ctx: Context) {
       const where = sql.empty()
       for (const [key, v] of Object.entries(filters))
         if (v) where.append(sql` AND i.${sql.identifier(key)}=${v}`)
+      if (f.assigneeId)
+        where.append(
+          sql` AND (i.assignee_id=${f.assigneeId} OR EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id=i.id AND a.user_id=${f.assigneeId}))`
+        )
       if (f.stateGroup)
         where.append(
           sql` AND i.state_id IN (SELECT id FROM issue_states WHERE state_group=${f.stateGroup})`
@@ -150,10 +154,10 @@ export function issues(ctx: Context) {
         where.append(
           sql` AND EXISTS(SELECT 1 FROM issue_labels l WHERE l.issue_id=i.id AND l.label_id=${f.labelId})`
         )
-      return withLabels(
+      return hydrate(
         db,
-        await db.rows<Issue>(
-          sql`SELECT ${fields} ${source(a)} ${where} ORDER BY i.updated_at DESC,i.sequence_id DESC,i.id`
+        await db.rows<RecordRow>(
+          sql`SELECT ${fields},${details(a)} ${source(a)} ${where} ORDER BY i.updated_at DESC,i.sequence_id DESC,i.id`
         )
       )
     })
@@ -168,16 +172,27 @@ export function issues(ctx: Context) {
   app.get(path, async (req) => issue(db, await actor(ctx, req), params(req).issueId))
   app.patch(path, async (req) => {
     const a = await actor(ctx, req)
-    const patch = input.partial().parse(req.body)
+    const patch = input.partial().extend({ archived: z.boolean().optional() }).parse(req.body)
     const row = await db.transaction(async (tx) => {
+      // Serialize concurrent reparenting before walking ancestors, including opposite edge inserts.
+      if (patch.parentId && tx.dialect === 'pg')
+        await tx.rows(
+          sql`SELECT id FROM projects WHERE workspace_id=${a.workspaceId} AND id=(SELECT project_id FROM issues WHERE id=${params(req).issueId}) FOR UPDATE`
+        )
       const prev = await issue(tx, a, params(req).issueId, true)
+      if (prev.archivedAt && (patch.archived !== false || Object.keys(patch).length !== 1))
+        fail(409, 'issue_archived')
       const i = { ...prev, ...patch }
+      if (patch.assigneeIds) i.assigneeId = patch.assigneeIds[0] ?? null
       await validate(tx, a, i.projectId, patch)
       await tx.rows(
         sql`UPDATE issues SET title=${i.title},description_md=${i.descriptionMd},state_id=${i.stateId},priority=${i.priority},assignee_id=${i.assigneeId},cycle_id=${i.cycleId},module_id=${i.moduleId},due_date=${i.dueDate},updated_at=${now()} WHERE id=${i.id}`
       )
       if (patch.labelIds) await setLabels(tx, i.projectId, i.id, patch.labelIds)
-      return issue(tx, a, i.id)
+      await saveDetails(tx, a, i.projectId, i.id, patch, prev)
+      const saved = await issue(tx, a, i.id)
+      await recordChanges(tx, a, saved, prev)
+      return saved
     })
     return changed(ctx, a, row)
   })
@@ -189,6 +204,27 @@ export function issues(ctx: Context) {
     await changed(ctx, a, row)
     return { id: row.id }
   })
+  app.get(path + '/activity', async (req) => {
+    const row = await issue(db, await actor(ctx, req), params(req).issueId)
+    const history = await db.rows<{ id: string; actorId: string; changes: string; createdAt: string }>(
+      sql`SELECT id,actor_id AS "actorId",changes_json AS changes,created_at AS "createdAt" FROM issue_activity WHERE issue_id=${row.id} ORDER BY created_at,id`
+    )
+    return history.map((h) => ({ ...h, changes: JSON.parse(h.changes) }))
+  })
+  app.put(path + '/subscription', async (req) => {
+    const a = await actor(ctx, req)
+    const row = await issue(db, a, params(req).issueId)
+    const { subscribed } = z.strictObject({ subscribed: z.boolean() }).parse(req.body)
+    if (subscribed)
+      await db.rows(
+        sql`INSERT INTO issue_subscriptions(issue_id,user_id) VALUES (${row.id},${a.user.id}) ON CONFLICT DO NOTHING`
+      )
+    else
+      await db.rows(
+        sql`DELETE FROM issue_subscriptions WHERE issue_id=${row.id} AND user_id=${a.user.id}`
+      )
+    return { subscribed }
+  })
   app.get(path + '/comments', async (req) => {
     const row = await issue(db, await actor(ctx, req), params(req).issueId)
     return db.rows(
@@ -197,11 +233,15 @@ export function issues(ctx: Context) {
   })
   app.post(path + '/comments', async (req) => {
     const a = await actor(ctx, req)
-    const row = await issue(db, a, params(req).issueId)
     const { bodyMd } = z.strictObject({ bodyMd: bodyText }).parse(req.body)
-    const comment = await db.one(
-      sql`INSERT INTO issue_comments(id,issue_id,author_id,author_type,body_md) VALUES(${randomUUID()},${row.id},${a.user.id},'user',${bodyMd}) RETURNING ${commentFields}`
-    )
+    const { row, comment } = await db.transaction(async (tx) => {
+      const row = await issue(tx, a, params(req).issueId, true)
+      if (row.archivedAt) fail(409, 'issue_archived')
+      const comment = await tx.one(
+        sql`INSERT INTO issue_comments(id,issue_id,author_id,author_type,body_md) VALUES(${randomUUID()},${row.id},${a.user.id},'user',${bodyMd}) RETURNING ${commentFields}`
+      )
+      return { row, comment }
+    })
     await changed(ctx, a, row)
     return comment
   })
