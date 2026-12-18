@@ -1076,3 +1076,29 @@
   display: block;
   overflow-wrap: anywhere;
 }
+
+/* Native dialogs escape their container in the top layer. surface.ts keeps
+   their rectangles inside the visible channel area as the host resizes. */
+.aibo-work.bz dialog {
+  box-sizing: border-box;
+  inset: auto;
+  margin: 0;
+  box-shadow: 0 2px 7px #0005;
+  overflow-wrap: anywhere;
+}
+.aibo-work.bz dialog::backdrop {
+  background: transparent;
+}
+.aibo-work.bz dialog :is(select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+.aibo-work.bz .bz-share input[type='checkbox'] {
+  width: auto;
+  margin: 0;
+}
+.aibo-work.bz .bz-copy textarea {
+  user-select: text;
+  min-height: 86px;
+  width: 100%;
+}

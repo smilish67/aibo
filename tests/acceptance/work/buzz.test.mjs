@@ -266,7 +266,7 @@ test('Buzz · compact shared surface, narrow widths, touch, long text and isolat
   mobile.setDefaultTimeout(6500)
   const errors = []
   mobile.on('pageerror', (e) => errors.push(e.name))
-  await mobile.route(origin + '/buzz-compact', (r) =>
+  await mobile.route(origin + '/buzz-compact*', (r) =>
     r.fulfill({
       contentType: 'text/html',
       body: '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><link rel=stylesheet href=/buzz.css><style>body{margin:0}main{height:100dvh}</style><main></main><script type=module src=/buzz.js></script>'
@@ -334,6 +334,66 @@ test('Buzz · compact shared surface, narrow widths, touch, long text and isolat
     )
   )
   await shot(mobile, 'long-320')
+
+  // The host echoes internal changes as props, including a complete remount.
+  // Passive resolution must keep the exact linked reply and never emit.
+  const original = (await api(path))[0]
+  const linked = (await api(path + '?parentMessageId=' + original.id))[0]
+  const second = await api(ws + '/channels', { name: '작업', projectId: id })
+  const url = () => new URL(mobile.url()).searchParams.get('thread')
+  const events = () => mobile.evaluate(() => window.focusEvents)
+  await mobile.setViewportSize({ width: 390, height: 520 })
+  await mobile.goto(origin + '/buzz-compact?thread=' + linked.id)
+  await mobile.locator('.aw-thread article.aw-focus').filter({ hasText: '모바일 답글' }).waitFor()
+  assert.equal(url(), linked.id)
+  assert.deepEqual(await events(), [])
+  await mobile.evaluate(() => window.dispatchEvent(new Event('remount')))
+  await mobile.locator('.aw-thread article.aw-focus').filter({ hasText: '모바일 답글' }).waitFor()
+  assert.equal(url(), linked.id)
+  assert.deepEqual(await events(), [])
+  await shot(mobile, 'linked-reply-390')
+  await mobile.keyboard.press('Escape')
+  await mobile.locator('.aw-thread').waitFor({ state: 'hidden' })
+  assert.equal(url(), null)
+  await row.press('t')
+  await reply.waitFor()
+  assert.equal(url(), original.id)
+  await mobile.locator('.aw-thread article').press('t')
+  await mobile.waitForFunction(
+    (id) => new URL(location.href).searchParams.get('thread') === id,
+    linked.id
+  )
+  await key(mobile, '스레드 닫기').click()
+  await row.getByRole('button', { name: '메시지 작업' }).click()
+  const menu = mobile.locator('dialog[open]')
+  await menu.waitFor()
+  assert(
+    await menu.evaluate((e) => {
+      const box = e.getBoundingClientRect(),
+        surface = e.closest('.aibo-work.bz').getBoundingClientRect()
+      return (
+        box.left >= surface.left &&
+        box.right <= surface.right &&
+        box.top >= surface.top &&
+        box.bottom <= surface.bottom
+      )
+    })
+  )
+  await shot(mobile, 'menu-390')
+  await mobile.keyboard.press('Escape')
+  await key(mobile, '대화 목록 열기').click()
+  await room(mobile, '작업').click()
+  assert.deepEqual(await events(), [null, original.id, linked.id, null, null])
+  assert.equal(url(), null)
+  await mobile.reload()
+  await mobile.locator('.bz-title').filter({ hasText: '작업' }).waitFor()
+  assert.deepEqual(await events(), [])
+  assert.equal(await mobile.locator('.aw-thread').count(), 0)
+  await small.fill('이동 뒤 작성')
+  await small.press('Enter')
+  await message(mobile, '이동 뒤 작성').waitFor()
+  assert.equal((await api(ws + '/channels/' + second.id + '/messages')).length, 1)
+  assert.equal((await api(path + '?parentMessageId=' + original.id)).length, 1)
   await session.detach()
   await mobile.close()
   assert.deepEqual(errors, [])

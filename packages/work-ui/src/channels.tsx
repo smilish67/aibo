@@ -10,12 +10,15 @@ import { type Props, type Person, root, useData, useWork } from './shared.tsx'
 import { mentionsName, type Room, type Row } from './feed.ts'
 import { Context, type Workspace } from './chat/context.ts'
 import { useTransfers } from './chat/transfers.ts'
-import { accessKey, useSettings } from './chat/preferences.ts'
+import { grantKey } from './chat/recovery.ts'
+import { useSettings } from './chat/preferences.ts'
 import { Sidebar } from './chat/sidebar.tsx'
 import { Conversation } from './chat/conversation.tsx'
 import { CreateRoom, Preferences, RoomOptions } from './chat/dialogs.tsx'
 import { Activity } from './chat/activity.tsx'
+import { useDialogBounds } from './chat/surface.ts'
 import './chat/style.css'
+type ChannelProps = Props & { onFocusChange?: (id?: string) => void }
 
 type Dialog =
   | { type: 'create'; kind: string; group?: string }
@@ -23,10 +26,10 @@ type Dialog =
   | { type: 'activity' | 'search'; id?: string }
   | { type: 'settings' }
 type Notification = { label: string; roomId?: string; messageId?: string; undo?: () => Promise<unknown> }
-export function ChannelsView(p: Props) {
+export function ChannelsView(p: ChannelProps) {
   return <Channels key={JSON.stringify([p.workspaceId, p.userId])} {...p} />
 }
-function Channels(p: Props) {
+function Channels(p: ChannelProps) {
   const work = useWork(p)
   const [membership, refreshMembers] = useState(0)
   const profile = useData<{ role: string }>(p.client, work.path)
@@ -43,13 +46,14 @@ function Channels(p: Props) {
   const [dialog, show] = useState<Dialog>()
   const [sidebar, open] = useState(false)
   const session = useTransfers(p)
-  const [id, choose] = useState<string | undefined>(session.selected)
+  const [id, choose] = useState<string>()
   const [jump, jumpTo] = useState<{ message?: string; version: number; firstUnread?: boolean }>({
     message: p.focusId,
     version: 0
   })
   const [toast, notify] = useState<Notification>()
   const container = useRef<HTMLElement>(null)
+  useDialogBounds(container)
   const [overlay, cover] = useState(false)
   // Keep focus and keyboard routing in sync with the two CSS container
   // breakpoints, including split panes that resize without a window resize.
@@ -64,15 +68,19 @@ function Channels(p: Props) {
     observer.observe(root)
     return () => observer.disconnect()
   }, [])
+  const restoreList = useRef(false)
   function closeList() {
+    restoreList.current = true
     open(false)
-    requestAnimationFrame(() => {
-      const root = container.current
-      const opener = root?.querySelector<HTMLElement>('.bz-mobile[aria-label="대화 목록 열기"]')
-      if (opener?.getClientRects().length) opener.focus({ preventScroll: true })
-      else root?.querySelector<HTMLElement>('.bz-blank .bz-mobile')?.focus()
-    })
   }
+  useLayoutEffect(() => {
+    if (sidebar || !restoreList.current) return
+    restoreList.current = false
+    const root = container.current
+    const opener = root?.querySelector<HTMLElement>('.bz-mobile[aria-label="대화 목록 열기"]')
+    if (opener?.getClientRects().length) opener.focus({ preventScroll: true })
+    else root?.querySelector<HTMLElement>('.bz-blank .bz-mobile')?.focus()
+  }, [sidebar])
   useLayoutEffect(() => {
     if (!sidebar) return
     const focusList = () =>
@@ -108,16 +116,31 @@ function Channels(p: Props) {
     if (data && data.length === rooms.length) session.reconcile(p, rooms, w.scope)
   }, [data, rooms, session, w.scope])
   const resolving = !!jump.message && !focused.data && !focused.error
+  const selected = id ?? session.lastRoom(rooms)
   const room = resolving
     ? undefined
-    : (rooms.find((r) => r.id === (focused.data?.channelId ?? id)) ??
+    : (rooms.find((r) => r.id === (focused.data?.channelId ?? selected)) ??
       rooms.find((r) => !r.archivedAt && !prefs.hidden[r.id]) ??
       rooms[0])
   function close() {
     show(undefined)
   }
+  // The host may echo an internal navigation as a prop. Only an external
+  // change should resolve a link again and move the caret into the thread.
+  const initial = useRef(true)
+  const reported = useRef<{ id?: string }>(undefined)
+  function report(id?: string) {
+    if (!p.onFocusChange) return
+    reported.current = { id }
+    p.onFocusChange(id)
+  }
+  function changeFocus(id?: string) {
+    jumpTo((prev) => ({ version: prev.version }))
+    report(id)
+  }
   function select(next: Room, message?: string, firstUnread = false) {
-    session.selected = next.id
+    report(message)
+    session.remember(next)
     choose(next.id)
     jumpTo((prev) => ({ message, firstUnread, version: prev.version + 1 }))
     open(false)
@@ -135,10 +158,15 @@ function Channels(p: Props) {
     show({ type: view, id })
   }
   useEffect(() => {
-    if (p.focusId) {
-      w.setScope(undefined)
-      jumpTo((prev) => ({ message: p.focusId, version: prev.version + 1 }))
+    const echo = reported.current
+    reported.current = undefined
+    if (echo && echo.id === p.focusId) return
+    if (p.focusId) w.setScope(undefined)
+    if (initial.current) {
+      initial.current = false
+      return
     }
+    jumpTo((prev) => ({ message: p.focusId, version: prev.version + 1 }))
   }, [p.focusId])
   useEffect(() => {
     if (!data || resolving) return
@@ -146,7 +174,7 @@ function Channels(p: Props) {
     // not silently reopen after a later invitation.
     if (room) {
       choose(room.id)
-      session.selected = room.id
+      session.remember(room)
     }
     if (focused.data && !rooms.some((r) => r.id === focused.data?.channelId))
       jumpTo({ message: undefined, version: 0 })
@@ -274,19 +302,21 @@ function Channels(p: Props) {
         {focused.error && (
           <div className="aw-alert" role="alert">
             연결된 메시지를 찾을 수 없습니다.
-            <button onClick={() => jumpTo({ message: undefined, version: 0 })}>닫기</button>
+            <button onClick={() => changeFocus()}>닫기</button>
           </div>
         )}
         <div className="aw-body bz-layout">
           <Sidebar open={sidebar} close={closeList} />
           {room ? (
             <Conversation
-              key={accessKey(room)}
+              key={grantKey(room)}
               room={room}
               covered={sidebar}
               overlay={overlay}
               focus={focus?.channelId === room.id ? focus : undefined}
               navigate={() => open(true)}
+              changeFocus={changeFocus}
+              selection={jump.version}
             />
           ) : (
             <div className="bz-blank" inert={sidebar}>

@@ -6,7 +6,7 @@
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageRow.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Bell,
   BellOff,
@@ -31,6 +31,7 @@ import { Attachment } from './attachments.tsx'
 import { Markdown } from './markdown.tsx'
 import { useBuzz } from './context.ts'
 import { draftKey, useHasDraft } from './preferences.ts'
+import { ForwardDialog } from './forward.tsx'
 import { emoji } from './composer.tsx'
 
 function Popup({
@@ -45,23 +46,16 @@ function Popup({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
-    const position = () => {
-      dialog.style.left = Math.max(8, Math.min(x, innerWidth - dialog.offsetWidth - 8)) + 'px'
-      dialog.style.top = Math.max(8, Math.min(y, innerHeight - dialog.offsetHeight - 8)) + 'px'
-    }
-    position()
-    window.addEventListener('resize', position)
-    return () => {
-      window.removeEventListener('resize', position)
-      dialog.close()
-    }
+    return () => dialog.close()
   }, [])
   return (
     <dialog
       ref={ref}
+      data-x={x}
+      data-y={y}
       aria-label="메시지 작업"
       className="bz-popup"
       onCancel={(e) => {
@@ -92,7 +86,7 @@ function Popup({
   )
 }
 
-type Action = 'menu' | 'emoji' | 'forward' | 'edit'
+type Action = 'menu' | 'emoji' | 'forward' | 'edit' | 'copy'
 export function MessageItem({
   chat,
   m,
@@ -115,9 +109,25 @@ export function MessageItem({
   const [linked, setLinked] = useState<Issue>()
   const [value, edit] = useState(m.contentMd)
   const [busy, lock] = useState(false)
-  const [failure, error] = useState(false)
-  const [destination, to] = useState('')
-  const [comment, note] = useState('')
+  const [manualCopy, setManualCopy] = useState('')
+  const row = useRef<HTMLElement | null>(null)
+  const returnFocus = useRef(false)
+  function dismiss() {
+    returnFocus.current = true
+    show(undefined)
+  }
+  useLayoutEffect(() => {
+    if (action || !returnFocus.current) return
+    returnFocus.current = false
+    if (
+      !row.current?.isConnected ||
+      row.current.closest('[inert]') ||
+      document.querySelector('dialog[open]')
+    )
+      return
+    if (document.activeElement === document.body || row.current.contains(document.activeElement))
+      row.current.focus({ preventScroll: true })
+  }, [action])
   const [filter, find] = useState('')
   const url = path + '/messages/' + m.id
   const author = nameOf(w.people, m.authorId)
@@ -140,16 +150,10 @@ export function MessageItem({
     if (busy) return
     if (!keep) show(undefined)
     lock(true)
-    error(false)
     void w
       .run(async () => {
-        try {
-          await fn()
-          show(undefined)
-        } catch (e) {
-          error(true)
-          throw e
-        }
+        await fn()
+        if (keep) dismiss()
       })
       .finally(() => lock(false))
   }
@@ -167,15 +171,21 @@ export function MessageItem({
   }
   function reply() {
     show(undefined)
+    chat.thread(thread, m.parentMessageId ? m : undefined)
     if (parent && !root) target(m)
-    else if (root) document.querySelector<HTMLTextAreaElement>('.aw-thread textarea')?.focus()
-    else chat.thread(thread, m.parentMessageId ? m : undefined)
+    if (root) row.current?.closest('.aw-thread')?.querySelector('textarea')?.focus()
   }
   function copy(content: string) {
-    run(async () => {
-      await navigator.clipboard.writeText(content)
-      notify('클립보드에 복사했습니다.')
-    })
+    void (async () => {
+      try {
+        await navigator.clipboard.writeText(content)
+        if (action) dismiss()
+        notify('클립보드에 복사했습니다.')
+      } catch {
+        setManualCopy(content)
+        show('copy')
+      }
+    })()
   }
   function unread() {
     update({ manual: { ...prefs.manual, [room.id]: m.id } })
@@ -193,11 +203,10 @@ export function MessageItem({
   const Tag = root ? 'div' : 'article'
   return (
     <Tag
-      className={
-        'aw-message' +
-        (root ? ' bz-root' : '') +
-        (m.id === chat.focus?.id || m.id === p.focusId ? ' aw-focus' : '')
-      }
+      ref={(node) => {
+        row.current = node
+      }}
+      className={'aw-message' + (root ? ' bz-root' : '') + (m.id === chat.focus?.id ? ' aw-focus' : '')}
       tabIndex={m.pending ? undefined : 0}
       data-grouped={!!grouped}
       data-message-id={m.id}
@@ -266,6 +275,15 @@ export function MessageItem({
         )}
         {action === 'edit' ? (
           <form
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                if (!e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.preventDefault()
+                  dismiss()
+                }
+              }
+            }}
             onSubmit={(e) => {
               e.preventDefault()
               if (value.trim())
@@ -284,10 +302,6 @@ export function MessageItem({
               value={value}
               onChange={(e) => edit(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.stopPropagation()
-                  show(undefined)
-                }
                 if (
                   e.key === 'Enter' &&
                   !e.shiftKey &&
@@ -299,7 +313,7 @@ export function MessageItem({
                 }
               }}
             />
-            <button type="button" onClick={() => show(undefined)}>
+            <button type="button" onClick={dismiss}>
               취소
             </button>
             <button className="aw-primary" disabled={busy || !value.trim()}>
@@ -317,6 +331,9 @@ export function MessageItem({
                 첨부 · {f.filename}
               </small>
             ))}
+            {chat.outbox.recovery.temporary.has(m.id) && (
+              <small role="status">이 글은 이 창에서만 보관됩니다. 새로고침하면 사라집니다.</small>
+            )}
             <DeliveryNotice
               row={m}
               retry={room.canWrite ? feed.retry : undefined}
@@ -410,7 +427,7 @@ export function MessageItem({
         </div>
       )}
       {(action === 'menu' || action === 'emoji') && (
-        <Popup key={action} {...point} close={() => show(undefined)}>
+        <Popup key={action} {...point} close={dismiss}>
           <div className="aw-menuitems aw-pad">
             {action === 'emoji' && (
               <input
@@ -550,42 +567,21 @@ export function MessageItem({
           </div>
         </Popup>
       )}
-      {action === 'forward' && (
-        <Overlay title="메시지 전달" close={() => show(undefined)}>
-          <div className="aw-pad">
-            <select aria-label="전달할 대화" value={destination} onChange={(e) => to(e.target.value)}>
-              <option value="">대화 선택</option>
-              {rooms
-                .filter((r) => r.canWrite && !r.isSolo)
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-            </select>
-            <p>원본 링크를 전달합니다. 원래 대화에 접근할 수 있는 사람만 내용을 볼 수 있습니다.</p>
+      {action === 'forward' && <ForwardDialog chat={chat} source={m.id} link={link} close={dismiss} />}
+      {action === 'copy' && (
+        <Overlay title="직접 복사" close={dismiss}>
+          <div className="aw-pad bz-copy">
+            <p>
+              클립보드 접근이 차단됐습니다. 아래 내용을 선택해 Ctrl+C 또는 ⌘C를 누르세요. 휴대폰에서는
+              길게 눌러 복사하세요.
+            </p>
             <textarea
-              value={comment}
-              maxLength={1000}
-              onChange={(e) => note(e.target.value)}
-              aria-label="덧붙일 말"
-              placeholder="덧붙일 말"
+              data-autofocus=""
+              readOnly
+              aria-label="복사할 내용"
+              value={manualCopy}
+              onFocus={(e) => e.currentTarget.select()}
             />
-            {failure && <p role="alert">전달하지 못했습니다.</p>}
-            <button
-              disabled={busy || !destination}
-              className="aw-primary"
-              onClick={() =>
-                run(async () => {
-                  await write(p.client, w.path + '/channels/' + destination + '/messages', {
-                    contentMd: (comment.trim() ? comment.trim() + '\n' : '') + link
-                  })
-                  notify('메시지 링크를 전달했습니다.')
-                }, true)
-              }
-            >
-              전달
-            </button>
           </div>
         </Overlay>
       )}

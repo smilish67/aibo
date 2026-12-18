@@ -9,6 +9,14 @@ import { useSyncExternalStore } from 'react'
 import type { Props } from '../shared.tsx'
 import type { FileInfo, Room, Row } from '../feed.ts'
 import { accessKey, pruneDrafts, scope } from './preferences.ts'
+import { Recovery, recoveryIndex, grantKey, type ForwardAttempt } from './recovery.ts'
+export type ForwardNote = {
+  destination: string
+  comment: string
+  attempt?: ForwardAttempt
+  status?: 'sending' | 'failed' | 'unknown'
+}
+export const forwardKey = (source: string, destination: string) => JSON.stringify([source, destination])
 
 export type Upload = {
   file: File
@@ -20,16 +28,58 @@ export type Tray = { items: Upload[]; previews: Map<string, File> }
 
 // A view may disappear between a POST and its echo. The transfer owns the
 // request and only the still authorized views of that exact conversation
-// subscribe to its result. Never persist message bodies or File objects here.
+// subscribe to its result. File objects stay in this window.
 export class Transfers {
   readonly rows = new Map<string, Row>()
   readonly trays = new Map<string, Tray>()
   readonly delivered = new Set<(row: Row) => void>()
+  readonly forwards = new Map<string, ForwardNote>()
+  readonly recovery: Recovery
+  private restored = false
+  restoring = false
   revoked = false
   constructor(
-    readonly project: string | null,
+    readonly room: Room,
     readonly change: () => void
-  ) {}
+  ) {
+    this.recovery = new Recovery(room)
+  }
+  private accepts = (_destination: string) => true
+  reconcile(index: Map<string, string[]>, valid: Set<string>, project?: string) {
+    this.accepts = (destination) =>
+      valid.has(destination) || (!!project && project !== JSON.parse(destination)[2])
+    for (const [key, draft] of this.forwards) {
+      if (this.accepts(draft.destination)) continue
+      if (draft.attempt) this.recovery.forget(draft.attempt.id)
+      this.forwards.delete(key)
+    }
+    if (this.restored) return
+    this.restored = true
+    if (!this.recovery.hasRecords(index)) return
+    this.restoring = true
+    void this.recovery
+      .restore(index, (entry) => {
+        if (this.revoked) return
+        if ('row' in entry) {
+          if (!this.rows.has(entry.row.id)) this.rows.set(entry.row.id, entry.row)
+        } else {
+          const { forward } = entry
+          const key = forwardKey(forward.source, forward.destination)
+          if (!this.accepts(forward.destination)) return this.recovery.forget(forward.id)
+          if (!this.forwards.has(key))
+            this.forwards.set(key, {
+              destination: forward.destination,
+              comment: forward.comment,
+              attempt: forward,
+              status: 'unknown'
+            })
+        }
+      })
+      .finally(() => {
+        this.restoring = false
+        if (!this.revoked) this.change()
+      })
+  }
   tray(parent = '') {
     let tray = this.trays.get(parent)
     if (!tray) {
@@ -45,12 +95,18 @@ export class Transfers {
     )
   }
   drop(id: string) {
-    if (this.rows.delete(id)) this.change()
+    if (this.rows.delete(id)) {
+      this.recovery.forget(id)
+      this.change()
+    }
   }
   acknowledge(m: Row) {
     if (!m.clientMsgId || this.revoked) return
+    if (m.channelId !== this.room.id || m.authorId !== this.room.viewerId) return
+    // An echo can beat asynchronous decryption on a fast reload.
+    this.recovery.forget(m.clientMsgId, true)
     const row = this.rows.get(m.clientMsgId)
-    if (!row || row.channelId !== m.channelId || row.authorId !== m.authorId) return
+    if (!row) return
     this.rows.delete(m.clientMsgId)
     for (const accept of this.delivered) accept(m)
     this.change()
@@ -62,6 +118,8 @@ export class Transfers {
       tray.items = []
       tray.previews.clear()
     }
+    this.recovery.revoke()
+    this.forwards.clear()
     this.trays.clear()
     this.rows.clear()
     this.delivered.clear()
@@ -75,7 +133,29 @@ class Session {
   private revision = 0
   private grants?: string
   private transfers = new Map<string, Transfers>()
-  selected?: string
+  private previous?: string
+  private location(r: Room) {
+    return 'aibo.buzz.selected.v1.' + JSON.stringify([r.viewerId, r.workspaceId])
+  }
+  remember(room: Room) {
+    if (!room.viewerSession) return
+    this.previous = grantKey(room)
+    try {
+      sessionStorage.setItem(this.location(room), this.previous)
+    } catch {
+      // In-memory selection still works across global navigation.
+    }
+  }
+  lastRoom(rooms: Room[]) {
+    if (!rooms.length) return
+    let previous = this.previous
+    try {
+      previous ??= sessionStorage.getItem(this.location(rooms[0])) ?? undefined
+    } catch {
+      // Storage disabled.
+    }
+    return rooms.find((room) => grantKey(room) === previous)?.id
+  }
   snapshot = () => this.revision
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -88,21 +168,40 @@ class Session {
     for (const listener of this.listeners) listener()
   }
   forRoom(room: Room) {
-    const key = accessKey(room)
+    const key = grantKey(room)
     let data = this.transfers.get(key)
     if (!data) {
-      data = new Transfers(room.projectId, this.update)
+      data = new Transfers(room, this.update)
       this.transfers.set(key, data)
     }
     return data
   }
   reconcile(p: Props, rooms: Room[], project?: string) {
-    const valid = new Set(rooms.map(accessKey))
+    const valid = new Set(rooms.map(grantKey))
     const current = JSON.stringify([project, ...valid])
     if (this.grants === current) return
     this.grants = current
+    const login = rooms[0]?.viewerSession
+    if (login) {
+      // A different login can replace this window without unmount callbacks
+      // in the channel tree. Release outstanding files in other workspaces too.
+      for (const session of sessions.values()) {
+        for (const [key, data] of session.transfers) {
+          if (data.room.viewerSession === login) continue
+          data.revoke()
+          session.transfers.delete(key)
+          session.grants = undefined
+        }
+      }
+    }
+    const index = recoveryIndex(p.userId, p.workspaceId, rooms, project)
+    const access = new Set(rooms.map(accessKey))
+    for (const room of rooms) this.forRoom(room)
     for (const [key, data] of this.transfers) {
-      if (valid.has(key) || (project && project !== data.project)) continue
+      if (valid.has(key) || (project && project !== data.room.projectId)) {
+        data.reconcile(index, access, project)
+        continue
+      }
       data.revoke()
       this.transfers.delete(key)
     }

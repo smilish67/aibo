@@ -243,13 +243,17 @@ export function Conversation({
   focus,
   covered,
   overlay,
-  navigate
+  navigate,
+  changeFocus,
+  selection
 }: {
   room: Room
   focus?: Row
   covered: boolean
   overlay: boolean
   navigate: () => void
+  changeFocus: (id?: string) => void
+  selection: number
 }) {
   const { p, w, prefs, update, session, options, explore, settings } = useBuzz()
   const outbox = session.forRoom(room)
@@ -267,11 +271,16 @@ export function Conversation({
   const source = useData<Row>(p.client, parent ? w.path + '/messages/' + parent : undefined, w.version)
   const Icon = roomIcon(room)
   function thread(id: string, m?: Row) {
+    changeFocus(m?.id ?? id)
+    display(id, m)
+  }
+  function display(id: string, m?: Row) {
     if (!parent) place(prefs.thread)
     open(id)
     highlight(m)
   }
   function close() {
+    changeFocus()
     open(undefined)
     highlight(undefined)
     requestAnimationFrame(() => main.current?.querySelector('textarea')?.focus({ preventScroll: true }))
@@ -280,12 +289,17 @@ export function Conversation({
     setMode(mode === next ? 'main' : next)
     find('')
   }
+  const previousSelection = useRef(selection)
   useEffect(() => {
     if (focus && focus.channelId === room.id) {
-      thread(focus.parentMessageId ?? focus.id, focus)
+      display(focus.parentMessageId ?? focus.id, focus)
       setMode('main')
+    } else if (selection !== previousSelection.current) {
+      open(undefined)
+      highlight(undefined)
     }
-  }, [focus])
+    previousSelection.current = selection
+  }, [focus, selection])
   useEffect(() => {
     if (!parent || covered) return
     const key = (e: KeyboardEvent) => {

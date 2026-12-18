@@ -18,7 +18,7 @@ import {
   params,
   visible
 } from './common.ts'
-import { writableChannel, invite, checkViewer } from './buzz.ts'
+import { writableChannel, invite, checkViewer, checkGrant, mentioned } from './buzz.ts'
 import { claimFiles } from './attachments.ts'
 import { changed, createIssue, issue } from './issues.ts'
 
@@ -68,6 +68,13 @@ export async function message(db: Query, a: Actor, id: string, channelId?: strin
 }
 const sendInput = z
   .strictObject({
+    forwardFrom: z
+      .strictObject({
+        channelId: Id,
+        messageId: Id,
+        joinedAt: z.string().max(64).nullish()
+      })
+      .optional(),
     clientMsgId: Id.optional(),
     client_msg_id: Id.optional(),
     parentMessageId: Id.nullish(),
@@ -217,7 +224,7 @@ export function messages(ctx: Context) {
  ${parent ? sql`AND m.parent_message_id=${parent}` : all ? sql.empty() : sql`AND (m.parent_message_id IS NULL OR m.shared_to_channel=1)`}
  ${q.q ? sql`AND lower(m.content_md) LIKE lower(${'%' + q.q.replace(/[!%_]/g, '!$&') + '%'}) ESCAPE '!'` : sql.empty()}
  ${q.pinned ? sql`AND m.is_pinned=1` : sql.empty()}
- ${q.mentions ? sql`AND m.content_md LIKE ${'%@' + a.user.name.replace(/[!%_]/g, '!$&') + '%'} ESCAPE '!'` : sql.empty()}
+ ${q.mentions ? sql`AND ${mentioned(db, a.user.name)}` : sql.empty()}
  ${cursor ? sql`AND (m.created_at,m.id)<(${cursor.createdAt},${cursor.id})` : sql.empty()}
  ORDER BY m.created_at DESC,m.id DESC LIMIT ${q.limit}`)
     return enrich(db, rows.reverse())
@@ -226,17 +233,30 @@ export function messages(ctx: Context) {
     const a = await actor(ctx, req)
     const d = sendInput.parse(req.body)
     const { row, inserted, c } = await db.transaction(async (tx) => {
-      const c = await getChannel(tx, a, params(req).channelId, true)
+      const target = params(req).channelId
+      const origin = d.forwardFrom
+      // Lock in a stable order for simultaneous forwards in both directions.
+      const first =
+        origin && origin.channelId < target ? await getChannel(tx, a, origin.channelId, true) : undefined
+      const c = await getChannel(tx, a, target, true)
       await checkViewer(tx, req, a, c)
+      if (origin) {
+        const source =
+          first ?? (origin.channelId === target ? c : await getChannel(tx, a, origin.channelId, true))
+        if (source.kind !== 'public' && !origin.joinedAt) fail(403, 'membership_changed')
+        await checkGrant(tx, a, source, origin.joinedAt ?? undefined)
+        await message(tx, a, origin.messageId, source.id)
+      }
       if (d.projectId) await checkProject(tx, a, d.projectId)
       if (c.projectId && d.projectId && c.projectId !== d.projectId) fail(400, 'project_mismatch')
-      if (assistant.test(d.contentMd) && !(c.projectId ?? d.projectId)) fail(400, 'project_required')
+      if (!d.forwardFrom && assistant.test(d.contentMd) && !(c.projectId ?? d.projectId))
+        fail(400, 'project_required')
       return { c, ...(await send(tx, a, c, d)) }
     })
     if (inserted) {
       await announce(ctx, a, { type: 'channel:message', channelId: c.id, message: row })
       const projectId = c.projectId ?? d.projectId
-      if (projectId && assistant.test(row.contentMd)) {
+      if (!d.forwardFrom && projectId && assistant.test(row.contentMd)) {
         const prompt = c.kind === 'public' ? row.contentMd : '비공개 대화에서 위임 요청이 도착했습니다.'
         try {
           if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')

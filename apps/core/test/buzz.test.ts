@@ -212,3 +212,64 @@ test('Buzz · guest cursor is personal and cannot bypass visibility or write che
   await b.api(room + '/messages', { contentMd: '다른 세션' }, 'POST', 403, a.id)
   await b.api(room + '/attachments', undefined, 'POST', 403, a.id)
 })
+
+test('Buzz B2 · source visibility, exact membership and destination are checked again on forward', async (t) => {
+  const { a, b, c, create } = await fixture(t)
+  const source = await create('원문', { kind: 'private', memberIds: [b.id] })
+  const target = await create('대상')
+  const path = target + '/messages'
+  const root = await a.api(source + '/messages', { contentMd: '내용' })
+  const before = await b.api(source)
+  const targetInfo = await b.api(target)
+  assert.equal(before.recoveryKey, (await b.api(source)).recoveryKey)
+  assert.notEqual(before.recoveryKey, (await a.api(source)).recoveryKey)
+  assert.notEqual(before.recoveryKey, targetInfo.recoveryKey)
+  assert.notEqual(before.viewerSession, (await a.api(source)).viewerSession)
+  const forwardFrom = { channelId: before.id, messageId: root.id, joinedAt: before.joinedAt }
+  const payload = { contentMd: '덧붙임', forwardFrom, client_msg_id: randomUUID() }
+  await c.api(path, payload, 'POST', 404)
+  await b.api(
+    path,
+    { ...payload, forwardFrom: { ...forwardFrom, channelId: targetInfo.id } },
+    'POST',
+    404
+  )
+  await b.api(path, { ...payload, forwardFrom: { ...forwardFrom, joinedAt: null } }, 'POST', 403)
+  const membership = source + '/members/' + b.id
+  await a.api(membership, undefined, 'DELETE')
+  await b.api(path, payload, 'POST', 404)
+  await a.api(membership, {}, 'PUT')
+  await b.api(path, payload, 'POST', 403)
+  const after = await b.api(source)
+  assert.notEqual(before.recoveryKey, after.recoveryKey)
+  assert.equal((await a.api(path)).length, 0)
+  const fresh = { ...payload, forwardFrom: { ...forwardFrom, joinedAt: after.joinedAt } }
+  const sent = await b.api(path, fresh)
+  assert.equal((await b.api(path, fresh)).id, sent.id)
+  await b.api(path, { ...fresh, contentMd: '변경' }, 'POST', 409)
+  assert.equal((await c.api(path)).length, 1)
+})
+
+test('Buzz B2 · mentions match standalone names in activity and history before paging', async (t) => {
+  const { a, b, create, account, ws } = await fixture(t)
+  const path = (await create('멘션')) + '/messages'
+  const event = ws + '/channel-activity?kind=mentions'
+  const valid = await a.api(path, { contentMd: '회의\n@가람, 의견 부탁드립니다.' })
+  const another = await a.api(path, { contentMd: '@가람이 아닌 @가람。' })
+  await a.api(path, { contentMd: '@가람이 확인' })
+  await a.api(path, { contentMd: 'mail@가람.test' })
+  assert.deepEqual(
+    (await b.api(path + '?mentions=true&limit=1')).map((m: { id: string }) => m.id),
+    [another.id]
+  )
+  assert.deepEqual(
+    (await b.api(event)).map((m: { id: string }) => m.id),
+    [another.id, valid.id]
+  )
+  const user = await account('한 [팀]*? (A+)')
+  await a.api(ws + '/invites', { userId: user.id })
+  const special = await a.api(path, { contentMd: '@한 [팀]*? (A+) 확인' })
+  await a.api(path, { contentMd: '@한 팀 (A+) 확인' })
+  assert.equal((await user.api(event))[0].id, special.id)
+  assert.equal((await user.api(path + '?mentions=true'))[0].id, special.id)
+})

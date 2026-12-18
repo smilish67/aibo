@@ -100,6 +100,9 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
             </button>
           </div>
         )}
+        {uploads.some((item) => !item.ready) && (
+          <small>업로드가 끝나기 전에 새로고침하면 파일을 다시 첨부해야 합니다.</small>
+        )}
         <div className="bz-files">
           {editor.draft.files.map((f) => (
             <div key={f.id}>

@@ -5,6 +5,7 @@
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/useOutsideMentions.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
+import { useSuggestionBounds } from './surface.ts'
 import { flushSync } from 'react-dom'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
@@ -150,6 +151,7 @@ export function Composer({
   const matches = choices
     .filter((c) => (c.label + ' ' + c.hint).toLowerCase().includes(query))
     .slice(0, 24)
+  useSuggestionBounds(input, !!matches.length)
   const picked = active < matches.length ? active : 0
   const blocked =
     (!!draft.target && !replying) ||

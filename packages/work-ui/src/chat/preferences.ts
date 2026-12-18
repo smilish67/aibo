@@ -151,7 +151,7 @@ export function useSettings(p: Props) {
 export const useHasDraft = (key: string) => !!usePreference(key)
 
 // Sensitive or authentication-like text must never go to disk.
-function privateText(text: string) {
+export function privateText(text: string) {
   return /(?:\p{Nd}[ .-]*){6}|암호|비밀\s*번호|인증\s*(번호|코드)|토큰|password|passcode|bearer|(?:api|private)[ _-]?key|secret|authorization|token\b|\botp\b|(?:sk-|ghp_|github_pat_|eyJ)[\w-]{8,}|[\w-]{43,}/iu.test(
     text.normalize('NFKC').replace(/\p{Cf}/gu, '')
   )

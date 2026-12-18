@@ -27,6 +27,8 @@ export type Row = Message & {
 }
 export type Room = Channel & {
   viewerId: string
+  viewerSession: string
+  recoveryKey: string
   viewerGuest: boolean
   joinedAt: string | null
   unreadCount: number
@@ -83,8 +85,14 @@ export function merge(rows: Row[], incoming: Row[], replace = true) {
     (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
   )
 }
+export const newMessageId = () =>
+  crypto.randomUUID?.() ??
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('')
 export function viewerHeaders(p: Props, room: Room) {
   const headers: Record<string, string> = { 'X-Aibo-Viewer': p.userId }
+  if (room.viewerSession) headers['X-Aibo-Login'] = room.viewerSession
   if (room.kind !== 'public' && room.joinedAt) headers['X-Aibo-Joined'] = room.joinedAt
   return headers
 }
@@ -336,6 +344,7 @@ export function useFeed({
     setPageError(false)
     try {
       const items = await p.client.request<Row[]>(query + '&before_message_id=' + first.id)
+      for (const m of items) outbox.acknowledge(m)
       const anchor = Array.from(el.querySelectorAll('article')).find(
         (node) => node.getBoundingClientRect().bottom >= el.getBoundingClientRect().top
       )
@@ -388,6 +397,8 @@ export function useFeed({
       outbox.change()
     })
     try {
+      await outbox.recovery.store({ row: pending })
+      if (outbox.revoked || outbox.rows.get(row.id) !== pending) return
       const ack = await p.client.request<Row>(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...viewerHeaders(p, room) },
@@ -414,6 +425,7 @@ export function useFeed({
       }
       if (outbox.rows.get(row.id) === pending) {
         outbox.rows.set(row.id, failed)
+        void outbox.recovery.store({ row: failed })
         outbox.change()
         if (status === 403 || status === 404 || code === 'channel_archived') w.reload()
       }
@@ -446,11 +458,7 @@ export function useFeed({
     sharedToChannel?: boolean,
     inviteIds?: string[]
   ) {
-    const clientMsgId =
-      crypto.randomUUID?.() ??
-      Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-        byte.toString(16).padStart(2, '0')
-      ).join('')
+    const clientMsgId = newMessageId()
     void transmit({
       id: clientMsgId,
       replyToId,

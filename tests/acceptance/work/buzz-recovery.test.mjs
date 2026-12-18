@@ -489,3 +489,364 @@ test('Buzz revision · switching workspaces keeps same-name channel drafts and r
   await switchTo(home)
   assert.equal(await input(page).inputValue(), '다른 작업공간의 초안')
 })
+
+async function reloadChannels(page) {
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  if (!(await page.locator('.aibo-work.bz').isVisible())) await section(page)
+  await page.locator('.bz-title').waitFor()
+}
+const records = (page) =>
+  page.evaluate(
+    () => Object.keys(sessionStorage).filter((key) => key.startsWith('aibo.buzz.outbox.v1.')).length
+  )
+async function insideWork(page, dialog = page.locator('dialog[open]')) {
+  await dialog.waitFor()
+  const rect = await dialog.evaluate((node) => {
+    const { left, top, right, bottom } = node.closest('.aibo-work.bz').getBoundingClientRect()
+    const box = node.getBoundingClientRect()
+    return [
+      box.left - Math.max(0, left),
+      box.top - Math.max(0, top),
+      Math.min(innerWidth, right) - box.right,
+      Math.min(innerHeight, bottom) - box.bottom
+    ]
+  })
+  assert(
+    rect.every((margin) => margin >= 0),
+    'Visible work margins ' + rect.join(', ')
+  )
+}
+
+test('Buzz B2 · independent forwarding notes, destination privacy and a lost receipt across reload', async (t) => {
+  const app = await desktop(t)
+  const { page, api, button, field, ws } = app
+  const peer = await user(t, app)
+  const project = await api(ws + '/projects', { name: '연구실', keyPrefix: 'LAB' })
+  const source = await create(app, '가 원본', { kind: 'private' })
+  const a = await create(app, '논의', { kind: 'private' })
+  const b = await create(app, '논의', { projectId: project.id })
+  const first = await api(source + '/messages', { contentMd: '접근 제한 원문' })
+  const other = await api(source + '/messages', { contentMd: '별개 원문' })
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await section(page)
+  await channel(page, '가 원본').click()
+  const target = field('전달할 대화')
+  const comment = field('덧붙일 말')
+  const start = async (id) => {
+    await page.locator('article[data-message-id="' + id + '"]').click({ button: 'right' })
+    await button('메시지 전달').click()
+    await insideWork(page)
+    assert.equal(await target.inputValue(), '')
+    assert.equal(await comment.inputValue(), '')
+    assert(await comment.isDisabled())
+    assert(await button('전달').isDisabled())
+  }
+  const choose = (path) => target.selectOption(path.split('/').at(-1))
+  await start(first.id)
+  const labels = await target.locator('option').allTextContents()
+  assert(labels.some((s) => /기록실.*DOC.*비공개.*논의/.test(s)))
+  assert(labels.some((s) => /연구실.*LAB.*공개.*논의/.test(s) && !s.includes('비공개')))
+  await choose(a)
+  await comment.fill('제한된 메모')
+  await choose(b)
+  assert.equal(await comment.inputValue(), '')
+  await comment.fill('받는 팀 전용')
+  await choose(a)
+  assert.equal(await comment.inputValue(), '제한된 메모')
+  await page.keyboard.press('Escape')
+  await start(other.id)
+  await choose(a)
+  assert.equal(await comment.inputValue(), '')
+  await page.keyboard.press('Escape')
+  await start(first.id)
+  await choose(a)
+  assert.equal(await comment.inputValue(), '제한된 메모')
+  await button('전달').click()
+  await page.locator('dialog').waitFor({ state: 'hidden' })
+  assert.equal((await api(a + '/messages')).length, 1)
+  await start(first.id)
+  await choose(a)
+  assert.equal(await comment.inputValue(), '')
+  await choose(b)
+  assert.equal(await comment.inputValue(), '받는 팀 전용')
+  await shot(page, 'forward-scope-1366')
+  const path = b + '/messages'
+  const loss = async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const response = await route.fetch()
+    assert.equal(response.status(), 200)
+    await route.abort()
+  }
+  await page.route('**' + path, loss)
+  await button('전달').click()
+  await page.getByText(/전달 여부를 확인하지 못했습니다/).waitFor()
+  await page.unroute('**' + path, loss)
+  assert.equal(await records(page), 1)
+  await reloadChannels(page)
+  await start(first.id)
+  await choose(b)
+  await page.getByText(/전달 여부를 확인하지 못했습니다/).waitFor()
+  assert.equal(await comment.inputValue(), '받는 팀 전용')
+  const saved = await peer.api(path)
+  assert.equal(saved.length, 1)
+  assert.match(saved[0].contentMd, /^받는 팀 전용\n/)
+  assert(!/제한된 메모|접근 제한 원문/.test(saved[0].contentMd))
+  await peer.api(ws + '/messages/' + first.id, undefined, 'GET', 404)
+  const response = await app.response(path, () => button('전달').click())
+  assert.equal((await response.json()).id, saved[0].id)
+  await page.locator('dialog').waitFor({ state: 'hidden' })
+  assert.equal((await api(path)).length, 1)
+  assert.equal(await records(page), 0)
+  await start(first.id)
+  await choose(b)
+  assert.equal(await comment.inputValue(), '')
+})
+
+test('Buzz B2 · reload restores failed files and replies without replay, acknowledgement clears ciphertext', async (t) => {
+  const app = await desktop(t)
+  const { page, api, button, response, field } = app
+  const room = await create(app, '기록', { kind: 'private' })
+  const path = room + '/messages'
+  const root = await api(path, { contentMd: '답글의 원문' })
+  await section(page)
+  const editor = input(page)
+  await editor.fill('오프라인에 쓴 글')
+  await page.locator('.aw-composer input[type=file]').setInputFiles(file('읽기.txt'))
+  await page.getByText(/준비됨/).waitFor()
+  await page.context().setOffline(true)
+  await editor.press('Enter')
+  await button('다시 보내기').waitFor()
+  const id = await pending(page).getAttribute('data-message-id')
+  await page.context().setOffline(false)
+  await editor.fill('이어서 적은 초안')
+  await sent(page).press('t')
+  const reply = field('스레드 답장')
+  await page.route('**' + path, stopPost)
+  await reply.fill('전송되지 않은 답글')
+  await reply.press('Enter')
+  await page.locator('.aw-thread article[data-delivery=unknown]').waitFor()
+  await page.unroute('**' + path, stopPost)
+  await reply.fill('다음 답글 초안')
+  assert.equal(await records(page), 2)
+  assert(
+    await page.evaluate(
+      () =>
+        !/오프라인에 쓴 글|읽기\.txt|전송되지 않은 답글|blob:|로컬 시험/.test(
+          JSON.stringify(sessionStorage)
+        )
+    )
+  )
+  await reloadChannels(page)
+  await button('다시 보내기').waitFor()
+  assert.equal(await editor.inputValue(), '이어서 적은 초안')
+  assert.equal(await pending(page).getAttribute('data-message-id'), id)
+  await pending(page)
+    .getByText(/읽기.txt/)
+    .waitFor()
+  assert.equal((await api(path)).length, 1)
+  await shot(page, 'restore-reload')
+  const row = await (await response(path, () => button('다시 보내기').click())).json()
+  assert.equal(row.clientMsgId, id)
+  assert.equal(row.attachments.length, 1)
+  const download = await page.request.get(
+    new URL(room + '/attachments/' + row.attachments[0].id, page.url()).href
+  )
+  assert.equal(await download.text(), '로컬 시험')
+  await button('미전송 답글 보기').click()
+  await button('다시 보내기').waitFor()
+  assert.equal(await reply.inputValue(), '다음 답글 초안')
+  const replies = path + '?parentMessageId=' + root.id
+  assert.equal((await api(replies)).length, 0)
+  await response(path, () => button('다시 보내기').click())
+  await until(async () => (await records(page)) === 0)
+  assert.equal((await api(replies)).length, 1)
+  await reloadChannels(page)
+  await sent(page).filter({ hasText: '오프라인에 쓴 글' }).waitFor()
+  assert.equal(await pending(page).count(), 0)
+  assert.equal((await api(path)).length, 2)
+})
+
+test('Buzz B2 · menu and edit Escape return to the row, clipboard denial offers selectable text, all dialogs fit the work area', async (t) => {
+  const app = await desktop(t)
+  const { page, api, button, field, ws } = app
+  const room = await create(app, '공부')
+  const row = await api(room + '/messages', { contentMd: '한 줄을 복사합니다.' })
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await section(page)
+  const article = sent(page)
+  await article.focus()
+  await page.keyboard.press('Shift+F10')
+  await insideWork(page)
+  await page.keyboard.press('Escape')
+  await focused(article)
+  await page.keyboard.press('e')
+  await field('메시지 수정').waitFor()
+  await page.keyboard.press('Escape')
+  await focused(article)
+  await page.keyboard.press('t')
+  await field('스레드 답장').waitFor()
+  await page.keyboard.press('Escape')
+  await page.locator('.aw-thread').waitFor({ state: 'hidden' })
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) }
+    })
+  )
+  for (const label of ['내용 복사', '링크 복사']) {
+    await article.press('Shift+F10')
+    await button(label).filter({ visible: true }).last().click()
+    const manual = field('복사할 내용')
+    await manual.waitFor()
+    await insideWork(page)
+    const expected =
+      label === '내용 복사'
+        ? row.contentMd
+        : new URL(page.url()).origin + '/?workspace=' + ws.split('/').at(-1) + '&thread=' + row.id
+    assert.equal(await manual.inputValue(), expected)
+    assert(await manual.evaluate((e) => e.selectionStart === 0 && e.selectionEnd === e.value.length))
+    await shot(page, 'copy-fallback')
+    await page.keyboard.press('Escape')
+    await focused(article)
+  }
+  const box = await article.boundingBox()
+  await page.mouse.click(box.x + box.width - 32, box.y + box.height / 2, { button: 'right' })
+  await button('이슈로 만들기').waitFor()
+  await insideWork(page)
+  await shot(page, 'menu-edge-1366')
+  for (const width of [560, 390, 1366]) {
+    await page.setViewportSize({ width, height: width === 1366 ? 768 : 650 })
+    await page.waitForFunction(() => {
+      const area = document.querySelector('.aibo-work.bz').getBoundingClientRect()
+      const menu = document.querySelector('dialog[open]').getBoundingClientRect()
+      return (
+        menu.left >= area.left &&
+        menu.top >= area.top &&
+        menu.right <= area.right &&
+        menu.bottom <= area.bottom
+      )
+    })
+    await insideWork(page)
+    await button('이슈로 만들기').scrollIntoViewIfNeeded()
+    await shot(page, 'menu-resize-' + width)
+  }
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 560, height: 650 })
+  await input(page).fill('/')
+  await insideWork(page, page.locator('.aw-suggest'))
+  await input(page).fill('')
+  await page.keyboard.press('Control+f')
+  await field('검색어').waitFor()
+  await insideWork(page)
+  await page.keyboard.press('Escape')
+  await article.click({ button: 'right' })
+  await button('메시지 전달').click()
+  await insideWork(page)
+  await shot(page, 'forward-560')
+  await page.keyboard.press('Escape')
+  await button('대화 목록 열기').click()
+  await page.keyboard.press('Control+l')
+  await focused(page.locator('.bz-search input'))
+  await page.keyboard.insertText('공부')
+  await page.keyboard.press('Enter')
+  assert.equal(await input(page).inputValue(), '')
+  assert.equal((await api(room + '/messages')).length, 1)
+})
+
+test('Buzz B2 · revoked grants and same-account sign-in cannot decrypt, display or submit the old outbox', async (t) => {
+  const app = await desktop(t)
+  const member = await user(t, app)
+  const { page, api, creds } = member
+  const privateRoom = await create(app, '비공개실', { kind: 'private', memberIds: [member.user.id] })
+  const pub = await create(app, '공개실')
+  const memberPath = privateRoom + '/members/' + member.user.id
+  const interrupt = async (room, text) => {
+    const path = '**' + room + '/messages'
+    await page.route(path, stopPost)
+    await input(page).fill(text)
+    await input(page).press('Enter')
+    await pending(page).waitFor()
+    await page.unroute(path, stopPost)
+    assert.equal(await records(page), 1)
+  }
+  await member.open()
+  await channel(page, '비공개실').click()
+  await interrupt(privateRoom, '이전 권한으로 만든 원고')
+  await section(page, '이슈')
+  await app.api(memberPath, undefined, 'DELETE')
+  await app.api(memberPath, {}, 'PUT')
+  await reloadChannels(page)
+  await channel(page, '비공개실').click()
+  await input(page).waitFor()
+  assert.equal(await records(page), 0)
+  assert.equal(await pending(page).count(), 0)
+  await channel(page, '공개실').filter({ hasNotText: '비공개실' }).click()
+  await interrupt(pub, '새 로그인이 볼 수 없는 글')
+  const before = await api(pub)
+  await api('/api/auth/login', creds)
+  const after = await api(pub)
+  assert.notEqual(before.viewerSession, after.viewerSession)
+  assert.notEqual(before.recoveryKey, after.recoveryKey)
+  const origin = new URL(page.url()).origin
+  const response = await page.request.post(origin + pub + '/messages', {
+    headers: { origin, 'X-Aibo-Login': before.viewerSession },
+    data: { contentMd: '이전 로그인에서 전송' }
+  })
+  assert.equal(response.status(), 403)
+  await reloadChannels(page)
+  await channel(page, '공개실').filter({ hasNotText: '비공개실' }).click()
+  await input(page).waitFor()
+  assert.equal(await records(page), 0)
+  assert.equal(await pending(page).count(), 0)
+  assert.equal((await app.api(pub + '/messages')).length, 0)
+})
+
+test('Buzz B2 · a revoked destination invalidates the open note even on reinvitation', async (t) => {
+  const app = await desktop(t)
+  const member = await user(t, app)
+  const { page } = member
+  const source = await create(app, '시작')
+  const target = await create(app, '대상', { kind: 'private', memberIds: [member.user.id] })
+  const membership = target + '/members/' + member.user.id
+  await app.api(source + '/messages', { contentMd: '초대받은 분께' })
+  await member.open()
+  await channel(page, '시작').click()
+  await sent(page).click({ button: 'right' })
+  await button(page, '메시지 전달').click()
+  const select = page.getByLabel('전달할 대화')
+  const comment = input(page, '덧붙일 말')
+  await select.selectOption(target.split('/').at(-1))
+  await comment.fill('멤버 제외 전 메모')
+  await app.api(membership, undefined, 'DELETE')
+  await page.getByText(/더 이상 전달할 수 없습니다/).waitFor()
+  assert.equal(await comment.inputValue(), '')
+  assert(await button(page, '전달').isDisabled())
+  await app.api(membership, {}, 'PUT')
+  await select.selectOption(target.split('/').at(-1))
+  assert.equal(await comment.inputValue(), '')
+  assert.equal((await app.api(target + '/messages')).length, 0)
+})
+
+test('Buzz B2 · corrupted recovery data and sensitive temporary messages never cause replay', async (t) => {
+  const app = await desktop(t)
+  const { page, api } = app
+  const path = (await create(app, '문서')) + '/messages'
+  await section(page)
+  await page.route('**' + path, stopPost)
+  await input(page).fill('임시 보관 원고')
+  await input(page).press('Enter')
+  await pending(page).waitFor()
+  await input(page).fill('인증 코드 관련 문의')
+  await input(page).press('Enter')
+  await page.getByText(/이 글은 이 창에서만 보관됩니다/).waitFor()
+  assert.equal(await records(page), 1)
+  await page.evaluate(() => {
+    const key = Object.keys(sessionStorage).find((k) => k.startsWith('aibo.buzz.outbox.v1.'))
+    sessionStorage.setItem(key, sessionStorage.getItem(key).slice(0, -5))
+  })
+  await page.unroute('**' + path, stopPost)
+  await reloadChannels(page)
+  await until(async () => (await records(page)) === 0)
+  assert.equal(await pending(page).count(), 0)
+  assert.equal((await api(path)).length, 0)
+})

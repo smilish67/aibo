@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { Id, type Channel } from '@aibo/protocol'
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
@@ -5,14 +6,38 @@ import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { actor, base, channelFields, visible } from './common.ts'
 
+// Security assigns a fresh random device ID on each login. Separate the
+// non-authorizing login assertion from the per-grant recovery key. Neither
+// value is a session token or accepted in lieu of the HttpOnly cookie.
+function loginTag(a: Actor) {
+  return createHmac('sha256', a.deviceId).update('aibo.buzz.login.v1').digest('hex')
+}
+function recoveryKey(a: Actor, room: Record<string, unknown>) {
+  const grant = [
+    a.user.id,
+    a.workspaceId,
+    a.role === 'guest',
+    room.id,
+    room.projectId,
+    room.kind === 'public' ? null : room.joinedAt
+  ]
+  return createHmac('sha256', a.deviceId)
+    .update('aibo.buzz.outbox.v1' + JSON.stringify(grant))
+    .digest('base64')
+}
+
 // An older tab may still hold a draft after another tab changed the login.
 // This assertion can only narrow the authenticated session's authority.
 export async function checkViewer(db: Query, req: FastifyRequest, a: Actor, room: Channel) {
+  const login = req.headers['x-aibo-login']
+  if (login !== undefined && login !== loginTag(a)) fail(403, 'login_changed')
   const expected = req.headers['x-aibo-viewer']
   if (expected !== undefined && expected !== a.user.id) fail(403, 'viewer_changed')
   // A delayed request from a previous private membership must not land
   // after the same person has been removed and subsequently re-invited.
-  const joined = req.headers['x-aibo-joined']
+  await checkGrant(db, a, room, req.headers['x-aibo-joined'])
+}
+export async function checkGrant(db: Query, a: Actor, room: Channel, joined?: string | string[]) {
   if (
     joined !== undefined &&
     room.kind !== 'public' &&
@@ -67,13 +92,30 @@ export async function rooms(db: Query, a: Actor, projectId?: string, channelId?:
     WHERE ${visible(a)} ${projectId ? sql`AND c.project_id=${projectId}` : sql.empty()}
     ${channelId ? sql`AND c.id=${channelId}` : sql.empty()}
     ORDER BY c.kind,c.name,c.id`)
+  const viewerSession = loginTag(a)
   return rows.map((r) => ({
     ...r,
     viewerId: a.user.id,
+    viewerSession,
+    recoveryKey: recoveryKey(a, r),
     viewerGuest: a.role === 'guest',
     isSolo: !!r.isSolo,
     canWrite: a.role !== 'guest' && !r.archivedAt
   }))
+}
+
+// Apply the same token boundaries as the composer and notifications before
+// LIMIT/OFFSET. A prefix or an email address must not crowd out real mentions.
+const whitespace = ' \t\n\r\v\f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+export function mentioned(db: Query, name: string) {
+  const left = '[' + whitespace + ']@'
+  const right = '[' + whitespace + ',.!?，。]'
+  if (db.dialect === 'pg') {
+    const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return sql`(' ' || m.content_md || ' ') ~ ${left + literal + right}`
+  }
+  const literal = name.replace(/[?*\[]/g, (ch) => '[' + ch + ']')
+  return sql`(' ' || m.content_md || ' ') GLOB ${'*' + left + literal + right + '*'}`
 }
 
 const like = (text: string) => '%' + text.replace(/[!%_]/g, '!$&') + '%'
@@ -102,7 +144,7 @@ export function activity(ctx: Context) {
     const where = sql`${scope}
      ${search ? sql`AND lower(m.content_md) LIKE lower(${like(filter.q ?? '')}) ESCAPE '!'` : sql`AND m.author_id<>${a.user.id}`}
      ${filter.kind === 'threads' ? sql`AND m.parent_message_id IS NOT NULL` : sql.empty()}
-     ${filter.kind === 'mentions' ? sql`AND m.content_md LIKE ${like('@' + a.user.name)} ESCAPE '!'` : sql.empty()}
+     ${filter.kind === 'mentions' ? sql`AND ${mentioned(db, a.user.name)}` : sql.empty()}
      ${filter.kind === 'dms' ? sql`AND c.kind IN ('dm','group_dm')` : sql.empty()}
      ${filter.sender !== 'everyone' ? sql`AND m.author_type=${filter.sender === 'agents' ? 'aibo' : 'user'}` : sql.empty()}`
     const columns = sql`m.id,m.parent_message_id AS "parentMessageId",c.id AS "channelId",substr(m.content_md,1,300) AS summary`
