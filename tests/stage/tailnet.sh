@@ -65,3 +65,7 @@ docker run --rm --network "container:$client" "${common[@]}" -e AIBO_ISOLATED_LA
   -e AIBO_TEST_ORIGIN="http://$ip:4310" -e TEST_CHARACTER="${TEST_CHARACTER:-amadeus}" \
   node:24-bookworm-slim node --import tsx tests/stage/tailnet.ts
 docker exec "$client" tailscale status
+if test "${AIBO_LAB_FULL:-0}" = 1; then
+  docker container rm --force "$core" >/dev/null
+  AIBO_TEST_LAB="$label" AIBO_TEST_IP="$ip" node --import tsx tests/stage/hosted.mjs
+fi

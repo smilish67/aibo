@@ -4,12 +4,13 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { orcaHost, pair } from '../../scripts/orca.ts'
+import { throughLab } from './lab-transport.mjs'
 
 const docker = (...args) =>
   execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 1024 * 1024 }).trim()
@@ -18,7 +19,13 @@ const volume = process.env.TEST_CHARACTER_VOLUME ?? 'aibo_characters'
 const worker = process.env.AIBO_VOICE_NETWORK ?? 'aibo_voice'
 const image = process.env.AIBO_STAGE_IMAGE ?? 'aibo-aibo-core'
 const target = process.env.AIBO_ORCA_TEST_WORKTREE
-const override = process.env.AIBO_STAGE_ROOT
+const preview = process.env.AIBO_PREVIEW === '1'
+const lab = process.env.AIBO_TEST_LAB
+const ip = process.env.AIBO_TEST_IP
+if (lab) {
+  assert.match(lab, /^aibo-check-[a-f0-9]{10}$/)
+  assert.equal(ip, docker('exec', lab + '-server', 'tailscale', 'ip', '-4'))
+}
 const folder = await mkdtemp(join(tmpdir(), 'aibo-qa-'))
 const capture = process.env.AIBO_SHOTS
 const site = 'http://127.0.0.1:4594'
@@ -35,10 +42,9 @@ const cid = docker(
   'ALL',
   '--security-opt',
   'no-new-privileges=true',
-  '--network',
-  worker,
-  '--network',
-  'aibo_default',
+  ...(lab
+    ? ['--network', 'container:' + lab + '-server']
+    : ['--network', worker, '--network', 'aibo_default']),
   '--tmpfs',
   '/tmp:mode=1777,exec',
   '--tmpfs',
@@ -49,9 +55,15 @@ const cid = docker(
   '1000:1000',
   '--mount',
   'type=volume,source=' + volume + ',target=/data/characters,readonly',
-  ...(override ? ['--mount', 'type=bind,source=' + override + ',target=/aibo,readonly'] : []),
-  '-p',
-  '127.0.0.1::4310',
+  ...(preview
+    ? [
+        '--mount',
+        'type=bind,source=' +
+          resolve('.cache/mobile-preview') +
+          ',target=/aibo/apps/mobile/dist,readonly'
+      ]
+    : []),
+  ...(lab ? [] : ['-p', '127.0.0.1::4310']),
   '-e',
   'AIBO_BROWSER_ORIGINS=' + site,
   '-e',
@@ -59,14 +71,15 @@ const cid = docker(
   '-e',
   'DATA_ROOT=/data',
   '-e',
-  'HOST=0.0.0.0',
+  'HOST=' + (lab ? ip : '0.0.0.0'),
   '-e',
   'VOICE_URL=http://aibo-voice-worker:8000',
   image
 )
-let browser, socket, host
+let browser, socket, host, tunnel
 try {
-  const address = 'http://' + docker('port', cid, '4310/tcp')
+  if (lab) tunnel = await throughLab(lab, ip)
+  const address = tunnel?.address ?? 'http://' + docker('port', cid, '4310/tcp')
   for (let i = 0; i < 90; i++) {
     if (
       await fetch(address + '/health')
@@ -166,7 +179,7 @@ try {
       )
         logs.push(msg.text().slice(0, 220))
     })
-    await page.goto(mobile ? '/mobile/' : '/')
+    await page.goto(mobile ? '/mobile/?field=1' : '/')
     return { page, deviceId }
   }
   async function shot(page, name) {
@@ -177,6 +190,15 @@ try {
   const desktop = (await login(false)).page
   const mobile = await login(true)
   const phone = mobile.page
+  for (const event of ['requestfailed', 'response']) {
+    phone.on(event, (item) => {
+      const path = new URL(item.url()).pathname.split('/').pop()
+      if (['transcribe', 'speak', 'instructions', 'health'].includes(path)) {
+        console.log('Phone', path, event === 'response' ? item.status() : 'transport failed')
+      }
+    })
+  }
+  phone.on('websocket', (ws) => ws.on('close', () => console.log('Phone socket closed')))
   const button = (page, name) => page.getByRole('button', { name, exact: true })
   await phone.locator('[data-stage=failed],[data-stage=ready]').first().waitFor()
   await desktop.locator('[data-stage=failed],[data-stage=ready]').first().waitFor()
@@ -201,8 +223,13 @@ try {
   assert.equal(stt.status(), 200)
   const words = (await stt.json()).text
   assert.match(words, /(일정|회의|확인)/)
+  await shot(phone, 'transcribed')
   assert.equal((await speech).status(), 200)
   await phone.locator('p.caption').waitFor({ timeout: 20000 })
+  await phone
+    .getByText(/대화 중 평균/)
+    .first()
+    .waitFor()
   await shot(phone, 'speech')
   const measurements = await phone.evaluate(async () => {
     const model = document.querySelector('.model')
@@ -283,8 +310,9 @@ try {
 } finally {
   await browser?.close()
   socket?.terminate()
+  tunnel?.close()
   if (host)
     for (const { id } of await host({ op: 'list' })) await host({ op: 'close', id }).catch(() => {})
   await rm(folder, { recursive: true, force: true })
-  docker('stop', '--time', '2', cid)
+  docker('stop', '--timeout', '2', cid)
 }
