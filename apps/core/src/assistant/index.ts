@@ -115,14 +115,13 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       const originals = blockIds.length ? await select(ctx, a, p, blockIds) : []
       const cards = blockIds.length ? await selectedMaterials(ctx, a, p, originals) : []
       const excerpts = cards.some((card, i) => card !== originals[i])
-      let privateLookup = false
+      let rememberDialogue = false
       const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
         ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
       const web = !cards.length ? browserRequest(text) : undefined
       await record('user', web ? '브라우저에서 웹 주소 확인 요청' : text)
       async function resolve(): Promise<Answer> {
         if (web) {
-          privateLookup = true
           await record('tool', '허용된 브라우저 주소와 세션 확인')
           return browse(ctx, a, p, sessionId, web)
         }
@@ -154,12 +153,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         if (!cards.length) {
           const action = await workAction(ctx, a, p, sessionId, text)
           if (action) {
-            privateLookup = text.startsWith('스레드 위임:') || !!action.anchorId
             await record(
               'tool',
               action.anchorId
                 ? '세션에서 후속 작업 검토'
-                : privateLookup
+                : text.startsWith('스레드 위임:')
                   ? '스레드 검토'
                   : '이슈 작업 확인'
             )
@@ -167,7 +165,6 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           }
           const personalReply = await personal(ctx, a, p, text)
           if (personalReply) {
-            privateLookup = true
             await record('tool', '개인 Google 자료 조회 요청')
             return personalReply
           }
@@ -193,10 +190,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
               text: '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
             }
         // No file contents in prompts or history without an explicit owner opt-in.
-        if (excerpts) {
-          privateLookup = true
-          if (process.env.AIBO_MODEL_FILE_CONTEXT !== '1') return fallback
-        }
+        if (excerpts && process.env.AIBO_MODEL_FILE_CONTEXT !== '1') return fallback
         // Do not export channel or personal Drive contents through the answer adapter.
         if (cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))) return fallback
         const references = cards.slice(0, 24).map((c) => summary(c).slice(0, 1200))
@@ -214,6 +208,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           history: topic
         })
         if (!result) return fallback
+        rememberDialogue = !excerpts
         const target = cards.find(
           (c) =>
             typeof c.payload.title === 'string' &&
@@ -232,8 +227,9 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       const restricted =
         excerpts || cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))
       await record('assistant', restricted ? '선택한 자료를 확인하고 답변했습니다.' : resolved.text)
-      // Personal Google and restricted thread excerpts stay out of later model prompts.
-      if (!privateLookup && !restricted) {
+      // Retain only turns already shared with the answer model. A later question
+      // must never export terminal output, notes, lookups or delegated work.
+      if (rememberDialogue && !restricted) {
         topic.push(
           { role: 'user', content: scrub(text) },
           { role: 'assistant', content: scrub(resolved.text) }

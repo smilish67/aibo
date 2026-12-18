@@ -7,9 +7,39 @@ const response = z.object({
     .array(z.object({ message: z.object({ content: z.string().trim().min(1).max(16000) }) }))
     .min(1)
 })
+const credentials =
+  /(?:password|passwd|secret|token|(?:api|private|access)[-_ ]?key|authorization|cookie|database_url|비밀번호)["']?\s*[:=][^\r\n]*/giu
 const secret =
-  /(?:\b(?:bearer|password|passwd|access_token|api_key|secret)\s*[:= ]+\S+|(?<!\d)\d{6}(?!\d))/giu
-export const scrub = (text: string) => text.replace(secret, '[가림]')
+  /(?:\b(?:bearer|password|passwd|access_token|api_key|secret)\s+\S+|(?<!\d)\d{6}(?!\d)|\b(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,})/giu
+export const scrub = (text: string) => text.replace(credentials, '[가림]').replace(secret, '[가림]')
+
+const responseLimit = 1_000_000
+async function completion(res: Response) {
+  if (!res.ok || !res.body || Number(res.headers.get('content-length')) > responseLimit) {
+    await res.body?.cancel()
+    return null
+  }
+  // Bound chunked and transparently decompressed responses as bytes arrive.
+  const chunks: Uint8Array[] = []
+  const reader = res.body.getReader()
+  let bytes = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > responseLimit) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const json = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes))
+  return response.parse(JSON.parse(json)).choices[0].message.content
+}
 export type Dialogue = {
   prompt: string
   references: string[]
@@ -58,8 +88,11 @@ export function inference(ctx: Context): Inference {
         .join('\n')
       const messages = [
         { role: 'system', content: scrub(system) },
-        ...d.history.map((m) => ({ ...m, content: scrub(m.content.slice(0, 2500)) })),
-        { role: 'user', content: scrub(JSON.stringify({ request: d.prompt, references: d.references })) }
+        ...d.history.map((m) => ({ ...m, content: scrub(m.content).slice(0, 2500) })),
+        {
+          role: 'user',
+          content: JSON.stringify({ request: scrub(d.prompt), references: d.references.map(scrub) })
+        }
       ]
       const res = await fetch(url, {
         method: 'POST',
@@ -71,11 +104,8 @@ export function inference(ctx: Context): Inference {
         signal: AbortSignal.timeout(40_000),
         redirect: 'error'
       })
-      if (!res.ok || Number(res.headers.get('content-length')) > 1_000_000) {
-        await res.body?.cancel()
-        return null
-      }
-      return response.parse(await res.json()).choices[0].message.content
+      const text = await completion(res)
+      return text ? scrub(key ? text.replaceAll(key, '[가림]') : text) : null
     } catch {
       return null
     } finally {

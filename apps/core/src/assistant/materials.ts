@@ -20,14 +20,7 @@ function excerpt(text: string, partial: boolean) {
     text = text.slice(0, last?.index ?? 0).replace(/\d{1,6}$/, '')
   }
   // Scrub before truncating so even a value crossing the excerpt boundary is masked.
-  const clean = scrub(
-    text.replace(
-      /(?:password|passwd|secret|token|(?:api|private|access)[-_ ]?key|authorization|cookie|database_url|비밀번호)["']?\s*[:=][^\r\n]*/giu,
-      '[가림]'
-    )
-  )
-    .replace(/\s+/gu, ' ')
-    .trim()
+  const clean = scrub(text).replace(/\s+/gu, ' ').trim()
   let end = 0
   for (const { segment } of graphemes.segment(clean)) {
     if (end + segment.length > 800) break
