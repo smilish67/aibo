@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { networkInterfaces } from 'node:os'
+import { createServer } from 'node:http'
+import { setTimeout as delay } from 'node:timers/promises'
+import { _electron } from 'playwright'
+import electron from 'electron'
+
+const origin = 'http://127.0.0.1:4310'
+
+async function startCore(t) {
+  const core = spawn(process.execPath, ['--import', 'tsx', 'apps/core/src/main.ts'], {
+    cwd: '../../..',
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      DATABASE_URL: 'sqlite:' + join(process.env.HOME, 'core.sqlite'),
+      DATA_ROOT: join(process.env.HOME, 'data')
+    }
+  })
+  t.after(async () => {
+    if (core.exitCode === null && core.kill()) await once(core, 'exit')
+  })
+  for (let i = 0; i < 100 && core.exitCode === null; i++) {
+    if (
+      await fetch(origin + '/health').then(
+        (r) => r.ok,
+        () => false
+      )
+    )
+      return
+    await delay(100)
+  }
+  throw Error('Disposable Core did not start')
+}
+
+test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 }, async (t) => {
+  assert.deepEqual(Object.keys(networkInterfaces()), ['lo'])
+  assert.match(process.env.HOME, /^\/tmp\/aibo-native\.[a-zA-Z0-9]+$/)
+  const launchHost = () =>
+    _electron.launch({
+      executablePath: electron,
+      args: ['--ozone-platform=x11', '--use-fake-device-for-media-stream', '.'],
+      chromiumSandbox: true,
+      timeout: 15000
+    })
+  const host = await launchHost()
+  const child = host.process()
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) await host.close()
+  })
+  host.context().setDefaultTimeout(8000)
+  const page = await host.firstWindow()
+  const retry = page.getByText('다시 시도', { exact: true })
+  await retry.waitFor()
+  const profile = await host.evaluate(({ app }) => app.getPath('userData'))
+  assert.equal(profile, join(process.env.HOME, '.config', 'Aibo'))
+  await startCore(t)
+  const password = randomUUID(),
+    email = 'native@example.invalid'
+  const seed = await fetch(origin + '/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', origin },
+    body: JSON.stringify({ email, password, name: '검수자' })
+  })
+  assert.equal(seed.status, 200)
+  await retry.click()
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const field = (name) => page.getByLabel(name, { exact: true }).filter({ visible: true })
+  const title = (name) => page.getByTitle(name, { exact: true })
+  const tab = (name) => page.getByRole('tab', { name, exact: true })
+  const tabs = () => page.getByRole('tab').allTextContents()
+  const desk = page.locator('.d-desk:visible')
+  await page.locator('input[name=email]').fill(email)
+  await page
+    .locator('input[name=password]')
+    .fill(password)
+    .catch(() => {
+      throw Error('Login unavailable')
+    })
+  await button('로그인').click()
+  await page.locator('.d-network.online').waitFor()
+  assert.equal(page.url(), origin + '/')
+  assert(await page.evaluate(() => !window.require && !window.process && !window.electron))
+  assert(await host.evaluate(({ app }) => !app.commandLine.hasSwitch('no-sandbox')))
+  assert.equal(
+    await page.evaluate(async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true })
+        stream.getTracks().forEach((track) => track.stop())
+        return 'granted'
+      } catch (error) {
+        return error.name
+      }
+    }),
+    'NotAllowedError'
+  )
+  assert.equal(
+    await page.evaluate(async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.getTracks().forEach((track) => track.stop())
+      return stream.getAudioTracks().length
+    }),
+    1
+  )
+  t.diagnostic('Core offline → retry → authenticated Core with WebSocket and synthetic microphone')
+
+  async function project(name, key) {
+    await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
+    await field('프로젝트 이름').fill(name)
+    await field('이슈 키').fill(key)
+    await button('만들기').click()
+    await page.locator('.d-rail [aria-current=true]').getByText(name).waitFor()
+    await desk.locator('editor-host').waitFor({ state: 'attached' })
+    assert.deepEqual(await tabs(), ['보드'])
+  }
+  async function addTab(kind) {
+    await desk.getByTitle('새 탭').click()
+    await page.getByRole('dialog').getByRole('button', { name: kind, exact: true }).click()
+    await tab(kind).waitFor()
+  }
+  await project('기록실', 'DOC')
+  await addTab('웹 브라우저')
+  const preview = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    res.end('<p>Preview</p>')
+  })
+  preview.listen(0, '127.0.0.1')
+  await once(preview, 'listening')
+  t.after(() => preview.close())
+  const local = 'http://127.0.0.1:' + preview.address().port + '/'
+  await field('웹 주소').fill(local)
+  await field('웹 주소').press('Enter')
+  const frame = desk.frameLocator('iframe')
+  await frame.getByText('Preview').waitFor()
+  assert(await frame.locator('body').evaluate(() => !window.require && !window.process))
+  await page.evaluate((url) => {
+    window.open(url, '_blank')
+  }, local)
+  await field('웹 주소').fill('기록실 초안')
+  await project('설계실', 'UX')
+  await addTab('원격 VM')
+  await field('원격 VM 주소').fill('설계실 초안')
+  await title('기록실').click()
+  assert.equal(await field('웹 주소').inputValue(), '기록실 초안')
+  assert.deepEqual(await tabs(), ['보드', '127.0.0.1'])
+  await title('설계실').click()
+  assert.equal(await field('원격 VM 주소').inputValue(), '설계실 초안')
+  assert.deepEqual(await tabs(), ['보드', '원격 VM'])
+  assert.equal(host.windows().length, 1)
+  await title('레일 접기').click()
+  assert.equal((await page.locator('.d-rail').boundingBox()).width, 50)
+  const panel = await page.locator('.d-assistant').elementHandle()
+  for (const name of ['받은 편지함', '이슈', '채널', '아르카디아', '전역 앱', '캐릭터제작소']) {
+    await title(name).click()
+    await page.locator('.d-global > .d-toolbar').getByText(name, { exact: true }).waitFor()
+    assert(await panel.isVisible())
+    assert.equal(await desk.count(), 0)
+    await page.keyboard.press('Escape')
+    assert.equal(await field('원격 VM 주소').inputValue(), '설계실 초안')
+  }
+  t.diagnostic(
+    'T3.1 · two project drafts, sandboxed loopback web preview, 50 px rail, six globals, same assistant, Escape'
+  )
+
+  await tab('보드').click()
+  const file = { name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('최신 본문') }
+  await desk.locator('.d-board').drop({ files: file })
+  await desk.getByRole('article', { name: file.name }).getByRole('button', { name: /열기/ }).click()
+  const viewer = desk.locator('.d-view')
+  await viewer.getByText('최신 본문').waitFor()
+  await button('변경점 보기').click()
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    button('비교 원본 선택').click()
+  ])
+  await chooser.setFiles({ ...file, name: 'before.txt', buffer: Buffer.from('이전 본문') })
+  await viewer.getByText('- 이전 본문', { exact: true }).waitFor()
+  await viewer.getByText('+ 최신 본문', { exact: true }).waitFor()
+  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  await button('변경점 보기').click()
+  await tab('보드').click()
+  await button('노트').click()
+  await field('제목').fill('검토 자료')
+  await field('내용').fill('검토할 내용')
+  await button('만들기').click()
+  await desk.getByRole('article', { name: '검토 자료' }).waitFor()
+  await button('새 세션').click()
+  await field('제목').fill('자료 검토')
+  await field('작업 목표').fill('자료 교정')
+  await field('세션 색상').fill('#21865e')
+  await button('만들기').click()
+  await page.getByRole('dialog').getByRole('button', { name: '검토 자료', exact: true }).click()
+  const owned = tab('검토 자료')
+  assert.equal(
+    await owned.evaluate((el) => getComputedStyle(el.parentElement).borderTopColor),
+    'rgb(33, 134, 94)'
+  )
+  await button('제어권 인수').click()
+  await button('제어권 반환').waitFor()
+  const panes = page.getByRole('tabpanel')
+  const widths = await panes.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().width)
+  )
+  assert.equal(widths.length, 2)
+  assert(widths[0] > 0 && Math.abs(widths[0] - widths[1]) <= 1)
+  await button('제어권 반환').click()
+  await button('제어권 반환').waitFor({ state: 'hidden' })
+  assert.equal(await panes.count(), 1)
+  await owned.click()
+  await button('세션 완료').click()
+  await button('관련 탭 닫기').click()
+  await owned.waitFor({ state: 'detached' })
+  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  t.diagnostic(
+    'T3.3 · upload, inline comparison, anchor accent, takeover ' +
+      widths.join('/') +
+      ' px, return, owned-only close'
+  )
+
+  // Capture the OS handoff in the test process. Never launch an external browser.
+  await host.evaluate(({ shell }) => {
+    globalThis.handoffs = []
+    shell.openExternal = async (url) => {
+      globalThis.handoffs.push(url)
+    }
+  })
+  const consent = origin + '/api/google/start'
+  for (const [launch, destination] of [
+    [() => page.keyboard.press('Control+n'), local],
+    [() => title('새 창 (⌘N)').click(), consent]
+  ]) {
+    const [second] = await Promise.all([host.waitForEvent('window'), launch()])
+    await second.locator('.d-network.online').waitFor()
+    assert.equal(second.url(), origin + '/')
+    assert(await second.evaluate(() => !window.opener && !window.require && !window.process))
+    assert.equal(host.windows().length, 2)
+    // Playwright considers a prevented renderer navigation pending. Observe
+    // cancellation in the main process, then retire this window.
+    const native = await host.browserWindow(second)
+    await native.evaluate((win) => {
+      win.blocked = new Promise((resolve) => {
+        win.webContents.once('will-frame-navigate', (event) => resolve(event.defaultPrevented))
+      })
+    })
+    await second.evaluate((url) => {
+      location.href = url
+    }, destination)
+    assert.equal(await native.evaluate((win) => win.blocked), true)
+    assert.equal(second.url(), origin + '/')
+    await second.close()
+    await page.bringToFront()
+  }
+  assert.deepEqual(await host.evaluate(() => globalThis.handoffs), [consent])
+  const primary = await host.browserWindow(page)
+  const bounds = { x: 50, y: 60, width: 1280, height: 810 }
+  await primary.evaluate((win, rect) => win.setBounds(rect), bounds)
+  assert.deepEqual(await primary.evaluate((win) => win.getNormalBounds()), bounds)
+  const exit = once(child, 'exit', { signal: AbortSignal.timeout(8000) })
+  await primary.evaluate((win) => win.close())
+  assert.deepEqual(await exit, [0, null])
+  t.diagnostic(
+    'Ctrl+N, new window button, blocked cross-origin navigation, stubbed OAuth handoff and final exit'
+  )
+  const restarted = await launchHost()
+  try {
+    const restored = await restarted.firstWindow()
+    await restored.locator('.d-network.online').waitFor({ timeout: 8000 })
+    const window = await restarted.browserWindow(restored)
+    assert.deepEqual(await window.evaluate((win) => win.getBounds()), bounds)
+    await restored.getByTitle('설계실', { exact: true }).click()
+    await restored.getByRole('tab', { name: file.name }).waitFor({ timeout: 8000 })
+    assert.deepEqual(await restored.getByRole('tab').allTextContents(), ['보드', '원격 VM', file.name])
+  } finally {
+    await restarted.close()
+  }
+  t.diagnostic('Session, window bounds and project tabs restored after a process restart')
+})

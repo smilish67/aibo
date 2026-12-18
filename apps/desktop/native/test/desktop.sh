@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+test -f ../dist/index.html
+test -x node_modules/electron/dist/electron
+home=$(mktemp -d /tmp/aibo-native.XXXXXXXX)
+trap 'rm -rf -- "$home"' EXIT
+
+# Never use a host display, service on port 4310, account or configured adapter.
+env -i HOME="$home" PATH="$PATH" LANG=C.UTF-8 TMPDIR="$home" \
+  unshare --map-current-user --net --keep-caps bash -ec '
+    ip link set lo up
+    exec xvfb-run -a -s "-screen 0 1680x1050x24 -nolisten tcp" node --test test/desktop.mjs
+  '
