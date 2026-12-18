@@ -1,0 +1,131 @@
+// Test the extracted payload on a build host without running the Windows GUI.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { connect } from 'node:net'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { chromium } from 'playwright'
+
+test('local archive isolates, saves and reopens a single project', { timeout: 60000 }, async (t) => {
+  const dir = resolve(process.argv[2], 'resources/app')
+  const profile = mkdtempSync(join(tmpdir(), 'aibo-local-'))
+  t.after(() => rmSync(profile, { recursive: true, force: true }))
+  const host = '127.0.0.1'
+  // Adapt only Electron's parentPort to the test runner's Node IPC channel.
+  async function launch(port = 0, data = profile) {
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        `
+      process.parentPort = {
+        once: (type, cb) => process.once(type, data => cb({data})),
+        postMessage: message => process.send(message)
+      }
+      require('./core.cjs')
+    `
+      ],
+      {
+        cwd: dir,
+        env: {
+          HOST: host,
+          PORT: String(port),
+          DATABASE_URL: 'sqlite:' + join(data, 'aibo.sqlite'),
+          DATA_ROOT: data
+        },
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc']
+      }
+    )
+    t.after(() => {
+      if (child.exitCode === null) child.kill()
+    })
+    const exit = once(child, 'exit')
+    const ready = await Promise.race([once(child, 'message'), exit.then(() => null)])
+    if (!ready) {
+      assert.deepEqual(await exit, [7, null])
+      return null
+    }
+    return {
+      ...ready[0],
+      async close() {
+        child.send('close')
+        assert.deepEqual(await exit, [0, null])
+      }
+    }
+  }
+
+  const first = await launch()
+  assert(first)
+  const origin = 'http://' + host + ':' + first.port
+  const header = ({ key }) => ({ 'X-Aibo-Local': key })
+  assert.equal((await fetch(origin)).status, 403)
+  assert.equal((await fetch(origin + '/api/auth/me')).status, 403)
+  const response = await fetch(origin, { headers: header(first) })
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-security-policy'), /frame-src 'none'/)
+  assert.equal(await launch(first.port, join(profile, 'other')), null)
+  assert.equal((await fetch(origin + '/health', { headers: header(first) })).status, 200)
+
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const context = await browser.newContext({
+    extraHTTPHeaders: header(first),
+    serviceWorkers: 'block',
+    viewport: { width: 600, height: 400 }
+  })
+  await context.route(
+    (url) => url.origin !== origin,
+    (route) => route.abort()
+  )
+  await context.routeWebSocket(
+    (url) => url.origin !== origin.replace('http:', 'ws:'),
+    (socket) => socket.close()
+  )
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  await page.goto(origin)
+  await page.getByRole('button', { name: /처음이신가요/ }).click()
+  await page.locator('input[name=name]').fill('검수자')
+  await page.locator('input[name=email]').fill(randomUUID() + '@example.invalid')
+  await page
+    .locator('input[name=password]')
+    .fill(randomUUID())
+    .catch(() => {
+      throw Error('Cannot fill password')
+    })
+  await page.keyboard.press('Enter')
+  await page.locator('.d-network.online').waitFor()
+  await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
+  await page.getByLabel('프로젝트 이름', { exact: true }).fill('기록실')
+  await page.getByLabel('이슈 키', { exact: true }).fill('DOC')
+  await page.keyboard.press('Enter')
+  await page.getByRole('tab', { name: '보드', exact: true }).waitFor()
+  await page.getByTestId('nav-issues').click()
+  await page.locator('.d-global').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('project-tab-bar').waitFor()
+  // A half-open request must not strand the service on the review port.
+  const partial = connect({ host, port: first.port })
+  t.after(() => partial.destroy())
+  await once(partial, 'connect')
+  partial.write('GET /health HTTP/1.1\r\n')
+  await page.close()
+  const start = performance.now()
+  await first.close()
+  assert.ok(performance.now() - start < 5000, 'Core must stop before the host kill timeout')
+
+  const next = await launch(first.port)
+  assert(next)
+  assert.equal((await fetch(origin, { headers: header(first) })).status, 403)
+  await context.setExtraHTTPHeaders(header(next))
+  const reopened = await context.newPage()
+  await reopened.goto(origin)
+  await reopened.locator('.d-network.online').waitFor({ timeout: 8000 })
+  await reopened.getByTitle('기록실', { exact: true }).waitFor({ timeout: 8000 })
+  await reopened.close()
+  await next.close()
+})

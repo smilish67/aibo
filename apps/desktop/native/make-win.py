@@ -1,7 +1,10 @@
 """Create an unsigned portable Aibo bundle from the official Electron archive."""
+import argparse
 import hashlib
 import json
 import shutil
+import subprocess
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -38,9 +41,55 @@ def runtime():
     return source
 
 
-def build():
+def add_local(add):
+    root = HERE.parents[2]
+    dist = root / 'apps/desktop/dist'
+    for name in ('index.html', 'aibo-source.zip', 'notices.txt', 'license.txt', 'source.html'):
+        if not (dist / name).is_file():
+            raise SystemExit('Build the desktop and source release first.')
+    # Stage exclusively from the corresponding source offer, not untracked files.
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(dist / 'aibo-source.zip') as src:
+        stage = Path(tmp)
+        (stage / '.aibo-staging').write_text('local')
+        prefixes = ('apps/core/', 'packages/protocol/', 'packages/adapters/', 'apps/desktop/native/')
+        for path in src.namelist():
+            name = path.removeprefix('aibo/')
+            if not name.startswith(prefixes) and name not in ('package-lock.json', 'package.json'):
+                continue
+            if '..' in name.split('/') or '\\' in name or src.read(path) != (root / name).read_bytes():
+                raise SystemExit('Stale source release. Rebuild the desktop.')
+            if name.startswith('apps/desktop/native/') or '/test/' in name:
+                continue
+            dest = stage / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(src.read(path))
+        for name in (*FILES, 'stage.mjs', 'core.cjs', 'local.cjs', 'make-win.py', 'LOCAL-KO.txt'):
+            if 'aibo/apps/desktop/native/' + name not in src.namelist():
+                raise SystemExit('Index the native sources and rebuild the desktop.')
+        subprocess.run(['npm', 'ci', '--omit=dev', '--omit=optional', '--ignore-scripts',
+                        '--no-fund', '--no-audit', '--workspace=@aibo/core',
+                        '--workspace=@aibo/protocol', '--workspace=@aibo/adapters'],
+                       cwd=stage, check=True)
+        subprocess.run(['node', HERE / 'stage.mjs', stage], check=True)
+        for folder in ('apps', 'node_modules', 'packages'):
+            for file in sorted((stage / folder).rglob('*')):
+                if (file.is_symlink() or not file.is_file() or '.bin' in file.parts
+                        or file.name == '.package-lock.json'):
+                    continue
+                if file.suffix == '.node':
+                    raise SystemExit('Unexpected native dependency')
+                add(APP + file.relative_to(stage).as_posix(), file.read_bytes())
+    for file in sorted(dist.rglob('*')):
+        if file.is_file() and not file.is_symlink():
+            add(APP + file.relative_to(root).as_posix(), file.read_bytes())
+    for path in ('core.cjs', 'local.cjs'):
+        add(APP + path, (HERE / path).read_bytes())
+
+
+def build(local):
     OUT.mkdir(exist_ok=True)
-    target = OUT / f'Aibo-{PACKAGE["version"]}-win32-x64.zip'
+    edition = 'Aibo-Local' if local else 'Aibo'
+    target = OUT / f'{edition}-{PACKAGE["version"]}-win32-x64.zip'
     temporary = target.with_suffix('.tmp')
     manifest = {key: PACKAGE[key] for key in ('name', 'productName', 'version', 'license', 'main')}
     with zipfile.ZipFile(runtime()) as source, zipfile.ZipFile(temporary, 'w') as bundle:
@@ -56,13 +105,23 @@ def build():
                 add('Aibo.exe' if path == 'electron.exe' else path, source.read(path))
         for path in FILES:
             add(APP + path, (HERE / path).read_text(encoding='utf-8').encode())
+        if local:
+            add_local(add)
+            manifest.update(aiboLocal=True, name='aibo-local-review', productName='AiboLocalReview',
+                            license='AGPL-3.0-only')
         add(APP + 'package.json', json.dumps(manifest).encode())
-        add('START-KO.txt', (HERE / 'START-KO.txt').read_text(encoding='utf-8').encode('utf-8-sig'))
+        guide = HERE / ('LOCAL-KO.txt' if local else 'START-KO.txt')
+        add('START-KO.txt', guide.read_text(encoding='utf-8').encode('utf-8-sig'))
         add('LICENSE-Aibo.txt', (HERE.parents[2] / 'LICENSE').read_text(encoding='utf-8').encode())
 
     with zipfile.ZipFile(temporary) as bundle:
         required = {'Aibo.exe', 'LICENSE', 'LICENSES.chromium.html', 'LICENSE-Aibo.txt',
                     APP + 'package.json', *(APP + path for path in FILES)}
+        if local:
+            required.update(APP + name for name in (
+                'core.cjs', 'local.cjs', 'apps/core/src/main.js', 'node_modules/@aibo/protocol/src/index.js',
+                'apps/desktop/dist/index.html', 'apps/desktop/dist/aibo-source.zip',
+                'apps/desktop/dist/notices.txt'))
         if not required.issubset(bundle.namelist()) or bundle.testzip() is not None:
             raise SystemExit('Portable archive failed validation')
     temporary.replace(target)
@@ -72,4 +131,6 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--local', action='store_true', help='include the desktop and a private SQLite Core')
+    build(parser.parse_args().local)
