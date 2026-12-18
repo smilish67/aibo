@@ -1,0 +1,549 @@
+import { calendarRange } from '../../../packages/adapters/src/google/index.ts'
+import { test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID, createHash, randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { WebSocket } from 'ws'
+import { connect, sql } from '../db/connect.ts'
+import { createApp } from '../src/app.ts'
+import type { Actor, Context } from '../src/contract.ts'
+import { installSecurity } from '../src/security/index.ts'
+import { Project, ServerEvent, Workspace } from '@aibo/protocol'
+
+delete process.env.PUBLIC_ORIGIN
+for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
+
+async function fixture(t: TestContext) {
+  const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
+  let ctx!: Context
+  const app = await createApp(db, [
+    installSecurity,
+    async (c) => {
+      ctx = c
+    }
+  ])
+  const base = await app.listen({ host: '127.0.0.1', port: 0 })
+  const sockets = new Set<WebSocket>()
+  t.after(async () => {
+    for (const ws of sockets) ws.terminate()
+    await app.close()
+  })
+  function request(url: string, cookie = '', method = 'GET', data?: unknown, origin = base) {
+    return fetch(base + '/api' + url, {
+      method,
+      headers: { cookie, origin, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: data === undefined ? undefined : JSON.stringify(data),
+      redirect: 'manual'
+    })
+  }
+  async function api(url: string, cookie = '', method = 'GET', data?: unknown, status = 200) {
+    const response = await request(url, cookie, method, data)
+    assert.equal(response.status, status, url.split('?')[0])
+    return response.json()
+  }
+  async function account() {
+    const login = { email: randomUUID() + '@example.org', password: randomBytes(15).toString('hex') }
+    const response = await request('/auth/register', '', 'POST', { name: '테스트', ...login })
+    assert.equal(response.status, 200)
+    const principal = await response.json()
+    const header = response.headers.get('set-cookie')!
+    assert(header.includes('HttpOnly; SameSite=Lax'))
+    const cookie = header.split(';')[0]
+    const spaces = await api('/workspaces', cookie)
+    assert.equal(spaces.length, 1)
+    const space = Workspace.parse(spaces[0])
+    assert.equal(space.role, 'owner')
+    const actor: Actor = { ...principal, workspaceId: space.id, role: 'owner' }
+    return { actor, cookie, login, path: '/workspaces/' + space.id }
+  }
+  async function login(credentials: object) {
+    const response = await request('/auth/login', '', 'POST', credentials)
+    assert.equal(response.status, 200)
+    return {
+      cookie: response.headers.get('set-cookie')!.split(';')[0],
+      principal: await response.json()
+    }
+  }
+  async function socket(cookie: string, workspaceId: string, origin = base) {
+    const ws = new WebSocket(base.replace('http:', 'ws:') + '/api/ws?workspaceId=' + workspaceId, {
+      origin,
+      headers: { cookie }
+    })
+    sockets.add(ws)
+    const ready = await message(ws)
+    assert.equal(ready.type, 'ws:ready')
+    return ws
+  }
+  return { db, ctx, api, account, login, request, socket }
+}
+async function message(ws: WebSocket) {
+  const [raw] = await once(ws, 'message', { signal: AbortSignal.timeout(3000) })
+  return ServerEvent.parse(JSON.parse(raw.toString()))
+}
+
+test('registration, password validation, device login, origin, authenticated loopback reconnect and logout', async (t) => {
+  const f = await fixture(t)
+  const a = await f.account()
+  const { workspaceId } = a.actor
+  const stored = await f.db.one<{ password_hash: string }>(
+    sql`SELECT password_hash FROM users WHERE id=${a.actor.user.id}`
+  )
+  assert(
+    stored?.password_hash.startsWith('scrypt-v1$') && !stored.password_hash.includes(a.login.password)
+  )
+  await f.api('/auth/login', '', 'POST', { ...a.login, password: 'incorrect' }, 401)
+  const session = await f.login(a.login)
+  assert.notEqual(a.actor.deviceId, session.principal.deviceId)
+  assert.deepEqual(await f.api('/auth/me', session.cookie), session.principal)
+  assert.equal(
+    (await f.request('/auth/logout', session.cookie, 'POST', undefined, 'https://invalid.example'))
+      .status,
+    403
+  )
+  await assert.rejects(f.socket('', workspaceId), /401/)
+  await assert.rejects(f.socket(session.cookie, workspaceId, 'https://invalid.example'), /403/)
+  const first = await f.socket(session.cookie, workspaceId)
+  first.close()
+  await once(first, 'close')
+  const ws = await f.socket(session.cookie, workspaceId)
+  ws.send('{"type":"ws:ping"}')
+  assert.deepEqual(await message(ws), { type: 'ws:pong' })
+  const closed = once(ws, 'close')
+  await f.api('/auth/logout', session.cookie, 'POST')
+  assert.equal((await closed)[0], 1008)
+  await assert.rejects(f.socket(session.cookie, workspaceId), /401/)
+  await f.api('/auth/me', a.cookie)
+  const other = await f.socket(a.cookie, workspaceId)
+  await f.db.rows(sql`UPDATE auth_sessions SET expires_at='2000' WHERE device_id=${a.actor.deviceId}`)
+  other.send('{"type":"ws:ping"}')
+  assert.equal((await once(other, 'close'))[0], 1008)
+  await f.api('/auth/me', a.cookie, 'GET', undefined, 401)
+})
+
+test('workspace isolation, guest and owner privileges, late canvas hook and private channel revalidation', async (t) => {
+  const f = await fixture(t)
+  const a = await f.account(),
+    b = await f.account()
+  const { workspaceId, user } = a.actor
+  const workspace = Workspace.parse(
+    await f.api('/workspaces', a.cookie, 'POST', { name: '협업', slug: randomUUID() })
+  )
+  assert.equal((await f.api('/workspaces/' + workspace.id, a.cookie)).name, '협업')
+  await f.api(a.path, b.cookie, 'GET', undefined, 403)
+  await assert.rejects(f.socket(b.cookie, workspaceId), /403/)
+  await f.api(a.path, a.cookie, 'PATCH', { name: '업무' })
+  const project = Project.parse(
+    await f.api(a.path + '/projects', a.cookie, 'POST', {
+      name: '작업',
+      description: '예시',
+      keyPrefix: 'DR'
+    })
+  )
+  const detail = '/projects/' + project.id
+  await f.api(b.path + detail, b.cookie, 'GET', undefined, 404)
+  assert.deepEqual(await f.api(a.path + '/projects', a.cookie), [project])
+  const patched = await f.api(a.path + detail, a.cookie, 'PATCH', { name: '수정' })
+  assert.equal(patched.description, '예시')
+  await f.api(a.path + '/invites', a.cookie, 'POST', { userId: b.actor.user.id, role: 'guest' })
+  await f.api(a.path + detail, b.cookie)
+  await f.api(a.path + detail, b.cookie, 'PATCH', { name: '실패' }, 403)
+  await f.api(a.path, b.cookie, 'PATCH', { name: '실패' }, 403)
+  const owner = await f.socket(a.cookie, workspaceId),
+    guest = await f.socket(b.cookie, workspaceId)
+  const calls: string[] = []
+  f.ctx.hooks.canvas = async (actor) => {
+    calls.push(actor.user.id)
+  }
+  const event = { type: 'canvas:ask_amadeus', projectId: project.id, blockIds: [] }
+  guest.send(JSON.stringify(event))
+  assert.equal((await message(guest)).type, 'ws:error')
+  owner.send(JSON.stringify({ ...event, projectId: 'foreign' }))
+  assert.equal((await message(owner)).type, 'ws:error')
+  owner.send(JSON.stringify({ ...event, extra: true }))
+  assert.equal((await message(owner)).type, 'ws:error')
+  owner.send(JSON.stringify(event))
+  owner.send('{"type":"ws:ping"}')
+  assert.equal((await message(owner)).type, 'ws:pong')
+  assert.deepEqual(calls, [user.id])
+  const channelId = randomUUID()
+  await f.db.rows(
+    sql`INSERT INTO channels(id,workspace_id,name,kind,created_by) VALUES(${channelId},${workspaceId},'비공개','private',${user.id})`
+  )
+  await f.db.rows(sql`INSERT INTO channel_members(channel_id,user_id) VALUES (${channelId},${user.id})`)
+  const received = message(owner)
+  await f.ctx.security.publish({ workspaceId }, { type: 'channel:changed', channelId })
+  assert.equal((await received).type, 'channel:changed')
+  await f.db.rows(sql`DELETE FROM channel_members WHERE channel_id=${channelId}`)
+  await f.ctx.security.publish(
+    { workspaceId, channelId },
+    { type: 'channel:message', channelId, message: {} }
+  )
+  for (const ws of [owner, guest]) {
+    ws.send('{"type":"ws:ping"}')
+    assert.equal((await message(ws)).type, 'ws:pong')
+  }
+  const closed = once(guest, 'close')
+  await f.api(a.path + '/members/' + b.actor.user.id, a.cookie, 'DELETE')
+  assert.equal((await closed)[0], 1008)
+  await f.api(a.path, b.cookie, 'GET', undefined, 403)
+})
+
+test('Tier 0/1, exact pending, rejection, scope and atomic Tier 2 consumption, guarded permanent deletion', async (t) => {
+  const f = await fixture(t)
+  const a = await f.account(),
+    b = await f.account()
+  const { workspaceId } = a.actor
+  const ws = await f.socket(a.cookie, workspaceId)
+  const project = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '작업', keyPrefix: 'DR' })
+  const gate = f.ctx.security.guard
+  const input = {
+    action: 'fixture.action',
+    label: '승인 요청',
+    projectId: project.id,
+    payload: { nested: { b: 2, a: 1 } },
+    tier: 2 as const
+  }
+  await gate(a.actor, { ...input, tier: 0 })
+  const notice = message(ws)
+  await gate(a.actor, { ...input, tier: 1 })
+  assert.deepEqual(await notice, { type: 'auth:notice', label: input.label })
+  const queue = a.path + '/approvals'
+  assert.deepEqual(await f.api(queue, a.cookie), [])
+  const pending = message(ws)
+  await assert.rejects(gate(a.actor, input), { statusCode: 409, code: 'approval_required' })
+  const event = await pending
+  assert(event.type === 'auth:approval_required')
+  const { approvalId } = event
+  const retry = { ...input, approvalId }
+  await assert.rejects(gate(a.actor, retry), {
+    statusCode: 409,
+    code: 'approval_required',
+    extra: { approvalId }
+  })
+  const list = await f.api(queue, a.cookie)
+  assert.equal(list[0].id, approvalId)
+  assert(!JSON.stringify(list).includes('nested'))
+  const decision = queue + '/' + approvalId
+  await f.api(a.path + '/invites', a.cookie, 'POST', { userId: b.actor.user.id })
+  await f.api(decision, b.cookie, 'POST', { decision: 'approve' }, 409)
+  assert.deepEqual(await f.api(queue, b.cookie), [])
+  await f.api(decision, a.cookie, 'POST', { decision: 'approve' })
+  await f.api(decision, a.cookie, 'POST', { decision: 'approve' }, 409)
+  for (const change of [
+    { action: 'other' },
+    { label: '수정' },
+    { payload: { nested: { a: 1, b: 3 } } },
+    { projectId: undefined }
+  ])
+    await assert.rejects(gate(a.actor, { ...retry, ...change }), { code: 'invalid_approval' })
+  await assert.rejects(gate({ ...b.actor, workspaceId }, retry), { code: 'invalid_approval' })
+  const race = await Promise.allSettled(
+    [1, 2].map(() => gate(a.actor, { ...retry, payload: { nested: { a: 1, b: 2 } } }))
+  )
+  assert.equal(race.filter((item) => item.status === 'fulfilled').length, 1)
+  await assert.rejects(gate(a.actor, retry), { code: 'invalid_approval' })
+  await assert.rejects(gate(a.actor, input), { statusCode: 409 })
+  const [again] = await f.api(queue, a.cookie)
+  await f.api(queue + '/' + again.id, a.cookie, 'POST', { decision: 'reject' })
+  await assert.rejects(gate(a.actor, { ...input, approvalId: again.id }), { code: 'invalid_approval' })
+  for (const url of [a.path + '/projects/' + project.id, a.path]) {
+    await f.api(url, b.cookie, 'DELETE', undefined, 403)
+    const { code, approvalId } = await f.api(url, a.cookie, 'DELETE', undefined, 409)
+    assert.equal(code, 'approval_required')
+    await f.api(queue + '/' + approvalId, a.cookie, 'POST', { decision: 'approve' })
+    await f.api(url, a.cookie, 'DELETE', { approvalId })
+    await f.api(url, a.cookie, 'GET', undefined, url === a.path ? 403 : 404)
+  }
+})
+
+async function anchor(f: Awaited<ReturnType<typeof fixture>>, a: Awaited<ReturnType<typeof f.account>>) {
+  const { id: projectId } = await f.api(a.path + '/projects', a.cookie, 'POST', {
+    name: '테스트',
+    keyPrefix: 'DR'
+  })
+  const anchorId = randomUUID()
+  await f.db
+    .rows(sql`INSERT INTO session_anchors(id,project_id,user_id,title,goal_prompt,color_accent,status)
+    VALUES (${anchorId},${projectId},${a.actor.user.id},'작업','테스트','#abcdef','active')`)
+  return { projectId, anchorId, deviceId: a.actor.deviceId, label: '인증 요청' }
+}
+
+test('2FA device-only inbox and approval, one-use callback and byte wipe, no persisted plaintext', async (t) => {
+  const f = await fixture(t)
+  const a = await f.account()
+  const other = await f.login(a.login)
+  const ws = await f.socket(other.cookie, a.actor.workspaceId)
+  const target = await f.socket(a.cookie, a.actor.workspaceId)
+  const events: ServerEvent[] = []
+  target.on('message', (raw) => events.push(ServerEvent.parse(JSON.parse(raw.toString()))))
+  const opts = await anchor(f, a)
+  const body = { code: '012345' }
+  let bytes: Uint8Array | undefined
+  let calls = 0
+  const id = await f.ctx.security.challenge(a.actor, {
+    ...opts,
+    inject: async (data) => {
+      bytes = data
+      calls++
+      assert(Buffer.from(data).equals(Buffer.from(body.code)))
+    }
+  })
+  ws.send('{"type":"ws:ping"}')
+  assert.equal((await message(ws)).type, 'ws:pong')
+  target.send('{"type":"ws:ping"}')
+  while (events.at(-1)?.type !== 'ws:pong') await message(target)
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ['auth:approval_required', 'auth:2fa_required', 'ws:pong']
+  )
+  const submit = '/auth/2fa/' + id
+  const [challenge] = await f.api(a.path + '/challenges', a.cookie)
+  assert.equal(challenge.id, id)
+  assert(Date.parse(challenge.expiresAt) - Date.now() <= 120_000)
+  const approval = a.path + '/approvals/' + challenge.approvalId
+  assert.deepEqual(await f.api(a.path + '/challenges', other.cookie), [])
+  assert.deepEqual(await f.api(a.path + '/approvals', other.cookie), [])
+  await f.api(approval, other.cookie, 'POST', { decision: 'approve' }, 409)
+  await f.api(submit, a.cookie, 'POST', body, 409)
+  assert.equal(calls, 0)
+  await f.api(approval, a.cookie, 'POST', { decision: 'approve' })
+  await f.api(submit, other.cookie, 'POST', body, 410)
+  await f.api(submit, a.cookie, 'POST', { code: '123' }, 400)
+  await f.api(submit, a.cookie, 'POST', { ...body, extra: true }, 400)
+  const responses = await Promise.all([1, 2].map(() => f.request(submit, a.cookie, 'POST', body)))
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 410])
+  assert.equal(calls, 1)
+  assert(bytes?.every((n) => n === 0))
+  assert.deepEqual(await f.api(a.path + '/challenges', a.cookie), [])
+  const row = await f.db.one(
+    sql`SELECT a.payload_json,a.status,c.label FROM auth_challenges c JOIN approvals a ON a.id=c.approval_id WHERE c.id=${id}`
+  )
+  assert.equal(row?.status, 'consumed')
+  assert.deepEqual(Object.keys(JSON.parse(String(row?.payload_json))), ['digest'])
+  assert(!JSON.stringify(events).includes('"code":'))
+})
+
+test('2FA callback timeout pauses anchor at 120 seconds, rejection and injector errors fail closed', async (t) => {
+  const f = await fixture(t)
+  const a = await f.account()
+  const opts = await anchor(f, a)
+  const status = async () =>
+    (await f.db.one(sql`SELECT status FROM session_anchors WHERE id=${opts.anchorId}`))?.status
+  let calls = 0
+  const create = () =>
+    f.ctx.security.challenge(a.actor, {
+      ...opts,
+      inject: async () => {
+        calls++
+        throw Error('fixture')
+      }
+    })
+  const decision = async (decision: string) => {
+    const [approval] = await f.api(a.path + '/approvals', a.cookie)
+    await f.api(a.path + '/approvals/' + approval.id, a.cookie, 'POST', { decision })
+  }
+  const rejected = await create()
+  await decision('reject')
+  const body = { code: '000000' }
+  await f.api('/auth/2fa/' + rejected, a.cookie, 'POST', body, 410)
+  const broken = await create()
+  await decision('approve')
+  assert.deepEqual(await f.api('/auth/2fa/' + broken, a.cookie, 'POST', body, 409), {
+    code: 'injection_failed'
+  })
+  await f.api('/auth/2fa/' + broken, a.cookie, 'POST', body, 410)
+  await f.db.rows(sql`UPDATE session_anchors SET status='active' WHERE id=${opts.anchorId}`)
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  const timeout = await create()
+  t.mock.timers.tick(119999)
+  assert.equal(await status(), 'active')
+  t.mock.timers.tick(1)
+  await new Promise((resolve) => setImmediate(resolve))
+  for (let i = 0; i < 20 && (await status()) === 'active'; i++)
+    await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(await status(), 'waiting_2fa')
+  t.mock.timers.reset()
+  await f.api('/auth/2fa/' + timeout, a.cookie, 'POST', body, 410)
+  assert.equal(calls, 1)
+})
+
+test('missing Google configuration degrades only Google', async (t) => {
+  const f = await fixture(t)
+  const a = await f.account()
+  assert.deepEqual(await f.api('/google/drive', a.cookie, 'GET', undefined, 503), {
+    code: 'google_not_configured'
+  })
+  await f.api('/auth/me', a.cookie)
+})
+
+test('local day and Monday week boundaries include all-day events across DST', () => {
+  const at = Date.parse('2026-03-08T16:00:00Z')
+  assert.deepEqual(calendarRange('today', 'Asia/Seoul', at), {
+    timeMin: '2026-03-08T15:00:00.000Z',
+    timeMax: '2026-03-09T15:00:00.000Z'
+  })
+  assert.deepEqual(calendarRange('week', 'Asia/Seoul', at), {
+    timeMin: '2026-03-08T15:00:00.000Z',
+    timeMax: '2026-03-15T15:00:00.000Z'
+  })
+  assert.deepEqual(calendarRange('week', 'America/New_York', at), {
+    timeMin: '2026-03-02T05:00:00.000Z',
+    timeMax: '2026-03-09T04:00:00.000Z'
+  })
+})
+
+test('Google fixtures verify PKCE, single use state, encrypted credentials, Calendar and Drive, refresh and reauth isolation', async (t) => {
+  const fixed = Date.parse('2026-12-16T16:00:00Z')
+  t.mock.timers.enable({ apis: ['Date'], now: fixed })
+  process.env.GOOGLE_CLIENT_ID = 'test-client'
+  process.env.GOOGLE_CLIENT_SECRET = randomBytes(32).toString('hex')
+  process.env.GOOGLE_REDIRECT_URI = 'http://127.0.0.1:4310/api/google/callback'
+  process.env.AIBO_TIMEZONE = 'Asia/Seoul'
+  t.after(() => {
+    for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
+  })
+  const f = await fixture(t)
+  const a = await f.account()
+  const other = await f.login(a.login)
+  const original = globalThis.fetch
+  const access = randomUUID(),
+    refresh = randomUUID(),
+    renewed = randomUUID()
+  let pkce = '',
+    scope = '',
+    exchanges = 0,
+    refreshes = 0
+  let mode: 'normal' | 'offline' | 'revoked' = 'normal'
+  let range: 'today' | 'week' = 'today'
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.hostname === '127.0.0.1') return original(input, init)
+    assert.equal(init.redirect, 'error')
+    if (url.href === 'https://oauth2.googleapis.com/token') {
+      assert.equal(init.method, 'POST')
+      const body = init.body as URLSearchParams
+      if (body.get('grant_type') === 'authorization_code') {
+        exchanges++
+        assert.equal(createHash('sha256').update(body.get('code_verifier')!).digest('base64url'), pkce)
+        return Response.json({ access_token: access, refresh_token: refresh, expires_in: 10, scope })
+      }
+      assert(body.get('refresh_token') === refresh)
+      refreshes++
+      if (mode === 'revoked') return Response.json({ error: 'invalid_grant' }, { status: 400 })
+      return Response.json({ access_token: renewed, expires_in: 3600 })
+    }
+    assert.equal(url.origin, 'https://www.googleapis.com')
+    assert(new Headers(init.headers).get('Authorization') === 'Bearer ' + renewed)
+    if (mode === 'offline') return new Response(null, { status: 503 })
+    if (mode === 'revoked') return new Response(null, { status: 401 })
+    if (url.pathname === '/calendar/v3/calendars/primary/events') {
+      const window = calendarRange(range, 'Asia/Seoul', fixed)
+      assert.equal(url.searchParams.get('timeMin'), window.timeMin)
+      assert.equal(url.searchParams.get('timeMax'), window.timeMax)
+      assert.equal(url.searchParams.get('singleEvents'), 'true')
+      return Response.json(
+        url.searchParams.has('pageToken')
+          ? { items: [{ id: 'day', start: { date: '2026-12-17' }, end: { date: '2026-12-18' } }] }
+          : {
+              items: [
+                {
+                  id: 'item',
+                  summary: '일정',
+                  start: { dateTime: '2026-12-17T10:00:00+09:00' },
+                  end: { dateTime: '2026-12-17T11:00:00+09:00' },
+                  htmlLink: 'https://calendar.google.com/event'
+                }
+              ],
+              nextPageToken: 'page2'
+            }
+      )
+    }
+    assert.equal(url.pathname, '/drive/v3/files')
+    assert.equal(url.searchParams.get('orderBy'), 'modifiedTime desc')
+    return Response.json({
+      files: [{ id: 'doc', name: '문서', webViewLink: 'https://docs.google.com/doc' }]
+    })
+  })
+  const start = await f.request('/google/start', a.cookie)
+  assert.equal(start.status, 302)
+  const auth = new URL(start.headers.get('location')!)
+  assert.equal(auth.origin, 'https://accounts.google.com')
+  const params = auth.searchParams
+  assert.equal(params.get('code_challenge_method'), 'S256')
+  pkce = params.get('code_challenge')!
+  scope = params.get('scope')!
+  assert(scope.endsWith('drive.metadata.readonly') && scope.includes('calendar.events.readonly'))
+  const state = params.get('state')!
+  const callback = '/google/callback?code=fixture&state=' + state
+  await f.api(callback, other.cookie, 'GET', undefined, 400)
+  await f.api('/google/callback?code=fixture&state=' + 'x'.repeat(43), a.cookie, 'GET', undefined, 400)
+  assert.equal(exchanges, 0)
+  const response = await f.request(callback, a.cookie)
+  assert.equal(response.status, 302)
+  assert.equal(response.headers.get('location'), '/')
+  await f.api(callback, a.cookie, 'GET', undefined, 400)
+  assert.equal(exchanges, 1)
+  for (range of ['today', 'week'] as const) {
+    const events = await f.api('/google/calendar?range=' + range, a.cookie)
+    assert.equal(events.length, 2)
+    assert.equal(events[0].title, '일정')
+    assert.equal(events[0].start, '2026-12-17T01:00:00.000Z')
+    assert.equal(events[1].start, '2026-12-17')
+  }
+  assert.deepEqual(await f.api('/google/drive', a.cookie), [
+    { id: 'doc', name: '문서', url: 'https://docs.google.com/doc' }
+  ])
+  assert.equal(refreshes, 1)
+  const row = await f.db.one<{ token_ciphertext: string }>(
+    sql`SELECT token_ciphertext FROM google_connections WHERE user_id=${a.actor.user.id}`
+  )
+  assert(row && ![access, renewed, refresh].some((raw) => row.token_ciphertext.includes(raw)))
+  mode = 'offline'
+  await f.api('/google/drive', a.cookie, 'GET', undefined, 503)
+  mode = 'revoked'
+  const ws = await f.socket(a.cookie, a.actor.workspaceId)
+  const notice = message(ws)
+  assert.deepEqual(await f.api('/google/drive', a.cookie, 'GET', undefined, 409), {
+    code: 'google_reauth'
+  })
+  assert.equal((await notice).type, 'google:reauth')
+  await f.api(a.path, a.cookie)
+  await f.db.rows(
+    sql`UPDATE google_connections SET token_ciphertext='invalid' WHERE user_id=${a.actor.user.id}`
+  )
+  await f.api('/google/calendar', a.cookie, 'GET', undefined, 409)
+})
+
+test('configured HTTPS cookie and CSRF checks reject missing browser origins and foreign sites', async (t) => {
+  const origin = 'https://aibo.example.org'
+  process.env.PUBLIC_ORIGIN = origin
+  t.after(() => {
+    delete process.env.PUBLIC_ORIGIN
+  })
+  const app = await createApp(await connect('sqlite::memory:'), [installSecurity])
+  t.after(() => app.close())
+  const registration = await app.inject({
+    url: '/api/auth/register',
+    method: 'POST',
+    headers: { origin },
+    payload: { name: '사용자', email: 'user@example.org', password: randomUUID() }
+  })
+  assert.equal(registration.statusCode, 200)
+  const cookie = String(registration.headers['set-cookie'])
+  assert(cookie.includes('; Secure'))
+  for (const headers of [
+    { origin: 'null' },
+    { origin, 'sec-fetch-site': 'cross-site' },
+    { 'sec-fetch-mode': 'cors' },
+    { referer: 'https://aibo.example.org.evil.test/' }
+  ]) {
+    const result = await app.inject({
+      url: '/api/auth/logout',
+      method: 'POST',
+      headers: { ...headers, cookie: cookie.split(';')[0] }
+    })
+    assert.equal(result.statusCode, 403)
+  }
+  const valid = await app.inject({ url: '/api/auth/me', headers: { cookie: cookie.split(';')[0] } })
+  assert.equal(valid.statusCode, 200)
+})
