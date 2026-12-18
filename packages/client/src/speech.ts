@@ -141,13 +141,50 @@ export function useSpeech(workspaceId: string) {
   )
   return { frame, caption, playing, stop, speak }
 }
+// MediaRecorder outputs WebM on Chromium and usually MP4 on WebKit.
+// Decode in the same browser and send one portable PCM16 channel to STT.
+export async function microphoneWav(recording: Blob, signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  if (!recording.size || recording.size > 12 * 1024 * 1024) throw Error('invalid_recording')
+  const rate = 16000
+  const decoder = new OfflineAudioContext(1, 1, rate)
+  const decoded = await decoder.decodeAudioData(await recording.arrayBuffer())
+  signal?.throwIfAborted()
+  if (!decoded.length || decoded.duration > 120 || decoded.numberOfChannels > 8)
+    throw Error('invalid_recording')
+  const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i))
+  const bytes = new ArrayBuffer(44 + decoded.length * 2)
+  const view = new DataView(bytes)
+  const tag = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i))
+  }
+  tag(0, 'RIFF')
+  view.setUint32(4, bytes.byteLength - 8, true)
+  tag(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, decoded.sampleRate, true)
+  view.setUint32(28, decoded.sampleRate * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  tag(36, 'data')
+  view.setUint32(40, decoded.length * 2, true)
+  for (let i = 0; i < decoded.length; i++) {
+    let value = 0
+    for (const channel of channels) value += channel[i]
+    const sample = Math.min(1, Math.max(-1, value / channels.length))
+    view.setInt16(44 + i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true)
+  }
+  return new Blob([bytes], { type: 'audio/wav' })
+}
 export async function transcribe(
   workspaceId: string,
   file: Blob,
   signal?: AbortSignal
 ): Promise<string> {
   const data = new FormData()
-  data.set('file', file, 'microphone')
+  data.set('file', await microphoneWav(file, signal), 'microphone.wav')
   const response = await fetch(workspacePath(workspaceId) + '/voice/transcribe', {
     method: 'POST',
     body: data,

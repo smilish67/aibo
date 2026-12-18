@@ -21,7 +21,9 @@
     "contracts": "node scripts/contracts.mjs",
     "verify": "npm run contracts && npm run typecheck && npm test",
     "build": "npm run build --workspaces --if-present",
-    "test:stage": "node tests/stage/probe.mjs"
+    "test:stage": "node tests/stage/probe.mjs",
+    "test:microphone": "node tests/stage/microphone.mjs",
+    "test:tailnet": "bash tests/stage/tailnet.sh"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

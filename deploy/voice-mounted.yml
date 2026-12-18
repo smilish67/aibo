@@ -1,0 +1,39 @@
+# Optional reuse of a trusted existing Python 3.12 GPU installation on the Docker host.
+# Combine with deploy/docker-compose.yml. Host packages and model weights stay read-only.
+services:
+  aibo-voice-worker:
+    gpus: all
+    shm_size: 1gb
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:exec,size=2048m,mode=1777
+    environment:
+      HOME: /tmp
+      PYTHONPATH: /opt/voice-libs
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      VOICE_DEVICE: cuda
+      VOICE_REQUIRE_CHARACTER: "true"
+      VOICE_TTS_MODEL_PATH: ${VOICE_TTS_MODEL_PATH:-/data/models/kurisu}
+      VOICE_STT_MODEL_PATH: ${VOICE_STT_MODEL_PATH:-/data/models/whisper-turbo}
+      VOICE_TTS_SPEAKER_MAP: ${VOICE_TTS_SPEAKER_MAP:-}
+      VOICE_DEFAULT_LANGUAGE: ${VOICE_DEFAULT_LANGUAGE:-ko}
+      VOICE_PRELOAD: ${VOICE_PRELOAD:-none}
+      OMP_NUM_THREADS: "3"
+      MKL_NUM_THREADS: "3"
+    volumes:
+      - type: bind
+        source: ${VOICE_SITE_PACKAGES:?Set VOICE_SITE_PACKAGES to the host Python 3.12 site-packages path}
+        target: /opt/voice-libs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${VOICE_MODELS_HOST_DIR:?Set VOICE_MODELS_HOST_DIR to a host model directory}
+        target: /data/models
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
