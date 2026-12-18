@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'"
+  />
+  <title>아이보 · 문서 편집기 테스트</title>
+  <style>
+    body {
+      margin: 0;
+      display: grid;
+      grid-template-rows: 44px minmax(0, 1fr);
+      height: 100dvh;
+      color-scheme: dark;
+      color: #e2e6ef;
+      background: #12151b;
+      font: 14px system-ui;
+    }
+    body > header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-inline: 16px;
+      background: #191d25;
+    }
+    body > header strong {
+      margin-right: auto;
+    }
+    body > header button {
+      border: 0;
+      border-radius: 5px;
+      padding: 6px 12px;
+      color: inherit;
+      background: transparent;
+      cursor: pointer;
+    }
+    body > header button[aria-pressed='true'] {
+      background: #353e52;
+    }
+    body > main {
+      min-width: 0;
+      min-height: 0;
+    }
+    body > aside {
+      height: 210px;
+      overflow: hidden;
+    }
+    body:has(> aside:empty) > aside {
+      display: none;
+    }
+    body:not(:has(> aside:empty)) {
+      grid-template-rows: 44px minmax(0, 1fr) 210px;
+    }
+  </style>
+  <header>
+    <strong>회의 기록</strong><button id="page">페이지</button><button id="edgeless">캔버스</button>
+  </header>
+  <main></main>
+  <aside></aside>
+  <script type="module" src="./editor-fixture.ts"></script>
+</html>

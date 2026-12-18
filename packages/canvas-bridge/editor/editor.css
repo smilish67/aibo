@@ -1,0 +1,170 @@
+.aibo-document {
+  --affine-editor-width: 900px;
+  --affine-editor-side-padding: 68px;
+  --affine-editor-bottom-padding: 30vh;
+  --affine-font-family: 'Pretendard', 'Noto Sans KR', system-ui, sans-serif;
+  --affine-font-base: 16px;
+  --affine-line-height: 1.72;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font: 14px/1.5 var(--affine-font-family);
+  color: var(--affine-text-primary-color);
+  background: var(--affine-background-primary-color);
+  word-break: normal;
+  overflow-wrap: anywhere;
+  isolation: isolate;
+}
+.aibo-document[data-theme='dark'] {
+  --affine-background-primary-color: #12151b;
+  --affine-background-secondary-color: #1a1f29;
+  --affine-text-primary-color: #e2e6ef;
+  --affine-edgeless-grid-color: #383e4a;
+}
+.aibo-document *,
+.aibo-document *::before,
+.aibo-document *::after {
+  box-sizing: border-box;
+}
+.aibo-document .affine-page-viewport,
+.aibo-document .affine-edgeless-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  container: viewport / inline-size;
+}
+.aibo-document .affine-page-viewport {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: clamp(18px, 4vh, 54px);
+}
+.aibo-document editor-host {
+  display: block;
+  height: 100%;
+  outline: none;
+}
+.aibo-document editor-host affine-link a {
+  display: inline;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  text-decoration: underline;
+  color: var(--affine-link-color, var(--affine-primary-color));
+}
+.aibo-document .inline-editor:focus-visible {
+  outline: none;
+}
+.aibo-document .aibo-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex: none;
+  white-space: nowrap;
+  font-size: 13px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--affine-border-color);
+}
+.aibo-document .aibo-tools button {
+  font: inherit;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  justify-content: center;
+  padding: 0 6px;
+}
+.aibo-document .aibo-tools button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.aibo-document .aibo-tools button:enabled:hover {
+  background: var(--affine-hover-color);
+}
+.aibo-document .aibo-tools button:focus-visible {
+  outline: 2px solid var(--affine-primary-color);
+}
+
+.aibo-document .aibo-tools:empty,
+.aibo-document .aibo-panel:empty {
+  display: none;
+}
+.aibo-document .aibo-tools button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.aibo-document .aibo-tools button svg[fill='none'] {
+  fill: none;
+}
+.aibo-document .aibo-tools button:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--affine-hover-color);
+  color: var(--affine-primary-color);
+}
+.aibo-document .aibo-tools span {
+  flex: 1;
+}
+.aibo-document .aibo-tools i {
+  width: 1px;
+  height: 16px;
+  flex: none;
+  margin: 0 5px;
+  background: var(--affine-border-color);
+}
+.aibo-document .aibo-panel {
+  position: absolute;
+  right: 0;
+  top: 44px;
+  bottom: 0;
+  width: min(288px, 85%);
+  z-index: 5;
+  border-left: 1px solid var(--affine-border-color);
+  box-shadow: -8px 0 18px #0001;
+}
+.aibo-document .aibo-panel > * {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+.aibo-document .aibo-notice {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  z-index: 8;
+  white-space: pre-wrap;
+  background: var(--affine-background-secondary-color);
+  padding: 10px 15px;
+  border-radius: 7px;
+  box-shadow: 0 3px 20px #0003;
+  border: 1px solid var(--affine-border-color);
+}
+.aibo-document .aibo-notice button {
+  margin-inline-start: 12px;
+  background: transparent;
+  color: var(--affine-primary-color);
+  font: inherit;
+  border: none;
+  cursor: pointer;
+}
+.aibo-document .affine-page-root-block-container {
+  min-height: 100%;
+  height: auto;
+}
+.aibo-document :is(affine-page-root, affine-edgeless-note, rich-text):focus-visible {
+  outline: none;
+}

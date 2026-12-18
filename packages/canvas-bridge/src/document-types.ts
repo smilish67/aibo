@@ -1,5 +1,9 @@
 /** Public host boundary. The mode changes the view, never the document identity. */
 export type DocumentMode = 'page' | 'edgeless'
+export interface DocumentChoice {
+  id: string
+  title: string
+}
 
 export interface DocumentOptions {
   id: string
@@ -11,6 +15,10 @@ export interface DocumentOptions {
   onError?: (error: unknown) => void
   getBlob?: (id: string) => Promise<Blob | null>
   putBlob?: (id: string, blob: Blob) => Promise<void>
+  documents?: DocumentChoice[]
+  onOpenDocument?: (id: string) => void
+  onCreateDocument?: (title: string, mode: DocumentMode) => Promise<DocumentChoice>
+  onModeChange?: (mode: DocumentMode) => void
 }
 
 export interface DocumentHandle {
@@ -21,10 +29,13 @@ export interface DocumentHandle {
   snapshot(): { data: Uint8Array; plainText: string }
   /** Insert user-selected material into the active document. */
   insertText(text: string): void | Promise<void>
+  focusStart?(prepend?: string): void | Promise<void>
+  setDocuments?(documents: DocumentChoice[]): void
+  references?(): string[]
+  markdown?(): string | Promise<string>
+  html?(): string | Promise<string>
+  exportFile?(format: 'markdown' | 'html'): Promise<Blob>
   destroy(): void
 }
 
-export type MountDocument = (
-  container: HTMLElement,
-  options: DocumentOptions
-) => Promise<DocumentHandle>
+export type MountDocument = (container: HTMLElement, options: DocumentOptions) => Promise<DocumentHandle>

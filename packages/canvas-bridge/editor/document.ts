@@ -1,0 +1,241 @@
+import { FeatureFlagService, EmbedIframeService } from '@blocksuite/affine/shared/services'
+import { NoteBlockModel, NoteDisplayMode, TableBlockModel } from '@blocksuite/affine/model'
+import { SurfaceBlockModel } from '@blocksuite/affine/blocks/surface'
+import { Text, type BlockModel, type Store, type YBlock } from '@blocksuite/store'
+import * as Y from 'yjs'
+import { boardDocument } from '../engine/document.ts'
+import type { DocumentOptions } from '../src/document-types.ts'
+import { stores } from './extensions.ts'
+
+export const maxFileSize = 32 * 1024 * 1024 // Core multipart upload limit
+const remote = Symbol('remote')
+
+export function pageNote(store: Store) {
+  const note = store.root?.children.find(
+    (block) =>
+      block instanceof NoteBlockModel && block.props.displayMode !== NoteDisplayMode.EdgelessOnly
+  )
+  if (note) return note
+  const id = store.addBlock('affine:note', {}, store.root!)
+  return store.getBlock(id)!.model
+}
+
+function paragraphs(store: Store, parent: string, value: string, seed = false) {
+  let index = 0
+  for (const line of value.split(/\r\n?|\n/)) {
+    store.addBlock(
+      'affine:paragraph',
+      { ...(seed ? { id: 'p-' + index++ } : {}), text: new Text(line) },
+      parent
+    )
+  }
+}
+
+// Give two clients opening the same unsaved document a common Yjs ancestor.
+// Only this throwaway seed uses the reserved client ID. Real edits always use
+// the live document's random client ID.
+function seed(id: string, initialText = '') {
+  const doc = boardDocument(id)
+  if (doc.meta) doc.meta.title = ''
+  doc.spaceDoc.clientID = 0
+  const store = doc.getStore({ extensions: stores.get('store') }).load()
+  try {
+    const root = store.addBlock('affine:page', { id: 'page', title: new Text() })
+    store.addBlock('affine:surface', { id: 'surface' }, root)
+    const note = store.addBlock('affine:note', { id: 'note', xywh: '[0,0,660,128]' }, root)
+    paragraphs(store, note, initialText, true)
+    return Y.encodeStateAsUpdate(doc.spaceDoc)
+  } finally {
+    store.dispose()
+    doc.dispose()
+  }
+}
+
+function plainText(store: Store) {
+  const lines: string[] = []
+  const visit = (block: BlockModel) => {
+    if (block.text) lines.push(block.text.toString())
+    if (block instanceof TableBlockModel) {
+      const { rows, columns, cells } = block.props
+      const byOrder = (a: { order: string }, b: { order: string }) =>
+        a.order < b.order ? -1 : a.order > b.order ? 1 : 0
+      const cols = Object.values(columns).sort(byOrder)
+      for (const row of Object.values(rows).sort(byOrder))
+        lines.push(
+          cols.map((col) => cells[row.rowId + ':' + col.columnId]?.text.toString() ?? '').join('\t')
+        )
+    }
+    if (block instanceof SurfaceBlockModel) {
+      for (const element of block.elementModels) {
+        if ('text' in element && element.text) lines.push(String(element.text))
+      }
+    }
+    for (const key of ['title', 'name', 'caption'] as const) {
+      const value = (block.props as Record<string, unknown>)[key]
+      if (value && block !== store.root) lines.push(String(value))
+    }
+    block.children.forEach(visit)
+  }
+  if (store.root) visit(store.root)
+  return lines.join('\n')
+}
+
+export function openDocument(options: DocumentOptions, signal: AbortSignal) {
+  const { id, readOnly, onError } = options
+  const doc = boardDocument(id)
+  if (doc.meta) doc.meta.title = ''
+  const y = doc.spaceDoc
+  // Each workspace owns its own MemoryBlobSource. Keep BlockSuite's SHA-256
+  // naming and await host persistence before creating a referencing block.
+  const source = doc.workspace.blobSync.main
+  const read = source.get.bind(source)
+  const write = source.set.bind(source)
+  source.readonly = readOnly
+  source.get = async (key) => {
+    if (signal.aborted || !/^[A-Za-z0-9_-]{43}=$/.test(key)) return null
+    try {
+      const cached = await read(key)
+      if (cached || !options.getBlob || signal.aborted) return cached
+      const blob = await options.getBlob(key)
+      if (signal.aborted) return null
+      if (!blob) return null
+      const value = new Blob([blob], { type: blob.type })
+      await write(key, value)
+      return value
+    } catch (error) {
+      if (!signal.aborted) onError?.(error)
+      return null
+    }
+  }
+  source.set = async (key, blob) => {
+    if (readOnly || signal.aborted) throw Error('파일을 추가할 수 없습니다.')
+    try {
+      if (blob.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있습니다.')
+      await options.putBlob?.(key, blob)
+    } catch (error) {
+      if (!signal.aborted) onError?.(error)
+      throw Error('파일을 저장할 수 없습니다.')
+    }
+    signal.throwIfAborted()
+    return write(key, new Blob([blob], { type: blob.type }))
+  }
+
+  // Drag previews, frame panels and surface references request filtered stores
+  // through doc.getStore({query}). They need the exact same block schema.
+  const extensions = [...stores.get('store'), EmbedIframeService]
+  const getStore = doc.getStore
+  const previews = new Set<Store>()
+  doc.getStore = (settings = {}) => {
+    const filtered = getStore({ extensions, ...settings, readonly: readOnly || settings.readonly })
+    previews.add(filtered)
+    return filtered
+  }
+  const store = doc.getStore({ id }).load()
+  signal.addEventListener(
+    'abort',
+    () => {
+      for (const view of previews) view.dispose()
+      doc.dispose()
+    },
+    { once: true }
+  )
+
+  const apply = (data: Uint8Array) => {
+    if (signal.aborted) return
+    // Never let a damaged or unrelated full snapshot partially mutate the
+    // live store. The host contract exchanges full state, not deltas.
+    const check = new Y.Doc()
+    try {
+      Y.applyUpdate(check, data)
+      if (check.store.pendingStructs || check.store.pendingDs)
+        throw Error('문서의 편집 기록이 불완전합니다.')
+      const blocks = check.getMap<YBlock>('blocks')
+      let roots = 0,
+        surfaces = 0
+      for (const [key, block] of blocks) {
+        const flavour = block.get('sys:flavour')
+        if (
+          typeof flavour !== 'string' ||
+          !store.schema.flavourSchemaMap.has(flavour) ||
+          key !== block.get('sys:id')
+        )
+          throw Error('지원하지 않는 블록입니다.')
+        if (flavour === 'affine:page') {
+          if (store.root && store.root.id !== key) throw Error('문서의 편집 기록이 다릅니다.')
+          roots++
+        }
+        if (flavour === 'affine:surface') surfaces++
+      }
+      if (roots !== 1 || surfaces !== 1) throw Error('문서를 읽을 수 없습니다.')
+      // A pair of concurrent nested moves can introduce a cycle on merge.
+      if (store.root) Y.applyUpdate(check, Y.encodeStateAsUpdate(y))
+      const active = new Set<string>()
+      const visited = new Set<string>()
+      const validate = (id: string) => {
+        if (visited.has(id)) return
+        if (active.has(id)) throw Error('문서의 블록 구조가 올바르지 않습니다.')
+        active.add(id)
+        const block = blocks.get(id)
+        if (block) {
+          const children = block.get('sys:children')
+          if (!(children instanceof Y.Array)) throw Error('문서의 하위 블록을 읽을 수 없습니다.')
+          children.forEach(validate)
+        }
+        visited.add(id)
+        active.delete(id)
+      }
+      blocks.forEach((_, id) => validate(id))
+    } finally {
+      check.destroy()
+    }
+    Y.applyUpdate(y, data, remote)
+  }
+  apply(options.snapshot?.length ? options.snapshot : seed(id, options.initialText))
+  store.resetHistory()
+  const flags = store.get(FeatureFlagService)
+  flags.setFlag('enable_callout', true)
+  flags.setFlag('enable_ai_onboarding', false)
+  flags.setFlag('enable_ai_chat_block', false)
+  const snapshot = () => ({ data: Y.encodeStateAsUpdate(y), plainText: plainText(store) })
+  let pending = false
+  y.on('update', (_update, origin, _doc, transaction) => {
+    if (
+      readOnly ||
+      !transaction.local ||
+      origin === remote ||
+      origin === 'aibo:layout' ||
+      pending ||
+      signal.aborted
+    )
+      return
+    pending = true
+    queueMicrotask(() => {
+      pending = false
+      if (signal.aborted) return
+      try {
+        const state = snapshot()
+        options.onChange(state.data, state.plainText)
+      } catch (error) {
+        onError?.(error)
+      }
+    })
+  })
+  function insertText(value: string) {
+    if (!value || signal.aborted || readOnly) return
+    const note = pageNote(store)
+    store.captureSync()
+    store.transact(() => {
+      const first = note.children[0]
+      if (
+        note.children.length === 1 &&
+        first.flavour === 'affine:paragraph' &&
+        !first.text?.length &&
+        !first.children.length
+      )
+        store.deleteBlock(first)
+      paragraphs(store, note.id, value)
+    })
+    store.captureSync()
+  }
+  return { store, apply, snapshot, insertText }
+}

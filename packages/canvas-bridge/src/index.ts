@@ -23,3 +23,12 @@ export async function mountBoard(container: HTMLElement, options: BoardOptions):
   const { mount } = await import('#engine')
   return mount(container, options)
 }
+
+export { mountDocument } from './editor.ts'
+export type {
+  DocumentChoice,
+  DocumentMode,
+  DocumentOptions,
+  DocumentHandle,
+  MountDocument
+} from './document-types.ts'

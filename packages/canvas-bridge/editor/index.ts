@@ -1,0 +1,145 @@
+import { controls } from './tools.ts'
+import { BlockStdScope } from '@blocksuite/std'
+import {
+  DocModeExtension,
+  FileSizeLimitProvider,
+  LinkPreviewServiceIdentifier,
+  ThemeExtensionIdentifier
+} from '@blocksuite/affine/shared/services'
+import { SlashMenuExtension } from '@blocksuite/affine/widgets/slash-menu'
+import { Subject } from 'rxjs'
+import type { DocumentMode, MountDocument } from '../src/document-types.ts'
+import { maxFileSize, openDocument, pageNote } from './document.ts'
+import { focusTextModel } from '@blocksuite/affine/rich-text'
+import { Text } from '@blocksuite/store'
+import { documentLinks } from './links.ts'
+import { conversions } from './adapters.ts'
+import { views } from './extensions.ts'
+import { localize } from './locale.ts'
+import { installTheme } from './theme.ts'
+
+export const mount: MountDocument = async (container, options) => {
+  const lifetime = new AbortController()
+  const root = document.createElement('section')
+  root.className = 'aibo-document'
+  root.lang = 'ko'
+  const viewport = document.createElement('div')
+  const changes = new Subject<DocumentMode>()
+  function reset() {
+    for (const menu of document.querySelectorAll('affine-slash-menu')) {
+      if (
+        'context' in menu &&
+        (menu.context as { std: BlockStdScope }).std.host.closest('.aibo-document') === root
+      )
+        menu.remove()
+    }
+    tools?.reset()
+  }
+  let tools: ReturnType<typeof controls> | undefined
+  function destroy() {
+    if (lifetime.signal.aborted) return
+    reset()
+    root.remove()
+    lifetime.abort()
+    changes.complete()
+  }
+  try {
+    const { store, ...api } = openDocument(options, lifetime.signal)
+    const { extensions, ...links } = documentLinks(store, options, lifetime.signal)
+    const { importFile, ...exports } = conversions(store, lifetime.signal)
+    let active: BlockStdScope
+    const theme = installTheme(container, root, lifetime.signal)
+    let mode: DocumentMode | undefined
+    let primary = options.mode
+    // Adapted from AFFiNE's patchDocModeService (toeverything contributors, MIT).
+    // https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/blocksuite/view-extensions/editor-view/doc-mode-service.ts
+    // 2026-12-18: one local document and host-owned view controls.
+    const modeExtension = DocModeExtension({
+      getEditorMode: () => mode ?? null,
+      setEditorMode: (next) => {
+        void setMode(next)
+          .then(() => options.onModeChange?.(next))
+          .catch((error) => options.onError?.(error))
+      },
+      getPrimaryMode: () => primary,
+      setPrimaryMode: (next) => changes.next((primary = next)),
+      togglePrimaryMode: () => {
+        changes.next((primary = primary === 'page' ? 'edgeless' : 'page'))
+        return primary
+      },
+      onPrimaryModeChange: (handler) => changes.subscribe(handler)
+    })
+    tools = controls(root, importFile, (error) => options.onError?.(error))
+    root.append(viewport)
+    container.append(root)
+    let pageScroll = 0
+    async function setMode(next: DocumentMode) {
+      if (lifetime.signal.aborted || next === mode) return
+      if (mode === 'page') pageScroll = viewport.scrollTop
+      reset()
+      viewport.replaceChildren()
+      mode = next
+      viewport.className = 'affine-' + mode + '-viewport'
+      root.ariaLabel = mode === 'page' ? '문서 본문' : '자유 캔버스'
+      const std = new BlockStdScope({
+        store,
+        extensions: [
+          ...views.get(mode),
+          modeExtension,
+          ...extensions,
+          ...tools!.extensions,
+          {
+            setup(di) {
+              di.addImpl(ThemeExtensionIdentifier, () => ({
+                getAppTheme: () => theme,
+                getEdgelessTheme: () => theme
+              }))
+              di.override(FileSizeLimitProvider, () => ({ maxFileSize }))
+              di.override(LinkPreviewServiceIdentifier, () => ({
+                endpoint: '',
+                setEndpoint() {},
+                query: async () => ({})
+              }))
+            }
+          }
+        ]
+      })
+      active = std
+      const config = std.get(SlashMenuExtension).config
+      const items = config.items
+      config.items = (ctx) => (typeof items === 'function' ? items(ctx) : items).map(localize)
+      const editor = std.render()
+      viewport.append(editor)
+      await editor.updateComplete
+      if (editor.isConnected) tools!.bind(std, next)
+      if (editor.isConnected && next === 'page') viewport.scrollTop = pageScroll
+    }
+    await setMode(options.mode)
+    // AFFiNE / BlockSuite contributors, MIT. Host splits the title and handles IME.
+    // https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/blocksuite/affine/fragments/doc-title/src/doc-title.ts#L89-L132
+    // 2026-12-18: support a separate Korean title field outside editor-host.
+    async function focusStart(prepend?: string) {
+      if (lifetime.signal.aborted || store.readonly) return
+      if (mode !== 'page') {
+        await setMode('page')
+        if (lifetime.signal.aborted) return
+        options.onModeChange?.('page')
+      }
+      const note = pageNote(store)
+      const existing =
+        prepend === undefined &&
+        note.children.find((block) =>
+          ['affine:paragraph', 'affine:list', 'affine:code'].includes(block.flavour)
+        )
+      const id = existing
+        ? existing.id
+        : store.addBlock('affine:paragraph', { text: new Text(prepend ?? '') }, note, 0)
+      viewport.scrollTop = 0
+      focusTextModel(active, id)
+    }
+    return { ...api, ...links, ...exports, focusStart, setMode, destroy }
+  } catch (error) {
+    destroy()
+    throw error
+  }
+}
