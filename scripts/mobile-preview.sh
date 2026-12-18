@@ -11,11 +11,13 @@ stage=$(mktemp -d "${TMPDIR:-/tmp}/aibo-mobile.XXXXXXXX")
 trap 'node -e "require(\"node:fs\").rmSync(process.argv[1], {recursive:true,force:true})" "$stage"' EXIT
 git archive HEAD | tar -xf - -C "$stage"
 git archive "$candidate" apps/mobile | tar -xf - -C "$stage"
+git ls-tree -r --name-only "$candidate" apps/mobile >> "$stage/deploy/source-files.txt"
 (
   cd "$stage"
   npm ci --no-fund --no-audit
   npm run typecheck
   npm run build -w @aibo/desktop -w @aibo/mobile
+  node scripts/source-release.mjs --mobile
   npm test -w @aibo/mobile
   npm run test:cross
 )

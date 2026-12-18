@@ -12,6 +12,7 @@ const types: Record<string, string> = {
   svg: 'image/svg+xml',
   webmanifest: 'application/manifest+json',
   txt: 'text/plain; charset=utf-8',
+  zip: 'application/zip',
   png: 'image/png',
   webp: 'image/webp',
   woff2: 'font/woff2',
@@ -55,7 +56,7 @@ export function serveShell(root?: string): Module {
         if (!/^(?:assets\/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(name)) continue
         const ext = name.split('.').at(-1)!
         const mime = types[ext]
-        if (!mime) continue
+        if (!mime || (ext === 'zip' && name !== 'aibo-source.zip')) continue
         const data = await readFile(join(folder, name))
         const hash = createHash('sha256').update(data).digest('base64url')
         const etag = 'W/"' + hash + '"'
@@ -77,6 +78,7 @@ export function serveShell(root?: string): Module {
             .header('X-Content-Type-Options', 'nosniff')
             .header('Referrer-Policy', 'no-referrer')
             .header('Cross-Origin-Resource-Policy', 'same-origin')
+          if (ext === 'zip') reply.header('Content-Disposition', 'attachment; filename="aibo-source.zip"')
           if (ext === 'html')
             reply
               .header('Content-Security-Policy', htmlPolicy)

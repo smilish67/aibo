@@ -347,6 +347,17 @@ function Layout({
             Google 다시 연결
           </a>
         )}
+        <a
+          className="d-source"
+          title="소스 코드와 라이선스"
+          aria-label="소스 코드와 라이선스"
+          href="./source.html"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span aria-hidden="true">&lt;/&gt;</span>
+          <span>소스 코드</span>
+        </a>
         <span className={'d-network ' + network}>
           {network === 'online' ? (
             <>

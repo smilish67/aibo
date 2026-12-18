@@ -127,6 +127,14 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
       >
         {signup ? '기존 계정으로 로그인' : '처음이신가요? 계정 만들기'}
       </button>
+      <a
+        href="./source.html"
+        rel="noopener noreferrer"
+        target="_blank"
+        style={{ color: 'inherit', fontSize: 13, textAlign: 'center' }}
+      >
+        소스 코드와 라이선스
+      </a>
     </form>
   )
 }

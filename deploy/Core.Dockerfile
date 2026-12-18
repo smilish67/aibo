@@ -1,10 +1,13 @@
 FROM node:24-bookworm-slim AS shell
 WORKDIR /aibo
-COPY package.json package-lock.json tsconfig.json ./
+COPY .gitignore .dockerignore .prettierrc.json AGENTS.md LICENSE NOTICE.md README.md compose.yaml package.json package-lock.json tsconfig.json ./
+COPY LICENSES LICENSES
+COPY deploy deploy
+COPY scripts scripts
+COPY tests tests
+COPY docs docs
 COPY packages packages
-COPY apps/core/package.json apps/core/
-COPY apps/desktop apps/desktop
-COPY apps/mobile apps/mobile
+COPY apps apps
 RUN npm ci --ignore-scripts --no-fund --no-audit \
     && npm run build --if-present -w @aibo/canvas-bridge \
     && npm run build --if-present -w @aibo/desktop -w @aibo/mobile \

@@ -14,7 +14,25 @@ function coreOrigin(value = loopback) {
 // The production renderer has a single entry point. Never host an API result,
 // attachment, blob or a preview as an application document.
 function desktop(url, origin) {
-  return url?.split('#', 1)[0] === origin + '/'
+  const base = origin + '/'
+  const target = url?.split('#', 1)[0]
+  if (target === base) return true
+  if (!target?.startsWith(base + '?')) return false
+  // The renderer can replace the history entry with an internal share URL.
+  // Keep the same-origin shell eligible for microphone and window controls
+  // without admitting other routes or OAuth callback parameters.
+  const query = new URLSearchParams(target.slice(base.length + 1))
+  const kind = ['issue', 'thread', 'document'].filter((name) => query.has(name))
+  if (kind.length !== 1) return false
+  const required = ['workspace', kind[0]]
+  if (kind[0] === 'document') {
+    if (!['page', 'edgeless'].includes(query.get('mode'))) return false
+    required.push('project', 'mode')
+  }
+  return (
+    query.size === required.length &&
+    required.every((key) => query.has(key) && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(query.get(key)))
+  )
 }
 
 function preview(url, origin) {

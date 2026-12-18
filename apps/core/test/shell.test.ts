@@ -15,6 +15,9 @@ test('ships isolated shells with CSP, compressed immutable assets and no data ro
     await mkdir(join(dist, 'assets'), { recursive: true })
     await writeFile(join(dist, 'index.html'), '<title>' + name + '</title>')
     await writeFile(join(dist, 'assets', 'index-v1.js'), bundle)
+    await writeFile(join(dist, 'source.html'), '<a href="aibo-source.zip">source</a>')
+    await writeFile(join(dist, 'aibo-source.zip'), 'source-only')
+    await writeFile(join(dist, 'private.zip'), 'private')
     await writeFile(join(dist, '.env'), 'private')
     await symlink(join(dist, '.env'), join(dist, 'escape.js'))
   }
@@ -27,6 +30,12 @@ test('ships isolated shells with CSP, compressed immutable assets and no data ro
     assert.equal(doc.status, 200)
     assert.equal(await doc.text(), '<title>' + name + '</title>')
     assert.equal(doc.headers.get('cache-control'), 'no-cache')
+    assert.equal((await fetch(doc.url + 'source.html')).status, 200)
+    const release = await fetch(doc.url + 'aibo-source.zip')
+    assert.equal(release.headers.get('content-type'), 'application/zip')
+    assert.match(release.headers.get('content-disposition')!, /^attachment;/)
+    assert.equal(await release.text(), 'source-only')
+    assert.equal((await fetch(doc.url + 'private.zip')).status, 404)
     const policy = doc.headers.get('content-security-policy')!
     assert.match(policy, /script-src 'self' 'wasm-unsafe-eval';/)
     assert.doesNotMatch(policy, /'unsafe-eval'/)

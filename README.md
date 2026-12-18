@@ -2,7 +2,7 @@
 
 아이보는 한 계정으로 프로젝트의 보드, 파일, 이슈, 채널과 연결된 오르카 터미널을 쓰는 개인 작업실입니다. 아마데우스는 그 안에서 자료를 함께 보고 음성이나 글로 응답하는 캐릭터입니다. 서버를 켜 두면 앱 점검과 아르카디아의 야간 작업은 데스크톱 창을 닫은 뒤에도 이어집니다.
 
-제품 기준은 [핸드오버 명세 v1.0](docs/AIBO-HANDOVER-SPEC.md)입니다. [완료 기준과 검증 범위](docs/verification.md), [운영과 연결 설정](docs/operations.md), [휴대폰 검증](docs/field.md)을 구분해 두었습니다.
+이 브랜치의 기준은 [핸드오버 명세](docs/AIBO-HANDOVER-SPEC.md), [우선 적용할 UX 규칙](docs/UX-RULES.md), [오픈소스 적용 범위](docs/ux/upstream.md)입니다. [사용 경험 가이드](docs/ux/experience.md)에 작업 흐름과 검수 방법을 정리했습니다. [기존 버전 검증](docs/verification.md)과 [운영 설정](docs/operations.md), [휴대폰 검증](docs/field.md)은 범위를 따로 표시합니다.
 
 > 모바일은 실기기 검증 후보입니다. 5G 휴대폰에서 T4.3을 확인하기 전까지 [별도 브랜치](https://github.com/smilish67/aibo/tree/smilish67/aibo-f/apps/mobile)에 둡니다. 데스크톱 브랜치에서 후보 빌드를 함께 열 수 있습니다.
 
@@ -47,4 +47,4 @@ docker compose start --wait
 
 Node.js 22.17 이상에서 `npm ci`, `npm run verify`, `npm run build`를 순서대로 실행합니다. `npm run dev`는 `DATABASE_URL`이 없으면 SQLite를 사용합니다. [패키지 경계](docs/interfaces.md)와 [고정 계약](docs/contracts.lock.json)은 `npm run contracts`로 검사합니다. 전체 재현 절차는 [검증표](docs/verification.md)에 있습니다.
 
-자체 구현은 [MIT](LICENSE)입니다. 호스트는 [Orca의 MIT 코드와 공지](apps/desktop/README.md)를 유지하고 캔버스는 MIT 표시가 있는 BlockSuite 엔진을 사용합니다. 이슈와 채널은 자체 구현이며 Plane, Buzz, Slack, AFFiNE 애플리케이션 소스를 포함하지 않습니다. Live2D와 음성 리소스는 사용 권한이 있는 파일을 런타임에만 장착합니다.
+이 브랜치의 통합판은 [GNU AGPL-3.0-only](LICENSE)로 공개합니다. 이전 버전에 적용된 MIT 허가와 원본별 고지를 보존합니다. 사용한 부분과 변경 범위는 [출처와 저작권 안내](NOTICE.md)에서 확인할 수 있습니다. Live2D와 음성 리소스는 사용 권한이 있는 파일을 런타임에만 장착합니다.

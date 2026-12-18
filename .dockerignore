@@ -2,8 +2,8 @@
 **/node_modules
 **/dist
 **/out
-apps/desktop/native
 **/.env*
+!deploy/.env.example
 **/*.moc3
 **/*ubism*
 **/data

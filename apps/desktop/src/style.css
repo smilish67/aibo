@@ -215,6 +215,31 @@
   color: #626e87;
   width: 14px;
 }
+.d-top .d-source {
+  flex: none;
+  color: #b4bed1;
+  font-size: 12px;
+  padding-inline: 6px;
+  text-decoration: none;
+}
+.d-source > span:first-child {
+  display: none;
+}
+.d-source:hover,
+.d-source:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 960px) {
+  .d-source > span:first-child {
+    display: inline;
+    font: 600 13px monospace;
+  }
+  .d-source > span:last-child {
+    display: none;
+  }
+}
 .d-brand {
   display: flex;
   align-items: center;

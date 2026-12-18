@@ -103,6 +103,8 @@ function openDesktop() {
   wc.setWindowOpenHandler(({ url, postBody }) => {
     // Ignore all renderer window features and opener relationships.
     if (trusted() && url === home && !postBody) openDesktop()
+    const source = origin + '/source.html'
+    if (trusted() && url === source && !postBody) void shell.openExternal(source).catch(() => {})
     return { action: 'deny' }
   })
   wc.on('before-input-event', (event, input) => {

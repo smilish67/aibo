@@ -57,6 +57,26 @@ test('separate application documents from unprivileged HTTP(S) previews', () => 
   }
 })
 
+test('only canonical share targets on the home page retain native shell permissions', () => {
+  for (const query of [
+    'workspace=team&issue=1',
+    'workspace=team&thread=row',
+    'workspace=team&project=p&document=a&mode=edgeless'
+  ])
+    assert(desktop(home + '?' + query, origin))
+  for (const query of [
+    'workspace=team&thread=a&issue=b',
+    'workspace=team&thread=a&next=evil',
+    'workspace=team&document=a',
+    'workspace=&issue=a',
+    'workspace=team&thread=a&thread=b',
+    'workspace=team&project=p&document=a&mode=bad',
+    'workspace=team&issue=..%2Ffile'
+  ])
+    assert(!desktop(home + '?' + query, origin))
+  assert(!desktop(home + 'source.html', origin))
+})
+
 test('both permission handlers require the live desktop main frame and audio alone', () => {
   const wc = { getURL: () => home, isDestroyed: () => false }
   const base = { requestingUrl: home, isMainFrame: true, securityOrigin: origin }

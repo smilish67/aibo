@@ -21,6 +21,7 @@ cd "$sandbox/repo"
 git checkout --detach --quiet "$revision"
 echo "Aibo · $revision"
 npm ci --no-audit --no-fund
+npm run source:check
 docker compose config --quiet
 AIBO_REAL_TTL=1 npm run verify
 npm run build

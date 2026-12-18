@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "dependencies": {
     "@aibo/canvas-bridge": "1.0.0",
     "@aibo/client": "1.0.0",
@@ -15,7 +15,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node ../../scripts/source-release.mjs",
     "test": "tsx --test test/*.test.ts"
   }
 }

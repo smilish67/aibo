@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22.17.0"
   },
@@ -22,6 +22,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test packages/protocol/test/*.test.ts apps/core/test/*.test.ts",
     "contracts": "node scripts/contracts.mjs",
+    "source:index": "node scripts/source-release.mjs --index",
+    "source:check": "node scripts/source-release.mjs --check",
     "verify": "npm run contracts && npm run typecheck && npm test",
     "build": "npm run build --workspaces --if-present && npm run test:ux",
     "test:ux": "node scripts/ux-rules.mjs",

@@ -46,12 +46,33 @@ for (const file of files) {
     'Forbidden runtime content ' + file
   )
 }
-for (const [name, meta] of Object.entries(JSON.parse(readFileSync('package-lock.json')).packages)) {
+// The combined program includes the community edition of Plane. Keep the
+// original MIT grants intact and require review for any additional dependency.
+const combined = new Set(['', 'apps/core', 'apps/desktop', 'packages/work-ui'])
+const packages = JSON.parse(readFileSync('package-lock.json')).packages
+for (const name of combined) {
+  assert.equal(packages[name].license, 'AGPL-3.0-only', name)
+  assert.equal(JSON.parse(readFileSync(join(name, 'package.json'))).license, 'AGPL-3.0-only')
+}
+for (const [name, meta] of Object.entries(packages)) {
   // npm installs some dependencies inside each block package. Their licenses
   // belong to those packages, not to the enclosing @blocksuite module.
   if (/(?:^|\/)node_modules\/@blocksuite\/[^/]+$/.test(name)) assert.equal(meta.license, 'MIT', name)
-  assert(!/AGPL/i.test(meta.license ?? ''), 'AGPL dependency ' + name)
+  if (/AGPL/i.test(meta.license ?? '')) assert(combined.has(name), 'Unreviewed dependency ' + name)
 }
+const notices = {
+  LICENSE: '0a4acb10f33c93841a8eedac172152096383ceaf7eb5a0aa7e303951cf204c7e',
+  'LICENSES/AFFiNE-LICENSE.txt': 'c107c8088fe42bce6def95d313cfe7b5984d3bb2c1608b67f855327da45f497b',
+  'LICENSES/AFFiNE-MIT.txt': '1cdeca52d4f740361f103926144eb8b3f265975b2337d4e27b3313f72465897f',
+  'LICENSES/Aibo-Orca-MIT.txt': '31f6673c0770665e90251e8a39fa5440b54f38ff392f95d2fb1685f21d96c922',
+  'LICENSES/Buzz-App-Apache-2.0.txt': '108cb15997e51b75a8d18b0c1e2c52bd3879d051ab02118973387df1e4aab584',
+  'LICENSES/Buzz-App-NOTICE.md': '3560f26e555c39345d8fed4411d170ef5a38c7e85883521450f87693afbfb1fd',
+  'LICENSES/Plane-COPYRIGHT.txt': 'ad1bf05b64103bacbc72763e6e24b4a9e0f80fbaad12630935a67783258c8a0e',
+  'LICENSES/Toeverything-Theme-MPL-2.0.txt':
+    '81b2d1b5306fb6a9a9624cf94d455af1717272f564cbc91000f0a4783144c5f6'
+}
+for (const [file, expected] of Object.entries(notices))
+  assert.equal(hash(file), expected, 'Check the original copyright and license in ' + file)
 console.log(
   'Frozen contract verified:',
   paths.length,
