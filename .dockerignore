@@ -1,0 +1,14 @@
+.git
+**/node_modules
+**/dist
+**/.env*
+**/*.moc3
+**/*ubism*
+**/data
+**/.venv
+**/.cache
+**/__pycache__
+**/.secrets
+**/*.db*
+**/*.sqlite*
+**/*.log

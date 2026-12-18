@@ -1,0 +1,9 @@
+.venv
+__pycache__
+*.moc3
+**/*.moc3
+**/*ubism*
+.env*
+.pytest_cache
+tests
+data

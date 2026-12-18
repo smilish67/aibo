@@ -1,0 +1,10 @@
+{
+  "name": "@aibo/adapters",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": {
+    "@aibo/protocol": "1.0.0"
+  }
+}

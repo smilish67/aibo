@@ -1,0 +1,97 @@
+name: aibo
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if ! test -s /db-auth/password; then
+          umask 077
+          head -c 48 /dev/urandom | base64 > /db-auth/.new
+          chown postgres:1000 /db-auth/.new
+          chmod 0440 /db-auth/.new
+          mv /db-auth/.new /db-auth/password
+        fi
+        exec docker-entrypoint.sh postgres
+    environment:
+      POSTGRES_USER: aibo
+      POSTGRES_DB: aibo
+      POSTGRES_PASSWORD_FILE: /db-auth/password
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - db-auth:/db-auth
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U aibo -d aibo"]
+      start_period: 15s
+      interval: 4s
+      timeout: 3s
+      retries: 12
+
+  aibo-core:
+    build:
+      context: ..
+      dockerfile: deploy/Core.Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AIBO_PORT:-4310}:4310"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4310"
+      DATA_ROOT: /data
+      DATABASE_URL: postgresql://aibo@postgres:5432/aibo
+      PGPASSWORD_FILE: /db-auth/password
+      VOICE_URL: http://aibo-voice-worker:8000
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:4310}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      AIBO_TIMEZONE: ${AIBO_TIMEZONE:-Asia/Seoul}
+    volumes:
+      - app-data:/data
+      - db-auth:/db-auth:ro
+      - ${CHARACTER_DIR:-characters}:/data/characters
+    networks: [default,database,voice]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4310/health').then(r=>process.exit(r.ok?0:1))"]
+      start_period: 15s
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  aibo-voice-worker:
+    build:
+      context: ../apps/voice-worker
+    restart: unless-stopped
+    init: true
+    environment:
+      CHARACTER_ROOT: /data/characters
+      VOICE_DEVICE: ${VOICE_DEVICE:-auto}
+    volumes:
+      - ${CHARACTER_DIR:-characters}:/data/characters:ro
+      - voice-cache:/data/models
+    networks: [voice]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      start_period: 15s
+      retries: 12
+
+volumes:
+  db-auth:
+  postgres:
+  app-data:
+  characters:
+  voice-cache:
+networks:
+  database:
+    internal: true
+  voice:
+    internal: true

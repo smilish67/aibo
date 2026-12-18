@@ -1,0 +1,16 @@
+{
+  "name": "@aibo/canvas-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@aibo/protocol": "1.0.0",
+    "@blocksuite/store": "0.22.4",
+    "@blocksuite/std": "0.22.4",
+    "@blocksuite/global": "0.22.4",
+    "lit": "^3.3.1",
+    "yjs": "^13.6.27"
+  }
+}
