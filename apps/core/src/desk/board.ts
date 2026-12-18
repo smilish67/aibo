@@ -261,7 +261,12 @@ export function installBoard(ctx: Context) {
   const { db, app } = ctx
   app.get(path, async (req) => {
     const { actor, projectId } = await access(ctx, req)
-    return board(ctx, actor, projectId, true)
+    const cards = await board(ctx, actor, projectId, true)
+    // Google can take up to two seconds. Don't return even local cards to a
+    // session that lost access while its external request was outstanding.
+    if (cards.some((c) => c.cardType === 'live_ref' && c.payload.refType === 'drive'))
+      await access(ctx, req)
+    return cards
   })
   app.post(path, async (req) => {
     const { actor, projectId } = await access(ctx, req, '보드에 카드 추가')

@@ -31,7 +31,7 @@ async function fixture(t: TestContext) {
   t.after(() => {
     process.env = env
   })
-  const db = await connect('sqlite::memory:')
+  const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
   let modelCalls = 0
   const events: ServerEvent[] = []
   const app = await createApp(db, [
@@ -121,7 +121,7 @@ async function fixture(t: TestContext) {
       url: '/api/auth/register',
       payload: {
         name,
-        email: name + '@example.invalid',
+        email: name + '-' + randomUUID() + '@example.invalid',
         password: randomUUID()
       }
     })
@@ -131,7 +131,7 @@ async function fixture(t: TestContext) {
       url: string,
       data?: object,
       status = 200,
-      method: 'GET' | 'PUT' | 'POST' = data ? 'POST' : 'GET'
+      method: 'GET' | 'PUT' | 'POST' | 'DELETE' = data ? 'POST' : 'GET'
     ) {
       const result = await app.inject({ method, url: '/api' + url, headers: { cookie }, payload: data })
       assert.equal(result.statusCode, status)
@@ -295,6 +295,25 @@ test('Drive reloads coalesce per user, limit parallelism and isolate malformed a
   await author.api(path, { cardType: 'material', payload: { title: 'local' } })
   google.file = async () => new Response(null, { status: 503 })
   assert.equal((await author.api(path)).length, 26)
+})
+
+test('revocation while resolving a Drive card also protects the rest of the board', async (t) => {
+  const { author, pin, path, google, account, ws } = await fixture(t)
+  await pin(ref)
+  await author.api(path, { cardType: 'material', payload: { title: 'local' } })
+  const other = await account('member')
+  await author.api(ws + '/invites', { userId: other.id, role: 'member' })
+  await other.link()
+  let revoked = false
+  google.file = async (_name, id) => {
+    await author.api(ws + '/members/' + other.id, undefined, 200, 'DELETE')
+    revoked = true
+    return Response.json({ id, name: 'drive-title' })
+  }
+  const denied = await other.api(path, undefined, 403)
+  assert.equal(revoked, true)
+  assert.equal(denied.code, 'forbidden')
+  assert.doesNotMatch(JSON.stringify(denied), /local|drive-title/)
 })
 
 test('A stalled Google request cannot block the board or poison the next read', async (t) => {
