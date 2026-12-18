@@ -95,6 +95,7 @@ async function validate(
   payload: BoardCard['payload']
 ) {
   if (JSON.stringify(payload).length > 160000) fail(413, 'card_too_large')
+  if ('documentId' in payload || 'documentRevision' in payload) fail(400, 'reserved_document_payload')
   if (type === 'live_ref' && payload.refType === 'drive') {
     if (!driveId(payload.refId)) fail(400, 'invalid_drive_id')
     return
@@ -137,7 +138,8 @@ export async function board(
   hydrateDrive = false
 ): Promise<BoardCard[]> {
   const stored = await ctx.db.rows<Row>(
-    sql`SELECT * FROM board_cards WHERE project_id=${p} ORDER BY created_at,id`
+    sql`SELECT b.* FROM board_cards b LEFT JOIN project_documents d ON b.id=d.card_id
+      WHERE b.project_id=${p} AND d.archived_at IS NULL ORDER BY b.created_at,b.id`
   )
   const rows = stored.map(card)
   const fileIds = rows
@@ -288,7 +290,9 @@ export function installBoard(ctx: Context) {
       sql`SELECT * FROM board_cards WHERE project_id=${projectId} AND id=${id}`
     )
     if (!existing || item.cardType !== existing.card_type) fail(404, 'unknown_card')
-    const immutable = ['anchor', 'live_ref'].includes(item.cardType)
+    const immutable =
+      ['anchor', 'live_ref'].includes(item.cardType) ||
+      !!(await db.one(sql`SELECT card_id FROM project_documents WHERE card_id=${id}`))
     if (!immutable) await validate(ctx, actor, projectId, item.cardType, item.payload)
     const payload = immutable ? card(existing).payload : item.payload
     const result =

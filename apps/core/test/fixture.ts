@@ -10,9 +10,9 @@ import { fail } from '../src/contract.ts'
 import type { ServerEvent } from '@aibo/protocol'
 
 /** A private, disposable principal for isolated service tests. No production registration. */
-export async function fixture(t: TestContext, modules: Module[], directory?: string) {
+export async function fixture(t: TestContext, modules: Module[], directory?: string, testUrl?: string) {
   const data = directory ?? (await mkdtemp(join(tmpdir(), 'aibo-test-')))
-  const db = await connect('sqlite::memory:')
+  const db = await connect(testUrl ?? 'sqlite::memory:')
   const actor: Actor = {
     user: { id: randomUUID(), name: 'Owner', email: 'owner@example.invalid' },
     deviceId: randomUUID(),
@@ -23,9 +23,9 @@ export async function fixture(t: TestContext, modules: Module[], directory?: str
     u = actor.user.id,
     p = randomUUID()
   await db.rows(
-    sql`INSERT INTO users(id,email,name,password_hash) VALUES(${u},'owner@example.invalid','Owner','!')`
+    sql`INSERT INTO users(id,email,name,password_hash) VALUES(${u},${testUrl ? u + '@example.invalid' : actor.user.email},'Owner','!')`
   )
-  await db.rows(sql`INSERT INTO workspaces(id,name,slug) VALUES(${w},'Aibo','aibo')`)
+  await db.rows(sql`INSERT INTO workspaces(id,name,slug) VALUES(${w},'Aibo',${testUrl ? w : 'aibo'})`)
   await db.rows(sql`INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(${w},${u},'owner')`)
   await db.rows(
     sql`INSERT INTO projects(id,workspace_id,key_prefix,name) VALUES(${p},${w},'DR','드래곤')`
