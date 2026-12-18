@@ -36,6 +36,11 @@ export function appsModule(registry: Registry): Module {
       await ctx.security.actor(req, workspaceId, false, projectId)
       return list(registry, db, workspaceId, { projectId })
     })
+    app.get(path + '/catalog', async (req) => {
+      const { workspaceId } = workspace.parse(req.params)
+      await ctx.security.actor(req, workspaceId)
+      return registry.catalog()
+    })
     app.get(path + '/:id/kv', async (req) => {
       const { workspaceId, id } = params.parse(req.params)
       const actor = await ctx.security.actor(req, workspaceId)

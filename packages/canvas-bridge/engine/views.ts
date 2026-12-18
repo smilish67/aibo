@@ -34,6 +34,9 @@ class CardView extends BlockComponent<CardModel> {
     const [x, y, w, h] = this.model.deserializedXYWH
     const waiting = field(card, 'status').startsWith('waiting_')
     const canClose = anchorId && field(card, 'status') === 'completed'
+    const manifest = card.payload.manifest
+    const canPromote =
+      kind === 'artifact' && manifest && typeof manifest === 'object' && !Array.isArray(manifest)
     const vars = {
       '--x': x + 'px',
       '--y': y + 'px',
@@ -71,7 +74,7 @@ class CardView extends BlockComponent<CardModel> {
       <footer>
         <button type="button" data-action="open">${openText[kind]} ↗</button>
         ${!this.store.readonly && canClose ? html`<button type="button" data-action="close">관련 탭 닫기</button>` : nothing}
-        ${!this.store.readonly && kind === 'artifact' ? html`<button type="button" data-action="promote">전역 앱 승격</button>` : nothing}
+        ${!this.store.readonly && canPromote ? html`<button type="button" data-action="promote">전역 앱 승격</button>` : nothing}
       </footer>
     </article>`
   }

@@ -60,6 +60,11 @@ export class Registry {
     }
   }
 
+  // The same validated entries authorize promotion. Never expose their runtime policies or KV.
+  catalog(): AppManifest[] {
+    return Array.from(this.entries.values(), ({ manifest }) => structuredClone(manifest))
+  }
+
   // Compare the original JSON, including fields that schema parsing would trim.
   // The entrypoint is data in a pinned manifest, never a module path to resolve.
   resolve(input: unknown) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { z } from 'zod'
 import { sql } from '../db/connect.ts'
-import { appsModule } from '../src/apps/index.ts'
+import { appsModule, installApps } from '../src/apps/index.ts'
 import { Registry, type Builtin } from '../src/apps/registry.ts'
 import { production, runScheduledApps } from '../src/apps/runtime.ts'
 import { costWatchdog } from '../src/apps/worker.ts'
@@ -55,6 +55,24 @@ test('production pins §7 and registration rejects ambiguous names or missing po
   assert.throws(() => new Registry([probe, alias]), /Duplicate MCP tool/)
   assert.throws(() => new Registry([{ ...probe, tools: {} }]), /policy/)
   assert.throws(() => new Registry([{ ...probe, scheduledTool: 'inspect' }]), /scheduled tool/)
+})
+
+test('workspace catalog exposes only trusted manifests before promotion, without registering apps', async (t) => {
+  for (const [install, expected] of [
+    [installApps, [costWatchdog.manifest]],
+    [appsModule(new Registry([costWatchdog, probe])), [costWatchdog.manifest, probe.manifest]]
+  ] as const) {
+    const { app, actor, base, events } = await fixture(t, [install])
+    const url = base + '/apps/catalog'
+    actor.role = 'guest'
+    const response = await app.inject({ url })
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.json(), expected)
+    assert.deepEqual((await app.inject({ url: base + '/apps' })).json(), [])
+    assert.deepEqual(events, [])
+    assert.equal((await app.inject({ url: '/api/workspaces/other/apps/catalog' })).statusCode, 403)
+    assert.equal((await app.inject({ url, method: 'POST' })).statusCode, 404)
+  }
 })
 
 async function setup(t: TestContext) {
