@@ -47,7 +47,9 @@ for (const file of files) {
   )
 }
 for (const [name, meta] of Object.entries(JSON.parse(readFileSync('package-lock.json')).packages)) {
-  if (name.includes('node_modules/@blocksuite/')) assert.equal(meta.license, 'MIT', name)
+  // npm installs some dependencies inside each block package. Their licenses
+  // belong to those packages, not to the enclosing @blocksuite module.
+  if (/(?:^|\/)node_modules\/@blocksuite\/[^/]+$/.test(name)) assert.equal(meta.license, 'MIT', name)
   assert(!/AGPL/i.test(meta.license ?? ''), 'AGPL dependency ' + name)
 }
 console.log(

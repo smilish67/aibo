@@ -23,9 +23,10 @@
   },
   "dependencies": {
     "@aibo/protocol": "1.0.0",
-    "@blocksuite/store": "0.22.4",
-    "@blocksuite/std": "0.22.4",
+    "@blocksuite/affine": "0.22.4",
     "@blocksuite/global": "0.22.4",
+    "@blocksuite/std": "0.22.4",
+    "@blocksuite/store": "0.22.4",
     "lit": "^3.3.1",
     "yjs": "^13.6.27"
   }

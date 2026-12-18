@@ -51,15 +51,10 @@
     "yazl": "^3.3.1"
   },
   "overrides": {
-    "@blocksuite/std": {
-      "zod": "4.6.7"
-    },
-    "@blocksuite/global": {
-      "zod": "4.6.7"
-    },
-    "@blocksuite/store": {
-      "minimatch": "11.0.17",
-      "zod": "4.6.7"
-    }
+    "zod": "4.6.7",
+    "minimatch": "11.0.18",
+    "katex": "0.19.1",
+    "css-what": "8.1.0",
+    "vitest": "4.1.12"
   }
 }
