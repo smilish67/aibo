@@ -12,6 +12,7 @@
   "apps/core/db/migrations/007_documents.sql": "ffbadcfdcee881080bc4db5f939dd2c581a4cf4c3bd26fec5f5db90f5683e8cc",
   "apps/core/db/migrations/008_work_trash.sql": "7f71f6e70ab69ad4a996af79efaf18fcf417d23f86bc88e557394175f36d9436",
   "apps/core/db/migrations/009_reference_locations.sql": "beb6cccb86b53cca1cb96e5106a2e4fac68ea9e39a447ea8cd74551f6b04b49d",
+  "apps/core/db/migrations/010_message_issue_origin.sql": "e5fe102460255448d751711f9561e84d99087d5591d2ea208e69b8833994e612",
   "apps/core/src/contract.ts": "0bcd7934a9347807a3523e929544c88521bf0a6d6ba7d6019de3c2d9a1e58d28",
   "docs/AIBO-HANDOVER-SPEC.md": "770ab8fbc984e485f9ec8df1a9b2864aa849cf169f40497d5dfc5403719a8e36",
   "packages/protocol/package.json": "bfa918c709dc43f483b1f08f67ccde2d21a5d00e78032f8bc62b90ff4b1cb1a1",
