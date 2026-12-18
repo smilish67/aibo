@@ -20,6 +20,7 @@ const worker = process.env.AIBO_VOICE_NETWORK ?? 'aibo_voice'
 const image = process.env.AIBO_STAGE_IMAGE ?? 'aibo-aibo-core'
 const target = process.env.AIBO_ORCA_TEST_WORKTREE
 const preview = process.env.AIBO_PREVIEW === '1'
+const spokenIssue = process.env.AIBO_SPEECH_SPOTLIGHT === '1'
 const lab = process.env.AIBO_TEST_LAB
 const ip = process.env.AIBO_TEST_IP
 if (lab) {
@@ -131,9 +132,10 @@ try {
     cardType: 'material',
     payload: { title: '표기 원칙', summary: '지명은 제작진이 확정한 표기로 통일해요.' }
   })
+  if (spokenIssue) await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
   const sound = await call(base + '/voice/speak', {
     sessionId: randomUUID(),
-    text: '안녕하세요. 오늘 회의 일정을 확인합니다.',
+    text: spokenIssue ? '지금 남은 이슈를 확인해 주세요.' : '안녕하세요. 오늘 회의 일정을 확인합니다.',
     handle,
     emotion: 'neutral'
   })
@@ -222,7 +224,7 @@ try {
   const stt = await transcript
   assert.equal(stt.status(), 200)
   const words = (await stt.json()).text
-  assert.match(words, /(일정|회의|확인)/)
+  assert.match(words, spokenIssue ? /이슈|티켓/ : /(일정|회의|확인)/)
   await shot(phone, 'transcribed')
   assert.equal((await speech).status(), 200)
   await phone.locator('p.caption').waitFor({ timeout: 20000 })
@@ -246,6 +248,14 @@ try {
   })
   console.log('Browser microphone recording → GPU STT → assistant → GPU voice with Live2D', measurements)
   assert.ok(measurements.peak > 0.015)
+  if (spokenIssue) {
+    await phone.getByRole('complementary', { name: '이슈 상세' }).waitFor({ timeout: 30000 })
+    assert.equal(await phone.locator('p.caption').count(), 0)
+    await shot(phone, 'spoken-issue')
+    console.log('Complete spoken issue reply → selected issue in compact work screen')
+    await button(phone, '아이보').click()
+    await phone.locator('[data-stage=ready]').first().waitFor()
+  }
   const anchor = await api(root + '/anchors', { title: '인증 확인', goalPrompt: '실습용 페이지 확인' })
   const board = { kind: 'board', id: 'board', title: '보드' }
   await api(

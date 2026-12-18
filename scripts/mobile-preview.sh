@@ -2,7 +2,7 @@
 # Exercise a pinned candidate without changing a tracked file or merging its branch.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-candidate=d7c57f7bb117f9db08109f7874e05d142ccaa3a1
+candidate=820157a20219106429a7c50ea2d13dccc79724fe
 if ! git cat-file -e "$candidate^{commit}" 2>/dev/null; then
   echo 'Fetch the field candidate first with git fetch origin smilish67/aibo-f.' >&2
   exit 1
