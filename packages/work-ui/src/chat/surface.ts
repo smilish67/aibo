@@ -46,6 +46,12 @@ export function useDialogBounds(container: RefObject<HTMLElement | null>) {
       if (dialogs.size || mutations.some((m) => m.attributeName === 'open')) sync()
     })
     observer.observe(root, { subtree: true, attributeFilter: ['open'], childList: true })
+    // A host can switch rails or update its split width in a React commit
+    // after the viewport resize. Follow that move before the next frame,
+    // even when the work surface moves without changing size.
+    const host = new MutationObserver(place)
+    for (let el = root.parentElement; el; el = el.parentElement)
+      host.observe(el, { attributeFilter: ['class', 'style'] })
     resize.observe(root)
     sync()
     window.addEventListener('resize', place)
@@ -55,6 +61,7 @@ export function useDialogBounds(container: RefObject<HTMLElement | null>) {
     return () => {
       resize.disconnect()
       observer.disconnect()
+      host.disconnect()
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
       viewport?.removeEventListener('resize', place)

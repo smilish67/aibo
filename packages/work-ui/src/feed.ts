@@ -7,11 +7,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Message, Channel } from '@aibo/protocol'
+import type { IssueLink, IssueLinks } from './chat/issue-link.tsx'
 import type { Transfers } from './chat/transfers.ts'
 import { type Props, type Work } from './shared.tsx'
 
 export type FileInfo = { id: string; filename: string; mimeType: string; sizeBytes: number }
 export type Row = Message & {
+  linkedIssue?: IssueLink
   replyCount: number
   reactions: { emoji: string; userId: string }[]
   attachments: FileInfo[]
@@ -54,6 +56,7 @@ export type Chat = {
   visible?: boolean
   manual?: string
   outbox: Transfers
+  issueLinks: IssueLinks
   members: { userId: string; name: string }[]
   onCommand: (command: string) => void
   mode: Mode
@@ -144,7 +147,14 @@ export function useFeed({
   const paging = useRef(false)
   const list = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
-  const upsert = useCallback((m: Row) => set((old) => merge(old, [m])), [])
+  const upsert = useCallback(
+    (m: Row) => {
+      // The thread source is loaded separately. Its actions share the
+      // message component but can never turn that source into a reply.
+      if (m.id !== parent) set((old) => merge(old, [m]))
+    },
+    [parent]
+  )
   const removed = useRef(new Set<string>())
   const remove = useCallback(
     (id: string) => {

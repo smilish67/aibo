@@ -19,6 +19,7 @@ import {
   visible
 } from './common.ts'
 import { writableChannel, invite, checkViewer, checkGrant, mentioned } from './buzz.ts'
+import { installIssueLinks, issueLinks } from './buzz-links.ts'
 import { claimFiles } from './attachments.ts'
 import { changed, createIssue, issue } from './issues.ts'
 
@@ -27,9 +28,13 @@ const fields = sql`m.id,m.reply_to_id AS "replyToId",m.shared_to_channel AS "sha
  (SELECT CAST(count(*) AS INTEGER) FROM messages r WHERE r.parent_message_id=m.id AND r.channel_id=m.channel_id AND r.deleted_at IS NULL) AS "replyCount"`
 type Reaction = { messageId: string; userId: string; emoji: string }
 type FileRow = { messageId: string; id: string; filename: string; mimeType: string; sizeBytes: number }
-async function enrich(db: Query, rows: Message[]) {
+async function enrich(db: Query, a: Actor, rows: Message[]) {
   if (!rows.length) return []
   const ids = list(rows.map((m) => m.id))
+  const linked = rows.filter((m) => m.linkedIssueId).map((m) => m.id)
+  const links = new Map(
+    (await issueLinks(db, a, rows[0].channelId, linked)).map((link) => [link.messageId, link])
+  )
   const reactions = await db.rows<Reaction>(
     sql`SELECT message_id AS "messageId",user_id AS "userId",emoji FROM message_reactions WHERE message_id IN (${ids}) ORDER BY created_at,user_id`
   )
@@ -50,6 +55,10 @@ async function enrich(db: Query, rows: Message[]) {
     : []
   return rows.map((m) => ({
     ...m,
+    linkedIssueId: links.get(m.id)?.linkedIssueId ?? null,
+    linkedIssue: m.linkedIssueId
+      ? (links.get(m.id)?.linkedIssue ?? { status: 'unavailable' as const })
+      : undefined,
     sharedToChannel: !!m.sharedToChannel,
     quote: quotes.find((q) => q.id === m.id),
     participants: replies.filter((r) => r.root === m.id).slice(0, 5),
@@ -64,7 +73,7 @@ export async function message(db: Query, a: Actor, id: string, channelId?: strin
     sql`SELECT ${fields} FROM messages m JOIN channels c ON c.id=m.channel_id
  WHERE ${visible(a)} AND m.id=${id} AND m.deleted_at IS NULL ${channelId ? sql`AND c.id=${channelId}` : sql.empty()}`
   )
-  return (await enrich(db, [row]))[0]
+  return (await enrich(db, a, [row]))[0]
 }
 const sendInput = z
   .strictObject({
@@ -189,6 +198,7 @@ async function read(tx: Query, a: Actor, c: Channel, id: string) {
  ON CONFLICT(user_id,channel_id) DO UPDATE SET last_read_message_id=excluded.last_read_message_id,unread_count=excluded.unread_count,updated_at=${now()} RETURNING ${cursorFields}`)
 }
 export function messages(ctx: Context) {
+  installIssueLinks(ctx)
   const { app, db } = ctx
   const path = channel + '/messages'
   app.get(base + '/messages/:id', async (req) => message(db, await actor(ctx, req), params(req).id))
@@ -227,7 +237,7 @@ export function messages(ctx: Context) {
  ${q.mentions ? sql`AND ${mentioned(db, a.user.name)}` : sql.empty()}
  ${cursor ? sql`AND (m.created_at,m.id)<(${cursor.createdAt},${cursor.id})` : sql.empty()}
  ORDER BY m.created_at DESC,m.id DESC LIMIT ${q.limit}`)
-    return enrich(db, rows.reverse())
+    return enrich(db, a, rows.reverse())
   })
   app.post(path, async (req) => {
     const a = await actor(ctx, req)
@@ -326,8 +336,22 @@ export function messages(ctx: Context) {
           const state = await writableChannel(tx, c.id)
           const row = await message(tx, a, id, c.id)
           if (action === 'promote') {
-            if (row.linkedIssueId) return issue(tx, a, row.linkedIssueId)
+            await checkViewer(tx, req, a, c)
             const d = z.strictObject({ projectId: Id.optional() }).parse(req.body ?? {})
+            if (row.linkedIssue) {
+              if (row.linkedIssue.status === 'trashed') fail(409, 'linked_issue_trashed')
+              if (row.linkedIssue.status !== 'active' || !row.linkedIssueId) fail(404, 'not_found')
+              if (d.projectId && d.projectId !== row.linkedIssue.projectId) fail(400, 'project_mismatch')
+              // Serialize with a simultaneous move to Trash, independently of
+              // which version of the shared issue reader is installed.
+              if (
+                !(await tx.one(sql`SELECT 1 FROM issues WHERE id=${row.linkedIssueId}
+                AND project_id=${row.linkedIssue.projectId} AND trash_id IS NULL
+                ${tx.dialect === 'pg' ? sql`FOR UPDATE` : sql.empty()}`))
+              )
+                fail(409, 'linked_issue_unavailable')
+              return { ...(await issue(tx, a, row.linkedIssueId)), linkedIssue: row.linkedIssue }
+            }
             const p = c.projectId ?? d.projectId ?? fail(400, 'project_required')
             if (d.projectId && d.projectId !== p) fail(400, 'project_mismatch')
             const data =
@@ -339,7 +363,9 @@ export function messages(ctx: Context) {
                 : { title: '비공개 대화 후속 작업' }
             const created = await createIssue(tx, a, p, data)
             await tx.rows(sql`UPDATE messages SET linked_issue_id=${created.id} WHERE id=${id}`)
-            return created
+            const [link] = await issueLinks(tx, a, c.id, [id])
+            if (!link) fail(404, 'not_found')
+            return { ...created, linkedIssue: link.linkedIssue }
           }
           if (action === 'reactions') {
             const { emoji } = z.strictObject({ emoji: z.string().trim().min(1).max(32) }).parse(req.body)

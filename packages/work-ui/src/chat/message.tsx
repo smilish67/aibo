@@ -25,12 +25,13 @@ import {
 } from 'lucide-react'
 import type { Issue } from '@aibo/protocol'
 import { Overlay, stamp, write } from '../shared.tsx'
-import type { Chat, Row, useFeed } from '../feed.ts'
+import { viewerHeaders, type Chat, type Row, type useFeed } from '../feed.ts'
 import { Avatar, clock, DeliveryNotice, nameOf, ReplySummary } from './timeline.tsx'
 import { Attachment } from './attachments.tsx'
 import { Markdown } from './markdown.tsx'
 import { useBuzz } from './context.ts'
 import { draftKey, useHasDraft } from './preferences.ts'
+import { IssueChip, type IssueLink } from './issue-link.tsx'
 import { ForwardDialog } from './forward.tsx'
 import { emoji } from './composer.tsx'
 
@@ -106,7 +107,6 @@ export function MessageItem({
   const { prefs, update, rooms, notify } = useBuzz()
   const [action, show] = useState<Action>()
   const [point, at] = useState({ x: 0, y: 0 })
-  const [linked, setLinked] = useState<Issue>()
   const [value, edit] = useState(m.contentMd)
   const [busy, lock] = useState(false)
   const [manualCopy, setManualCopy] = useState('')
@@ -163,9 +163,13 @@ export function MessageItem({
   }
   function promote() {
     run(async () => {
-      const issue = await write<Issue>(p.client, url + '/promote', { projectId: project })
-      setLinked(issue)
-      feed.upsert({ ...m, linkedIssueId: issue.id })
+      const issue = await p.client.request<Issue & { linkedIssue: IssueLink }>(url + '/promote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...viewerHeaders(p, room) },
+        body: JSON.stringify({ projectId: project })
+      })
+      if (chat.outbox.revoked) return
+      feed.upsert({ ...m, linkedIssueId: issue.id, linkedIssue: issue.linkedIssue })
       p.onOpen?.('issue', issue.id, issue.projectId)
     })
   }
@@ -384,14 +388,7 @@ export function MessageItem({
                   />
                 </button>
               )}
-              {m.linkedIssueId && (
-                <button
-                  onClick={() => p.onOpen?.('issue', m.linkedIssueId!, linked?.projectId ?? project)}
-                >
-                  <CircleDot />
-                  {linked?.issueKey ?? '연결된 이슈'}
-                </button>
-              )}
+              {(m.linkedIssue || m.linkedIssueId) && <IssueChip chat={chat} message={m} />}
             </div>
           </>
         )}
@@ -504,7 +501,7 @@ export function MessageItem({
                     {m.isPinned ? '고정 해제' : '메시지 고정'}
                   </button>
                 )}
-                {allowed && !m.linkedIssueId && (
+                {allowed && !m.linkedIssueId && !m.linkedIssue && (
                   <button disabled={!project} onClick={promote}>
                     <CircleDot />
                     이슈로 만들기

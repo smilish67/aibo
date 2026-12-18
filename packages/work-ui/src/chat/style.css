@@ -1102,3 +1102,56 @@
   min-height: 86px;
   width: 100%;
 }
+
+.aibo-work.bz .aw-content .bz-issue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  max-width: 100%;
+  min-height: 28px;
+  font-size: 12px;
+  line-height: 1.45;
+  border: 1px solid #393e48;
+  border-radius: 7px;
+  color: #bdc5d3;
+  background: #22262e;
+  white-space: normal;
+  text-align: left;
+}
+.aibo-work.bz .bz-issue strong {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #d5defd;
+}
+.aibo-work.bz .bz-issue i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.aibo-work.bz .bz-issue svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.aibo-work.bz .aw-content button.bz-issue:is(:hover, :focus-visible) {
+  background: #303745;
+  border-color: #7587af;
+}
+.aibo-work.bz .bz-issue[data-issue-status='active'] span {
+  max-width: 16em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.aibo-work.bz .aw-content .bz-issue-removed {
+  background: transparent;
+  color: #c0b9ae;
+}
+@media (pointer: coarse) {
+  .aibo-work.bz .aw-content button.bz-issue {
+    min-height: 38px;
+  }
+}

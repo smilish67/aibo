@@ -4,18 +4,15 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { connect } from '../db/connect.ts'
+import { connect, sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { installWork } from '../src/work/index.ts'
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'buzz-core-'))
-  const app = await createApp(
-    await connect(process.env.WORK_TEST_DATABASE_URL ?? 'sqlite::memory:'),
-    [installSecurity, installWork],
-    root
-  )
+  const db = await connect(process.env.WORK_TEST_DATABASE_URL ?? 'sqlite::memory:')
+  const app = await createApp(db, [installSecurity, installWork], root)
   t.after(async () => {
     await app.close()
     await rm(root, { recursive: true, force: true })
@@ -55,7 +52,7 @@ async function fixture(t: TestContext) {
   const channels = ws + '/channels'
   const create = async (name: string, extra: Record<string, unknown> = {}) =>
     channels + '/' + (await a.api(channels, { name, projectId: project.id, ...extra })).id
-  return { a, b, c, ws, create, channels, account }
+  return { a, b, c, ws, create, channels, account, db, project }
 }
 
 test('Buzz · thread targets, broadcast identity, participant summaries and stale targets', async (t) => {
@@ -272,4 +269,99 @@ test('Buzz B2 · mentions match standalone names in activity and history before 
   await a.api(path, { contentMd: '@한 팀 (A+) 확인' })
   assert.equal((await user.api(event))[0].id, special.id)
   assert.equal((await user.api(path + '?mentions=true'))[0].id, special.id)
+})
+
+test('Buzz links · history, trash, restoration, repeat promotion and private membership', async (t) => {
+  const { a, b, c, db, ws, create, project } = await fixture(t)
+  const room = await create('검토실', { kind: 'private', memberIds: [b.id] })
+  const path = room + '/messages'
+  const m = await a.api(path, { contentMd: '이 내용은 이슈에 노출되지 않아야 함' })
+  const promote = path + '/' + m.id + '/promote'
+  const [one, two] = await Promise.all([a.api(promote, {}), b.api(promote, {})])
+  assert.equal(one.id, two.id)
+  assert.equal(one.title, '비공개 대화 후속 작업')
+  assert.equal(one.descriptionMd, '')
+  assert.equal(one.linkedIssue.stateName, '백로그')
+  assert.equal((await b.api(path))[0].linkedIssue.issueKey, one.issueKey)
+  const links = room + '/issue-links?ids=' + m.id
+  const single = ws + '/messages/' + m.id
+  await c.api(links, undefined, 'GET', 404)
+  await c.api(single, undefined, 'GET', 404)
+  await c.api(promote, {}, 'POST', 404)
+  await b.api(links, undefined, 'GET', 403, c.id)
+  await b.api(promote, {}, 'POST', 403, c.id)
+  const states = await a.api(ws + '/projects/' + project.id + '/states')
+  const done = states.find((s: { stateGroup: string }) => s.stateGroup === 'completed')
+  await a.api(ws + '/issues/' + one.id, { stateId: done.id }, 'PATCH')
+  const summary = (await b.api(links))[0]
+  assert.deepEqual(summary.linkedIssue, {
+    status: 'active',
+    issueKey: one.issueKey,
+    projectId: project.id,
+    stateName: done.name,
+    stateColor: done.color
+  })
+  assert.deepEqual((await b.api(single)).linkedIssue, summary.linkedIssue)
+  const trash = randomUUID()
+  await db.rows(
+    sql`INSERT INTO work_trash(id,project_id,kind,target_id,label,actor_id) VALUES(${trash},${project.id},'issues',${one.id},'검증',${a.id})`
+  )
+  await db.rows(sql`UPDATE issues SET trash_id=${trash} WHERE id=${one.id}`)
+  assert.deepEqual((await b.api(path))[0].linkedIssue, {
+    status: 'trashed',
+    issueKey: one.issueKey,
+    projectName: project.name
+  })
+  assert.equal((await b.api(links))[0].linkedIssue.status, 'trashed')
+  assert.equal((await b.api(promote, {}, 'POST', 409)).code, 'linked_issue_trashed')
+  assert.equal((await db.rows(sql`SELECT id FROM issues WHERE project_id=${project.id}`)).length, 1)
+  await db.rows(sql`DELETE FROM work_trash WHERE id=${trash}`)
+  assert.equal((await b.api(promote, {})).id, one.id)
+  assert.deepEqual((await b.api(single)).linkedIssue, summary.linkedIssue)
+  await a.api(room + '/members/' + b.id, undefined, 'DELETE')
+  await b.api(links, undefined, 'GET', 404)
+  await b.api(single, undefined, 'GET', 404)
+  await b.api(promote, {}, 'POST', 404)
+})
+
+test('Buzz links · a channel cannot reveal a foreign, mismatched or archived target through an existing FK', async (t) => {
+  const { a, b, ws, create, db, project } = await fixture(t)
+  const room = await create('기록')
+  const unbound = await create('전체', { projectId: null })
+  const msg = await a.api(room + '/messages', { contentMd: '범위' })
+  const global = await a.api(unbound + '/messages', { contentMd: '공통' })
+  const own = await a.api(ws + '/projects', { name: '별도', keyPrefix: 'OTHER' })
+  const other = await a.api(ws + '/projects/' + own.id + '/issues', { title: '타 프로젝트' })
+  const foreign =
+    '/api/workspaces/' +
+    (await b.api('/api/workspaces')).find((w: { id: string }) => !ws.endsWith(w.id)).id
+  const elsewhere = await b.api(foreign + '/projects', { name: '외부', keyPrefix: 'X' })
+  const secret = await b.api(foreign + '/projects/' + elsewhere.id + '/issues', {
+    title: '공유하지 않음'
+  })
+  const promote = room + '/messages/' + msg.id + '/promote'
+  for (const target of [secret, other]) {
+    // Deliberately inject a malformed historical reference into the isolated test DB.
+    await db.rows(sql`UPDATE messages SET linked_issue_id=${target.id} WHERE id=${msg.id}`)
+    const [row] = await a.api(room + '/messages')
+    assert.equal(row.linkedIssueId, null)
+    assert.deepEqual(row.linkedIssue, { status: 'unavailable' })
+    assert.equal((await a.api(ws + '/messages/' + msg.id)).linkedIssueId, null)
+    assert.deepEqual(await a.api(room + '/issue-links?ids=' + msg.id), [])
+    await a.api(promote, { projectId: project.id }, 'POST', 404)
+  }
+  const source = await a.api(unbound + '/messages/' + global.id + '/promote', { projectId: own.id })
+  assert.equal((await a.api(unbound + '/messages'))[0].linkedIssue.projectId, own.id)
+  await a.api(unbound + '/messages/' + global.id + '/promote', { projectId: project.id }, 'POST', 400)
+  assert.deepEqual(await a.api(room + '/issue-links?ids=' + global.id), [])
+  await db.rows(sql`UPDATE projects SET archived_at=${new Date().toISOString()} WHERE id=${own.id}`)
+  const unavailable = await a.api(ws + '/messages/' + global.id)
+  assert.equal(unavailable.linkedIssueId, null)
+  assert.deepEqual(unavailable.linkedIssue, { status: 'unavailable' })
+  await a.api(unbound + '/messages/' + global.id + '/promote', {}, 'POST', 404)
+  assert.equal(
+    (await db.rows(sql`SELECT id FROM messages WHERE id=${global.id} AND linked_issue_id=${source.id}`))
+      .length,
+    1
+  )
 })

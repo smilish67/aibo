@@ -266,22 +266,22 @@ test('Buzz · compact shared surface, narrow widths, touch, long text and isolat
   mobile.setDefaultTimeout(6500)
   const errors = []
   mobile.on('pageerror', (e) => errors.push(e.name))
-  await mobile.route(origin + '/buzz-compact*', (r) =>
-    r.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><link rel=stylesheet href=/buzz.css><style>body{margin:0}main{height:100dvh}</style><main></main><script type=module src=/buzz.js></script>'
-    })
-  )
-  await mobile.route(origin + '/buzz.js', (r) =>
+  // A route.fulfill document has no loopback address provenance in
+  // Chromium. Let Core serve its real HTML, replacing only this tab's entry
+  // assets so the WebSocket uses the same actual local network origin.
+  const entry = await page.locator('script[type=module][src]').first().getAttribute('src')
+  const style = await page.locator('link[rel=stylesheet]').first().getAttribute('href')
+  await mobile.route(new URL(entry, origin).href, (r) =>
     r.fulfill({ contentType: 'text/javascript', body: script.code })
   )
-  await mobile.route(origin + '/buzz.css', (r) =>
-    r.fulfill({ contentType: 'text/css', body: css.source })
+  await mobile.route(new URL(style, origin).href, (r) =>
+    r.fulfill({ contentType: 'text/css', body: css.source + '\nbody{margin:0}#root{height:100dvh}' })
   )
   const session = await mobile.context().newCDPSession(mobile)
   await session.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await mobile.setViewportSize({ width: 390, height: 844 })
-  await mobile.goto(origin + '/buzz-compact')
+  await mobile.goto(origin)
+  await mobile.waitForFunction(() => window.connection?.() === 'online')
   const row = message(mobile, '읽은 내용')
   await row.waitFor()
   await shot(mobile, 'single-390')
@@ -343,7 +343,7 @@ test('Buzz · compact shared surface, narrow widths, touch, long text and isolat
   const url = () => new URL(mobile.url()).searchParams.get('thread')
   const events = () => mobile.evaluate(() => window.focusEvents)
   await mobile.setViewportSize({ width: 390, height: 520 })
-  await mobile.goto(origin + '/buzz-compact?thread=' + linked.id)
+  await mobile.goto(origin + '/?thread=' + linked.id)
   await mobile.locator('.aw-thread article.aw-focus').filter({ hasText: '모바일 답글' }).waitFor()
   assert.equal(url(), linked.id)
   assert.deepEqual(await events(), [])
@@ -394,6 +394,54 @@ test('Buzz · compact shared surface, narrow widths, touch, long text and isolat
   await message(mobile, '이동 뒤 작성').waitFor()
   assert.equal((await api(ws + '/channels/' + second.id + '/messages')).length, 1)
   assert.equal((await api(path + '?parentMessageId=' + original.id)).length, 1)
+  const selectedPath = ws + '/channels/' + second.id + '/messages'
+  const [note] = await api(selectedPath)
+  const synced = mobile.waitForResponse((r) => new URL(r.url()).pathname === ws + '/messages/' + note.id)
+  const issue = await api(selectedPath + '/' + note.id + '/promote', { projectId: id })
+  await mobile.evaluate((issueId) => {
+    window.expectedIssue = issueId
+  }, issue.id)
+  const chip = mobile.getByRole('button', { name: issue.issueKey + ' · 백로그 이슈 열기' })
+  const syncedRow = await (await synced).json()
+  assert.equal(syncedRow.linkedIssue?.issueKey, issue.issueKey)
+  await chip.waitFor()
+  for (const width of [320, 390]) {
+    await mobile.setViewportSize({ width, height: 520 })
+    await chip.scrollIntoViewIfNeeded()
+    assert(
+      await chip.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.closest('article').scrollWidth <= el.closest('article').clientWidth + 1 &&
+          el.getBoundingClientRect().height >= 36
+      )
+    )
+    await shot(mobile, 'issue-compact-' + width)
+  }
+  await tap(chip)
+  await mobile.waitForFunction(() => !!window.openedIssue)
+  assert.deepEqual(await mobile.evaluate(() => window.openedIssue), { id: issue.id, projectId: id })
+
+  // This host keeps the conversation mounted when onOpen runs. Promoting a
+  // thread's root must not insert the source message into its own replies.
+  await small.fill('스레드 원문 이슈 전환')
+  await small.press('Enter')
+  const source = message(mobile, '스레드 원문 이슈 전환')
+  await source.press('t')
+  const thread = mobile.locator('.aw-thread')
+  const root = thread.locator('.bz-root')
+  await root.press('Shift+F10')
+  const promoted = mobile.waitForResponse((r) => r.url().endsWith('/promote'))
+  await mobile.evaluate(() => {
+    window.openedIssue = undefined
+    window.creatingIssue = true
+  })
+  await tap(key(mobile.getByRole('dialog'), '이슈로 만들기'))
+  const created = await (await promoted).json()
+  await mobile.waitForFunction(() => !!window.openedIssue)
+  assert.deepEqual(await mobile.evaluate(() => window.openedIssue), { id: created.id, projectId: id })
+  await root.getByText(created.issueKey).waitFor()
+  assert.equal(await thread.locator('article').count(), 0)
   await session.detach()
   await mobile.close()
   assert.deepEqual(errors, [])

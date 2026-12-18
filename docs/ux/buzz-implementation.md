@@ -1,6 +1,6 @@
 # 채널 구현 및 검수 기록
 
-2026-12-18 · `smilish67/aibo-ux-buzz` · 공유 마이그레이션 기준 `4d2ad895`
+2026-12-18 · `smilish67/aibo-ux-buzz` · 공유 마이그레이션 기준 `4d2ad895` 및 코디네이터 제공 `008_work_trash.sql`
 
 채널은 기존 Aibo 로그인, 워크스페이스, 프로젝트, Core, 소켓을 사용한다. [Buzz 동작 검수표](research/buzz.md)와 [근거 목록](research/buzz-sources.md)의 번호로 범위를 기록했다. 비교 대상은 고정한 소스이며 Buzz 제품이나 외부 릴레이를 실행하지 않았다. 원본과의 동등성을 일괄 판정하지 않는다.
 
@@ -73,6 +73,20 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 - 미제출 전달 메모는 해당 창의 메모리에만 남긴다. 인증 정보로 판단한 글이나 파일명, 저장소 차단·용량 초과 또는 Web Crypto 사용 불가 시에는 창에서만 유지된다고 표시한다. 아직 업로드 중이거나 업로드가 실패한 파일은 새로고침 후 다시 첨부해야 한다. 브라우저 종료, 저장소 초기화, 암호화가 끝나기 전 탭 종료, 같은 출처에서 실행되는 악성 스크립트로부터의 보호는 보장하지 않는다.
 - 활동과 채널의 멘션 필터는 페이지를 자르기 전에 작성란과 동일한 이름 경계를 검사한다. C에서 전자우편, 더 긴 이름의 접두사, 특수문자가 포함된 이름을 SQLite와 PostgreSQL에서 확인했다. 같은 이름을 가진 사람의 구분은 기존 제약으로 남는다.
 
+## 채널과 이슈 연결 및 휴지통
+
+`apps/core/src/work/buzz-links.ts`와 `packages/work-ui/src/chat/issue-link.tsx`는 Aibo의 채널·이슈 권한과 수명 주기에 맞춰 작성했다. 추가로 가져온 외부 코드는 없다. 이번 변경은 코디네이터가 제공한 마이그레이션 008의 `issues.trash_id`를 사용한다. 마이그레이션과 계약 잠금 파일은 이 커밋에 포함하지 않는다.
+
+- 이슈를 만들면 기존처럼 바로 상세를 연다. 이미 연결된 글에서는 생성 항목을 숨긴다. 서버는 같은 글에서 동시에 생성해도 하나만 만들고, 다시 요청하면 기존 이슈를 반환한다. 휴지통에 있으면 409로 거부한다.
+- 본문 아래에 이슈 키와 실제 상태 이름·색을 표시한다. 키보드와 포인터로 누를 때 같은 채널의 같은 글이 여전히 같은 활성 이슈와 프로젝트를 가리키는지 확인한다. 일시적인 통신 실패에는 다시 확인 버튼을 제공한다.
+- 휴지통에 있으면 버튼을 없애고 권한에 따라 프로젝트 휴지통에서 복원하거나 멤버에게 요청할 수 있다고 안내한다. 권한 밖이거나 보관된 프로젝트의 링크에는 대상 ID·키·상태·프로젝트 이름과 삭제 여부를 노출하지 않는다. 영구 삭제로 외래 키까지 사라진 과거 기록은 원래 이슈를 식별할 수 없다.
+- Core는 메시지 목록에 연결이 있을 때만 한 번의 추가 쿼리로 요약을 읽는다. 워크스페이스와 비공개 채널 접근권, 프로젝트 일치를 확인한다. 프로젝트 미지정 채널은 같은 워크스페이스의 활성 프로젝트로 연결할 수 있다. `GET /api/workspaces/:workspaceId/channels/:channelId/issue-links?ids=…`는 해당 채널의 메시지 ID를 최대 100개 받는다. 조회와 생성 시 현재 로그인과 전달된 초대 정보를 대조한다.
+- 대화당 한 구독이 `issue:changed`와 재연결 시 `ws:ready`를 처리한다. 같은 글의 본문과 스레드를 합쳐 30ms 내에 모인 요청을 60개씩 보낸다. 이전 응답이 뒤늦게 도착하면 무시한다. 창 너비에 따라 호스트의 좌우 패널이 교체되는 경우에도 대화 메뉴가 작업 영역 안에 남도록 상위 요소 위치 변화를 감지한다.
+
+`tests/acceptance/work/buzz-links.test.mjs`의 L1은 실제 데스크톱 한 건에서 생성·상세 이동·재장착·새로고침·상태 변경·스레드·휴지통·소켓 재연결·복원과 삭제 알림이 빠진 직후의 클릭을 검사한다. L2는 12건을 처음 표시할 때 개별 요청이 없고 재연결 시 한 묶음으로 조회하는지 확인한다. L3는 통신 실패 재시도와 다른 프로젝트 참조 차단을 검사한다. Core 테스트 두 건은 비공개 채널, 멤버 제거, 동시 생성, 다른 워크스페이스·프로젝트 및 보관 상황을 포함한다. B4는 작은 화면에서 실제 소켓으로 상태를 받고 터치로 올바른 이슈를 여는지 확인한다. 대화를 그대로 둔 채 스레드 원문을 이슈로 만드는 검사에서 원문이 답글로도 표시되는 문제를 찾았다(`thread-before.log`). 원문과 답글 갱신을 분리한 뒤 원문에만 연결이 남는 것을 확인했다(`thread-after.log`).
+
+Plane의 변경분이 이 브랜치에 없어 휴지통 이동과 복원만 격리된 테스트 DB에서 수행하고 기존 소켓 이벤트를 발행했다. 상태 변경은 실제 API로 수행했다. Plane의 삭제·실행 취소·휴지통 버튼과 연동한 여정은 통합 검수에 남는다. 관련 화면은 `issue-link-1366.png`, `issue-trash-560.png`, `issue-restored-1920.png`, `issue-compact-320.png`, `issue-compact-390.png`에 기록했다.
+
 ## 항목별 범위
 
 검증 열의 B1–B7은 `tests/acceptance/work/buzz.test.mjs`에 선언한 일곱 여정 순서다. W는 기존 `npm run test:work`, C는 `apps/core/test/buzz.test.ts`와 기존 Core 업무 테스트, R은 `WORK_BROWSER=1`의 공용 뷰 테스트, D는 데스크톱 T3.1–T3.3 중 채널 관련 두 사례다. ‘코드’는 구현 경로만 확인했다는 뜻이다.
@@ -92,7 +106,7 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | BZ-11 | 아마데우스를 명시적으로 위임한다. 개인 에이전트 소유권·자동 가입·가입 취소 모델은 없다. | W·D |
 | BZ-12 | DM에서 다른 사람은 초대하지 않는다. 아마데우스는 보내기 전에 선택하며 DM 이력 접근 권한을 추가하지 않는다. | B6·C |
 | BZ-13 | 선택·드롭·이미지 붙여넣기, 파일별 상태·제거·재시도와 이미지 확대를 제공한다. 8개, 개별 32 MiB 한도다. | B2·Q2·Q4·C, 붙여넣기는 코드 |
-| BZ-14 | 호버·포커스·보조 클릭·터치 메뉴에서 답글, 반응, 링크, 전달, 이슈·보드·위임에 접근한다. | B1·B2·B4·Q10·Q12·Q14·W, 외부 링크 열기는 미검증 |
+| BZ-14 | 호버·포커스·보조 클릭·터치 메뉴에서 답글, 반응, 링크, 전달, 이슈·보드·위임에 접근한다. | B1·B2·B4·Q10·Q12·Q14·L1–L3·C·W, 외부 링크 열기는 미검증 |
 | BZ-15 | 참여자별 반응 합산·내 반응 토글, 호버·포커스 이름을 제공한다. | W·C, 이름 표시는 코드 |
 | BZ-16 | 빈 작성란 ↑, 행 이동, R, T 또는 →, U, E와 메뉴·수정 취소 후 행 복귀를 지원한다. | B1·B6·Q12 |
 | BZ-17 | 동일 브라우저 창 사이의 초안 충돌은 불러오기나 유지 전까지 전송을 차단한다. 기기 간 동기화는 없다. | B4·Q7–Q9·Q11·Q13 |
@@ -132,16 +146,16 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | 명령 또는 대상 | 결과 | 로컬 로그 |
 |---|---|---|
 | `npm ci`, `npm run build -w @aibo/desktop` | 설치와 빌드 성공. Vite의 큰 청크 경고가 있다. | `ci.log`, `build.log` |
-| `npm run verify` | 계약 18개, 타입 검사, 91/91 통과 | `verify.log` |
-| `npm run test:work` | §9 T2.2 네 사례와 T2.1 한 사례, 5/5 통과. 생성·상태·필터·댓글 7.4·8.9·3.7·7.7ms | `work.log` |
-| `BUZZ_SHOTS=$qa node --import tsx --test --test-concurrency=1 tests/acceptance/work/buzz*.test.mjs` | B1–B7과 Q1–Q15 합계 22/22 통과. `buzz-compact.mjs`는 B4가 번들로 실행한다. | `buzz.log` |
+| `npm run verify` | 계약 19개, 타입 검사, 93/93 통과 | `verify.log` |
+| `npm run test:work` | §9 T2.2 네 사례와 T2.1 한 사례, 5/5 통과. 생성·상태·필터·댓글 10.4·10.1·4.9·9.0ms | `work.log` |
+| `BUZZ_SHOTS=$qa node --import tsx --test --test-concurrency=1 tests/acceptance/work/buzz*.test.mjs` | B1–B7, Q1–Q15, L1–L3 합계 25/25 통과. `buzz-compact.mjs`는 B4가 번들로 실행한다. | `buzz.log` |
 | `WORK_BROWSER=1 WORK_SHOTS=$qa node --import tsx --test apps/core/test/work.test.ts` | SQLite 업무 네 사례와 공용 React 화면 5/5 통과 | `compact.log` |
 | `node --import tsx --test tests/acceptance/desktop/desktop.test.mjs` | T3.1–T3.3 전체 7/7 통과. 채널 위임과 프로젝트 격리 두 사례를 포함한다. | `desktop.log` |
-| `node --import tsx --test --test-concurrency=1 apps/core/test/buzz.test.ts apps/core/test/work.test.ts` | `WORK_TEST_DATABASE_URL`에 일회용 PostgreSQL 17을 지정해 12/12 통과. 종료 후 인스턴스를 제거했다. | `postgres.log` |
+| `node --import tsx --test --test-concurrency=1 apps/core/test/buzz.test.ts apps/core/test/work.test.ts` | `WORK_TEST_DATABASE_URL`에 일회용 PostgreSQL 17을 지정해 14/14 통과. 종료 후 인스턴스를 제거했다. | `postgres.log` |
 
-첫 PostgreSQL 실행은 일회용 인스턴스 연결이 끊겨 실패했다(`postgres-interrupted.log`). 새 인스턴스로 같은 검사를 끝까지 다시 실행했다. PostgreSQL 생성·상태·필터·댓글은 각각 21.31·12.75·6.29·6.68ms였다. 브라우저 첫 회귀 검사에서는 서랍을 닫은 직후 초점 복귀가 한 프레임 늦어 15/16이었다(`baseline.log`). 레이아웃 반영과 함께 초점을 복귀하도록 수정했다.
+이번 브라우저 첫 전체 실행에서는 재연결 직후 상태를 받기 전에 삭제를 모사한 시험과 화면 확장 직후 메뉴 위치 검사가 실패했다(`buzz-first.log`). 재연결 조회 응답을 먼저 검증하도록 시험을 고치고, 호스트 패널 배치 변경 시 메뉴 위치를 갱신했다. 수정 후 두 검사를 각각 세 번 반복해 통과했다(`resize-1.log`–`resize-3.log`). 작은 화면의 기존 임시 HTML에서는 브라우저가 로컬 소켓을 차단했다(`compact-check3.log`). 현재 B4는 실제 Core가 내려준 HTML에서 해당 테스트 탭의 진입 스크립트와 스타일만 공용 채널 뷰로 바꾸고 소켓 연결과 상태 갱신을 확인한다.
 
-증거 디렉터리 `qa`는 `/tmp/aibo-ux-1218/qa/buzz-r3`다. 데스크톱 빌드의 빈 대화는 `empty-1920.png`, 한 건은 `single-1920.png`와 `single-1366.png`, 스레드는 `thread-1920.png`다. 한 건일 때 본문 글자 크기가 15px 이상이고 글과 작성란 사이가 60px 미만인지 자동 확인한다. 키보드로 작성란과 메시지를 이동해 반응·스레드·전송을 실행하고, 마우스로 메뉴·끌기·업로드·복구를 검증했다. B7은 대상 지정 답글 61개로 활동 60개와 이력 40개의 페이지 경계를 모두 넘긴다.
+증거 디렉터리 `qa`는 `/tmp/aibo-ux-1218/qa/buzz-r4`다. 데스크톱 빌드의 빈 대화는 `empty-1920.png`, 한 건은 `single-1920.png`와 `single-1366.png`, 스레드는 `thread-1920.png`다. 한 건일 때 본문 글자 크기가 15px 이상이고 글과 작성란 사이가 60px 미만인지 자동 확인한다. 키보드로 작성란과 메시지를 이동해 반응·스레드·전송을 실행하고, 마우스로 메뉴·끌기·업로드·복구를 검증했다. B7은 대상 지정 답글 61개로 활동 60개와 이력 40개의 페이지 경계를 모두 넘긴다.
 
 `single-390.png`, `thread-390.png`, `long-320.png`는 공용 채널 뷰의 작은 화면이다. 이 브랜치에는 실행 가능한 모바일 셸이 없어 `buzz-compact.mjs`가 같은 인증과 실제 Core·소켓을 사용해 `compact` 모드로 뷰를 장착한다. 링크와 재장착 검사는 이 테스트 호스트에서 브라우저 주소와 호스트 콜백을 연결했다. 390×844 터치와 IME 조합은 브라우저에서 모사했고 320×650에서 긴 한글의 가로 넘침을 확인했다. 파일 드롭과 일부 실패는 합성 이벤트와 요청 차단을 사용했다. 실제 모바일 앱, OS 입력기·다운로드 관리·알림, 외부 에이전트 실행, 다른 기기 동기화와 수신 링크의 데스크톱 최초 진입은 검증하지 않았다.
 

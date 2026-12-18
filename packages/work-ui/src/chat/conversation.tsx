@@ -29,6 +29,7 @@ import { useData, write, Empty, stamp } from '../shared.tsx'
 import { useFeed, markRead, identity, type Chat, type Room, type Mode, type Row } from '../feed.ts'
 import { useBuzz } from './context.ts'
 import { Composer } from './composer.tsx'
+import { useIssueLinks } from './issue-link.tsx'
 import { MessageItem } from './message.tsx'
 import {
   calendarDay,
@@ -316,6 +317,7 @@ export function Conversation({
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [parent, covered])
+  const issueLinks = useIssueLinks(p, room, path)
   const chat: Chat = {
     p,
     w,
@@ -327,6 +329,7 @@ export function Conversation({
     members: members.data ?? [],
     manual: prefs.manual[room.id],
     outbox,
+    issueLinks,
     onCommand: (cmd) => {
       if (cmd === 'search') explore('search', room.id)
       if (cmd === 'pins') switchMode('pinned')

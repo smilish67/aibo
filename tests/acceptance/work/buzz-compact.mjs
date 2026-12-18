@@ -8,8 +8,9 @@ async function start() {
   const { user } = await request('/api/auth/me')
   const [workspace] = await request('/api/workspaces')
   const client = new WorkspaceClient(workspace.id, user.id)
+  window.connection = () => client.state
   client.start()
-  const root = createRoot(document.querySelector('main'))
+  const root = createRoot(document.getElementById('root'))
   let generation = 0
   window.focusEvents = []
   window.addEventListener('remount', () => {
@@ -32,8 +33,11 @@ async function start() {
           history.replaceState(null, '', url)
           render()
         },
-        onOpen() {
-          throw new Error('Unexpected global navigation')
+        onOpen(kind, id, projectId) {
+          if (kind !== 'issue' || !id || (!window.creatingIssue && window.expectedIssue !== id))
+            throw new Error('Unexpected global navigation')
+          window.creatingIssue = false
+          window.openedIssue = { id, projectId }
         },
         client,
         onBoard() {
