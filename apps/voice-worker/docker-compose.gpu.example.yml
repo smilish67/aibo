@@ -1,0 +1,28 @@
+# GPU overlay example for deploy/docker-compose.yml.
+# Usage (from repository root, managed by coordinator/operator):
+#   VOICE_MODELS_HOST_DIR=/path/to/local/models \
+#   CHARACTER_DIR=/path/to/characters \
+#   docker compose -f deploy/docker-compose.yml -f apps/voice-worker/docker-compose.gpu.example.yml up -d
+services:
+  aibo-voice-worker:
+    build:
+      context: ../apps/voice-worker
+      dockerfile: Dockerfile.gpu
+    environment:
+      CHARACTER_ROOT: /data/characters
+      VOICE_MODELS_DIR: /data/models
+      VOICE_DEVICE: cuda
+      VOICE_STT_BACKEND: ${VOICE_STT_BACKEND:-auto}
+      VOICE_TTS_BACKEND: ${VOICE_TTS_BACKEND:-auto}
+      VOICE_PRELOAD: ${VOICE_PRELOAD:-none}
+      VOICE_DEFAULT_LANGUAGE: ${VOICE_DEFAULT_LANGUAGE:-ko}
+    volumes:
+      - ${CHARACTER_DIR:-characters}:/data/characters:ro
+      - ${VOICE_MODELS_HOST_DIR:-voice-cache}:/data/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

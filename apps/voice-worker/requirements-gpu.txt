@@ -1,0 +1,11 @@
+-r requirements.txt
+# Optional GPU / local neural STT & TTS stack (install with CUDA PyTorch index in GPU builds).
+# Keep model weights strictly outside git under /data/models and characters under /data/characters.
+torch==2.9.1
+torchaudio==2.9.1
+transformers==5.15.1
+faster-qwen3-tts==0.5.4
+qwen-tts-hf==0.1.1.post1
+sherpa-onnx==2.0.4
+scipy>=1.11,<2
+soundfile>=0.12,<1
