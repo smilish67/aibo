@@ -1,5 +1,6 @@
 import { indexLimit } from '@aibo/protocol'
 import { verifiedText, type Note, type Scope } from './files.ts'
+import { readEvidence } from './reader.ts'
 
 const sensitive =
   /(?:\p{Nd}[\s.-]*){6}|비밀번호|암호|인증\s*(?:번호|코드)|토큰|비밀키|api[ _-]?key|password|passphrase|otp\b|2fa\b|bearer\b|secret|token\b|authorization\b|cookie\s*[:=]|-----BEGIN|(?:sk|ghp|xox[baprs])[-_][\w-]+|[\w-]{32,}|:\/\/[^\s/]*@/iu
@@ -46,21 +47,62 @@ function subject(rule: string) {
   return term.replace(/(?:은|는|이|가|을|를)$/u, '')
 }
 
-export async function patterns(parent: string, scope: Scope, notes: Note[]) {
-  const runs = new Map<string, Pattern>()
+// DB rows can rule a subject out, never prove it. During injection or a vote, start
+// at its first requested source and keep *every* later revision, even unapproved ones.
+// Dreaming needs the full history of eligible subjects for stable first-seen ordering.
+function plan(notes: Note[], requested?: Set<string>) {
+  const history: { key: string; note: Note }[] = []
+  const last = new Map<string, string>()
+  const repeated = new Set<string>()
   for (const n of notes) {
     if (!n.projectId || n.status !== 'candidate') continue
-    const text = await verifiedText(parent, scope, n)
-    const rule = text && candidate(text)
     const key = JSON.stringify([n.projectId, subject(n.contentMd)])
-    if (!rule || rule !== n.contentMd) {
-      // An unverifiable revision must not reactivate an older preference.
-      runs.delete(key)
-      continue
+    if (requested && !last.has(key) && !requested.has(n.sourceTranscriptId)) continue
+    if (last.get(key) === n.contentMd) repeated.add(key)
+    else repeated.delete(key)
+    last.set(key, n.contentMd)
+    history.push({ key, note: n })
+  }
+  // A singleton at the end supersedes earlier runs even if its file is corrupt.
+  return history.filter(({ key }) => repeated.has(key))
+}
+
+// Called only by reader.mjs. Never retain large originals or return them over IPC.
+export async function verifyBatch(parent: string, scope: Scope, notes: Note[]) {
+  const valid = []
+  for (const note of notes) {
+    const text = await verifiedText(parent, scope, note)
+    valid.push(text !== undefined && candidate(text) === note.contentMd)
+  }
+  return valid
+}
+
+export async function patterns(parent: string, scope: Scope, notes: Note[], requested?: Set<string>) {
+  const runs = new Map<string, Pattern>()
+  const pending = plan(notes, requested)
+  const width = 64
+  for (let i = 0; i < pending.length; i += width) {
+    const batch = pending.slice(i, i + width)
+    const valid = await readEvidence(
+      parent,
+      scope,
+      batch.map(({ note }) => note)
+    )
+    for (const [j, { key, note }] of batch.entries()) {
+      if (!valid[j]) {
+        // An unverifiable revision must not reactivate an older preference.
+        runs.delete(key)
+        continue
+      }
+      const current = runs.get(key)
+      if (current?.rule === note.contentMd) current.ids.push(note.sourceTranscriptId)
+      else
+        runs.set(key, {
+          projectId: note.projectId!,
+          rule: note.contentMd,
+          ids: [note.sourceTranscriptId]
+        })
     }
-    const current = runs.get(key)
-    if (current?.rule === rule) current.ids.push(n.sourceTranscriptId)
-    else runs.set(key, { projectId: n.projectId, rule, ids: [n.sourceTranscriptId] })
   }
   return [...runs.values()].filter((p) => new Set(p.ids).size >= 2)
 }
