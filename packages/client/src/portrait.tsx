@@ -112,7 +112,9 @@ export function Portrait(props: PortraitProps) {
         resolution: Math.min(devicePixelRatio || 1, 1.75),
         autoStart: false,
         backgroundAlpha: 0,
-        antialias: true,
+        // Live2D draws textured meshes with alpha edges. Keep the high-DPI
+        // backing surface, without multisampling every overlapping layer.
+        antialias: false,
         powerPreference: 'high-performance'
       })
       app.stage.addChild(model)
@@ -223,7 +225,7 @@ export function Portrait(props: PortraitProps) {
         }
         if (now - started >= 1000) {
           const fps = (record * 1000) / (now - started)
-          slow = fps < 53 ? slow + 1 : 0
+          slow = fps < 57 ? slow + 1 : 0
           if (slow >= 2 && app.renderer.resolution > 1) {
             app.renderer.resolution = Math.max(1, app.renderer.resolution - 0.25)
             fit()
