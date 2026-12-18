@@ -140,8 +140,12 @@ function Authenticated({ me, leave, shell: Shell }: { me: Login; leave: () => vo
       const values = await request<Workspace[]>('/api/workspaces')
       setSpaces(values)
       const preferred = localStorage.getItem('aibo:space:' + me.user.id)
+      // A shared link may point into a different workspace. Only select a
+      // workspace returned for the current principal. Never join via a link.
+      const linked = new URLSearchParams(location.search).get('workspace')
       switchTo(
-        (id) => [id, preferred].find((k) => values.some((w) => w.id === k)) ?? values[0]?.id ?? null
+        (id) =>
+          [id, linked, preferred].find((k) => values.some((w) => w.id === k)) ?? values[0]?.id ?? null
       )
       show(false)
     } catch (e) {
@@ -224,7 +228,7 @@ function Connected(
   useEffect(() => {
     void refresh()
     const off = client.subscribe((e) => {
-      if (e.type === 'ws:ready') void refresh()
+      if (e.type === 'ws:ready' || e.type === 'project:changed') void refresh()
     })
     client.start()
     return () => {

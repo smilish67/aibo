@@ -202,6 +202,7 @@ export function Desk({ active, project, target, setSight }: Props) {
     if (
       threadChanged ||
       issueChanged ||
+      e.type === 'project:changed' ||
       e.type === 'board:changed' ||
       e.type === 'anchor:updated' ||
       e.type === 'aibo:insert_card'

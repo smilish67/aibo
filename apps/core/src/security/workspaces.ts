@@ -128,12 +128,23 @@ export function workspaces(
       .partial()
       .parse(req.body)
     if (!name && !keyPrefix && description === undefined) fail(400, 'invalid_input')
-    return update(
-      db.one<Project>(sql`UPDATE projects SET name=coalesce(${name ?? null},name),
-      key_prefix=coalesce(${keyPrefix ?? null},key_prefix),description=coalesce(${description ?? null},description)
-      WHERE workspace_id=${workspaceId} AND id=${projectId} RETURNING ${projectFields}`),
+    // The same row serializes prefix changes and the issue sequence allocator.
+    // Keep links and subscriptions stable. Only the displayed keys change.
+    const updated = await update(
+      db.transaction(async (tx) => {
+        const row = await tx.one<Project>(sql`UPDATE projects SET name=coalesce(${name ?? null},name),
+        key_prefix=coalesce(${keyPrefix ?? null},key_prefix),description=coalesce(${description ?? null},description)
+        WHERE workspace_id=${workspaceId} AND id=${projectId} RETURNING ${projectFields}`)
+        if (row && keyPrefix) {
+          await tx.rows(sql`UPDATE issues SET issue_key=${keyPrefix + '-'} || CAST(sequence_id AS TEXT)
+            WHERE project_id=${projectId} AND issue_key<>${keyPrefix + '-'} || CAST(sequence_id AS TEXT)`)
+        }
+        return row
+      }),
       'key_taken'
     )
+    await security.publish({ workspaceId }, { type: 'project:changed', projectId })
+    return updated
   })
   for (const route of [path, detail]) {
     app.delete(route, async (req) => {

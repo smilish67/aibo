@@ -43,6 +43,7 @@ import { clampRightSidebarPanelWidth } from './orca'
 import { Assistant, useConversation } from './assistant'
 import { Desk } from './desk'
 import { Global, useInbox } from './global'
+import { consumeLink } from './links'
 import './style.css'
 
 function Shell(props: ShellProps) {
@@ -74,6 +75,15 @@ function Shell(props: ShellProps) {
     navigate({ section, id, key: ++key.current, returnTo: route?.returnTo ?? p ?? undefined })
     direct(undefined)
   }
+  useEffect(() => {
+    const link = consumeLink(workspace.id)
+    if (!link) return
+    if (link.kind === 'issue' || link.kind === 'thread') {
+      go(link.kind === 'issue' ? 'issues' : 'channels', link.id)
+    } else {
+      notify('이 링크를 열 수 없습니다. 워크스페이스와 접근 권한을 확인하세요.')
+    }
+  }, [workspace.id])
   const back = (project?: string) => {
     const destination = project ?? route?.returnTo
     if (destination && projects.some((item) => item.id === destination)) selectProject(destination)

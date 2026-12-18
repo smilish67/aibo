@@ -133,6 +133,28 @@ test('registration, password validation, device login, origin, authenticated loo
   await f.api('/auth/me', a.cookie, 'GET', undefined, 401)
 })
 
+test('changing a project prefix renames keys atomically while keeping issue and link IDs stable', async (t) => {
+  const f = await fixture(t)
+  const { path, cookie, actor } = await f.account()
+  const p = await f.api(path + '/projects', cookie, 'POST', { name: '제품', keyPrefix: 'AB' })
+  await f.api(path + '/projects', cookie, 'POST', { name: '연구', keyPrefix: 'LAB' })
+  const issue = randomUUID(),
+    state = randomUUID()
+  await f.db.rows(sql`INSERT INTO issue_states(id,project_id,name,state_group,color,position)
+    VALUES(${state},${p.id},'대기','backlog','#aaa',0)`)
+  await f.db.rows(sql`INSERT INTO issues(id,project_id,sequence_id,issue_key,title,state_id,reporter_id)
+    VALUES(${issue},${p.id},42,'AB-42','제목',${state},${actor.user.id})`)
+  const url = path + '/projects/' + p.id
+  const current = () => f.db.one(sql`SELECT issue_key FROM issues WHERE id=${issue}`)
+  await f.api(url, cookie, 'PATCH', { keyPrefix: 'LAB' }, 409)
+  assert.equal((await current())?.issue_key, 'AB-42')
+  const ws = await f.socket(cookie, actor.workspaceId)
+  const change = message(ws)
+  await f.api(url, cookie, 'PATCH', { keyPrefix: 'ABC' })
+  assert.deepEqual(await change, { type: 'project:changed', projectId: p.id })
+  assert.equal((await current())?.issue_key, 'ABC-42')
+})
+
 test('workspace isolation, guest and owner privileges, late canvas hook and private channel revalidation', async (t) => {
   const f = await fixture(t)
   const a = await f.account(),

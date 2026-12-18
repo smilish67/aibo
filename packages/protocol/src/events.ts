@@ -77,6 +77,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('aibo:reply'), ...target, anchorId: Id.optional(), text: z.string() }),
   z.object({ type: z.literal('board:changed'), ...target, blockId: Id }),
+  z.object({ type: z.literal('project:changed'), ...target }),
   z.object({ type: z.literal('channel:message'), channelId: Id, message: Payload }),
   z.object({ type: z.literal('channel:changed'), channelId: Id, messageId: Id.optional() }),
   z.object({ type: z.literal('issue:changed'), ...target, issueId: Id }),
