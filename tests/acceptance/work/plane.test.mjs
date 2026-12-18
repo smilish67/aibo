@@ -34,7 +34,7 @@ test('Plane · keyboard creation, draft recovery, autosave, peek focus, subscrip
     await setup(t)
   await page.setViewportSize({ width: 1920, height: 1080 })
   await open()
-  await page.getByText('첫 번째 이슈를 만들어 보세요.').waitFor()
+  await page.getByText('표시할 이슈가 없습니다.').waitFor()
   assert.equal(await page.locator('.plane dialog[open]').count(), 0)
   assert.equal(await page.getByRole('button', { name: /산출물 만들기|새 세션|규칙 만들기/ }).count(), 0)
   await screenshot(page, 'empty-1920')
@@ -656,12 +656,14 @@ test('Plane · click, Delete and Undo preserve identity, files, history and pers
   assert.deepEqual(await api(ws + '/approvals'), [])
   const first = (await api(root + '/trash'))[0]
   assert.equal(first.targetId, issue.id)
+  assert.equal(await page.locator('.d-toast').filter({ hasText: '이슈 휴지통으로 이동' }).count(), 0)
+  await page.getByText('표시할 이슈가 없습니다.').waitFor()
   assert(
     await button('실행 취소').evaluate((el) => {
       const box = el.getBoundingClientRect()
       return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
     }),
-    'Undo must be clickable immediately even while the shell notice is visible'
+    'Undo must be immediately clickable'
   )
   await screenshot(page, 'trash-undo-1620')
   await button('실행 취소').click()

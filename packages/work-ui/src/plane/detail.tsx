@@ -20,6 +20,7 @@ import {
   ExternalLink,
   Link2,
   Maximize2,
+  MessagesSquare,
   Paperclip,
   PanelRight,
   Plus,
@@ -110,6 +111,8 @@ function Change({ item, row }: { item: Activity; row: Row }) {
     </article>
   )
 }
+type CommentDraft = { text: string; revision: string }
+const sending = new Map<string, { revision: string; done: Promise<boolean> }>()
 function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
   const { storage, version, client, path, run, catalog, reload, p } = usePlane()
   const [activeTabKey, setActiveTabKey] = useStored<keyof typeof activityTabs>(
@@ -122,19 +125,53 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
   const key = 'aibo.plane.comment.' + scope
   const fallback = key + '.' + catalog.deviceId
   const legacy = storage + 'comment.' + row.projectId + '.' + row.id
-  const [text, setText] = useState(() => {
-    const saved = recover(fallback, read(key, read(legacy, '')))
-    return typeof saved === 'string' ? saved : ''
-  })
+  function latest(): CommentDraft {
+    const saved = recover<unknown>(fallback, read(key, read(legacy, '')))
+    if (
+      saved &&
+      typeof saved === 'object' &&
+      'text' in saved &&
+      typeof saved.text === 'string' &&
+      'revision' in saved &&
+      typeof saved.revision === 'string'
+    )
+      return { text: saved.text, revision: saved.revision }
+    return { text: typeof saved === 'string' ? saved : '', revision: 'legacy' }
+  }
+  const [draft, setDraft] = useState(latest)
+  const { text } = draft
   const [volatile, setVolatile] = useState(false)
-  function set(next: string) {
-    setText(next)
+  function store(next: CommentDraft) {
     if (persist(key, next)) {
       checkpoint(fallback, null)
-      setVolatile(false)
-    } else setVolatile(!checkpoint(fallback, next))
+      return true
+    }
+    return checkpoint(fallback, next)
   }
-  const [saving, save] = useState(false)
+  function set(text: string) {
+    const next = { text, revision: crypto.randomUUID() }
+    setDraft(next)
+    setVolatile(!store(next))
+  }
+  const [pending, wait] = useState(() => sending.get(fallback))
+  // A response can arrive after the user reopened this issue and started
+  // a new draft, even a second comment with the same words.
+  useEffect(() => {
+    if (!pending) return
+    let live = true
+    void pending.done.then((ok) => {
+      if (!live) return
+      if (ok)
+        setDraft((current) =>
+          current.revision === pending.revision ? { text: '', revision: 'empty' } : current
+        )
+      wait(undefined)
+    })
+    return () => {
+      live = false
+    }
+  }, [pending])
+  const saving = !!pending
   const url = path + '/issues/' + row.id
   const comments = useData<Comment[]>(client, url + '/comments', version)
   const activity = useData<Activity[]>(client, url + '/activity', version)
@@ -149,13 +186,17 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
       className="pl-comment"
       onSubmit={(e) => {
         e.preventDefault()
-        if (saving || !text.trim()) return
-        save(true)
-        void run(async () => {
+        if (saving || sending.has(fallback) || !text.trim()) return
+        const done = run(async () => {
           await write(client, url + '/comments', { bodyMd: text })
-          set('')
+          const saved = latest()
+          if (saved.revision === draft.revision && saved.text === text)
+            store({ text: '', revision: 'empty' })
           reload()
-        }).finally(() => save(false))
+        }).finally(() => sending.delete(fallback))
+        const request = { revision: draft.revision, done }
+        sending.set(fallback, request)
+        wait(request)
       }}
     >
       <textarea
@@ -166,7 +207,6 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
             e.currentTarget.form?.requestSubmit()
         }}
         maxLength={32768}
-        readOnly={saving}
         aria-label="댓글"
         placeholder="댓글 작성"
       />
@@ -590,6 +630,42 @@ const peekOptions = {
   modal: { icon: Square, label: '중앙 창' },
   'full-screen': { icon: Maximize2, label: '전체 화면' }
 }
+function Origin({ url }: { url: string }) {
+  const { p, client, version } = usePlane()
+  const [change, refresh] = useState(0)
+  const { data, error } = useData<{
+    source: { messageId: string; channelId: string; name: string; kind: string } | null
+  }>(client, url + '/source', version + change)
+  const source = data?.source
+  useEffect(
+    () =>
+      client.subscribe((event) => {
+        if (
+          event.type === 'channel:changed' &&
+          (!event.messageId ||
+            (source?.channelId === event.channelId && source.messageId === event.messageId))
+        ) {
+          refresh((n) => n + 1)
+        }
+      }),
+    [client, source?.channelId, source?.messageId]
+  )
+  if (error)
+    return (
+      <div role="alert" className="pl-line">
+        연결된 대화를 확인하지 못했습니다.
+        <button onClick={() => refresh((n) => n + 1)}>다시 시도</button>
+      </div>
+    )
+  if (!source) return null
+  const label = source.kind === 'dm' ? '다이렉트 메시지' : '#' + source.name
+  return (
+    <button type="button" className="pl-origin" onClick={() => p.onOpen?.('thread', source.messageId)}>
+      <MessagesSquare aria-hidden />
+      <span>{label}</span> 원문 보기
+    </button>
+  )
+}
 export function Detail({ id }: { id: string }) {
   const c = usePlane()
   const { p, client, path, canWrite, full, mode, setMode, version, rows, open, close, library } = c
@@ -718,6 +794,7 @@ export function Detail({ id }: { id: string }) {
                 {person(c.catalog.people, row.reporterId)} 작성 · {stamp(row.createdAt)}
                 {!canWrite && ' · 읽기 전용'}
               </small>
+              {p.onOpen && <Origin url={url} />}
               {data.error ? (
                 <div role="alert">
                   본문을 불러오지 못했습니다. <button onClick={() => again(retry + 1)}>다시 시도</button>

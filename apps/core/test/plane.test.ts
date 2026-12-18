@@ -12,7 +12,7 @@ import { installWork } from '../src/work/index.ts'
 test('Plane · authenticated issue graph, assignments, archive, view locks and intake review', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'plane-'))
   const app = await createApp(
-    await connect('sqlite:' + join(dir, 'check.sqlite')),
+    await connect(process.env.WORK_TEST_DATABASE_URL ?? 'sqlite:' + join(dir, 'check.sqlite')),
     [installSecurity, installWork],
     dir
   )

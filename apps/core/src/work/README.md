@@ -11,7 +11,7 @@ Import `IssuesView`, `ChannelsView` and `SearchView` from `@aibo/work-ui` in the
 
 ## HTTP
 
-All routes below are relative to `/api/workspaces/:workspaceId`. All use `security.actor`. Guests can read. Collections return arrays. Dates use YYYY-MM-DD and timestamps use UTC ISO strings. Issue and metadata DELETE use `security.guard` tier 2. Retry the same operation after approval with `?approvalId=...`. The client should preserve `code` and `approvalId` on request errors.
+All routes below are relative to `/api/workspaces/:workspaceId`. All use `security.actor`. Guests can read visible issues and channels. Trash is restricted to owners and members. Collections return arrays. Dates use YYYY-MM-DD and timestamps use UTC ISO strings. An authenticated member's DELETE on an issue, cycle, module or label moves it to project trash in one reversible Tier 1 operation. It returns `{id,trashId}` for Undo. No approval ID is required or accepted. This API does not expose permanent deletion.
 
 | Method and path | Fields and behavior |
 |---|---|
@@ -22,6 +22,9 @@ All routes below are relative to `/api/workspaces/:workspaceId`. All use `securi
 | GET `/issues` or `/projects/:projectId/issues` | Optional `projectId,stateId,stateGroup,priority,assigneeId,reporterId,cycleId,moduleId,labelId` filters |
 | POST `/projects/:projectId/issues` | Required `title` and optional `descriptionMd,stateId,priority,assigneeId,cycleId,moduleId,dueDate,labelIds`. Returns Issue with allocated key |
 | GET, PATCH, DELETE `/issues/:id` | PATCH accepts the mutable creation fields. Clear optional references with null and clear labels with an empty array |
+| GET `/issues/:id/source` | The original chat message ID and channel label for a reader authorized in both places. A missing or inaccessible source always returns `{source:null}`. The original text is fetched only on opening the conversation. |
+| GET `/projects/:projectId/trash` | Deleted issues and catalog entries in this project, newest first. An archived issue is distinct from a deleted issue. |
+| POST `/projects/:projectId/trash/:trashId/restore` | Use the specific deletion ID from DELETE or the listing. Restores the original identity once. `skipped` counts unsafe membership replacements. A stale ID cannot undo a newer deletion. |
 | GET, POST `/issues/:id/comments` | POST takes `bodyMd`. Server supplies author identity |
 | GET, POST `/channels` | GET accepts `projectId` and includes `unreadCount,lastReadMessageId`. POST takes `name,kind?,topic?,projectId?,memberIds?`. Creator is implicit. DM requires one peer and group DM requires at least two |
 | GET, PATCH `/channels/:channelId` | Creator can change name and topic |

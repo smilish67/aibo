@@ -53,23 +53,6 @@ export async function checkMembers(db: Query, a: Actor, ids: string[]) {
   )
     fail(400, 'invalid_member')
 }
-export async function destructive(
-  ctx: Context,
-  req: FastifyRequest,
-  a: Actor,
-  projectId: string,
-  id: string
-) {
-  const { approvalId } = z.object({ approvalId: Id.optional() }).parse(req.query)
-  await ctx.security.guard(a, {
-    tier: 2,
-    projectId,
-    action: 'work.delete',
-    label: '업무 항목 삭제',
-    payload: { id },
-    approvalId
-  })
-}
 export function visible(a: Actor) {
   return sql`c.workspace_id=${a.workspaceId} AND (c.kind='public' OR EXISTS (
  SELECT 1 FROM channel_members cm WHERE cm.channel_id=c.id AND cm.user_id=${a.user.id}))

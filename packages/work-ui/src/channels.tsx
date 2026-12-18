@@ -1,673 +1,452 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import {
-  AtSign,
-  Hash,
-  Lock,
-  MessageSquare,
-  MessagesSquare,
-  MoreHorizontal,
-  Paperclip,
-  Pin,
-  Plus,
-  Send,
-  Sparkles,
-  X,
-  CircleDot,
-  FileText
-} from 'lucide-react'
-import type { Issue } from '@aibo/protocol'
-import {
-  type Props,
-  type Work,
-  person,
-  root,
-  stamp,
-  useData,
-  useWork,
-  write,
-  Empty,
-  Overlay
-} from './shared.tsx'
-import { useFeed, identity, type Row, type FileInfo, type Room, type Mode, type Chat } from './feed.ts'
+/*
+ * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
+ * Changed for Aibo on 2026-12-18. Adapted mention, mute and viewing checks to workspace-scoped Aibo socket events.
+ * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/notifications/messages.ts
+ * See docs/ux/buzz-implementation.md for scope and NOTICE.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MessagesSquare, Plus, X } from 'lucide-react'
+import { type Props, type Person, root, useData, useWork } from './shared.tsx'
+import { mentionsName, type Room, type Row } from './feed.ts'
+import { Context, type Workspace } from './chat/context.ts'
+import { useTransfers } from './chat/transfers.ts'
+import { grantKey } from './chat/recovery.ts'
+import { useSettings } from './chat/preferences.ts'
+import { Sidebar } from './chat/sidebar.tsx'
+import { Conversation } from './chat/conversation.tsx'
+import { CreateRoom, Preferences, RoomOptions } from './chat/dialogs.tsx'
+import { Activity } from './chat/activity.tsx'
+import { useDialogBounds } from './chat/surface.ts'
+import './chat/style.css'
+type ChannelProps = Props & { onFocusChange?: (id?: string) => void }
 
-const icons = { public: Hash, private: Lock, dm: MessageSquare, group_dm: MessagesSquare }
-function CreateRoom({
-  p,
-  w,
-  close,
-  choose
-}: {
-  p: Props
-  w: Work
-  close: () => void
-  choose: (id: string) => void
-}) {
-  const [kind, setKind] = useState('public')
-  const [busy, setBusy] = useState(false)
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const data = new FormData(e.currentTarget)
-    const memberIds = data.getAll('members')
-    const projectId = String(data.get('projectId') || '') || null
-    const payload = { name: data.get('name'), topic: data.get('topic'), kind, projectId, memberIds }
-    setBusy(true)
-    void w
-      .run(async () => {
-        const c = await write<Room>(p.client, w.path + '/channels', payload)
-        if (w.scope && w.scope !== projectId) w.setScope(undefined)
-        choose(c.id)
-        w.reload()
-        close()
-      })
-      .finally(() => setBusy(false))
-  }
-  return (
-    <Overlay title="새 대화" close={close}>
-      {w.notice}
-      <form className="aw-pad aw-form" onSubmit={submit}>
-        <label>
-          유형
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="public">공개 채널</option>
-            <option value="private">비공개 채널</option>
-            <option value="dm">다이렉트 메시지</option>
-            <option value="group_dm">그룹 대화</option>
-          </select>
-        </label>
-        <label>
-          프로젝트
-          <select name="projectId" defaultValue={w.scope ?? w.current ?? ''}>
-            <option value="">워크스페이스 공용</option>
-            {w.projects.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="aw-wide">
-          대화 이름
-          <input required name="name" maxLength={200} />
-        </label>
-        <label className="aw-wide">
-          주제
-          <input name="topic" maxLength={1000} />
-        </label>
-        <fieldset className="aw-wide">
-          <legend>
-            {kind === 'dm' ? '대화 상대' : kind === 'group_dm' ? '참여자 2명 이상' : '참여자'}
-          </legend>
-          {w.people
-            .filter((i) => i.id !== p.userId)
-            .map((i) => (
-              <label className="aw-member" key={i.id}>
-                <input
-                  type={kind === 'dm' ? 'radio' : 'checkbox'}
-                  name="members"
-                  required={kind === 'dm'}
-                  value={i.id}
-                />
-                {i.name}
-              </label>
-            ))}
-        </fieldset>
-        <button className="aw-primary aw-wide" disabled={busy}>
-          대화 만들기
-        </button>
-      </form>
-    </Overlay>
-  )
+type Jump = { message?: string; version: number; firstUnread?: boolean; missing?: boolean }
+type FocusTarget = { id?: string; grant?: string; projectId?: string | null }
+
+// Associate responses with a selection, not just a message ID. Opening the
+// same URL after a new invitation must not reuse the previous response.
+function useLinkedMessage(client: Props['client'], path: string, jump: Jump) {
+  const [result, resolve] = useState<{ jump: Jump; data?: Row; error?: 'missing' | 'offline' }>()
+  useEffect(() => {
+    resolve(undefined)
+    if (!jump.message) return
+    const request = new AbortController()
+    void client.request<Row>(path + '/messages/' + jump.message, { signal: request.signal }).then(
+      (data) => {
+        if (!request.signal.aborted) resolve({ jump, data })
+      },
+      (error) => {
+        if (request.signal.aborted) return
+        const missing = [401, 403, 404].includes(error?.status)
+        resolve({ jump, error: missing ? 'missing' : 'offline' })
+      }
+    )
+    return () => request.abort()
+  }, [client, path, jump])
+  return result?.jump === jump ? result : { data: undefined, error: undefined }
 }
-function Composer({
-  chat,
-  send
-}: {
-  chat: Chat
-  send: (content: string, attachments: FileInfo[]) => void
-}) {
-  const { p, w, path, room, parent, project } = chat
-  const [text, set] = useState('')
-  const [file, attach] = useState<FileInfo>()
-  const [uploading, upload] = useState(false)
-  const input = useRef<HTMLTextAreaElement>(null)
-  const chooser = useRef<HTMLInputElement>(null)
-  const [active, index] = useState(0)
-  const [suggest, show] = useState(false)
-  const token = text.match(/(?:^|\s)@([^\s@]*)$/)?.[1]
-  const members = useData<{ name: string }[]>(
+
+type Dialog =
+  | { type: 'create'; kind: string; group?: string }
+  | { type: 'options'; id: string }
+  | { type: 'activity' | 'search'; id?: string }
+  | { type: 'settings' }
+type Notification = { label: string; roomId?: string; messageId?: string; undo?: () => Promise<unknown> }
+export function ChannelsView(p: ChannelProps) {
+  return <Channels key={JSON.stringify([p.workspaceId, p.userId])} {...p} />
+}
+function Channels(p: ChannelProps) {
+  const work = useWork(p)
+  const [membership, refreshMembers] = useState(0)
+  const profile = useData<{ role: string }>(p.client, work.path)
+  const roster = useData<Person[]>(
     p.client,
-    room.kind !== 'public' && suggest && token !== undefined ? path + '/members' : undefined,
-    w.version
+    membership ? work.path + '/work-members' : undefined,
+    membership
   )
-  const participants = room.kind === 'public' ? w.people : (members.data ?? [])
-  const names = (project ? ['아마데우스'] : []).concat(participants.map((i) => i.name))
-  const matches =
-    suggest && token !== undefined
-      ? names
-          .filter((name) => name.toLocaleLowerCase().startsWith(token.toLocaleLowerCase()))
-          .slice(0, 6)
-      : []
-  function complete(name: string) {
-    set(text.slice(0, text.lastIndexOf('@')) + '@' + name + ' ')
-    index(0)
-    show(false)
-    input.current?.focus()
-  }
-  function submit() {
-    if (uploading || (!text.trim() && !file)) return
-    send(text.trim() || file!.filename, file ? [file] : [])
-    set('')
-    attach(undefined)
-    show(false)
-  }
-  return (
-    <div className="aw-composer">
-      {matches.length > 0 && (
-        <div className="aw-suggest" role="listbox" aria-label="멘션 추천">
-          {matches.map((name, i) => (
-            <button role="option" aria-selected={active === i} key={i} onClick={() => complete(name)}>
-              @{name}
-            </button>
-          ))}
-        </div>
-      )}
-      {file && (
-        <button onClick={() => attach(undefined)}>
-          {file.filename}
-          <X />
-        </button>
-      )}
-      {uploading && <small role="status">파일 업로드 중…</small>}
-      <textarea
-        aria-label={parent ? '스레드 답장' : '메시지'}
-        placeholder={parent ? '답장 작성' : room.name + '에 메시지 보내기'}
-        ref={input}
-        rows={2}
-        maxLength={32768}
-        value={text}
-        onChange={(e) => {
-          set(e.target.value)
-          show(true)
-          index(0)
-        }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
-          if (matches.length) {
-            if (e.key === 'Escape') {
-              show(false)
-              e.stopPropagation()
-              return
-            }
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              index((active + matches.length + (e.key === 'ArrowDown' ? 1 : -1)) % matches.length)
-              return
-            }
-            if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
-              e.preventDefault()
-              complete(matches[active] ?? matches[0])
-              return
-            }
-          }
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            submit()
-          }
-        }}
-      />
-      <div className="aw-actions">
-        <input
-          type="file"
-          hidden
-          ref={chooser}
-          onChange={(e) => {
-            const selected = e.target.files?.[0]
-            e.target.value = ''
-            if (!selected) return
-            const data = new FormData()
-            data.append('file', selected)
-            upload(true)
-            void w
-              .run(async () =>
-                attach(
-                  await p.client.request<FileInfo>(path + '/attachments', { method: 'POST', body: data })
-                )
-              )
-              .finally(() => upload(false))
-          }}
-        />
-        <button
-          aria-label="파일 첨부"
-          disabled={uploading || !!file}
-          onClick={() => chooser.current?.click()}
-        >
-          <Paperclip />
-        </button>
-        <button
-          aria-label="멘션"
-          onClick={() => {
-            set(text + (text && !/\s$/.test(text) ? ' @' : '@'))
-            show(true)
-            index(0)
-            input.current?.focus()
-          }}
-        >
-          <AtSign />
-        </button>
-        <button
-          className="aw-primary"
-          aria-label={parent ? '답장 보내기' : '보내기'}
-          disabled={uploading || (!file && !text.trim())}
-          onClick={submit}
-        >
-          <Send />
-        </button>
-      </div>
-    </div>
-  )
-}
-function MessageItem({ chat, m, feed }: { chat: Chat; m: Row; feed: ReturnType<typeof useFeed> }) {
-  const { p, w, room, thread, parent, path, project } = chat
-  const [menu, show] = useState(false)
-  const [editing, edit] = useState(false)
-  const [linked, setLinked] = useState<Issue>()
-  const url = path + '/messages/' + m.id
-  const author = m.authorType === 'aibo' ? '아이보' : person(w.people, m.authorId)
-  const reactions = new Map<string, string[]>()
-  for (const r of m.reactions ?? [])
-    reactions.set(r.emoji, [...(reactions.get(r.emoji) ?? []), r.userId])
-  function action(fn: () => Promise<void>) {
-    show(false)
-    void w.run(fn)
-  }
-  function react(emoji: string) {
-    action(async () => feed.upsert(await write<Row>(p.client, url + '/reactions', { emoji })))
-  }
-  function promote() {
-    action(async () => {
-      const issue = await write<Issue>(p.client, url + '/promote', { projectId: project })
-      setLinked(issue)
-      feed.upsert({ ...m, linkedIssueId: issue.id })
-      p.onOpen?.('issue', issue.id, issue.projectId)
-    })
-  }
-  const safeTitle = room.kind === 'public' ? m.contentMd.slice(0, 120) : '비공개 대화'
-  return (
-    <article
-      className={'aw-message' + (m.id === p.focusId ? ' aw-focus' : '')}
-      data-delivery={m.pending ?? 'sent'}
-      onContextMenu={(e) => {
-        if (!m.pending) {
-          e.preventDefault()
-          show(true)
-        }
-      }}
-    >
-      <span className="aw-avatar" aria-hidden>
-        {author[0]}
-      </span>
-      <div className="aw-content">
-        <div className="aw-meta">
-          <strong>{author}</strong>
-          <small>
-            {stamp(m.createdAt)}
-            {m.editedAt ? ' · 수정됨' : ''}
-          </small>
-          {m.isPinned && <Pin aria-label="고정됨" />}
-        </div>
-        <p>{m.contentMd}</p>
-        {m.pending ? (
-          <small role="status">
-            {m.pending === 'sending' ? (
-              '전송 중…'
-            ) : (
-              <>
-                전송 실패 <button onClick={() => void feed.retry(m)}>다시 보내기</button>
-                <button onClick={() => feed.remove(m.id)}>취소</button>
-              </>
-            )}
-          </small>
-        ) : (
-          <>
-            {m.attachments?.map((f) => (
-              <a
-                className="aw-file"
-                key={f.id}
-                href={path + '/attachments/' + f.id}
-                download={f.filename}
-              >
-                {f.mimeType.startsWith('image/') ? (
-                  <img src={path + '/attachments/' + f.id} alt={f.filename} loading="lazy" />
-                ) : (
-                  <FileText />
-                )}
-                {f.filename} · {Math.ceil(f.sizeBytes / 1024)} KB
-              </a>
-            ))}
-            <div className="aw-actions">
-              {[...reactions].map(([emoji, users]) => (
-                <button key={emoji} aria-pressed={users.includes(p.userId)} onClick={() => react(emoji)}>
-                  {emoji} {users.length}
-                </button>
-              ))}
-              {!parent && (
-                <button className="aw-reply" onClick={() => thread?.(m.parentMessageId ?? m.id)}>
-                  <MessageSquare />
-                  {m.replyCount ? '답글 ' + m.replyCount : '답글'}
-                </button>
-              )}
-              {m.linkedIssueId && (
-                <button
-                  onClick={() => p.onOpen?.('issue', m.linkedIssueId!, linked?.projectId ?? project)}
-                >
-                  <CircleDot />
-                  {linked?.issueKey ?? '연결된 이슈'}
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-      {!m.pending && (
-        <button
-          className="aw-menu"
-          aria-label="메시지 작업"
-          aria-haspopup="dialog"
-          onClick={() => show(true)}
-        >
-          <MoreHorizontal />
-        </button>
-      )}
-      {menu && (
-        <Overlay title="메시지 작업" close={() => show(false)}>
-          <div className="aw-menuitems aw-pad">
-            <div className="aw-actions">
-              {['👍', '❤️', '🎉', '👀', '✅'].map((emoji) => (
-                <button key={emoji} onClick={() => react(emoji)}>
-                  {emoji}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() =>
-                action(async () =>
-                  feed.upsert(await write<Row>(p.client, url, { isPinned: !m.isPinned }, 'PATCH'))
-                )
-              }
-            >
-              <Pin />
-              {m.isPinned ? '고정 해제' : '메시지 고정'}
-            </button>
-            {!m.linkedIssueId && (
-              <button disabled={!project} onClick={promote}>
-                <CircleDot />
-                이슈로 만들기
-              </button>
-            )}
-            {!p.compact && project && p.onBoard && (
-              <button
-                className="aw-board"
-                onClick={() => {
-                  show(false)
-                  p.onBoard?.(project, { refType: 'thread', refId: m.id, title: safeTitle })
-                }}
-              >
-                보드에 참조 추가
-              </button>
-            )}
-            {p.onDelegate && (
-              <button
-                onClick={() => {
-                  show(false)
-                  p.onDelegate?.('스레드 위임: ' + m.id, project)
-                }}
-              >
-                <Sparkles />
-                아이보에게 위임
-              </button>
-            )}
-            {m.authorId === p.userId && (
-              <>
-                <button
-                  onClick={() => {
-                    show(false)
-                    edit(true)
-                  }}
-                >
-                  메시지 수정
-                </button>
-                {!m.replyCount && (
-                  <button
-                    onClick={() =>
-                      action(async () => {
-                        await p.client.request(url, { method: 'DELETE' })
-                        feed.remove(m.id)
-                      })
-                    }
-                  >
-                    메시지 삭제
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </Overlay>
-      )}
-      {editing && (
-        <Overlay title="메시지 수정" close={() => edit(false)}>
-          <form
-            className="aw-pad"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const contentMd = new FormData(e.currentTarget).get('contentMd')
-              action(async () => {
-                feed.upsert(await write<Row>(p.client, url, { contentMd }, 'PATCH'))
-                edit(false)
-              })
-            }}
-          >
-            <textarea name="contentMd" defaultValue={m.contentMd} required />
-            <button>저장</button>
-          </form>
-        </Overlay>
-      )}
-    </article>
-  )
-}
-function Feed({ chat }: { chat: Chat }) {
-  const feed = useFeed(chat)
-  return (
-    <>
-      <div
-        className="aw-scroll aw-feed"
-        ref={feed.list}
-        onScroll={feed.scroll}
-        role="log"
-        aria-label={chat.parent ? '답글 목록' : '메시지 목록'}
-      >
-        {feed.more && (
-          <button onClick={() => void feed.older()}>
-            {feed.pageError ? '다시 시도' : '이전 메시지'}
-          </button>
-        )}
-        {feed.error ? (
-          <Empty error />
-        ) : feed.rows.length === 0 ? (
-          <Empty loading={feed.loading}>
-            {chat.parent ? '첫 답글을 남겨 보세요.' : '표시할 메시지가 없습니다.'}
-          </Empty>
-        ) : (
-          feed.rows.map((m) => <MessageItem key={identity(m)} chat={chat} m={m} feed={feed} />)
-        )}
-      </div>
-      {chat.mode === 'main' && <Composer chat={chat} send={feed.send} />}
-    </>
-  )
-}
-function Conversation({ p, w, room, focus }: { p: Props; w: Work; room: Room; focus?: Row }) {
-  const [mode, setMode] = useState<Mode>('main')
-  const [parent, thread] = useState<string>()
-  const path = w.path + '/channels/' + room.id
-  const [target, setTarget] = useState<string>()
-  const project =
-    room.projectId ?? target ?? w.current ?? (w.projects.length === 1 ? w.projects[0].id : undefined)
-  const chat = { p, w, room, path, project, mode, thread }
-  useEffect(() => {
-    if (focus) {
-      thread(focus.parentMessageId ?? focus.id)
-      setMode('main')
-    }
-  }, [focus?.id])
-  const source = useData<Row>(p.client, parent ? w.path + '/messages/' + parent : undefined, w.version)
-  const Icon = icons[room.kind]
-  return (
-    <div
-      className="aw-body"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && parent) {
-          e.stopPropagation()
-          thread(undefined)
-        }
-      }}
-    >
-      <section className="aw-conversation">
-        <header className="aw-bar">
-          <Icon />
-          <strong>{room.name}</strong>
-          {!room.projectId && (
-            <label className="aw-target">
-              <select
-                aria-label="이슈와 위임 대상 프로젝트"
-                value={project ?? ''}
-                onChange={(e) => setTarget(e.target.value)}
-              >
-                <option disabled value="">
-                  대상 프로젝트
-                </option>
-                {w.projects.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button
-            aria-label="고정 메시지"
-            aria-pressed={mode === 'pinned'}
-            onClick={() => setMode(mode === 'pinned' ? 'main' : 'pinned')}
-          >
-            <Pin />
-          </button>
-          <button
-            aria-label="내 멘션"
-            aria-pressed={mode === 'mentions'}
-            onClick={() => setMode(mode === 'mentions' ? 'main' : 'mentions')}
-          >
-            <AtSign />
-          </button>
-        </header>
-        {room.topic && <small className="aw-topic">{room.topic}</small>}
-        <Feed key={mode} chat={chat} />
-      </section>
-      {parent && (
-        <aside className="aw-detail aw-thread" aria-label="스레드">
-          <header className="aw-bar">
-            <strong>스레드</strong>
-            <button aria-label="스레드 닫기" onClick={() => thread(undefined)}>
-              <X />
-            </button>
-          </header>
-          {source.data ? (
-            <p className={p.focusId === parent ? 'aw-topic aw-focus' : 'aw-topic'}>
-              {source.data.contentMd}
-            </p>
-          ) : (
-            <Empty loading error={source.error} />
-          )}
-          <Feed key={parent} chat={{ ...chat, parent, mode: 'main', focus }} />
-        </aside>
-      )}
-    </div>
-  )
-}
-export function ChannelsView(p: Props) {
-  return <Channels key={p.workspaceId + p.userId} {...p} />
-}
-function Channels(p: Props) {
-  const w = useWork(p)
-  const [create, show] = useState(false)
+  const w = { ...work, people: roster.data ?? work.people }
+  const guest = profile.data?.role === 'guest'
+
+  const settings = useSettings(p)
+  const { prefs, focusing } = settings
+  const [dialog, show] = useState<Dialog>()
+  const [sidebar, open] = useState(false)
+  const session = useTransfers(p)
   const [id, choose] = useState<string>()
-  const focused = useData<Row>(p.client, p.focusId ? w.path + '/messages/' + p.focusId : undefined)
-  useEffect(() => {
-    if (focused.data) {
-      w.setScope(undefined)
-      choose(focused.data.channelId)
+  const [jump, jumpTo] = useState<Jump>({
+    message: p.focusId,
+    version: 0
+  })
+  const [toast, notify] = useState<Notification>()
+  const container = useRef<HTMLElement>(null)
+  useDialogBounds(container)
+  const [overlay, cover] = useState(false)
+  // Keep focus and keyboard routing in sync with the two CSS container
+  // breakpoints, including split panes that resize without a window resize.
+  useLayoutEffect(() => {
+    const root = container.current!
+    function resize(width: number) {
+      if (width > 710) open(false)
+      cover(width <= 920)
     }
-  }, [focused.data])
-  useEffect(
-    () =>
-      p.client.subscribe((e) => {
-        if (['channel:message', 'channel:changed', 'auth:notice', 'ws:ready'].includes(e.type))
-          w.reload()
-      }),
-    [p.client, w.reload]
+    resize(root.clientWidth)
+    const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width))
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [])
+  const restoreList = useRef(false)
+  function closeList() {
+    restoreList.current = true
+    open(false)
+  }
+  useLayoutEffect(() => {
+    if (sidebar || !restoreList.current) return
+    restoreList.current = false
+    const root = container.current
+    const opener = root?.querySelector<HTMLElement>('.bz-mobile[aria-label="대화 목록 열기"]')
+    if (opener?.getClientRects().length) opener.focus({ preventScroll: true })
+    else root?.querySelector<HTMLElement>('.bz-blank .bz-mobile')?.focus()
+  }, [sidebar])
+  useLayoutEffect(() => {
+    if (!sidebar) return
+    const focusList = () =>
+      container.current?.querySelector<HTMLInputElement>('.bz-search input')?.focus()
+    focusList()
+    function route(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape') closeList()
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') focusList()
+      else return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    document.addEventListener('keydown', route)
+    return () => document.removeEventListener('keydown', route)
+  }, [sidebar])
+  const focused = useLinkedMessage(p.client, w.path, jump)
+  const focus = useMemo(
+    () => (focused.data && jump.firstUnread ? { ...focused.data, firstUnread: true } : focused.data),
+    [focused.data, jump.firstUnread]
   )
   const { data, error } = useData<Room[]>(
     p.client,
     w.path + '/channels' + (w.scope ? '?projectId=' + w.scope : ''),
     w.version
   )
-  // Resolve deep links before mounting a feed. Mounting the first room while
-  // the lookup is pending would advance an unrelated read cursor.
-  const resolving = !!p.focusId && !focused.data && !focused.error
-  const selected = id ?? focused.data?.channelId
-  const room = resolving ? undefined : (data?.find((r) => r.id === selected) ?? data?.[0])
+  const rooms = useMemo(() => data?.filter((r) => r.viewerId === p.userId) ?? [], [data, p.userId])
+  useLayoutEffect(() => {
+    if (data && data.length === rooms.length) session.reconcile(p, rooms, w.scope)
+  }, [data, rooms, session, w.scope])
+  const resolving = !!jump.message && !focused.data && !focused.error
+  const selected = id ?? session.lastRoom(rooms)
+  const room = resolving
+    ? undefined
+    : (rooms.find((r) => r.id === (focused.data?.channelId ?? selected)) ??
+      rooms.find((r) => !r.archivedAt && !prefs.hidden[r.id]) ??
+      rooms[0])
+  function close() {
+    show(undefined)
+  }
+  // The host may echo an internal navigation as a prop. Only an external
+  // change should resolve a link again and move the caret into the thread.
+  const initial = useRef(true)
+  const reported = useRef<{ id?: string }>(undefined)
+  const activeFocus = useRef<FocusTarget>({ id: p.focusId })
+  function report(id?: string, target = room) {
+    activeFocus.current =
+      id && target ? { id, grant: grantKey(target), projectId: target.projectId } : { id }
+    if (!p.onFocusChange) return
+    reported.current = { id }
+    p.onFocusChange(id)
+  }
+  function changeFocus(id?: string) {
+    jumpTo((prev) => ({ version: prev.version }))
+    report(id)
+  }
+  const previousScope = useRef(w.scope)
+  useLayoutEffect(() => {
+    const switched = previousScope.current !== w.scope
+    previousScope.current = w.scope
+    const active = activeFocus.current
+    if (switched && jump.missing) jumpTo({ version: jump.version })
+    if (!active.id) return
+    // A deliberate project switch supersedes an unresolved initial link.
+    // Never infer the link's project from the fallback room.
+    if (switched && w.scope && active.projectId !== w.scope) {
+      changeFocus()
+      return
+    }
+    if (focused.error === 'missing') {
+      report()
+      jumpTo({ version: jump.version, missing: true })
+      return
+    }
+    // The host may update only the address, without reflecting a manual
+    // thread selection in focusId. Validate that selection's grant too.
+    if (data && active.grant && !rooms.some((r) => grantKey(r) === active.grant)) {
+      changeFocus()
+      return
+    }
+    if (data && focused.data) {
+      const target = rooms.find((r) => r.id === focused.data?.channelId)
+      if (!target) {
+        changeFocus()
+        return
+      }
+      activeFocus.current = { id: active.id, grant: grantKey(target), projectId: target.projectId }
+    }
+    if (switched && active.grant && !jump.message)
+      jumpTo({ message: active.id, version: jump.version + 1 })
+  }, [data, rooms, w.scope, focused.data, focused.error, jump])
+  function select(next: Room, message?: string, firstUnread = false) {
+    report(message, next)
+    session.remember(next)
+    choose(next.id)
+    jumpTo((prev) => ({ message, firstUnread, version: prev.version + 1 }))
+    open(false)
+    if (sidebar && !message)
+      requestAnimationFrame(() => {
+        const root = container.current
+        const target = root?.querySelector<HTMLElement>(
+          '.aw-thread textarea, .aw-conversation:not([inert]) .aw-composer textarea'
+        )
+        const nextFocus = target ?? root?.querySelector<HTMLElement>('.bz-title')
+        nextFocus?.focus({ preventScroll: true })
+      })
+  }
+  function explore(view: 'activity' | 'search', id?: string) {
+    show({ type: view, id })
+  }
   useEffect(() => {
-    // Remember the fallback too. A later invitation must not take the user
-    // away from their current conversation or mark the new room as read.
-    if (data && !resolving)
-      choose((current) => (data.some((r) => r.id === current) ? current : data[0]?.id))
-  }, [data, resolving])
+    const echo = reported.current
+    reported.current = undefined
+    if (echo && echo.id === p.focusId) return
+    activeFocus.current = { id: p.focusId }
+    if (p.focusId) w.setScope(undefined)
+    if (initial.current) {
+      initial.current = false
+      return
+    }
+    jumpTo((prev) => ({ message: p.focusId, version: prev.version + 1 }))
+  }, [p.focusId])
+  useEffect(() => {
+    if (!data || resolving) return
+    // Retain the selected room as invitations arrive.
+    if (room) {
+      choose(room.id)
+      session.remember(room)
+    }
+  }, [data, resolving, focused.data])
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => notify(undefined), 5500)
+    return () => clearTimeout(timer)
+  }, [toast])
+  useEffect(
+    () =>
+      p.client.subscribe((e) => {
+        if (['channel:message', 'channel:changed', 'auth:notice', 'ws:ready'].includes(e.type))
+          w.reload()
+        if (
+          e.type === 'ws:ready' ||
+          e.type === 'auth:notice' ||
+          (e.type === 'channel:changed' && !e.messageId)
+        )
+          refreshMembers((v) => v + 1)
+        if (e.type === 'auth:notice') {
+          notify(undefined)
+          return
+        }
+        if (e.type !== 'channel:message') return
+        const target = rooms.find((r) => r.id === e.channelId)
+        const m = e.message as Row
+        if (
+          toast?.undo ||
+          !target?.notifyLevel ||
+          target.archivedAt ||
+          m.authorId === p.userId ||
+          (focusing && !target.isSolo)
+        )
+          return
+        const me = w.people.find((person) => person.id === p.userId)
+        const mentioned = me && mentionsName(m.contentMd, me.name)
+        if (
+          !mentioned &&
+          (target.notifyLevel === 'none' ||
+            (target.notifyLevel === 'mentions' && !m.parentMessageId) ||
+            (m.parentMessageId && prefs.mutedThreads[m.parentMessageId]))
+        )
+          return
+        if (!prefs.viewing && room?.id === target.id && document.visibilityState === 'visible') return
+        notify({
+          roomId: target.id,
+          messageId: m.id,
+          label:
+            target.name +
+            (mentioned ? ' · 나를 멘션했습니다.' : m.parentMessageId ? ' · 새 답글' : ' · 새 메시지')
+        })
+      }),
+    [p.client, w.reload, p.userId, rooms, room?.id, prefs, w.people, focusing, toast]
+  )
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        document.querySelector('dialog[open]') ||
+        !(e.metaKey || e.ctrlKey) ||
+        e.altKey ||
+        e.shiftKey
+      )
+        return
+      if ((e.target as Element)?.closest?.('.xterm,[data-terminal]')) return
+      switch (e.key.toLowerCase()) {
+        case 'f':
+          explore('search', room?.id)
+          break
+        case 't':
+          explore('search')
+          break
+        case 'l': {
+          if (sidebar) return
+          const input =
+            container.current?.querySelector<HTMLTextAreaElement>('.aw-thread .aw-composer textarea') ??
+            container.current?.querySelector<HTMLTextAreaElement>('.aw-composer textarea')
+          if (!input || input.closest('[inert]') || !input.getClientRects().length) return
+          input.focus()
+          break
+        }
+        default:
+          return
+      }
+      e.preventDefault()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [room?.id, sidebar])
+  const options = dialog?.type === 'options' ? rooms.find((r) => r.id === dialog.id) : undefined
+  const value: Workspace = {
+    ...settings,
+    p,
+    w,
+    rooms,
+    guest,
+    active: room,
+    select,
+    explore,
+    session,
+    options: (r) => {
+      refreshMembers((v) => v + 1)
+      show({ type: 'options', id: r.id })
+    },
+    settings: () => show({ type: 'settings' }),
+    create: (kind = 'public', group) => {
+      refreshMembers((v) => v + 1)
+      show({ type: 'create', kind, group })
+    },
+    notify: (label, undo) => notify({ label, undo })
+  }
+  const source = rooms.find((r) => r.id === toast?.roomId)
   return (
-    <section className={root(p)} aria-label="채널">
-      <header className="aw-bar">
-        <strong>채널</strong>
-        {w.toggle}
-        <button onClick={() => show(true)}>
-          <Plus />새 대화
-        </button>
-      </header>
-      {!create && w.notice}
-      {focused.error && <Empty error />}
-      <div className="aw-body aw-rooms">
-        <nav aria-label="대화 목록">
-          {data?.map((r) => {
-            const Icon = icons[r.kind]
-            return (
-              <button key={r.id} aria-pressed={r.id === room?.id} onClick={() => choose(r.id)}>
-                <Icon />
-                <span>{r.name}</span>
-                {!!r.unreadCount && <b>{r.unreadCount}</b>}
-              </button>
-            )
-          })}
-        </nav>
-        {room ? (
-          <Conversation
-            key={room.id}
-            p={p}
-            w={w}
-            room={room}
-            focus={focused.data?.channelId === room.id ? focused.data : undefined}
-          />
-        ) : (
-          <Empty loading={!data || resolving} error={error}>
-            새 대화를 만들어 시작하세요.
-          </Empty>
+    <Context.Provider value={value}>
+      <section
+        ref={container}
+        className={root(p) + ' bz'}
+        aria-label="채널"
+        data-density={prefs.compact ? 'compact' : prefs.narrow ? 'narrow' : 'wide'}
+      >
+        {!dialog && w.notice}
+        {settings.unsaved && <small role="alert">설정을 저장할 수 없어 이 창에만 적용합니다.</small>}
+        {jump.missing && (
+          <div className="aw-alert" role="alert">
+            연결된 메시지를 찾을 수 없습니다.
+            <button onClick={() => jumpTo({ version: jump.version })}>닫기</button>
+          </div>
         )}
-      </div>
-      {create && <CreateRoom p={p} w={w} close={() => show(false)} choose={choose} />}
-    </section>
+        {focused.error === 'offline' && (
+          <div className="aw-alert" role="alert">
+            연결된 메시지를 불러오지 못했습니다.
+            <button onClick={() => jumpTo({ ...jump, version: jump.version + 1 })}>다시 시도</button>
+            <button onClick={() => changeFocus()}>닫기</button>
+          </div>
+        )}
+        <div className="aw-body bz-layout">
+          <Sidebar open={sidebar} close={closeList} />
+          {room ? (
+            <Conversation
+              key={grantKey(room)}
+              room={room}
+              covered={sidebar}
+              overlay={overlay}
+              focus={focus?.channelId === room.id ? focus : undefined}
+              navigate={() => open(true)}
+              changeFocus={changeFocus}
+              selection={jump.version}
+            />
+          ) : (
+            <div className="bz-blank" inert={sidebar}>
+              {error ? (
+                <button onClick={w.reload}>대화 목록을 불러오지 못했습니다. 다시 시도</button>
+              ) : !data || resolving ? (
+                <small role="status">불러오는 중…</small>
+              ) : (
+                <>
+                  <MessagesSquare />
+                  <strong>아직 대화가 없습니다.</strong>
+                  {!guest && (
+                    <button className="aw-primary" onClick={() => value.create()}>
+                      <Plus />새 대화
+                    </button>
+                  )}
+                  <button className="bz-mobile" onClick={() => open(true)}>
+                    대화 목록 열기
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        {dialog?.type === 'create' && (
+          <CreateRoom initial={dialog.kind} group={dialog.group} close={close} />
+        )}
+        {dialog?.type === 'settings' && <Preferences close={close} />}
+        {options && <RoomOptions key={options.id} room={options} close={close} />}
+        {(dialog?.type === 'search' || dialog?.type === 'activity') && (
+          <Activity search={dialog.type === 'search'} initial={dialog.id} close={close} />
+        )}
+        {toast && (!toast.roomId || source) && (
+          <div className="bz-toast" role="status">
+            {source ? (
+              <button
+                onClick={() => {
+                  select(source, toast.messageId)
+                  notify(undefined)
+                }}
+              >
+                {toast.label}
+              </button>
+            ) : (
+              toast.label
+            )}
+            {toast.undo && (
+              <button
+                onClick={() => {
+                  notify(undefined)
+                  void w.run(async () => {
+                    await toast.undo?.()
+                    w.reload()
+                  })
+                }}
+              >
+                실행 취소
+              </button>
+            )}
+            <button onClick={() => notify(undefined)} aria-label="알림 닫기">
+              <X />
+            </button>
+          </div>
+        )}
+      </section>
+    </Context.Provider>
   )
 }

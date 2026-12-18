@@ -106,7 +106,7 @@ function Issues({ args }: { args: Parameters<typeof useController> }) {
             <div className="pl-empty">프로젝트가 없습니다.</div>
           ) : !c.rows.length && c.view.layout !== 'kanban' && c.view.layout !== 'calendar' ? (
             <div className="pl-empty">
-              {c.all.length ? '조건에 맞는 이슈가 없습니다.' : '첫 번째 이슈를 만들어 보세요.'}
+              {c.all.length ? '조건에 맞는 이슈가 없습니다.' : '표시할 이슈가 없습니다.'}
               <QuickAdd />
             </div>
           ) : (

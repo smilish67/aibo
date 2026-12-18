@@ -920,6 +920,18 @@
   & .pl-inline [tabindex] {
     cursor: text;
   }
+  & .pl-main button.pl-origin {
+    align-self: flex-start;
+    min-width: 0;
+    max-width: 100%;
+    color: #afc8ff;
+  }
+  & .pl-origin span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   & .pl-inline p {
     white-space: pre-wrap;
     color: #c6cfdf;
@@ -1306,6 +1318,12 @@
   }
   & .pl-pop:popover-open {
     max-width: calc(100vw - var(--pl-left, 0px) - var(--pl-right, 0px) - 12px);
+    max-height: min(
+      80dvh,
+      510px,
+      var(--pl-available, 100dvh),
+      calc(100dvh - var(--pl-top, 0px) - var(--pl-bottom, 0px) - 12px)
+    );
   }
   & .pl-detail-grid {
     overflow-x: hidden;
@@ -1470,37 +1488,35 @@
   flex-shrink: 0;
 }
 
-@media (max-height: 680px) and (max-width: 640px) {
-  .aibo-work.plane {
-    & dialog:has(.pl-form) > .aw-bar {
-      padding: 3px 10px;
-      min-height: 34px;
-    }
-    & .pl-form {
-      gap: 6px;
-      padding: 8px 10px;
-    }
-    & .pl-form .pl-markdown textarea {
-      height: 50px;
-      min-height: 40px;
-    }
-    & .pl-form .pl-title {
-      font-size: 16px;
-    }
-    & .pl-form summary {
-      padding: 3px 0;
-    }
-    & .pl-form footer {
-      position: sticky;
-      bottom: -1px;
-      background: var(--aw-panel);
-      padding: 4px 0;
-      margin-bottom: -4px;
-      z-index: 1;
-    }
-    & .pl-form footer button {
-      padding: 4px 6px;
-    }
+.aibo-work.plane[data-compact-height] {
+  & dialog:has(.pl-form) > .aw-bar {
+    padding: 3px 10px;
+    min-height: 34px;
+  }
+  & .pl-form {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  & .pl-form .pl-markdown textarea {
+    height: 50px;
+    min-height: 40px;
+  }
+  & .pl-form .pl-title {
+    font-size: 16px;
+  }
+  & .pl-form summary {
+    padding: 3px 0;
+  }
+  & .pl-form footer {
+    position: sticky;
+    bottom: -1px;
+    background: var(--aw-panel);
+    padding: 4px 0;
+    margin-bottom: -4px;
+    z-index: 1;
+  }
+  & .pl-form footer button {
+    padding: 4px 6px;
   }
 }
 

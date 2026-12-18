@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   BookOpen,
   CalendarDays,
@@ -14,6 +14,7 @@ import { CharacterStudio, RequestError, post } from '@aibo/client'
 import { ChannelsView, IssuesView, SearchView } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
 import { Status, failure, useHost, useResource, updated, webUrl, type Route } from './shared'
+import { replaceLink } from './links'
 import './global.css'
 
 type Approval = { id: string; projectId?: string; label: string; expiresAt: string }
@@ -76,13 +77,34 @@ export function useInbox() {
 type Queue = ReturnType<typeof useInbox>
 export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
   const h = useHost()
-  const work: WorkViewProps = {
+  const live = useRef(false)
+  useLayoutEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
+  // Preserve the surface, drafts and caret. The initial route is consumed by
+  // the mounted view. Its subsequent selections update only the share URL.
+  const onFocusChange = useCallback(
+    (id?: string) => {
+      if (!live.current || (route.section !== 'issues' && route.section !== 'channels')) return
+      if (!id) replaceLink()
+      else if (Id.safeParse(id).success)
+        replaceLink(h.workspace.id, { kind: route.section === 'issues' ? 'issue' : 'thread', id })
+    },
+    [route.section, h.workspace.id]
+  )
+  const work: WorkViewProps & { onFocusChange: typeof onFocusChange } = {
     client: h.client,
     workspaceId: h.workspace.id,
     userId: h.user.id,
     currentProjectId: h.projectId || undefined,
     focusId: route.id,
-    onOpen: h.open,
+    onFocusChange,
+    onOpen: (...args) => {
+      if (live.current) h.open(...args)
+    },
     onDelegate: h.writable
       ? (prompt, id) => {
           const p = id || h.projectId
@@ -96,7 +118,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
       ? (id, payload) =>
           h.run(async () => {
             const c = await h.insert(id, 'live_ref', payload)
-            h.focus(id, c.id)
+            if (live.current) h.focus(id, c.id)
           })
       : undefined
   }

@@ -3,6 +3,7 @@ import { mkdir, writeFile, unlink, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Context, type Actor, fail } from '../contract.ts'
+import { writableChannel, checkViewer } from './buzz.ts'
 import { actor, channel, getChannel, params, visible } from './common.ts'
 
 // Staging is scoped to the uploader AND channel even when two channels share a project.
@@ -33,6 +34,8 @@ export function attachments(ctx: Context) {
   app.post(channel + '/attachments', async (req) => {
     const a = await actor(ctx, req)
     const c = await getChannel(db, a, params(req).channelId)
+    await checkViewer(db, req, a, c)
+    await writableChannel(db, c.id)
     const part = await req.file()
     if (!part) fail(400, 'file_required')
     const data = await part.toBuffer()
@@ -45,8 +48,13 @@ export function attachments(ctx: Context) {
     const path = join(root, storage)
     await writeFile(path, data, { flag: 'wx', mode: 0o600 })
     try {
-      await db.rows(sql`INSERT INTO attachments(id,project_id,filename,mime_type,size_bytes,storage_path,created_by,workspace_id)
+      await db.transaction(async (tx) => {
+        await getChannel(tx, a, c.id, true)
+        await checkViewer(tx, req, a, c)
+        await writableChannel(tx, c.id)
+        await tx.rows(sql`INSERT INTO attachments(id,project_id,filename,mime_type,size_bytes,storage_path,created_by,workspace_id)
  VALUES(${id},${c.projectId},${filename},${mimeType},${data.length},${storage},${a.user.id},${a.workspaceId})`)
+      })
     } catch (error) {
       await unlink(path)
       throw error

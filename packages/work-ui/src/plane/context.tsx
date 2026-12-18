@@ -1,4 +1,14 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { Id } from '@aibo/protocol'
 import { useDraftBook } from './drafts.ts'
 import { base, useData, write, type Props } from '../shared.tsx'
@@ -89,6 +99,7 @@ export function useController(
       el.style.setProperty('--pl-right', innerWidth - rect.right + 'px')
       el.style.setProperty('--pl-top', rect.top + 'px')
       el.style.setProperty('--pl-bottom', innerHeight - rect.bottom + 'px')
+      el.toggleAttribute('data-compact-height', rect.height < 510)
     }
     resize()
     const observer = new ResizeObserver(resize)
@@ -430,35 +441,44 @@ export function Pop({
   children: (close: () => void) => ReactNode
   className?: string
 }) {
+  const popupId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null),
     box = useRef<HTMLDivElement>(null)
   const [shown, set] = useState(false)
   function close() {
     box.current?.hidePopover()
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!shown) return
     const element = box.current!,
       button = triggerRef.current!
+    const stage = button.closest('.plane')!
     const place = () => {
       const rect = button.getBoundingClientRect()
-      const bounds = button.closest('.plane')!.getBoundingClientRect()
-      element.style.left =
-        Math.max(
-          bounds.left + 6,
-          Math.min(bounds.right - element.offsetWidth - 6, rect.right - element.offsetWidth)
-        ) + 'px'
-      element.style.top =
-        Math.max(
-          6,
-          rect.bottom + element.offsetHeight + 8 > innerHeight
-            ? rect.top - element.offsetHeight - 4
-            : rect.bottom + 4
-        ) + 'px'
+      const bounds = stage.getBoundingClientRect()
+      // Keep the entire trigger outside the menu, especially destructive
+      // entries. A second click in the same spot must only toggle the menu.
+      const width = element.offsetWidth
+      const above = rect.top - bounds.top - 10
+      const below = bounds.bottom - rect.bottom - 10
+      const height = Math.min(element.scrollHeight + 2, 510, innerHeight * 0.8)
+      const left = rect.left - bounds.left - 10
+      const right = bounds.right - rect.right - 10
+      const toSide = Math.max(above, below) < height && Math.max(left, right) >= width
+      element.style.setProperty(
+        '--pl-available',
+        Math.max(0, toSide ? bounds.height - 12 : Math.max(above, below)) + 'px'
+      )
+      const h = element.offsetHeight
+      const x = toSide ? (left >= width ? rect.left - width - 4 : rect.right + 4) : rect.right - width
+      const y = toSide ? rect.top : below >= h || below >= above ? rect.bottom + 4 : rect.top - h - 4
+      element.style.left = Math.max(bounds.left + 6, Math.min(bounds.right - width - 6, x)) + 'px'
+      element.style.top = Math.max(bounds.top + 6, Math.min(bounds.bottom - h - 6, y)) + 'px'
     }
     place()
     const resize = new ResizeObserver(place)
     resize.observe(element)
+    resize.observe(stage)
     window.addEventListener('resize', place)
     const hide = (e: Event) => {
       if (!element.contains(e.target as Node)) close()
@@ -479,15 +499,14 @@ export function Pop({
         title={label}
         ref={triggerRef}
         aria-expanded={shown}
-        onClick={(e) => {
-          e.stopPropagation()
-          box.current?.togglePopover()
-        }}
+        popoverTarget={popupId}
+        onClick={(e) => e.stopPropagation()}
       >
         {trigger}
       </button>
       <div
         ref={box}
+        id={popupId}
         className="pl-pop"
         popover="auto"
         onToggle={(e) => set(e.currentTarget.matches(':popover-open'))}

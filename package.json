@@ -33,7 +33,7 @@
     "test:microphone": "node tests/stage/microphone.mjs",
     "test:tailnet": "bash tests/stage/tailnet.sh",
     "test:postgres": "bash tests/stage/postgres.sh",
-    "test:work": "node --import tsx --test tests/acceptance/work/work.test.mjs",
+    "test:work": "node --import tsx --test --test-concurrency=1 tests/acceptance/work/*.test.mjs tests/acceptance/work/plane-mobile.mjs",
     "test:desktop": "npm test -w @aibo/canvas-bridge && npm test -w @aibo/desktop && node --import tsx --test --test-concurrency=1 tests/acceptance/desktop/*.test.mjs",
     "test:limits": "node --import tsx --test tests/acceptance/memory/limits.test.mjs",
     "test:cross": "node --import tsx --test tests/acceptance/memory/arcadia.test.mjs tests/acceptance/memory/watchdog.test.mjs"

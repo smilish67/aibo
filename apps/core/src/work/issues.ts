@@ -3,7 +3,18 @@ import { Id, Priority, StateGroup, Issue } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
-import { actor, base, bodyText, checkMembers, existing, list, now, params, project } from './common.ts'
+import {
+  actor,
+  base,
+  bodyText,
+  checkMembers,
+  existing,
+  list,
+  now,
+  params,
+  project,
+  visible
+} from './common.ts'
 import { forgetMemberships, installTrash, lockIssueProject, trashIssue } from './plane-trash.ts'
 import { states } from './catalog.ts'
 
@@ -161,6 +172,30 @@ export function issues(ctx: Context) {
   })
   const path = base + '/issues/:issueId'
   app.get(path, async (req) => issue(db, await actor(ctx, req), params(req).issueId))
+  app.get(path + '/source', async (req) => {
+    const a = await actor(ctx, req)
+    const { issueId } = params(req)
+    // A project member may see an issue without being allowed to know which
+    // conversation created it. Never put private channel data on the issue.
+    const row = await existing<{
+      messageId: string | null
+      name: string
+      kind: string
+      channelId: string
+    }>(
+      db,
+      sql`SELECT origin."messageId", origin.name, origin.kind, origin."channelId"
+        FROM active_issues i JOIN projects p ON p.id=i.project_id
+        LEFT JOIN (
+          SELECT m.linked_issue_id,m.id AS "messageId",c.id AS "channelId",c.name,c.kind,c.project_id
+          FROM messages m JOIN channels c ON c.id=m.channel_id
+          WHERE m.linked_issue_id=${issueId} AND m.deleted_at IS NULL AND ${visible(a)}
+        ) origin ON origin.linked_issue_id=i.id AND (origin.project_id IS NULL OR origin.project_id=i.project_id)
+        WHERE i.id=${issueId} AND p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL
+        ORDER BY origin."messageId" LIMIT 1`
+    )
+    return { source: row.messageId ? row : null }
+  })
   app.patch(path, async (req) => {
     const a = await actor(ctx, req)
     const { expected, ...patch } = input
