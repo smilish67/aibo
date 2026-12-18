@@ -94,6 +94,16 @@ test('two editors merge Yjs changes, preserve conflicting titles, and recover a 
   await a.sync.pull()
   assert.equal(a.sync.title, '이번 주 ')
   assert.equal(b.sync.title, '이번 주')
+  // Renaming alone must retain all Yjs updates from the most recent pull.
+  a.sync.rename('최종 원고')
+  assert(await a.sync.flush())
+  const check = await open('check')
+  assert.equal(check.read(), b.read())
+  assert.match(check.read(), /정정/)
+  const saved = await client.request<{ plainText: string }>(path)
+  assert.equal(saved.plainText, b.read())
+  check.sync.dispose()
+  await b.sync.pull()
   a.sync.rename('로컬 제목')
   b.sync.rename('동료 제목')
   assert(await b.sync.flush())
@@ -117,4 +127,54 @@ test('two editors merge Yjs changes, preserve conflicting titles, and recover a 
   assert.equal(cache.size, 0)
   await b.sync.pull()
   assert.equal(restored.read(), b.read())
+
+  // Further typing, another author's edit, pagehide and reload must all
+  // preserve the original common ancestor until the writer decides.
+  restored.sync.rename('내 제목')
+  b.sync.rename('다른 제목')
+  assert(await b.sync.flush())
+  await restored.sync.pull()
+  assert.equal(restored.state().phase, 'conflict')
+  restored.sync.rename('이어 쓴 내 제목')
+  restored.insert('아직 검토 중')
+  restored.sync.dispose()
+  const resume = await open('a')
+  assert.equal(resume.state().phase, 'conflict')
+  assert.equal(resume.sync.title, '이어 쓴 내 제목')
+  assert.equal(resume.state().otherTitle, '다른 제목')
+  assert.equal(await resume.sync.flush(), false)
+  assert.equal((await client.request<{ title: string }>(path)).title, '다른 제목')
+  b.sync.rename('두 번째 제목')
+  assert(await b.sync.flush())
+  await resume.sync.pull()
+  assert.equal(resume.state().otherTitle, '두 번째 제목')
+  resume.sync.chooseTitle(false)
+  assert(await resume.sync.flush())
+  assert.equal(resume.sync.title, '두 번째 제목')
+  await b.sync.pull()
+  assert.equal(resume.read(), b.read())
+  assert.match(b.read(), /아직 검토 중/)
+  assert.equal(cache.size, 0)
+
+  // Failed uploads belong to the editor. A background pull or a document
+  // save must never make a second attempt on its own, even after reconnect.
+  let attempts = 0
+  const request = client.request
+  client.request = async (url, init) => {
+    if (url.includes('documentAsset=')) {
+      attempts++
+      throw new Error('upload failed')
+    }
+    return request(url, init)
+  }
+  const file = new Blob(['test'])
+  const first = resume.sync.putBlob('one', file)
+  const same = resume.sync.putBlob('one', file)
+  await Promise.all([assert.rejects(first, /upload failed/), assert.rejects(same, /upload failed/)])
+  assert.equal(resume.sync.dirty, false)
+  assert.equal(resume.state().phase, 'ready')
+  await resume.sync.pull()
+  resume.insert('업로드 없이도 계속')
+  assert(await resume.sync.flush())
+  assert.equal(attempts, 1)
 })

@@ -78,6 +78,9 @@ export class DocumentSync {
   #current: PageData
   #content?: Content
   #title: string
+  // The title on which our local change was based. A pull that surfaces
+  // a conflict must not implicitly accept the peer's new title as this base.
+  #baseTitle: string
   #other?: string
   #timer?: ReturnType<typeof setTimeout>
   #dirty = 0
@@ -87,7 +90,8 @@ export class DocumentSync {
   #blocked = false
   #retries = 0
   #warning?: string
-  #assets = new Map<string, { blob: Blob; promise?: Promise<void> }>()
+  #assets = new Map<string, Promise<void>>()
+  #uploads = new AbortController()
 
   constructor(
     private client: Pick<AiboClient, 'request'>,
@@ -99,7 +103,7 @@ export class DocumentSync {
     private draft?: { store: Cache; key: string }
   ) {
     this.#current = first
-    this.#title = first.title
+    this.#baseTitle = this.#title = first.title
     this.#state(first.archivedAt ? 'archived' : 'ready')
   }
   get dirty() {
@@ -130,7 +134,7 @@ export class DocumentSync {
     if (!this.draft || this.#disposed || this.readonlyView) return
     try {
       const { store, key } = this.draft
-      if (!this.dirty) {
+      if (this.#dirty === this.#ack) {
         store.removeItem(key)
         return
       }
@@ -138,7 +142,7 @@ export class DocumentSync {
       const local: Local = {
         revision: this.revision,
         title: this.#title,
-        baseTitle: this.#current.title,
+        baseTitle: this.#baseTitle,
         snapshot: b64(this.#content.data)
       }
       store.setItem(key, JSON.stringify(local))
@@ -151,10 +155,12 @@ export class DocumentSync {
     if (this.readonlyView || this.#current.archivedAt) return
     if (local) {
       await this.editor.apply(decode(local.snapshot))
-      if (local.title !== local.baseTitle) {
+      if (local.title.trim() !== local.baseTitle) {
         this.#title = local.title
-        if (local.baseTitle !== this.#current.title && local.title !== this.#current.title)
+        if (local.baseTitle !== this.#current.title && local.title.trim() !== this.#current.title) {
+          this.#baseTitle = local.baseTitle
           this.#other = this.#current.title
+        }
       }
     }
     if (local || !this.#current.snapshot) {
@@ -166,7 +172,8 @@ export class DocumentSync {
   rename(title: string) {
     if (this.readonlyView || this.#blocked || this.#disposed || this.#title === title) return
     this.#title = title
-    this.#content ??= this.editor.snapshot()
+    // Metadata-only edits must include all content already merged into Y.Doc.
+    this.#content = this.editor.snapshot()
     this.#changed()
   }
   change(data: Uint8Array, plainText: string) {
@@ -191,6 +198,7 @@ export class DocumentSync {
   chooseTitle(keepLocal: boolean) {
     if (this.#other === undefined) return
     if (!keepLocal) this.#title = this.#other
+    this.#baseTitle = this.#current.title
     this.#other = undefined
     this.#changed()
     void this.flush()
@@ -209,13 +217,11 @@ export class DocumentSync {
       'error',
       tooLarge
         ? '문서나 첨부가 저장 한도를 넘었습니다. 파일로 보관하거나 크기를 줄이세요.'
-        : this.#assets.size
-          ? '첨부 파일을 올리지 못했습니다. 이 창에서 다시 시도하세요.'
-          : this.dirty
-            ? '변경 사항을 저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
-            : '다른 사람의 변경 사항을 가져오지 못했습니다.'
+        : this.#dirty !== this.#ack
+          ? '변경 사항을 저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
+          : '다른 사람의 변경 사항을 가져오지 못했습니다.'
     )
-    if (retryable && this.dirty && this.#retries < 4) {
+    if (retryable && this.#dirty !== this.#ack && this.#retries < 4) {
       clearTimeout(this.#timer)
       this.#timer = setTimeout(
         () => {
@@ -251,27 +257,29 @@ export class DocumentSync {
         await this.editor.apply(decode(remote.snapshot))
       if (this.#disposed) return
       if (this.#current.title !== remote.title) {
-        if (this.#title.trim() === this.#current.title) this.#title = remote.title
-        else if (this.#title.trim() !== remote.title) this.#other = remote.title
+        if (this.#title.trim() === this.#baseTitle) this.#title = remote.title
+        if (this.#title.trim() === remote.title) {
+          this.#baseTitle = remote.title
+          this.#other = undefined
+        } else this.#other = remote.title === this.#baseTitle ? undefined : remote.title
       }
-      if (this.dirty) this.#content = this.editor.snapshot()
+      this.#content = this.#dirty !== this.#ack ? this.editor.snapshot() : undefined
     }
     this.#current = remote
-    this.#state(this.#other !== undefined ? 'conflict' : this.dirty ? 'pending' : 'ready')
+    if (this.#other !== undefined) this.remember()
+    this.#state(this.#other !== undefined ? 'conflict' : this.#dirty !== this.#ack ? 'pending' : 'ready')
   }
   pull() {
     return this.#serial(async () => {
       await this.#pull()
-      if (this.dirty) await this.#save()
+      if (this.#dirty !== this.#ack) await this.#save()
     })
   }
   async #save() {
     if (this.readonlyView || this.#blocked || this.#disposed || this.#other !== undefined) return
-    for (let attempt = 0; attempt < 4 && this.dirty; attempt++) {
+    for (let attempt = 0; attempt < 4 && this.#dirty !== this.#ack; attempt++) {
       this.#state('saving')
       this.remember()
-      await Promise.all([...this.#assets].map(([key, asset]) => this.putBlob(key, asset.blob)))
-      if (this.#disposed) return
       const n = this.#dirty
       const content = this.#content
       if (!content) break
@@ -286,6 +294,7 @@ export class DocumentSync {
         })
         if (this.#disposed) return
         this.#current = { ...this.#current, ...body, ...ack }
+        this.#baseTitle = title
         this.#ack = n
         this.#retries = 0
         // Keep the input verbatim. Saving during a pause after a space must
@@ -297,8 +306,8 @@ export class DocumentSync {
         if (this.#other !== undefined || this.#blocked || this.#disposed) return
       }
     }
-    this.#state(this.dirty ? 'pending' : 'ready')
-    if (this.dirty) this.#timer = setTimeout(() => void this.flush(), 300)
+    this.#state(this.#dirty !== this.#ack ? 'pending' : 'ready')
+    if (this.#dirty !== this.#ack) this.#timer = setTimeout(() => void this.flush(), 300)
   }
   flush() {
     clearTimeout(this.#timer)
@@ -306,30 +315,28 @@ export class DocumentSync {
   }
   async putBlob(key: string, blob: Blob) {
     if (this.readonlyView || this.#blocked || this.#disposed) throw Error('read_only')
-    const asset = this.#assets.get(key) ?? { blob }
-    if (asset.promise) return asset.promise
-    this.#assets.set(key, asset)
+    const pending = this.#assets.get(key)
+    if (pending) return pending
     const form = new FormData()
     form.set('file', blob, blob instanceof File ? blob.name : 'attachment')
     const root = this.path.slice(0, this.path.lastIndexOf('/documents/'))
-    asset.promise = this.client
-      .request(root + '/files?documentAsset=' + encodeURIComponent(key), { method: 'POST', body: form })
-      .then(
-        () => {
-          this.#assets.delete(key)
-        },
-        (e) => {
-          asset.promise = undefined
-          this.#error(e)
-          throw e
-        }
-      )
-    return asset.promise
+    // The editor inserts the block only after this succeeds. It owns the
+    // retry/cancel choice. Autosave and reconnect never resubmit a file.
+    const upload = this.client
+      .request<void>(root + '/files?documentAsset=' + encodeURIComponent(key), {
+        method: 'POST',
+        body: form,
+        signal: this.#uploads.signal
+      })
+      .finally(() => this.#assets.delete(key))
+    this.#assets.set(key, upload)
+    return upload
   }
   dispose() {
     clearTimeout(this.#timer)
     this.remember()
     this.#disposed = true
+    this.#uploads.abort()
     this.#assets.clear()
   }
 }
