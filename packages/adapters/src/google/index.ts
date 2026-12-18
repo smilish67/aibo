@@ -64,11 +64,16 @@ export async function exchange(
   return { access: token.access_token, refresh, expires: Date.now() + token.expires_in * 1000 }
 }
 
-async function read(path: string, params: URLSearchParams, access: string) {
+async function read(
+  path: string,
+  params: URLSearchParams,
+  access: string,
+  signal = AbortSignal.timeout(10000)
+) {
   const response = await fetch('https://www.googleapis.com/' + path + '?' + params, {
     headers: { Authorization: 'Bearer ' + access },
     redirect: 'error',
-    signal: AbortSignal.timeout(10000)
+    signal
   })
   if (response.status === 401) throw new Reauthorize()
   if (!response.ok) throw Error('google_unavailable')
@@ -146,6 +151,49 @@ export async function calendar(access: string, range: 'today' | 'week', timeZone
   throw Error('google_unavailable')
 }
 
+export type DriveFile = { id: string; name: string; url: string; modifiedTime?: string }
+
+export function driveId(value: unknown): value is string {
+  // Exclude the user-relative alias and the sibling Drive RPC at /files/generateIds.
+  return (
+    typeof value === 'string' &&
+    /^[A-Za-z0-9_-]{1,256}$/.test(value) &&
+    value !== 'root' &&
+    value !== 'generateIds'
+  )
+}
+
+function driveLink(id: string, value: unknown) {
+  if (typeof value === 'string' && value.length <= 4096 && URL.canParse(value)) {
+    const url = new URL(value)
+    if (
+      url.protocol === 'https:' &&
+      ['https://drive.google.com', 'https://docs.google.com'].includes(url.origin) &&
+      !url.username &&
+      !url.password &&
+      (url.pathname.split('/').includes(id) ||
+        (url.pathname === '/open' && url.searchParams.get('id') === id))
+    )
+      return url.href
+  }
+  return 'https://drive.google.com/open?id=' + encodeURIComponent(id)
+}
+
+function metadata(file: Record<string, unknown> | null): DriveFile | undefined {
+  if (!file || !driveId(file.id) || typeof file.name !== 'string' || !file.name.trim() || file.trashed)
+    return
+  const { id, name, modifiedTime } = file
+  return {
+    id,
+    name,
+    url: driveLink(id, file.webViewLink),
+    modifiedTime:
+      typeof modifiedTime === 'string' && Number.isFinite(Date.parse(modifiedTime))
+        ? new Date(modifiedTime).toISOString()
+        : undefined
+  }
+}
+
 export async function drive(access: string) {
   const params = new URLSearchParams({
     q: 'trashed = false',
@@ -155,15 +203,39 @@ export async function drive(access: string) {
     fields: 'files(id,name,webViewLink,modifiedTime)'
   })
   const result = await read('drive/v3/files', params, access)
-  const files: { id: string; name: string; url: string; modifiedTime?: string }[] = []
+  const files: DriveFile[] = []
   for (const file of result.files ?? []) {
-    if (!file.id || !file.name) continue
-    files.push({
-      id: file.id,
-      name: file.name,
-      url: link(file.webViewLink) ?? 'https://drive.google.com/open?id=' + encodeURIComponent(file.id),
-      modifiedTime: file.modifiedTime
-    })
+    const item = metadata(file)
+    if (item) files.push(item)
   }
+  return files
+}
+
+// A board may contain duplicates or references far outside the recent list.
+// Share a deadline across the entire queue. A missing file affects only that card.
+export async function driveFiles(access: string, ids: string[], signal: AbortSignal) {
+  const queue = new Set(ids.filter(driveId)).values()
+  const files: DriveFile[] = []
+  const params = new URLSearchParams({
+    fields: 'id,name,webViewLink,modifiedTime,trashed',
+    supportsAllDrives: 'true'
+  })
+  let revoked = false
+  async function worker() {
+    while (!revoked && !signal.aborted) {
+      const { value: id, done } = queue.next()
+      if (done) return
+      try {
+        const item = metadata(
+          await read('drive/v3/files/' + encodeURIComponent(id), params, access, signal)
+        )
+        if (item?.id === id) files.push(item)
+      } catch (err) {
+        if (err instanceof Reauthorize) revoked = true
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, ids.length) }, worker))
+  if (revoked) throw new Reauthorize()
   return files
 }
