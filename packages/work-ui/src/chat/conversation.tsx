@@ -265,7 +265,7 @@ export function Conversation({
   changeFocus: (id?: string) => void
   selection: number
 }) {
-  const { p, w, prefs, update, session, options, explore, settings } = useBuzz()
+  const { p, w, prefs, savedThread, update, session, options, explore, settings } = useBuzz()
   const outbox = session.forRoom(room)
   const [mode, setMode] = useState<Mode>('main')
   const [search, find] = useState('')
@@ -274,6 +274,7 @@ export function Conversation({
   const [placement, place] = useState(prefs.thread)
   const [target, setTarget] = useState<string>()
   const main = useRef<HTMLElement>(null)
+  const inspector = useRef<HTMLElement>(null)
   const project =
     room.projectId ?? target ?? w.current ?? (w.projects.length === 1 ? w.projects[0].id : undefined)
   const path = w.path + '/channels/' + room.id
@@ -284,16 +285,33 @@ export function Conversation({
     changeFocus(m?.id ?? id)
     display(id, m)
   }
-  function display(id: string, m?: Row) {
-    if (!parent) place(prefs.thread)
+  function display(id: string, m?: Row, next = prefs.thread) {
+    if (parent !== id) place(next)
     open(id)
     highlight(m)
   }
+  const restoreComposer = useRef(false)
   function close() {
+    restoreComposer.current = true
     changeFocus()
     open(undefined)
     highlight(undefined)
-    requestAnimationFrame(() => main.current?.querySelector('textarea')?.focus({ preventScroll: true }))
+  }
+  // Restore focus as soon as React removes the thread and releases inert.
+  // A split-pane user may already be working elsewhere.
+  useLayoutEffect(() => {
+    if (parent || !restoreComposer.current) return
+    restoreComposer.current = false
+    if (covered || document.activeElement !== document.body) return
+    const pane = main.current
+    const target = pane?.querySelector('.aw-composer textarea') ?? pane?.querySelector('.bz-title')
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+  }, [parent, covered])
+  function moveThread(next: typeof placement) {
+    place(next)
+    inspector.current
+      ?.querySelector<HTMLTextAreaElement>('.aw-composer textarea')
+      ?.focus({ preventScroll: true })
   }
   function switchMode(next: Mode) {
     setMode(mode === next ? 'main' : next)
@@ -302,7 +320,10 @@ export function Conversation({
   const previousSelection = useRef(selection)
   useEffect(() => {
     if (focus && focus.channelId === room.id) {
-      display(focus.parentMessageId ?? focus.id, focus)
+      // A wide host link (board, spotlight or restored URL) needs the
+      // original timeline and its delivery controls alongside the reply.
+      const split = p.focusId === focus.id && !overlay && !savedThread
+      display(focus.parentMessageId ?? focus.id, focus, split ? 'right' : prefs.thread)
       setMode('main')
     } else if (selection !== previousSelection.current) {
       open(undefined)
@@ -497,7 +518,7 @@ export function Conversation({
         />
       </section>
       {parent && (
-        <aside className="aw-detail aw-thread bz-pane" aria-label="스레드">
+        <aside ref={inspector} className="aw-detail aw-thread bz-pane" aria-label="스레드">
           <header className="bz-header">
             <strong>스레드</strong>
             <span className="bz-subject">{room.name}</span>
@@ -505,7 +526,7 @@ export function Conversation({
               aria-label="대화 위에 열기"
               title="대화 위에 열기"
               aria-pressed={placement === 'sheet'}
-              onClick={() => place('sheet')}
+              onClick={() => moveThread('sheet')}
             >
               <PanelBottom />
             </button>
@@ -513,7 +534,7 @@ export function Conversation({
               aria-label="본문에서 열기"
               title="본문에서 열기"
               aria-pressed={placement === 'main'}
-              onClick={() => place('main')}
+              onClick={() => moveThread('main')}
             >
               <Maximize2 />
             </button>
@@ -521,7 +542,7 @@ export function Conversation({
               aria-label="오른쪽에 열기"
               title="오른쪽에 열기"
               aria-pressed={placement === 'right'}
-              onClick={() => place('right')}
+              onClick={() => moveThread('right')}
             >
               <PanelRight />
             </button>

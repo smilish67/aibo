@@ -932,19 +932,12 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  & .pl-inline p {
-    white-space: pre-wrap;
-    color: #c6cfdf;
-    line-height: 1.7;
+  & .pl-inline > .pl-prose,
+  & .pl-inline > [tabindex] > .pl-prose {
     min-height: 36px;
   }
-  & .pl-inline code {
-    background: #252d41;
-    padding: 1px 4px;
-    border-radius: 4px;
-    color: #cbd6ff;
-  }
-  & .pl-detail .pl-inline h3 {
+  & .pl-detail .pl-inline > h3,
+  & .pl-detail .pl-inline > [tabindex] > h3 {
     font-size: 21px;
     font-weight: 620;
     letter-spacing: -0.035em;
@@ -1008,20 +1001,11 @@
     flex-wrap: wrap;
     gap: 4px 10px;
   }
-  & .pl-comment {
-    background: var(--aw-base);
-    border-radius: 8px;
-    border: 1px solid #323a4b;
+  & .pl-comment-form {
     margin: 10px 0;
-    padding: 5px;
-    display: flex;
-    flex-direction: column;
-    align-items: end;
   }
-  & .pl-comment textarea {
-    border: 0;
-    background: transparent;
-    min-height: 65px;
+  & .pl-comment {
+    margin-left: auto;
   }
   & .pl-intake-screen {
     display: grid;
@@ -1266,7 +1250,7 @@
     }
     & .pl-commands input,
     & .pl-form textarea,
-    & .pl-comment textarea {
+    & .pl-markdown textarea {
       font-size: 16px;
     }
   }
@@ -1465,13 +1449,141 @@
   &:focus-within {
     border-color: #788ac6;
   }
-  & .pl-line {
-    padding: 3px 4px;
+  & .pl-format,
+  & .pl-format [role='group'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
   }
-  & small {
-    margin-left: auto;
-    margin-right: 5px;
-    font-size: 11px;
+  & .pl-format {
+    padding: 3px 5px 5px;
+  }
+  & .pl-format button {
+    margin: 0;
+  }
+  & .pl-format [role='group'] button {
+    width: 28px;
+    min-height: 32px;
+    padding: 3px;
+    color: #aeb9ce;
+  }
+  & .pl-format [role='group'] button:hover {
+    color: var(--aw-text);
+  }
+}
+
+.aibo-work.plane .pl-prose {
+  color: #c6cfdf;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  & :where(p, blockquote, ol, ul, pre, h1, h2, h3, h4, h5, h6) {
+    margin: 0;
+  }
+  & > * + *,
+  & blockquote > * + * {
+    margin-top: 0.6em;
+  }
+  & :is(h1, h2, h3, h4, h5, h6) {
+    border: 0;
+    padding: 0;
+    color: var(--aw-text);
+    font-size: 1.04em;
+    font-weight: 650;
+    line-height: 1.45;
+  }
+  & h1 {
+    font-size: 1.45em;
+  }
+  & h2 {
+    font-size: 1.28em;
+  }
+  & h3 {
+    font-size: 1.15em;
+  }
+  & strong {
+    color: var(--aw-text);
+  }
+  & a {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    cursor: pointer;
+  }
+  & :is(ol, ul) {
+    padding-inline-start: 1.65em;
+  }
+  & li::marker {
+    color: var(--aw-muted);
+  }
+  & .pl-literal {
+    white-space: pre-wrap;
+  }
+  & .pl-task {
+    list-style: none;
+    position: relative;
+  }
+  & .pl-task > input {
+    position: absolute;
+    inset-inline-start: -1.5em;
+    top: 0.28em;
+    width: 1.1em;
+    height: 1.1em;
+    padding: 0;
+    accent-color: var(--aw-accent);
+  }
+  & .pl-task > input:enabled {
+    cursor: pointer;
+  }
+  & .pl-task > input:checked + p {
+    color: var(--aw-muted);
+    text-decoration: line-through;
+  }
+  & blockquote {
+    border-inline-start: 3px solid #495574;
+    padding-inline-start: 0.9em;
+    color: #abb8cf;
+  }
+  & code {
+    border-radius: 4px;
+    background: #252d41;
+    color: #cbd6ff;
+    padding: 1px 4px;
+    font:
+      0.94em/1.6 ui-monospace,
+      monospace;
+  }
+  & pre,
+  & .pl-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  & pre {
+    padding: 10px 12px;
+    background: var(--aw-base);
+    border-radius: 6px;
+    white-space: pre;
+  }
+  & pre code {
+    padding: 0;
+    background: none;
+    color: inherit;
+  }
+  & table {
+    border-collapse: collapse;
+    width: max-content;
+    min-width: 100%;
+  }
+  & :is(th, td) {
+    min-width: 6em;
+    max-width: min(24em, 62vw);
+    border: 1px solid #364056;
+    text-align: start;
+    padding: 4px 8px;
+    vertical-align: top;
+  }
+  & th {
+    background: var(--aw-raised);
+    color: var(--aw-text);
   }
 }
 

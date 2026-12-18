@@ -183,7 +183,7 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
   const showCommentBox = !disabled && activeTabKey !== 'activity'
   const renderCommentCreationBox = (
     <form
-      className="pl-comment"
+      className="pl-comment-form"
       onSubmit={(e) => {
         e.preventDefault()
         if (saving || sending.has(fallback) || !text.trim()) return
@@ -199,21 +199,24 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
         wait(request)
       }}
     >
-      <textarea
+      <BodyInput
+        comment
         value={text}
-        onChange={(e) => set(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing)
+        change={set}
+        keyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault()
             e.currentTarget.form?.requestSubmit()
+          }
         }}
-        maxLength={32768}
-        aria-label="댓글"
-        placeholder="댓글 작성"
-      />
+      >
+        <div className="pl-comment">
+          <button className="aw-primary" disabled={saving || !text.trim()}>
+            댓글 등록
+          </button>
+        </div>
+      </BodyInput>
       {volatile && <small role="alert">댓글을 이 창에서만 보존합니다.</small>}
-      <button className="aw-primary" disabled={saving || !text.trim()}>
-        댓글 등록
-      </button>
     </form>
   )
   return (
@@ -312,7 +315,18 @@ function InlineText({
   const content: ReactNode = title ? (
     <h3 className={p.focusId === row.id ? 'aw-focus' : ''}>{row.title}</h3>
   ) : (
-    <Markdown value={row.descriptionMd || '설명 없음'} />
+    <Markdown
+      value={row.descriptionMd || '설명 없음'}
+      changeTask={
+        disabled || draft || saving
+          ? undefined
+          : (next) => {
+              writer.begin(row.descriptionMd)
+              writer.change(next)
+              void writer.flush()
+            }
+      }
+    />
   )
   return (
     <div
@@ -343,8 +357,14 @@ function InlineText({
         <div
           ref={trigger}
           tabIndex={0}
-          onClick={begin}
+          onClick={(e) => {
+            if ((e.target as Element).closest('a, input')) return
+            const selection = window.getSelection()
+            if (!selection?.isCollapsed && selection?.containsNode(e.currentTarget, true)) return
+            begin()
+          }}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || e.nativeEvent.isComposing) return
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault()
               begin()
@@ -510,7 +530,7 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
       {row.attachments.map((file) => (
         <div key={file.id} className="pl-line">
           <Paperclip />
-          <a href={fileRoot + '/' + file.id} target="_blank" rel="noreferrer">
+          <a href={fileRoot + '/' + file.id} download={file.filename}>
             {file.filename}
           </a>
           {!disabled && (

@@ -38,7 +38,7 @@ const defaults: Preferences = {
   modEnter: false,
   format: true,
   viewing: false,
-  thread: 'right',
+  thread: 'sheet',
   focusUntil: 0,
   groups: [],
   placement: {},
@@ -135,10 +135,12 @@ function usePreference(key: string) {
 export function useSettings(p: Props) {
   const key = scope(p)
   const raw = usePreference(key)
-  const prefs = useMemo(() => parse(raw, defaults), [raw])
+  const saved = useMemo(() => parse<Partial<Preferences>>(raw, {}), [raw])
+  const prefs = useMemo(() => ({ ...defaults, ...saved }), [saved])
   const update = (changes: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)) => {
-    const current = parse(read(key), defaults)
-    const patch = typeof changes === 'function' ? changes(current) : changes
+    // An unrelated edit must not turn the thread default into a saved choice.
+    const current = parse<Partial<Preferences>>(read(key), {})
+    const patch = typeof changes === 'function' ? changes({ ...defaults, ...current }) : changes
     save(key, JSON.stringify({ ...current, ...patch }))
   }
   useEffect(() => {
@@ -149,7 +151,13 @@ export function useSettings(p: Props) {
     )
     return () => clearTimeout(timer)
   }, [prefs.focusUntil])
-  return { prefs, update, unsaved: unsavedPreference.has(key), focusing: prefs.focusUntil > Date.now() }
+  return {
+    prefs,
+    update,
+    savedThread: saved.thread,
+    unsaved: unsavedPreference.has(key),
+    focusing: prefs.focusUntil > Date.now()
+  }
 }
 export const useHasDraft = (key: string) => !!usePreference(key)
 
