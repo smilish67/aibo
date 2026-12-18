@@ -65,7 +65,7 @@ function vault(config: google.Config) {
   return { seal, open }
 }
 
-type Query = 'today' | 'week' | 'drive'
+type Query = 'today' | 'week' | 'drive' | { fileIds: string[] }
 type Reading =
   | { kind: 'calendar'; timeZone: string; items: Awaited<ReturnType<typeof google.calendar>> }
   | { kind: 'drive'; items: Awaited<ReturnType<typeof google.drive>> }
@@ -94,6 +94,7 @@ export function installGoogle(ctx: Context) {
   const config = configuration()
   const crypto = config && vault(config)
   const refreshes = new Map<string, Promise<google.Tokens>>()
+  const boardReads = new Map<string, Map<string, Promise<Reading>>>()
   async function load(userId: string) {
     const connection = await db.one<{ token_ciphertext: string }>(
       sql`SELECT token_ciphertext FROM google_connections WHERE user_id=${userId}`
@@ -175,18 +176,24 @@ export function installGoogle(ctx: Context) {
       const sealed = crypto.seal(JSON.stringify(tokens), 'tokens:' + user.id)
       await db.rows(sql`INSERT INTO google_connections(user_id,token_ciphertext) VALUES(${user.id},${sealed})
         ON CONFLICT(user_id) DO UPDATE SET token_ciphertext=excluded.token_ciphertext,updated_at=${now()}`)
+      boardReads.delete(user.id)
       return reply.redirect('/')
     } catch (err) {
       return respond(reply, await degrade(user.id, err))
     }
   })
-  async function read(userId: string, query: Query): Promise<Reading> {
+  async function read(
+    userId: string,
+    query: Exclude<Query, object> | { fileIds: string[]; signal: AbortSignal }
+  ): Promise<Reading> {
     if (!config) return { kind: 'error', code: 'google_not_configured' }
     const { timeZone } = config
     const job = async (access: string): Promise<Reading> =>
-      query === 'drive'
-        ? { kind: 'drive', items: await google.drive(access) }
-        : { kind: 'calendar', timeZone, items: await google.calendar(access, query, timeZone) }
+      typeof query === 'object'
+        ? { kind: 'drive', items: await google.driveFiles(access, query.fileIds, query.signal) }
+        : query === 'drive'
+          ? { kind: 'drive', items: await google.drive(access) }
+          : { kind: 'calendar', timeZone, items: await google.calendar(access, query, timeZone) }
     try {
       const { tokens } = await load(userId)
       if (tokens.expires <= Date.now() + 60000)
@@ -201,7 +208,34 @@ export function installGoogle(ctx: Context) {
       return degrade(userId, err)
     }
   }
-  readers.set(ctx, read)
+  readers.set(ctx, (userId, query) => {
+    if (typeof query === 'string') return read(userId, query)
+    const ids = [...new Set(query.fileIds.filter(google.driveId))]
+    if (!ids.length) return Promise.resolve({ kind: 'drive', items: [] })
+    // Concurrent reloads from WS, focus and drag share work, never completed
+    // results. Each new read must observe revocation, renames and OAuth changes.
+    const key = ids.sort().join(',')
+    const pending = boardReads.get(userId) ?? new Map<string, Promise<Reading>>()
+    const active = pending.get(key)
+    if (active) return active
+    // Bound board latency even when the shared OAuth refresh itself stalls.
+    const signal = AbortSignal.timeout(1800)
+    let timer: NodeJS.Timeout
+    const unavailable: Reading = { kind: 'error', code: 'google_unavailable' }
+    const deadline = new Promise<Reading>((resolve) => {
+      timer = setTimeout(() => resolve(unavailable), 2000)
+    })
+    const job = Promise.race([read(userId, { fileIds: ids, signal }), deadline])
+      .catch(() => unavailable)
+      .finally(() => {
+        clearTimeout(timer)
+        pending.delete(key)
+        if (!pending.size && boardReads.get(userId) === pending) boardReads.delete(userId)
+      })
+    pending.set(key, job)
+    boardReads.set(userId, pending)
+    return job
+  })
   app.get('/api/google/calendar', async (req, reply) => {
     const { user } = await security.principal(req)
     const { range } = z

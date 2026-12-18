@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { BoardCard, Id, CardType, Payload, AppManifest, type SessionAnchor } from '@aibo/protocol'
+import { driveId } from '../../../../packages/adapters/src/google/index.ts'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
+import { readPersonal } from '../security/google.ts'
 import { access, projectKeys, projectRoot, lockProject } from './access.ts'
 
 const path = projectRoot + '/board'
@@ -18,6 +20,7 @@ const input = z.strictObject({
 type Row = {
   id: string
   project_id: string
+  created_by: string
   card_type: BoardCard['cardType']
   payload_json: string
   x: number
@@ -27,12 +30,29 @@ type Row = {
   revision: number
 }
 
+function storedPayload(type: BoardCard['cardType'], payload: BoardCard['payload']) {
+  if (type !== 'live_ref' || payload.refType !== 'drive') return payload
+  return { refType: 'drive', refId: driveId(payload.refId) ? payload.refId : undefined }
+}
+
+function unavailableDrive(code?: string) {
+  return {
+    refType: 'drive',
+    title: 'Google Drive 문서',
+    status: code === 'google_reauth' ? 'Google 다시 연결' : '연결 확인',
+    summary:
+      code === 'google_not_configured'
+        ? '서버의 Google 연결 설정을 확인하세요.'
+        : 'Google 계정을 다시 연결하거나 문서 소유자에게 열람 권한을 요청하세요.'
+  }
+}
+
 function card(row: Row): BoardCard {
   return BoardCard.parse({
     id: row.id,
     projectId: row.project_id,
     cardType: row.card_type,
-    payload: JSON.parse(row.payload_json),
+    payload: storedPayload(row.card_type, JSON.parse(row.payload_json)),
     x: row.x,
     y: row.y,
     width: row.width ?? undefined,
@@ -53,7 +73,7 @@ export async function insertCard(
     y = data.y ?? 36 + Math.floor(index / 3) * 224
   const result = await tx.one<Row>(sql`INSERT INTO board_cards
     (id,project_id,card_type,payload_json,x,y,width,height,created_by)
-    VALUES(${data.id ?? randomUUID()},${projectId},${data.cardType},${JSON.stringify(data.payload)},${x},${y},${data.width ?? null},${data.height ?? null},${actor.user.id})
+    VALUES(${data.id ?? randomUUID()},${projectId},${data.cardType},${JSON.stringify(storedPayload(data.cardType, data.payload))},${x},${y},${data.width ?? null},${data.height ?? null},${actor.user.id})
     ON CONFLICT(id) DO NOTHING RETURNING *`)
   if (!result) fail(409, 'duplicate_card')
   return card(result)
@@ -75,6 +95,10 @@ async function validate(
   payload: BoardCard['payload']
 ) {
   if (JSON.stringify(payload).length > 160000) fail(413, 'card_too_large')
+  if (type === 'live_ref' && payload.refType === 'drive') {
+    if (!driveId(payload.refId)) fail(400, 'invalid_drive_id')
+    return
+  }
   if (payload.manifest !== undefined) AppManifest.parse(payload.manifest)
   if (payload.url !== undefined)
     z.url({ protocol: /^https?$/ })
@@ -88,9 +112,7 @@ async function validate(
     if (!item) fail(404, 'unknown_attachment')
   }
   if (type !== 'live_ref') return
-  const { refType, refId } = z
-    .object({ refType: z.enum(['issue', 'thread', 'drive']), refId: Id })
-    .parse(payload)
+  const { refType, refId } = z.object({ refType: z.enum(['issue', 'thread']), refId: Id }).parse(payload)
   if (
     refType === 'issue' &&
     !(await ctx.db.one(sql`SELECT id FROM issues WHERE id=${refId} AND project_id=${p}`))
@@ -106,10 +128,27 @@ async function validate(
     for (const key of Object.keys(payload)) if (key !== 'refType' && key !== 'refId') delete payload[key]
   }
 }
-export async function board(ctx: Context, actor: Actor, p: string): Promise<BoardCard[]> {
-  const rows = (
-    await ctx.db.rows<Row>(sql`SELECT * FROM board_cards WHERE project_id=${p} ORDER BY created_at,id`)
-  ).map(card)
+// Only the reader's board response needs Google metadata. Assistant selection
+// and other internal reads never contact Drive or receive even a legacy title.
+export async function board(
+  ctx: Context,
+  actor: Actor,
+  p: string,
+  hydrateDrive = false
+): Promise<BoardCard[]> {
+  const stored = await ctx.db.rows<Row>(
+    sql`SELECT * FROM board_cards WHERE project_id=${p} ORDER BY created_at,id`
+  )
+  const rows = stored.map(card)
+  const fileIds = rows
+    .filter((r) => r.cardType === 'live_ref' && r.payload.refType === 'drive')
+    .map((r) => r.payload.refId)
+    .filter(driveId)
+  // Resolve private threads after any external wait so their membership check
+  // is still current when the board is returned.
+  const drive =
+    hydrateDrive && fileIds.length ? await readPersonal(ctx, actor, p, { fileIds }) : undefined
+  const files = new Map(drive?.kind === 'drive' ? drive.items.map((f) => [f.id, f]) : [])
   const issues = rows
     .filter((r) => r.cardType === 'live_ref' && r.payload.refType === 'issue')
     .map((r) => r.payload.refId)
@@ -148,7 +187,7 @@ export async function board(ctx: Context, actor: Actor, p: string): Promise<Boar
       : []
     ).map((a) => [a.id, a.status])
   )
-  for (const c of rows) {
+  for (const [index, c] of rows.entries()) {
     const d = c.payload
     if (c.cardType === 'anchor') d.status = stateMap.get(d.anchorId) ?? 'archived'
     if (c.cardType !== 'live_ref') continue
@@ -157,6 +196,34 @@ export async function board(ctx: Context, actor: Actor, p: string): Promise<Boar
       c.payload = issue
         ? { ...d, title: issue.issue_key + ' · ' + issue.title, status: issue.status }
         : { refId: d.refId, refType: 'issue', title: '삭제된 이슈', status: '연결 끊김' }
+    } else if (d.refType === 'drive') {
+      const file = driveId(d.refId) && files.get(d.refId)
+      if (file) {
+        c.payload = {
+          refType: 'drive',
+          refId: file.id,
+          title: file.name,
+          url: file.url,
+          status: file.modifiedTime
+            ? new Date(file.modifiedTime).toLocaleString('ko-KR', {
+                timeZone: process.env.AIBO_TIMEZONE ?? 'Asia/Seoul',
+                dateStyle: 'short',
+                timeStyle: 'short'
+              })
+            : 'Drive'
+        }
+      } else {
+        c.payload = unavailableDrive(drive?.kind === 'error' ? drive.code : undefined)
+        // Only the person who supplied this ID can retry via their personal
+        // recent list on an outage. Never fall back after a file-level denial.
+        if (
+          drive?.kind === 'error' &&
+          drive.code !== 'google_reauth' &&
+          stored[index].created_by === actor.user.id &&
+          driveId(d.refId)
+        )
+          c.payload.refId = d.refId
+      }
     } else if (d.refType === 'thread') {
       const msg = messageMap.get(d.refId)
       c.payload = msg
@@ -173,7 +240,7 @@ export async function board(ctx: Context, actor: Actor, p: string): Promise<Boar
   return rows
 }
 export async function announceCard(ctx: Context, actor: Actor, c: BoardCard) {
-  if (c.cardType === 'live_ref' && c.payload.refType === 'thread') {
+  if (c.cardType === 'live_ref' && ['thread', 'drive'].includes(String(c.payload.refType))) {
     await ctx.security.publish(
       { workspaceId: actor.workspaceId },
       { type: 'board:changed', projectId: c.projectId, blockId: c.id }
@@ -194,7 +261,7 @@ export function installBoard(ctx: Context) {
   const { db, app } = ctx
   app.get(path, async (req) => {
     const { actor, projectId } = await access(ctx, req)
-    return board(ctx, actor, projectId)
+    return board(ctx, actor, projectId, true)
   })
   app.post(path, async (req) => {
     const { actor, projectId } = await access(ctx, req, '보드에 카드 추가')
@@ -218,13 +285,16 @@ export function installBoard(ctx: Context) {
     if (!existing || item.cardType !== existing.card_type) fail(404, 'unknown_card')
     const immutable = ['anchor', 'live_ref'].includes(item.cardType)
     if (!immutable) await validate(ctx, actor, projectId, item.cardType, item.payload)
+    const payload = immutable ? card(existing).payload : item.payload
     const result =
       await db.one<Row>(sql`UPDATE board_cards SET x=${item.x},y=${item.y},width=${item.width ?? null},height=${item.height ?? null},
-      payload_json=${immutable ? existing.payload_json : JSON.stringify(item.payload)},revision=revision+1,updated_at=${new Date().toISOString()}
+      payload_json=${JSON.stringify(payload)},revision=revision+1,updated_at=${new Date().toISOString()}
       WHERE project_id=${projectId} AND id=${id} AND revision=${item.revision} RETURNING *`)
     if (!result) fail(409, 'stale_card')
     await ctx.security.publish({ workspaceId }, { type: 'board:changed', projectId, blockId: id })
-    if (item.cardType === 'live_ref' && item.payload.refType === 'thread')
+    if (item.cardType === 'live_ref' && payload.refType === 'drive')
+      return { ...card(result), payload: unavailableDrive() }
+    if (item.cardType === 'live_ref' && payload.refType === 'thread')
       return (await board(ctx, actor, projectId)).find((c) => c.id === id)
     return card(result)
   })

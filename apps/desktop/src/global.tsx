@@ -348,13 +348,7 @@ function Google() {
                 className="d-end"
                 onClick={() =>
                   run(async () => {
-                    const card = await insert(p, 'live_ref', {
-                      refType: 'drive',
-                      refId: f.id,
-                      title: f.name,
-                      url: f.url,
-                      status: f.modifiedTime ? date(f.modifiedTime) : 'Drive'
-                    })
+                    const card = await insert(p, 'live_ref', { refType: 'drive', refId: f.id })
                     focus(p, card.id)
                   })
                 }

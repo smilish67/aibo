@@ -12,7 +12,6 @@ import {
   updated,
   useEvents,
   useHost,
-  useResource,
   type Spotlight
 } from './shared'
 import { Artifact, matchesManifest, useCatalog } from './artifact'
@@ -32,6 +31,7 @@ type Props = {
   onAnchor: (a: SessionAnchor) => void
 }
 type Handle = Awaited<ReturnType<typeof mountBoard>>
+const isDrive = (c: BoardCard) => c.cardType === 'live_ref' && c.payload.refType === 'drive'
 
 export function Board(props: Props) {
   const { client, writable, notify, run, ask, insert, chooseRefs, focus } = useHost()
@@ -48,24 +48,47 @@ export function Board(props: Props) {
   const hide = () => show(undefined)
   const hasTools = cards.some((c) => c.cardType === 'artifact' && c.payload.manifest)
   const catalog = useCatalog(writable && (modal === '산출물' || hasTools))
-  const hasDrive = cards.some((c) => c.cardType === 'live_ref' && c.payload.refType === 'drive')
-  const drive = useResource<{ id: string; name: string; url: string; modifiedTime?: string }[]>(
-    hasDrive ? '/api/google/drive' : undefined
-  )
+  const hasDrive = cards.some(isDrive)
+  const previousActive = useRef(active)
   useEffect(() => {
+    const resumed = active && !previousActive.current
+    previousActive.current = active
     if (!active || !hasDrive) return
     const update = () => {
-      if (!document.hidden) drive.reload()
+      if (!document.hidden) reload()
     }
-    update()
+    if (resumed) update()
     window.addEventListener('focus', update)
+    document.addEventListener('visibilitychange', update)
     const timer = setInterval(update, 60000)
     return () => {
       window.removeEventListener('focus', update)
+      document.removeEventListener('visibilitychange', update)
       clearInterval(timer)
     }
-  }, [hasDrive, active, drive.reload])
-  // Refresh only the rendered reference. Never write a user's Drive metadata back on a move.
+  }, [hasDrive, active, reload])
+
+  // For our own pins only, the personal recent list can still supply a title
+  // when the board lookup is unavailable. Never reuse it across board reads.
+  const [recent, setRecent] = useState<WeakMap<BoardCard, string>>()
+  useEffect(() => {
+    const unresolved = cards.filter((c) => isDrive(c) && c.payload.refId && !c.payload.url)
+    if (!active || !unresolved.length) return
+    const controller = new AbortController()
+    client
+      .request<{ id: string; name: string }[]>('/api/google/drive', { signal: controller.signal })
+      .then((items) => {
+        if (controller.signal.aborted) return
+        const names = new WeakMap<BoardCard, string>()
+        for (const card of unresolved) {
+          const file = items.find((f) => f.id === card.payload.refId)
+          if (file) names.set(card, file.name)
+        }
+        setRecent(names)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [client, cards, active])
   const rendered = useMemo(
     () =>
       cards.map((c) => {
@@ -77,33 +100,25 @@ export function Board(props: Props) {
         ) {
           return { ...c, payload: { ...c.payload, manifest: undefined } }
         }
-        if (c.cardType !== 'live_ref' || c.payload.refType !== 'drive') return c
-        const file = drive.data?.find((f) => f.id === c.payload.refId)
-        const status = drive.error
-          ? '연결 확인'
-          : file?.modifiedTime
-            ? new Date(file.modifiedTime).toLocaleDateString('ko-KR')
-            : 'Drive'
-        return {
-          ...c,
-          payload: { ...c.payload, status, ...(file ? { title: file.name, url: file.url } : {}) }
-        }
+        const title = recent?.get(c)
+        return title ? { ...c, payload: { ...c.payload, title } } : c
       }),
-    [cards, drive.data, drive.error, catalog.data]
+    [cards, recent, catalog.data]
   )
   function emit(event: CanvasToAiboEvent) {
     if (event.projectId !== p) return
     if (event.type === 'canvas:selection_changed') {
-      chooseRefs(
-        p,
-        event.blockIds.map((id, i) => {
-          const c = cards.find((v) => v.id === id)
-          return { id, title: c ? titleOf(c) : event.summaries[i] }
-        })
-      )
+      const summaries = [...event.summaries]
+      const refs = event.blockIds.map((id, i) => {
+        const card = cards.find((v) => v.id === id)
+        if (card && !isDrive(card)) return { id, title: titleOf(card) }
+        summaries[i] = card ? 'Google Drive 문서' : '보드 카드'
+        return { id, title: summaries[i] }
+      })
+      chooseRefs(p, refs)
       if (client.state === 'online')
         try {
-          client.send(event)
+          client.send({ ...event, summaries })
         } catch {
           notify('선택한 자료는 이 창에서만 참조합니다.')
         }
@@ -130,7 +145,13 @@ export function Board(props: Props) {
           const before = cards.find((v) => v.id === c.id)!
           await client.request(
             path + '/board/' + c.id,
-            updated('PUT', { ...before, x: c.x, y: c.y, revision: c.revision })
+            updated('PUT', {
+              ...before,
+              payload: isDrive(before) ? { refType: 'drive' } : before.payload,
+              x: c.x,
+              y: c.y,
+              revision: c.revision
+            })
           )
         }
       } finally {
@@ -155,7 +176,11 @@ export function Board(props: Props) {
       readOnly: !writable,
       emit: (e) => live.current.emit(e),
       onChange: (list) => live.current.moved(list),
-      onOpen: (c) => live.current.props.open(c),
+      onOpen: (c) => {
+        if (isDrive(c) && !c.payload.url)
+          return notify('받은 편지함에서 Google 계정을 다시 연결하거나 문서 접근 권한을 확인하세요.')
+        live.current.props.open(c)
+      },
       onHighlight: (id) => live.current.props.onHighlight(id),
       onCloseTabs: (id) => live.current.props.closeOwned(id)
     }).then(
