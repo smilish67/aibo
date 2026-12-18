@@ -233,7 +233,9 @@ test('Tier 0/1, exact pending, rejection, scope and atomic Tier 2 consumption, g
     b = await f.account()
   const { workspaceId } = a.actor
   const ws = await f.socket(a.cookie, workspaceId)
+  const announcement = message(ws)
   const project = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '작업', keyPrefix: 'DR' })
+  assert.deepEqual(await announcement, { type: 'project:changed', projectId: project.id })
   const gate = f.ctx.security.guard
   const input = {
     action: 'fixture.action',

@@ -235,7 +235,7 @@ export function changes(before: string, after: string) {
   }
   return out.concat(a.slice(m, m + 3).map((s) => '  ' + s)).join('\n')
 }
-export type TabDraft = { text: string; base: string; revision?: number }
+export type TabDraft = { text: string; base: string; revision?: number; sessions?: Map<string, string> }
 export function Viewer({
   tab,
   path,
@@ -468,11 +468,20 @@ export function Terminal({
   const display = useRef<HTMLPreElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const cursor = useRef<string | undefined>(undefined)
+  // A terminal tab can switch between independent sessions. Unsent input
+  // survives switching and an Undo, but never leaves this in-memory view.
+  const commands = useRef(drafts.get(tab.id)?.sessions ?? new Map<string, string>())
+  function remember(session: string, value: string) {
+    if (value) commands.current.set(session, value)
+    else commands.current.delete(session)
+    if (commands.current.size) drafts.set(tab.id, { text: '', base: '', sessions: commands.current })
+    else drafts.delete(tab.id)
+  }
   useEffect(
     () => () => {
       drafts.delete(tab.id)
     },
-    [drafts, tab.id, id]
+    [drafts, tab.id]
   )
   const url = base + '/' + encodeURIComponent(id || '')
   useEffect(() => {
@@ -608,7 +617,7 @@ export function Terminal({
                 e.preventDefault()
                 send({ text: input.current!.value, enter: true })
                 input.current!.value = ''
-                drafts.delete(tab.id)
+                remember(id, '')
               }}
             >
               <input
@@ -618,11 +627,8 @@ export function Terminal({
                 spellCheck={false}
                 aria-label="명령 입력"
                 key={id}
-                defaultValue={drafts.get(tab.id)?.base === id ? drafts.get(tab.id)?.text : ''}
-                onChange={(e) => {
-                  if (e.target.value) drafts.set(tab.id, { text: e.target.value, base: id })
-                  else drafts.delete(tab.id)
-                }}
+                defaultValue={commands.current.get(id) ?? ''}
+                onChange={(e) => remember(id, e.target.value)}
                 disabled={!!error}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing) return
