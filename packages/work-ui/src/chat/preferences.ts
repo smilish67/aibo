@@ -7,7 +7,7 @@
  */
 import { useMemo, useSyncExternalStore, useState, useEffect, useRef } from 'react'
 import type { Props } from '../shared.tsx'
-import type { FileInfo } from '../feed.ts'
+import type { FileInfo, Room } from '../feed.ts'
 
 export type Preferences = {
   compact: boolean
@@ -51,8 +51,40 @@ export type Settings = ReturnType<typeof useSettings>
 export function scope(p: Props) {
   return 'aibo.buzz.v1.' + JSON.stringify([p.userId, p.workspaceId])
 }
-export function draftKey(p: Props, room: string, parent?: string) {
-  return scope(p) + '.draft.' + JSON.stringify([room, parent])
+// Rejoining a private conversation creates a new grant, including when
+// revocation happened while this window was showing a different app.
+export function accessKey(room: Room) {
+  return JSON.stringify([
+    room.id,
+    room.kind === 'public' ? null : room.joinedAt,
+    room.projectId,
+    room.viewerGuest
+  ])
+}
+export function draftKey(p: Props, room: Room, parent?: string) {
+  return scope(p) + '.draft.' + JSON.stringify([accessKey(room), parent])
+}
+export function pruneDrafts(p: Props, rooms: Room[], project?: string) {
+  const prefix = scope(p) + '.draft.'
+  const valid = new Set(rooms.map(accessKey))
+  const keys = new Set(unsavedPreference.keys())
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) keys.add(key)
+  } catch {
+    /* storage unavailable */
+  }
+  for (const key of keys) {
+    if (!key.startsWith(prefix)) continue
+    try {
+      const [access] = JSON.parse(key.slice(prefix.length))
+      if (valid.has(access)) continue
+      const [, , ownerProject] = JSON.parse(access)
+      if (project && project !== ownerProject) continue
+    } catch {
+      if (project) continue
+    }
+    save(key, '')
+  }
 }
 export type Draft = { text: string; files: FileInfo[]; target?: string; share?: boolean }
 const blank: Draft = { text: '', files: [] }

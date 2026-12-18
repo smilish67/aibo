@@ -18,7 +18,7 @@ import {
   params,
   visible
 } from './common.ts'
-import { writableChannel, invite } from './buzz.ts'
+import { writableChannel, invite, checkViewer } from './buzz.ts'
 import { claimFiles } from './attachments.ts'
 import { changed, createIssue, issue } from './issues.ts'
 
@@ -227,6 +227,7 @@ export function messages(ctx: Context) {
     const d = sendInput.parse(req.body)
     const { row, inserted, c } = await db.transaction(async (tx) => {
       const c = await getChannel(tx, a, params(req).channelId, true)
+      await checkViewer(tx, req, a, c)
       if (d.projectId) await checkProject(tx, a, d.projectId)
       if (c.projectId && d.projectId && c.projectId !== d.projectId) fail(400, 'project_mismatch')
       if (assistant.test(d.contentMd) && !(c.projectId ?? d.projectId)) fail(400, 'project_required')
@@ -251,12 +252,16 @@ export function messages(ctx: Context) {
     return row
   })
   app.post(channel + '/read', async (req) => {
-    const a = await actor(ctx, req)
+    // The sole write here is the identified reader's own cursor. Guests may
+    // read visible messages. They never supply a target user or mutate a room.
+    const a = await ctx.security.actor(req, params(req).workspaceId, false)
     const { messageId } = z.strictObject({ messageId: Id }).parse(req.body)
     const channelId = params(req).channelId
-    const result = await db.transaction(async (tx) =>
-      read(tx, a, await getChannel(tx, a, channelId, true), messageId)
-    )
+    const result = await db.transaction(async (tx) => {
+      const c = await getChannel(tx, a, channelId, true)
+      await checkViewer(tx, req, a, c)
+      return read(tx, a, c, messageId)
+    })
     await ctx.security.publish(
       { workspaceId: a.workspaceId, userId: a.user.id, channelId },
       { type: 'channel:changed', channelId }

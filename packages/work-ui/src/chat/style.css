@@ -723,6 +723,7 @@
   color: #9297a3;
 }
 .aibo-work.bz .bz-controls .aw-primary {
+  color: #161c2e;
   margin-left: 6px;
   border-radius: 8px;
   padding-inline: 10px;
@@ -1019,6 +1020,9 @@
   .aibo-work.bz .bz-header .bz-title {
     min-width: 64px;
   }
+  .aibo-work.bz .bz-tools {
+    flex-wrap: wrap;
+  }
   .aibo-work.bz .bz-tools button:nth-child(n) {
     margin: 0;
   }
@@ -1062,4 +1066,13 @@
     transform: none;
     transition: none;
   }
+}
+.aibo-work.bz .bz-unsent {
+  color: var(--aw-accent);
+  border-bottom: 1px solid var(--aw-line);
+  padding: 6px;
+}
+.aibo-work.bz .bz-file-name {
+  display: block;
+  overflow-wrap: anywhere;
 }

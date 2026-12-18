@@ -14,7 +14,7 @@ import {
   params,
   visible
 } from './common.ts'
-import { activity, rooms, writableChannel, invite } from './buzz.ts'
+import { activity, channelState, rooms, writableChannel, invite } from './buzz.ts'
 import { catalog } from './catalog.ts'
 import { issues } from './issues.ts'
 import { messages } from './messages.ts'
@@ -97,19 +97,52 @@ export const installWork: Module = async (ctx) => {
       sql`SELECT cm.user_id AS "userId",u.name,cm.role,cm.notify_level AS "notifyLevel" FROM channel_members cm JOIN users u ON u.id=cm.user_id JOIN workspace_members wm ON wm.user_id=u.id AND wm.workspace_id=${a.workspaceId} WHERE cm.channel_id=${c.id} ORDER BY u.name`
     )
   })
+  // A short-lived, single-use receipt authorizes only the owner's reversal of
+  // their own removal. It never authorizes arbitrary invitations to an archive.
+  const removals = new Map<
+    string,
+    {
+      receipt: string
+      until: number
+      notifyLevel: string
+      cursor: string | null
+    }
+  >()
   app.put(channel + '/members/:userId', async (req) => {
     const a = await actor(ctx, req)
     const { channelId, userId } = params(req)
-    const { notifyLevel } = z
-      .strictObject({ notifyLevel: z.enum(['all', 'mentions', 'none']).default('all') })
+    const { notifyLevel, undo } = z
+      .strictObject({
+        undo: Id.optional(),
+        notifyLevel: z.enum(['all', 'mentions', 'none']).default('all')
+      })
       .parse(req.body)
     await db.transaction(async (tx) => {
       const c = await getChannel(tx, a, channelId, true)
       const self = userId === a.user.id
-      const state = await writableChannel(tx, c.id)
+      const state = await channelState(tx, c.id)
       if (!self && state.is_solo) fail(403, 'forbidden')
       if (!self && (c.createdBy !== a.user.id || c.kind.endsWith('dm'))) fail(403, 'forbidden')
       await checkMembers(tx, a, [userId])
+      if (undo) {
+        const key = JSON.stringify([channelId, userId])
+        const prior = removals.get(key)
+        if (self || !prior || prior.receipt !== undo || prior.until < Date.now())
+          fail(409, 'removal_expired')
+        const restored = await tx.one(sql`INSERT INTO channel_members(channel_id,user_id,notify_level)
+          VALUES(${channelId},${userId},${prior.notifyLevel}) ON CONFLICT DO NOTHING RETURNING user_id`)
+        if (!restored) fail(409, 'already_member')
+        if (c.kind === 'private') {
+          await tx.rows(sql`INSERT INTO read_cursors(user_id,channel_id,last_read_message_id,unread_count)
+            VALUES(${userId},${channelId},${prior.cursor},(SELECT count(*) FROM messages m
+              WHERE m.channel_id=${channelId} AND m.deleted_at IS NULL AND m.author_id<>${userId}
+              AND (${prior.cursor ?? ''}='' OR m.created_at>(SELECT created_at FROM messages WHERE id=${prior.cursor}))))
+            ON CONFLICT DO NOTHING`)
+        }
+        removals.delete(key)
+        return
+      }
+      if (state.archived_at) fail(409, 'channel_archived')
       if (self)
         await tx.rows(
           sql`INSERT INTO channel_members(channel_id,user_id,notify_level) VALUES(${channelId},${userId},${notifyLevel}) ON CONFLICT(channel_id,user_id) DO UPDATE SET notify_level=excluded.notify_level`
@@ -122,7 +155,7 @@ export const installWork: Module = async (ctx) => {
   app.delete(channel + '/members/:userId', async (req) => {
     const a = await actor(ctx, req)
     const { channelId, userId } = params(req)
-    const revoked = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const c = await getChannel(tx, a, channelId, true)
       if (
         c.kind.endsWith('dm') ||
@@ -130,15 +163,34 @@ export const installWork: Module = async (ctx) => {
         !(c.createdBy === a.user.id || userId === a.user.id)
       )
         fail(403, 'forbidden')
-      const removed = await tx.one(
-        sql`DELETE FROM channel_members WHERE channel_id=${channelId} AND user_id=${userId} RETURNING user_id`
+      const removed = await tx.one<{ notify_level: string }>(
+        sql`DELETE FROM channel_members WHERE channel_id=${channelId} AND user_id=${userId} RETURNING notify_level`
       )
-      await tx.rows(sql`DELETE FROM read_cursors WHERE channel_id=${channelId} AND user_id=${userId}`)
-      return removed && c.kind === 'private'
+      if (!removed) return
+      const cursor =
+        c.kind === 'private'
+          ? await tx.one<{ last_read_message_id: string | null }>(sql`DELETE FROM read_cursors
+          WHERE channel_id=${channelId} AND user_id=${userId} RETURNING last_read_message_id`)
+          : undefined
+      return {
+        revoked: c.kind === 'private',
+        notifyLevel: removed.notify_level,
+        cursor: cursor?.last_read_message_id ?? null
+      }
     })
+    const key = JSON.stringify([channelId, userId])
+    const undo = result && userId !== a.user.id ? randomUUID() : undefined
+    if (result) removals.delete(key)
+    if (undo && result) {
+      const entry = { ...result, receipt: undo, until: Date.now() + 30000 }
+      removals.set(key, entry)
+      setTimeout(() => {
+        if (removals.get(key) === entry) removals.delete(key)
+      }, 30000).unref()
+    }
     // The hub correctly excludes former members from channel events. Invalidate
     // their open views separately, without sending a channel ID or private text.
-    if (revoked) {
+    if (result?.revoked) {
       const target = { workspaceId: a.workspaceId, userId }
       await ctx.security.publish(target, {
         type: 'auth:notice',
@@ -157,7 +209,7 @@ export const installWork: Module = async (ctx) => {
       for (const ref of refs) await ctx.security.publish(target, { type: 'board:changed', ...ref })
     }
     await announce(ctx, a, { type: 'channel:changed', channelId })
-    return { userId }
+    return { userId, undo }
   })
   app.get(base + '/search', async (req) => {
     const { q, projectId } = z.object({ q: Label, projectId: Id.optional() }).parse(req.query)

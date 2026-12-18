@@ -122,7 +122,7 @@ export function MessageItem({
   const url = path + '/messages/' + m.id
   const author = nameOf(w.people, m.authorId)
   const thread = m.parentMessageId ?? m.id
-  const hasDraft = useHasDraft(draftKey(p, room.id, thread))
+  const hasDraft = useHasDraft(draftKey(p, room, thread)) || !!chat.outbox.pending(thread)
   const muted = prefs.mutedThreads[thread]
   const link =
     location.origin +
@@ -311,7 +311,18 @@ export function MessageItem({
         )}
         {m.editedAt && <small title={stamp(m.editedAt)}>수정됨</small>}
         {m.pending ? (
-          <DeliveryNotice row={m} retry={feed.retry} remove={feed.remove} />
+          <>
+            {m.attachments.map((f) => (
+              <small key={f.id} className="bz-file-name">
+                첨부 · {f.filename}
+              </small>
+            ))}
+            <DeliveryNotice
+              row={m}
+              retry={room.canWrite ? feed.retry : undefined}
+              remove={feed.remove}
+            />
+          </>
         ) : (
           <>
             {m.attachments?.map((f) => (

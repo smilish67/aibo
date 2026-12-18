@@ -25,8 +25,8 @@ import {
   Star,
   X
 } from 'lucide-react'
-import { Overlay, write } from '../shared.tsx'
-import { type Room } from '../feed.ts'
+import { Overlay } from '../shared.tsx'
+import { markRead, type Room } from '../feed.ts'
 import { useBuzz } from './context.ts'
 import { roomIcon } from './conversation.tsx'
 import { draftKey, useHasDraft, type SectionFilter } from './preferences.ts'
@@ -35,9 +35,13 @@ const FAVORITES = 'starred'
 const dragType = 'application/x-aibo-room'
 const home = (r: Room) => (r.isSolo ? 'solo' : r.kind.endsWith('dm') ? 'dm' : 'channel')
 function RoomButton({ room }: { room: Room }) {
-  const { active, prefs, p, select, options } = useBuzz()
+  const { active, prefs, p, select, options, session } = useBuzz()
   const Icon = roomIcon(room)
-  const draft = useHasDraft(draftKey(p, room.id))
+  const transfers = session.forRoom(room)
+  const draft =
+    useHasDraft(draftKey(p, room)) ||
+    transfers.rows.size > 0 ||
+    [...transfers.trays.values()].some((tray) => tray.items.length > 0)
   return (
     <div
       className="bz-row"
@@ -106,7 +110,7 @@ export function MoveToSubmenu({ room }: { room: Room }) {
   const current = prefs.placement[room.id]
   const assign = (value: string) => update({ placement: { ...prefs.placement, [room.id]: value } })
   const hasUnread = !!prefs.manual[room.id] || room.unreadCount > 0
-  const { p, w, guest } = useBuzz()
+  const { p, w } = useBuzz()
   return (
     <>
       <div className="bz-move" aria-label="대화 이동">
@@ -127,10 +131,8 @@ export function MoveToSubmenu({ room }: { room: Room }) {
       <button
         onClick={() =>
           void w.run(async () => {
-            if (!guest && hasUnread && room.latestId && room.unreadCount)
-              await write(p.client, w.path + '/channels/' + room.id + '/read', {
-                messageId: room.latestId
-              })
+            if (hasUnread && room.latestId && room.unreadCount)
+              await markRead(p, room, w.path + '/channels/' + room.id, room.latestId)
             update({
               manual: { ...prefs.manual, [room.id]: hasUnread ? '' : room.latestId || 'manual' }
             })
@@ -376,7 +378,7 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
       aria-label="대화 목록"
       data-open={open}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
           if (query) find('')
           else if (expanded) expand('')
           else if (open) close()

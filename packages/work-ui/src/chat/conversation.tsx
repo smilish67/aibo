@@ -26,7 +26,7 @@ import {
   Menu
 } from 'lucide-react'
 import { useData, write, Empty, stamp } from '../shared.tsx'
-import { useFeed, identity, type Chat, type Room, type Mode, type Row } from '../feed.ts'
+import { useFeed, markRead, identity, type Chat, type Room, type Mode, type Row } from '../feed.ts'
 import { useBuzz } from './context.ts'
 import { Composer } from './composer.tsx'
 import { MessageItem } from './message.tsx'
@@ -138,9 +138,23 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
             )}
             {!feed.gapBefore && older}
             {feed.error ? (
-              <div className="bz-state" role="alert">
-                메시지를 불러오지 못했습니다.<button onClick={feed.reload}>다시 시도</button>
-              </div>
+              <>
+                <div className="bz-state" role="alert">
+                  메시지를 불러오지 못했습니다.<button onClick={feed.reload}>다시 시도</button>
+                </div>
+                {feed.error === 'offline' &&
+                  feed.rows
+                    .filter((row) => row.pending)
+                    .map((row) => (
+                      <MessageItem
+                        key={identity(row)}
+                        chat={chat}
+                        m={row}
+                        feed={feed}
+                        target={setTarget}
+                      />
+                    ))}
+              </>
             ) : feed.loading && !feed.rows.length ? (
               <Empty loading />
             ) : (
@@ -179,7 +193,14 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
                           <span>새 메시지</span>
                           {chat.manual && (
                             <button
-                              onClick={() => update({ manual: { ...prefs.manual, [room.id]: '' } })}
+                              onClick={() =>
+                                void chat.w.run(async () => {
+                                  if (room.unreadCount && room.latestId)
+                                    await markRead(chat.p, room, chat.path, room.latestId)
+                                  update({ manual: { ...prefs.manual, [room.id]: '' } })
+                                  chat.w.reload()
+                                })
+                              }
                             >
                               읽음 처리
                             </button>
@@ -220,13 +241,18 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
 export function Conversation({
   room,
   focus,
+  covered,
+  overlay,
   navigate
 }: {
   room: Room
   focus?: Row
+  covered: boolean
+  overlay: boolean
   navigate: () => void
 }) {
-  const { p, w, prefs, update, outbox, options, explore, settings } = useBuzz()
+  const { p, w, prefs, update, session, options, explore, settings } = useBuzz()
+  const outbox = session.forRoom(room)
   const [mode, setMode] = useState<Mode>('main')
   const [search, find] = useState('')
   const [parent, open] = useState<string>()
@@ -261,7 +287,7 @@ export function Conversation({
     }
   }, [focus])
   useEffect(() => {
-    if (!parent) return
+    if (!parent || covered) return
     const key = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
@@ -275,7 +301,7 @@ export function Conversation({
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [parent])
+  }, [parent, covered])
   const chat: Chat = {
     p,
     w,
@@ -294,10 +320,18 @@ export function Conversation({
       if (cmd === 'settings') settings()
     }
   }
+  const unsent = [...outbox.rows.values()].find(
+    (row) => row.parentMessageId && row.parentMessageId !== parent
+  )
+  const mainCovered = !!parent && (placement !== 'right' || overlay)
   const starred = prefs.placement[room.id] === 'starred'
   return (
-    <div className="aw-body bz-conversation" data-placement={parent ? placement : undefined}>
-      <section ref={main} className="aw-conversation bz-pane">
+    <div
+      className="aw-body bz-conversation"
+      inert={covered}
+      data-placement={parent ? placement : undefined}
+    >
+      <section ref={main} className="aw-conversation bz-pane" inert={mainCovered}>
         <header className="bz-header">
           <button className="bz-mobile" aria-label="대화 목록 열기" onClick={navigate}>
             <Menu />
@@ -364,6 +398,11 @@ export function Conversation({
             <Search />
           </button>
         </header>
+        {unsent?.parentMessageId && (
+          <button className="bz-unsent" onClick={() => thread(unsent.parentMessageId!)}>
+            {unsent.pending === 'sending' ? '전송 중인 답글 보기' : '미전송 답글 보기'}
+          </button>
+        )}
         {mode !== 'main' && (
           <div className="bz-filter">
             <strong>{mode === 'pinned' ? '고정 메시지' : '내 멘션'}</strong>
@@ -384,7 +423,7 @@ export function Conversation({
           chat={{
             ...chat,
             search,
-            visible: !parent || (placement === 'right' && !p.compact),
+            visible: !covered && !mainCovered,
             focus: focus && !focus.parentMessageId ? focus : undefined
           }}
         />
@@ -425,7 +464,7 @@ export function Conversation({
           {source.data?.channelId === room.id ? (
             <Feed
               key={parent}
-              chat={{ ...chat, mode: 'main', parent, focus: spot }}
+              chat={{ ...chat, mode: 'main', parent, focus: spot, visible: !covered }}
               source={source.data}
             />
           ) : source.error ? (

@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { Settings } from './preferences.ts'
-import type { Room, Row } from '../feed.ts'
+import type { useTransfers } from './transfers.ts'
+import type { Room } from '../feed.ts'
 import type { Props, Work } from '../shared.tsx'
 
 export type Workspace = Settings & {
@@ -15,7 +16,7 @@ export type Workspace = Settings & {
   explore: (view: 'activity' | 'search', roomId?: string) => void
   settings: () => void
   notify: (label: string, undo?: () => Promise<unknown>) => void
-  outbox: Map<string, Row>
+  session: ReturnType<typeof useTransfers>
 }
 export const Context = createContext<Workspace | null>(null)
 export const useBuzz = () => useContext(Context)!

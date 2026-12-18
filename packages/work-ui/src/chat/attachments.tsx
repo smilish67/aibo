@@ -4,10 +4,11 @@
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ComposerAttachments.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { FileText, Download, X, RotateCw } from 'lucide-react'
 import { Overlay } from '../shared.tsx'
-import type { Chat, FileInfo } from '../feed.ts'
+import { viewerHeaders, type Chat, type FileInfo } from '../feed.ts'
+import type { Upload } from './transfers.ts'
 import type { useDraft } from './preferences.ts'
 
 const size = (bytes: number) =>
@@ -16,42 +17,51 @@ const size = (bytes: number) =>
     : bytes < 1048576
       ? Math.ceil(bytes / 1024) + ' KB'
       : (bytes / 1048576).toFixed(1) + ' MB'
-type Upload = { file: File; error?: string; controller: AbortController }
 export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
-  const [uploads, set] = useState<Upload[]>([])
   const [error, fail] = useState('')
   const [dragging, drag] = useState(false)
-  const [controllers] = useState(new Set<AbortController>())
-  const [previews] = useState(new Map<string, File>())
-  useEffect(
-    () => () => {
-      for (const controller of controllers) controller.abort()
-      controllers.clear()
-      previews.clear()
-    },
-    [previews, controllers]
-  )
+  const { outbox, parent } = chat
+  const tray = outbox.tray(parent)
+  const { items: uploads, previews } = tray
+  // A successful transfer belongs to its draft, not the textarea instance
+  // that started it. Only the active editor may commit the uploaded IDs.
+  useLayoutEffect(() => {
+    const ready = uploads.flatMap((item) => (item.ready ? [item.ready] : []))
+    if (!ready.length || outbox.revoked || editor.conflict || !editor.ready()) return
+    const files = editor.current.current.files
+    const added = ready.filter((f) => !files.some((item) => item.id === f.id))
+    if (added.length + files.length > 8) {
+      fail('첨부할 자리가 없습니다. 파일을 제거해 주세요.')
+      return
+    }
+    if (added.length) editor.change({ files: [...files, ...added] })
+    tray.items = tray.items.filter((item) => !item.ready)
+    outbox.change()
+  }, [uploads, editor.conflict, editor.draft.files])
   function remove(item: Upload) {
     item.controller.abort()
-    set((old) => old.filter((u) => u !== item))
+    if (item.ready) previews.delete(item.ready.id)
+    tray.items = tray.items.filter((u) => u !== item)
+    outbox.change()
   }
   async function upload(file: File) {
     const item: Upload = { file, controller: new AbortController() }
-    controllers.add(item.controller)
-    set((old) => [...old, item])
+    tray.items = [...tray.items, item]
+    outbox.change()
     const data = new FormData()
     data.append('file', file)
     const signal = item.controller.signal
     try {
       const f = await chat.p.client.request<FileInfo>(chat.path + '/attachments', {
         method: 'POST',
+        headers: viewerHeaders(chat.p, chat.room),
         body: data,
         signal
       })
       if (signal.aborted) return
       previews.set(f.id, file)
-      editor.change({ files: [...editor.current.current.files, f] })
-      remove(item)
+      tray.items = tray.items.map((u) => (u === item ? { ...u, ready: f } : u))
+      outbox.change()
     } catch (e) {
       if (signal.aborted) return
       const status = (e as { status?: number }).status
@@ -61,13 +71,13 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
           : status === 403 || status === 404
             ? '첨부 권한이 없습니다.'
             : '업로드 실패 · 연결을 확인하세요.'
-      set((old) => old.map((u) => (u === item ? { ...u, error } : u)))
-    } finally {
-      controllers.delete(item.controller)
+      tray.items = tray.items.map((u) => (u === item ? { ...u, error } : u))
+      outbox.change()
+      if (status === 403 || status === 404) chat.w.reload()
     }
   }
   function add(files: FileList) {
-    const free = Math.max(0, 8 - uploads.length - editor.current.current.files.length)
+    const free = Math.max(0, 8 - tray.items.length - editor.current.current.files.length)
     fail(files.length > free ? '한 번에 8개까지 첨부할 수 있습니다.' : '')
     for (const file of Array.from(files).slice(0, free)) void upload(file)
   }
@@ -115,7 +125,7 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
               <span>
                 {item.file.name}
                 <small role="status">
-                  {size(item.file.size)} · {item.error ? '실패' : '업로드 중…'}
+                  {size(item.file.size)} · {item.error ? '실패' : item.ready ? '준비됨' : '업로드 중…'}
                 </small>
               </span>
               {item.error && (

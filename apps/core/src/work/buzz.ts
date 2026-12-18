@@ -1,8 +1,27 @@
 import { Id, type Channel } from '@aibo/protocol'
+import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { actor, base, channelFields, visible } from './common.ts'
+
+// An older tab may still hold a draft after another tab changed the login.
+// This assertion can only narrow the authenticated session's authority.
+export async function checkViewer(db: Query, req: FastifyRequest, a: Actor, room: Channel) {
+  const expected = req.headers['x-aibo-viewer']
+  if (expected !== undefined && expected !== a.user.id) fail(403, 'viewer_changed')
+  // A delayed request from a previous private membership must not land
+  // after the same person has been removed and subsequently re-invited.
+  const joined = req.headers['x-aibo-joined']
+  if (
+    joined !== undefined &&
+    room.kind !== 'public' &&
+    (typeof joined !== 'string' ||
+      !(await db.one(sql`SELECT 1 FROM channel_members
+        WHERE channel_id=${room.id} AND user_id=${a.user.id} AND joined_at=${joined}`)))
+  )
+    fail(403, 'membership_changed')
+}
 
 export async function channelState(db: Query, id: string) {
   return (
@@ -35,7 +54,7 @@ export async function invite(db: Query, room: Channel, userId: string) {
 
 export async function rooms(db: Query, a: Actor, projectId?: string, channelId?: string) {
   const rows = await db.rows(sql`SELECT ${channelFields},
-    c.archived_at AS "archivedAt",c.is_solo AS "isSolo",cm.notify_level AS "notifyLevel",
+    cm.joined_at AS "joinedAt",c.archived_at AS "archivedAt",c.is_solo AS "isSolo",cm.notify_level AS "notifyLevel",
     coalesce(r.unread_count,0) AS "unreadCount",r.last_read_message_id AS "lastReadMessageId",
     last_read.created_at AS "lastReadAt",
     (SELECT max(m.created_at) FROM messages m WHERE m.channel_id=c.id AND m.deleted_at IS NULL) AS "latestAt",
@@ -48,7 +67,13 @@ export async function rooms(db: Query, a: Actor, projectId?: string, channelId?:
     WHERE ${visible(a)} ${projectId ? sql`AND c.project_id=${projectId}` : sql.empty()}
     ${channelId ? sql`AND c.id=${channelId}` : sql.empty()}
     ORDER BY c.kind,c.name,c.id`)
-  return rows.map((r) => ({ ...r, isSolo: !!r.isSolo, canWrite: a.role !== 'guest' && !r.archivedAt }))
+  return rows.map((r) => ({
+    ...r,
+    viewerId: a.user.id,
+    viewerGuest: a.role === 'guest',
+    isSolo: !!r.isSolo,
+    canWrite: a.role !== 'guest' && !r.archivedAt
+  }))
 }
 
 const like = (text: string) => '%' + text.replace(/[!%_]/g, '!$&') + '%'

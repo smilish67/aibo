@@ -93,7 +93,7 @@ export function Composer({
 }) {
   const { p, w, room, parent, members, project } = chat
   const { prefs } = useBuzz()
-  const editor = useDraft(draftKey(p, room.id, parent))
+  const editor = useDraft(draftKey(p, room, parent))
   const { draft, change, conflict } = editor
   const text = draft.text
   const uploads = useUploads(chat, editor)
@@ -249,7 +249,7 @@ export function Composer({
     } else replace(start, end, before + value + after, start + before.length, end + before.length)
   }
   function submit() {
-    if (blocked || composing.current || !editor.ready()) return
+    if (blocked || composing.current || !editor.ready() || input.current?.closest('[inert]')) return
     const body = text.trim() || draft.files.map((f) => f.filename).join(', ')
     const content = room.isSolo && !hasAgent ? '@아마데우스 ' + body : body
     feed.send(
@@ -350,7 +350,7 @@ export function Composer({
   useEffect(() => {
     const area = input.current!.closest<HTMLElement>('.bz-pane')!
     const over = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes('Files')) {
+      if (e.dataTransfer?.types.includes('Files') && !area.closest('[inert]')) {
         e.preventDefault()
         uploads.drag(true)
       }
@@ -360,7 +360,7 @@ export function Composer({
     }
     const drop = (e: DragEvent) => {
       uploads.drag(false)
-      if (e.dataTransfer?.files.length) {
+      if (e.dataTransfer?.files.length && !area.closest('[inert]')) {
         e.preventDefault()
         uploads.add(e.dataTransfer.files)
       }

@@ -141,10 +141,10 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
 }
 
 export function RoomOptions({ room, close }: { room: Room } & Close) {
-  const { p, w, notify } = useBuzz()
+  const { p, w, notify, guest } = useBuzz()
   const path = w.path + '/channels/' + room.id
   const members = useData<Chat['members']>(p.client, path + '/members', w.version)
-  const owner = room.createdBy === p.userId
+  const owner = !guest && room.createdBy === p.userId
   const manageable = owner && !room.kind.endsWith('dm') && !room.isSolo
   const [selection, pick] = useState('')
   const [busy, lock] = useState(false)
@@ -232,8 +232,12 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
                     onClick={() => {
                       action(async () => {
                         const url = path + '/members/' + x.userId
-                        await p.client.request(url, { method: 'DELETE' })
-                        notify('멤버를 제외했습니다.', () => write(p.client, url, {}, 'PUT'))
+                        const { undo } = await p.client.request<{ undo?: string }>(url, {
+                          method: 'DELETE'
+                        })
+                        if (undo)
+                          notify('멤버를 제외했습니다.', () => write(p.client, url, { undo }, 'PUT'))
+                        else notify('이미 대화에서 나간 멤버입니다.')
                       }, true)
                     }}
                   >

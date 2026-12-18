@@ -32,9 +32,15 @@ async function fixture(t: TestContext) {
       url: string,
       payload?: Record<string, unknown>,
       method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT' = payload ? 'POST' : 'GET',
-      status = 200
+      status = 200,
+      viewer?: string
     ) {
-      const res = await app.inject({ url, payload, method, headers: { cookie } })
+      const res = await app.inject({
+        url,
+        payload,
+        method,
+        headers: { cookie, ...(viewer ? { 'x-aibo-viewer': viewer } : {}) }
+      })
       assert.equal(res.statusCode, status, method + ' ' + url.split('?')[0])
       return res.json()
     }
@@ -49,7 +55,7 @@ async function fixture(t: TestContext) {
   const channels = ws + '/channels'
   const create = async (name: string, extra: Record<string, unknown> = {}) =>
     channels + '/' + (await a.api(channels, { name, projectId: project.id, ...extra })).id
-  return { a, b, c, ws, create, channels }
+  return { a, b, c, ws, create, channels, account }
 }
 
 test('Buzz · thread targets, broadcast identity, participant summaries and stale targets', async (t) => {
@@ -153,4 +159,56 @@ test('Buzz · Undo requires the original author, membership and a live parent', 
   await a.api(channel + '/members/' + b.id, {}, 'PUT')
   await a.api(path + '/' + initial.id, undefined, 'DELETE')
   await b.api(target + '/restore', {}, 'POST', 404)
+})
+
+test('Buzz · archived owner can only undo a specific removal, retaining mute and read state', async (t) => {
+  const { a, b, c, create } = await fixture(t)
+  const path = await create('보관함', { kind: 'private', memberIds: [b.id] })
+  const other = await create('다른 대화', { kind: 'private' })
+  const member = '/members/' + b.id
+  await b.api(path + member, { notifyLevel: 'none' }, 'PUT')
+  const first = await a.api(path + '/messages', { contentMd: '확인한 기록' })
+  await b.api(path + '/read', { messageId: first.id })
+  await a.api(path + '/messages', { contentMd: '새 기록' })
+  await a.api(path, { archived: true }, 'PATCH')
+  const before = await b.api(path)
+  const { undo } = await a.api(path + member, undefined, 'DELETE')
+  assert(undo)
+  await b.api(path, undefined, 'GET', 404)
+  await a.api(path + member, {}, 'PUT', 409)
+  await a.api(path + member, { undo: randomUUID() }, 'PUT', 409)
+  await a.api(path + '/members/' + c.id, { undo }, 'PUT', 409)
+  await a.api(other + member, { undo }, 'PUT', 409)
+  await b.api(path + member, { undo }, 'PUT', 404)
+  await a.api(path + member, { undo }, 'PUT')
+  await a.api(path + member, { undo }, 'PUT', 409)
+  const after = await b.api(path)
+  assert.equal(after.notifyLevel, 'none')
+  assert.equal(after.canWrite, false)
+  assert.equal(after.lastReadMessageId, first.id)
+  assert.equal(after.unreadCount, 1)
+  assert.notEqual(after.joinedAt, before.joinedAt)
+  await b.api(path + '/messages', { contentMd: '쓰기는 금지' }, 'POST', 409)
+})
+
+test('Buzz · guest cursor is personal and cannot bypass visibility or write checks', async (t) => {
+  const { a, b, create, ws, account } = await fixture(t)
+  const guest = await account('관찰자')
+  await a.api(ws + '/invites', { userId: guest.id, role: 'guest' })
+  const room = await create('게시')
+  const privateRoom = await create('제한', { kind: 'private' })
+  const row = await a.api(room + '/messages', { contentMd: '새 글' })
+  const secret = await a.api(privateRoom + '/messages', { contentMd: '비공개' })
+  assert.equal((await guest.api(room)).unreadCount, 1)
+  await guest.api(room + '/read', { messageId: row.id, userId: b.id }, 'POST', 400)
+  await guest.api(privateRoom + '/read', { messageId: secret.id }, 'POST', 404)
+  await guest.api(room + '/read', { messageId: secret.id }, 'POST', 404)
+  await guest.api(room + '/read', { messageId: row.id }, 'POST', 403, b.id)
+  await guest.api(room + '/read', { messageId: row.id }, 'POST', 200, guest.id)
+  assert.equal((await guest.api(room)).unreadCount, 0)
+  assert.equal((await b.api(room)).unreadCount, 1)
+  await guest.api(room + '/messages', { contentMd: '거부' }, 'POST', 403)
+  await guest.api(room + '/attachments', undefined, 'POST', 403)
+  await b.api(room + '/messages', { contentMd: '다른 세션' }, 'POST', 403, a.id)
+  await b.api(room + '/attachments', undefined, 'POST', 403, a.id)
 })

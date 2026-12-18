@@ -123,7 +123,7 @@ export function DeliveryNotice({
   remove
 }: {
   row: Row
-  retry: (m: Row) => void
+  retry?: (m: Row) => void
   remove: (id: string) => void
 }) {
   const [expired, setExpired] = useState(false)
@@ -137,14 +137,16 @@ export function DeliveryNotice({
     return () => clearTimeout(timer)
   }, [row.createdAt, row.pending])
   if (row.pending === 'sending') return <small role="status">전송 중…</small>
-  const canRetry = !expired && !row.refused
+  const canRetry = retry && !expired && !row.refused
   const feedback =
     row.pending === 'unknown' ? '전송 여부를 확인하지 못했습니다.' : '메시지를 보내지 못했습니다.'
   return (
     <div className="bz-delivery">
       <span role="status">
         {feedback}
-        {!canRetry && ' 내용을 복사해 새 메시지로 보내세요.'}
+        {!retry
+          ? ' 대화 보관을 해제하면 다시 보낼 수 있습니다.'
+          : !canRetry && ' 내용을 복사해 새 메시지로 보내세요.'}
       </span>
       {canRetry && (
         <button title={feedback} onClick={() => retry(row)}>

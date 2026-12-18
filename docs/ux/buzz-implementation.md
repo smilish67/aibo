@@ -22,6 +22,7 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | `chat/conversation.tsx` | [ChannelTimeline.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ChannelTimeline.tsx), [ThreadPanel.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ThreadPanel.tsx), [pins-panel.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/pins-panel.tsx) | 날짜·미확인 경계, 빈 상태 판정, 답글 대상, 채널 공유 및 고정 목록 상태를 대화 패널에 적용 |
 | `chat/message.tsx` | [MessageActionBar.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageActionBar.tsx), [MessageReactions.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageReactions.tsx), [MessageRow.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageRow.tsx) | 반응 참여자 순서, 포커스 이동, 작업 메뉴, 요약 노출을 Aibo 권한과 작업에 연결 |
 | `chat/attachments.tsx` | [ComposerAttachments.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ComposerAttachments.tsx) | 파일 상태와 재시도·제거를 개별 multipart 요청과 로컬 미리보기에 연결 |
+| `chat/transfers.ts` | [attachment-draft.ts](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/attachment-draft.ts) | 세션이 파일과 전송 작업을 소유하는 방식, 상태 구독과 완료 파일 인계를 계정·워크스페이스·참여 기간별 저장소에 적용 |
 | `chat/sidebar.tsx` | [MoveToSubmenu.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/MoveToSubmenu.tsx), [ChannelReadMenuItem.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/ChannelReadMenuItem.tsx), [ChannelInventory.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/ChannelInventory.tsx), [SidebarCardResize.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/SidebarCardResize.tsx) | 즐겨찾기와 작업공간의 배타적 배치, 읽음 토글, 숨긴 DM 필터, 미확인까지 펼치기를 기기 설정으로 변경 |
 | `chat/activity.tsx` | [InboxFilters.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/inbox/InboxFilters.tsx), [InboxPage.tsx](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/inbox/InboxPage.tsx) | 유형·발신자 필터와 반응 탭의 조건 초기화, 빈 상태를 서버 페이지에 연결 |
 | `chat/style.css` | [Messages.module.css](https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/Messages.module.css) | 최신으로 이동 효과, 미확인 경계, 답글 인용을 Aibo 범위와 컨테이너 쿼리에 적용 |
@@ -35,12 +36,26 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 - `POST /channels/:channelId/messages`에서 `replyToId`는 같은 채널·원글의 살아 있는 답글인지 확인한다. 채널에 공유하는 직접 답글은 `sharedToChannel`로 표시해 메시지 하나를 두 화면에서 조회한다. 멤버 초대는 개설자의 `inviteIds` 선택과 전송을 한 트랜잭션으로 처리한다. DM과 Solo의 참여자를 이 경로로 늘릴 수 없다.
 - `POST /channels/:channelId/messages/:id/restore`는 삭제 후 30초 안에 현재 권한, 원글 생존 여부와 본인 작성 여부를 확인한다. 복원은 전송이나 위임을 다시 실행하지 않는다. 파일은 업로드 전과 저장 직전에 접근 권한을 확인하고 표시 시에도 기존 채널별 다운로드 권한 검사를 거친다.
 - `GET /channel-activity`는 서버의 `visible` 조건을 메시지와 반응 양쪽에 적용한다. `projectId`, `channelId`, `sender`, `kind`, `unread`, `q`, `offset`으로 60건씩 조회한다. 대화 안의 부분 문자열 검색은 LIKE 이스케이프를 사용하고 기존 통합 검색은 FTS를 유지한다. 전송자 이름 기반 멘션은 동명이인을 구분하지 못한다.
-- 초안, 답글 대상 ID, 준비된 파일 메타데이터, 표시·분류·집중·수동 미확인·구독 설정은 같은 출처의 기기 저장소에 사용자와 워크스페이스별로 분리한다. 초안은 채널과 원글 ID도 구분한다. 인증 정보로 보이는 문자열은 저장소에 쓰지 않고 현재 창의 메모리에서만 유지한다. 모든 비밀을 식별하는 보장은 없다. 파일 바이트, 업로드 실패 항목, 전송 대기열은 브라우저 재시작 후 복구하지 않는다. 서버의 미사용 임시 파일 정리는 기존 정책을 따른다.
+- 초안, 답글 대상 ID, 준비된 파일 메타데이터, 표시·분류·집중·수동 미확인·구독 설정은 같은 출처의 기기 저장소에 사용자와 워크스페이스별로 분리한다. 초안은 채널과 원글 ID를 구분하며 비공개 대화는 참여 시각도 확인한다. 인증 정보로 보이는 문자열은 저장소에 쓰지 않고 현재 창의 메모리에서만 유지한다. 모든 비밀을 식별하는 보장은 없다. 파일 바이트, 업로드 실패 항목, 전송 대기열은 브라우저 재시작 후 복구하지 않는다. 서버의 미사용 임시 파일 정리는 기존 정책을 따른다.
 - 비공개 대화의 이슈·보드 제목은 기존 비공개 대체 문구를 쓴다. 전달은 본문 없이 `/?workspace=<workspaceId>&thread=<messageId>` 링크를 전송한다. 수신자의 접근 권한을 바꾸지 않는다. 데스크톱 URL 처리는 코디네이터의 별도 작업이다.
+
+## 1차 독립 검수 후 변경
+
+`ca60f416`을 대상으로 한 독립 검수의 실사용 항목 1·2·4·5를 수정했다. 재현 절차는 `/tmp/aibo-ux-1218/qa/review-b1/review.md`와 검수 클론의 관찰용 스크립트를 참고했다. Q1–Q9는 `tests/acceptance/work/buzz-recovery.test.mjs`의 실행 순서다. 셸의 공유 링크와 탭 복원, 별도 예약 테스트의 시각 의존성은 이 변경의 대상에서 제외했다.
+
+| 검수 항목 | 변경 내용 | 확인 |
+|---|---|---|
+| 1. 가려진 작성란 | 컨테이너가 좁을 때 대화 목록을 열면 검색창에 초점을 둔다. 목록 뒤 대화와 전면 스레드 뒤 본문은 `inert`로 처리한다. 가려진 작성란은 전송·드롭·자동 읽음에서 빠진다. 목록의 Ctrl+L은 검색창을 가리키고 Esc는 검색어나 펼친 목록을 먼저 정리한 뒤 목록을 닫고 호출 버튼으로 돌아간다. | Q1에서 560×650, 1920 전환, 한글 입력 후 본문 전송 0건과 미확인 1건, 목록 닫은 뒤 자동 읽음을 확인했다. `drawer-560.png` |
+| 2. 원고·첨부 유실 | 선택한 대화와 전송 상태를 현재 창의 계정·워크스페이스에 묶었다. 전송 중인 글, 실패한 글, 스레드 인용 및 첨부 ID를 보존한다. 상태를 바꿔도 새 초안을 덮어쓰지 않는다. 닫힌 스레드의 미전송 답글은 본문에서 열 수 있다. 같은 요청 ID로 재시도하며 HTTP 응답·소켓·기록 조회 중 어느 쪽이 먼저 와도 확인된 요청을 대기열에서 뺀다. | Q2–Q4에서 화면과 대화 전환, 답글, 이력 로딩 실패, 업로드 실패·복구, 저장 뒤 응답 유실, 기존 첨부 ID 재사용과 중복 없는 저장을 확인했다. `retry-560.png` |
+| 2. 권한 경계 | 채널 조회의 `viewerId`, `viewerGuest`, `joinedAt`을 사용한다. 대화 목록을 새로 받은 뒤 접근할 수 없는 범위의 전송·초안과 업로드를 정리한다. 프로젝트 필터 밖의 대화는 유지한다. 메시지·파일·읽음 요청의 선택적 `X-Aibo-Viewer`와 `X-Aibo-Joined`는 인증 사용자와 기존 참여 기간이 일치할 때만 요청을 처리하도록 범위를 좁힌다. Core의 세션과 채널 권한 검사는 헤더 유무와 무관하게 적용한다. | Q7–Q9에서 탈퇴 처리·재초대, 다른 계정 로그인, 지연된 이전 요청의 403과 재초대 후 새 요청 성공, 작업공간이 다른 같은 이름의 대화 격리를 확인했다. |
+| 4. 보관 대화의 멤버 제외 | 개설자의 멤버 제외 직후에만 30초짜리 일회성 실행 취소 값을 반환한다. Core가 같은 대화, 대상자, 현재 개설자와 워크스페이스 가입 여부를 확인한다. 보관을 유지하면서 이전 알림 설정과 읽음 위치를 복구한다. 보관 중 새 초대, 일반 가입과 글쓰기는 거부한다. | Q5·C에서 실제 실행 취소, 다른 대화·사용자·임의 값·중복 사용 거부 및 복구 뒤 글쓰기 금지를 확인했다. `archive-undo.png` |
+| 5. 게스트 읽음 | `POST /channels/:channelId/read`에서 조회 권한을 확인하고 로그인한 사용자 자신의 커서만 기록한다. 화면에서 자동 처리와 대화 메뉴의 명시적 처리를 지원한다. | Q6·C에서 두 대화의 자동·수동 처리, 타인 커서 불변, 비공개 대화 접근 및 글·파일 쓰기 금지를 확인했다. `guest-read.png` |
+
+파일 객체와 전송 대기열은 현재 창의 메모리에서 유지한다. 페이지 새로고침·창 종료·프로세스 재시작 뒤 미완료 전송은 복원하지 않는다. 완료된 업로드의 식별자는 초안을 보존할 수 있을 때 초안에 포함된다. 멤버 복구 정보는 해당 Core 프로세스 메모리에만 30초 동안 남는다. 서버 재시작이나 별도 프로세스로 요청을 분산하는 구성에서는 해당 취소가 실패할 수 있다.
 
 ## 항목별 범위
 
-검증 열의 B1–B7은 `tests/acceptance/work/buzz.test.mjs`에 선언한 일곱 여정 순서다. W는 기존 `npm run test:work`, C는 `apps/core/test/buzz.test.ts`와 기존 Core 업무 테스트, R은 `WORK_BROWSER=1`의 공용 뷰 테스트, D는 데스크톱 T3.2 두 사례다. ‘코드’는 구현 경로만 확인했다는 뜻이다.
+검증 열의 B1–B7은 `tests/acceptance/work/buzz.test.mjs`에 선언한 일곱 여정 순서다. W는 기존 `npm run test:work`, C는 `apps/core/test/buzz.test.ts`와 기존 Core 업무 테스트, R은 `WORK_BROWSER=1`의 공용 뷰 테스트, D는 데스크톱 T3.1–T3.3 중 채널 관련 두 사례다. ‘코드’는 구현 경로만 확인했다는 뜻이다.
 
 | ID | 구현과 차이 | 검증 |
 |---|---|---|
@@ -49,21 +64,21 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | BZ-03 | 같은 날·작성자·채널에서 5분 이내 일반 글을 묶고 시각은 호버와 포커스로 확인한다. | B1, 날짜 경계는 코드 |
 | BZ-04 | 입장 시 읽음 기준을 고정한다. 읽은 기록이 없는 잘린 첫 페이지에서는 경계를 추정하지 않는다. | B3·W·C |
 | BZ-05 | 위를 읽는 중 받은 새 글 수를 표시하고 최신 글 이동 시 초기화한다. 역방향 페이지 추가 시 보던 글을 유지한다. | B3·W |
-| BZ-06 | Mod+L로 스레드 우선 작성란에 복귀한다. 터미널과 열린 대화상자는 제외한다. | B1 |
+| BZ-06 | Mod+L로 스레드 우선 작성란에 복귀한다. 터미널과 열린 대화상자는 제외하며 좁은 목록이 열리면 검색창을 가리킨다. | B1·Q1 |
 | BZ-07 | Enter 전송, Shift+Enter 줄바꿈, 목록 이어 쓰기, Mod+Enter 및 전송 설정을 지원한다. | B1·B5·W |
 | BZ-08 | 한글 조합, 키 코드 229, 반복 전송을 차단한다. | W, 반복은 코드 |
 | BZ-09 | 공백·업로드 중에는 전송하지 않는다. 파일만 보내면 파일명을 본문으로 사용한다. | B2, 파일 단독은 코드 |
 | BZ-10 | 미가입자와 기록 공개를 알린다. 개설자가 선택할 때만 전송과 함께 초대한다. | B6·C |
 | BZ-11 | 아마데우스를 명시적으로 위임한다. 개인 에이전트 소유권·자동 가입·가입 취소 모델은 없다. | W·D |
 | BZ-12 | DM에서 다른 사람은 초대하지 않는다. 아마데우스는 보내기 전에 선택하며 DM 이력 접근 권한을 추가하지 않는다. | B6·C |
-| BZ-13 | 선택·드롭·이미지 붙여넣기, 파일별 상태·제거·재시도와 이미지 확대를 제공한다. 8개, 개별 32 MiB 한도다. | B2·C, 붙여넣기는 코드 |
+| BZ-13 | 선택·드롭·이미지 붙여넣기, 파일별 상태·제거·재시도와 이미지 확대를 제공한다. 8개, 개별 32 MiB 한도다. | B2·Q2·Q4·C, 붙여넣기는 코드 |
 | BZ-14 | 호버·포커스·보조 클릭·터치 메뉴에서 답글, 반응, 링크, 전달, 이슈·보드·위임에 접근한다. | B1·B2·B4·W, 외부 링크 열기는 미검증 |
 | BZ-15 | 참여자별 반응 합산·내 반응 토글, 호버·포커스 이름을 제공한다. | W·C, 이름 표시는 코드 |
 | BZ-16 | 빈 작성란 ↑, 행 이동, R, T 또는 →, U, E를 지원한다. | B1·B6 |
-| BZ-17 | 동일 브라우저 창 사이의 초안 충돌은 불러오기나 유지 전까지 전송을 차단한다. 기기 간 동기화는 없다. | B4 |
+| BZ-17 | 동일 브라우저 창 사이의 초안 충돌은 불러오기나 유지 전까지 전송을 차단한다. 기기 간 동기화는 없다. | B4·Q7–Q9 |
 | BZ-18 | 지정한 오른쪽 패널을 기본으로 열며 초점을 이동한다. 원본 기본값인 대화 위 배치는 선택 가능하다. | B1·W |
 | BZ-19 | 최근 참여자, 답글 수, 미확인, 첫 답글 초안, 실제 위임 요청 중 대기를 표시한다. 외부 에이전트별 상태는 없다. | B1·C, 대기는 코드 |
-| BZ-20 | 지정 답글의 상대·발췌·취소를 표시하고 사라진 대상에는 전송할 수 없다. | B1·C |
+| BZ-20 | 지정 답글의 상대·발췌·취소를 표시하고 사라진 대상에는 전송할 수 없다. | B1·Q3·C |
 | BZ-21 | 채널의 직접 답글만 양쪽에 공유한다. 대상 지정 또는 초안 제거 때 공유 선택을 해제한다. | B1·C |
 | BZ-22 | 배치 변경 시 같은 작성란, 대상과 초안을 유지한다. | B1 |
 | BZ-23 | 대화 위·본문·오른쪽 위치를 새 스레드에 적용한다. 프로젝트 탭은 생성하지 않는다. | B1, 기본 설정 변경은 코드 |
@@ -71,9 +86,9 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | BZ-25 | 기기별 구독 해제 시 스레드 필터와 일반 답글 알림에서 제외한다. 메뉴에서 다시 구독할 수 있다. | B7, 알림 억제는 코드 |
 | BZ-26 | 끌기와 대화 설정에서 즐겨찾기·작업공간 중 한 곳으로 옮기고 분류를 해제한다. | B3·B5 |
 | BZ-27 | 하단을 끌거나 화살표로 조절하고 가려진 미확인 대화까지 펼친다. | B6 |
-| BZ-28 | 전체 목록을 유지하고 Esc 또는 목록으로 버튼으로 돌아간다. 좁은 화면에서는 선택 후 서랍을 닫는다. | B6·B4 |
+| BZ-28 | 전체 목록을 유지하고 Esc 또는 목록으로 버튼으로 돌아간다. 좁은 화면에서는 선택 후 서랍을 닫는다. | B6·B4·Q1 |
 | BZ-29 | 이름·최신순, 미확인 우선·전용, 활동 기간과 필터 밖 전체 목록을 제공한다. | B6, 기간은 코드 |
-| BZ-30 | 수동 미확인과 서버 읽음 처리를 구분한다. 수동 표시는 이 기기에 남는다. | B6·W |
+| BZ-30 | 수동 미확인과 서버 읽음 처리를 구분한다. 수동 표시는 이 기기에 남는다. 게스트의 읽음은 서버에 반영한다. | B6·W·Q6·C |
 | BZ-31 | 데스크톱 Mod+K는 통합 검색, Mod+T는 대화 전체, Mod+F는 현재 대화다. 사람·아마데우스를 구분하며 별도 워크플로 작성자는 없다. | W·B2·C |
 | BZ-32 | 전체·스레드·멘션·DM·반응과 발신자·미확인을 조합한다. 반응은 내 글에 달린 항목이다. | B3·C |
 | BZ-33 | 조회 실패·재시도, 모두 읽음, 필터에 맞는 결과 없음을 구분한다. | B3, 실패는 코드 |
@@ -83,11 +98,11 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | BZ-37 | 자동 목록, 도구, 서식 단축키를 끌 수 있다. 켠 상태도 마크다운 원문과 선택 미리보기 방식이다. | B2·B5 |
 | BZ-38 | 집중 시간과 종료 시각, 조기 종료를 지원한다. 사이드바에는 Solo를 남기며 플러그인 영역은 없다. | B3, 자동 만료는 코드 |
 | BZ-39 | 집중 중 일반 대화 알림을 보류해 재생하지 않는다. 대화 검색은 유지한다. | B3, 알림 억제는 코드 |
-| BZ-40 | 공개 참여, 비공개 초대, 개설자 정보 수정·보관·복구를 제공한다. 공개 미가입자도 기존 Aibo 권한으로 글을 쓸 수 있다. | B5·B6·C |
+| BZ-40 | 공개 참여, 비공개 초대, 개설자 정보 수정·보관·복구를 제공한다. 공개 미가입자도 기존 Aibo 권한으로 글을 쓸 수 있다. | B5·B6·Q5·C |
 | BZ-41 | DM의 읽은 대화 숨김과 새 글 재노출을 기기 설정으로 제공한다. 상대 계정 보관 상태는 Core에 없다. | 코드 |
 | BZ-42 | 고정 목록·검색·해제, 빈 상태·재시도를 제공한다. Solo에서는 메뉴와 서버 고정을 막는다. | B2·B5·C |
 | BZ-43 | 권한 확인 후 브라우저 다운로드와 이미지 확대를 제공한다. OS 저장본 추적·폴더 열기·재실행은 없다. | B2·C |
-| BZ-44 | 동일 요청 ID 재전송, 실패·결과 미확인 구분, 오래되거나 거부된 요청의 재시도 제한을 적용한다. 미확인 글 제거는 영향 안내 후 인라인에서 선택한다. | R·C, 24시간 경과는 코드 |
+| BZ-44 | 동일 요청 ID 재전송, 실패·결과 미확인 구분, 오래되거나 거부된 요청의 재시도 제한을 적용한다. 미확인 글 제거는 영향 안내 후 인라인에서 선택한다. | Q2–Q4·Q7–Q9·R·C, 24시간 경과는 코드 |
 | BZ-45 | 사이드바에 미확인 대화 수를 표시한다. macOS Dock과 연결 상태별 OS 배지는 범위 밖이다. | B3, OS 미검증 |
 
 ## 실행 결과와 재현
@@ -97,20 +112,23 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | 명령 또는 대상 | 결과 | 로컬 로그 |
 |---|---|---|
 | `npm ci`, `npm run build -w @aibo/desktop` | 설치와 빌드 성공. Vite의 큰 청크 경고가 있다. | `ci.log`, `build.log` |
-| `npm run verify` | 계약 18개, 타입 검사, 87/87 통과 | `verify.log` |
+| `npm run verify` | 계약 18개, 타입 검사, 89/89 통과 | `verify.log` |
 | `npm run test:work` | §9 T2.2 네 사례와 T2.1 한 사례, 5/5 통과 | `work.log` |
 | `BUZZ_SHOTS=$qa node --import tsx --test tests/acceptance/work/buzz.test.mjs` | B1–B7 7/7 통과 | `buzz.log` |
+| `BUZZ_SHOTS=$qa node --import tsx --test tests/acceptance/work/buzz-recovery.test.mjs` | Q1–Q9 9/9 통과 | `recovery.log` |
 | `WORK_BROWSER=1 WORK_SHOTS=$qa node --import tsx --test apps/core/test/work.test.ts` | SQLite 업무 네 사례와 공용 React 화면 5/5 통과 | `compact.log` |
-| `node --import tsx --test --test-name-pattern='@아마데우스\|cross-project issue and thread' tests/acceptance/desktop/desktop.test.mjs` | T3.2 위임 및 다른 프로젝트 참조 거부 2/2 통과 | `desktop.log` |
-| `node --import tsx --test --test-concurrency=1 apps/core/test/buzz.test.ts apps/core/test/work.test.ts` | `WORK_TEST_DATABASE_URL`에 일회용 PostgreSQL 17을 지정해 8/8 통과. 종료 후 인스턴스를 제거했다. | `postgres.log` |
+| `node --import tsx --test tests/acceptance/desktop/desktop.test.mjs` | T3.1–T3.3 전체 7/7 통과. 채널 위임과 프로젝트 격리 두 사례를 포함한다. | `desktop.log` |
+| `node --import tsx --test --test-concurrency=1 apps/core/test/buzz.test.ts apps/core/test/work.test.ts` | `WORK_TEST_DATABASE_URL`에 일회용 PostgreSQL 17을 지정해 10/10 통과. 종료 후 인스턴스를 제거했다. | `postgres.log` |
 
-증거 디렉터리 `qa`는 `/tmp/aibo-ux-1218/qa/buzz`다. 데스크톱 빌드의 빈 대화는 `empty-1920.png`, 한 건은 `single-1920.png`와 `single-1366.png`, 스레드는 `thread-1920.png`다. 한 건일 때 본문 글자 크기가 15px 이상이고 글과 작성란 사이가 60px 미만인지 자동 확인한다. 키보드로 작성란과 메시지를 이동해 반응·스레드·전송을 실행하고, 마우스로 메뉴·끌기·업로드·복구를 검증했다. B7은 대상 지정 답글 61개로 활동 60개와 이력 40개의 페이지 경계를 모두 넘긴다.
+PostgreSQL 검사를 다른 빌드·검사와 겹쳐 실행했을 때 기존 이슈 생성 시간이 125.87ms로 100ms 제한을 초과해 9/10이었다(`postgres-concurrent.log`). 같은 테스트를 단독 실행하자 생성 22ms, 상태 10.23ms, 필터 5.05ms, 댓글 6.06ms로 통과했다. 테스트와 제한값은 유지했다.
+
+증거 디렉터리 `qa`는 `/tmp/aibo-ux-1218/qa/buzz-r2`다. 데스크톱 빌드의 빈 대화는 `empty-1920.png`, 한 건은 `single-1920.png`와 `single-1366.png`, 스레드는 `thread-1920.png`다. 한 건일 때 본문 글자 크기가 15px 이상이고 글과 작성란 사이가 60px 미만인지 자동 확인한다. 키보드로 작성란과 메시지를 이동해 반응·스레드·전송을 실행하고, 마우스로 메뉴·끌기·업로드·복구를 검증했다. B7은 대상 지정 답글 61개로 활동 60개와 이력 40개의 페이지 경계를 모두 넘긴다.
 
 `single-390.png`, `thread-390.png`, `long-320.png`는 공용 채널 뷰의 작은 화면이다. 이 브랜치에는 실행 가능한 모바일 셸이 없어 `buzz-compact.mjs`가 같은 인증과 실제 Core·소켓을 사용해 `compact` 모드로 뷰를 장착한다. 390×844 터치와 IME 조합은 브라우저에서 모사했고 320×650에서 긴 한글의 가로 넘침을 확인했다. 파일 드롭과 일부 실패는 합성 이벤트와 요청 차단을 사용했다. 실제 모바일 앱, OS 입력기·다운로드 관리·알림, 외부 에이전트 실행, 다른 기기 동기화와 수신 링크의 데스크톱 최초 진입은 검증하지 않았다.
 
 ## UX 규칙 §6 자체 점검
 
-코디네이터가 전달한 `docs/UX-RULES.md`에 대해 이 브랜치의 담당 영역을 점검했다. 독립 검수와 전체 통합 판정은 별도로 남는다.
+코디네이터가 전달한 `docs/UX-RULES.md`에 대해 이 브랜치의 담당 영역을 점검했다. 이전 후보 `ca60f416`은 독립 검수에서 공용 게이트 5개를 모두 통과했다. 아래 표는 이번 변경을 적용한 자체 점검이며 새 후보의 독립 통합 검수는 별도로 남는다.
 
 | 항목 | 판정 | 근거 |
 |---|---|---|
@@ -118,4 +136,4 @@ Apache-2.0 [LICENSE](../../packages/work-ui/src/chat/buzz-app/LICENSE)와 [NOTIC
 | 2. 예시 하드코딩 | O | 채널과 사용자는 세션의 Core 데이터다. 예시 대화와 글은 격리된 테스트에서만 만든다. |
 | 3. 불필요한 단계 | O | 가역적 삭제·보관·멤버 제거는 실행 취소를 제공한다. 초대는 공개 범위를 안내하며 결과 미확인 전송 제거는 BZ-44의 인라인 선택을 사용한다. |
 | 4. 폐지된 UI | O | 새 탭·실행 스트립·카드 체크박스를 추가하지 않았다. B4에서 작은 화면에 보드 추가·편집 버튼이 없는지 검사한다. |
-| 5. 공용 Playwright 전체 | X | 이 작업 트리에 `tests/e2e/ux-rules.spec.ts`가 없어 실행하지 못했다. 해당 파일과 셸 통합은 코디네이터 담당이다. |
+| 5. 공용 Playwright 전체 | X | 이 작업 트리에 `tests/e2e/ux-rules.spec.ts`가 없어 실행하지 못했다. 코디네이터의 새 통합 검수 대기 상태다. |

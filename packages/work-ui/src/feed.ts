@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { Message, Channel } from '@aibo/protocol'
-import { write, type Props, type Work } from './shared.tsx'
+import type { Transfers } from './chat/transfers.ts'
+import { type Props, type Work } from './shared.tsx'
 
 export type FileInfo = { id: string; filename: string; mimeType: string; sizeBytes: number }
 export type Row = Message & {
@@ -25,6 +26,9 @@ export type Row = Message & {
   quote?: { authorId: string; excerpt: string }
 }
 export type Room = Channel & {
+  viewerId: string
+  viewerGuest: boolean
+  joinedAt: string | null
   unreadCount: number
   lastReadMessageId: string | null
   lastReadAt: string | null
@@ -47,7 +51,7 @@ export type Chat = {
   search?: string
   visible?: boolean
   manual?: string
-  outbox: Map<string, Row>
+  outbox: Transfers
   members: { userId: string; name: string }[]
   onCommand: (command: string) => void
   mode: Mode
@@ -79,6 +83,18 @@ export function merge(rows: Row[], incoming: Row[], replace = true) {
     (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
   )
 }
+export function viewerHeaders(p: Props, room: Room) {
+  const headers: Record<string, string> = { 'X-Aibo-Viewer': p.userId }
+  if (room.kind !== 'public' && room.joinedAt) headers['X-Aibo-Joined'] = room.joinedAt
+  return headers
+}
+export function markRead(p: Props, room: Room, path: string, messageId: string) {
+  return p.client.request(path + '/read', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...viewerHeaders(p, room) },
+    body: JSON.stringify({ messageId })
+  })
+}
 export function useFeed({
   p,
   w,
@@ -99,13 +115,12 @@ export function useFeed({
     '?limit=40' +
     (parent ? '&parentMessageId=' + parent : mode === 'main' ? '' : '&' + mode + '=true') +
     (search ? '&q=' + encodeURIComponent(search) : '')
-  const [rows, set] = useState<Row[]>(() =>
+  const [received, set] = useState<Row[]>([])
+  const pendingRows =
     mode === 'main'
-      ? [...outbox.values()].filter(
-          (m) => m.channelId === room.id && (m.parentMessageId ?? undefined) === parent
-        )
+      ? [...outbox.rows.values()].filter((row) => (row.parentMessageId ?? undefined) === parent)
       : []
-  )
+  const rows = pendingRows.length ? merge(received, pendingRows, false) : received
   const [entry] = useState(() => ({ at: room.lastReadAt, count: room.unreadCount }))
   const [jump, showJump] = useState(false)
   const [newCount, count] = useState(0)
@@ -116,7 +131,7 @@ export function useFeed({
   const oldest = useRef<string>(undefined)
   const [more, hasMore] = useState(false)
   const [loading, load] = useState(true)
-  const [error, fail] = useState(false)
+  const [error, fail] = useState<false | 'denied' | 'offline'>(false)
   const [pageError, setPageError] = useState(false)
   const paging = useRef(false)
   const list = useRef<HTMLDivElement>(null)
@@ -126,7 +141,7 @@ export function useFeed({
   const remove = useCallback(
     (id: string) => {
       removed.current.add(id)
-      outbox.delete(id)
+      outbox.drop(id)
       set((old) =>
         old.filter((r) => r.id !== id).map((r) => (r.replyToId === id ? { ...r, quote: undefined } : r))
       )
@@ -147,14 +162,18 @@ export function useFeed({
         const items = await history()
         if (!active || revision !== ticket) return
         oldest.current = items[0]?.createdAt
-        for (const m of items) if (m.clientMsgId && m.authorId === p.userId) outbox.delete(m.clientMsgId)
-        set((old) => merge(reset ? old.filter((r) => r.pending) : old, items, false))
+        for (const m of items) outbox.acknowledge(m)
+        set((old) => merge(reset ? [] : old, items, false))
         hasMore(items.length === 40)
         fail(false)
-      } catch {
-        if (active) fail(true)
+      } catch (error) {
+        if (!active || revision !== ticket) return
+        const status = (error as { status?: number }).status
+        const denied = status && [401, 403, 404].includes(status)
+        fail(denied ? 'denied' : 'offline')
+        if (denied) w.reload()
       } finally {
-        if (active) load(false)
+        if (active && revision === ticket) load(false)
       }
     }
     function sync(id: string) {
@@ -200,8 +219,8 @@ export function useFeed({
         return
       }
       const row = e.message as Row
+      outbox.acknowledge(row)
       if ((row.parentMessageId ?? undefined) === parent || (!parent && row.sharedToChannel)) {
-        if (row.authorId === p.userId && row.clientMsgId) outbox.delete(row.clientMsgId)
         if (!follow.current && row.authorId !== p.userId) count((n) => n + 1)
         upsert(row)
       }
@@ -217,12 +236,12 @@ export function useFeed({
     if (focus && (focus.parentMessageId ?? undefined) === parent)
       set((old) => merge(old, [focus], false))
   }, [focus, parent, upsert])
-  const last = rows.at(-1)
+  const last = received.at(-1)
   const mark = useCallback(() => {
     const el = list.current
     if (
       !visible ||
-      (!room.canWrite && !room.archivedAt) ||
+      el?.closest('[inert]') ||
       !!manual ||
       !last ||
       last.pending ||
@@ -234,7 +253,7 @@ export function useFeed({
       (room.lastReadAt && room.lastReadAt >= last.createdAt)
     )
       return
-    void write(p.client, path + '/read', { messageId: last.id }).then(w.reload, () => {})
+    void markRead(p, room, path, last.id).then(w.reload, () => {})
   }, [
     last?.id,
     last?.pending,
@@ -345,21 +364,33 @@ export function useFeed({
     if (el.scrollTop < 12) void older()
   }
   async function transmit(row: Row) {
+    if (
+      !room.canWrite ||
+      outbox.revoked ||
+      row.authorId !== p.userId ||
+      row.channelId !== room.id ||
+      row.refused ||
+      (row.pending &&
+        (outbox.rows.get(row.id) !== row ||
+          row.pending === 'sending' ||
+          Date.now() - Date.parse(row.createdAt) >= 86400000))
+    )
+      return
     follow.current = true
     // Commit synchronously in the submit event before initiating network I/O.
     const pending: Row = { ...row, pending: 'sending' }
-    outbox.set(row.id, pending)
+    outbox.rows.set(row.id, pending)
     const agent = /(?:^|\s)@(?:아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(row.contentMd)
     if (agent) setWaiting((old) => new Set(old).add(row.id))
     flushSync(() => {
       showJump(false)
       count(0)
-      upsert(pending)
+      outbox.change()
     })
     try {
       const ack = await p.client.request<Row>(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...viewerHeaders(p, room) },
         signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
           contentMd: row.contentMd,
@@ -372,17 +403,20 @@ export function useFeed({
           attachmentIds: row.attachments.map((f) => f.id)
         })
       })
-      outbox.delete(row.id)
-      set((old) => merge(old, [ack], false))
+      outbox.acknowledge(ack)
     } catch (error) {
-      const status = (error as { status?: number }).status
+      const { status, code } = error as { status?: number; code?: string }
       const failed: Row = {
         ...row,
         pending: status && status < 500 ? 'failed' : 'unknown',
-        refused: !!status && [400, 401, 403, 404, 409, 413].includes(status)
+        refused:
+          !!status && code !== 'channel_archived' && [400, 401, 403, 404, 409, 413].includes(status)
       }
-      if (outbox.get(row.id) === pending) outbox.set(row.id, failed)
-      set((old) => old.map((m) => (m === pending ? failed : m)))
+      if (outbox.rows.get(row.id) === pending) {
+        outbox.rows.set(row.id, failed)
+        outbox.change()
+        if (status === 403 || status === 404 || code === 'channel_archived') w.reload()
+      }
     } finally {
       if (agent)
         setWaiting((old) => {
@@ -390,16 +424,21 @@ export function useFeed({
           next.delete(row.id)
           return next
         })
-      window.dispatchEvent(new Event('aibo-buzz-delivery'))
     }
   }
-  useEffect(() => {
-    function sync() {
-      set((old) => old.map((r) => (r.pending ? (outbox.get(r.id) ?? r) : r)))
+  // HTTP completion can be owned by an earlier mount. Hand it to the
+  // currently visible recipient even when the socket echo was lost.
+  useLayoutEffect(() => {
+    if (mode !== 'main') return
+    const accept = (row: Row) => {
+      if ((row.parentMessageId ?? undefined) === parent || (!parent && row.sharedToChannel))
+        set((old) => merge(old, [row], false))
     }
-    window.addEventListener('aibo-buzz-delivery', sync)
-    return () => window.removeEventListener('aibo-buzz-delivery', sync)
-  }, [outbox])
+    outbox.delivered.add(accept)
+    return () => {
+      outbox.delivered.delete(accept)
+    }
+  }, [outbox, mode, parent])
   function send(
     contentMd: string,
     attachments: FileInfo[],

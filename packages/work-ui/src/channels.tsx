@@ -4,12 +4,13 @@
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/notifications/messages.ts
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessagesSquare, Plus, X } from 'lucide-react'
 import { type Props, type Person, root, useData, useWork } from './shared.tsx'
 import { mentionsName, type Room, type Row } from './feed.ts'
 import { Context, type Workspace } from './chat/context.ts'
-import { useSettings } from './chat/preferences.ts'
+import { useTransfers } from './chat/transfers.ts'
+import { accessKey, useSettings } from './chat/preferences.ts'
 import { Sidebar } from './chat/sidebar.tsx'
 import { Conversation } from './chat/conversation.tsx'
 import { CreateRoom, Preferences, RoomOptions } from './chat/dialogs.tsx'
@@ -41,14 +42,53 @@ function Channels(p: Props) {
   const { prefs, focusing } = settings
   const [dialog, show] = useState<Dialog>()
   const [sidebar, open] = useState(false)
-  const [id, choose] = useState<string>()
+  const session = useTransfers(p)
+  const [id, choose] = useState<string | undefined>(session.selected)
   const [jump, jumpTo] = useState<{ message?: string; version: number; firstUnread?: boolean }>({
     message: p.focusId,
     version: 0
   })
   const [toast, notify] = useState<Notification>()
-  const [outbox] = useState(new Map<string, Row>())
   const container = useRef<HTMLElement>(null)
+  const [overlay, cover] = useState(false)
+  // Keep focus and keyboard routing in sync with the two CSS container
+  // breakpoints, including split panes that resize without a window resize.
+  useLayoutEffect(() => {
+    const root = container.current!
+    function resize(width: number) {
+      if (width > 710) open(false)
+      cover(width <= 920)
+    }
+    resize(root.clientWidth)
+    const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width))
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [])
+  function closeList() {
+    open(false)
+    requestAnimationFrame(() => {
+      const root = container.current
+      const opener = root?.querySelector<HTMLElement>('.bz-mobile[aria-label="대화 목록 열기"]')
+      if (opener?.getClientRects().length) opener.focus({ preventScroll: true })
+      else root?.querySelector<HTMLElement>('.bz-blank .bz-mobile')?.focus()
+    })
+  }
+  useLayoutEffect(() => {
+    if (!sidebar) return
+    const focusList = () =>
+      container.current?.querySelector<HTMLInputElement>('.bz-search input')?.focus()
+    focusList()
+    function route(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape') closeList()
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') focusList()
+      else return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    document.addEventListener('keydown', route)
+    return () => document.removeEventListener('keydown', route)
+  }, [sidebar])
   const focused = useData<Row>(
     p.client,
     jump.message ? w.path + '/messages/' + jump.message : undefined,
@@ -63,7 +103,10 @@ function Channels(p: Props) {
     w.path + '/channels' + (w.scope ? '?projectId=' + w.scope : ''),
     w.version
   )
-  const rooms = data ?? []
+  const rooms = useMemo(() => data?.filter((r) => r.viewerId === p.userId) ?? [], [data, p.userId])
+  useLayoutEffect(() => {
+    if (data && data.length === rooms.length) session.reconcile(p, rooms, w.scope)
+  }, [data, rooms, session, w.scope])
   const resolving = !!jump.message && !focused.data && !focused.error
   const room = resolving
     ? undefined
@@ -74,9 +117,19 @@ function Channels(p: Props) {
     show(undefined)
   }
   function select(next: Room, message?: string, firstUnread = false) {
+    session.selected = next.id
     choose(next.id)
     jumpTo((prev) => ({ message, firstUnread, version: prev.version + 1 }))
     open(false)
+    if (sidebar && !message)
+      requestAnimationFrame(() => {
+        const root = container.current
+        const target = root?.querySelector<HTMLElement>(
+          '.aw-thread textarea, .aw-conversation:not([inert]) .aw-composer textarea'
+        )
+        const nextFocus = target ?? root?.querySelector<HTMLElement>('.bz-title')
+        nextFocus?.focus({ preventScroll: true })
+      })
   }
   function explore(view: 'activity' | 'search', id?: string) {
     show({ type: view, id })
@@ -91,11 +144,12 @@ function Channels(p: Props) {
     if (!data || resolving) return
     // Retain the selected room as invitations arrive. A revoked deep link must
     // not silently reopen after a later invitation.
-    if (room) choose(room.id)
+    if (room) {
+      choose(room.id)
+      session.selected = room.id
+    }
     if (focused.data && !rooms.some((r) => r.id === focused.data?.channelId))
       jumpTo({ message: undefined, version: 0 })
-    for (const [key, m] of outbox)
-      if (!w.scope && !rooms.some((r) => r.id === m.channelId)) outbox.delete(key)
   }, [data, resolving, focused.data])
   useEffect(() => {
     if (!toast) return
@@ -168,10 +222,11 @@ function Channels(p: Props) {
           explore('search')
           break
         case 'l': {
+          if (sidebar) return
           const input =
             container.current?.querySelector<HTMLTextAreaElement>('.aw-thread .aw-composer textarea') ??
             container.current?.querySelector<HTMLTextAreaElement>('.aw-composer textarea')
-          if (!input) return
+          if (!input || input.closest('[inert]') || !input.getClientRects().length) return
           input.focus()
           break
         }
@@ -182,7 +237,7 @@ function Channels(p: Props) {
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [room?.id])
+  }, [room?.id, sidebar])
   const options = dialog?.type === 'options' ? rooms.find((r) => r.id === dialog.id) : undefined
   const value: Workspace = {
     ...settings,
@@ -193,7 +248,7 @@ function Channels(p: Props) {
     active: room,
     select,
     explore,
-    outbox,
+    session,
     options: (r) => {
       refreshMembers((v) => v + 1)
       show({ type: 'options', id: r.id })
@@ -223,16 +278,18 @@ function Channels(p: Props) {
           </div>
         )}
         <div className="aw-body bz-layout">
-          <Sidebar open={sidebar} close={() => open(false)} />
+          <Sidebar open={sidebar} close={closeList} />
           {room ? (
             <Conversation
-              key={room.id}
+              key={accessKey(room)}
               room={room}
+              covered={sidebar}
+              overlay={overlay}
               focus={focus?.channelId === room.id ? focus : undefined}
               navigate={() => open(true)}
             />
           ) : (
-            <div className="bz-blank">
+            <div className="bz-blank" inert={sidebar}>
               {error ? (
                 <button onClick={w.reload}>대화 목록을 불러오지 못했습니다. 다시 시도</button>
               ) : !data || resolving ? (
