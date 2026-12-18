@@ -15,7 +15,7 @@ import { useState, useEffect, type FormEvent } from 'react'
 import { Trash2, Plus, RefreshCw, X } from 'lucide-react'
 import type { Project } from '@aibo/protocol'
 import { Overlay, person, stamp, write, useData } from '../shared.tsx'
-import { useDeletion } from './approval.ts'
+import { Created } from './create.tsx'
 import { Alert, usePlane } from './context.tsx'
 import { day, plusDays, keys, type Item } from './model.ts'
 const kinds = { cycles: '사이클', modules: '모듈', labels: '라벨' }
@@ -32,14 +32,24 @@ function nullable(data: FormData, key: string) {
   return data.get(key) || null
 }
 function Catalog() {
-  const { p, path: base, catalog, run, refresh, project, lib: library, setError } = usePlane()
+  const {
+    p,
+    path: base,
+    catalog,
+    run,
+    refresh,
+    project,
+    lib: library,
+    setError,
+    moving,
+    remove
+  } = usePlane()
   const [kind, setKind] = useState<Kind>('cycles')
   const [id, select] = useState('')
   const item = library[kind].find((i) => i.id === id)
   const path = base + '/projects/' + project + '/' + kind
-  const deletion = useDeletion(project, path + '/' + id)
   const [saving, setSaving] = useState(false)
-  const busy = saving || deletion.busy
+  const busy = saving || moving.has(id)
   useEffect(() => {
     setError('')
   }, [kind, id, project, setError])
@@ -128,15 +138,21 @@ function Catalog() {
             </label>
           </>
         )}
-        {item && <small>받은 편지함에서 삭제를 승인하면 선택한 항목을 즉시 삭제합니다.</small>}
         <div className="aw-actions">
           <button disabled={busy} className="aw-primary">
             저장
           </button>
           {item && (
-            <button type="button" disabled={busy} onClick={() => void deletion.remove()}>
+            <button
+              type="button"
+              disabled={busy}
+              className="pl-danger"
+              onClick={async () => {
+                if (await remove(project, kind, id, item.name)) select('')
+              }}
+            >
               <Trash2 />
-              삭제 요청
+              삭제
             </button>
           )}
         </div>
@@ -287,7 +303,10 @@ export function Manage() {
     >
       <Alert />
       {manage === 'catalog' ? (
-        <Catalog />
+        <>
+          <Catalog />
+          <Created />
+        </>
       ) : manage === 'settings' ? (
         <Settings />
       ) : (

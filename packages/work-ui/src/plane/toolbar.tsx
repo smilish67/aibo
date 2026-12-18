@@ -27,6 +27,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Table2,
+  Trash2,
   X,
   Bookmark,
   RefreshCw
@@ -488,6 +489,11 @@ export function Toolbar() {
         <button aria-label="명령 검색" title="명령 검색 (Ctrl / ⌘ K)" onClick={() => setPalette(true)}>
           <Search />
         </button>
+        {project && canWrite && (
+          <button title="휴지통" aria-label="휴지통" onClick={c.openTrash}>
+            <Trash2 />
+          </button>
+        )}
         {project && canWrite && (
           <Pop label="프로젝트 설정" trigger={<Settings2 />}>
             {(close) => (

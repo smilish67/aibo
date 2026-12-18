@@ -5,6 +5,7 @@ import { sql, type Query } from '../../db/connect.ts'
 import { type Context, fail } from '../contract.ts'
 import { actor, base, existing, lock, params, project } from './common.ts'
 import { changed, createIssue, input } from './issues.ts'
+import { lockProject } from './plane-trash.ts'
 import { states } from './catalog.ts'
 
 const flag = z.union([z.literal(0), z.literal(1)])
@@ -188,6 +189,14 @@ export function planeProjects(ctx: Context) {
     const rows = await db.rows<Ticket>(
       sql`SELECT ${tickets} FROM issue_intake WHERE project_id=${p} ORDER BY created_at DESC,id`
     )
+    const hidden = new Set(
+      (
+        await db.rows<{ id: string }>(
+          sql`SELECT target_id AS id FROM work_trash WHERE project_id=${p} AND kind='issues'`
+        )
+      ).map((row) => row.id)
+    )
+    for (const row of rows) if (row.issueId && hidden.has(row.issueId)) row.issueId = null
     const date = today(config.timezone)
     return rows.map((r) => (r.snoozedUntil && r.snoozedUntil <= date ? { ...r, snoozedUntil: null } : r))
   })
@@ -208,6 +217,7 @@ export function planeProjects(ctx: Context) {
     if (a.role !== 'owner') fail(403, 'owner_only')
     const data = intakeAction().parse(req.body)
     const result = await db.transaction(async (tx) => {
+      await lockProject(tx, a, p)
       const config = await features(tx, p)
       if (!config.intake) fail(409, 'intake_disabled')
       const row = await existing<Ticket>(
@@ -218,7 +228,10 @@ export function planeProjects(ctx: Context) {
       const until = data.action === 'snooze' ? data.until : null
       if (until && until <= today(config.timezone)) fail(400, 'invalid_range')
       if (data.action === 'duplicate')
-        await existing(tx, sql`SELECT id FROM issues WHERE id=${data.issueId} AND project_id=${p}`)
+        await existing(
+          tx,
+          sql`SELECT id FROM active_issues WHERE id=${data.issueId} AND project_id=${p}`
+        )
       const issue = data.action === 'accept' ? await createIssue(tx, a, p, data.issue) : undefined
       const issueId = data.action === 'duplicate' ? data.issueId : (issue?.id ?? null)
       const status = data.action === 'snooze' ? 'pending' : data.action

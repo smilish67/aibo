@@ -209,13 +209,26 @@ test('issue sequence, five states, scoped CRUD, filters and HTTP latency', async
     ['modules', mod.id],
     ['labels', label.id]
   ]) {
-    await api(project + '/' + kind + '/' + id, undefined, 'DELETE', bob, 409)
-    await api(project + '/' + kind + '/' + id + '?approvalId=approved', undefined, 'DELETE')
+    const url = project + '/' + kind + '/' + id
+    await api(url, undefined, 'DELETE', guest, 403)
+    const removed = await api(url, undefined, 'DELETE', bob)
+    assert.equal(removed.id, id)
+    assert(removed.trashId)
+    await api(url, undefined, 'GET', bob, 404)
   }
   assert.deepEqual((await api(path)).labelIds, [])
   assert.equal((await api(path)).cycleId, null)
-  await api(path + '?approvalId=approved', undefined, 'DELETE')
+  await api(path, undefined, 'DELETE', guest, 403)
+  const removed = await api(path, undefined, 'DELETE')
+  assert.equal(removed.id, row.id)
+  await api(path, undefined, 'GET', bob, 404)
   assert.deepEqual(await api('/search?q=겨울'), [])
+  const restore = project + '/trash/' + removed.trashId + '/restore'
+  await api(restore, {}, 'POST', guest, 403)
+  await api(restore, {})
+  assert.equal((await api('/search?q=겨울'))[0].id, row.id)
+  assert.deepEqual(await api(path + '/comments'), [comment])
+  await api(restore, {}, 'POST', bob, 404)
 })
 test('real WS delivery, restricted thread, retry, delegate, cursors, files, promotion and search', async (t) => {
   const { api, p, bob, carol, guest, listen, delegates } = await fixture(t)

@@ -395,7 +395,7 @@ test('Plane · project identifiers, feature switches and intake review', async (
   assert.equal(await field('그룹 기준').locator('option[value=module]').count(), 0)
 })
 
-test('Plane · multi-assignee drop, read-only grouping, guarded delete and archive undo', async (t) => {
+test('Plane · multi-assignee drop, read-only grouping, instant trash and archive undo', async (t) => {
   const { page, open, button, field, api, create, show, ws, press, patch, root } = await setup(t)
   const users = [(await api('/api/auth/me')).user.id]
   const origin = new URL(page.url()).origin
@@ -447,8 +447,11 @@ test('Plane · multi-assignee drop, read-only grouping, guarded delete and archi
   const target = await trash.boundingBox()
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 })
   await page.mouse.up()
-  await page.getByRole('dialog', { name: '이슈 삭제 확인' }).waitFor()
-  await button('취소').click()
+  await card('backlog').waitFor({ state: 'detached' })
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  assert.equal((await api(root + '/trash')).length, 1)
+  await button('실행 취소').click()
+  await card('backlog').waitFor()
   assert.equal((await api(root + '/issues')).length, 1)
   await button('DOC-1 더 보기').click()
   await button('보관').click()
@@ -559,6 +562,10 @@ test('Plane · authenticated peer sees shared view lock, guest has no edits, rev
     }
     if (role === 'guest') {
       assert.equal(await action('새 이슈').count(), 0)
+      assert.equal(await action('휴지통').count(), 0)
+      await peer.locator('.aw-open').focus()
+      await peer.keyboard.press('Delete')
+      assert.equal((await api(root + '/trash')).length, 0)
       assert.equal(await peer.locator('.aw-issue').getAttribute('draggable'), 'false')
       assert(await peer.getByLabel(row.issueKey + ' 상태', { exact: true }).isDisabled())
       await peer.locator('.aw-open').click()
@@ -625,90 +632,128 @@ test('Plane regression · cleared draft, quick expansion and palette handoff sur
   await button('입력 이어쓰기').waitFor()
 })
 
-test('Plane regression · same-window Tier 2 approval follows the exact label and issue', async (t) => {
-  const { page, open, field, press, button, ws, api, root, create } = await setup(t)
-  const label = await api(root + '/labels', { name: '삭제 대상', color: '#112233' })
-  const retained = await api(root + '/labels', { name: '유지 대상', color: '#334455' })
-  const issue = await create('삭제 검토용 이슈')
-  const manage = async () => {
-    await open()
-    await button('프로젝트 설정').click()
-    await button('사이클, 모듈, 라벨 관리').click()
-    await page.getByRole('dialog').getByRole('button', { name: '라벨', exact: true }).click()
-    await field('관리 항목').selectOption(label.id)
-  }
-  const account = (await api('/api/auth/me')).user.id
-  const installed = readFileSync('apps/desktop/src/global.tsx', 'utf8').includes('finalizePlaneApproval')
-  await bridge(page)
-  async function requestDelete() {
-    const [res] = await Promise.all([
-      page.waitForResponse((r) => r.request().method() === 'DELETE'),
-      page.getByRole('dialog').getByRole('button', { name: '삭제 요청', exact: true }).click()
-    ])
-    assert.equal(res.status(), 409)
-    const { approvalId } = await res.json()
-    assert(approvalId)
-    await page.getByRole('dialog').waitFor({ state: 'detached' })
-    return approvalId
-  }
-  const finalize = (approvalId) =>
-    page.evaluate(
-      (params) => window.planeTest.finalize(...params),
-      [account, ws.split('/').at(-1), approvalId]
-    )
-  async function approve(approvalId, url, label) {
-    assert.equal(await finalize(approvalId), false)
-    const queue = await api(ws + '/approvals')
-    assert.equal(queue.length, 1)
-    assert(queue[0].label.includes(label) && queue[0].label.includes('승인 즉시 실행'))
-    await page.getByTitle('받은 편지함', { exact: true }).click()
-    const yes = page.getByRole('button', { name: '승인', exact: true })
-    const deleted = page.waitForResponse(
-      (r) => r.request().method() === 'DELETE' && r.url().endsWith(url + '?approvalId=' + approvalId)
-    )
-    await yes.click()
-    await yes.waitFor({ state: 'hidden' })
-    // This branch predates the integrating shell. Simulate only the
-    // post-approval call site until that shell is present.
-    if (!installed) assert.equal(await finalize(approvalId), true)
-    assert.equal((await deleted).status(), 200)
-    assert.equal(await finalize(approvalId), false)
-    assert.equal(await page.getByRole('dialog').count(), 0)
-  }
-  await manage()
-  const first = await requestDelete()
+test('Plane · click, Delete and Undo preserve identity, files, history and persisted trash', async (t) => {
+  const { page, ws, root, api, open, button, field, rows, press, detail, create } = await setup(t)
+  const issue = await create('되살릴 기록')
+  const url = ws + '/issues/' + issue.id
+  await api(url + '/comments', { bodyMd: '원본 댓글' })
+  await open()
+  await rows.click()
+  await field('파일 첨부').setInputFiles({
+    name: '보존.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('남은 파일')
+  })
+  await detail.getByRole('link', { name: '보존.txt' }).waitFor()
+  const before = await api(url)
+  const activity = await api(url + '/activity')
+  await detail.getByRole('button', { name: issue.issueKey + ' 더 보기' }).click()
+  await button('삭제').click()
+  await detail.waitFor({ state: 'detached' })
+  await rows.waitFor({ state: 'detached' })
+  await button('실행 취소').waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  assert.deepEqual(await api(ws + '/approvals'), [])
+  const first = (await api(root + '/trash'))[0]
+  assert.equal(first.targetId, issue.id)
+  assert(
+    await button('실행 취소').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+    }),
+    'Undo must be clickable immediately even while the shell notice is visible'
+  )
+  await screenshot(page, 'trash-undo-1620')
+  await button('실행 취소').click()
+  await rows.waitFor()
+  assert.deepEqual(await api(url), before)
+  await rows.focus()
+  await press('Delete')
+  await rows.waitFor({ state: 'detached' })
+  await button('실행 취소').waitFor()
+  const second = (await api(root + '/trash'))[0]
+  assert.notEqual(second.id, first.id)
+  await api(root + '/trash/' + first.id + '/restore', {}, 'POST', 404)
+  await press('Control+z')
+  await rows.waitFor()
+  await rows.focus()
+  await press('Delete')
+  await button('실행 취소').waitFor()
+  await rows.waitFor({ state: 'detached' })
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  await open()
+  await button('휴지통').click()
+  const trash = page.getByRole('dialog', { name: '휴지통' })
+  await trash.getByText(issue.issueKey + ' · ' + issue.title).waitFor()
+  await field('휴지통 검색').fill('다른 항목')
+  await trash.getByText('일치하는 항목이 없습니다.').waitFor()
+  await field('휴지통 검색').fill(issue.issueKey)
+  await screenshot(page, 'project-trash-1620')
+  await trash.getByRole('button', { name: '복원' }).click()
+  await trash.getByText('일치하는 항목이 없습니다.').waitFor()
+  await press('Escape')
+  await rows.click()
+  await detail.getByText('원본 댓글').waitFor()
+  const link = detail.getByRole('link', { name: '보존.txt' })
+  await link.waitFor()
+  assert.equal(
+    await (await page.request.get(new URL(await link.getAttribute('href'), page.url()).href)).text(),
+    '남은 파일'
+  )
+  assert.deepEqual(await api(url), before)
+  assert.deepEqual(await api(url + '/activity'), activity)
+  assert.deepEqual(await api(root + '/trash'), [])
+  assert.deepEqual(await api(ws + '/approvals'), [])
+})
+
+test('Plane · catalog deletion stays in context, Undo and conflict-safe restore', async (t) => {
+  const { page, ws, root, api, open, button, field, press, create } = await setup(t)
+  const label = await api(root + '/labels', { name: '원본 라벨', color: '#123abc' })
+  const cycle = await api(root + '/cycles', { name: '첫 일정' })
+  const mod = await api(root + '/modules', { name: '모듈 원본' })
+  const issue = await create('분류 확인', { labelIds: [label.id], cycleId: cycle.id, moduleId: mod.id })
+  const url = ws + '/issues/' + issue.id
+  await open()
   await button('프로젝트 설정').click()
   await button('사이클, 모듈, 라벨 관리').click()
-  await page.getByRole('dialog').getByRole('button', { name: '라벨', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const action = (name) => dialog.getByRole('button', { name, exact: true })
+  for (const [kind, target, key] of [
+    ['사이클', cycle, 'cycleId'],
+    ['모듈', mod, 'moduleId'],
+    ['라벨', label, 'labelIds']
+  ]) {
+    await action(kind).click()
+    await field('관리 항목').selectOption(target.id)
+    await action('삭제').click()
+    await action('실행 취소').waitFor()
+    assert.equal(await dialog.count(), 1)
+    assert.deepEqual((await api(url))[key], key === 'labelIds' ? [] : null)
+    assert.deepEqual(await api(ws + '/approvals'), [])
+    await action('실행 취소').click()
+    await dialog.getByText('복원했습니다.').waitFor()
+    assert.deepEqual((await api(url))[key], key === 'labelIds' ? [target.id] : target.id)
+  }
   await field('관리 항목').selectOption(label.id)
-  assert.equal(await requestDelete(), first)
-  await page.evaluate(
-    (args) => {
-      sessionStorage.setItem('aibo.plane.delete.' + JSON.stringify(args), '../../unrelated')
-    },
-    [account, ws, root + '/labels/' + retained.id]
-  )
-  await approve(first, root + '/labels/' + label.id, label.name)
+  await action('삭제').click()
+  await action('실행 취소').waitFor()
+  const alternate = await api(root + '/labels', { name: label.name, color: '#ef914b' })
+  await action('실행 취소').click()
+  await dialog.getByText(/같은 이름의 항목이 있습니다/).waitFor()
   assert.deepEqual(
-    (await api(root + '/labels')).map((l) => l.id),
-    [retained.id]
+    (await api(root + '/labels')).map((x) => x.id),
+    [alternate.id]
   )
-  await open()
-  await button('전체 워크스페이스').click()
-  await button(issue.issueKey + ' 더 보기').click()
-  await button('삭제 요청').click()
-  await page.getByRole('dialog', { name: '이슈 삭제 확인' }).waitFor()
-  await page.evaluate(() =>
-    Object.defineProperty(window, 'sessionStorage', {
-      get() {
-        throw new DOMException('denied', 'SecurityError')
-      }
-    })
-  )
-  const second = await requestDelete()
-  await approve(second, ws + '/issues/' + issue.id, issue.issueKey)
-  assert.equal((await api(root + '/issues')).length, 0)
-  assert.equal((await api(ws + '/approvals')).length, 0)
+  await press('Escape')
+  await api(root + '/labels/' + alternate.id, { name: '새 라벨' }, 'PATCH')
+  await api(url, { labelIds: [alternate.id] }, 'PATCH')
+  await button('휴지통').click()
+  await action('복원').click()
+  await dialog.getByText(/변경된 연결 1건/).waitFor()
+  assert.deepEqual((await api(url)).labelIds, [alternate.id])
+  assert.equal((await api(root + '/labels')).length, 2)
+  assert.deepEqual(await api(root + '/trash'), [])
 })
 
 test('Plane regression · sheet restores keyboard focus to cell after Space and Enter', async (t) => {
@@ -794,7 +839,7 @@ test('Plane regression · preserve a changed issue as an edit across scope and r
   assert.equal(rows[0].descriptionMd, '수정한 본문')
 })
 
-// Browser adapter for the two new shell callbacks. Uses the real bundled
+// Browser adapter for the focus callback. Uses the real bundled
 // work-ui exports and the same authenticated Core without editing the shell.
 async function bridge(page) {
   const built = await build({
@@ -808,11 +853,10 @@ async function bridge(page) {
       loader: 'tsx',
       contents: `
       import {createRoot} from 'react-dom/client'
-      import {IssuesView,finalizePlaneApproval} from '@aibo/work-ui'
+      import {IssuesView} from '@aibo/work-ui'
       import {request} from '@aibo/client'
       const client={request,subscribe:()=>()=>{},send:()=>{}}
       window.planeTest={
-        finalize:(...params)=>finalizePlaneApproval(client,...params),
         mount:(props)=>{
           const host=document.createElement('main')
           host.className='test-focus'
@@ -1001,69 +1045,43 @@ test('Plane QA2 · initial and unmount stay silent, user focus changes update th
   await detail.getByRole('heading', { name: second.title }).waitFor()
 })
 
-test('Plane QA2 · reject substituted approval targets and propagate execution failure', async () => {
-  const { finalizePlaneApproval } = await import('../../../packages/work-ui/src/plane/approval.ts')
-  const valid = {
-    ready: true,
-    userId: 'owner',
-    workspaceId: 'ws',
-    projectId: 'project',
-    targetId: 'target',
-    approvalId: 'approval',
-    method: 'DELETE',
-    kind: 'issues',
-    action: 'plane.delete'
-  }
-  let entry = valid
-  let failed = false
-  const calls = []
-  const client = {
-    async request(path, init) {
-      if (!init) {
-        assert.equal(path, '/api/workspaces/ws/plane-approvals/approval')
-        return entry
-      }
-      assert.deepEqual(init, { method: 'DELETE' })
-      calls.push(path)
-      if (failed)
-        throw Object.assign(new Error('invalid_approval'), { status: 403, code: 'invalid_approval' })
-      return { id: 'target' }
+test('Plane · failed DELETE keeps the issue visible and prevents concurrent retries', async (t) => {
+  const { page, ws, api, open, rows, press, create, root, button } = await setup(t)
+  const row = await create('통신 오류 복원')
+  const url = ws + '/issues/' + row.id
+  let attempts = 0
+  const gate = Promise.withResolvers()
+  await page.route('**' + url, async (route) => {
+    if (route.request().method() === 'DELETE' && ++attempts === 1) {
+      await gate.promise
+      return route.fulfill({ status: 503, json: { code: 'unavailable' } })
     }
+    await route.continue()
+  })
+  await open()
+  await rows.focus()
+  const started = page.waitForRequest((r) => r.method() === 'DELETE')
+  try {
+    await press('Delete')
+    await started
+    await press('Delete')
+  } finally {
+    gate.resolve()
   }
-  const finish = (id = 'approval') => finalizePlaneApproval(client, 'owner', 'ws', id)
-  for (const invalid of ['../approval', 'approval?x=evil', '', null])
-    assert.equal(await finish(invalid), false)
-  for (const other of [
-    { ready: false },
-    { ready: 'true' },
-    { action: 'work.delete' },
-    { userId: 'other' },
-    { workspaceId: 'other' },
-    { projectId: '..' },
-    { targetId: '../files' },
-    { approvalId: 'other' },
-    { method: 'POST' },
-    { kind: 'files' },
-    { kind: 'issues/' },
-    { url: '/api/other' }
-  ]) {
-    entry = { ...valid, ...other }
-    assert.equal(await finish(), false)
-  }
-  assert.deepEqual(calls, [])
-  for (const kind of ['issues', 'cycles', 'modules', 'labels']) {
-    entry = { ...valid, kind }
-    assert.equal(await finish(), true)
-    assert.equal(
-      calls.at(-1),
-      '/api/workspaces/ws/' +
-        (kind === 'issues' ? '' : 'projects/project/') +
-        kind +
-        '/target?approvalId=approval'
-    )
-  }
-  failed = true
-  await assert.rejects(finish(), { status: 403, code: 'invalid_approval' })
+  await page.locator('.plane [role=alert]').waitFor()
+  assert.equal(attempts, 1)
+  await rows.waitFor()
+  assert.deepEqual(await api(root + '/trash'), [])
+  await rows.focus()
+  await press('Delete')
+  await button('실행 취소').waitFor()
+  assert.equal(attempts, 2)
+  assert.deepEqual(await api(ws + '/approvals'), [])
+  const removed = (await api(root + '/trash'))[0]
+  await api(root + '/trash/' + removed.id + '/restore', {})
+  await button('실행 취소').click()
+  await page.getByText('이미 이동했거나 접근할 수 없는 항목입니다.').waitFor()
+  assert.equal((await api(url)).title, row.title)
 })
 
 test('Plane QA2 · forced unmount while normal draft storage and sessionStorage fail', async (t) => {
@@ -1154,4 +1172,39 @@ test('Plane QA2 · a peer update between queued title patches survives reload an
   await page.keyboard.press('Escape')
   await button('내 변경 취소').click()
   assert.equal((await api(path)).title, '나중에 저장된 다른 제목')
+})
+
+test('Plane · project picker isolates trash and preserves a deleted archived issue', async (t) => {
+  const { page, ws, root, api, open, button, field, press, id, create } = await setup(t)
+  const other = await api(ws + '/projects', { name: '출간', keyPrefix: 'PUB' })
+  const second = ws + '/projects/' + other.id
+  const current = await create('기록실 한 건')
+  const previous = await api(second + '/issues', { title: '출간 한 건' })
+  const hidden = await api(ws + '/issues/' + previous.id, { archived: true }, 'PATCH')
+  await api(ws + '/issues/' + previous.id, undefined, 'DELETE')
+  await open()
+  await button(current.issueKey + ' 더 보기').click()
+  await button('삭제').click()
+  await button('실행 취소').waitFor()
+  await button('휴지통').click()
+  const trash = page.getByRole('dialog', { name: '휴지통' })
+  const select = field('휴지통 프로젝트')
+  assert.equal(await select.inputValue(), id)
+  await trash.getByText(/DOC-1 · 기록실 한 건/).waitFor()
+  assert.equal(await trash.getByText(/출간 한 건/).count(), 0)
+  await select.selectOption(other.id)
+  await trash.getByText(/PUB-1 · 출간 한 건/).waitFor()
+  assert.equal(await trash.getByText(/기록실 한 건/).count(), 0)
+  const restore = trash.getByRole('button', { name: '복원', exact: true })
+  await restore.focus()
+  await press('Enter')
+  await trash.getByText('휴지통이 비어 있습니다.').waitFor()
+  assert.equal((await api(root + '/trash')).length, 1)
+  assert.equal((await api(second + '/issues'))[0].archivedAt, hidden.archivedAt)
+  await select.selectOption(id)
+  await restore.click()
+  await trash.getByText('휴지통이 비어 있습니다.').waitFor()
+  await press('Escape')
+  await page.locator('.aw-open').getByText(current.title).waitFor()
+  assert.equal(await page.locator('.aw-open').count(), 1)
 })

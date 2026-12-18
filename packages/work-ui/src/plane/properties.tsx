@@ -24,9 +24,8 @@ import {
   Tags
 } from 'lucide-react'
 import { StateGroup } from '@aibo/protocol'
-import { person, stamp, Overlay, type Person } from '../shared.tsx'
-import { useDeletion } from './approval.ts'
-import { Alert, Pop, usePlane } from './context.tsx'
+import { person, stamp, type Person } from '../shared.tsx'
+import { Pop, usePlane } from './context.tsx'
 import {
   day,
   priorities,
@@ -271,7 +270,7 @@ export function seed(row: Row): Patch {
   }
 }
 export function Actions({ row: r }: { row: Row }) {
-  const { edit, open, canWrite, copy, link, patch, setDeleting } = usePlane()
+  const { edit, open, canWrite, copy, link, patch, removeIssue, moving } = usePlane()
   return (
     <Pop label={r.issueKey + ' 더 보기'} trigger={<Ellipsis />} className="pl-actions">
       {(close) => (
@@ -348,44 +347,19 @@ export function Actions({ row: r }: { row: Row }) {
               </button>
               <button
                 className="pl-danger"
+                disabled={moving.has(r.id)}
                 onClick={() => {
                   close()
-                  setDeleting(r)
+                  void removeIssue(r)
                 }}
               >
                 <Trash2 />
-                삭제 요청
+                삭제
               </button>
             </>
           )}
         </>
       )}
     </Pop>
-  )
-}
-export function DeleteDialog() {
-  const { deleting, setDeleting, path, setError } = usePlane()
-  const deletion = useDeletion(deleting?.projectId ?? '', path + '/issues/' + deleting?.id)
-  if (!deleting) return null
-  const dismiss = () => {
-    setError('')
-    setDeleting(undefined)
-  }
-  return (
-    <Overlay title="이슈 삭제 확인" close={dismiss}>
-      <Alert />
-      <div className="aw-pad">
-        <p>
-          {deleting.issueKey} · {deleting.title}
-        </p>
-        <p>받은 편지함에서 승인하면 이 이슈와 댓글을 즉시 영구 삭제합니다.</p>
-        <div className="aw-actions">
-          <button onClick={dismiss}>취소</button>
-          <button className="pl-danger" disabled={deletion.busy} onClick={() => void deletion.remove()}>
-            삭제 요청
-          </button>
-        </div>
-      </div>
-    </Overlay>
   )
 }

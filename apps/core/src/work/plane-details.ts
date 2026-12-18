@@ -53,7 +53,32 @@ function decodeLinks(raw: string | null) {
     attachments: values.filter((v) => typeof v !== 'string')
   }
 }
-export async function hydrate(db: Query, rows: RecordRow[]) {
+type References = { parentId: string | null; relatedIds: string[] }
+async function activeRefs(db: Query, refs: string[]) {
+  const active = new Set<string>()
+  const unique = [...new Set(refs)]
+  for (let i = 0; i < unique.length; i += 400) {
+    const matches = await db.rows<{ id: string }>(
+      sql`SELECT id FROM active_issues WHERE id IN (${list(unique.slice(i, i + 400))})`
+    )
+    for (const row of matches) active.add(row.id)
+  }
+  return active
+}
+async function visible<T extends References>(db: Query, rows: T[]) {
+  const refs = rows.flatMap((r) => (r.parentId ? [r.parentId, ...r.relatedIds] : r.relatedIds))
+  if (!refs.length) return rows
+  const ids = await activeRefs(db, refs)
+  return rows.map((r) => ({
+    ...r,
+    parentId: r.parentId && ids.has(r.parentId) ? r.parentId : null,
+    relatedIds: r.relatedIds.filter((id) => ids.has(id))
+  }))
+}
+export async function hydrateVisible<T extends References>(db: Query, row: T) {
+  return (await visible(db, [row]))[0]
+}
+export async function hydrate(db: Query, rows: RecordRow[], internal = false) {
   const labels = new Map<string, string[]>(),
     assignments = new Map<string, string[]>()
   for (let start = 0; start < rows.length; start += 400) {
@@ -68,7 +93,7 @@ export async function hydrate(db: Query, rows: RecordRow[]) {
       map.set(entry.issue_id, values)
     }
   }
-  return rows.map(({ linksJson, relatedJson, subscribed, ...row }) => ({
+  const items = rows.map(({ linksJson, relatedJson, subscribed, ...row }) => ({
     ...row,
     sortOrder: Number(row.sortOrder),
     subscribed: !!subscribed,
@@ -77,6 +102,7 @@ export async function hydrate(db: Query, rows: RecordRow[]) {
     ...decodeLinks(linksJson),
     relatedIds: JSON.parse(relatedJson ?? '[]') as string[]
   }))
+  return internal ? items : visible(db, items)
 }
 export type Detailed = Awaited<ReturnType<typeof hydrate>>[number]
 
@@ -118,22 +144,33 @@ export async function saveDetails(
   if (
     refs.length &&
     (refs.includes(id) ||
-      (await tx.rows(sql`SELECT id FROM issues WHERE project_id=${projectId} AND id IN (${list(refs)})`))
-        .length !== refs.length)
+      (
+        await tx.rows(
+          sql`SELECT id FROM active_issues WHERE project_id=${projectId} AND id IN (${list(refs)})`
+        )
+      ).length !== refs.length)
   )
     fail(400, 'invalid_reference')
   if (
     data.parentId &&
     (await tx.one(sql`WITH RECURSIVE parents(id) AS (
-    SELECT id FROM issues WHERE id=${data.parentId}
+    SELECT id FROM active_issues WHERE id=${data.parentId}
     UNION SELECT d.parent_id FROM issue_details d JOIN parents p ON p.id=d.issue_id WHERE d.parent_id IS NOT NULL
   ) SELECT id FROM parents WHERE id=${id}`))
   )
     fail(409, 'circular_parent')
+  // A hidden parent is not selectable but remains part of the underlying
+  // tree for cycle checks. Preserve hidden links when editing visible ones.
+  let related = data.relatedIds ?? old?.relatedIds ?? []
+  if (data.relatedIds && old?.relatedIds.length) {
+    const active = await activeRefs(tx, old.relatedIds)
+    related = [...related, ...old.relatedIds.filter((ref) => !active.has(ref))]
+    if (related.length > 64) fail(409, 'related_limit')
+  }
   const parent = data.parentId === undefined ? old?.parentId : data.parentId
   const archived = data.archived === undefined ? old?.archivedAt : data.archived ? now() : null
   await tx.rows(sql`INSERT INTO issue_details(issue_id,parent_id,start_date,archived_at,sort_order,links_json,related_json)
-    VALUES(${id},${parent ?? null},${start ?? null},${archived ?? null},${data.sortOrder ?? old?.sortOrder ?? null},${JSON.stringify([...(data.links ?? old?.links ?? []), ...files])},${JSON.stringify(data.relatedIds ?? old?.relatedIds ?? [])})
+    VALUES(${id},${parent ?? null},${start ?? null},${archived ?? null},${data.sortOrder ?? old?.sortOrder ?? null},${JSON.stringify([...(data.links ?? old?.links ?? []), ...files])},${JSON.stringify(related)})
     ON CONFLICT(issue_id) DO UPDATE SET parent_id=excluded.parent_id,start_date=excluded.start_date,archived_at=excluded.archived_at,sort_order=excluded.sort_order,links_json=excluded.links_json,related_json=excluded.related_json`)
 }
 

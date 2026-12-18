@@ -144,6 +144,29 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     true
   )
+  const peek = page.locator('.pl-detail')
+  await peek.getByRole('button', { name: 'DOC-2 더 보기' }).tap()
+  await button('삭제').tap()
+  await peek.waitFor({ state: 'detached' })
+  await button('실행 취소').waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 0)
+  assert.equal((await api(issues)).length, 1)
+  await shot('mobile-trash-undo')
+  await button('실행 취소').tap()
+  await page.locator('.aw-open').getByText('모바일 작성 중').waitFor()
+  await button('DOC-2 더 보기').tap()
+  await button('삭제').tap()
+  await button('실행 취소').waitFor()
+  await button('휴지통').tap()
+  const trash = page.getByRole('dialog', { name: '휴지통' })
+  await trash.getByText(/DOC-2 · 모바일 작성 중/).waitFor()
+  await shot('mobile-trash')
+  const restore = trash.getByRole('button', { name: '복원', exact: true })
+  const box = await restore.boundingBox()
+  assert(box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 568)
+  await restore.tap()
+  await trash.getByText('휴지통이 비어 있습니다.').waitFor()
+  assert.equal((await api(issues)).length, 2)
   // A separate browser context gets a real guest login and cannot inherit the author's controls or drafts.
   const guest = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -184,7 +207,7 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   assert.equal(
     await scope
       .getByRole('button', {
-        name: /새 이슈|빠른 추가|초안 열기|위임|보드에 참조|구독|삭제 요청|하위 이슈 만들기/
+        name: /새 이슈|빠른 추가|초안 열기|위임|보드에 참조|구독|삭제|휴지통|하위 이슈 만들기/
       })
       .count(),
     0

@@ -2,7 +2,7 @@
  * Copyright (c) 2023-present Plane Software, Inc. and contributors
  * SPDX-License-Identifier: AGPL-3.0-only
  * See the LICENSE file for details.
- * Adapted by Aibo contributors on 2026-12-18. Core group and subgroup patches, native drag events, bounded hierarchy expansion and guarded deletion.
+ * Adapted by Aibo contributors on 2026-12-18. Core group and subgroup patches, native drag events, bounded hierarchy expansion and reversible deletion.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/list/block.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/list/block-root.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/kanban/base-kanban-root.tsx
@@ -137,7 +137,7 @@ function IssueBlock({ row, axes, depth = 0, drag }: BlockProps) {
   )
 }
 function KanbanDeleteDropZone({ source, end }: { source: Drag; end: () => void }) {
-  const { setDeleting } = usePlane()
+  const { removeIssue } = usePlane()
   const [isDragOverDelete, setIsDragOverDelete] = useState(false)
   return (
     <div
@@ -151,11 +151,11 @@ function KanbanDeleteDropZone({ source, end }: { source: Drag; end: () => void }
       onDrop={(e) => {
         e.preventDefault()
         end()
-        setDeleting(source.row)
+        void removeIssue(source.row)
       }}
     >
       <Trash2 />
-      {source.row.issueKey} 삭제 요청
+      {source.row.issueKey} 휴지통으로 이동
     </div>
   )
 }

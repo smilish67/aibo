@@ -1541,3 +1541,79 @@
     border: 1px solid #414a5c;
   }
 }
+
+.aibo-work.plane {
+  & dialog:has(> .pl-trash) {
+    width: min(540px, calc(100vw - 20px));
+  }
+  & dialog .pl-toast {
+    position: static;
+    transform: none;
+    margin: 8px auto;
+    width: fit-content;
+    overflow-wrap: anywhere;
+  }
+  & .pl-trash {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 12px;
+    & .pl-line {
+      flex-wrap: nowrap;
+    }
+    & select {
+      max-width: 40%;
+      min-width: 0;
+    }
+    & input {
+      min-width: 0;
+      flex: 1;
+    }
+    & ul {
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+      overflow: auto;
+      max-height: 50dvh;
+    }
+    & p {
+      padding: 24px 6px;
+      text-align: center;
+      color: var(--aw-muted);
+    }
+    & li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid var(--aw-line);
+      padding: 11px 4px;
+    }
+    & li div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    & strong {
+      font-size: 13px;
+      font-weight: 500;
+    }
+    & small {
+      display: block;
+      margin-top: 4px;
+    }
+    & button {
+      flex: none;
+    }
+  }
+  & .pl-toast {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Tier 1 also emits a host notice. Keep the action usable for its full lifetime. */
+body:has(.d-toast) .aibo-work.plane > .pl-toast {
+  bottom: 78px;
+}
+body:has(.d-toast) .aibo-work.plane > .aw-alert {
+  bottom: 132px;
+}

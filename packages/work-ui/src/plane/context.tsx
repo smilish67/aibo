@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Id } from '@aibo/protocol'
 import { useDraftBook } from './drafts.ts'
 import { base, useData, write, type Props } from '../shared.tsx'
 import {
@@ -41,8 +42,23 @@ export function useController(
   const [version, reloadRows] = useState(0)
   const [editor, edit] = useState<Editor>()
   const [manage, setManage] = useState<'catalog' | 'settings' | 'project' | 'newProject'>()
-  const [deleting, setDeleting] = useState<Row>()
+  const [trashProject, setTrashProject] = useState<string>()
+  const [lastTrash, rememberTrash] = useStored(storage + 'lastTrashProject', '')
+  function openTrash() {
+    const target = !scope && catalog.projects.some((p) => p.id === lastTrash) ? lastTrash : project
+    setError('')
+    setTrashProject(target)
+  }
+  const pending = useRef(new Set<string>())
+  const [moving, setMoving] = useState(new Set<string>())
+  const activeId = useRef<string | undefined>(undefined)
   const [selected, select] = useState<string>()
+  useEffect(() => {
+    activeId.current = selected
+    return () => {
+      activeId.current = undefined
+    }
+  }, [selected])
   const [mode, setMode] = useStored<'side-peek' | 'modal' | 'full-screen'>(storage + 'peek', 'side-peek')
   const [full, setFull] = useState(false)
   const [intake, setIntake] = useState(false)
@@ -192,8 +208,9 @@ export function useController(
         {
           edit_conflict: '다른 변경이 먼저 저장됐습니다. 기존 내용을 확인해 주세요.',
           login_changed: '다시 로그인한 후 변경 내용을 확인하세요.',
-          invalid_approval: '승인 기한이 지났거나 사용할 수 없는 승인입니다. 삭제를 다시 요청하세요.',
-          approval_required: '받은 편지함에서 승인 요청을 확인하세요.',
+          trash_not_found: '이미 이동했거나 접근할 수 없는 항목입니다.',
+          trash_name_conflict: '같은 이름의 항목이 있습니다. 기존 항목의 이름을 바꾼 다음 복원하세요.',
+          related_limit: '휴지통에 있는 연결을 포함해 최대 64개까지 연결할 수 있습니다.',
           circular_parent: '하위 이슈를 상위 이슈로 지정할 수 없습니다.',
           invalid_range: '날짜 범위를 확인하세요.',
           invalid_reference: '같은 프로젝트의 항목만 연결할 수 있습니다.',
@@ -222,6 +239,70 @@ export function useController(
       failure(e)
       return false
     }
+  }
+  async function mutateTrash(key: string, job: () => Promise<void>) {
+    if (!canWrite || pending.current.has(key)) return false
+    pending.current.add(key)
+    setMoving(new Set(pending.current))
+    try {
+      return await run(async () => {
+        notify('')
+        toast(undefined)
+        try {
+          await job()
+        } catch (error) {
+          if ((error as { status?: number }).status === 404) {
+            throw Object.assign(new Error('trash_not_found'), { code: 'trash_not_found' })
+          }
+          throw error
+        } finally {
+          reload()
+          refresh()
+        }
+      })
+    } finally {
+      pending.current.delete(key)
+      setMoving(new Set(pending.current))
+    }
+  }
+  function restore(projectId: string, trashId: string) {
+    return mutateTrash(trashId, async () => {
+      const result = await write<{ skipped: number }>(
+        client,
+        path + '/projects/' + projectId + '/trash/' + trashId + '/restore',
+        {}
+      )
+      notify(
+        result.skipped
+          ? '복원했습니다. 이후 변경된 연결 ' + result.skipped + '건은 제외했습니다.'
+          : '복원했습니다.'
+      )
+    })
+  }
+  function remove(
+    projectId: string,
+    kind: 'issues' | 'cycles' | 'modules' | 'labels',
+    id: string,
+    label: string
+  ) {
+    return mutateTrash(id, async () => {
+      const url =
+        kind === 'issues'
+          ? path + '/issues/' + id
+          : path + '/projects/' + projectId + '/' + kind + '/' + id
+      const result = await client.request<{ id: string; trashId: string }>(url, { method: 'DELETE' })
+      if (result.id !== id || !Id.safeParse(result.trashId).success)
+        throw Error('invalid_trash_response')
+      rememberTrash(projectId)
+      if (kind === 'issues' && activeId.current === id) close()
+      notify(
+        (label.length > 34 ? label.slice(0, 34) + '…' : label) + ' 삭제됨',
+        () => void restore(projectId, result.trashId)
+      )
+    })
+  }
+  function removeIssue(r: Row) {
+    return remove(r.projectId, 'issues', r.id, r.issueKey)
   }
   function patch(r: Row, changes: Patch) {
     return run(async () => {
@@ -278,8 +359,13 @@ export function useController(
     edit,
     manage,
     setManage,
-    deleting,
-    setDeleting,
+    trashProject,
+    setTrashProject,
+    openTrash,
+    restore,
+    moving,
+    remove,
+    removeIssue,
     selected,
     row,
     open,

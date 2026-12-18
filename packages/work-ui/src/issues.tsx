@@ -6,7 +6,7 @@ import { Toolbar, SaveView } from './plane/toolbar.tsx'
 import { ListBoard } from './plane/list.tsx'
 import { Calendar, Gantt } from './plane/schedule.tsx'
 import { Sheet } from './plane/sheet.tsx'
-import { DeleteDialog } from './plane/properties.tsx'
+import { Trash } from './plane/trash.tsx'
 import { Manage, Intake } from './plane/project.tsx'
 import { Created, IssueForm, QuickAdd } from './plane/create.tsx'
 import { Detail } from './plane/detail.tsx'
@@ -115,11 +115,11 @@ function Issues({ args }: { args: Parameters<typeof useController> }) {
         </div>
         {c.selected && <Detail key={c.selected} id={c.selected} />}
         <Alert />
-        <Created />
+        {c.manage !== 'catalog' && !c.trashProject && <Created />}
         {c.manage && c.canWrite && (c.lib || c.manage === 'newProject') && <Manage />}
         {c.saveView && <SaveView />}
         {c.editor && c.canWrite && c.library(c.editor.project) && <IssueForm initial={c.editor} />}
-        {c.deleting && <DeleteDialog />}
+        {c.trashProject && c.canWrite && <Trash projectId={c.trashProject} />}
         {c.picker && !c.palette && <Commands key="picker" />}
         {c.palette && <Commands key="palette" />}
       </section>

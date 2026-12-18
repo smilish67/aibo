@@ -4,13 +4,14 @@ import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
 import { actor, base, bodyText, checkMembers, existing, list, now, params, project } from './common.ts'
-import { approveDeletion, installPlaneApprovals } from './plane-approval.ts'
+import { forgetMemberships, installTrash, lockIssueProject, trashIssue } from './plane-trash.ts'
 import { states } from './catalog.ts'
 
 import {
   attributes,
   details,
   hydrate,
+  hydrateVisible,
   saveDetails,
   recordChanges,
   type RecordRow
@@ -43,13 +44,13 @@ const filter = z
   .partial()
 const fields = sql`i.id,i.project_id AS "projectId",i.sequence_id AS "sequenceId",i.issue_key AS "issueKey",i.title,i.description_md AS "descriptionMd",i.state_id AS "stateId",i.priority,i.assignee_id AS "assigneeId",i.reporter_id AS "reporterId",i.cycle_id AS "cycleId",i.module_id AS "moduleId",i.due_date AS "dueDate",i.created_at AS "createdAt",i.updated_at AS "updatedAt"`
 const source = (a: Actor) =>
-  sql`FROM issues i LEFT JOIN issue_details d ON d.issue_id=i.id JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL`
+  sql`FROM active_issues i LEFT JOIN issue_details d ON d.issue_id=i.id JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL`
 export async function issue(db: Query, a: Actor, id: string, write = false) {
   const row = await existing<RecordRow>(
     db,
     sql`SELECT ${fields},${details(a)} ${source(a)} AND i.id=${id}${write && db.dialect === 'pg' ? sql` FOR UPDATE OF i` : sql.empty()}`
   )
-  return (await hydrate(db, [row]))[0]
+  return (await hydrate(db, [row], write))[0]
 }
 async function validate(tx: Query, a: Actor, p: string, data: Partial<z.infer<typeof input>>) {
   if (data.assigneeIds && data.assigneeId !== undefined) fail(400, 'ambiguous_assignee')
@@ -116,7 +117,7 @@ const commentFields = sql`id,issue_id AS "issueId",author_id AS "authorId",autho
 export function issues(ctx: Context) {
   const { app, db } = ctx
   planeProjects(ctx)
-  installPlaneApprovals(ctx)
+  installTrash(ctx)
   for (const path of [base, project])
     app.get(path + '/issues', async (req) => {
       const f = filter.parse(req.query)
@@ -177,11 +178,7 @@ export function issues(ctx: Context) {
       .parse(req.body)
     if (expected && expected.deviceId !== a.deviceId) fail(403, 'login_changed')
     const row = await db.transaction(async (tx) => {
-      // Serialize concurrent reparenting before walking ancestors, including opposite edge inserts.
-      if (patch.parentId && tx.dialect === 'pg')
-        await tx.rows(
-          sql`SELECT id FROM projects WHERE workspace_id=${a.workspaceId} AND id=(SELECT project_id FROM issues WHERE id=${params(req).issueId}) FOR UPDATE`
-        )
+      await lockIssueProject(tx, a, params(req).issueId)
       const prev = await issue(tx, a, params(req).issueId, true)
       // Compare the edited fields under the same lock as the update. A
       // parallel priority or label edit need not invalidate a title change.
@@ -198,50 +195,62 @@ export function issues(ctx: Context) {
       await tx.rows(
         sql`UPDATE issues SET title=${i.title},description_md=${i.descriptionMd},state_id=${i.stateId},priority=${i.priority},assignee_id=${i.assigneeId},cycle_id=${i.cycleId},module_id=${i.moduleId},due_date=${i.dueDate},updated_at=${now()} WHERE id=${i.id}`
       )
+      await forgetMemberships(tx, i.projectId, i.id, patch)
       if (patch.labelIds) await setLabels(tx, i.projectId, i.id, patch.labelIds)
       await saveDetails(tx, a, i.projectId, i.id, patch, prev)
       const saved = await issue(tx, a, i.id)
-      await recordChanges(tx, a, saved, prev)
+      await recordChanges(tx, a, saved, await hydrateVisible(tx, prev))
       return saved
     })
     return changed(ctx, a, row)
   })
   app.delete(path, async (req) => {
     const a = await actor(ctx, req)
-    const row = await issue(db, a, params(req).issueId)
-    await approveDeletion(
-      ctx,
-      req,
-      a,
-      row.projectId,
-      'issues',
-      row.id,
-      '이슈 영구 삭제 · ' + row.issueKey + ' ' + row.title
+    z.strictObject({}).parse(req.query)
+    const { issueId } = params(req)
+    const row = await existing<{ projectId: string }>(
+      db,
+      sql`SELECT i.project_id AS "projectId" FROM active_issues i JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL AND i.id=${issueId}`
     )
-    await db.rows(sql`DELETE FROM issues WHERE id=${row.id}`)
-    await changed(ctx, a, row)
-    return { id: row.id }
+    return trashIssue(ctx, a, row.projectId, issueId)
   })
   app.get(path + '/activity', async (req) => {
     const row = await issue(db, await actor(ctx, req), params(req).issueId)
     const history = await db.rows<{ id: string; actorId: string; changes: string; createdAt: string }>(
       sql`SELECT id,actor_id AS "actorId",changes_json AS changes,created_at AS "createdAt" FROM issue_activity WHERE issue_id=${row.id} ORDER BY created_at,id`
     )
-    return history.map((h) => ({ ...h, changes: JSON.parse(h.changes) }))
+    const hidden = new Set(
+      (
+        await db.rows<{ id: string }>(
+          sql`SELECT target_id AS id FROM work_trash WHERE project_id=${row.projectId} AND kind='issues'`
+        )
+      ).map((item) => item.id)
+    )
+    return history.map((h) => {
+      const changes = JSON.parse(h.changes)
+      for (const key of ['parentId', 'relatedIds']) {
+        if (Array.isArray(changes[key]) && changes[key].flat().some((id: string) => hidden.has(id)))
+          changes[key] = true
+      }
+      return { ...h, changes }
+    })
   })
   app.put(path + '/subscription', async (req) => {
     const a = await actor(ctx, req)
-    const row = await issue(db, a, params(req).issueId)
     const { subscribed } = z.strictObject({ subscribed: z.boolean() }).parse(req.body)
-    if (subscribed)
-      await db.rows(
-        sql`INSERT INTO issue_subscriptions(issue_id,user_id) VALUES (${row.id},${a.user.id}) ON CONFLICT DO NOTHING`
-      )
-    else
-      await db.rows(
-        sql`DELETE FROM issue_subscriptions WHERE issue_id=${row.id} AND user_id=${a.user.id}`
-      )
-    return { subscribed }
+    return db.transaction(async (tx) => {
+      await lockIssueProject(tx, a, params(req).issueId)
+      const row = await issue(tx, a, params(req).issueId, true)
+      if (subscribed)
+        await tx.rows(
+          sql`INSERT INTO issue_subscriptions(issue_id,user_id) VALUES (${row.id},${a.user.id}) ON CONFLICT DO NOTHING`
+        )
+      else
+        await tx.rows(
+          sql`DELETE FROM issue_subscriptions WHERE issue_id=${row.id} AND user_id=${a.user.id}`
+        )
+      return { subscribed }
+    })
   })
   app.get(path + '/comments', async (req) => {
     const row = await issue(db, await actor(ctx, req), params(req).issueId)
@@ -253,6 +262,7 @@ export function issues(ctx: Context) {
     const a = await actor(ctx, req)
     const { bodyMd } = z.strictObject({ bodyMd: bodyText }).parse(req.body)
     const { row, comment } = await db.transaction(async (tx) => {
+      await lockIssueProject(tx, a, params(req).issueId)
       const row = await issue(tx, a, params(req).issueId, true)
       if (row.archivedAt) fail(409, 'issue_archived')
       const comment = await tx.one(

@@ -36,6 +36,22 @@ export function useShortcuts() {
         c.setPalette(!c.palette)
         return
       }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        key === 'z' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.defaultPrevented &&
+        c.undo &&
+        (target === document.body || root.contains(target)) &&
+        (!modal || c.manage === 'catalog') &&
+        !target.closest?.('input,textarea,select,[contenteditable=true]')
+      ) {
+        handled()
+        c.notify('')
+        c.undo.run()
+        return
+      }
       if (modal || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) {
         resetSequence()
         return
@@ -80,6 +96,18 @@ export function useShortcuts() {
       if (typing || e.shiftKey || root.querySelector(':popover-open')) {
         resetSequence()
         return
+      }
+      if (key === 'delete' && c.canWrite && root.contains(target)) {
+        const row = target.matches('.pl-detail')
+          ? c.row
+          : target.matches('.aw-open,td,[data-issue]')
+            ? c.index.get(target.closest<HTMLElement>('[data-issue]')?.dataset.issue ?? '')
+            : undefined
+        if (row) {
+          handled()
+          void c.removeIssue(row)
+          return
+        }
       }
       const pair = sequence.current > performance.now()
       resetSequence()
@@ -220,7 +248,7 @@ export function Commands() {
             } else c.p.onOpen?.('thread', hit.id, hit.projectId)
           }
         })
-    if (!c.editor && !c.manage && !c.deleting && !c.saveView && !c.picker) {
+    if (!c.editor && !c.manage && !c.trashProject && !c.saveView && !c.picker) {
       if (c.canWrite && c.project)
         actions.push({
           label: '새 이슈',

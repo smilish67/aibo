@@ -48,7 +48,7 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
       const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: login })
       assert.equal(res.statusCode, 200)
       const device = res.cookies[0]
-      return (url: string, method: 'GET' | 'DELETE' = 'DELETE') =>
+      return (url: string, method: 'GET' | 'DELETE' | 'POST' = 'DELETE') =>
         app.inject({ method, url, cookies: { [device.name]: device.value } })
     }
     return { id: reg.json().user.id as string, request, otherDevice }
@@ -180,62 +180,130 @@ test('Plane · authenticated issue graph, assignments, archive, view locks and i
   const latest = await api(path)
   assert.equal(latest.title, '저장한 제목')
   assert.equal(latest.descriptionMd, '다른 편집')
-  assert.deepEqual(await api(ws + '/plane-approvals/' + randomUUID()), { ready: false })
-  for (const kind of ['labels', 'cycles', 'modules']) {
-    const resource = a + '/' + kind
-    const target = await api(resource, {
-      name: '검수',
-      ...(kind === 'labels' ? { color: '#ff00aa' } : {})
-    })
-    const url = resource + '/' + target.id
-    const { approvalId } = await api(url, undefined, 'DELETE', 409)
-    assert(approvalId)
-    const lookup = ws + '/plane-approvals/' + approvalId
-    assert.deepEqual(await api(lookup), { ready: false })
-    assert.equal((await api(url, undefined, 'DELETE', 409)).approvalId, approvalId)
-    const retry = url + '?approvalId=' + approvalId
-    assert.equal((await api(retry, undefined, 'DELETE', 409)).approvalId, approvalId)
-    assert.equal((await api(ws + '/approvals')).length, 1)
-    await api(ws + '/approvals/' + approvalId, { decision: 'approve' })
-    assert.deepEqual(await api(lookup), {
-      ready: true,
-      approvalId,
-      userId: owner.id,
-      workspaceId: ws.split('/').at(-1),
-      projectId: a.split('/').at(-1),
-      action: 'plane.delete',
-      method: 'DELETE',
-      kind,
-      targetId: target.id
-    })
-    assert.deepEqual((await secondSession(lookup, 'GET')).json(), { ready: false })
-    assert.deepEqual(await member.request(lookup), { ready: false })
-    assert.deepEqual(await guest.request(lookup), { ready: false })
-    assert.equal((await secondSession(retry)).statusCode, 403)
-    await member.request(retry, undefined, 'DELETE', 403)
-    await api(path + '?approvalId=' + approvalId, undefined, 'DELETE', 403)
-    assert.equal((await api(retry, undefined, 'DELETE')).id, target.id)
-    assert.deepEqual(await api(lookup), { ready: false })
-    await api(retry, undefined, 'DELETE', 404)
-  }
-  const rejected = await api(path, undefined, 'DELETE', 409)
-  const rejectedURL = ws + '/plane-approvals/' + rejected.approvalId
-  await api(ws + '/approvals/' + rejected.approvalId, { decision: 'reject' })
-  assert.deepEqual(await api(rejectedURL), { ready: false })
-  await api(path + '?approvalId=' + rejected.approvalId, undefined, 'DELETE', 403)
-  const pending = await api(path, undefined, 'DELETE', 409)
-  await api(ws + '/approvals/' + pending.approvalId, { decision: 'approve' })
+  const trash = a + '/trash'
+  const restore = (id: string) => trash + '/' + id + '/restore'
   const other = await api('/api/workspaces', {
-    name: '두 번째 공간',
+    name: '별도 공간',
     slug: 'plane-' + randomUUID().slice(0, 8)
   })
-  assert.deepEqual(await api('/api/workspaces/' + other.id + '/plane-approvals/' + pending.approvalId), {
-    ready: false
+  const foreignTrash = '/api/workspaces/' + other.id + '/projects/' + a.split('/').at(-1) + '/trash'
+  await guest.request(trash, undefined, 'GET', 403)
+  await guest.request(path, undefined, 'DELETE', 403)
+  await api(path + '?permanent=true', undefined, 'DELETE', 400)
+  await api(path + '?approvalId=old', undefined, 'DELETE', 400)
+  await api(items + child.id, { relatedIds: [root.id] }, 'PATCH')
+  await api(path + '/comments', { bodyMd: '보존할 댓글' })
+  await api(path, { archived: true }, 'PATCH')
+  const before = await api(path)
+  const audit = await api(path + '/activity')
+  const { trashId } = await api(path, undefined, 'DELETE')
+  assert(trashId)
+  assert.equal((await secondSession(trash, 'GET')).json()[0].targetId, root.id)
+  assert.deepEqual(await api(ws + '/approvals'), [])
+  assert.equal((await api(create)).length, 3)
+  assert.equal((await api(trash)).length, 1)
+  assert.deepEqual(await api(b + '/trash'), [])
+  assert(!('snapshot' in (await api(trash))[0]))
+  await api(foreignTrash, undefined, 'GET', 404)
+  for (const endpoint of [path, path + '/comments', path + '/activity'])
+    await api(endpoint, undefined, 'GET', 404)
+  await api(path, { archived: false }, 'PATCH', 404)
+  await api(path + '/comments', { bodyMd: '차단' }, 'POST', 404)
+  await api(path + '/subscription', { subscribed: true }, 'PUT', 404)
+  await api(path, undefined, 'DELETE', 404)
+  await api(items + child.id, { parentId: root.id }, 'PATCH', 400)
+  await api(items + child.id, { relatedIds: [root.id] }, 'PATCH', 400)
+  const detached = await api(items + child.id, { priority: 'low', relatedIds: [nested.id] }, 'PATCH')
+  assert.equal(detached.parentId, null)
+  assert.deepEqual(detached.relatedIds, [nested.id])
+  assert(!JSON.stringify(await api(items + child.id + '/activity')).includes(root.id))
+  await guest.request(restore(trashId), {}, 'POST', 403)
+  await api(b + '/trash/' + trashId + '/restore', {}, 'POST', 404)
+  await api(foreignTrash + '/' + trashId + '/restore', {}, 'POST', 404)
+  const races = await Promise.all([
+    secondSession(restore(trashId), 'POST'),
+    secondSession(restore(trashId), 'POST')
+  ])
+  assert.deepEqual(races.map((r) => r.statusCode).sort(), [200, 404])
+  assert.deepEqual(await api(path), before)
+  assert.deepEqual(await api(path + '/activity'), audit)
+  assert.equal((await api(path + '/comments'))[0].bodyMd, '보존할 댓글')
+  assert.equal((await api(items + child.id)).parentId, root.id)
+  assert.deepEqual((await api(items + child.id)).relatedIds.sort(), [nested.id, root.id].sort())
+  assert.equal((await member.request(path)).subscribed, true)
+  const repeated = await member.request(path, undefined, 'DELETE')
+  assert.notEqual(repeated.trashId, trashId)
+  await api(restore(trashId), {}, 'POST', 404)
+  await api(path, undefined, 'GET', 404)
+  await api(restore(repeated.trashId), {})
+  await api(path, { archived: false }, 'PATCH')
+
+  // Explicit edits, even assigning then clearing, must beat stale memberships.
+  for (const [kind, key] of [
+    ['labels', 'labelIds'],
+    ['cycles', 'cycleId'],
+    ['modules', 'moduleId']
+  ] as const) {
+    const resource = a + '/' + kind
+    const data = {
+      name: '검수',
+      ...(kind === 'labels'
+        ? { color: '#ff00aa' }
+        : kind === 'cycles'
+          ? { startDate: '2026-01-01' }
+          : { description: '모듈 설명', leadId: member.id })
+    }
+    const target = await api(resource, data)
+    const url = resource + '/' + target.id
+    const value = (id: string) => (kind === 'labels' ? [id] : id)
+    const empty = kind === 'labels' ? [] : null
+    for (const id of [root.id, child.id, nested.id])
+      await api(items + id, { [key]: value(target.id) }, 'PATCH')
+    await guest.request(url, undefined, 'DELETE', 403)
+    await api(b + '/' + kind + '/' + target.id, undefined, 'DELETE', 404)
+    const hidden = await api(items + nested.id, undefined, 'DELETE')
+    const deleted = await api(url, undefined, 'DELETE')
+    assert.equal(deleted.id, target.id)
+    assert.deepEqual((await api(path))[key], empty)
+    await api(url, undefined, 'GET', 404)
+    await api(url, { name: '차단' }, 'PATCH', 404)
+    await api(url, undefined, 'DELETE', 404)
+    await api(items + child.id, { [key]: value(target.id) }, 'PATCH', 400)
+    const blocker = await api(resource, data)
+    await api(items + child.id, { [key]: value(blocker.id) }, 'PATCH')
+    await api(items + child.id, { [key]: empty }, 'PATCH')
+    await api(path, { priority: 'medium' }, 'PATCH')
+    const undo = restore(deleted.trashId)
+    await guest.request(undo, {}, 'POST', 403)
+    assert.equal((await api(undo, {}, 'POST', 409)).code, 'trash_name_conflict')
+    await api(resource + '/' + blocker.id, { name: '같은 이름 해소' }, 'PATCH')
+    assert.equal((await member.request(undo, {})).skipped, 1)
+    assert.deepEqual(await api(url), target)
+    assert.deepEqual((await api(path))[key], value(target.id))
+    assert.deepEqual((await api(items + child.id))[key], empty)
+    await api(restore(hidden.trashId), {})
+    assert.deepEqual((await api(items + nested.id))[key], value(target.id))
+    await api(undo, {}, 'POST', 404)
+  }
+  const room = await api(ws + '/channels', {
+    name: '복원 검사',
+    kind: 'public',
+    projectId: a.split('/').at(-1)
   })
-  await api(path, { title: '승인 후 이름 변경' }, 'PATCH')
-  await api(path + '?approvalId=' + pending.approvalId, undefined, 'DELETE', 403)
-  assert.equal((await api(path)).title, '승인 후 이름 변경')
+  const messages = ws + '/channels/' + room.id + '/messages'
+  const message = await api(messages, { contentMd: '보존할 대화' })
+  const promoted = await api(messages + '/' + message.id + '/promote', {})
+  const linked = await api(items + promoted.id, undefined, 'DELETE')
+  await api(restore(linked.trashId), {})
+  assert.equal((await api(ws + '/messages/' + message.id)).linkedIssueId, promoted.id)
+  assert.equal((await api(messages + '/' + message.id + '/promote', {})).id, promoted.id)
+  assert.deepEqual(await api(ws + '/approvals'), [])
+  assert.deepEqual(await api(trash), [])
+  const final = await api(path, undefined, 'DELETE')
   await api(ws + '/members/' + member.id, undefined, 'DELETE')
+  await member.request(trash, undefined, 'GET', 403)
+  await member.request(restore(final.trashId), {}, 'POST', 403)
+  await api(restore(final.trashId), {})
   for (const endpoint of [catalog, path, path + '/activity', intake])
     await member.request(endpoint, undefined, 'GET', 403)
   await member.request(path, { priority: 'low' }, 'PATCH', 403)
