@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import assert from 'node:assert/strict'
 const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 const walk = (path) =>
@@ -17,6 +17,7 @@ const paths = [
   'apps/core/db'
 ]
   .flatMap(walk)
+  .map((file) => file.split(sep).join('/'))
   .sort()
 const manifest = Object.fromEntries(paths.map((p) => [p, hash(p)]))
 assert.equal(
@@ -31,12 +32,16 @@ assert.deepEqual(
   JSON.parse(readFileSync(frozen, 'utf8')),
   'Contract has changed. Ask the coordinator to review it.'
 )
-const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
-  maxBuffer: 32 * 1024 * 1024
-})
-  .toString()
-  .split('\0')
-  .filter(Boolean)
+// Source downloads contain the file manifest but no repository metadata.
+// Never consult a surrounding repository if a user unpacked the zip into it.
+const files = existsSync('.git')
+  ? execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
+      maxBuffer: 32 * 1024 * 1024
+    })
+      .toString()
+      .split('\0')
+      .filter(Boolean)
+  : readFileSync('deploy/source-files.txt', 'utf8').trim().split(/\r?\n/)
 for (const path of paths) assert(files.includes(path), 'Ignored contract file ' + path)
 for (const file of files) {
   assert(

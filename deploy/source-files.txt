@@ -1,4 +1,5 @@
 .dockerignore
+.gitattributes
 .gitignore
 .prettierrc.json
 AGENTS.md
@@ -231,6 +232,7 @@ packages/work-ui/test/serve.ts
 scripts/contracts.mjs
 scripts/mobile-preview.sh
 scripts/orca.ts
+scripts/prepare-field.sh
 scripts/relay.ts
 scripts/source-release.mjs
 scripts/ux-rules.mjs

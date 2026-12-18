@@ -20,6 +20,7 @@ __pycache__/
 coverage/
 playwright-report/
 test-results/
+/tests/field-candidate/
 *.tsbuildinfo
 /data/
 **/characters-runtime/

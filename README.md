@@ -47,4 +47,6 @@ docker compose start --wait
 
 Node.js 22.17 이상에서 `npm ci`, `npm run verify`, `npm run build`를 순서대로 실행합니다. `npm run dev`는 `DATABASE_URL`이 없으면 SQLite를 사용합니다. [패키지 경계](docs/interfaces.md)와 [고정 계약](docs/contracts.lock.json)은 `npm run contracts`로 검사합니다. 전체 재현 절차는 [검증표](docs/verification.md)에 있습니다.
 
+앱의 소스 다운로드 ZIP은 Git 이력과 사용자 데이터를 포함하지 않습니다. 압축을 풀고 `aibo`에서 `npm ci`, `npm run verify`, `npm run build -w @aibo/canvas-bridge -w @aibo/desktop`을 실행하면 데스크톱을 다시 빌드할 수 있습니다. ZIP 또는 얕은 복제본에서도 전체 `npm run build`의 모바일 UX 검사까지 재현하려면 먼저 `npm run prepare:field`로 고정된 모바일 검수본을 받아 두고 `npx playwright install chromium --only-shell`로 브라우저를 설치하세요. 검수본은 `tests/field-candidate`에만 풀리며 배포 이미지에 포함되지 않습니다.
+
 이 브랜치의 통합판은 [GNU AGPL-3.0-only](LICENSE)로 공개합니다. 이전 버전에 적용된 MIT 허가와 원본별 고지를 보존합니다. 사용한 부분과 변경 범위는 [출처와 저작권 안내](NOTICE.md)에서 확인할 수 있습니다. Live2D와 음성 리소스는 사용 권한이 있는 파일을 런타임에만 장착합니다.

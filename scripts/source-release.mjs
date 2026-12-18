@@ -13,15 +13,15 @@ import {
   realpathSync,
   writeFileSync
 } from 'node:fs'
-import { dirname, join, resolve, posix } from 'node:path'
+import { join, resolve, posix, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pipeline } from 'node:stream/promises'
-import { ZipFile } from 'yazl'
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
 const manifest = 'deploy/source-files.txt'
 const approvedRoot = new Set([
   '.dockerignore',
+  '.gitattributes',
   '.gitignore',
   '.prettierrc.json',
   'AGENTS.md',
@@ -59,7 +59,7 @@ function checkedFile(name) {
   const file = resolve(root, name)
   const stat = lstatSync(file)
   assert(
-    file.startsWith(root + '/') &&
+    file.startsWith(root + sep) &&
       stat.isFile() &&
       realpathSync(file) === file &&
       stat.size <= 8 * 1024 * 1024,
@@ -176,6 +176,7 @@ async function build() {
   }
   const dist = join(root, process.argv.includes('--mobile') ? 'apps/mobile/dist' : 'apps/desktop/dist')
   mkdirSync(dist, { recursive: true })
+  const { ZipFile } = await import('yazl')
   const zip = new ZipFile()
   const zipPath = join(dist, 'aibo-source.zip')
   const done = pipeline(zip.outputStream, createWriteStream(zipPath))

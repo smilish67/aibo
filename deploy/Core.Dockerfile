@@ -1,6 +1,6 @@
-FROM node:24-bookworm-slim AS shell
+FROM node:22-bookworm-slim AS shell
 WORKDIR /aibo
-COPY .gitignore .dockerignore .prettierrc.json AGENTS.md LICENSE NOTICE.md README.md compose.yaml package.json package-lock.json tsconfig.json ./
+COPY .gitignore .gitattributes .dockerignore .prettierrc.json AGENTS.md LICENSE NOTICE.md README.md compose.yaml package.json package-lock.json tsconfig.json ./
 COPY LICENSES LICENSES
 COPY deploy deploy
 COPY scripts scripts

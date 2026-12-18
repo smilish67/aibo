@@ -9,6 +9,7 @@
     "@aibo/client": "1.0.0",
     "@aibo/protocol": "1.0.0",
     "@aibo/work-ui": "1.0.0",
+    "html2canvas": "1.4.1",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
