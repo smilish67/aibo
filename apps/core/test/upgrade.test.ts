@@ -80,6 +80,22 @@ test('upgrade a populated v1 database twice without changing messages, cursors, 
         ),
         [{ issue_key: 'TE-7', user_id: 'u' }]
       )
+      // A reversible deletion must not break the source message's reference.
+      if (run === 1) {
+        assert.equal((await db.one(sql`SELECT id FROM active_issues`))?.id, 'i')
+        await db.rows(sql`INSERT INTO work_trash(id,project_id,kind,target_id,label,actor_id)
+          VALUES('event','p','issues','i','TE-7','u')`)
+        await db.rows(sql`UPDATE issues SET trash_id='event' WHERE id='i'`)
+      }
+      assert.deepEqual(await db.rows(sql`SELECT id FROM active_issues`), [])
+      if (run === 2) {
+        await db.rows(sql`DELETE FROM work_trash WHERE id='event'`)
+        assert.equal(
+          (await db.one(sql`SELECT i.issue_key FROM active_issues i JOIN messages m
+            ON m.linked_issue_id=i.id WHERE m.id='m'`))?.issue_key,
+          'TE-7'
+        )
+      }
       assert.equal(
         (await db.one(sql`SELECT id FROM messages_fts WHERE messages_fts MATCH '번역'`))?.id,
         'm'

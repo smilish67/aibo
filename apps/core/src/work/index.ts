@@ -159,7 +159,7 @@ export const installWork: Module = async (ctx) => {
         ? sql`m.search_vector @@ plainto_tsquery('simple',${q})`
         : sql`m.id IN (SELECT id FROM messages_fts WHERE messages_fts MATCH ${match})`
     return db.rows(sql`SELECT 'issue' AS kind,i.id,i.project_id AS "projectId",i.issue_key AS "issueKey",i.title,substr(i.description_md,1,240) AS summary,NULL AS "channelId",NULL AS "parentMessageId",i.updated_at AS "updatedAt"
- FROM issues i JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL AND ${issueMatch} ${projectId ? sql`AND i.project_id=${projectId}` : sql.empty()}
+ FROM active_issues i JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL AND ${issueMatch} ${projectId ? sql`AND i.project_id=${projectId}` : sql.empty()}
  UNION ALL SELECT 'thread',m.id,c.project_id,NULL,c.name,substr(m.content_md,1,240),c.id,m.parent_message_id,m.created_at FROM messages m JOIN channels c ON c.id=m.channel_id
  WHERE ${visible(a)} AND m.deleted_at IS NULL AND ${messageMatch} ${projectId ? sql`AND c.project_id=${projectId}` : sql.empty()} ORDER BY "updatedAt" DESC LIMIT 100`)
   })

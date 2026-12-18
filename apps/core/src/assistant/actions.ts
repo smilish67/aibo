@@ -148,7 +148,7 @@ async function briefThread(
   const keys: string[] = []
   for (const key of linked.slice(0, 5)) {
     const found = await ctx.db.one<{ issue_key: string }>(
-      sql`SELECT issue_key FROM issues WHERE project_id=${p} AND id=${key}`
+      sql`SELECT issue_key FROM active_issues WHERE project_id=${p} AND id=${key}`
     )
     if (found) keys.push(found.issue_key)
   }
@@ -203,7 +203,7 @@ export async function workAction(
     key = (status?.[1] ?? take.exec(text)?.[1])?.toUpperCase()
   if (!key) return
   const found = await ctx.db.one<{ id: string }>(
-    sql`SELECT id FROM issues WHERE project_id=${p} AND issue_key=${key}`
+    sql`SELECT id FROM active_issues WHERE project_id=${p} AND issue_key=${key}`
   )
   if (!found) return { text: key + ' 이슈를 이 프로젝트에서 찾지 못했어요.' }
   const row = await issue(ctx.db, a, found.id)

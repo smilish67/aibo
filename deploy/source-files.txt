@@ -24,6 +24,7 @@ apps/core/db/migrations/004_search.sqlite.sql
 apps/core/db/migrations/005_conversations.sql
 apps/core/db/migrations/006_issue_tools.sql
 apps/core/db/migrations/007_documents.sql
+apps/core/db/migrations/008_work_trash.sql
 apps/core/package.json
 apps/core/src/app.ts
 apps/core/src/apps/README.md

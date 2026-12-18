@@ -27,7 +27,7 @@ export async function projectIssues(
     issue_key: string
     due_date: string | null
   }>(
-    sql`SELECT i.id,s.name,i.title,i.issue_key,i.due_date FROM issues i JOIN issue_states s ON i.state_id=s.id
+    sql`SELECT i.id,s.name,i.title,i.issue_key,i.due_date FROM active_issues i JOIN issue_states s ON i.state_id=s.id
      WHERE i.project_id=${projectId} AND ${key ? sql`i.issue_key=${key}` : sql`s.state_group NOT IN ('completed','cancelled')`}
      ORDER BY CASE i.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, i.due_date ASC NULLS LAST, i.sequence_id DESC LIMIT 8`
   )

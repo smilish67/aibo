@@ -51,7 +51,7 @@ export function checkDefinition(metric: Metric, name: string, schedule: string):
       const good = metric === 'progress' ? sql`s.state_group='completed'` : sql`i.due_date>=${date}`
       return (await tx.one(sql`SELECT CAST(count(*) AS INTEGER) AS total,
         CAST(coalesce(sum(CASE WHEN ${good} THEN 1 ELSE 0 END),0) AS INTEGER) AS done
-        FROM issues i JOIN issue_states s ON s.id=i.state_id
+        FROM active_issues i JOIN issue_states s ON s.id=i.state_id
         LEFT JOIN issue_details d ON d.issue_id=i.id
         WHERE i.project_id=${projectId} AND s.state_group<>'cancelled' AND d.archived_at IS NULL ${condition}`))!
     },

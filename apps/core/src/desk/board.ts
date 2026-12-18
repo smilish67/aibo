@@ -116,7 +116,7 @@ async function validate(
   const { refType, refId } = z.object({ refType: z.enum(['issue', 'thread']), refId: Id }).parse(payload)
   if (
     refType === 'issue' &&
-    !(await ctx.db.one(sql`SELECT id FROM issues WHERE id=${refId} AND project_id=${p}`))
+    !(await ctx.db.one(sql`SELECT id FROM active_issues WHERE id=${refId} AND project_id=${p}`))
   )
     fail(404, 'unknown_issue')
   if (refType === 'thread') {
@@ -165,7 +165,7 @@ export async function board(
     )
   const issueMap = new Map(
     (issues.length
-      ? await ctx.db.rows(sql`SELECT i.id,i.title,i.issue_key,s.name AS status FROM issues i
+      ? await ctx.db.rows(sql`SELECT i.id,i.title,i.issue_key,s.name AS status FROM active_issues i
     JOIN issue_states s ON s.id=i.state_id WHERE i.project_id=${p} AND i.id IN (${args(issues)})`)
       : []
     ).map((i) => [i.id, i])
