@@ -249,7 +249,7 @@ function Editor({
         <label className="aw-wide">
           제목
           <input
-            autoFocus
+            data-autofocus
             name="title"
             required
             maxLength={200}
@@ -579,6 +579,8 @@ function Issues(p: Props) {
         editor ||
         manage ||
         e.defaultPrevented ||
+        e.isComposing ||
+        e.keyCode === 229 ||
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||

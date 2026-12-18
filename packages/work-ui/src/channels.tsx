@@ -134,7 +134,13 @@ function Composer({
   const [active, index] = useState(0)
   const [suggest, show] = useState(false)
   const token = text.match(/(?:^|\s)@([^\s@]*)$/)?.[1]
-  const names = (project ? ['아마데우스'] : []).concat(w.people.map((i) => i.name))
+  const members = useData<{ name: string }[]>(
+    p.client,
+    room.kind !== 'public' && suggest && token !== undefined ? path + '/members' : undefined,
+    w.version
+  )
+  const participants = room.kind === 'public' ? w.people : (members.data ?? [])
+  const names = (project ? ['아마데우스'] : []).concat(participants.map((i) => i.name))
   const matches =
     suggest && token !== undefined
       ? names
@@ -602,7 +608,8 @@ function Channels(p: Props) {
   useEffect(
     () =>
       p.client.subscribe((e) => {
-        if (['channel:message', 'channel:changed', 'ws:ready'].includes(e.type)) w.reload()
+        if (['channel:message', 'channel:changed', 'auth:notice', 'ws:ready'].includes(e.type))
+          w.reload()
       }),
     [p.client, w.reload]
   )
@@ -611,7 +618,17 @@ function Channels(p: Props) {
     w.path + '/channels' + (w.scope ? '?projectId=' + w.scope : ''),
     w.version
   )
-  const room = data?.find((r) => r.id === id) ?? data?.[0]
+  // Resolve deep links before mounting a feed. Mounting the first room while
+  // the lookup is pending would advance an unrelated read cursor.
+  const resolving = !!p.focusId && !focused.data && !focused.error
+  const selected = id ?? focused.data?.channelId
+  const room = resolving ? undefined : (data?.find((r) => r.id === selected) ?? data?.[0])
+  useEffect(() => {
+    // Remember the fallback too. A later invitation must not take the user
+    // away from their current conversation or mark the new room as read.
+    if (data && !resolving)
+      choose((current) => (data.some((r) => r.id === current) ? current : data[0]?.id))
+  }, [data, resolving])
   return (
     <section className={root(p)} aria-label="채널">
       <header className="aw-bar">
@@ -645,7 +662,7 @@ function Channels(p: Props) {
             focus={focused.data?.channelId === room.id ? focused.data : undefined}
           />
         ) : (
-          <Empty loading={!data} error={error}>
+          <Empty loading={!data || resolving} error={error}>
             새 대화를 만들어 시작하세요.
           </Empty>
         )}

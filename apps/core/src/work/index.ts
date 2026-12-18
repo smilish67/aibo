@@ -107,7 +107,7 @@ export const installWork: Module = async (ctx) => {
   app.delete(channel + '/members/:userId', async (req) => {
     const a = await actor(ctx, req)
     const { channelId, userId } = params(req)
-    await db.transaction(async (tx) => {
+    const revoked = await db.transaction(async (tx) => {
       const c = await getChannel(tx, a, channelId, true)
       if (
         c.kind.endsWith('dm') ||
@@ -115,9 +115,32 @@ export const installWork: Module = async (ctx) => {
         !(c.createdBy === a.user.id || userId === a.user.id)
       )
         fail(403, 'forbidden')
-      await tx.rows(sql`DELETE FROM channel_members WHERE channel_id=${channelId} AND user_id=${userId}`)
+      const removed = await tx.one(
+        sql`DELETE FROM channel_members WHERE channel_id=${channelId} AND user_id=${userId} RETURNING user_id`
+      )
       await tx.rows(sql`DELETE FROM read_cursors WHERE channel_id=${channelId} AND user_id=${userId}`)
+      return removed && c.kind === 'private'
     })
+    // The hub correctly excludes former members from channel events. Invalidate
+    // their open views separately, without sending a channel ID or private text.
+    if (revoked) {
+      const target = { workspaceId: a.workspaceId, userId }
+      await ctx.security.publish(target, {
+        type: 'auth:notice',
+        label: '비공개 채널 접근 권한이 변경되었습니다.'
+      })
+      // Desktops also cache hydrated thread previews. Send only shared board
+      // IDs so each open board refetches through its normal access checks.
+      const payload = db.dialect === 'pg' ? sql`b.payload_json::json` : sql`b.payload_json`
+      const refs = await db.rows<{ projectId: string; blockId: string }>(
+        sql`SELECT b.project_id AS "projectId", b.id AS "blockId"
+          FROM board_cards b JOIN projects p ON p.id=b.project_id
+          JOIN messages m ON m.id=(${payload} ->> 'refId')
+          WHERE p.workspace_id=${a.workspaceId} AND b.card_type='live_ref'
+            AND (${payload} ->> 'refType')='thread' AND m.channel_id=${channelId}`
+      )
+      for (const ref of refs) await ctx.security.publish(target, { type: 'board:changed', ...ref })
+    }
     await announce(ctx, a, { type: 'channel:changed', channelId })
     return { userId }
   })
