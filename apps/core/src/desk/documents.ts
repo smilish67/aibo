@@ -4,7 +4,7 @@ import { Id } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Context } from '../contract.ts'
-import { access, lockProject, projectKeys, projectRoot } from './access.ts'
+import { access, lockProject, projectKeys, projectRoot, type DeskAction } from './access.ts'
 import { announceCard, insertCard } from './board.ts'
 import { maxSnapshot, snapshotValidator } from './snapshots.ts'
 
@@ -137,7 +137,7 @@ function dto(row: Document) {
 export function installDocuments(ctx: Context) {
   const { app, db } = ctx
   const inspect = snapshotValidator(app)
-  async function resolve(req: FastifyRequest, action?: string) {
+  async function resolve(req: FastifyRequest, action?: DeskAction) {
     const { documentId } = docs.parse(req.params)
     return { id: documentId, ...(await access(ctx, req, action)) }
   }
@@ -202,7 +202,10 @@ export function installDocuments(ctx: Context) {
   })
 
   app.put(detail, { bodyLimit: maxSnapshot * 2 }, async (req) => {
-    const { id, actor, workspaceId, projectId } = await resolve(req, '문서 편집')
+    const { id, actor, workspaceId, projectId } = await resolve(req, {
+      action: 'document.edit',
+      label: '문서 편집'
+    })
     const data = edit.parse(req.body)
     if (
       (data.snapshot !== undefined) !== (data.plainText !== undefined) ||
@@ -212,10 +215,18 @@ export function installDocuments(ctx: Context) {
     if (data.snapshot) {
       await inspect(data.snapshot)
       // Decoding is asynchronous. Check this session again before committing.
-      await access(ctx, req, '문서 편집')
+      const current = await ctx.security.actor(req, workspaceId, true, projectId)
+      if (current.user.id !== actor.user.id || current.deviceId !== actor.deviceId)
+        fail(403, 'login_changed')
     }
     const result = await db.transaction(async (tx) => {
       await lockProject(tx, projectId)
+      if (
+        !(await tx.one(
+          sql`SELECT id FROM projects WHERE id=${projectId} AND workspace_id=${workspaceId} AND archived_at IS NULL`
+        ))
+      )
+        fail(404, 'project_not_found')
       const current = await load(tx, projectId, id)
       if (current.revision !== data.revision) fail(409, 'stale_document', { revision: current.revision })
       if (current.archivedAt && data.archived !== false) fail(409, 'archived_document')

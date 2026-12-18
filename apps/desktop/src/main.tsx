@@ -270,6 +270,17 @@ function Layout({
         notify('받은 편지함에서 확인하세요 · ' + e.label)
         break
       case 'auth:notice':
+        // The local issue view provides Undo and the page displays its actual
+        // save state. A second generic toast would cover those controls.
+        if (e.feedbackSurface === 'issues' && route?.section === 'issues') break
+        if (
+          e.feedbackSurface === 'document' &&
+          !route &&
+          document
+            .querySelector('.d-desk:not([hidden]) .dp-view:not([hidden]) .dp-saved')
+            ?.getClientRects().length
+        )
+          break
         notify(e.label)
         break
       case 'ws:error':

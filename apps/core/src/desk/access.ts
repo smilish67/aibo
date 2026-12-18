@@ -6,7 +6,8 @@ import { sql, type Query } from '../../db/connect.ts'
 
 export const projectRoot = '/api/workspaces/:workspaceId/projects/:projectId'
 export const projectKeys = z.object({ workspaceId: Id, projectId: Id })
-export async function access(ctx: Context, req: FastifyRequest, action?: string) {
+export type DeskAction = string | { action: 'document.edit'; label: string }
+export async function access(ctx: Context, req: FastifyRequest, action?: DeskAction) {
   const { workspaceId, projectId } = projectKeys.parse(req.params)
   const actor = await ctx.security.actor(req, workspaceId, !!action, projectId)
   if (
@@ -15,8 +16,10 @@ export async function access(ctx: Context, req: FastifyRequest, action?: string)
     ))
   )
     fail(404, 'project_not_found')
-  if (action)
-    await ctx.security.guard(actor, { tier: 1, action: 'project.edit', label: action, projectId })
+  if (action) {
+    const operation = typeof action === 'string' ? { action: 'project.edit', label: action } : action
+    await ctx.security.guard(actor, { tier: 1, ...operation, projectId })
+  }
   return { actor, projectId, workspaceId }
 }
 export const audience = (a: Actor) => ({ workspaceId: a.workspaceId, userId: a.user.id })

@@ -84,7 +84,12 @@ export const ServerEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('character:active'), handle: Id }),
   z.object({ type: z.literal('app:changed'), appId: Id }),
   z.object({ type: z.literal('arcadia:question'), questionId: Id }),
-  z.object({ type: z.literal('auth:notice'), label: z.string() }),
+  z.object({
+    type: z.literal('auth:notice'),
+    label: z.string(),
+    // A mounted surface can provide the outcome and Undo in a single notice.
+    feedbackSurface: z.enum(['issues', 'document']).optional()
+  }),
   z.object({ type: z.literal('google:reauth') }),
   z.object({ type: z.literal('ws:error'), code: Id }),
   z.object({ type: z.literal('ws:pong') })

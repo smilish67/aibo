@@ -2,6 +2,8 @@
 
 For product decisions use [the handover](AIBO-HANDOVER-SPEC.md) exclusively. This describes inter-package plumbing. All workers branch from the coordinator's published wave base.
 
+On the UX branch apply [the owner's UX rules](UX-RULES.md) and [the revised upstream scope](ux/upstream.md) as recorded in AGENTS.md. The coordinator's additive `auth:notice.feedbackSurface` is a display hint for local issue Undo and document save status. Clients without the named surface retain the generic notice. An event never grants permission, confirms a write or resolves an approval.
+
 ## Ownership and integration
 
 Core install functions are async named exports with the Module signature in apps/core/src/contract.ts. Root coordinator composes them in apps/core/src/main.ts, owns app.ts, hosting, board and anchor persistence, delegated execution, studio UI, shared client and integration tests. @fastify/websocket and @fastify/multipart are already registered. Do not register a second copy.

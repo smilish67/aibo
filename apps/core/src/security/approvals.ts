@@ -55,7 +55,15 @@ export function approvals(ctx: Context, publish: Publish, onReject: (id: string)
     if (tier === 0) return
     Label.parse(label)
     const target = { workspaceId, userId: user.id }
-    if (tier === 1) return publish(target, { type: 'auth:notice', label })
+    if (tier === 1) {
+      // Only hint at known UI surfaces. Never expose an arbitrary guard
+      // action, which can contain deployment-specific identifiers.
+      const notice = { type: 'auth:notice', label } as const
+      if (action === 'work.trash' || action === 'work.restore')
+        return publish(target, { ...notice, feedbackSurface: 'issues' })
+      if (action === 'document.edit') return publish(target, { ...notice, feedbackSurface: 'document' })
+      return publish(target, notice)
+    }
     z.string().min(1).max(200).parse(action)
     if (approvalId === undefined) {
       const id = await enqueue(db, actor, input, new Date(Date.now() + 15 * 60_000).toISOString())

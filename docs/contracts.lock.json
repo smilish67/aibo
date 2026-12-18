@@ -15,7 +15,7 @@
   "docs/AIBO-HANDOVER-SPEC.md": "770ab8fbc984e485f9ec8df1a9b2864aa849cf169f40497d5dfc5403719a8e36",
   "packages/protocol/package.json": "bfa918c709dc43f483b1f08f67ccde2d21a5d00e78032f8bc62b90ff4b1cb1a1",
   "packages/protocol/src/domain.ts": "fb99d45e66a87169b1b43f0cbbc54bc7e832336068c6e02a3af76688a8a947c7",
-  "packages/protocol/src/events.ts": "6c9a3f9f0366cb9983ae13c09ed6cfd156236f0d38e9bd725c19affae25db106",
+  "packages/protocol/src/events.ts": "42e91d1f5fa33c9ecdddff468c7d8f76b78d6a397fee91a5bc3316c075ec9c1f",
   "packages/protocol/src/index.ts": "84e906e1b43c3342bfe286f610d7eca3cb7650c52002d0314bfcf0a46e3dcdbf",
   "packages/protocol/src/wire.ts": "a73965596b9463313f6488f2558db26b0d36aa3fed35b7091944158dd6a147ae",
   "packages/protocol/test/protocol.test.ts": "b7ad9f36d91ae3dec2bdb47f35e2d8f4e7986f87debfa3cac4f824cfce3ec95c"

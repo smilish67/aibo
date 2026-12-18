@@ -248,6 +248,15 @@ test('Tier 0/1, exact pending, rejection, scope and atomic Tier 2 consumption, g
   const notice = message(ws)
   await gate(a.actor, { ...input, tier: 1 })
   assert.deepEqual(await notice, { type: 'auth:notice', label: input.label })
+  for (const [action, feedbackSurface] of [
+    ['work.trash', 'issues'],
+    ['work.restore', 'issues'],
+    ['document.edit', 'document']
+  ]) {
+    const inline = message(ws)
+    await gate(a.actor, { ...input, action, tier: 1 })
+    assert.deepEqual(await inline, { type: 'auth:notice', label: input.label, feedbackSurface })
+  }
   const queue = a.path + '/approvals'
   assert.deepEqual(await f.api(queue, a.cookie), [])
   const pending = message(ws)
