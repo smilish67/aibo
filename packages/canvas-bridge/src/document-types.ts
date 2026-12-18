@@ -21,6 +21,14 @@ export interface DocumentOptions {
   onModeChange?: (mode: DocumentMode) => void
 }
 
+export interface ReferenceLocation {
+  targetId: string
+  blockId: string
+  kind: 'block' | 'database' | 'note'
+  preview: string
+  properties?: { name: string; value: string }[]
+}
+
 export interface DocumentHandle {
   setMode(mode: DocumentMode): void | Promise<void>
   /** Merge a remote update into the current document without discarding local edits. */
@@ -32,6 +40,8 @@ export interface DocumentHandle {
   focusStart?(prepend?: string): void | Promise<void>
   setDocuments?(documents: DocumentChoice[]): void
   references?(): string[]
+  referenceLocations?(): ReferenceLocation[]
+  focusReference?(location: ReferenceLocation): Promise<boolean>
   markdown?(): string | Promise<string>
   html?(): string | Promise<string>
   exportFile?(format: 'markdown' | 'html'): Promise<Blob>
