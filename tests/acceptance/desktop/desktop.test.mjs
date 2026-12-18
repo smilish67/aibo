@@ -27,6 +27,11 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
   await field('노트 편집').fill(draft)
   await freeTab('웹 브라우저')
   await field('웹 주소').fill('미전송 주소')
+  await response(root + '/tabs', () => page.keyboard.press('Control+w'), 'PUT')
+  assert.equal(await tab('웹 브라우저').count(), 0)
+  await response(root + '/tabs', () => button('실행 취소').click(), 'PUT')
+  assert.equal(await field('웹 주소').inputValue(), '미전송 주소')
+  assert.equal((await api(root + '/tabs')).tabs.at(-1).url, undefined)
   await response(root + '/tabs', () => tab('회의록').click(), 'PUT')
   const first = await api(root + '/tabs')
   assert.deepEqual(

@@ -41,6 +41,7 @@ import {
 } from './shared'
 import { clampRightSidebarPanelWidth } from './orca'
 import { Assistant, useConversation } from './assistant'
+import { replaceLink } from './links'
 import { Desk } from './desk'
 import { Global, useInbox } from './global'
 import { consumeLink } from './links'
@@ -51,6 +52,7 @@ function Shell(props: ShellProps) {
   const root = workspacePath(workspace.id)
   const [route, navigate] = useState<Route>()
   const [target, direct] = useState<Spotlight>()
+  const [waiting, waitForProject] = useState<Spotlight>()
   const [toast, show] = useState<{ text: string; undo?: () => void }>()
   const [background, queue] = useState<string>()
   const [refs, remember] = useState<Record<string, RefChip[]>>({})
@@ -81,6 +83,10 @@ function Shell(props: ShellProps) {
     )
   }
   const go = (section: Section, id?: string) => {
+    waitForProject(undefined)
+    if (id && (section === 'issues' || section === 'channels'))
+      replaceLink(workspace.id, { kind: section === 'issues' ? 'issue' : 'thread', id })
+    else replaceLink()
     navigate({ section, id, key: ++key.current, returnTo: route?.returnTo ?? p ?? undefined })
     direct(undefined)
   }
@@ -94,6 +100,8 @@ function Shell(props: ShellProps) {
     }
   }, [workspace.id])
   const back = (project?: string) => {
+    waitForProject(undefined)
+    replaceLink()
     const destination = project ?? route?.returnTo
     if (destination && projects.some((item) => item.id === destination)) selectProject(destination)
     navigate(undefined)
@@ -101,6 +109,7 @@ function Shell(props: ShellProps) {
   }
   function spot(event: Spotlight) {
     if (!projects.some((x) => x.id === event.projectId)) {
+      waitForProject(event)
       void props.refresh()
       return
     }
@@ -111,6 +120,18 @@ function Shell(props: ShellProps) {
     back(event.projectId)
     direct(event)
   }
+  useEffect(() => {
+    if (!waiting) return
+    if (projects.some((item) => item.id === waiting.projectId)) {
+      spot(waiting)
+      return
+    }
+    const timeout = setTimeout(() => {
+      waitForProject(undefined)
+      notify('이 프로젝트를 찾지 못했습니다. 접근 권한과 연결을 확인하세요.')
+    }, 4000)
+    return () => clearTimeout(timeout)
+  }, [waiting, projects])
   function focus(projectId: string, blockId?: string) {
     spot({ type: 'aibo:spotlight', projectId, blockId, tabId: 'board', durationMs: 2500 })
   }
@@ -514,6 +535,7 @@ function Layout({
                 key={w.id}
                 onClick={() => {
                   close()
+                  replaceLink()
                   h.selectWorkspace(w.id)
                 }}
               >
@@ -521,7 +543,12 @@ function Layout({
                 {w.name}
               </button>
             ))}
-            <button onClick={() => run(h.logout)}>
+            <button
+              onClick={() => {
+                replaceLink()
+                run(h.logout)
+              }}
+            >
               <LogOut />
               로그아웃
             </button>

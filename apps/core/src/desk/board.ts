@@ -275,11 +275,26 @@ export function installBoard(ctx: Context) {
     const data = input.parse(req.body)
     if (data.cardType === 'artifact') fail(400, 'agent_output_required')
     await validate(ctx, actor, projectId, data.cardType, data.payload)
-    const value = await db.transaction(async (tx) => {
+    const { value, fresh } = await db.transaction(async (tx) => {
       await lockProject(tx, projectId)
-      return insertCard(tx, actor, projectId, data)
+      // A quick 'add reference' click may be retried before the host opens
+      // the project. Only an explicit position requests a second instance.
+      if (
+        data.cardType === 'live_ref' &&
+        !data.id &&
+        data.x === undefined &&
+        data.y === undefined &&
+        (data.payload.refType === 'thread' || data.payload.refType === 'issue')
+      ) {
+        const payload = tx.dialect === 'pg' ? sql`payload_json::json` : sql`payload_json`
+        const row = await tx.one<Row>(sql`SELECT * FROM board_cards WHERE project_id=${projectId}
+          AND card_type='live_ref' AND (${payload} ->> 'refType')=${data.payload.refType}
+          AND (${payload} ->> 'refId')=${data.payload.refId} ORDER BY created_at,id LIMIT 1`)
+        if (row) return { value: card(row), fresh: false }
+      }
+      return { value: await insertCard(tx, actor, projectId, data), fresh: true }
     })
-    await announceCard(ctx, actor, value)
+    if (fresh) await announceCard(ctx, actor, value)
     return value
   })
   app.put(path + '/:id', async (req) => {

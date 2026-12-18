@@ -105,11 +105,12 @@ export function workspaces(
     const { workspaceId } = key.parse(req.params)
     await security.actor(req, workspaceId, true)
     const { name, keyPrefix, description } = projectInput.parse(req.body)
-    return (
+    const created =
       (await db.one<Project>(sql`INSERT INTO projects(id,workspace_id,name,key_prefix,description)
       VALUES(${randomUUID()},${workspaceId},${name},${keyPrefix},${description})
       ON CONFLICT DO NOTHING RETURNING ${projectFields}`)) ?? fail(409, 'key_taken')
-    )
+    await security.publish({ workspaceId }, { type: 'project:changed', projectId: created.id })
+    return created
   })
   app.get(detail, async (req) => {
     const { workspaceId, projectId } = projectKey.parse(req.params)

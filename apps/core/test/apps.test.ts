@@ -47,6 +47,8 @@ test('Core startup triggers both background jobs in the configured local minute'
 async function setup(t: TestContext) {
   const f = await fixture(t, [installApps, installDesk])
   const { actor, ctx, p, app, base } = f
+  // Finish the startup minute tick before the fixture promotes its first app.
+  await app.ready()
   const guards: GuardInput[] = []
   ctx.security.guard = async (_actor, input) => {
     guards.push(input)

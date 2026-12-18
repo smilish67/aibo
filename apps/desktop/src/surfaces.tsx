@@ -33,10 +33,17 @@ export function Browser({
   path,
   p,
   patch,
+  drafts,
   wait
-}: Surface & { p: string; wait: () => Promise<void> }) {
+}: Surface & { p: string; wait: () => Promise<void>; drafts: Map<string, TabDraft> }) {
   const { notify, insert, run, writable } = useHost()
-  const [address, set] = useState(tab.url || '')
+  const [address, set] = useState(() => drafts.get(tab.id)?.text ?? tab.url ?? '')
+  useEffect(() => {
+    if (address !== (tab.url ?? '')) drafts.set(tab.id, { text: address, base: tab.url ?? '' })
+    return () => {
+      drafts.delete(tab.id)
+    }
+  }, [drafts, address, tab.id, tab.url])
   const [version, refresh] = useState(0)
   const [manage, launch] = useState(false)
   const url = webUrl(tab.url)
@@ -228,7 +235,7 @@ export function changes(before: string, after: string) {
   }
   return out.concat(a.slice(m, m + 3).map((s) => '  ' + s)).join('\n')
 }
-export type NoteDraft = { text: string; base: string; revision?: number }
+export type TabDraft = { text: string; base: string; revision?: number }
 export function Viewer({
   tab,
   path,
@@ -236,7 +243,7 @@ export function Viewer({
   card,
   refresh,
   drafts
-}: Surface & { card?: BoardCard; refresh: () => void; drafts: Map<string, NoteDraft> }) {
+}: Surface & { card?: BoardCard; refresh: () => void; drafts: Map<string, TabDraft> }) {
   const { client, run, writable } = useHost()
   const attachment = string(card?.payload.attachmentId)
   const url = attachment ? path + '/files/' + encodeURIComponent(attachment) : undefined
@@ -249,7 +256,7 @@ export function Viewer({
   const [original, compare] = useState<{ name: string; text: string }>()
   const baseline = useRef<HTMLInputElement>(null)
   const [retry, load] = useState(0)
-  const [edit, write] = useState<NoteDraft | undefined>(() => drafts.get(tab.id))
+  const [edit, write] = useState<TabDraft | undefined>(() => drafts.get(tab.id))
   useEffect(() => {
     if (edit) drafts.set(tab.id, edit)
     return () => {
@@ -442,7 +449,13 @@ function ChangeView({ before, after }: { before: string; after: string }) {
 }
 type Session = { id: string; title: string }
 type Command = { text: string; enter?: boolean } | { key: 'ctrlC' | 'tab' | 'arrowUp' | 'arrowDown' }
-export function Terminal({ path, tab, patch, active }: Surface & { active: boolean }) {
+export function Terminal({
+  path,
+  tab,
+  patch,
+  active,
+  drafts
+}: Surface & { active: boolean; drafts: Map<string, TabDraft> }) {
   const { client, run, go, writable, notify } = useHost()
   const base = path + '/terminal/sessions'
   const list = useResource<Session[]>(base)
@@ -455,6 +468,12 @@ export function Terminal({ path, tab, patch, active }: Surface & { active: boole
   const display = useRef<HTMLPreElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const cursor = useRef<string | undefined>(undefined)
+  useEffect(
+    () => () => {
+      drafts.delete(tab.id)
+    },
+    [drafts, tab.id, id]
+  )
   const url = base + '/' + encodeURIComponent(id || '')
   useEffect(() => {
     set('')
@@ -589,6 +608,7 @@ export function Terminal({ path, tab, patch, active }: Surface & { active: boole
                 e.preventDefault()
                 send({ text: input.current!.value, enter: true })
                 input.current!.value = ''
+                drafts.delete(tab.id)
               }}
             >
               <input
@@ -597,6 +617,12 @@ export function Terminal({ path, tab, patch, active }: Surface & { active: boole
                 autoComplete="off"
                 spellCheck={false}
                 aria-label="명령 입력"
+                key={id}
+                defaultValue={drafts.get(tab.id)?.base === id ? drafts.get(tab.id)?.text : ''}
+                onChange={(e) => {
+                  if (e.target.value) drafts.set(tab.id, { text: e.target.value, base: id })
+                  else drafts.delete(tab.id)
+                }}
                 disabled={!!error}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing) return

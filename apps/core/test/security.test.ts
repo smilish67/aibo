@@ -136,7 +136,11 @@ test('registration, password validation, device login, origin, authenticated loo
 test('changing a project prefix renames keys atomically while keeping issue and link IDs stable', async (t) => {
   const f = await fixture(t)
   const { path, cookie, actor } = await f.account()
+  const listener = await f.socket(cookie, actor.workspaceId)
+  const created = message(listener)
   const p = await f.api(path + '/projects', cookie, 'POST', { name: '제품', keyPrefix: 'AB' })
+  assert.deepEqual(await created, { type: 'project:changed', projectId: p.id })
+  listener.close()
   await f.api(path + '/projects', cookie, 'POST', { name: '연구', keyPrefix: 'LAB' })
   const issue = randomUUID(),
     state = randomUUID()
@@ -307,11 +311,11 @@ test('2FA device-only inbox and approval, one-use callback and byte wipe, no per
   const f = await fixture(t)
   const a = await f.account()
   const other = await f.login(a.login)
+  const opts = await anchor(f, a)
   const ws = await f.socket(other.cookie, a.actor.workspaceId)
   const target = await f.socket(a.cookie, a.actor.workspaceId)
   const events: ServerEvent[] = []
   target.on('message', (raw) => events.push(ServerEvent.parse(JSON.parse(raw.toString()))))
-  const opts = await anchor(f, a)
   const body = { code: '012345' }
   let bytes: Uint8Array | undefined
   let calls = 0

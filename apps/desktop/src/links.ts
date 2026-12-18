@@ -34,9 +34,23 @@ export function readLink(query: URLSearchParams, workspace: string): SharedLink 
 export function consumeLink(workspace: string) {
   const url = new URL(location.href)
   const link = readLink(url.searchParams, workspace)
-  if (!link) return
+  if (link?.kind === 'invalid') replaceLink()
+  return link
+}
+
+/** Keep only stable keys for refresh. Recheck permissions on every navigation. */
+export function replaceLink(workspace?: string, link?: Exclude<SharedLink, { kind: 'invalid' }>) {
+  const url = new URL(location.href)
+  if (!link && !targets.some((k) => url.searchParams.has(k))) return
   // Keep OAuth redirects, host parameters and unrelated fragments intact.
   for (const key of [...targets, 'project', 'workspace', 'mode']) url.searchParams.delete(key)
-  history.replaceState(history.state, '', url)
-  return link
+  if (workspace && link) {
+    url.searchParams.set('workspace', workspace)
+    url.searchParams.set(link.kind, link.id)
+    if (link.kind === 'document') {
+      url.searchParams.set('project', link.projectId)
+      url.searchParams.set('mode', link.mode)
+    }
+  }
+  if (url.href !== location.href) history.replaceState(history.state, '', url)
 }

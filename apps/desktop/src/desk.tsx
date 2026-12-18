@@ -35,7 +35,7 @@ import {
   type Spotlight
 } from './shared'
 import { Board } from './board'
-import { Browser, Viewer, Terminal, type NoteDraft } from './surfaces'
+import { Browser, Viewer, Terminal, type TabDraft } from './surfaces'
 
 const kinds = {
   board: ['보드', LayoutGrid],
@@ -124,8 +124,8 @@ function useTabs(path: string) {
   function restore(
     previous: TabSpace,
     closed: Tab[],
-    drafts: Map<string, NoteDraft>,
-    edits: Map<string, NoteDraft>
+    drafts: Map<string, TabDraft>,
+    edits: Map<string, TabDraft>
   ) {
     const current = latest.current
     if (!current || current.projectId !== previous.projectId) return
@@ -194,7 +194,7 @@ export function Desk({ active, project, target, setSight }: Props) {
   const strip = useRef<HTMLDivElement>(null)
   const modal = dialog === 'plus' || chosen
   const [closing, lock] = useState(false)
-  const drafts = useRef(new Map<string, NoteDraft>())
+  const drafts = useRef(new Map<string, TabDraft>())
   const [restored, markRestored] = useState(false)
   useEffect(() => {
     if (restored || !anchors.data || !focused) return
@@ -279,13 +279,13 @@ export function Desk({ active, project, target, setSight }: Props) {
   }, [target, active, space])
   function offerUndo(before: TabSpace, closed: Tab[]) {
     if (!closed.length) return
-    const edits = new Map<string, NoteDraft>()
+    const edits = new Map<string, TabDraft>()
     for (const t of closed) {
       const edit = drafts.current.get(t.id)
       if (edit) edits.set(t.id, edit)
     }
     const summary = closed.length > 1 ? '탭 ' + closed.length + '개' : '‘' + closed[0].title + '’ 탭'
-    notify(summary + ' 닫음' + (edits.size ? ' · 저장하지 않은 메모 포함' : ''), () => {
+    notify(summary + ' 닫음' + (edits.size ? ' · 입력 중이던 내용 포함' : ''), () => {
       void tabs.restore(before, closed, drafts.current, edits)?.then(() => anchors.reload())
     })
   }
@@ -551,9 +551,22 @@ export function Desk({ active, project, target, setSight }: Props) {
                   drafts={drafts.current}
                 />
               ) : t.kind === 'terminal' ? (
-                <Terminal path={path} tab={t} patch={patch} active={active && shown} />
+                <Terminal
+                  path={path}
+                  tab={t}
+                  patch={patch}
+                  active={active && shown}
+                  drafts={drafts.current}
+                />
               ) : (
-                <Browser tab={t} p={p} path={path} patch={patch} wait={tabs.wait} />
+                <Browser
+                  tab={t}
+                  p={p}
+                  path={path}
+                  patch={patch}
+                  wait={tabs.wait}
+                  drafts={drafts.current}
+                />
               )}
             </div>
           )
