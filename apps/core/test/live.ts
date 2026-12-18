@@ -10,11 +10,11 @@ import { installSecurity } from '../src/security/index.ts'
 import type { Context, Module } from '../src/contract.ts'
 
 /** Disposable private operator, project and loopback API with the real origin/cookie guard. */
-export async function live(t: TestContext, modules: Module[]) {
+export async function live(t: TestContext, modules: Module[], database = 'sqlite::memory:') {
   delete process.env.PUBLIC_ORIGIN
   for (const k of Object.keys(process.env)) if (k.startsWith('GOOGLE_')) delete process.env[k]
   const data = await mkdtemp(join(tmpdir(), 'aibo-live-'))
-  const db = await connect('sqlite::memory:')
+  const db = await connect(database)
   let ctx!: Context
   const app = await createApp(
     db,

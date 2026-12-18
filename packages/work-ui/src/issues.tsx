@@ -417,7 +417,7 @@ function Detail({
           </small>
           <div className="aw-actions">
             {p.onDelegate && (
-              <button onClick={() => p.onDelegate?.(row.issueKey + ' ' + row.title, row.projectId)}>
+              <button onClick={() => p.onDelegate?.(row.issueKey + ' 이슈를 맡아 줘', row.projectId)}>
                 <Sparkles />
                 아이보에게 위임
               </button>

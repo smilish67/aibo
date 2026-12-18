@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Portrait, enableAudio, transcribe, useSpeech, type ShellProps } from '@aibo/client'
+import {
+  Portrait,
+  enableAudio,
+  instructionLabel,
+  transcribe,
+  useSpeech,
+  type ShellProps
+} from '@aibo/client'
 import { ArrowUp, Eye, Image, Mic, Sparkles, Square, Volume2, X } from 'lucide-react'
 import { failure, useHost, type RefChip } from './shared'
 
@@ -39,7 +46,7 @@ export function useConversation({ client }: ShellProps, notify: (s: string) => v
     }
     const adjust = (n: number) => mark((prev) => ({ ...prev, [p]: (prev[p] || 0) + n }))
     adjust(1)
-    append(p, { id: crypto.randomUUID(), mine: true, text })
+    append(p, { id: crypto.randomUUID(), mine: true, text: instructionLabel(text) })
     try {
       const r = await client.instruct(p, text, ids)
       if (r.queued) notify('연결되면 자동으로 전송합니다.')

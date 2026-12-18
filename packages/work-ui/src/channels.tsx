@@ -419,7 +419,7 @@ function MessageItem({ chat, m, feed }: { chat: Chat; m: Row; feed: ReturnType<t
               <button
                 onClick={() => {
                   show(false)
-                  p.onDelegate?.(safeTitle, project)
+                  p.onDelegate?.('스레드 위임: ' + m.id, project)
                 }}
               >
                 <Sparkles />

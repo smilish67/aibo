@@ -230,3 +230,6 @@ export class WorkspaceClient implements AiboClient {
     }
   }
 }
+export function instructionLabel(text: string) {
+  return /^스레드 위임: [0-9a-f-]{36}$/i.test(text) ? '이 대화에서 후속 작업을 정리해 줘.' : text
+}

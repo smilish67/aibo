@@ -96,8 +96,13 @@ async function setLabels(tx: Query, p: string, id: string, labels: string[]) {
       )}`
     )
 }
-export async function createIssue(tx: Query, a: Actor, p: string, data: z.infer<typeof input>) {
-  const id = randomUUID()
+export async function createIssue(
+  tx: Query,
+  a: Actor,
+  p: string,
+  data: z.infer<typeof input>,
+  id: string = randomUUID()
+) {
   const { prefix, n } = await existing<{ prefix: string; n: number }>(
     tx,
     sql`UPDATE projects SET next_issue_number=next_issue_number+1 WHERE workspace_id=${a.workspaceId} AND id=${p} AND archived_at IS NULL RETURNING key_prefix AS prefix,next_issue_number-1 AS n`

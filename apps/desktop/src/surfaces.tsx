@@ -27,7 +27,7 @@ import {
 } from './shared'
 
 type Surface = { tab: Tab; path: string; patch: (data: Partial<Tab>) => void }
-type Device = { id: string; current: boolean }
+type Device = { id: string; current: boolean; createdAt: string }
 export function Browser({
   tab,
   path,
@@ -146,7 +146,11 @@ function Worker({
                   .filter((d) => !d.current)
                   .map((d) => (
                     <option value={d.id} key={d.id}>
-                      {d.id}
+                      {new Date(d.createdAt).toLocaleString('ko-KR', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short'
+                      })}{' '}
+                      로그인 · {d.id.slice(-6)}
                     </option>
                   ))}
               </select>

@@ -11,6 +11,7 @@ import { message, replyToMention } from '../work/messages.ts'
 import { inference, scrub, type Inference, type Dialogue } from './model.ts'
 import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
 import { personal } from './personal.ts'
+import { workAction } from './actions.ts'
 
 const prompt = z
   .string()
@@ -118,7 +119,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         const note = memo(text)
         if (note && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
         const goal = text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/)?.[1]?.trim()
-        if (goal) {
+        if (goal && !cards.length) {
           await ctx.security.guard(a, {
             tier: 1,
             action: 'anchor.create',
@@ -132,13 +133,28 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
             { title: goal.slice(0, 64), goalPrompt: goal },
             sessionId
           )
+          const read = (await tools.read?.(a, p, goal)) ?? (await projectIssues(ctx, p, goal))
+          if (read) await record('tool', '세션 자료 확인')
           return {
-            text: '“' + entry.title + '” 세션을 보드에 열었어요.',
+            text: '“' + entry.title + '” 세션을 보드에 열었어요.' + (read ? '\n' + read.text : ''),
             anchorId: entry.id,
             target: { tabId: 'board', blockId: entry.id }
           }
         }
         if (!cards.length) {
+          const action = await workAction(ctx, a, p, sessionId, text)
+          if (action) {
+            privateLookup = text.startsWith('스레드 위임:') || !!action.anchorId
+            await record(
+              'tool',
+              action.anchorId
+                ? '세션에서 후속 작업 검토'
+                : privateLookup
+                  ? '스레드 검토'
+                  : '이슈 작업 확인'
+            )
+            return action
+          }
           const personalReply = await personal(ctx, a, p, text)
           if (personalReply) {
             privateLookup = true
@@ -166,8 +182,15 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           : {
               text: '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
             }
+        // Do not export channel or personal Drive contents through the answer adapter.
+        if (cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))) return fallback
         const references = cards.slice(0, 24).map((c) => summary(c).slice(0, 1200))
-        const rules = (await ctx.hooks.context?.(a)) ?? ''
+        const rules = ((await ctx.hooks.context?.(a)) ?? '')
+          .split('\n')
+          .filter(
+            (line) => !line.startsWith('- [프로젝트 ') || line.startsWith('- [프로젝트 ' + p + '] ')
+          )
+          .join('\n')
         const result = await model(a, {
           prompt: text,
           references,
