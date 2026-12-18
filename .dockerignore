@@ -9,6 +9,8 @@
 **/.cache
 **/__pycache__
 **/.secrets
-**/*.db*
-**/*.sqlite*
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
 **/*.log

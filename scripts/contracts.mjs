@@ -37,6 +37,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
   .toString()
   .split('\0')
   .filter(Boolean)
+for (const path of paths) assert(files.includes(path), 'Ignored contract file ' + path)
 for (const file of files) {
   assert(
     !/\.moc3$|\.model3\.json$|cubism(core|sdk)|(^|\/)cubism[^/]*\/|(^|\/)\.env($|\.(?!example$))/i.test(
