@@ -5,6 +5,22 @@
   "type": "module",
   "license": "MIT",
   "exports": "./src/index.ts",
+  "imports": {
+    "#blocksuite": {
+      "types": "./engine/blocksuite.ts",
+      "default": "./dist/blocksuite.js"
+    },
+    "#engine": {
+      "types": "./src/engine.d.ts",
+      "default": "./engine/board.ts"
+    }
+  },
+  "scripts": {
+    "prepare": "node build.mjs",
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run typecheck && tsx --test test/*.test.ts"
+  },
   "dependencies": {
     "@aibo/protocol": "1.0.0",
     "@blocksuite/store": "0.22.4",
