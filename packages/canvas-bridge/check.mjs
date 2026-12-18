@@ -11,11 +11,12 @@ const config = ts.getParsedCommandLineOfConfigFile(
     }
   }
 )
+config.fileNames.push(...ts.sys.readDirectory('editor', ['.ts']))
 const host = ts.createCompilerHost(config.options)
 const cache = ts.createModuleResolutionCache(process.cwd(), host.getCanonicalFileName, config.options)
 host.resolveModuleNameLiterals = (names, file, redirectedReference, options) =>
-  names.map(({ text }) =>
-    ts.resolveModuleName(
+  names.map(({ text }) => {
+    const result = ts.resolveModuleName(
       text === 'zod' && /node_modules[\\/]@blocksuite[\\/]/.test(file) ? 'zod/v3' : text,
       file,
       options,
@@ -23,7 +24,19 @@ host.resolveModuleNameLiterals = (names, file, redirectedReference, options) =>
       cache,
       redirectedReference
     )
-  )
+    // AFFiNE exports implementation TS compiled against different DOM and
+    // hast definitions. Consume its matching published declarations.
+    const mod = result.resolvedModule
+    if (mod && /^@blocksuite\/(affine|data-view)/.test(text)) {
+      const declaration = mod.resolvedFileName.replace('/src/', '/dist/').replace(/\.ts$/, '.d.ts')
+      if (ts.sys.fileExists(declaration))
+        return {
+          ...result,
+          resolvedModule: { ...mod, resolvedFileName: declaration, extension: ts.Extension.Dts }
+        }
+    }
+    return result
+  })
 const program = ts.createProgram(config.fileNames, config.options, host)
 const errors = config.errors.concat(ts.getPreEmitDiagnostics(program))
 if (errors.length) {
