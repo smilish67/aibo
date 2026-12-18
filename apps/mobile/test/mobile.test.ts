@@ -28,6 +28,8 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
   await mkdir(shots, { recursive: true })
   let ctx!: Context
   let actor!: Actor
+  let spokenTarget: string | undefined
+  const delivered: string[] = []
   let accepted = false,
     limit = 25,
     runs = 0,
@@ -71,10 +73,22 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
           const { projectId } = req.params as { projectId: string }
           const a = await security.actor(req, actor.workspaceId, true, projectId)
           received++
+          delivered.push((req.body as { prompt: string }).prompt)
           await security.publish(
             { workspaceId: a.workspaceId, userId: a.user.id },
             { type: 'aibo:reply', text: '검토했어요.', projectId }
           )
+          if (spokenTarget)
+            await security.publish(
+              { workspaceId: a.workspaceId, userId: a.user.id },
+              {
+                type: 'aibo:spotlight',
+                projectId,
+                tabId: 'board',
+                blockId: spokenTarget,
+                durationMs: 2500
+              }
+            )
           return { id: randomUUID(), text: '검토했어요.' }
         })
         const sessions = [
@@ -347,9 +361,15 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
   await field.fill('나중에 전달할 작업')
   await btn('보내기').click()
   await seen('연결되면 자동으로 보낼게요.')
+  await field.fill('메모 오프라인 의견')
+  await btn('보내기').click()
+  await page.waitForFunction(
+    () => document.querySelector<HTMLTextAreaElement>('[aria-label="아이보에게 메시지"]')?.value === ''
+  )
   assert.equal(received, 1)
   await context.setOffline(false)
-  await wait(() => received === 2)
+  await wait(() => received === 3)
+  assert.deepEqual(delivered.slice(1), ['나중에 전달할 작업', '메모: 오프라인 의견'])
   await seen('Aibo Core · 연결됨')
   await tab('업무')
   await seen('화면 확인 부탁해요.')
@@ -377,7 +397,7 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
   await page.getByRole('textbox', { name: '통합 검색' }).fill('자막')
   await page.locator('.aw-hit').first().click()
   await btn('아이보에게 위임').click()
-  await wait(() => received === 3)
+  await wait(() => received === 4)
   await tab('전역 앱')
   await page.getByText('사용량 알림').click()
   await seen('35%')
@@ -492,13 +512,17 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
     return route.fulfill({ json: { text: '음성 요청' } })
   })
   await btn('음성 재확인').click()
+  spokenTarget = id
   await btn('음성 대화 시작').click()
   await btn('녹음 끝내기').waitFor()
   await page.waitForTimeout(450)
   await btn('녹음 끝내기').click()
-  await wait(() => transcript && received === 4)
+  await wait(() => transcript && received === 5)
   await seen('음성 자막 확인')
+  assert.equal(await page.locator('.page[data-readonly]').count(), 0)
   await btn('재생 중지').click()
+  await page.locator('[data-spotlight]').waitFor()
+  await tab('아이보')
   await challenge()
   await seen('확인 1')
   await btn('긴급 확인').click()

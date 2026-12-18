@@ -49,7 +49,10 @@ function Shell(props: ShellProps) {
   const [modal, setModal] = useState<Modal>(null)
   const [toast, setToast] = useState('')
   const [draft, setDraft] = useState<Draft>()
-  const [reply, setReply] = useState<Reply>()
+  const voiceTurn = useRef<{ project: string; target?: Focus } | undefined>(undefined)
+  useEffect(() => {
+    voiceTurn.current = undefined
+  }, [projectId, modal])
   // Keep only the last few turns in memory, scoped to the signed-in workspace.
   const [history, setHistory] = useState(new Map<string, Line[]>())
   const append = useCallback((project: string, from: Line['from'], text: string) => {
@@ -85,11 +88,11 @@ function Shell(props: ShellProps) {
       }
       list.push({ reply, via, at: now })
       append(reply.projectId, 'aibo', reply.text)
-      setReply(reply)
     },
     [append]
   )
   function go(next: Page) {
+    voiceTurn.current = undefined
     setToast('')
     setModal(null)
     setPage(next)
@@ -133,7 +136,11 @@ function Shell(props: ShellProps) {
     window.addEventListener('keydown', shortcuts)
     const unsubscribe = client.subscribe((e) => {
       if (e.type === 'aibo:reply') receive(e, 'ws')
-      if (e.type === 'aibo:spotlight') target(e)
+      if (e.type === 'aibo:spotlight') {
+        const turn = voiceTurn.current
+        if (turn && turn.project === e.projectId) turn.target = e
+        else target(e)
+      }
       if (e.type === 'auth:notice') notify(e.label)
       if (e.type === 'auth:resolved') {
         const action = pending.current.get(e.id)
@@ -170,7 +177,11 @@ function Shell(props: ShellProps) {
       }
       selectProject(p)
       go('home')
-      append(p, 'me', text)
+      append(
+        p,
+        'me',
+        /^스레드 위임: [0-9a-f-]{36}$/i.test(text) ? '이 대화에서 후속 작업을 정리해 줘.' : text
+      )
       try {
         const result = await client.instruct(p, text)
         if (result.queued) notify('재연결하면 지시를 보낼게요.')
@@ -231,7 +242,15 @@ function Shell(props: ShellProps) {
               }}
               draft={draft?.projectId === projectId ? draft : undefined}
               clearDraft={() => setDraft(undefined)}
-              reply={reply?.projectId === projectId ? reply : undefined}
+              hold={(project) => {
+                const turn: { project: string; target?: Focus } = { project }
+                voiceTurn.current = turn
+                return () => {
+                  if (voiceTurn.current !== turn) return
+                  voiceTurn.current = undefined
+                  if (turn.target) target(turn.target)
+                }
+              }}
               receive={(r) => receive(r, 'http')}
             />
           )}

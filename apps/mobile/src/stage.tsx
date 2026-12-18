@@ -19,7 +19,7 @@ type Props = {
   line: (from: Line['from'], text: string) => void
   draft?: Draft
   clearDraft: () => void
-  reply?: Reply
+  hold: (project: string) => () => void
   receive: (r: Reply) => void
 }
 function Orbit() {
@@ -46,7 +46,7 @@ function Orbit() {
   )
 }
 
-export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props) {
+export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) {
   const { workspace, projectId, character, choose, client, network, notify, openBrief } = useMobile()
   const health = useData<{ ready: boolean }>(workspacePath(workspace.id) + '/voice/health', [], 20000)
   const { playing, stop, speak, frame, caption } = useSpeech(workspace.id)
@@ -65,7 +65,6 @@ export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props)
   const [error, show] = useState('')
   const recorder = useRef<MediaRecorder | null>(null)
   const controller = useRef(new AbortController())
-  const askForVoice = useRef(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const history = useRef<HTMLDivElement>(null)
   const pull = usePull('up', openBrief)
@@ -86,20 +85,6 @@ export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props)
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight
   }, [lines, expanded])
-  useEffect(() => {
-    if (!reply) return
-
-    const play = askForVoice.current
-    askForVoice.current = false
-    if (play && character && ready) {
-      void speak({ handle: character.manifest.handle, text: reply.text, emotion: 'neutral' }).catch(
-        () => {
-          fail(true)
-          show('음성을 재생할 수 없어 텍스트로 전환했어요.')
-        }
-      )
-    }
-  }, [reply])
   useEffect(
     () => () => {
       controller.current.abort()
@@ -228,8 +213,20 @@ export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props)
     show('')
     const note = prompt.match(/^(?:메모|보드에 메모|노트)(?:\s*[:：]\s*|\s+)([\s\S]+)/)?.[1]
     const link = !/\s/.test(prompt) && safeLink(prompt)
+    // Play the reply for this HTTP turn, not the next WS event (which could
+    // belong to another device). Keep the stage mounted until playback ends.
+    const release = voice ? hold(projectId) : undefined
+    async function readAnswer(body: string) {
+      if (!voice || !character || !ready || controller.current.signal.aborted) return
+      try {
+        await speak({ handle: character.manifest.handle, text: body, emotion: 'neutral' })
+      } catch {
+        fail(true)
+        show('음성을 재생할 수 없어 텍스트로 전환했어요.')
+      }
+    }
     try {
-      if (file || note || link) {
+      if (file || ((note || link) && client.state === 'online')) {
         let payload: Record<string, unknown>
         if (file) {
           const data = new FormData()
@@ -245,25 +242,31 @@ export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props)
         line('me', file?.name ?? prompt)
         line('aibo', '프로젝트 보드에 저장했어요.')
         notify('보드에 저장했어요.')
+        await readAnswer('프로젝트 보드에 저장했어요.')
       } else {
-        askForVoice.current = voice
         line('me', prompt)
-        const result = await client.instruct(projectId, prompt, blocks)
+        const result = await client.instruct(
+          projectId,
+          note ? '메모: ' + note : prompt,
+          note || link ? [] : blocks
+        )
         if (result.queued) {
-          askForVoice.current = false
           line('aibo', '연결되면 자동으로 보낼게요.')
-        } else receive({ ...result, projectId })
+        } else {
+          receive({ ...result, projectId })
+          await readAnswer(result.text)
+        }
       }
       // A delayed acknowledgement must not discard a new attachment or a new draft.
       setText((current) => (current === text ? '' : current))
       attach((current) => (current === file ? undefined : current))
       setBlocks((current) => (current === blocks ? [] : current))
     } catch (e) {
-      askForVoice.current = false
       show(message(e))
       setText(prompt)
       expand(true)
     } finally {
+      release?.()
       working(false)
     }
   }
