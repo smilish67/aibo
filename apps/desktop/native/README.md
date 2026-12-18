@@ -34,6 +34,40 @@ sha256sum -c Aibo-1.0.0-win32-x64.zip.sha256
 unzip -tq Aibo-1.0.0-win32-x64.zip
 ```
 
+## Self-contained Windows local review edition
+
+Run the following from the repository root on a Linux build host after indexing all release files in Git. Use the same locked Node/npm and Python toolchains as above. Build-time npm packages and the pinned Electron archive must be available to the maker or in their caches.
+
+```sh
+npm ci
+npm run verify
+npm run build
+cd apps/desktop/native
+npm test
+python3 make-win.py --local
+(cd out && sha256sum -c Aibo-Local-1.0.0-win32-x64.zip.sha256)
+check=$(mktemp -d)
+unzip -q out/Aibo-Local-1.0.0-win32-x64.zip -d "$check"
+node test/local.mjs "$check"
+```
+
+The maker stages the Core, adapters and protocol from the desktop source ZIP. It installs the locked production dependencies for those workspaces in a temporary directory with scripts and optional binaries disabled. TypeScript emits ESM and rewrites relative extensions. The Arcadia reader imports the same compiled validator directly. SQL migrations, the snapshot worker, the built desktop and the source offer ship inside `resources/app`. See `apps/desktop/dist/source.html` there for the source ZIP, license and notices. The Orca adaptations below remain unchanged.
+
+Extract the entire unsigned local ZIP into a fresh, short path and launch `Aibo.exe`. Register a new local account using a unique password. This edition needs no additional runtime, downloads, GPU acceleration or services. Its single instance keeps the Chromium profile in `%APPDATA%\AiboLocalReview` and the private SQLite database in `core\aibo.sqlite` there. Local files stay in that profile when the extracted application is replaced. Closing the last window stops its own Core. Scheduled tasks run only while open.
+
+Only the local package manifest selects this mode. The utility process starts the real Core entry point with an allowlisted environment. Its private IPC response follows a successful bind and SQLite health check. Port 4317 on 127.0.0.1 stays fixed for origin-bound storage. If occupied, startup fails closed with exit 7. The shell restricts requests to its own HTTP and WS origin and supplies a fresh per-launch key to Core. Other localhost clients cannot use the UI or API with only a cookie. This assumes a trusted installation and Windows account. The local edition disables external frames, Google handoff, device permission grants and provider configuration. No model service, relay, browser worker, voice runtime or characters are supplied.
+
+### Local checks
+
+The Node test above uses the extracted Core with temporary SQLite, Node IPC standing in for Electron IPC, and a headless Chromium session. It checks denied requests, a competing bind, registration, WebSocket connectivity, a single project at 600 × 400, pointer navigation to issues, Escape back to the board, shutdown, reopening and rejection of the previous launch key.
+
+On Windows, run the following in a fresh extraction of the **local** edition. The hidden check uses an ephemeral port, creates its own temporary profile, waits for the sign-in form, then closes Core without signing in. Exit 0 indicates success. Codes 2–6 follow the host check below, 7 means Core failed to start or exited unexpectedly and 8 means shutdown failed.
+
+```powershell
+$p = Start-Process .\Aibo.exe -ArgumentList '--aibo-check' -WindowStyle Hidden -Wait -PassThru
+$p.ExitCode
+```
+
 ## Section 9 verification
 
 Run `Aibo.exe --aibo-check` to load the real Core sign-in form in a hidden, temporary profile. It exits without entering credentials or requesting device access. Exit 0 means the form rendered, 2 indicates a connection failure, 3 a timeout, 4 a renderer failure, 5 an unexpected origin and 6 a missing sign-in form.

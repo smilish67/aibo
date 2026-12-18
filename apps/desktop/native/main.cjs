@@ -4,21 +4,23 @@ const { mkdirSync, mkdtempSync, rmSync } = require('node:fs')
 const { coreOrigin, desktop, preview, microphone } = require('./policy.cjs')
 const { restore, installLifecycle } = require('./orca.cjs')
 
-const origin = coreOrigin(process.env.AIBO_CORE_ORIGIN)
-const home = origin + '/'
-const consent = origin + '/api/google/start'
+// Only the separately built review archive opts in. Never select it by URL or environment.
+const local = require('./package.json').aiboLocal ? require('./local.cjs') : null
+let origin = local ? null : coreOrigin(process.env.AIBO_CORE_ORIGIN)
+const finish = local ? local.stop : (code) => app.exit(code)
 // The portable self-check must never open a normal window, sign in, persist a
 // session, invoke an external handler or disturb an existing Aibo profile.
 const check = process.argv.includes('--aibo-check')
 const profile = check
   ? mkdtempSync(join(app.getPath('temp'), 'aibo-check-'))
-  : join(app.getPath('appData'), 'Aibo')
+  : join(app.getPath('appData'), local ? 'AiboLocalReview' : 'Aibo')
 mkdirSync(profile, { recursive: true, mode: 0o700 })
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
 app.enableSandbox()
+if (local) local.prepare(check)
 
-const retry =
+const retry = (home) =>
   'data:text/html;charset=utf-8,' +
   encodeURIComponent(`<!doctype html>
 <html lang="ko"><meta charset="utf-8">
@@ -34,6 +36,8 @@ h1{font-size:22px}p{color:#b7bdcb;margin:0 0 24px}a{color:#90c4ff}
 <a href="${home}">다시 시도</a></main></html>`)
 
 function openDesktop() {
+  const home = origin + '/'
+  const consent = origin + '/api/google/start'
   const file = join(profile, 'window.json')
   const { bounds, maximized } = restore(screen, file)
   const win = new BrowserWindow({
@@ -58,14 +62,14 @@ function openDesktop() {
   if (!check) installLifecycle(win, maximized, file)
   const wc = win.webContents
   if (check) {
-    const timer = setTimeout(() => app.exit(3), 30000)
+    const timer = setTimeout(() => finish(3), 30000)
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
     wc.on('will-redirect', (event) => event.preventDefault())
     wc.on('will-navigate', (event) => event.preventDefault())
-    wc.on('render-process-gone', () => app.exit(4))
+    wc.on('render-process-gone', () => finish(4))
     wc.loadURL(home)
       .then(async () => {
-        if (!desktop(wc.getURL(), origin)) return app.exit(5)
+        if (!desktop(wc.getURL(), origin)) return finish(5)
         const ok = await wc.executeJavaScript(`(async () => {
           for (let n = 0; n < 80; n++) {
             if (document.querySelector('input[name=email]') && document.querySelector('input[name=password]')) return true
@@ -74,28 +78,28 @@ function openDesktop() {
           return false
         })()`)
         clearTimeout(timer)
-        app.exit(ok ? 0 : 6)
+        finish(ok ? 0 : 6)
       })
-      .catch(() => app.exit(2))
+      .catch(() => finish(2))
     return
   }
   const trusted = () => desktop(wc.getURL(), origin)
   wc.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame) {
       // The renderer embeds web and VM tabs in opaque, sandboxed iframes.
-      if (!preview(event.url, origin)) event.preventDefault()
+      if (local || !preview(event.url, origin)) event.preventDefault()
       return
     }
     if (desktop(event.url, origin)) return
     event.preventDefault()
     // Keep start and callback in the same browser/device session. Never send
     // cookies, callback parameters or a renderer-supplied URL to the OS.
-    if (event.url === consent && event.initiator === wc.mainFrame && trusted()) {
+    if (!local && event.url === consent && event.initiator === wc.mainFrame && trusted()) {
       void shell.openExternal(consent).catch(() => {})
     }
   })
   wc.on('will-redirect', (event) => {
-    if (event.isMainFrame ? !desktop(event.url, origin) : !preview(event.url, origin)) {
+    if (event.isMainFrame ? !desktop(event.url, origin) : local || !preview(event.url, origin)) {
       event.preventDefault()
       if (event.isMainFrame) setImmediate(unavailable)
     }
@@ -104,7 +108,10 @@ function openDesktop() {
     // Ignore all renderer window features and opener relationships.
     if (trusted() && url === home && !postBody) openDesktop()
     const source = origin + '/source.html'
-    if (trusted() && url === source && !postBody) void shell.openExternal(source).catch(() => {})
+    if (trusted() && url === source && !postBody) {
+      if (local) shell.showItemInFolder(join(__dirname, 'apps/desktop/dist/source.html'))
+      else void shell.openExternal(source).catch(() => {})
+    }
     return { action: 'deny' }
   })
   wc.on('before-input-event', (event, input) => {
@@ -125,7 +132,7 @@ function openDesktop() {
   let timeout
   function unavailable() {
     clearTimeout(timeout)
-    if (!wc.isDestroyed()) void wc.loadURL(retry).catch(() => {})
+    if (!wc.isDestroyed()) void wc.loadURL(retry(home)).catch(() => {})
   }
   wc.on('did-start-navigation', (event) => {
     if (!event.isMainFrame || event.isSameDocument) return
@@ -151,16 +158,23 @@ if (check)
       rmSync(profile, { recursive: true, force: true, maxRetries: 2 })
     } catch {}
   })
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   const ses = session.defaultSession
   ses.setPermissionCheckHandler(
     (wc, permission, requestingOrigin, details) =>
-      !check && microphone(origin, wc, permission, details, requestingOrigin)
+      !local && !check && microphone(origin, wc, permission, details, requestingOrigin)
   )
   ses.setPermissionRequestHandler((wc, permission, callback, details) =>
-    callback(!check && microphone(origin, wc, permission, details))
+    callback(!local && !check && microphone(origin, wc, permission, details))
   )
   ses.setDevicePermissionHandler(() => false)
+  if (local) {
+    try {
+      origin = await local.start(ses, profile, check)
+    } catch {
+      return finish(7)
+    }
+  }
   openDesktop()
 })
