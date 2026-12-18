@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { VoiceFrame, type Emotion, type CharacterManifest } from '@aibo/protocol'
 import { workspacePath } from './transport.ts'
+import { spokenAnswer } from './answer-voice.ts'
 
 let context: AudioContext | undefined
 export async function enableAudio() {
@@ -124,7 +125,7 @@ export function useSpeech(workspaceId: string) {
       try {
         await playVoice(
           workspaceId,
-          input,
+          input.voice || input.emotion !== 'neutral' ? input : { ...input, ...spokenAnswer(input.text) },
           (f) => {
             setFrame(f)
             if (f.captionDelta) setCaption((text) => text + f.captionDelta)

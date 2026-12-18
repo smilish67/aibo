@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { install as installStaticShaders } from '@pixi/unsafe-eval'
 import type { CharacterManifest, VoiceFrame } from '@aibo/protocol'
 import { workspacePath } from './transport.ts'
+import { AnimationClock } from './animation-clock.ts'
 
 type Core = {
   getParameterIndex: (name: string) => number
@@ -26,7 +27,7 @@ type Model = {
 }
 interface Runtime {
   Application: new (options: unknown) => {
-    renderer: { resize: (w: number, h: number) => void }
+    renderer: { resolution: number; resize: (w: number, h: number) => void }
     stage: { addChild: (model: Model) => void }
     render: () => void
     destroy: (remove: boolean, options: unknown) => void
@@ -142,10 +143,18 @@ export function Portrait(props: PortraitProps) {
         look = 0,
         aim = 0,
         emotion = '',
-        last = 0,
         count = 0,
         record = 0,
-        started = 0
+        started = -1,
+        slow = 0
+      const cadence = new AnimationClock()
+      function visibility() {
+        cadence.reset()
+        started = -1
+        record = 0
+        slow = 0
+      }
+      document.addEventListener('visibilitychange', visibility)
       let gestureStart = 0
       const reduced = matchMedia('(prefers-reduced-motion: reduce)')
       const move = (e: PointerEvent) => {
@@ -197,25 +206,32 @@ export function Portrait(props: PortraitProps) {
       function draw(now: number) {
         if (cancelled) return
         raf = requestAnimationFrame(draw)
-        if (document.hidden || now - last < 15.5) return
-        const dt = Math.min(90, now - last || 16.7)
-        last = now
+        if (document.hidden) return
+        const dt = cadence.tick(now)
+        if (!dt) return
         clock += dt / 1000
         look += (aim - look) * (1 - Math.exp(-dt / 110))
         mouth += (Math.min(1, (latest.current.frame?.rms ?? 0) * 2.5) - mouth) * (1 - Math.exp(-dt / 40))
         model.update(dt)
         app.render()
         count++
-        record++
+        if (started < 0) started = now
+        else record++
         if (count === 1) {
-          started = now
           setReady(true)
           latest.current.onReady?.()
         }
         if (now - started >= 1000) {
+          const fps = (record * 1000) / (now - started)
+          slow = fps < 53 ? slow + 1 : 0
+          if (slow >= 2 && app.renderer.resolution > 1) {
+            app.renderer.resolution = Math.max(1, app.renderer.resolution - 0.25)
+            fit()
+            slow = 0
+          }
           latest.current.onStats?.({
             frames: count,
-            fps: (record * 1000) / (now - started),
+            fps,
             mouth,
             emotion
           })
@@ -225,6 +241,7 @@ export function Portrait(props: PortraitProps) {
       }
       dispose = () => {
         cancelAnimationFrame(raf)
+        document.removeEventListener('visibilitychange', visibility)
         observer.disconnect()
         element.removeEventListener('pointermove', move)
         element.removeEventListener('pointerleave', leave)
