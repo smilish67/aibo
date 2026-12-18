@@ -7,6 +7,33 @@ import { installWork } from '../src/work/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 
 const modules = [installWork, installDesk, assistant({}, async () => null)]
+test('personal lookups stay out of channels, even with Google unconfigured', async (t) => {
+  const { app, p, base } = await fixture(t, modules)
+  const ask = await app.inject({
+    method: 'POST',
+    url: base + '/projects/' + p + '/instructions',
+    payload: { id: randomUUID(), projectId: p, prompt: '오늘 일정 확인해 줘' }
+  })
+  assert.match(ask.json().text, /Google 연결/)
+  const channel = (
+    await app.inject({
+      method: 'POST',
+      url: base + '/channels',
+      payload: { name: '팀원', projectId: p }
+    })
+  ).json()
+  const url = base + '/channels/' + channel.id + '/messages'
+  const msg = (
+    await app.inject({
+      method: 'POST',
+      url,
+      payload: { client_msg_id: randomUUID(), contentMd: '@아마데우스 오늘 일정 확인해 줘' }
+    })
+  ).json()
+  const replies = (await app.inject({ url: url + '?parentMessageId=' + msg.id })).json()
+  assert.equal(replies.length, 1)
+  assert.doesNotMatch(replies[0].contentMd, /Google|연결|캘린더|Drive/i)
+})
 test('offline replay creates one item, conflicting reuse is rejected, guests cannot submit', async (t) => {
   const { app, base, p, actor, events } = await fixture(t, modules)
   const url = base + '/projects/' + p

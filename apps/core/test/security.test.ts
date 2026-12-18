@@ -8,16 +8,29 @@ import { connect, sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import type { Actor, Context } from '../src/contract.ts'
 import { installSecurity } from '../src/security/index.ts'
+import { assistant } from '../src/assistant/index.ts'
 import { Project, ServerEvent, Workspace } from '@aibo/protocol'
 
 delete process.env.PUBLIC_ORIGIN
 for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, includeAssistant = false) {
   const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
   let ctx!: Context
   const app = await createApp(db, [
     installSecurity,
+    ...(includeAssistant
+      ? [
+          assistant({}, async (_actor, request) => {
+            assert.equal(
+              request.history.length,
+              0,
+              'Google summaries must stay out of the model history'
+            )
+            return 'model response'
+          })
+        ]
+      : []),
     async (c) => {
       ctx = c
     }
@@ -402,7 +415,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   t.after(() => {
     for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
   })
-  const f = await fixture(t)
+  const f = await fixture(t, true)
   const a = await f.account()
   const other = await f.login(a.login)
   const original = globalThis.fetch
@@ -493,6 +506,23 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   assert.deepEqual(await f.api('/google/drive', a.cookie), [
     { id: 'doc', name: '문서', url: 'https://docs.google.com/doc' }
   ])
+  const project = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '검토', keyPrefix: 'DR' })
+  const ask = async (prompt: string) =>
+    (
+      await f.api(a.path + '/projects/' + project.id + '/instructions', a.cookie, 'POST', {
+        projectId: project.id,
+        id: randomUUID(),
+        prompt
+      })
+    ).text
+  range = 'today'
+  assert.match(await ask('오늘 회의 일정 알려 줘'), /오전 10:00 · 일정\n종일/)
+  range = 'week'
+  assert.match(await ask('이번 주 일정'), /이번 주 일정은 2건/)
+  assert.match(await ask('다음 일정이 언제야?'), /오전 10:00/)
+  assert.match(await ask('최근 Drive 문서 보여줘'), /1\. 문서/)
+  assert.match(await ask('회의 일정 바꿔줘'), /읽기 전용/)
+  assert.equal(await ask('안녕'), 'model response')
   assert.equal(refreshes, 1)
   const row = await f.db.one<{ token_ciphertext: string }>(
     sql`SELECT token_ciphertext FROM google_connections WHERE user_id=${a.actor.user.id}`
@@ -500,6 +530,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   assert(row && ![access, renewed, refresh].some((raw) => row.token_ciphertext.includes(raw)))
   mode = 'offline'
   await f.api('/google/drive', a.cookie, 'GET', undefined, 503)
+  assert.match(await ask('최근 문서 보여 줘'), /연결할 수 없어요/)
   mode = 'revoked'
   const ws = await f.socket(a.cookie, a.actor.workspaceId)
   const notice = message(ws)
@@ -507,6 +538,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
     code: 'google_reauth'
   })
   assert.equal((await notice).type, 'google:reauth')
+  assert.match(await ask('다음 회의 알려 줘'), /다시 연결/)
   await f.api(a.path, a.cookie)
   await f.db.rows(
     sql`UPDATE google_connections SET token_ciphertext='invalid' WHERE user_id=${a.actor.user.id}`

@@ -15,6 +15,7 @@
   ],
   "scripts": {
     "dev": "npm start -w @aibo/core",
+    "preview:mobile": "bash scripts/mobile-preview.sh",
     "relay": "tsx scripts/relay.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test packages/protocol/test/*.test.ts apps/core/test/*.test.ts",

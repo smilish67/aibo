@@ -10,6 +10,7 @@ import { digest, membership } from '../security/identity.ts'
 import { message, replyToMention } from '../work/messages.ts'
 import { inference, scrub, type Inference, type Dialogue } from './model.ts'
 import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
+import { personal } from './personal.ts'
 
 const prompt = z
   .string()
@@ -109,7 +110,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       const sid = scope(a, p),
         topic = history.get(sid) ?? []
       const cards = blockIds.length ? await select(ctx, a, p, blockIds) : []
-      const rules = (await ctx.hooks.context?.(a)) ?? ''
+      let privateLookup = false
       const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
         ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
       await record('user', text)
@@ -138,6 +139,12 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           }
         }
         if (!cards.length) {
+          const personalReply = await personal(ctx, a, p, text)
+          if (personalReply) {
+            privateLookup = true
+            await record('tool', '개인 Google 자료 조회 요청')
+            return personalReply
+          }
           const read = await tools.read?.(a, p, text)
           if (read) return read
           const issue = await projectIssues(ctx, p, text)
@@ -160,6 +167,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
               text: '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
             }
         const references = cards.slice(0, 24).map((c) => summary(c).slice(0, 1200))
+        const rules = (await ctx.hooks.context?.(a)) ?? ''
         const result = await model(a, {
           prompt: text,
           references,
@@ -184,8 +192,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       if (resolved.target)
         await record('tool', '참조 ' + resolved.target.tabId + ' ' + (resolved.target.blockId ?? ''))
       await record('assistant', resolved.text)
-      // Do not keep restricted thread excerpts in subsequent model prompts.
-      if (!cards.some((c) => c.payload.refType === 'thread')) {
+      // Personal Google and restricted thread excerpts stay out of later model prompts.
+      if (
+        !privateLookup &&
+        !cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))
+      ) {
         topic.push(
           { role: 'user', content: scrub(text) },
           { role: 'assistant', content: scrub(resolved.text) }

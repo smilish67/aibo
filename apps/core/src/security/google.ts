@@ -1,9 +1,9 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import type { FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyReply } from 'fastify'
 import * as google from '../../../../packages/adapters/src/google/index.ts'
 import { sql } from '../../db/connect.ts'
-import { fail, type Context } from '../contract.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, nonce, now } from './identity.ts'
 
 function configuration() {
@@ -65,7 +65,32 @@ function vault(config: google.Config) {
   return { seal, open }
 }
 
-export function installGoogle({ app, db, security }: Context) {
+type Query = 'today' | 'week' | 'drive'
+type Reading =
+  | { kind: 'calendar'; timeZone: string; items: Awaited<ReturnType<typeof google.calendar>> }
+  | { kind: 'drive'; items: Awaited<ReturnType<typeof google.drive>> }
+  | { kind: 'error'; code: 'google_unavailable' | 'google_not_configured' | 'google_reauth' }
+const readers = new WeakMap<Context, (userId: string, query: Query) => Promise<Reading>>()
+
+/** Never expose the vault, tokens, or credentials to the assistant. */
+export async function readPersonal(
+  ctx: Context,
+  actor: Actor,
+  projectId: string,
+  query: Query
+): Promise<Reading> {
+  await ctx.security.guard(actor, {
+    tier: 0,
+    action: 'google.read',
+    projectId,
+    label: 'Google 자료 확인'
+  })
+  const read = readers.get(ctx)
+  return read ? read(actor.user.id, query) : { kind: 'error', code: 'google_not_configured' }
+}
+
+export function installGoogle(ctx: Context) {
+  const { app, db, security } = ctx
   const config = configuration()
   const crypto = config && vault(config)
   const refreshes = new Map<string, Promise<google.Tokens>>()
@@ -98,14 +123,18 @@ export function installGoogle({ app, db, security }: Context) {
     return job
   }
 
-  async function degrade(userId: string, reply: FastifyReply, err: unknown) {
-    if (!(err instanceof google.Reauthorize)) return reply.code(503).send({ code: 'google_unavailable' })
+  async function degrade(userId: string, err: unknown): Promise<Extract<Reading, { kind: 'error' }>> {
+    if (!(err instanceof google.Reauthorize)) return { kind: 'error', code: 'google_unavailable' }
     const spaces = await db.rows<{ workspace_id: string }>(
       sql`SELECT workspace_id FROM workspace_members WHERE user_id=${userId}`
     )
     for (const row of spaces)
       await security.publish({ workspaceId: row.workspace_id, userId }, { type: 'google:reauth' })
-    return reply.code(409).send({ code: 'google_reauth' })
+    return { kind: 'error', code: 'google_reauth' }
+  }
+  function respond(reply: FastifyReply, reading: Reading) {
+    if (reading.kind !== 'error') return reading.items
+    return reply.code(reading.code === 'google_reauth' ? 409 : 503).send({ code: reading.code })
   }
   function disabled(reply: FastifyReply) {
     return reply.code(503).send({ code: 'google_not_configured' })
@@ -148,35 +177,40 @@ export function installGoogle({ app, db, security }: Context) {
         ON CONFLICT(user_id) DO UPDATE SET token_ciphertext=excluded.token_ciphertext,updated_at=${now()}`)
       return reply.redirect('/')
     } catch (err) {
-      return degrade(user.id, reply, err)
+      return respond(reply, await degrade(user.id, err))
     }
   })
-  async function read(
-    req: FastifyRequest,
-    reply: FastifyReply,
-    job: (access: string, config: google.Config) => Promise<unknown>
-  ) {
-    const { user } = await security.principal(req)
-    if (!config) return disabled(reply)
+  async function read(userId: string, query: Query): Promise<Reading> {
+    if (!config) return { kind: 'error', code: 'google_not_configured' }
+    const { timeZone } = config
+    const job = async (access: string): Promise<Reading> =>
+      query === 'drive'
+        ? { kind: 'drive', items: await google.drive(access) }
+        : { kind: 'calendar', timeZone, items: await google.calendar(access, query, timeZone) }
     try {
-      const { tokens } = await load(user.id)
+      const { tokens } = await load(userId)
       if (tokens.expires <= Date.now() + 60000)
-        return await job((await renew(user.id, tokens.access)).access, config)
+        return await job((await renew(userId, tokens.access)).access)
       try {
-        return await job(tokens.access, config)
+        return await job(tokens.access)
       } catch (err) {
         if (!(err instanceof google.Reauthorize)) throw err
-        return await job((await renew(user.id, tokens.access)).access, config)
+        return await job((await renew(userId, tokens.access)).access)
       }
     } catch (err) {
-      return degrade(user.id, reply, err)
+      return degrade(userId, err)
     }
   }
+  readers.set(ctx, read)
   app.get('/api/google/calendar', async (req, reply) => {
+    const { user } = await security.principal(req)
     const { range } = z
       .strictObject({ range: z.enum(['today', 'week']).default('today') })
       .parse(req.query)
-    return read(req, reply, (access, config) => google.calendar(access, range, config.timeZone))
+    return respond(reply, await read(user.id, range))
   })
-  app.get('/api/google/drive', async (req, reply) => read(req, reply, google.drive))
+  app.get('/api/google/drive', async (req, reply) => {
+    const { user } = await security.principal(req)
+    return respond(reply, await read(user.id, 'drive'))
+  })
 }
