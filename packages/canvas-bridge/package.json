@@ -18,7 +18,7 @@
   "scripts": {
     "prepare": "node build.mjs",
     "build": "node build.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "node check.mjs",
     "test": "npm run typecheck && tsx --test test/*.test.ts"
   },
   "dependencies": {

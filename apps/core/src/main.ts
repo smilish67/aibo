@@ -1,3 +1,5 @@
+import { installApps } from './apps/index.ts'
+import { installArcadia } from './arcadia/index.ts'
 import { connect } from '../db/connect.ts'
 import { createApp } from './app.ts'
 import { installSecurity } from './security/index.ts'
@@ -15,6 +17,8 @@ const app = await createApp(db, [
   installWork,
   installCharacters,
   installDesk,
+  installApps,
+  installArcadia,
   installBrowser,
   installShell,
   async (ctx) => assistant(await installRelay(ctx))(ctx)

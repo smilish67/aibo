@@ -5,6 +5,7 @@ import { build } from 'vite'
 // initializes ServiceResolver.container before ServiceResolver.provider.
 await build({
   configFile: false,
+  resolve: { alias: [{ find: /^zod$/, replacement: 'zod/v3' }] },
   logLevel: 'warn',
   build: {
     target: 'es2020',

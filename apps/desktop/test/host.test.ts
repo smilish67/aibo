@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { connect, sql } from '../../core/db/connect.ts'
+import { connect } from '../../core/db/connect.ts'
 import { createApp } from '../../core/src/app.ts'
 import { installSecurity } from '../../core/src/security/index.ts'
 import { installDesk } from '../../core/src/desk/index.ts'
@@ -86,22 +86,10 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
     limit = 30,
     executions = 0,
     decision = ''
-  const docId = randomUUID()
   await page.route('**/*', async (route) => {
     const req = route.request(),
       url = new URL(req.url())
     if (url.origin !== origin) return route.abort()
-    if (url.pathname.endsWith('/files') && req.method() === 'POST') {
-      assert(req.headers()['content-type'].startsWith('multipart/form-data'))
-      await core.db
-        .rows(sql`INSERT INTO attachments(id,project_id,filename,mime_type,size_bytes,storage_path,created_by,workspace_id)
- VALUES(${docId},${projectId},'sample.txt','text/plain',6,'fixture',${actor.user.id},${actor.workspaceId})`)
-      return route.fulfill({
-        json: { id: docId, filename: 'sample.txt', mimeType: 'text/plain', sizeBytes: 6 }
-      })
-    }
-    if (url.pathname.endsWith('/files/' + docId))
-      return route.fulfill({ body: 'sample', contentType: 'text/plain' })
     if (url.pathname.endsWith('/google/drive'))
       return route.fulfill({
         json: [{ id: 'source', name: '격리 문서', url: 'https://example.invalid/sheet' }]
@@ -422,7 +410,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await uploaded.getByRole('button', { name: /열기/ }).click()
   await active.locator('.d-view pre').filter({ hasText: 'sample' }).waitFor()
   const fileCard = (await (await page.request.get(origin + root + '/board')).json()).find(
-    (c: { payload: { attachmentId?: string } }) => c.payload.attachmentId === docId
+    (c: { payload: { attachmentId?: string } }) => !!c.payload.attachmentId
   )
   assert(!('url' in fileCard.payload))
   await title('새 탭').click()
@@ -446,7 +434,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   assert(await page.locator('.d-assistant').isVisible())
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 560)
   t.diagnostic(
-    'Fixture Drive, app controls, Arcadia and attachment transport, real board writes, VM pin, document view, 960 and 560 px layouts'
+    'Fixture Drive, app controls and Arcadia, real attachment transport and board writes, VM pin, document view, 960 and 560 px layouts'
   )
   assert.deepEqual(errors, [])
 })

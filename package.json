@@ -24,7 +24,10 @@
     "test:stage": "node tests/stage/probe.mjs",
     "test:hosted": "node --import tsx tests/stage/hosted.mjs",
     "test:microphone": "node tests/stage/microphone.mjs",
-    "test:tailnet": "bash tests/stage/tailnet.sh"
+    "test:tailnet": "bash tests/stage/tailnet.sh",
+    "test:desktop": "npm test -w @aibo/canvas-bridge && npm test -w @aibo/desktop && node --import tsx --test tests/acceptance/desktop/desktop.test.mjs",
+    "test:limits": "node --import tsx --test tests/acceptance/memory/limits.test.mjs",
+    "test:cross": "node --import tsx --test tests/acceptance/memory/arcadia.test.mjs tests/acceptance/memory/watchdog.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -41,5 +44,17 @@
     "typescript": "~5.9.3",
     "vite": "^7.3.0",
     "yazl": "^3.3.1"
+  },
+  "overrides": {
+    "@blocksuite/std": {
+      "zod": "4.6.7"
+    },
+    "@blocksuite/global": {
+      "zod": "4.6.7"
+    },
+    "@blocksuite/store": {
+      "minimatch": "11.0.17",
+      "zod": "4.6.7"
+    }
   }
 }

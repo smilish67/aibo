@@ -18,7 +18,7 @@ The two adaptations in [src/orca.ts](src/orca.ts) come from Orca commit `4bc25c2
 
 ## Track E acceptance
 
-The desktop suite runs the production React application in a disposable Chromium profile. It blocks off-server traffic. Its temporary account uses real login, session cookies, security, Work, board, tab, anchor and WebSocket routes.
+The desktop suite runs the production React application in a disposable Chromium profile. It blocks off-server traffic. Its temporary account uses real project attachment transport, login, session cookies, security, Work, board, tab, anchor and WebSocket routes.
 
 | Handover | Browser evidence |
 | --- | --- |
@@ -27,4 +27,4 @@ The desktop suite runs the production React application in a disposable Chromium
 | T3.3 | Owned tab accent, server takeover event, equal split, return to active status, completion and bulk close preserving free tabs. Inline line comparison keeps the tab count unchanged. |
 | Approvals | A real device-bound challenge calls an in-memory test injector. The terminal fixture uses Core's Tier 2 guard and checks the action count before and after approval. |
 
-The test supplies an assistant response and spotlight through the real event hub. It captures the promotion event with a test hook. File transport, Drive metadata, app controls, Arcadia decisions and the terminal adapter use fixtures. The VM URL is blocked outside loopback. The deployed assistant, promotion daemon, real attachments, paired relay and managed browser, Google consent, remote VM, microphone, speech and mounted character runtime require combined acceptance. External pages can forbid framing. The address bar offers an external link for those pages.
+The test supplies an assistant response and spotlight through the real event hub. It captures the promotion event with a test hook. Drive metadata, app controls, Arcadia decisions and the terminal adapter use fixtures. The VM URL is blocked outside loopback. The deployed assistant, promotion daemon, paired relay and managed browser, Google consent, remote VM, microphone, speech and mounted character runtime require combined acceptance. External pages can forbid framing. The address bar offers an external link for those pages.

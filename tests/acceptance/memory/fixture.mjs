@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { extname, join } from 'node:path'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { connect } from '../../../apps/core/db/connect.ts'
 import { createApp } from '../../../apps/core/src/app.ts'
+import { installShell } from '../../../apps/core/src/shell.ts'
 import { installSecurity } from '../../../apps/core/src/security/index.ts'
 import { installWork } from '../../../apps/core/src/work/index.ts'
 import { installDesk } from '../../../apps/core/src/desk/index.ts'
@@ -18,23 +19,6 @@ import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
 for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'AIBO_MODEL_URL', 'GOOGLE_CLIENT_ID'])
   delete process.env[key]
 process.env.AIBO_TIMEZONE = 'Asia/Seoul'
-
-async function serveBuild(app, shell, prefix) {
-  const dist = new URL('../../../apps/' + shell + '/dist/', import.meta.url)
-  const types = {
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.css': 'text/css',
-    '.svg': 'image/svg+xml',
-    '.webmanifest': 'application/manifest+json'
-  }
-  for (const file of await readdir(dist, { recursive: true })) {
-    const mime = types[extname(file)]
-    if (!mime) continue
-    const path = prefix + (file === 'index.html' ? '' : file)
-    app.get(path, async (_, reply) => reply.type(mime).send(await readFile(new URL(file, dist))))
-  }
-}
 
 export const button = (surface, name) => surface.getByRole('button', { name, exact: true })
 
@@ -91,6 +75,7 @@ export async function fixture(t) {
       installWork,
       installCharacters,
       installDesk,
+      installShell,
       installApps,
       installArcadia,
       installAssistant,
@@ -100,8 +85,6 @@ export async function fixture(t) {
     ],
     data
   )
-  await serveBuild(app, 'desktop', '/')
-  await serveBuild(app, 'mobile', '/mobile/')
   const baseURL = await app.listen({ host: '127.0.0.1', port: 0 })
   browser = await chromium.launch({
     headless: true,

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { connect } from '../../../apps/core/db/connect.ts'
 import { createApp } from '../../../apps/core/src/app.ts'
+import { installShell } from '../../../apps/core/src/shell.ts'
 import { installSecurity } from '../../../apps/core/src/security/index.ts'
 import { installWork } from '../../../apps/core/src/work/index.ts'
 import { installCharacters } from '../../../apps/core/src/characters/index.ts'
@@ -27,22 +28,13 @@ async function core(data) {
       installWork,
       installCharacters,
       installDesk,
+      installShell,
       installApps,
       installArcadia,
       installAssistant
     ],
     data
   )
-  const dist = new URL('../../../apps/desktop/dist/', import.meta.url)
-  app.get('/', async (_, reply) =>
-    reply.type('text/html').send(await readFile(new URL('index.html', dist)))
-  )
-  app.get('/assets/:name', async ({ params: { name } }, reply) => {
-    if (!/^[\w.-]+\.(js|css)$/.test(name)) return reply.code(404).send()
-    return reply
-      .type(name.endsWith('.js') ? 'text/javascript' : 'text/css')
-      .send(await readFile(new URL('assets/' + name, dist)))
-  })
   return app
 }
 
