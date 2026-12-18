@@ -5,7 +5,7 @@ import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
 import * as Y from 'yjs'
 
@@ -67,7 +67,11 @@ test('AFFiNE 문서 · 브라우저 프로덕션 번들', async (t) => {
   })
   if (Array.isArray(result) || !('output' in result)) throw Error('Expected one build')
   const assets = new Map(result.output.map((item) => ['/' + item.fileName, item]))
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
+  const browser = await chromium.launch({
+    headless: true,
+    args: ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader'],
+    executablePath: process.env.CHROMIUM_PATH
+  })
   t.after(() => browser.close())
 
   async function fixture(t: TestContext, query = '', width = 1366, height = 768) {
@@ -401,6 +405,29 @@ test('AFFiNE 문서 · 브라우저 프로덕션 번들', async (t) => {
       window.editorFixture.start({ snapshot: window.editorFixture.handle.snapshot().data })
     )
     await p.locator('affine-image img').first().waitFor()
+    // Reproduce the shell's initially hidden mount and pending native caret.
+    await suspend(p)
+    await resume(p)
+    await p
+      .locator('affine-attachment')
+      .first()
+      .evaluate((el) =>
+        el.addEventListener(
+          'mousedown',
+          () => {
+            const text = document.querySelector('main affine-paragraph .inline-editor')!
+            getSelection()?.collapse(text, 0)
+          },
+          { once: true }
+        )
+      )
+    await p.locator('affine-attachment').first().click()
+    await p.waitForTimeout(330)
+    const savedDownload = p.waitForEvent('download')
+    await p.locator('[aria-label="다운로드"]:visible').last().click()
+    const file = await savedDownload
+    assert.equal(file.suggestedFilename(), '회의 자료.txt')
+    assert.deepEqual(await readFile(await file.path()), Buffer.from('정리'))
     for (const format of ['markdown', 'html'] as const) {
       const zip = await p.evaluate(
         async (format) =>
@@ -901,15 +928,34 @@ test('AFFiNE 문서 · 브라우저 프로덕션 번들', async (t) => {
     await (await choose).element().dispatchEvent('cancel')
     assert.equal(await p.locator('affine-paragraph').count(), 1)
     await upload(p, '파일 첨부', '자료.pdf', 'application/pdf', Buffer.from('pdf'))
-    await p.locator('.aibo-uploads').getByText('다시 시도').waitFor()
+    const retry = p.getByRole('button', { name: '다시 시도', exact: true })
+    const cancel = p.getByRole('button', { name: '취소', exact: true })
+    const attempts = () => p.evaluate(() => window.editorFixture.attempts)
+    await retry.waitFor()
+    assert.equal(await retry.count(), 1)
+    assert.equal(await cancel.count(), 1)
+    assert.equal(await attempts(), 1)
     assert.equal(await changes(p), 0)
-    await p.locator('.aibo-uploads').getByText('다시 시도').click()
+    await retry.focus()
+    await capture(p, '1366-retry')
+    await p.keyboard.press('Enter')
+    await retry.waitFor({ state: 'hidden' })
+    assert.equal(await attempts(), 2)
     await p.locator('affine-attachment').waitFor()
     assert.match(await text(p), /자료\.pdf/)
     await p.evaluate(() => window.editorFixture.handle.focusStart!('다음'))
     await p.waitForTimeout(180)
     await upload(p, '파일 첨부', '실패.txt', 'text/plain', Buffer.from('file'))
+    await cancel.click()
+    await p.waitForTimeout(3200)
+    assert.equal(await attempts(), 3)
+    assert.equal(await retry.count(), 0)
+    assert.equal(await cancel.count(), 0)
+    assert.equal(await p.locator('affine-attachment').count(), 1)
+    assert.doesNotMatch(await text(p), /실패\.txt/)
+    await upload(p, '파일 첨부', '실패.txt', 'text/plain', Buffer.from('file'))
     await p.locator('.aibo-uploads').getByText('다시 시도').waitFor()
+    assert.equal(await attempts(), 4)
     await p.evaluate(() => {
       document.querySelector('main')!.hidden = true
     })
@@ -1137,4 +1183,208 @@ test('AFFiNE 문서 · 브라우저 프로덕션 번들', async (t) => {
     }
     assert.equal((await zoom.textContent())?.trim(), '10%')
   })
+  async function suspend(p: Page) {
+    await p.evaluate(() => {
+      document.querySelector('main')!.hidden = true
+      const outside = document.querySelector('header')!
+      outside.tabIndex = -1
+      outside.focus()
+    })
+    await p.locator('main editor-host').waitFor({ state: 'detached' })
+  }
+  async function resume(p: Page) {
+    await p.evaluate(() => {
+      document.querySelector('main')!.hidden = false
+    })
+    await p.locator('main .inline-editor').first().waitFor()
+    await p.waitForTimeout(230)
+  }
+  await t.test('110문단 · 숨김 및 모드 전환 뒤 역방향 선택과 스크롤 · 원격 편집 뒤 커서', async (t) => {
+    const body = Array.from({ length: 110 }, (_, i) => '검수 문단 ' + i).join('\n')
+    const p = await fixture(t, 'text=' + encodeURIComponent(body))
+    const k = p.keyboard
+    const position = () =>
+      p.evaluate(() => {
+        const selection = getSelection()!
+        return {
+          focus: document.activeElement?.tagName,
+          selected: selection.toString(),
+          start: selection.anchorOffset,
+          end: selection.focusOffset,
+          top: document.querySelector('.affine-page-viewport')!.scrollTop
+        }
+      })
+    await p.locator('main affine-paragraph').nth(77).click()
+    await k.press('End')
+    await k.press('Shift+Home')
+    await p.waitForTimeout(200)
+    const before = await position()
+    assert.equal(before.selected, '검수 문단 77')
+    assert.equal(before.focus, 'AFFINE-PAGE-ROOT')
+    assert.ok(before.top > 2000 && before.start > before.end)
+    await suspend(p)
+    await k.type('test')
+    await k.press('Control+z')
+    await p.evaluate(() => window.editorFixture.handle.insertText('비활성 입력'))
+    assert.equal(await changes(p), 0)
+    await resume(p)
+    assert.deepEqual(await position(), before)
+    await p.locator('#edgeless').click()
+    await p.locator('affine-edgeless-note').first().waitFor()
+    await p.locator('#page').click()
+    await p.locator('.affine-page-viewport .inline-editor').first().waitFor()
+    await p.waitForTimeout(270)
+    assert.deepEqual(await position(), before)
+    await capture(p, '1366-selection-restored')
+    await k.press('End')
+    await k.press('ArrowLeft')
+    await p.waitForTimeout(130)
+    const caret = await position()
+    assert.equal(caret.start, 7)
+    assert.equal(caret.start, caret.end)
+    await suspend(p)
+    const peer = new Y.Doc()
+    Y.applyUpdate(peer, Uint8Array.from(await snapshot(p)))
+    peer.getMap<Y.Map<Y.Text>>('blocks').get('p-77')!.get('prop:text')!.insert(0, '새 ')
+    await apply(p, Array.from(Y.encodeStateAsUpdate(peer)))
+    peer.destroy()
+    await resume(p)
+    assert.deepEqual(await position(), { ...caret, start: 9, end: 9 })
+    assert.equal(await changes(p), 0)
+    await k.insertText('가')
+    assert.match(await text(p), /새 검수 문단 7가7/)
+  })
+  await t.test('도구 모음 · 데스크톱과 좁은 창의 너비 · 키보드로 숨은 서식 적용 및 닫기', async (t) => {
+    const p = await fixture(t, 'text=검토자료')
+    const k = p.keyboard
+    const bar = p.getByRole('toolbar', { name: '편집 도구', exact: true })
+    const more = button(p, '편집 도구 더 보기')
+    const menu = p.getByRole('group', { name: '추가 편집 도구' })
+    const resize = async (width: number) => {
+      await p.locator('main').evaluate((el, w) => {
+        el.style.width = w + 'px'
+      }, width)
+      await p.waitForTimeout(120)
+      assert.deepEqual(await bar.evaluate((el) => [el.clientWidth, el.scrollWidth]), [width, width])
+    }
+    await p.locator('affine-paragraph').first().click()
+    await k.press('End')
+    await k.press('Shift+Home')
+    await resize(778)
+    assert.ok(await button(p, '가져오기').isVisible())
+    await resize(554)
+    await more.click()
+    await menu.waitFor()
+    await p.locator('header strong').click()
+    await menu.waitFor({ state: 'hidden' })
+    await p.setViewportSize({ width: 390, height: 800 })
+    await resize(390)
+    await resize(340)
+    await p.locator('affine-paragraph').first().click()
+    await k.press('End')
+    await k.press('Shift+Home')
+    await k.press('Alt+F10')
+    await k.press('End')
+    assert.ok(await more.evaluate((el) => el === document.activeElement))
+    await k.press('ArrowDown')
+    await menu.waitFor()
+    assert.ok(await menu.evaluate((el) => el.contains(document.activeElement)))
+    await capture(p, '390-overflow')
+    await k.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    assert.ok(await more.evaluate((el) => el === document.activeElement))
+    await k.press('Enter')
+    await menu.waitFor()
+    assert.equal(await changes(p), 0)
+    await k.press('Home')
+    const heading = button(p, '제목 2')
+    for (let i = 0; i < 4 && !(await heading.evaluate((el) => el === document.activeElement)); i++)
+      await k.press('ArrowRight')
+    assert.ok(await heading.evaluate((el) => el === document.activeElement))
+    await k.press('Enter')
+    await menu.waitFor({ state: 'hidden' })
+    assert.match(await markdown(p), /## 검토자료/)
+    await p.setViewportSize({ width: 1366, height: 768 })
+    await resize(1200)
+    assert.ok(await more.isHidden())
+    assert.ok(await heading.isVisible())
+  })
+  await t.test('캔버스 · 좁은 창에서 확대 복귀와 직접 배율 유지 · 노트 선택 복원', async (t) => {
+    const p = await fixture(t, 'text=문서', 340, 800)
+    await p.locator('#edgeless').click()
+    const note = p.locator('affine-edgeless-note').first()
+    const zoom = p.locator('.zoom-percent')
+    await note.waitFor()
+    await p.waitForTimeout(400)
+    assert.ok(parseInt((await zoom.textContent())!) < 65)
+    await p.setViewportSize({ width: 1366, height: 768 })
+    await p.waitForTimeout(490)
+    assert.equal((await zoom.textContent())?.trim(), '100%')
+    await p.locator('edgeless-zoom-toolbar edgeless-tool-icon-button').nth(1).click()
+    await p.waitForTimeout(440)
+    const manual = (await zoom.textContent())?.trim()
+    assert.notEqual(manual, '100%')
+    await p.setViewportSize({ width: 1120, height: 768 })
+    await p.waitForTimeout(430)
+    assert.equal((await zoom.textContent())?.trim(), manual)
+    await note.dblclick()
+    await p.waitForTimeout(180)
+    await p.keyboard.press('End')
+    await p.keyboard.press('Shift+Home')
+    await p.waitForTimeout(200)
+    assert.equal(await p.evaluate(() => getSelection()?.toString()), '문서')
+    await suspend(p)
+    await resume(p)
+    assert.equal(await p.evaluate(() => getSelection()?.toString()), '문서')
+    assert.equal(await changes(p), 0)
+    await p.keyboard.insertText('변경')
+    assert.match(await text(p), /변경/)
+  })
+  await t.test('다른 문서에서 쓰는 중 기존 문서를 다시 표시해도 초점과 입력 대상 유지', async (t) => {
+    const p = await fixture(t, 'text=첫 번째')
+    const k = p.keyboard
+    await p.locator('main affine-paragraph').first().click()
+    await k.press('End')
+    await k.press('Shift+Home')
+    await p.waitForTimeout(150)
+    await suspend(p)
+    await p.evaluate(() => window.editorFixture.mountSecond())
+    const second = p.locator('aside affine-paragraph').first()
+    await second.click()
+    await k.press('End')
+    await k.insertText(' 문서')
+    await resume(p)
+    assert.ok(await p.evaluate(() => document.querySelector('aside')?.contains(document.activeElement)))
+    await k.insertText(' 계속')
+    await p.waitForTimeout(150)
+    assert.match(await second.innerText(), /두 번째 문서 계속/)
+    assert.equal(await changes(p), 0)
+    assert.equal((await text(p)).trim(), '첫 번째')
+  })
+  await t.test(
+    '다른 탭으로 넘어간 뒤 완료된 첨부·이미지 저장과 파일 읽기는 본문에 반영하지 않음',
+    async (t) => {
+      const p = await fixture(t)
+      const png = await p.locator('body > header').screenshot()
+      for (const [label, name, mime, buffer] of [
+        ['파일 첨부', '전송중.txt', 'text/plain', Buffer.from('내용')],
+        ['이미지', '전송중.png', 'image/png', png],
+        ['가져오기', '가져오는중.md', 'text/markdown', Buffer.from('## 전송중')]
+      ] as const) {
+        await p.evaluate(() => window.editorFixture.pendingUpload())
+        await p.locator('affine-paragraph').first().click()
+        await p.waitForTimeout(140)
+        await upload(p, label, name, mime, buffer)
+        await p.waitForFunction(() => document.body.dataset.pending === 'true')
+        await suspend(p)
+        await p.evaluate(() => document.dispatchEvent(new Event('finish-upload')))
+        await p.waitForTimeout(180)
+        await resume(p)
+        assert.equal(await changes(p), 0)
+        assert.equal(await p.locator('affine-attachment').count(), 0)
+        assert.equal(await p.locator('affine-image').count(), 0)
+        assert.doesNotMatch(await text(p), /전송중/)
+      }
+    }
+  )
 })

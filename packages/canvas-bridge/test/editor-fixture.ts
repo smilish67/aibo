@@ -18,6 +18,7 @@ async function create(title: string, mode: DocumentMode) {
 const errors: unknown[] = []
 let changes = 0
 let reads = 0
+let attempts = 0
 let current: DocumentMode = 'page'
 const modeButtons = ['page', 'edgeless'] as const
 async function mode(next: DocumentMode) {
@@ -119,16 +120,43 @@ function inspect() {
 }
 const editorFixture = {
   inspect,
+  get attempts() {
+    return attempts
+  },
+  async mountSecond() {
+    const other = await mountDocument(document.querySelector('aside')!, {
+      id: 'two',
+      mode: 'page',
+      readOnly: false,
+      initialText: '두 번째',
+      onChange() {},
+      onError(error) {
+        errors.push(error)
+      }
+    })
+    window.addEventListener('pagehide', () => other.destroy(), { once: true })
+  },
+  pendingUpload() {
+    delete document.body.dataset.pending
+    const waitForFile = () =>
+      new Promise<void>((resolve) => {
+        document.addEventListener('finish-upload', () => resolve(), { once: true })
+        document.body.dataset.pending = 'true'
+      })
+    // Simulate a slow local file read in this isolated page.
+    File.prototype.text = async function () {
+      if (this.name === '가져오는중.md') await waitForFile()
+      return Blob.prototype.text.call(this)
+    }
+    return start({ putBlob: waitForFile })
+  },
   retryFixture() {
-    let attempts = 0
+    attempts = 0
     return start({
-      onError: () => {
-        attempts++
-      },
+      onError: () => {},
       putBlob: async (id, blob) => {
-        if (attempts !== 1) throw Error('저장소 연결 끊김')
+        if (++attempts !== 2) throw Error('저장소 연결 끊김')
         blobs.set(id, blob)
-        attempts++
       }
     })
   },

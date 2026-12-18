@@ -32,9 +32,9 @@ async function attach(container: HTMLElement, options: DocumentOptions) {
 
 ## 탭 전환과 데이터 경계
 
-- 호스트가 상위 요소에 `hidden`을 설정하면 편집 뷰와 선택, 본문 단축키, 명령 메뉴와 링크 편집 창을 정리한다. 속성을 제거하면 같은 Store와 실행 취소 기록을 사용해 뷰를 다시 만든다. 별도 `suspend()` 호출은 필요 없다. 포커스를 다시 가져오지 않으며 CSS의 `display: none`만 변경하는 방식은 관찰하지 않는다. 로그인 해제나 권한 회수에는 계속 `destroy()`를 사용한다.
+- 호스트가 상위 요소에 `hidden`을 설정하면 편집 뷰와 선택, 본문 단축키, 명령 메뉴와 링크 편집 창을 정리한다. 속성을 제거하면 같은 Store와 실행 취소 기록을 사용해 뷰를 다시 만든다. 별도 `suspend()` 호출은 필요 없다. 문단과 노트의 선택, 커서와 페이지 스크롤은 뷰별로 기억한다. 다른 편집기·입력란·대화상자가 활성 상태이거나 새 입력을 시작하면 포커스를 옮기지 않는다. 숨긴 상태에서도 `apply`는 병합하며 `insertText`와 `focusStart`는 무시한다. CSS의 `display: none`만 변경하는 방식은 관찰하지 않는다. 로그인 해제나 권한 회수에는 계속 `destroy()`를 사용한다.
 - 웹 주소는 직접 입력한 외부 HTTP(S) 주소만 허용한다. 상대 경로, 주소의 인증 정보, 현재 앱과 같은 출처, 실행 가능한 URI를 링크로 열지 않는다. 문서 연결은 호스트의 허용 목록을 거치며 파일로 변환할 때에는 표시 가능한 제목만 사용한다. 이미지 붙여넣기와 가져오기는 로컬 파일 또는 내장 래스터 데이터만 처리한다. 미리보기 서버, PDF 프레임과 첨부 파일의 앱 출처 새 창 열기는 비활성화했다.
-- 저장 실패 시 `onError`를 호출하고, 사용자가 다시 시도하거나 취소할 수 있다. 미저장 첨부는 문서에 넣지 않는다. 탭을 숨기거나 모드를 바꾸면 재시도 안내를 닫는다. 실제 저장을 맡은 호스트는 늦은 응답과 권한 변화를 별도로 확인한다.
+- 파일 저장 실패 시 `onError`를 호출하고, 사용자가 편집기에서 다시 시도하거나 취소할 수 있다. 호스트는 `putBlob` 호출당 한 번만 전송하고 실패를 반환한다. 별도의 자동 재전송 큐나 재시도 버튼을 두면 취소 뒤에도 전송될 수 있다. 미저장 첨부는 문서에 넣지 않는다. 탭을 숨기거나 모드를 바꾸면 재시도 안내를 닫는다. 실제 저장을 맡은 호스트는 늦은 응답과 권한 변화를 별도로 확인한다.
 - 파일을 내보낼 때 이미지와 일반 첨부가 있으면 `index.html` 또는 `index.md`와 함께 ZIP으로 반환한다. 이미지 자산은 `assets/`, 첨부는 `attachments/`에 두고 본문 끝에 첨부 목록을 붙인다. 중복 파일명에는 번호를 붙이고 경로 구분자를 치환한다. 변환 중 자산을 찾지 못하면 오류를 반환한다. 문자열 API는 본문만 반환한다. HTML에는 스크립트와 원격 리소스 로드를 막는 CSP가 포함된다.
 - 일반 표와 데이터베이스는 별도 블록이다. `/table`로 단순 표를 만들고 `/database` 또는 `/kanban`으로 데이터베이스를 시작한다. 보기 탭의 + 버튼으로 같은 행에 표와 칸반을 함께 연결할 수 있다. 검색 텍스트에는 행 제목과 열 이름, 선택 값과 일반 속성값을 포함한다. 모든 속성 유형의 서식과 필터 조합을 검증하지는 않았다.
 
@@ -156,7 +156,20 @@ AIBO_EDITOR_QA=/tmp/aibo-ux-1218/qa/editor npm run test:desktop
 | `std` | [event/control/pointer](https://unpkg.com/@blocksuite/std@0.22.4/src/event/control/pointer.ts) · [gfx/viewport](https://unpkg.com/@blocksuite/std@0.22.4/src/gfx/viewport.ts) |
 | `store` | [adapter/assets](https://unpkg.com/@blocksuite/store@0.22.4/src/adapter/assets.ts) |
 
-## 검증 자료와 남은 통합 확인
+## 독립 검수 E1 후속 확인
+
+2026-12-18에 검수 트리 `53f65680`을 별도 경로에 복사하고, 편집기 번들을 바꿔 데스크톱을 다시 빌드했다. 원래 검수 트리와 사용자 프로젝트는 변경하지 않았다. 검수자의 `qa-editor.mjs`, `qa-one.mjs` 중 프로젝트 왕복, `qa-four.mjs`에서 성공한 전송과 첫 클릭, 장문 복귀를 분리한 시나리오를 헤드리스 Chromium에서 실행했다. 별도의 인증이나 실서비스 접근은 없었다. 결과는 `/tmp/aibo-ux-1218/qa/editor-e2/`에 있다.
+
+- **#4 · AF-19, AF-20** — `hidden` 적용 뒤 읽은 스크롤 위치가 0이어서, 표시 중인 뷰에서 위치를 기록한다. 본문 선택의 양 끝을 Yjs 상대 위치로 보관하고, 같은 Store에서 새 편집 뷰를 만들 때 BlockSuite 선택과 브라우저의 방향 있는 범위를 함께 복원한다. 110문단 중 78번째에서 전역 화면으로 갔다가 Esc로 돌아오면 23자와 2715px가 즉시, 1.25초 뒤, 페이지·캔버스 왕복 뒤에도 유지됐다. 프로젝트 왕복은 8자, 독립 픽스처의 상위 요소 숨김 왕복은 8자와 2603px였다. `repro-final.log`, `project-final.log`, `long-return.png`, `1366-selection-restored.png`에서 확인할 수 있다. 별도 테스트에서는 숨긴 동안 원격에서 두 글자를 앞에 넣어도 원래 커서에서 입력이 이어지고, 포커스가 다른 문서에 있으면 그 문서에서만 입력된다. 노트 본문의 역방향 선택도 복원한다. 추가로 세 문단을 거꾸로 선택해 Alt+S로 두 번 전환하고 숨겼다가 복원했다. `multiline.log`와 `1366-multiline.png`에서 같은 세 문단, 2603px, 로컬 변경 0회를 확인할 수 있다. 삭제된 블록, 도형 선택과 데이터베이스 셀 편집 상태는 복원 대상에서 제외한다.
+- **#5 · AF-32~34** — 새로고침 뒤 첫 클릭에서 브라우저가 문단에 만든 임시 커서의 지연된 `selectionchange`가 파일 블록 선택을 해제했다. 같은 편집기 안의 네이티브 범위를 먼저 비우고 첨부를 선택한다. 첫 클릭에서 다운로드 버튼 0개가 1개로 바뀌었고 바이트가 원본과 같았다. `base.log`, `repro-final.log`, `attachment-1.png`를 참조한다. 별도 픽스처에서는 파일명 변경 후 다시 마운트하고 첫 클릭에 내려받은 파일의 이름과 내용도 확인했다.
+- **#2 중 편집기 범위 · AF-33** — 실패한 파일 하나마다 해당 파일명이 있는 그룹과 다시 시도·취소 버튼을 한 쌍만 표시한다. 다시 시도에 Enter를 누르면 한 번 더 요청하고 취소 뒤 3.2초 동안 호출 횟수가 늘지 않았다. 실패 안내에서 Esc를 누르거나 탭을 숨겨도 대기를 끝낸다. 전송 완료 전에 원래 뷰가 사라지면 돌아온 파일이나 이미지로 블록을 생성하지 않는다. `editor/adapters.ts`의 파일 읽기와 변환 뒤에도 원래 뷰가 남아 있는지 확인한다. 가져오기가 시작돼 이미 반영한 블록을 되돌리지는 않는다. `1366-retry.png`는 메모리 호스트의 실패 화면이다. 서버에 이미 전달된 바이트의 취소나 회수, 호스트의 파일 자동 재시도 제거는 이 패키지에서 처리할 수 없다.
+- **#6 · AF-11, AF-27** — `editor/overflow.ts`가 컨테이너 너비에 따라 원래 버튼을 더 보기로 이동한다. 본문에서 Alt+F10으로 도구 모음에 들어가고 방향키와 Home·End로 이동한다. 더 보기에서 ↓ 또는 Enter로 열고 Esc로 닫는다. 포인터로 열고 바깥을 눌러 닫을 수도 있다. 1366px 창의 778px 영역에서 가져오기까지 보인다. 554, 390, 340px에서 도구 모음의 내용 폭이 영역과 일치했다. 340px에서 키보드로 제목 2를 적용했다. 캔버스는 처음 화면에 맞춘 상태에서 폭을 늘리면 배율을 다시 계산한다. 340px에서 시작해 넓히면 36%에서 100%로 바뀌었고, 사용자가 직접 지정한 배율은 다음 크기 변경에도 유지됐다. `single.png`, `page-390.png`, `390-overflow.png`, `canvas-390.png`, `canvas-1366.png`를 참조한다. 복사한 호스트에서 좁은 화면의 문서 편집 알림이 캔버스 도구를 잠시 가렸다. 호스트 알림과 공유·문서 메뉴의 포커스는 상위 앱에서 확인해야 한다. Ctrl+K와 슬래시 팝업이 열려 있으면 첫 바깥 클릭은 팝업을 닫는 데 쓰였다. 프로젝트 전환 후 링크·슬래시·문서 참조 팝업이나 다른 프로젝트의 본문은 보이지 않았다.
+
+`editor/page-position.ts`와 `editor/overflow.ts`는 아이보에서 작성했다. 2026-12-18 기준 BlockSuite 0.22.4(toeverything 기여자, MIT)의 [범위 변환](https://unpkg.com/@blocksuite/std@0.22.4/src/inline/range/range-manager.ts), [텍스트 선택](https://unpkg.com/@blocksuite/std@0.22.4/src/selection/text.ts), [뷰 초기화](https://unpkg.com/@blocksuite/affine-block-root@0.22.4/src/edgeless/edgeless-root-block.ts), [화면 맞춤](https://unpkg.com/@blocksuite/std@0.22.4/src/gfx/controller.ts), [문서 키 이벤트](https://unpkg.com/@blocksuite/std@0.22.4/src/event/control/keyboard.ts)를 참조했다. 같은 날 `editor/upstream.mjs`에서 [첨부 클릭](https://unpkg.com/@blocksuite/affine-block-attachment@0.22.4/src/attachment-block.ts), [첨부 추가](https://unpkg.com/@blocksuite/affine-block-attachment@0.22.4/src/utils.ts), [이미지 추가](https://unpkg.com/@blocksuite/affine-block-image@0.22.4/src/utils.ts)를 위 동작에 맞췄다.
+
+검증 로그는 같은 경로에 있다. `npm ci`, 계약 파일 16개, `npm run verify` 83건과 데스크톱 빌드를 확인했다. `ci.log`, `contracts.log`, `verify.log`, `production.log`, `host-build.log`를 참조한다. Vite는 큰 청크 경고를 냈다. `npm run test:desktop`은 패키지 36건(편집기 29개, 보드 5개, 상위 테스트 2개), 데스크톱 4건, 인수 13건이 통과했다(`desktop.log`). 마지막에 이미지와 파일 읽기 지연 사례를 추가하고 재실행했다. 패키지 36건 통과 뒤 데스크톱 시작 시 프로세스가 종료돼 남은 두 단계를 따로 실행했고 각각 4건, 13건이 통과했다(`desktop-final.log`, `desktop-stages.log`). 호스트 복사본에서도 최종 번들로 4건을 재확인했다. 독립 검수 승인과 동기화 결함의 판정은 별도다.
+
+## 앞선 검증 자료와 남은 통합 확인
 
 - `/tmp/aibo-ux-1218/qa/editor/`에 로그와 실제 브라우저 캡처를 남겼다. `1920-page-board.png`는 보드와 페이지, `1366-page-table-code.png`는 표와 코드, `1366-page-media.png`는 파일, `1366-slash.png`는 명령, `1366-edgeless.png`와 `1366-edgeless-outline.png`는 노트, 그리기 및 목차, `1366-presentation.png`는 발표를 보여준다. `1366-database.png`와 `1366-kanban.png`는 같은 행의 두 보기다. `1366-shift-connector.png`, `1366-frame-page.png`, `1920-frames.png`, `1920-presentation-order.png`는 연결선 각도, 프레임 페이지 삽입, 다중 선택 후 순서와 발표를 보여준다. `1366-long.png`는 100줄 추가 후 페이지 스크롤 위치가 1200px로 복원된 사례다. `1366-page-empty.png`, `390-page-single.png`, `390-edgeless-view.png`는 빈 문서와 좁은 읽기 전용 화면이다.
 - 별도 Chromium 확인에서 `offline/index.html`을 로컬 파일로 열었다. `1366-offline.png`에는 압축 해제한 이미지와 첨부 링크가 보인다. 이미지의 원본 너비는 1366px이며 링크에서 `attachments/구간 (1).txt`의 본문을 읽었다. Chromium은 로컬 파일 링크에서 `download` 속성을 무시하고 텍스트를 같은 탭에 표시했다. 편집기 내부 다운로드의 파일명과 두 ZIP의 바이트는 자동 검증한다.

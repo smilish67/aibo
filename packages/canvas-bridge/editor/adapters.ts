@@ -155,8 +155,8 @@ export function conversions(store: Store, lifetime: AbortSignal) {
   }
   // https://unpkg.com/@blocksuite/affine-widget-linked-doc@0.22.4/src/transformers/markdown.ts
   // Convert into a slice inside this document. Never create an untracked workspace doc.
-  async function importFile(file: File) {
-    if (store.readonly || lifetime.aborted) return
+  async function importFile(file: File, isCurrentView: () => boolean) {
+    if (store.readonly || lifetime.aborted || !isCurrentView()) return
     const job = store.getTransformer()
     try {
       if (file.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있습니다.')
@@ -165,14 +165,17 @@ export function conversions(store: Store, lifetime: AbortSignal) {
         : /\.txt$/i.test(file.name)
           ? PlainTextAdapter
           : MarkdownAdapter
+      const source = await file.text()
+      if (!isCurrentView()) return
       const slice = await new Adapter(job, store.provider).toSliceSnapshot({
-        file: await file.text(),
+        file: source,
         assets: job.assetsManager,
         workspaceId: store.workspace.id,
         pageId: store.id
       })
       if (!slice) throw Error('가져올 내용이 없습니다.')
       lifetime.throwIfAborted()
+      if (!isCurrentView()) return
       const note = pageNote(store)
       const first = note.children[0]
       const blank =
@@ -185,6 +188,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
         lifetime.throwIfAborted()
         if (!(await job.snapshotToBlock(block, store, note.id)))
           throw Error('일부 블록을 가져오지 못했습니다.')
+        if (!isCurrentView()) return
       }
       if (blank && !first.text?.length && note.children.length > 1) store.deleteBlock(first)
       store.captureSync()

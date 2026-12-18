@@ -11,6 +11,7 @@ import {
   QuickSearchExtension
 } from '@blocksuite/affine/shared/services'
 import { signal } from '@preact/signals-core'
+import { arrangeTools } from './overflow.ts'
 import { addBlockButton } from './add-block.ts'
 import { webLink } from './url.ts'
 import { labelFor } from './locale.ts'
@@ -33,12 +34,13 @@ const icon = (d: string) =>
 
 export function controls(
   root: HTMLElement,
-  importFile: (file: File) => Promise<void>,
+  importFile: (file: File, isCurrentView: () => boolean) => Promise<void>,
   report: (error: unknown) => void
 ) {
   const bar = document.createElement('div')
   bar.className = 'aibo-tools'
-  bar.role = 'group'
+  bar.role = 'toolbar'
+  bar.setAttribute('aria-keyshortcuts', 'Alt+F10')
   bar.ariaLabel = '편집 도구'
   const panel = document.createElement('div')
   panel.className = 'aibo-panel'
@@ -194,17 +196,27 @@ export function controls(
     if (!root.isConnected || root.closest('[hidden]')) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
       const row = document.createElement('div')
-      row.role = 'alert'
+      row.role = 'group'
       const close = (again: boolean) => {
+        if (!cancellations.delete(cancel)) return
         row.remove()
-        cancellations.delete(cancel)
         resolve(again)
       }
       const cancel = () => close(false)
       cancellations.add(cancel)
       const name = blob instanceof File ? blob.name : '첨부 파일'
+      row.ariaLabel = name + ' 저장 실패'
+      row.onkeydown = (event) => {
+        if (event.key !== 'Escape') {
+          if (['Enter', ' ', 'Tab'].includes(event.key)) event.stopPropagation()
+          return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        cancel()
+      }
       render(
-        html`<span>${name} 저장 실패</span>
+        html`<span role="alert">${name} 저장 실패</span>
           <button type="button" @click=${() => close(true)}>다시 시도</button>
           <button type="button" @click=${cancel}>취소</button>`,
         row
@@ -336,12 +348,14 @@ export function controls(
         const file = input.files?.[0]
         input.value = ''
         if (file)
-          void importFile(file).catch((error) => {
-            if (std.host.isConnected) {
-              notice('파일을 가져올 수 없습니다.')
-              report(error)
+          void importFile(file, () => std.host.isConnected && !root.closest('[hidden]')).catch(
+            (error) => {
+              if (std.host.isConnected) {
+                notice('파일을 가져올 수 없습니다.')
+                report(error)
+              }
             }
-          })
+          )
       }
       button('가져오기', () => input.click()).title = '본문에 Markdown, HTML 또는 텍스트 추가'
     }
@@ -349,7 +363,9 @@ export function controls(
     const selection = std.selection.slots.changed.subscribe(update)
     const block = store.slots.blockUpdated.subscribe(update)
     update()
+    const release = arrangeTools(bar, std.host)
     cleanup = () => {
+      release()
       history.unsubscribe()
       selection.unsubscribe()
       block.unsubscribe()

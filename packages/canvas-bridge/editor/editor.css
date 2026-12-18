@@ -61,13 +61,12 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  min-width: 0;
   flex: none;
   white-space: nowrap;
   font-size: 13px;
   min-height: 44px;
-  padding: 6px 12px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--affine-border-color);
 }
 .aibo-document .aibo-tools button {
@@ -81,10 +80,10 @@
   border-radius: 5px;
   cursor: pointer;
   flex: none;
-  min-width: 30px;
+  min-width: 28px;
   height: 30px;
   justify-content: center;
-  padding: 0 6px;
+  padding: 0 5px;
 }
 .aibo-document .aibo-tools button:disabled {
   opacity: 0.38;
@@ -122,6 +121,47 @@
   flex: none;
   margin: 0 5px;
   background: var(--affine-border-color);
+}
+.aibo-document .aibo-tools.condensed > i {
+  display: none;
+}
+.aibo-document .aibo-tools [hidden] {
+  display: none;
+}
+.aibo-document .aibo-more {
+  letter-spacing: 1px;
+  padding: 0 4px;
+}
+.aibo-document .aibo-more-tools {
+  position: absolute;
+  right: 6px;
+  top: 43px;
+  z-index: 9;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  width: min(310px, calc(100% - 12px));
+  max-height: calc(100% - 50px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--affine-background-secondary-color);
+  border: 1px solid var(--affine-border-color);
+  box-shadow: 0 8px 20px #0003;
+}
+.aibo-document .aibo-more-tools button {
+  justify-content: flex-start;
+  min-height: 34px;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
+.aibo-document .aibo-more-tools svg {
+  flex: none;
+}
+.aibo-document .aibo-more-tools button:has(svg)::after {
+  content: attr(aria-label);
 }
 .aibo-document .aibo-panel {
   position: absolute;
@@ -190,7 +230,18 @@
   overflow-wrap: anywhere;
 }
 .aibo-document .aibo-uploads button {
+  flex: none;
+  border: 1px solid var(--affine-border-color);
+  border-radius: 5px;
+  background: var(--affine-background-secondary-color);
+  padding: 6px 9px;
   white-space: nowrap;
   color: inherit;
   cursor: pointer;
+}
+
+.aibo-document .aibo-uploads button:focus-visible,
+.aibo-document .aibo-uploads button:hover {
+  outline: 2px solid var(--affine-primary-color);
+  outline-offset: 1px;
 }

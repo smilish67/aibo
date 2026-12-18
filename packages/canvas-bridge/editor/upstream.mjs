@@ -478,7 +478,17 @@ export function adapt(code, id) {
   // Do not open an attachment under the application's origin. The file may
   // be active HTML or SVG regardless of the extension and reported MIME type.
   if (path === 'affine-block-attachment/src/attachment-block')
-    return code.replace("window.open(blobUrl, '_blank')", 'this.download()')
+    // Chromium places a caret in the nearest paragraph on the first press
+    // after a reload. Its queued selectionchange would undo the block click.
+    return code
+      .replace(
+        'this._selectBlock();',
+        `
+      const native = document.getSelection()
+      if (native?.anchorNode && this.host.contains(native.anchorNode)) native.removeAllRanges()
+      this._selectBlock();`
+      )
+      .replace("window.open(blobUrl, '_blank')", 'this.download()')
   if (path === 'affine-block-attachment/src/embed')
     return code.replace(/  \{\n    name: 'pdf',[^]*?(?=  \{\n    name: 'video',)/, '')
   if (
@@ -509,10 +519,12 @@ export function adapt(code, id) {
         .replace('tooltip: name,', 'tooltip: labelFor(name),')
   if (path === 'affine-block-root/src/edgeless/configs/toolbar/more')
     code = code.replace(/\/\/ Conversions Group[^]*?\/\/ Deleting Group/, '// Deleting Group')
-  if (path === 'affine-block-attachment/src/utils')
+  // Uploads may finish after a tab switch. Reject stale view commands before
+  // either adding the block or deleting the paragraph they would replace.
+  if (path === 'affine-block-attachment/src/utils' || path === 'affine-block-image/src/utils')
     code = code.replace(
       /(const propsArray = await Promise\.all\([^]*?\n  \));/g,
-      "$1.catch(error => { if(error?.name==='AbortError') return []; throw error; });\n  if (!propsArray.length) return [];"
+      "$1.catch(error => { if(error?.name==='AbortError') return []; throw error; });\n  if (!propsArray.length || !std.host.isConnected || std.host.closest('[hidden]')) return [];"
     )
   // Use BlockSuite's native HTML input path on every platform. Release on cancel.
   if (path === 'affine-shared/src/utils/file/filesys')

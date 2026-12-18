@@ -1,3 +1,4 @@
+import { viewPosition } from './page-position.ts'
 import { controls } from './tools.ts'
 import { BlockStdScope } from '@blocksuite/std'
 import {
@@ -25,8 +26,12 @@ export const mount: MountDocument = async (container, options) => {
   root.lang = 'ko'
   const viewport = document.createElement('div')
   const changes = new Subject<DocumentMode>()
+  const positions = { page: viewPosition(viewport), edgeless: viewPosition(viewport, true) }
+  let releaseView: (() => void) | undefined
   let active: BlockStdScope | undefined
   function reset() {
+    releaseView?.()
+    releaseView = undefined
     if (active) {
       active.event.active = false
       active.selection.clear()
@@ -82,10 +87,8 @@ export const mount: MountDocument = async (container, options) => {
     tools = controls(root, importFile, (error) => options.onError?.(error))
     root.append(viewport)
     container.append(root)
-    let pageScroll = 0
     async function setMode(next: DocumentMode) {
       if (lifetime.signal.aborted || (next === mode && active)) return
-      if (mode === 'page' && active) pageScroll = viewport.scrollTop
       reset()
       mode = next
       if (root.closest('[hidden]')) return
@@ -122,7 +125,7 @@ export const mount: MountDocument = async (container, options) => {
       viewport.append(editor)
       await editor.updateComplete
       if (editor.isConnected) tools!.bind(std, next)
-      if (editor.isConnected && next === 'page') viewport.scrollTop = pageScroll
+      if (editor.isConnected) releaseView = positions[next].bind(std)
     }
     // The desktop keeps inactive tabs mounted. Disconnecting the native view
     // releases its global keyboard dispatcher and body portals. Keep the same
@@ -130,7 +133,6 @@ export const mount: MountDocument = async (container, options) => {
     const visibility = new MutationObserver(() => {
       if (!mode || lifetime.signal.aborted) return
       if (root.closest('[hidden]')) {
-        if (mode === 'page' && active) pageScroll = viewport.scrollTop
         reset()
       } else if (!active) {
         void setMode(mode).catch((error) => options.onError?.(error))
@@ -150,7 +152,8 @@ export const mount: MountDocument = async (container, options) => {
         if (lifetime.signal.aborted) return
         options.onModeChange?.('page')
       }
-      if (!active) return
+      if (!active || root.closest('[hidden]')) return
+      positions.page.cancelRestore()
       const note = pageNote(store)
       const existing =
         prepend === undefined &&
@@ -163,7 +166,10 @@ export const mount: MountDocument = async (container, options) => {
       viewport.scrollTop = 0
       focusTextModel(active, id)
     }
-    return { ...api, ...links, ...exports, focusStart, setMode, destroy }
+    function insertText(value: string) {
+      if (!root.closest('[hidden]')) api.insertText(value)
+    }
+    return { ...api, ...links, ...exports, insertText, focusStart, setMode, destroy }
   } catch (error) {
     destroy()
     throw error
