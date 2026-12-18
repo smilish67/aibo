@@ -55,6 +55,10 @@ export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props)
   const [file, attach] = useState<File>()
   const [blocks, setBlocks] = useState<string[]>([])
   const stage = useRef<HTMLDivElement>(null)
+  // Opt-in field test. Only visible renderer samples, never sent to the server.
+  const meter = useRef<HTMLOutputElement>(null)
+  const samples = useRef<number[]>([])
+  const diagnostics = new URLSearchParams(location.search).get('field') === '1'
   const [busy, working] = useState(false)
   const [recording, record] = useState(false)
   const [voiceFailure, fail] = useState(false)
@@ -289,8 +293,28 @@ export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props)
             if (!stage.current) return
             stage.current.dataset.fps = metrics.fps.toFixed(1)
             stage.current.dataset.mouth = metrics.mouth.toFixed(3)
+            if (meter.current) {
+              if (playing && frame && document.visibilityState === 'visible') {
+                samples.current.push(metrics.fps)
+                if (samples.current.length > 30) samples.current.shift()
+              }
+              const values = samples.current
+              const average = values.reduce((a, b) => a + b, 0) / (values.length || 1)
+              meter.current.textContent =
+                '현재 ' +
+                metrics.fps.toFixed(1) +
+                ' fps' +
+                (values.length
+                  ? ' · 대화 중 평균 ' + average.toFixed(1) + ' (' + values.length + '회)'
+                  : ' · 음성 응답 대기')
+            }
           }}
         />
+        {diagnostics && (
+          <output ref={meter} className="field-meter" aria-live="off">
+            렌더링 측정 대기
+          </output>
+        )}
       </div>
       <div className="controls">
         {playing && caption ? (

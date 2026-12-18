@@ -47,25 +47,26 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
         const { app, security } = ctx
         const w = '/api/workspaces/:workspaceId'
         const p = w + '/projects/:projectId'
-        // These coordinator and G routes are absent from the worker's frozen base.
-        app.post(p + '/files', async (req) => {
-          const { projectId } = req.params as { projectId: string }
-          const a = await security.actor(req, actor.workspaceId, true, projectId)
-          const file = await req.file()
-          assert.ok(file?.fieldname === 'file')
-          const id = randomUUID()
-          const size = (await file.toBuffer()).length
-          await ctx.db
-            .rows(sql`INSERT INTO attachments(id,project_id,filename,mime_type,size_bytes,storage_path,created_by,workspace_id)
+        // On the isolated track base only, Core lacks the coordinator's upload route.
+        if (!app.hasRoute({ method: 'POST', url: p + '/files' }))
+          app.post(p + '/files', async (req) => {
+            const { projectId } = req.params as { projectId: string }
+            const a = await security.actor(req, actor.workspaceId, true, projectId)
+            const file = await req.file()
+            assert.ok(file?.fieldname === 'file')
+            const id = randomUUID()
+            const size = (await file.toBuffer()).length
+            await ctx.db
+              .rows(sql`INSERT INTO attachments(id,project_id,filename,mime_type,size_bytes,storage_path,created_by,workspace_id)
      VALUES(${id},${projectId},${file.filename},${file.mimetype},${size},${id},${a.user.id},${a.workspaceId})`)
-          return {
-            id,
-            filename: file.filename,
-            mimeType: file.mimetype,
-            sizeBytes: size,
-            url: '/api/fixture'
-          }
-        })
+            return {
+              id,
+              filename: file.filename,
+              mimeType: file.mimetype,
+              sizeBytes: size,
+              url: '/api/fixture'
+            }
+          })
         app.post(p + '/instructions', async (req) => {
           const { projectId } = req.params as { projectId: string }
           const a = await security.actor(req, actor.workspaceId, true, projectId)
