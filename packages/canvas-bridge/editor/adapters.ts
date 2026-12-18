@@ -72,6 +72,19 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     try {
       const snapshot = job.docToSnapshot(store)
       if (!snapshot) throw Error('문서를 변환할 수 없습니다.')
+      // Keep both forms as a literal label in the export copy. In particular,
+      // never follow a synced reference through the adapter's document CRUD.
+      job.walk(snapshot, (block) => {
+        if (block.flavour !== 'affine:embed-linked-doc' && block.flavour !== 'affine:embed-synced-doc')
+          return
+        const meta = store.workspace.meta.docMetas.find(
+          (doc) => doc.id !== store.id && doc.id === block.props.pageId
+        )
+        const insert = meta ? meta.title || '제목 없음' : '접근할 수 없는 문서'
+        block.flavour = 'affine:paragraph'
+        block.props = { type: 'text', text: { delta: [{ insert }] } }
+        block.children = []
+      })
       const title = store.meta?.title ?? ''
       // Only the export copy gets a title. The Markdown adapter serializes it
       // as a heading of literal text, including angle brackets and asterisks.

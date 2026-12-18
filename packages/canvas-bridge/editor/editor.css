@@ -245,3 +245,90 @@
   outline: 2px solid var(--affine-primary-color);
   outline-offset: 1px;
 }
+
+.aibo-document aibo-page-card {
+  display: block;
+  position: relative;
+  margin-block: 10px;
+  border: 1px solid var(--affine-border-color);
+  border-radius: 8px;
+  background: var(--affine-background-primary-color);
+  color: var(--affine-text-primary-color);
+  font: 14px/1.5 var(--affine-font-family);
+}
+.aibo-document aibo-page-card:focus-within {
+  border-color: var(--affine-primary-color);
+}
+.aibo-card-header,
+.aibo-card-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  user-select: none;
+}
+.aibo-card-header svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--affine-text-secondary-color);
+}
+.aibo-card-header button,
+.aibo-card-status button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  padding: 5px 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.aibo-card-header .aibo-card-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.aibo-card-header .aibo-card-switch,
+.aibo-card-status button {
+  flex: none;
+  background: var(--affine-background-secondary-color);
+  font-size: 13px;
+  padding-inline: 9px;
+}
+.aibo-card-header button:hover,
+.aibo-card-status button:hover {
+  color: var(--affine-primary-color);
+  background: var(--affine-hover-color);
+}
+.aibo-card-header button:focus-visible,
+.aibo-card-status button:focus-visible {
+  outline: 2px solid var(--affine-primary-color);
+  outline-offset: 2px;
+}
+.aibo-card-body {
+  height: clamp(230px, 42vh, 420px);
+  border-top: 1px solid var(--affine-border-color);
+  overflow: hidden;
+  border-radius: 0 0 8px 8px;
+}
+.aibo-card-body > div {
+  height: 100%;
+}
+.aibo-card-body .aibo-document {
+  --affine-editor-side-padding: 44px;
+  --affine-editor-bottom-padding: 48px;
+}
+.aibo-card-body .affine-page-viewport {
+  padding-top: 12px;
+}
+.aibo-card-status {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: clamp(230px, 42vh, 420px);
+  justify-content: center;
+}

@@ -91,8 +91,9 @@ export function viewPosition(viewport: HTMLElement, canvas = false) {
       rememberScroll()
       if (gfx && !gfx.selection.editing) return
       const native = document.getSelection()
-      if (!native?.rangeCount || !host.contains(native.anchorNode) || !host.contains(native.focusNode))
-        return
+      const belongs = (node: Node | null) =>
+        (node instanceof Element ? node : node?.parentElement)?.closest('editor-host') === host
+      if (!native?.rangeCount || !belongs(native.anchorNode) || !belongs(native.focusNode)) return
       const range = native.getRangeAt(0)
       const reverse =
         !range.collapsed &&

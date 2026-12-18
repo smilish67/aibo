@@ -351,6 +351,22 @@ const labels = {
 
 export function adapt(code, id) {
   const path = id.split('/@blocksuite/').at(-1).replace(/\.ts$/, '')
+  // Pointer re-entry must not transfer keyboard ownership from a focused
+  // child to its ancestor. The two hosts share one document dispatcher.
+  if (path === 'std/src/event/dispatcher')
+    return code.replace(
+      '!this.host.contains(activeElement)',
+      "activeElement.closest('editor-host') !== this.host"
+    )
+  // A browser range spanning an embed can intersect blocks from two stores.
+  // Identical block IDs (e.g. the first paragraph) are common across pages.
+  if (path === 'std/src/inline/range/range-manager')
+    return code
+      .replace('if (!block) return null;', 'if (!block || block.host !== this.std.host) return null;')
+      .replace(
+        'range.intersectsNode(el) && match(el)',
+        'el.host === this.std.host && range.intersectsNode(el) && match(el)'
+      )
   // The canvas also keeps an origin for client-to-model conversion. A pure
   // translation of a fixed-size pane never triggers ResizeObserver.
   if (path === 'std/src/gfx/viewport')

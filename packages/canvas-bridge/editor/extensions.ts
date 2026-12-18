@@ -1,7 +1,7 @@
 // Adapted 2026-12-18 from the extension lists by toeverything / BlockSuite contributors (MIT).
 // https://unpkg.com/@blocksuite/affine@0.22.4/src/extensions/view.ts
 // https://unpkg.com/@blocksuite/affine@0.22.4/src/extensions/store.ts
-// Keep order for widget stacking. Omit cloud, embeds, cross-document editing and app-level features.
+// Keep order for widget stacking. Omit cloud, external embeds and app-level features.
 import { StoreExtensionManager, ViewExtensionManager } from '@blocksuite/affine/ext-loader'
 import { FoundationViewExtension } from '@blocksuite/affine-foundation/view'
 import { PointerViewExtension } from '@blocksuite/affine-gfx-pointer/view'
@@ -61,6 +61,8 @@ import { CalloutStoreExtension } from '@blocksuite/affine-block-callout/store'
 import { CodeStoreExtension } from '@blocksuite/affine-block-code/store'
 import { DividerStoreExtension } from '@blocksuite/affine-block-divider/store'
 import { EdgelessTextStoreExtension } from '@blocksuite/affine-block-edgeless-text/store'
+import { EmbedDocStoreExtension } from '@blocksuite/affine-block-embed-doc/store'
+import { PageCardViewExtension } from './embed.ts'
 import { FrameStoreExtension } from '@blocksuite/affine-block-frame/store'
 import { ImageStoreExtension } from '@blocksuite/affine-block-image/store'
 import { LatexStoreExtension } from '@blocksuite/affine-block-latex/store'
@@ -98,6 +100,7 @@ export const views = new ViewExtensionManager([
   DatabaseViewExtension,
   DividerViewExtension,
   EdgelessTextViewExtension,
+  PageCardViewExtension,
   FrameViewExtension,
   ImageViewExtension,
   LatexViewExtension,
@@ -140,6 +143,7 @@ export const stores = new StoreExtensionManager([
   DatabaseStoreExtension,
   DividerStoreExtension,
   EdgelessTextStoreExtension,
+  EmbedDocStoreExtension,
   FrameStoreExtension,
   ImageStoreExtension,
   LatexStoreExtension,

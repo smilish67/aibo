@@ -16,6 +16,8 @@ export interface DocumentOptions {
   getBlob?: (id: string) => Promise<Blob | null>
   putBlob?: (id: string, blob: Blob) => Promise<void>
   documents?: DocumentChoice[]
+  mountLinkedPage?: (element: HTMLElement, targetId: string, signal: AbortSignal) => Promise<void>
+  nested?: boolean
   onOpenDocument?: (id: string) => void
   onCreateDocument?: (title: string, mode: DocumentMode) => Promise<DocumentChoice>
   onModeChange?: (mode: DocumentMode) => void
@@ -29,6 +31,7 @@ export interface DocumentHandle {
   snapshot(): { data: Uint8Array; plainText: string }
   /** Insert user-selected material into the active document. */
   insertText(text: string): void | Promise<void>
+  insertDocumentCard?(targetId: string): void | Promise<void>
   focusStart?(prepend?: string): void | Promise<void>
   setDocuments?(documents: DocumentChoice[]): void
   references?(): string[]

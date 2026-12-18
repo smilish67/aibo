@@ -59,6 +59,7 @@ export function arrangeTools(bar: HTMLElement, host: HTMLElement) {
   host.addEventListener(
     'keydown',
     (e) => {
+      if ((e.target as Element).closest('.aibo-document') !== bar.closest('.aibo-document')) return
       if (e.altKey && e.key === 'F10' && !e.isComposing) {
         e.stopPropagation()
         e.preventDefault()
