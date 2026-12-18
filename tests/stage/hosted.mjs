@@ -11,6 +11,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { orcaHost, pair } from '../../scripts/orca.ts'
 import { throughLab } from './lab-transport.mjs'
+import { startVerification, verificationSite as site } from './verification.mjs'
+import { firstUse } from './onboard.mjs'
 
 const docker = (...args) =>
   execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 1024 * 1024 }).trim()
@@ -29,7 +31,6 @@ if (lab) {
 }
 const folder = await mkdtemp(join(tmpdir(), 'aibo-qa-'))
 const capture = process.env.AIBO_SHOTS
-import { startVerification, verificationSite as site } from './verification.mjs'
 const shots = []
 const logs = []
 docker('volume', 'inspect', volume)
@@ -107,13 +108,16 @@ try {
     return r
   }
   const api = async (...args) => (await call(...args)).json()
-  await api('/api/auth/register', { ...credentials, name: '아이보' })
+  // Use the same first-run path as the person opening the desktop app.
+  await firstUse(address, credentials, handle)
+  await api('/api/auth/login', credentials)
   const w = (await api('/api/workspaces'))[0].id
   const base = '/api/workspaces/' + w
-  const p = (await api(base + '/projects', { name: '자막 검수', keyPrefix: 'DR' })).id
+  const [project] = await api(base + '/projects')
+  assert.equal(project.keyPrefix, 'DR')
+  const p = project.id
   const root = base + '/projects/' + p
-  await api(base + '/characters', { handle })
-  await api(base + '/characters/' + handle + '/activate', {})
+  assert.ok((await api(base + '/characters')).some((c) => c.active && c.manifest.handle === handle))
   await api(root + '/board', {
     cardType: 'material',
     payload: { title: '1화 자막 검수', summary: '인물별 호칭과 자막 길이를 확인해요.' }
@@ -186,7 +190,16 @@ try {
     phone.on(event, (item) => {
       const path = new URL(item.url()).pathname.split('/').pop()
       if (['transcribe', 'speak', 'instructions', 'health'].includes(path)) {
-        console.log('Phone', path, event === 'response' ? item.status() : 'transport failed')
+        if (event === 'requestfailed') {
+          // Workspace initialization can supersede a readiness request once
+          // the socket connects. Fail on actual transport errors.
+          const why = item.failure()?.errorText
+          if (path === 'health' && why === 'net::ERR_ABORTED') {
+            console.log('Phone health request cancelled by the client')
+            return
+          }
+          logs.push('Phone ' + path + ' ' + (why ?? 'transport failed'))
+        } else console.log('Phone', path, item.status())
       }
     })
   }
@@ -202,6 +215,26 @@ try {
   console.log('Mounted external character in desktop + mobile')
   await desktop.close()
 
+  // Count each actual speaking sample once. Re-reading a 1 Hz meter on a
+  // shorter polling interval would include repeated and post-playback values.
+  await phone.evaluate(() => {
+    const meter = document.querySelector('.field-meter')
+    const model = document.querySelector('.model')
+    const values = []
+    let count = 0
+    const observer = new MutationObserver(() => {
+      const match = meter.textContent.match(/대화 중 평균 [\d.]+ \((\d+)회\)/)
+      if (match && Number(match[1]) > count) {
+        count = Number(match[1])
+        values.push({ fps: Number(model.dataset.fps), mouth: Number(model.dataset.mouth) })
+      }
+    })
+    observer.observe(meter, { childList: true, subtree: true, characterData: true })
+    window.measuredSpeech = () => {
+      observer.disconnect()
+      return values
+    }
+  })
   const micButton = button(phone, '음성 대화 시작')
   await micButton.click()
   await button(phone, '녹음 끝내기').waitFor()
@@ -223,19 +256,17 @@ try {
     .first()
     .waitFor()
   await shot(phone, 'speech')
-  const measurements = await phone.evaluate(async () => {
-    const model = document.querySelector('.model')
-    const values = []
-    for (let i = 0; i < 24; i++) {
-      await new Promise((r) => setTimeout(r, 220))
-      values.push({ fps: Number(model.dataset.fps || 0), mouth: Number(model.dataset.mouth || 0) })
-    }
-    return {
-      min: Math.min(...values.map((m) => m.fps)),
-      maximum: Math.max(...values.map((m) => m.fps)),
-      peak: Math.max(...values.map((m) => m.mouth))
-    }
-  })
+  await phone.locator('p.caption').waitFor({ state: 'hidden', timeout: 60000 })
+  const values = await phone.evaluate(() => window.measuredSpeech())
+  assert.ok(values.length > 0)
+  const fps = values.map((m) => m.fps)
+  const measurements = {
+    samples: values.length,
+    min: Math.min(...fps),
+    maximum: Math.max(...fps),
+    average: Number((fps.reduce((a, b) => a + b, 0) / fps.length).toFixed(2)),
+    peak: Math.max(...values.map((m) => m.mouth))
+  }
   console.log('Browser microphone recording → GPU STT → assistant → GPU voice with Live2D', measurements)
   assert.ok(measurements.peak > 0.015)
   if (spokenIssue) {
