@@ -14,12 +14,17 @@ import { installDesk } from '../../../apps/core/src/desk/index.ts'
 import { installApps } from '../../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
 import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
+import { installBrowser } from '../../../apps/core/src/browser/index.ts'
 
 // This file runs in a dedicated node --test process. Leave all external services disconnected.
 for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'GOOGLE_CLIENT_ID', 'AIBO_MODEL_URL', 'AIBO_MODEL_KEY'])
   delete process.env[key]
 
-async function core(data) {
+async function core(data, site) {
+  if (site) {
+    assert.match(site, /^http:\/\/127\.0\.0\.1:\d+$/)
+    process.env.AIBO_BROWSER_ORIGINS = site
+  }
   const db = await connect('sqlite:' + join(data, 'core.sqlite'))
   const app = await createApp(
     db,
@@ -31,6 +36,7 @@ async function core(data) {
       installShell,
       installApps,
       installArcadia,
+      ...(site ? [installBrowser] : []),
       installAssistant
     ],
     data
@@ -38,7 +44,7 @@ async function core(data) {
   return app
 }
 
-export async function desktop(t) {
+export async function desktop(t, site) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
   let app, browser
   const errors = []
@@ -54,7 +60,7 @@ export async function desktop(t) {
     }
     assert.deepEqual(errors, [])
   })
-  app = await core(data)
+  app = await core(data, site)
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   browser = await chromium.launchPersistentContext(join(data, 'profile'), {
     headless: true,
@@ -65,7 +71,7 @@ export async function desktop(t) {
   })
   // Block egress. Every same-origin request goes straight to Core.
   await browser.route(
-    (url) => url.origin !== origin,
+    (url) => url.origin !== origin && url.origin !== site,
     (route) => {
       errors.push('unexpected external request')
       return route.abort()

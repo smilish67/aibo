@@ -28,7 +28,7 @@
     "test:tailnet": "bash tests/stage/tailnet.sh",
     "test:postgres": "bash tests/stage/postgres.sh",
     "test:work": "node --import tsx --test tests/acceptance/work/work.test.mjs",
-    "test:desktop": "npm test -w @aibo/canvas-bridge && npm test -w @aibo/desktop && node --import tsx --test tests/acceptance/desktop/desktop.test.mjs",
+    "test:desktop": "npm test -w @aibo/canvas-bridge && npm test -w @aibo/desktop && node --import tsx --test tests/acceptance/desktop/*.test.mjs",
     "test:limits": "node --import tsx --test tests/acceptance/memory/limits.test.mjs",
     "test:cross": "node --import tsx --test tests/acceptance/memory/arcadia.test.mjs tests/acceptance/memory/watchdog.test.mjs"
   },

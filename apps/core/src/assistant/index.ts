@@ -12,6 +12,7 @@ import { inference, scrub, type Inference, type Dialogue } from './model.ts'
 import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
 import { personal } from './personal.ts'
 import { workAction } from './actions.ts'
+import { browse, browserRequest } from '../browser/index.ts'
 
 const prompt = z
   .string()
@@ -114,8 +115,14 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       let privateLookup = false
       const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
         ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
-      await record('user', text)
+      const web = !cards.length ? browserRequest(text) : undefined
+      await record('user', web ? '브라우저에서 웹 주소 확인 요청' : text)
       async function resolve(): Promise<Answer> {
+        if (web) {
+          privateLookup = true
+          await record('tool', '허용된 브라우저 주소와 세션 확인')
+          return browse(ctx, a, p, sessionId, web)
+        }
         const note = memo(text)
         if (note && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
         const goal = text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/)?.[1]?.trim()

@@ -1,6 +1,8 @@
 .git
 **/node_modules
 **/dist
+**/out
+apps/desktop/native
 **/.env*
 **/*.moc3
 **/*ubism*

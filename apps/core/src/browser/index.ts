@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
-import { challengeTtlMs, Id } from '@aibo/protocol'
+import { challengeTtlMs, Id, TabSpace } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql } from '../../db/connect.ts'
-import { fail, type Module, type Actor } from '../contract.ts'
-import { access, projectKeys, projectRoot, audience } from '../desk/access.ts'
-import { getTabs, anchor, changeStatus } from '../desk/tabs.ts'
+import { fail, type Module, type Actor, type Context } from '../contract.ts'
+import { access, projectKeys, projectRoot, audience, lockProject } from '../desk/access.ts'
+import { getTabs, saveTabs, anchor, createAnchor, changeStatus } from '../desk/tabs.ts'
+import type { Answer } from '../assistant/grounding.ts'
 import { membership } from '../security/identity.ts'
 import { scrub } from '../assistant/model.ts'
 
@@ -23,6 +24,102 @@ type Session = {
   state: 'loading' | 'ready' | 'challenge' | 'injected' | 'failed'
 }
 const form = z.strictObject({ tabId: Id, deviceId: Id.optional() })
+type BrowserTools = {
+  allowed: Set<string>
+  verifyOwner: (actor: Actor) => Promise<void>
+  open: (
+    actor: Actor,
+    projectId: string,
+    anchorId: string,
+    tabId: string,
+    deviceId: string
+  ) => Promise<{ title: string; challengeId?: string; needsLogin: boolean }>
+}
+const handlers = new WeakMap<Context, BrowserTools>()
+
+export function browserRequest(text: string) {
+  return (
+    /^(?:브라우저|웹)\s*(?:열기|확인)\s*[:：]\s*(https?:\/\/\S+)$/iu.exec(text)?.[1] ??
+    /^(https?:\/\/\S+)\s+(?:브라우저에서\s*)?열어\s*(?:줘|주세요|줄래)[.!?]?$/iu.exec(text)?.[1]
+  )
+}
+
+/** Only a direct, exact user command can open an isolated read-only page. */
+export async function browse(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  id: string,
+  raw: string
+): Promise<Answer> {
+  const tools = handlers.get(ctx)
+  if (!tools?.allowed.size)
+    return {
+      text: '서버에 브라우저 워커용 주소가 등록되어 있지 않아요. 탭의 + 메뉴에서 웹을 직접 열 수 있어요.'
+    }
+  await tools.verifyOwner(a)
+  const u = URL.canParse(raw) ? new URL(raw) : null
+  if (!u || u.search || u.hash || u.username || u.password || raw.length > 4096)
+    return { text: '로그인 정보나 검색 매개변수가 없는 웹 주소를 사용해 주세요.' }
+  if (!tools.allowed.has(u.origin))
+    return { text: '브라우저 워커에 허용된 사이트가 아니어서 열지 않았어요.' }
+  const tabId = 'web-' + id
+  await ctx.security.guard(a, {
+    tier: 1,
+    projectId: p,
+    action: 'browser.tab',
+    label: '세션에서 웹 탭 열기'
+  })
+  const current = await getTabs(ctx.db, a, p)
+  if (current.tabs.length >= 128 && !current.tabs.some((t) => t.id === tabId))
+    return { text: '프로젝트의 탭이 가득 찼어요. 사용하지 않는 탭을 먼저 닫아 주세요.' }
+  const entry = await createAnchor(
+    ctx,
+    a,
+    p,
+    { title: '웹 페이지 확인', goalPrompt: '허용된 사이트의 페이지와 로그인 필요 여부를 확인합니다.' },
+    id
+  )
+  await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, p)
+    const space = await getTabs(tx, a, p)
+    const prior = space.tabs.find((t) => t.id === tabId)
+    if (prior && (prior.anchorId !== id || prior.url !== u.href || prior.kind !== 'web'))
+      fail(409, 'idempotency_conflict')
+    if (!prior)
+      space.tabs.push({
+        id: tabId,
+        kind: 'web',
+        url: u.href,
+        title: u.hostname.slice(0, 160),
+        anchorId: id
+      })
+    space.activeTabId = tabId
+    await saveTabs(tx, a, p, TabSpace.parse(space))
+  })
+  const opened = await tools.open(a, p, entry.id, tabId, a.deviceId)
+  if (opened.needsLogin || opened.challengeId) {
+    if (opened.needsLogin) await changeStatus(ctx, a, p, id, 'waiting_approval')
+    await ctx.security.publish(audience(a), {
+      type: 'anchor:takeover',
+      projectId: p,
+      anchorId: id,
+      tabId,
+      url: u.href
+    })
+    return {
+      anchorId: id,
+      text: opened.challengeId
+        ? '인증번호가 필요해요. 이 기기의 받은 편지함이나 브리핑에서 요청을 확인해 주세요.'
+        : '로그인 화면을 열었어요. 탭에서 직접 진행하고 제어권을 반환해 주세요.'
+    }
+  }
+  return {
+    anchorId: id,
+    text: '브라우저에서 “' + opened.title + '” 페이지를 확인했어요.',
+    target: { tabId }
+  }
+}
 const passcode = 'input[autocomplete="one-time-code"]:visible:not([disabled]):not([readonly])'
 function origins() {
   const list = (process.env.AIBO_BROWSER_ORIGINS ?? '')
@@ -168,6 +265,15 @@ export const installBrowser: Module = async (ctx) => {
     const { actor, projectId } = await access(ctx, req)
     const { anchorId } = projectKeys.extend({ anchorId: Id }).parse(req.params)
     const { tabId, deviceId = actor.deviceId } = form.parse(req.body)
+    return open(actor, projectId, anchorId, tabId, deviceId)
+  })
+  async function open(
+    actor: Actor,
+    projectId: string,
+    anchorId: string,
+    tabId: string,
+    deviceId: string
+  ) {
     await verifyOwner(actor)
     const row = await anchor(db, actor, projectId, anchorId)
     if (row.status === 'archived' || row.status === 'completed') fail(409, 'anchor_closed')
@@ -291,7 +397,9 @@ export const installBrowser: Module = async (ctx) => {
       }
       session.timer = setTimeout(() => void close(live), challengeTtlMs + 5000)
       session.timer.unref()
-      return { sessionId: session.id, title, challengeId: session.challengeId }
+      const needsLogin =
+        !session.challengeId && (await page.locator('input[type="password"]:visible').count()) > 0
+      return { sessionId: session.id, title, challengeId: session.challengeId, needsLogin }
     } catch (error) {
       if (session) await close(session)
       else if (isolated) await isolated.close().catch(() => {})
@@ -299,5 +407,6 @@ export const installBrowser: Module = async (ctx) => {
     } finally {
       starting.delete(anchorId)
     }
-  })
+  }
+  handlers.set(ctx, { allowed, verifyOwner, open })
 }

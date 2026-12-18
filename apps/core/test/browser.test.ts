@@ -7,7 +7,76 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { sql } from '../db/connect.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installBrowser } from '../src/browser/index.ts'
+import { assistant } from '../src/assistant/index.ts'
 import { live } from './live.ts'
+
+test('direct browser requests create an owned tab on approved origins and hand off login without credentials', async (t) => {
+  const paths: string[] = []
+  const server = createServer((req, res) => {
+    paths.push(req.url!)
+    res.setHeader('content-type', 'text/html; charset=utf-8')
+    res.end(
+      '<title>릴리스 확인</title>' +
+        (req.url === '/login'
+          ? '<input type="password">'
+          : req.url === '/verify'
+            ? '<input autocomplete="one-time-code">'
+            : '')
+    )
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const addr = server.address()
+  assert.ok(addr && typeof addr !== 'string')
+  const origin = 'http://127.0.0.1:' + addr.port
+  const before = process.env.AIBO_BROWSER_ORIGINS
+  process.env.AIBO_BROWSER_ORIGINS = origin
+  t.after(() => {
+    if (before === undefined) delete process.env.AIBO_BROWSER_ORIGINS
+    else process.env.AIBO_BROWSER_ORIGINS = before
+    server.close()
+    server.closeAllConnections()
+  })
+  const {
+    owner: { api },
+    p,
+    project,
+    base,
+    ctx
+  } = await live(t, [installDesk, installBrowser, assistant({}, async () => null)])
+  const transcripts: unknown[] = []
+  ctx.hooks.transcript = async (_actor, _sid, entry) => {
+    transcripts.push(entry)
+  }
+  const ask = (prompt: string, id = 'request-' + paths.length + '-' + Math.random()) =>
+    api(project + '/instructions', 'POST', { projectId: p, id, prompt })
+  assert.match((await ask('https://invalid.example 열어 줘')).text, /허용/)
+  assert.match((await ask('브라우저 열기: ' + origin + '/doc?token=avoidthis')).text, /매개변수/)
+  assert.deepEqual(paths, [])
+  assert.equal((await api(project + '/anchors')).length, 0)
+  const info = await ask(origin + '/docs 열어 줘', 'inspect')
+  assert.match(info.text, /릴리스 확인/)
+  assert.deepEqual(await ask(origin + '/docs 열어 줘', 'inspect'), info)
+  assert.equal(paths.filter((s) => s === '/docs').length, 1)
+  const tabs = await api(project + '/tabs')
+  const row = (await api(project + '/anchors'))[0]
+  assert.equal(row.id, info.anchorId)
+  assert.equal(tabs.activeTabId, row.ownedTabIds[0])
+  assert.equal(tabs.tabs[1].anchorId, row.id)
+  const login = await ask(origin + '/login 브라우저에서 열어줘')
+  assert.match(login.text, /제어권/)
+  const status = async (id: string) =>
+    (await api(project + '/anchors')).find((e: { id: string }) => e.id === id)?.status
+  assert.equal(await status(login.anchorId), 'waiting_approval')
+  await api(project + '/anchors/' + login.anchorId + '/return', 'POST', {})
+  assert.equal(await status(login.anchorId), 'active')
+  const step = await ask('웹 확인: ' + origin + '/verify')
+  assert.match(step.text, /인증번호/)
+  const queue = await api(base + '/challenges')
+  assert.equal(queue.length, 1)
+  assert.equal(queue[0].anchorId, step.anchorId)
+  assert.doesNotMatch(JSON.stringify(transcripts), /avoidthis|127\.0\.0\.1|\/docs|\/login/)
+})
 
 test(
   'isolated browser receives one approved code from the chosen device and rejects stale pages',
