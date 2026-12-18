@@ -254,9 +254,10 @@ export function Stage({ lines, line, draft, clearDraft, reply, receive }: Props)
           line('aibo', '연결되면 자동으로 보낼게요.')
         } else receive({ ...result, projectId })
       }
-      setText('')
-      attach(undefined)
-      setBlocks([])
+      // A delayed acknowledgement must not discard a new attachment or a new draft.
+      setText((current) => (current === text ? '' : current))
+      attach((current) => (current === file ? undefined : current))
+      setBlocks((current) => (current === blocks ? [] : current))
     } catch (e) {
       askForVoice.current = false
       show(message(e))

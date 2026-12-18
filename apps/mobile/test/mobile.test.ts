@@ -330,6 +330,9 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
   await seen('프로젝트 보드에 저장했어요.')
   await field.fill('https://example.test/project')
   await btn('보내기').click()
+  await seen('https://example.test/project')
+  // Playwright will set a disabled file input before the previous POST is acknowledged.
+  await page.locator('.file-select input:enabled').waitFor({ state: 'attached' })
   await page
     .getByLabel('사진 또는 파일 첨부')
     .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('mobile') })
