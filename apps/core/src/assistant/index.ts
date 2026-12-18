@@ -1,0 +1,294 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { Id, spotlightDuration, type BoardCard } from '@aibo/protocol'
+import { sql } from '../../db/connect.ts'
+import { fail, type Actor, type Context, type Module } from '../contract.ts'
+import { access, projectRoot, audience, lockProject } from '../desk/access.ts'
+import { announceCard, board, insertCard } from '../desk/board.ts'
+import { createAnchor } from '../desk/tabs.ts'
+import { digest, membership } from '../security/identity.ts'
+import { message, replyToMention } from '../work/messages.ts'
+import { inference, scrub, type Inference, type Dialogue } from './model.ts'
+import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
+
+const prompt = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32768)
+  .refine((s) => !/^\d{6}$/.test(s) && !s.includes('\0'))
+const request = z.strictObject({
+  id: Id,
+  projectId: Id,
+  prompt,
+  blockIds: z.array(Id).max(256).default([])
+})
+type Input = z.infer<typeof request>
+export type AssistantTools = {
+  read?: (a: Actor, p: string, prompt: string) => Promise<Answer | undefined>
+}
+const scope = (a: Actor, p: string) => digest(JSON.stringify([a.workspaceId, a.user.id, p]))
+const memoStart = /^(?:메모|보드(?:에)?\s*(?:추가|저장|메모)|노트)\s*[:：]\s*([\s\S]+)/u
+const memoEnd =
+  /^([\s\S]{1,4096}?)(?:을|를)?\s*(?:보드에\s*(?:저장|남겨|추가)|메모해)\s*(?:해)?\s*(?:줘|주세요|둬)?[.!?]?$/u
+function memo(s: string) {
+  const value = (
+    memoStart.exec(s)?.[1] ??
+    memoEnd.exec(s)?.[1] ??
+    (/^https?:\/\/[^\s]+$/.test(s) ? s : undefined)
+  )?.trim()
+  if (!value) return
+  const link = z
+    .url({ protocol: /^https?$/ })
+    .max(4096)
+    .safeParse(value)
+  if (link.success) {
+    const u = new URL(link.data)
+    if (u.username || u.password) fail(400, 'private_link')
+    return { title: u.hostname, url: u.href }
+  }
+  return { title: value.split('\n')[0].slice(0, 80), text: value }
+}
+async function writeMemo(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  id: string,
+  payload: Record<string, unknown>
+) {
+  await ctx.security.guard(a, { tier: 1, action: 'board.add', projectId: p, label: '보드에 자료 추가' })
+  const result = await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, p)
+    const prior = await tx.one<{ created_by: string; payload_json: string; card_type: string }>(
+      sql`SELECT created_by,card_type,payload_json FROM board_cards WHERE id=${id} AND project_id=${p}`
+    )
+    if (prior) {
+      if (
+        prior.created_by !== a.user.id ||
+        prior.card_type !== 'material' ||
+        prior.payload_json !== JSON.stringify(payload)
+      )
+        fail(409, 'idempotency_conflict')
+      return
+    }
+    return insertCard(tx, a, p, { id, cardType: 'material', payload })
+  })
+  if (result) await announceCard(ctx, a, result)
+  return {
+    text: '보드에 “' + payload.title + '” 자료를 남겼어요.',
+    target: { tabId: 'board', blockId: id }
+  }
+}
+async function select(ctx: Context, a: Actor, p: string, ids: string[]) {
+  const cards = await board(ctx, a, p)
+  const entries = new Map(cards.map((c) => [c.id, c]))
+  return ids.length ? [...new Set(ids)].map((id) => entries.get(id) ?? fail(404, 'unknown_card')) : cards
+}
+async function notify(ctx: Context, a: Actor, p: string, answer: Answer) {
+  const { text, anchorId, target } = answer
+  await ctx.security.publish(audience(a), { type: 'aibo:reply', projectId: p, text, anchorId })
+  if (target)
+    await ctx.security.publish(audience(a), {
+      type: 'aibo:spotlight',
+      projectId: p,
+      ...target,
+      durationMs: spotlightDuration
+    })
+}
+function prune<K, V>(map: Map<K, V>, max: number) {
+  while (map.size > max) map.delete(map.keys().next().value!)
+}
+export function assistant(tools: AssistantTools = {}, engine?: Inference): Module {
+  return async (ctx) => {
+    const model = engine ?? inference(ctx)
+    const history = new Map<string, Dialogue['history']>()
+    const cache = new Map<string, { hash: string; work: Promise<Answer>; expires: number }>()
+    const pending = new Map<string, Promise<unknown>>()
+    async function answer(a: Actor, data: Input, sessionId: string): Promise<Answer> {
+      const { projectId: p, prompt: text, blockIds } = data
+      const sid = scope(a, p),
+        topic = history.get(sid) ?? []
+      const cards = blockIds.length ? await select(ctx, a, p, blockIds) : []
+      const rules = (await ctx.hooks.context?.(a)) ?? ''
+      const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
+        ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
+      await record('user', text)
+      async function resolve(): Promise<Answer> {
+        const note = memo(text)
+        if (note && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
+        const goal = text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/)?.[1]?.trim()
+        if (goal) {
+          await ctx.security.guard(a, {
+            tier: 1,
+            action: 'anchor.create',
+            projectId: p,
+            label: '보드에서 작업 시작'
+          })
+          const entry = await createAnchor(
+            ctx,
+            a,
+            p,
+            { title: goal.slice(0, 64), goalPrompt: goal },
+            sessionId
+          )
+          return {
+            text: '“' + entry.title + '” 세션을 보드에 열었어요.',
+            anchorId: entry.id,
+            target: { tabId: 'board', blockId: entry.id }
+          }
+        }
+        if (!cards.length) {
+          const read = await tools.read?.(a, p, text)
+          if (read) return read
+          const issue = await projectIssues(ctx, p, text)
+          if (issue) return issue
+          if (/(?:내|이|전체)?\s*보드|카드|자료\s*목록/.test(text)) {
+            const all = await select(ctx, a, p, [])
+            const matches = all.filter(
+              (c) =>
+                typeof c.payload.title === 'string' &&
+                c.payload.title.length > 1 &&
+                text.includes(c.payload.title)
+            )
+            cards.push(...(matches.length ? matches : all))
+            if (!cards.length) return quoted([], text)
+          }
+        }
+        const fallback = cards.length
+          ? quoted(cards, text)
+          : {
+              text: '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
+            }
+        const references = cards.slice(0, 24).map((c) => summary(c).slice(0, 1200))
+        const result = await model(a, {
+          prompt: text,
+          references,
+          fallback: fallback.text,
+          context: rules,
+          history: topic
+        })
+        if (!result) return fallback
+        const target = cards.find(
+          (c) =>
+            typeof c.payload.title === 'string' &&
+            c.payload.title.length > 1 &&
+            result.includes(c.payload.title)
+        )
+        return {
+          text: result,
+          target: target ? { tabId: 'board', blockId: target.id } : fallback.target
+        }
+      }
+      const resolved = await resolve()
+      await membership(ctx.db, a, a.workspaceId, true, p)
+      if (resolved.target)
+        await record('tool', '참조 ' + resolved.target.tabId + ' ' + (resolved.target.blockId ?? ''))
+      await record('assistant', resolved.text)
+      // Do not keep restricted thread excerpts in subsequent model prompts.
+      if (!cards.some((c) => c.payload.refType === 'thread')) {
+        topic.push(
+          { role: 'user', content: scrub(text) },
+          { role: 'assistant', content: scrub(resolved.text) }
+        )
+        history.set(sid, topic.slice(-10))
+        prune(history, 200)
+      }
+      await notify(ctx, a, p, resolved)
+      return resolved
+    }
+    async function dispatch(a: Actor, d: Input) {
+      const sid = scope(a, d.projectId)
+      const id = 'turn-' + digest(sid + '\\n' + d.id)
+      const hash = digest(JSON.stringify(d))
+      const existing = cache.get(id)
+      if (existing && existing.expires > Date.now()) {
+        if (existing.hash !== hash) fail(409, 'idempotency_conflict')
+        return existing.work
+      }
+      const job = async () => answer(a, d, id)
+      const work = (pending.get(sid) ?? Promise.resolve()).then(job, job)
+      cache.set(id, { hash, work, expires: Date.now() + 900000 })
+      prune(cache, 1000)
+      pending.set(sid, work)
+      try {
+        return await work
+      } catch (error) {
+        cache.delete(id)
+        throw error
+      } finally {
+        if (pending.get(sid) === work) pending.delete(sid)
+      }
+    }
+    ctx.app.post(projectRoot + '/instructions', async (req) => {
+      const { actor, projectId } = await access(ctx, req)
+      if (actor.role === 'guest') fail(403, 'forbidden')
+      const input = request.parse(req.body)
+      if (input.projectId !== projectId) fail(400, 'wrong_project')
+      const { text, anchorId } = await dispatch(actor, input)
+      return { id: input.id, text, anchorId }
+    })
+    ctx.hooks.canvas = async (a, event) => {
+      const p = event.projectId
+      await membership(ctx.db, a, a.workspaceId, event.type !== 'canvas:selection_changed', p)
+      if (event.type === 'canvas:selection_changed') {
+        // The selection stays local to the device. Client summaries never become trusted context.
+        if (event.blockIds.length) await select(ctx, a, p, event.blockIds)
+        return
+      }
+      if (event.type === 'canvas:promote_artifact') {
+        const [card] = await select(ctx, a, p, [event.blockId])
+        if (card?.cardType !== 'artifact') fail(400, 'artifact_required')
+        if (!ctx.hooks.promote) fail(503, 'apps_unavailable')
+        await ctx.hooks.promote(a, p, card.id)
+        await notify(ctx, a, p, {
+          text: '전역 앱에 추가했어요. 이제 전역 앱에서 실행과 설정을 관리할 수 있어요.'
+        })
+        return
+      }
+      await dispatch(
+        a,
+        request.parse({
+          id: randomUUID(),
+          projectId: p,
+          blockIds: event.blockIds,
+          prompt: event.prompt?.trim() || '선택한 자료를 요약해 줘.'
+        })
+      )
+    }
+    ctx.hooks.delegate = async (a, p, _hint, sourceId) => {
+      await membership(ctx.db, a, a.workspaceId, true, p)
+      const source = await message(ctx.db, a, sourceId)
+      if (source.authorId !== a.user.id || source.authorType !== 'user') fail(403, 'invalid_mention')
+      const body = source.contentMd.replace(/@(?:아마데우스|amadeus)/giu, '').trim()
+      // A channel answer has no personal context, private board data, Calendar or Drive access.
+      const resolved = await projectIssues(ctx, p, body)
+      const answer =
+        resolved?.text ??
+        '요청을 받았어요. 이 스레드에서 이슈 번호나 “남은 이슈”를 알려 주시면 상태를 찾아드릴게요.'
+      await ctx.security.guard(a, {
+        tier: 1,
+        action: 'channel.reply',
+        projectId: p,
+        label: '아마데우스가 스레드에 답장'
+      })
+      const posted = await replyToMention(ctx, a, source.id, answer)
+      await ctx.security.publish(
+        { ...audience(a), channelId: source.channelId },
+        {
+          type: 'aibo:spotlight',
+          projectId: p,
+          tabId: 'channels',
+          blockId: posted.id,
+          durationMs: spotlightDuration
+        }
+      )
+      await ctx.hooks.transcript?.(a, source.id, {
+        role: 'tool',
+        text: '채널 스레드에 답변',
+        projectId: p,
+        sourceId
+      })
+    }
+  }
+}
+export const installAssistant = assistant()

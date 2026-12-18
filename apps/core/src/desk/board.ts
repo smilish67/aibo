@@ -83,7 +83,7 @@ async function validate(
   if (payload.attachmentId !== undefined) {
     const id = Id.parse(payload.attachmentId)
     const item = await ctx.db.one(
-      sql`SELECT id FROM attachments WHERE project_id=${p} AND id=${id} AND message_id IS NULL`
+      sql`SELECT id FROM attachments WHERE project_id=${p} AND workspace_id=${actor.workspaceId} AND id=${id} AND storage_path=${'project-' + id} AND message_id IS NULL`
     )
     if (!item) fail(404, 'unknown_attachment')
   }

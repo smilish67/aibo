@@ -3,6 +3,42 @@ import assert from 'node:assert/strict'
 import { BoardCard, SessionAnchor, TabSpace } from '@aibo/protocol'
 import { fixture } from './fixture.ts'
 import { installDesk } from '../src/desk/index.ts'
+import { sql } from '../db/connect.ts'
+
+test('uploaded bytes are project-scoped, never active HTML or unclaimed private channel files', async (t) => {
+  const { app, base, w, p, u, db } = await fixture(t, [installDesk])
+  const root = base + '/projects/' + p
+  const file = '<script>forbidden()</script>\n회의 자료'
+  const part =
+    '--aibo\r\nContent-Disposition: form-data; name="file"; filename="회의.html"\r\nContent-Type: text/html\r\n\r\n' +
+    file +
+    '\r\n--aibo--\r\n'
+  const response = await app.inject({
+    url: root + '/files',
+    method: 'POST',
+    payload: Buffer.from(part),
+    headers: { 'content-type': 'multipart/form-data; boundary=aibo' }
+  })
+  assert.equal(response.statusCode, 200)
+  const { id, url, filename } = response.json()
+  assert.equal(filename, '회의.html')
+  const result = await app.inject({ url })
+  assert.match(String(result.headers['content-type']), /^text\/plain/)
+  assert.match(String(result.headers['content-security-policy']), /sandbox/)
+  assert.equal(result.body, file)
+  const card = (attachmentId: string) =>
+    app.inject({
+      url: root + '/board',
+      method: 'POST',
+      payload: { cardType: 'material', payload: { attachmentId } }
+    })
+  assert.equal((await card(id)).statusCode, 200)
+  await db.rows(
+    sql`UPDATE attachments SET storage_path='separate-channel-staging' WHERE workspace_id=${w} AND id=${id} AND created_by=${u}`
+  )
+  assert.equal((await card(id)).statusCode, 404)
+  assert.equal((await app.inject({ url })).statusCode, 404)
+})
 
 test('pinned board, independent tabs, scoped takeover, return and completed-only batch close', async (t) => {
   const { app, base, p, events } = await fixture(t, [installDesk])

@@ -41,7 +41,7 @@ async function enrich(db: Query, rows: Message[]) {
     attachments: files.filter((f) => f.messageId === m.id)
   }))
 }
-async function message(db: Query, a: Actor, id: string, channelId?: string) {
+export async function message(db: Query, a: Actor, id: string, channelId?: string) {
   const row = await existing<Message>(
     db,
     sql`SELECT ${fields} FROM messages m JOIN channels c ON c.id=m.channel_id
@@ -63,10 +63,17 @@ const assistant = /(?:^|\s)@(?:아마데우스|amadeus)(?=$|[\s,.!?，。])/iu
 
 // Writers serialize on the channel row (SQLite uses BEGIN IMMEDIATE). Advance the
 // timestamp even within the same millisecond so a late insert never precedes a read.
-async function send(tx: Query, a: Actor, c: Channel, d: z.infer<typeof sendInput>) {
+async function send(
+  tx: Query,
+  a: Actor,
+  c: Channel,
+  d: z.infer<typeof sendInput>,
+  assistantReply = false
+) {
   const clientId = d.clientMsgId ?? d.client_msg_id ?? randomUUID()
+  const sender = assistantReply ? 'aibo' : a.user.id
   const prior = await tx.one<{ id: string }>(
-    sql`SELECT id FROM messages WHERE channel_id=${c.id} AND author_id=${a.user.id} AND client_msg_id=${clientId}`
+    sql`SELECT id FROM messages WHERE channel_id=${c.id} AND author_id=${sender} AND client_msg_id=${clientId}`
   )
   if (prior) {
     const row = await message(tx, a, prior.id, c.id)
@@ -93,13 +100,40 @@ async function send(tx: Query, a: Actor, c: Channel, d: z.infer<typeof sendInput
   ).toISOString()
   const id = randomUUID()
   await tx.rows(sql`INSERT INTO messages(id,channel_id,parent_message_id,author_id,author_type,client_msg_id,content_md,created_at)
- VALUES(${id},${c.id},${d.parentMessageId ?? null},${a.user.id},'user',${clientId},${d.contentMd},${stamp})`)
+ VALUES(${id},${c.id},${d.parentMessageId ?? null},${sender},${assistantReply ? 'aibo' : 'user'},${clientId},${d.contentMd},${stamp})`)
   await claimFiles(tx, a, c.id, id, d.attachmentIds)
   await tx.rows(sql`INSERT INTO read_cursors(user_id,channel_id,unread_count)
- SELECT w.user_id,${c.id},1 FROM workspace_members w WHERE w.workspace_id=${a.workspaceId} AND w.user_id<>${a.user.id}
+ SELECT w.user_id,${c.id},1 FROM workspace_members w WHERE w.workspace_id=${a.workspaceId} AND w.user_id<>${sender}
  AND (${c.kind}='public' OR EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=${c.id} AND cm.user_id=w.user_id))
  ON CONFLICT(user_id,channel_id) DO UPDATE SET unread_count=read_cursors.unread_count+1,updated_at=${now()}`)
   return { row: await message(tx, a, id, c.id), inserted: true }
+}
+export async function replyToMention(ctx: Context, actor: Actor, sourceId: string, text: string) {
+  const { row, inserted } = await ctx.db.transaction(async (tx) => {
+    const parent = await message(tx, actor, sourceId)
+    if (
+      parent.authorId !== actor.user.id ||
+      parent.authorType !== 'user' ||
+      !assistant.test(parent.contentMd)
+    )
+      fail(403, 'invalid_mention')
+    const c = await getChannel(tx, actor, parent.channelId, true)
+    return send(
+      tx,
+      actor,
+      c,
+      {
+        contentMd: bodyText.parse(text),
+        clientMsgId: sourceId,
+        parentMessageId: parent.parentMessageId ?? parent.id,
+        attachmentIds: []
+      },
+      true
+    )
+  })
+  if (inserted)
+    await announce(ctx, actor, { type: 'channel:message', channelId: row.channelId, message: row })
+  return row
 }
 const cursorFields = sql`last_read_message_id AS "lastReadMessageId",unread_count AS "unreadCount"`
 async function read(tx: Query, a: Actor, c: Channel, id: string) {

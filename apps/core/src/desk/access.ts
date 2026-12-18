@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
 import type { FastifyRequest } from 'fastify'
-import type { Actor, Context } from '../contract.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
 import { sql, type Query } from '../../db/connect.ts'
 
 export const projectRoot = '/api/workspaces/:workspaceId/projects/:projectId'
@@ -9,6 +9,12 @@ export const projectKeys = z.object({ workspaceId: Id, projectId: Id })
 export async function access(ctx: Context, req: FastifyRequest, action?: string) {
   const { workspaceId, projectId } = projectKeys.parse(req.params)
   const actor = await ctx.security.actor(req, workspaceId, !!action, projectId)
+  if (
+    !(await ctx.db.one(
+      sql`SELECT id FROM projects WHERE workspace_id=${workspaceId} AND id=${projectId} AND archived_at IS NULL`
+    ))
+  )
+    fail(404, 'project_not_found')
   if (action)
     await ctx.security.guard(actor, { tier: 1, action: 'project.edit', label: action, projectId })
   return { actor, projectId, workspaceId }

@@ -19,7 +19,7 @@ export async function claimFiles(tx: Query, a: Actor, channelId: string, id: str
       fail(400, 'invalid_attachment')
   }
 }
-function imageType(data: Buffer) {
+export function imageType(data: Buffer) {
   if (data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png'
   if (data.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg'
   if (/^GIF8[79]a/.test(data.toString('latin1', 0, 6))) return 'image/gif'
