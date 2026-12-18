@@ -250,9 +250,10 @@ export class DocumentSync {
       if (remote.snapshot && remote.snapshot !== this.#current.snapshot)
         await this.editor.apply(decode(remote.snapshot))
       if (this.#disposed) return
-      if (this.#title === this.#current.title) this.#title = remote.title
-      else if (this.#current.title !== remote.title && this.#title !== remote.title)
-        this.#other = remote.title
+      if (this.#current.title !== remote.title) {
+        if (this.#title.trim() === this.#current.title) this.#title = remote.title
+        else if (this.#title.trim() !== remote.title) this.#other = remote.title
+      }
       if (this.dirty) this.#content = this.editor.snapshot()
     }
     this.#current = remote
@@ -287,7 +288,8 @@ export class DocumentSync {
         this.#current = { ...this.#current, ...body, ...ack }
         this.#ack = n
         this.#retries = 0
-        if (!this.dirty) this.#title = title
+        // Keep the input verbatim. Saving during a pause after a space must
+        // not join the next word to the previous one or interrupt composition.
         this.remember()
       } catch (err) {
         if (!(err instanceof RequestError) || err.code !== 'stale_document' || attempt === 3) throw err
