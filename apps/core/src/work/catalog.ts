@@ -3,7 +3,8 @@ import { Label, Color, Id, type IssueState } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Context, fail } from '../contract.ts'
-import { actor, base, checkMembers, destructive, existing, lock, params, project } from './common.ts'
+import { lockProject, trashCatalog } from './plane-trash.ts'
+import { actor, base, checkMembers, existing, lock, params, project } from './common.ts'
 
 const defaults = [
   ['backlog', '백로그', '#969ba8'],
@@ -94,6 +95,7 @@ export function catalog(ctx: Context) {
           const { projectId, id } = params(req)
           const input = z.record(z.string(), z.unknown()).parse(req.body)
           return db.transaction(async (tx) => {
+            await lockProject(tx, a, projectId)
             const old = id
               ? await existing<Record<string, unknown>>(
                   tx,
@@ -141,17 +143,8 @@ export function catalog(ctx: Context) {
     app.delete(path + '/:id', async (req) => {
       const a = await actor(ctx, req)
       const { projectId, id } = params(req)
-      await destructive(ctx, req, a, projectId, id)
-      return db.transaction(async (tx) => {
-        await existing(tx, sql`SELECT id FROM ${name} WHERE ${scope(projectId, id)}${lock(tx)}`)
-        if (table !== 'labels') {
-          const col = sql.identifier(table === 'cycles' ? 'cycle_id' : 'module_id')
-          await tx.rows(
-            sql`UPDATE issues SET ${col}=NULL WHERE project_id=${projectId} AND ${col}=${id}`
-          )
-        }
-        return tx.one(sql`DELETE FROM ${name} WHERE ${scope(projectId, id)} RETURNING id`)
-      })
+      z.strictObject({}).parse(req.query)
+      return trashCatalog(ctx, a, projectId, table as keyof typeof definitions, id)
     })
   }
 }
