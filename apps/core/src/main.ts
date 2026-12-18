@@ -6,6 +6,8 @@ import { installCharacters } from './characters/index.ts'
 import { installDesk } from './desk/index.ts'
 import { assistant } from './assistant/index.ts'
 import { installRelay } from './relay/server.ts'
+import { installBrowser } from './browser/index.ts'
+import { installShell } from './shell.ts'
 
 const db = await connect()
 const app = await createApp(db, [
@@ -13,6 +15,8 @@ const app = await createApp(db, [
   installWork,
   installCharacters,
   installDesk,
+  installBrowser,
+  installShell,
   async (ctx) => assistant(await installRelay(ctx))(ctx)
 ])
 const address = await app.listen({

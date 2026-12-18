@@ -1,13 +1,30 @@
+FROM node:24-bookworm-slim AS shell
+WORKDIR /aibo
+COPY package.json package-lock.json tsconfig.json ./
+COPY packages packages
+COPY apps/core/package.json apps/core/
+COPY apps/desktop apps/desktop
+COPY apps/mobile apps/mobile
+RUN npm ci --ignore-scripts --no-fund --no-audit \
+    && npm run build --if-present -w @aibo/canvas-bridge \
+    && npm run build --if-present -w @aibo/desktop -w @aibo/mobile \
+    && mkdir -p apps/desktop/dist apps/mobile/dist
+
 FROM node:24-bookworm-slim
 WORKDIR /aibo
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 COPY package.json package-lock.json ./
 COPY apps/core/package.json apps/core/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/adapters/package.json packages/adapters/
 RUN npm ci --omit=dev --workspace=@aibo/core --workspace=@aibo/protocol --workspace=@aibo/adapters --no-fund --no-audit && npm cache clean --force
+RUN node_modules/.bin/playwright install --with-deps --only-shell chromium \
+    && find /var/lib/apt/lists -type f -delete
 COPY apps/core apps/core
 COPY packages/protocol packages/protocol
 COPY packages/adapters packages/adapters
+COPY --from=shell /aibo/apps/desktop/dist apps/desktop/dist
+COPY --from=shell /aibo/apps/mobile/dist apps/mobile/dist
 RUN mkdir -p /data/characters /data/arcadia && chown -R node:node /data
 USER node
 CMD ["node", "--import", "tsx", "apps/core/src/main.ts"]

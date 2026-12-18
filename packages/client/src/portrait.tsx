@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { install as installStaticShaders } from '@pixi/unsafe-eval'
 import type { CharacterManifest, VoiceFrame } from '@aibo/protocol'
 import { workspacePath } from './transport.ts'
 
@@ -49,6 +50,9 @@ async function loadRuntime(workspace: string) {
       document.head.append(script)
     })
   if (!host.PIXI) await load('pixi.min.js')
+  if (!host.PIXI) throw Error('incomplete runtime')
+  // Pixi 6's CSP adapter supplies static uniform setters so the host can forbid eval.
+  installStaticShaders(host.PIXI as unknown as Parameters<typeof installStaticShaders>[0])
   if (!host.Live2DCubismCore) await load('live2dcubismcore.min.js')
   if (!host.PIXI?.live2d) await load('pixi-live2d-display-cubism4.min.js')
   if (!host.PIXI?.live2d) throw Error('incomplete runtime')

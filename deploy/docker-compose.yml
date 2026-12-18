@@ -48,10 +48,15 @@ services:
       DATABASE_URL: postgresql://aibo@postgres:5432/aibo
       PGPASSWORD_FILE: /db-auth/password
       VOICE_URL: http://aibo-voice-worker:8000
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:4310}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      GOOGLE_TOKEN_KEY: ${GOOGLE_TOKEN_KEY:-}
+      AIBO_BROWSER_ORIGINS: ${AIBO_BROWSER_ORIGINS:-}
+      AIBO_MODEL_URL: ${AIBO_MODEL_URL:-}
+      AIBO_MODEL: ${AIBO_MODEL:-}
+      AIBO_MODEL_KEY: ${AIBO_MODEL_KEY:-}
       AIBO_TIMEZONE: ${AIBO_TIMEZONE:-Asia/Seoul}
     volumes:
       - app-data:/data
