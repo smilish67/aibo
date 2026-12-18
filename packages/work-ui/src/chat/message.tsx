@@ -31,6 +31,7 @@ import { Attachment } from './attachments.tsx'
 import { Markdown } from './markdown.tsx'
 import { useBuzz } from './context.ts'
 import { draftKey, useHasDraft } from './preferences.ts'
+import { MessageEdit } from './edit.tsx'
 import { IssueChip, type IssueLink } from './issue-link.tsx'
 import { ForwardDialog } from './forward.tsx'
 import { emoji } from './composer.tsx'
@@ -107,7 +108,6 @@ export function MessageItem({
   const { prefs, update, rooms, notify } = useBuzz()
   const [action, show] = useState<Action>()
   const [point, at] = useState({ x: 0, y: 0 })
-  const [value, edit] = useState(m.contentMd)
   const [busy, lock] = useState(false)
   const [manualCopy, setManualCopy] = useState('')
   const row = useRef<HTMLElement | null>(null)
@@ -146,16 +146,11 @@ export function MessageItem({
   const reactions = new Map<string, string[]>()
   for (const r of m.reactions ?? [])
     reactions.set(r.emoji, [...(reactions.get(r.emoji) ?? []), r.userId])
-  function run(fn: () => Promise<void>, keep = false) {
+  function run(fn: () => Promise<void>) {
     if (busy) return
-    if (!keep) show(undefined)
+    show(undefined)
     lock(true)
-    void w
-      .run(async () => {
-        await fn()
-        if (keep) dismiss()
-      })
-      .finally(() => lock(false))
+    void w.run(fn).finally(() => lock(false))
   }
   function react(symbol: string) {
     if (!allowed) return
@@ -163,13 +158,15 @@ export function MessageItem({
   }
   function promote() {
     run(async () => {
+      const current = chat.trackLocation()
+      const source = row.current
       const issue = await p.client.request<Issue & { linkedIssue: IssueLink }>(url + '/promote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...viewerHeaders(p, room) },
         body: JSON.stringify({ projectId: project })
       })
-      if (chat.outbox.revoked) return
-      feed.upsert({ ...m, linkedIssueId: issue.id, linkedIssue: issue.linkedIssue })
+      if (!current() || !source?.isConnected || source !== row.current) return
+      feed.link(m.id, issue.id, issue.linkedIssue)
       p.onOpen?.('issue', issue.id, issue.projectId)
     })
   }
@@ -246,7 +243,6 @@ export function MessageItem({
         else if (k === 'enter' || k === 'contextmenu' || (e.shiftKey && k === 'f10'))
           popup(e.currentTarget, 'menu')
         else if (k === 'e' && owner && allowed) {
-          edit(m.contentMd)
           show('edit')
         } else return
         e.preventDefault()
@@ -277,53 +273,8 @@ export function MessageItem({
               : '원래 답글을 볼 수 없습니다.'}
           </div>
         )}
-        {action === 'edit' ? (
-          <form
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.stopPropagation()
-                if (!e.nativeEvent.isComposing && e.keyCode !== 229) {
-                  e.preventDefault()
-                  dismiss()
-                }
-              }
-            }}
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (value.trim())
-                run(
-                  async () =>
-                    feed.upsert(await write<Row>(p.client, url, { contentMd: value }, 'PATCH')),
-                  true
-                )
-            }}
-          >
-            <textarea
-              autoFocus
-              aria-label="메시지 수정"
-              name="contentMd"
-              maxLength={32768}
-              value={value}
-              onChange={(e) => edit(e.target.value)}
-              onKeyDown={(e) => {
-                if (
-                  e.key === 'Enter' &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing &&
-                  e.keyCode !== 229
-                ) {
-                  e.preventDefault()
-                  if (!e.repeat) e.currentTarget.form?.requestSubmit()
-                }
-              }}
-            />
-            <button type="button" onClick={dismiss}>
-              취소
-            </button>
-            <button className="aw-primary" disabled={busy || !value.trim()}>
-              저장
-            </button>
-          </form>
+        {action === 'edit' && owner && allowed ? (
+          <MessageEdit key={m.id} chat={chat} message={m} close={dismiss} saved={feed.edited} />
         ) : (
           <Markdown text={m.contentMd} />
         )}
@@ -532,12 +483,7 @@ export function MessageItem({
                 )}
                 {owner && allowed && (
                   <>
-                    <button
-                      onClick={() => {
-                        edit(m.contentMd)
-                        show('edit')
-                      }}
-                    >
+                    <button onClick={() => show('edit')}>
                       <Pencil />
                       메시지 수정
                     </button>

@@ -8,7 +8,8 @@ export type ForwardAttempt = {
   comment: string
   createdAt: string
 }
-type RecordData = { row: Row } | { forward: ForwardAttempt }
+export type EditDraft = { id: string; contentMd: string; createdAt: string }
+type RecordData = { row: Row } | { forward: ForwardAttempt } | { edit: EditDraft }
 const prefix = 'aibo.buzz.outbox.v1.'
 const encoder = new TextEncoder()
 export const grantKey = (r: Room) => JSON.stringify([r.viewerSession, accessKey(r)])
@@ -68,14 +69,14 @@ export class Recovery {
   }
   async store(data: RecordData) {
     const row = 'row' in data ? data.row : undefined
-    const id = 'row' in data ? data.row.id : data.forward.id
-    const path = this.base + (row ? 'r' : 'f') + id
+    const id = 'row' in data ? data.row.id : 'forward' in data ? data.forward.id : data.edit.id
+    const path = this.base + (row ? 'r' : 'forward' in data ? 'f' : 'e') + id
     const sensitive =
       'row' in data
         ? privateText(data.row.contentMd) || data.row.attachments.some((f) => privateText(f.filename))
-        : privateText(data.forward.comment)
+        : privateText('forward' in data ? data.forward.comment : data.edit.contentMd)
     if (sensitive) {
-      this.forget(id)
+      this.remove(path)
       this.temporary.add(id)
       return
     }
@@ -106,7 +107,11 @@ export class Recovery {
       sessionStorage.setItem(path, base64(iv) + '.' + base64(new Uint8Array(encrypted)))
       this.temporary.delete(id)
     } catch {
-      if (this.writes.get(path) === data) this.temporary.add(id)
+      if (this.writes.get(path) === data) {
+        // Never recover an earlier edit if the latest revision did not fit.
+        if ('edit' in data) this.remove(path)
+        this.temporary.add(id)
+      }
     } finally {
       if (this.writes.get(path) === data) this.writes.delete(path)
     }
@@ -128,9 +133,10 @@ export class Recovery {
           )
           if (!this.active.has(path)) return
           const data: RecordData = JSON.parse(new TextDecoder().decode(plain))
-          const item = 'row' in data ? data.row : data.forward
+          const item = 'row' in data ? data.row : 'forward' in data ? data.forward : data.edit
           if (item.id !== id || !(Date.now() - Date.parse(item.createdAt) < 86400000))
-            return this.forget(id)
+            return this.remove(path)
+          if ('edit' in data && typeof data.edit.contentMd !== 'string') return this.remove(path)
           if ('row' in data) {
             const row = data.row
             if (
@@ -141,31 +147,35 @@ export class Recovery {
               !row.pending ||
               !Array.isArray(row.attachments)
             )
-              return this.forget(id)
+              return this.remove(path)
             if (row.pending === 'sending') row.pending = 'unknown'
           }
           accept(data)
         } catch {
-          this.forget(id)
+          this.remove(path)
         }
       })
     )
   }
-  forget(id: string, rowOnly = false) {
-    this.temporary.delete(id)
-    for (const type of rowOnly ? ['r'] : ['r', 'f']) {
-      const path = this.base + type + id
-      if (!this.active.delete(path)) continue
-      this.writes.delete(path)
-      try {
-        sessionStorage.removeItem(path)
-      } catch {
-        // Storage disabled.
-      }
+  private remove(path: string) {
+    if (!this.active.delete(path)) return
+    this.writes.delete(path)
+    try {
+      sessionStorage.removeItem(path)
+    } catch {
+      // Storage disabled.
     }
   }
+  forgetEdit(id: string) {
+    this.temporary.delete(id)
+    this.remove(this.base + 'e' + id)
+  }
+  forget(id: string, rowOnly = false) {
+    this.temporary.delete(id)
+    for (const type of rowOnly ? ['r'] : ['r', 'f']) this.remove(this.base + type + id)
+  }
   revoke() {
-    for (const path of this.active) this.forget(path.slice(this.base.length + 1))
+    for (const path of this.active) this.remove(path)
     this.temporary.clear()
   }
 }

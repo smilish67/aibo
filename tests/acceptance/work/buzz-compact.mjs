@@ -21,6 +21,7 @@ async function start() {
     root.render(
       createElement(ChannelsView, {
         workspaceId: workspace.id,
+        currentProjectId: new URL(location.href).searchParams.get('project') ?? undefined,
         userId: user.id,
         compact: true,
         key: generation,

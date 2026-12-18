@@ -129,7 +129,9 @@ function Channels(p: ChannelProps) {
   // change should resolve a link again and move the caret into the thread.
   const initial = useRef(true)
   const reported = useRef<{ id?: string }>(undefined)
+  const activeFocus = useRef(p.focusId)
   function report(id?: string) {
+    activeFocus.current = id
     if (!p.onFocusChange) return
     reported.current = { id }
     p.onFocusChange(id)
@@ -138,6 +140,21 @@ function Channels(p: ChannelProps) {
     jumpTo((prev) => ({ version: prev.version }))
     report(id)
   }
+  // Changing the scope replaces the room list. Capture the previous room
+  // before useData clears it, including manually opened threads for which
+  // the desktop updates the URL without echoing a new focusId prop.
+  const previousScope = useRef(w.scope)
+  const previousProject = useRef(room?.projectId)
+  useLayoutEffect(() => {
+    const prior = previousProject.current
+    if (room) previousProject.current = room.projectId
+    if (previousScope.current === w.scope) return
+    previousScope.current = w.scope
+    const message = activeFocus.current
+    if (!message || prior === undefined) return
+    if (w.scope && prior !== w.scope) changeFocus()
+    else jumpTo((prev) => (prev.message === message ? prev : { message, version: prev.version + 1 }))
+  }, [room, w.scope])
   function select(next: Room, message?: string, firstUnread = false) {
     report(message)
     session.remember(next)
@@ -161,6 +178,7 @@ function Channels(p: ChannelProps) {
     const echo = reported.current
     reported.current = undefined
     if (echo && echo.id === p.focusId) return
+    activeFocus.current = p.focusId
     if (p.focusId) w.setScope(undefined)
     if (initial.current) {
       initial.current = false

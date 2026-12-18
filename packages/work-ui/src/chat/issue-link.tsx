@@ -94,7 +94,7 @@ export function useIssueLinks(p: Props, room: Room, path: string) {
 }
 
 export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
-  const { issueLinks, p, outbox } = chat
+  const { issueLinks, p } = chat
   const { id, linkedIssueId, linkedIssue } = message
   const [value, update] = useState(linkedIssue)
   const [busy, wait] = useState(false)
@@ -158,13 +158,14 @@ export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
       onClick={async (e) => {
         if (busy) return
         const button = e.currentTarget
+        const currentLocation = chat.trackLocation()
         wait(true)
         // The socket can be disconnected or a deletion can race a click.
         const current = await issueLinks.refresh([id])
         wait(false)
         if (
           !button.isConnected ||
-          outbox.revoked ||
+          !currentLocation() ||
           current?.linkedIssueId !== linkedIssueId ||
           current.linkedIssue.status !== 'active' ||
           current.linkedIssue.projectId !== value.projectId

@@ -610,55 +610,86 @@ test('Buzz B2 · reload restores failed files and replies without replay, acknow
   const path = room + '/messages'
   const root = await api(path, { contentMd: '답글의 원문' })
   await section(page)
+  const main = pending(page.locator('.aw-conversation'))
+  const thread = pending(page.locator('.aw-thread'))
+  const retry = (row) => row.getByRole('button', { name: '다시 보내기', exact: true })
   const editor = input(page)
   await editor.fill('오프라인에 쓴 글')
   await page.locator('.aw-composer input[type=file]').setInputFiles(file('읽기.txt'))
   await page.getByText(/준비됨/).waitFor()
   await page.context().setOffline(true)
   await editor.press('Enter')
-  await button('다시 보내기').waitFor()
-  const id = await pending(page).getAttribute('data-message-id')
+  await retry(main).waitFor()
+  const id = await main.getAttribute('data-message-id')
   await page.context().setOffline(false)
   await editor.fill('이어서 적은 초안')
   await sent(page).press('t')
   const reply = field('스레드 답장')
+  const attachment = { ...file('답글.txt'), buffer: Buffer.from('답글의 첨부 자료') }
+  await page.locator('.aw-thread .aw-composer input[type=file]').setInputFiles(attachment)
+  await page
+    .locator('.aw-thread')
+    .getByText(/준비됨/)
+    .waitFor()
   await page.route('**' + path, stopPost)
   await reply.fill('전송되지 않은 답글')
   await reply.press('Enter')
   await page.locator('.aw-thread article[data-delivery=unknown]').waitFor()
+  const replyId = await thread.getAttribute('data-message-id')
+  assert(id && replyId && id !== replyId)
   await page.unroute('**' + path, stopPost)
   await reply.fill('다음 답글 초안')
   assert.equal(await records(page), 2)
   assert(
     await page.evaluate(
       () =>
-        !/오프라인에 쓴 글|읽기\.txt|전송되지 않은 답글|blob:|로컬 시험/.test(
+        !/오프라인에 쓴 글|읽기\.txt|전송되지 않은 답글|답글\.txt|답글의 첨부 자료|blob:|로컬 시험/.test(
           JSON.stringify(sessionStorage)
         )
     )
   )
   await reloadChannels(page)
-  await button('다시 보내기').waitFor()
+  await retry(main).waitFor()
   assert.equal(await editor.inputValue(), '이어서 적은 초안')
-  assert.equal(await pending(page).getAttribute('data-message-id'), id)
-  await pending(page)
-    .getByText(/읽기.txt/)
-    .waitFor()
+  assert.equal(await main.getAttribute('data-message-id'), id)
+  await main.getByText(/읽기\.txt/).waitFor()
+  // The desktop may already have restored the thread from its share URL.
+  // The isolated channel host instead exposes the unsent-reply shortcut.
+  const reopen = button('미전송 답글 보기')
+  await reply.or(reopen).waitFor()
+  if (!(await reply.isVisible())) await reopen.click()
+  await retry(thread).waitFor()
+  assert.equal(await thread.getAttribute('data-message-id'), replyId)
+  assert.equal(await reply.inputValue(), '다음 답글 초안')
+  await thread.getByText(/답글\.txt/).waitFor()
+  const replies = path + '?parentMessageId=' + root.id
+  assert.equal((await api(replies)).length, 0)
   assert.equal((await api(path)).length, 1)
   await shot(page, 'restore-reload')
-  const row = await (await response(path, () => button('다시 보내기').click())).json()
+  const row = await (await response(path, () => retry(main).click())).json()
   assert.equal(row.clientMsgId, id)
+  assert.equal(row.contentMd, '오프라인에 쓴 글')
+  assert.equal(row.parentMessageId, null)
   assert.equal(row.attachments.length, 1)
   const download = await page.request.get(
     new URL(room + '/attachments/' + row.attachments[0].id, page.url()).href
   )
   assert.equal(await download.text(), '로컬 시험')
-  await button('미전송 답글 보기').click()
-  await button('다시 보내기').waitFor()
-  assert.equal(await reply.inputValue(), '다음 답글 초안')
-  const replies = path + '?parentMessageId=' + root.id
+  assert.deepEqual(await download.body(), file('읽기.txt').buffer)
+  await retry(thread).waitFor()
   assert.equal((await api(replies)).length, 0)
-  await response(path, () => button('다시 보내기').click())
+  const replyRow = await (await response(path, () => retry(thread).click())).json()
+  assert.equal(replyRow.clientMsgId, replyId)
+  assert.equal(replyRow.contentMd, '전송되지 않은 답글')
+  assert.equal(replyRow.parentMessageId, root.id)
+  assert.notEqual(replyRow.id, row.id)
+  assert.equal(replyRow.attachments.length, 1)
+  const second = await page.request.get(
+    new URL(room + '/attachments/' + replyRow.attachments[0].id, page.url()).href
+  )
+  assert.deepEqual(await second.body(), attachment.buffer)
+  assert.equal(await editor.inputValue(), '이어서 적은 초안')
+  assert.equal(await reply.inputValue(), '다음 답글 초안')
   await until(async () => (await records(page)) === 0)
   assert.equal((await api(replies)).length, 1)
   await reloadChannels(page)
@@ -849,4 +880,253 @@ test('Buzz B2 · corrupted recovery data and sensitive temporary messages never 
   await until(async () => (await records(page)) === 0)
   assert.equal(await pending(page).count(), 0)
   assert.equal((await api(path)).length, 0)
+})
+
+// Hold just the browser's receipt. The real Core has already committed and
+// sent its socket event when the test starts the next edit or navigation.
+async function holdReceipt(page, path, method) {
+  const committed = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  await page.route(
+    '**' + path,
+    async (route) => {
+      if (route.request().method() !== method) return route.continue()
+      const result = await route.fetch()
+      committed.resolve(result.status())
+      await release.promise
+      await route.fulfill({ response: result })
+    },
+    { times: 1 }
+  )
+  return {
+    ready: async () => {
+      const timeout = AbortSignal.timeout(8000)
+      const expired = new Promise((_, reject) =>
+        timeout.addEventListener('abort', () => reject(new Error('Core did not commit ' + method)), {
+          once: true
+        })
+      )
+      assert.equal(await Promise.race([committed.promise, expired]), 200)
+    },
+    async deliver() {
+      const response = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === path && r.request().method() === method
+      )
+      release.resolve()
+      const payload = await (await response).json()
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      )
+      return payload
+    }
+  }
+}
+
+test('Buzz PB4 · edits survive a late PATCH, a second editor and reload, but explicit cancellation discards them', async (t) => {
+  const app = await desktop(t)
+  const { page, api, field } = app
+  const path = (await create(app, '교열', { kind: 'private' })) + '/messages'
+  const source = await api(path, { contentMd: '초판' })
+  const endpoint = path + '/' + source.id
+  await section(page)
+  const row = sent(page)
+  const editor = field('메시지 수정')
+  const enter = async (text) => {
+    await row.press('e')
+    assert.equal(await editor.inputValue(), text)
+  }
+  await enter(source.contentMd)
+  await editor.fill('초판 교열')
+  const first = await holdReceipt(page, endpoint, 'PATCH')
+  await editor.press('Enter')
+  await first.ready()
+  await editor.fill('초판 교열 마지막 변경')
+  await first.deliver()
+  await button(page, '저장').waitFor()
+  assert.equal(await editor.inputValue(), '초판 교열 마지막 변경')
+  await focused(editor)
+  assert.equal((await api(path))[0].contentMd, '초판 교열')
+  await shot(page, 'later-edit')
+  const second = await holdReceipt(page, endpoint, 'PATCH')
+  await editor.press('Enter')
+  await second.ready()
+  await section(page, '이슈')
+  await section(page)
+  await enter('초판 교열 마지막 변경')
+  await editor.fill('이동 뒤 다음 교정')
+  await second.deliver()
+  await button(page, '저장').waitFor()
+  assert.equal(await editor.inputValue(), '이동 뒤 다음 교정')
+  await section(page, '이슈')
+  await section(page)
+  await enter('이동 뒤 다음 교정')
+  await until(async () => (await records(page)) === 1)
+  assert(
+    await page.evaluate(
+      () => !JSON.stringify([localStorage, sessionStorage]).includes('이동 뒤 다음 교정')
+    )
+  )
+  await reloadChannels(page)
+  await enter('이동 뒤 다음 교정')
+  await editor.press('Escape')
+  await focused(row)
+  assert.equal(await records(page), 0)
+  await enter('초판 교열 마지막 변경')
+  await editor.fill('취소할 수정')
+  await button(page, '취소').click()
+  await enter('초판 교열 마지막 변경')
+  await editor.fill('마지막으로 저장')
+  await editor.press('Enter')
+  await editor.waitFor({ state: 'hidden' })
+  assert.equal(await records(page), 0)
+  assert.equal((await api(path))[0].contentMd, '마지막으로 저장')
+  await enter('마지막으로 저장')
+  await editor.fill('처음 저장한 본문')
+  const third = await holdReceipt(page, endpoint, 'PATCH')
+  await editor.press('Enter')
+  await third.ready()
+  const changed = page.waitForResponse(
+    async (r) =>
+      new URL(r.url()).pathname === app.ws + '/messages/' + source.id &&
+      (await r.json()).contentMd === '다른 창에서 저장한 본문'
+  )
+  await api(endpoint, { contentMd: '다른 창에서 저장한 본문' }, 'PATCH')
+  await changed
+  await third.deliver()
+  await editor.waitFor({ state: 'hidden' })
+  await row.getByText('다른 창에서 저장한 본문').waitFor()
+})
+
+test('Buzz PB4 · a private edit cannot follow a reinvitation or a replacement login', async (t) => {
+  const app = await desktop(t)
+  const member = await user(t, app)
+  const { page, api, creds } = member
+  const room = await create(app, '비공개 교정', { kind: 'private', memberIds: [member.user.id] })
+  const memberPath = room + '/members/' + member.user.id
+  const msg = await api(room + '/messages', { contentMd: '내 원문' })
+  await member.open()
+  const editor = input(page, '메시지 수정')
+  const begin = async () => {
+    await sent(page).press('e')
+    assert.equal(await editor.inputValue(), msg.contentMd)
+    assert.equal(await records(page), 0)
+  }
+  await begin()
+  await editor.fill('초대가 끊기기 전 초안')
+  await until(async () => (await records(page)) === 1)
+  await section(page, '이슈')
+  await app.api(memberPath, undefined, 'DELETE')
+  await app.api(memberPath, {}, 'PUT')
+  await section(page)
+  await begin()
+  await editor.fill('교체 전 로그인 초안')
+  await until(async () => (await records(page)) === 1)
+  await api('/api/auth/login', creds)
+  await reloadChannels(page)
+  await begin()
+  await editor.fill('비밀번호는 공유하지 마세요')
+  await page.getByText(/이 수정은 이 창에서만/).waitFor()
+  assert.equal(await records(page), 0)
+  await editor.fill('이전 로그인으로 저장할 수 없는 초안')
+  await until(async () => (await records(page)) === 1)
+  const patches = []
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH' && new URL(request.url()).pathname === room + '/messages/' + msg.id)
+      patches.push(request.method())
+  })
+  await focused(editor)
+  await api('/api/auth/login', creds)
+  // The socket may have already unmounted the editor at keydown. Never
+  // locate a replacement editor and retry the user's key in a new login.
+  await page.keyboard.press('Enter')
+  await editor.waitFor({ state: 'hidden' })
+  assert.deepEqual(patches, [])
+  await reloadChannels(page)
+  await begin()
+  assert.deepEqual(patches, [])
+  assert.equal((await api(room + '/messages'))[0].contentMd, msg.contentMd)
+})
+
+test('Buzz PB4 · a delayed promotion preserves inbox, room and same-room thread navigation', async (t) => {
+  const app = await desktop(t)
+  const { page, api, title } = app
+  const path = (await create(app, '교정')) + '/messages'
+  await create(app, '다른 방')
+  const start = async (name) => {
+    const note = await api(path, { contentMd: name })
+    const source = page.locator('.aw-conversation article[data-message-id="' + note.id + '"]')
+    await source.click({ button: 'right' })
+    const receipt = await holdReceipt(page, path + '/' + note.id + '/promote', 'POST')
+    await button(page, '이슈로 만들기').click()
+    await receipt.ready()
+    return { source, receipt }
+  }
+  await section(page)
+  await channel(page, '교정').click()
+  const one = await start('받은 편지함으로 이동')
+  await title('받은 편지함').click()
+  await page.locator('.aibo-work.bz').waitFor({ state: 'detached' })
+  const inbox = page.locator('.d-global').getByText('승인 및 인증', { exact: true })
+  await inbox.waitFor()
+  const url = page.url()
+  const issue = await one.receipt.deliver()
+  assert(await inbox.isVisible())
+  assert.equal(page.url(), url)
+  await section(page)
+  await one.source.getByText(issue.issueKey).waitFor()
+  const two = await start('다른 방으로 이동')
+  await channel(page, '다른 방').click()
+  await input(page).fill('이 방에서 작성')
+  await two.receipt.deliver()
+  await focused(input(page))
+  assert.equal(await input(page).inputValue(), '이 방에서 작성')
+  await channel(page, '교정').click()
+  const three = await start('같은 방에서 스레드로 이동')
+  await one.source.press('t')
+  const reply = input(page, '스레드 답장')
+  await reply.fill('확인 중인 답글')
+  const linked = await three.receipt.deliver()
+  await three.source.getByText(linked.issueKey).waitFor()
+  await focused(reply)
+  assert.equal(await reply.inputValue(), '확인 중인 답글')
+  assert.equal(await page.locator('.aw-detail[aria-label="이슈 상세"]').count(), 0)
+  await shot(page, 'navigation-preserved')
+})
+
+test('Buzz PB4 · narrowing a project clears the foreign thread before reload and keeps its reply draft private to that room', async (t) => {
+  const app = await desktop(t)
+  const { page, api, ws } = app
+  await create(app, '교정')
+  const other = await api(ws + '/projects', { name: '다른 기획', keyPrefix: 'DIFF' })
+  const foreign = await create(app, '내지', { projectId: other.id })
+  const source = await api(foreign + '/messages', { contentMd: '다른 프로젝트의 표지' })
+  await section(page)
+  await channel(page, '내지').click()
+  await sent(page).press('t')
+  const reply = input(page, '스레드 답장')
+  await reply.waitFor()
+  const thread = () => new URL(page.url()).searchParams.get('thread')
+  // When the desktop supports thread URLs, enter through the original
+  // deep link as well. The isolated host only opens threads in place.
+  if (thread()) {
+    assert.equal(thread(), source.id)
+    await page.reload()
+    await reply.waitFor()
+    assert.equal(thread(), source.id)
+  }
+  await reply.fill('다른 프로젝트의 초안')
+  const selected = page.locator('.bz-title').filter({ hasText: '교정' })
+  await button(page, '전체 워크스페이스').click()
+  await selected.waitFor()
+  assert.equal(thread(), null)
+  assert.equal(await page.locator('.aw-thread').count(), 0)
+  await reloadChannels(page)
+  await selected.waitFor()
+  assert.equal(thread(), null)
+  assert.equal(await page.locator('.aw-thread').count(), 0)
+  assert.equal(await input(page).inputValue(), '')
+  await shot(page, 'scope-reopened')
+  await channel(page, '내지').click()
+  await sent(page).press('t')
+  assert.equal(await reply.inputValue(), '다른 프로젝트의 초안')
 })

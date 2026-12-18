@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react'
 import type { Props } from '../shared.tsx'
 import type { FileInfo, Room, Row } from '../feed.ts'
 import { accessKey, pruneDrafts, scope } from './preferences.ts'
+import { Edits } from './edit.tsx'
 import { Recovery, recoveryIndex, grantKey, type ForwardAttempt } from './recovery.ts'
 export type ForwardNote = {
   destination: string
@@ -35,6 +36,7 @@ export class Transfers {
   readonly delivered = new Set<(row: Row) => void>()
   readonly forwards = new Map<string, ForwardNote>()
   readonly recovery: Recovery
+  readonly edits: Edits
   private restored = false
   restoring = false
   revoked = false
@@ -43,6 +45,7 @@ export class Transfers {
     readonly change: () => void
   ) {
     this.recovery = new Recovery(room)
+    this.edits = new Edits(this.recovery)
   }
   private accepts = (_destination: string) => true
   reconcile(index: Map<string, string[]>, valid: Set<string>, project?: string) {
@@ -60,6 +63,7 @@ export class Transfers {
     void this.recovery
       .restore(index, (entry) => {
         if (this.revoked) return
+        if ('edit' in entry) return this.edits.restore(entry.edit)
         if ('row' in entry) {
           if (!this.rows.has(entry.row.id)) this.rows.set(entry.row.id, entry.row)
         } else {
@@ -95,6 +99,7 @@ export class Transfers {
     )
   }
   drop(id: string) {
+    this.edits.discard(id)
     if (this.rows.delete(id)) {
       this.recovery.forget(id)
       this.change()
@@ -119,6 +124,7 @@ export class Transfers {
       tray.previews.clear()
     }
     this.recovery.revoke()
+    this.edits.revoke()
     this.forwards.clear()
     this.trays.clear()
     this.rows.clear()

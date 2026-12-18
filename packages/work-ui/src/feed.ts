@@ -52,6 +52,7 @@ export type Chat = {
   project?: string
   path: string
   thread: (id: string, focus?: Row) => void
+  trackLocation: () => () => boolean
   search?: string
   visible?: boolean
   manual?: string
@@ -514,6 +515,23 @@ export function useFeed({
     send,
     retry: transmit,
     upsert,
+    edited({ id, contentMd, editedAt }: Row) {
+      // A delayed PATCH receipt must not roll back a newer socket update,
+      // unrelated reactions or a removal that arrived in the meantime.
+      set((old) =>
+        old.map((m) =>
+          m.id === id && editedAt && (!m.editedAt || m.editedAt < editedAt)
+            ? { ...m, contentMd, editedAt }
+            : m
+        )
+      )
+    },
+    link(id: string, linkedIssueId: string, linkedIssue: IssueLink) {
+      // The socket may have already delivered a newer body or issue state.
+      set((old) =>
+        old.map((m) => (m.id === id && !m.linkedIssue ? { ...m, linkedIssueId, linkedIssue } : m))
+      )
+    },
     remove
   }
 }

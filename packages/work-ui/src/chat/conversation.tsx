@@ -6,7 +6,7 @@
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/pins-panel.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AtSign,
   ChevronDown,
@@ -318,6 +318,15 @@ export function Conversation({
     return () => document.removeEventListener('keydown', key)
   }, [parent, covered])
   const issueLinks = useIssueLinks(p, room, path)
+  // A completed request may update the server even after its origin is
+  // gone. Only navigate if the user never left this exact selection.
+  const location = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      location.current++
+    },
+    [p.client, p.currentProjectId, project, selection, parent, spot?.id, mode, search, covered]
+  )
   const chat: Chat = {
     p,
     w,
@@ -325,6 +334,10 @@ export function Conversation({
     path,
     project,
     thread,
+    trackLocation() {
+      const start = location.current
+      return () => !outbox.revoked && location.current === start
+    },
     mode,
     members: members.data ?? [],
     manual: prefs.manual[room.id],
