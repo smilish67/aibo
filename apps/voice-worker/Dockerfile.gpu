@@ -1,0 +1,24 @@
+# Optional CUDA GPU image for local RTX/NVIDIA voice inference.
+# No model weights, voice samples, or Live2D SDK files are bundled into this image.
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    CHARACTER_ROOT=/data/characters \
+    VOICE_MODELS_DIR=/data/models \
+    VOICE_DEVICE=cuda
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3.11 python3-pip libsndfile1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u 1000 aibovoice \
+    && mkdir -p /data/models /data/characters \
+    && chown aibovoice:aibovoice /data/models /data/characters
+
+WORKDIR /app
+COPY requirements.txt requirements-gpu.txt ./
+RUN python3.11 -m pip install --no-cache-dir -r requirements-gpu.txt
+COPY config.py schemas.py characters.py audio.py backends.py main.py ./
+USER aibovoice
+CMD ["python3.11", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
