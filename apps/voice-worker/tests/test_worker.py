@@ -135,6 +135,7 @@ class VoiceWorkerTests(unittest.TestCase):
             self.assertFalse(body["stt"]["ready"])
             self.assertEqual(body["stt"]["backend"], "none")
             self.assertEqual(body["gpu"]["resolvedDevice"], "cpu")
+            self.assertEqual(body["voices"], [])
 
             # Transcribe must fail truthfully with 503 when no STT backend is available.
             tr = client.post(
@@ -368,6 +369,95 @@ class VoiceWorkerTests(unittest.TestCase):
             self.assertEqual(extra_field.status_code, 400)
             self.assertEqual(extra_field.json(), {"code": "invalid_input", "status": 400})
             self.assertNotIn("secret-payload-never-echo", extra_field.text)
+
+    def test_speak_voice_object_override_and_health_voices(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            chars = base / "characters"
+            chars.mkdir()
+            _write_character(chars, "amadeus", _make_manifest("amadeus", speed=1.0, pitch=0.0, voice_id="local_ko_v1"))
+
+            cfg = WorkerConfig(
+                character_root=chars,
+                models_dir=base / "models",
+                stt_backend="synthetic",
+                tts_backend="synthetic",
+                tts_speaker_map={"workspace_preview": "local_ko_v1"},
+            )
+            client = TestClient(create_app(cfg))
+
+            health = client.get("/health").json()
+            self.assertIsInstance(health["voices"], list)
+            self.assertIn("local_ko_v1", health["voices"])
+            self.assertIn("workspace_preview", health["voices"])
+
+            # Full CharacterManifest.voice object override changes speed and pitch cleanly
+            def _speak_with_voice(voice_obj: dict) -> np.ndarray:
+                r = client.post(
+                    "/speak",
+                    json={
+                        "sessionId": "sess_voice_obj",
+                        "handle": "amadeus",
+                        "text": "워크스페이스 음성 미리보기 테스트입니다",
+                        "emotion": "neutral",
+                        "voice": voice_obj,
+                    },
+                )
+                self.assertEqual(r.status_code, 200)
+                recs = [json.loads(line) for line in r.text.strip().splitlines()]
+                chunks = [
+                    decode_audio_to_mono_f32(base64.b64decode(rec["data"]))[0]
+                    for rec in recs
+                    if rec["type"] == "voice:audio"
+                ]
+                return np.concatenate(chunks)
+
+            slow_low = _speak_with_voice(
+                {"provider": "local-tts", "voiceId": "workspace_preview", "speed": 0.65, "pitch": -5.0}
+            )
+            fast_high = _speak_with_voice(
+                {"provider": "local-tts", "voiceId": "workspace_preview", "speed": 1.75, "pitch": 5.0}
+            )
+            self.assertGreater(slow_low.size, fast_high.size * 1.8)
+            self.assertGreater(_dominant_freq(fast_high, 16000), _dominant_freq(slow_low, 16000) * 1.25)
+
+            # Disallowed provider paths/commands/URLs and traversal voiceIds must fail with 400
+            for bad_voice in (
+                {"provider": "/bin/sh", "voiceId": "local_ko_v1", "speed": 1.0, "pitch": 0.0},
+                {"provider": "./custom-tts.py", "voiceId": "local_ko_v1", "speed": 1.0, "pitch": 0.0},
+                {"provider": "https://example.invalid/tts", "voiceId": "local_ko_v1", "speed": 1.0, "pitch": 0.0},
+                {"provider": "local-tts", "voiceId": "../secret", "speed": 1.0, "pitch": 0.0},
+                {"provider": "local-tts", "voiceId": "/etc/passwd", "speed": 1.0, "pitch": 0.0},
+                {"provider": "local-tts", "voiceId": "local_ko_v1", "speed": 9.0, "pitch": 0.0},
+                {"provider": "local-tts", "voiceId": "local_ko_v1", "speed": 1.0, "pitch": 36.0},
+                {"provider": "local-tts", "voiceId": "local_ko_v1", "extraCmd": "id"},
+            ):
+                bad = client.post(
+                    "/speak",
+                    json={
+                        "sessionId": "sess_bad_voice",
+                        "handle": "amadeus",
+                        "text": "안녕",
+                        "emotion": "neutral",
+                        "voice": bad_voice,
+                    },
+                )
+                self.assertEqual(bad.status_code, 400, f"Expected 400 for {bad_voice}")
+                self.assertEqual(bad.json(), {"code": "invalid_input", "status": 400})
+
+            # Allowlisted provider not matching active backend fails cleanly with 400
+            mismatch = client.post(
+                "/speak",
+                json={
+                    "sessionId": "sess_mismatch",
+                    "handle": "amadeus",
+                    "text": "안녕",
+                    "emotion": "neutral",
+                    "voice": {"provider": "qwen3", "voiceId": "local_ko_v1", "speed": 1.0, "pitch": 0.0},
+                },
+            )
+            self.assertEqual(mismatch.status_code, 400)
+            self.assertEqual(mismatch.json(), {"code": "unsupported_voice_provider", "status": 400})
 
     def test_transcribe_multipart_resampling_and_limits(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

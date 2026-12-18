@@ -4,11 +4,11 @@ Internal-only Python FastAPI service providing local STT, local GPU/CPU TTS, ord
 
 ## Endpoints
 
-- `GET /health`: Truthful readiness (`status`, `ready`, `stt`, `tts`, `gpu`, `characters`, `reason`). Returns `ready: false` when no real STT/TTS backend is available so Aibo Core degrades cleanly to text mode.
+- `GET /health`: Truthful readiness (`status`, `ready`, `stt`, `tts`, `voices`, `gpu`, `characters`, `reason`). Includes available local voice IDs in `voices: string[]` when a TTS backend is ready, and returns `ready: false` with `voices: []` when no real backend is available so Aibo Core degrades cleanly to text mode.
 - `POST /preload`: Optional warmup endpoint (`{"targets": ["stt", "tts"]}`).
 - `GET /characters`: Lists valid `CharacterManifest[]` from `CHARACTER_ROOT` (skips `runtime/` and invalid/escaping directories).
 - `GET /characters/{handle}`: Returns one validated `CharacterManifest`.
-- `POST /speak`: Accepts `{sessionId, handle, text, emotion, voiceId?, speed?, pitch?, language?}` and streams `application/x-ndjson` records containing `{type: "voice:audio", sessionId, seq, format: "wav", data}` and strict 8-field `VoiceFrame` objects (`type: "voice:frame"`).
+- `POST /speak`: Accepts `{sessionId, handle, text, emotion, voice?: {provider?, voiceId?, speed?, pitch?}, voiceId?, speed?, pitch?, language?}` (with `voice.provider` strictly allowlisted; never executes paths) and streams `application/x-ndjson` records containing `{type: "voice:audio", sessionId, seq, format: "wav", data}` and strict 8-field `VoiceFrame` objects (`type: "voice:frame"`).
 - `POST /transcribe`: Accepts `multipart/form-data` (`file` or `audio` WAV/audio upload, optional `language`) and returns `{text, language, backend, durationMs}`.
 
 ## Configuration

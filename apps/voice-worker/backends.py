@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import logging
 import os
 import re
@@ -166,6 +167,9 @@ class TtsBackend:
 
     def preload(self) -> None:
         return None
+
+    def available_voices(self) -> list[str]:
+        return []
 
     def synthesize_segment(
         self,
@@ -414,6 +418,9 @@ class SyntheticSttBackend(SttBackend):
     def preload(self) -> None:
         self._loaded = True
 
+    def available_voices(self) -> list[str]:
+        return ["default", "local_ko_v1"]
+
     def transcribe(self, samples_16k: np.ndarray, language: str) -> str:
         self._loaded = True
         if samples_16k.size == 0:
@@ -444,10 +451,44 @@ class FasterQwen3TtsBackend(TtsBackend):
     ) -> None:
         self._model_path = model_path
         self._gpu = gpu
+        self._speaker_map_orig = dict(speaker_map)
         self._speaker_map = {k.lower(): v for k, v in speaker_map.items()}
         self._default_speaker = default_speaker
         self._lock = threading.Lock()
         self._engine = None
+
+    def available_voices(self) -> list[str]:
+        ok, _ = self.is_ready()
+        if not ok:
+            return []
+        voices: list[str] = []
+
+        def _add(v: str | None) -> None:
+            if isinstance(v, str) and v.strip() and v.strip() not in voices:
+                voices.append(v.strip())
+
+        for alias in self._speaker_map_orig.keys():
+            _add(alias)
+
+        if self._engine is not None:
+            inner = self._engine.model.model
+            spk_table = getattr(getattr(inner, "config", None), "talker_config", None)
+            spk_map = getattr(spk_table, "spk_id", None) or {}
+            for spk in spk_map.keys():
+                _add(str(spk))
+        else:
+            cfg_file = self._model_path / "config.json"
+            try:
+                raw_cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+                spk_map = (raw_cfg.get("talker_config") or {}).get("spk_id") or {}
+                if isinstance(spk_map, dict):
+                    for spk in spk_map.keys():
+                        _add(str(spk))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+                pass
+
+        _add(self._default_speaker)
+        return voices
 
     def is_ready(self) -> tuple[bool, str | None]:
         if find_spec("torch") is None or find_spec("faster_qwen3_tts") is None:
@@ -570,6 +611,12 @@ class PiperTtsBackend(TtsBackend):
 
             self._voice = PiperVoice.load(str(self._onnx_path))
 
+    def available_voices(self) -> list[str]:
+        ok, _ = self.is_ready()
+        if not ok or self._onnx_path is None:
+            return []
+        return [self._onnx_path.stem]
+
     def synthesize_segment(
         self,
         text: str,
@@ -618,6 +665,9 @@ class EspeakTtsBackend(TtsBackend):
         if not ready:
             raise RuntimeError(reason or "espeak_unavailable")
 
+    def available_voices(self) -> list[str]:
+        return ["ko", "en", "ja"] if self.is_ready()[0] else []
+
     def synthesize_segment(
         self,
         text: str,
@@ -662,6 +712,9 @@ class SyntheticTtsBackend(TtsBackend):
 
     def preload(self) -> None:
         self._loaded = True
+
+    def available_voices(self) -> list[str]:
+        return ["default", "local_ko_v1"]
 
     def synthesize_segment(
         self,
@@ -850,6 +903,34 @@ class VoiceEngine:
     def tts_ready(self) -> tuple[bool, str | None]:
         return self._tts.is_ready()
 
+    def available_voices(self) -> list[str]:
+        ok, _ = self._tts.is_ready()
+        if not ok:
+            return []
+        voices: list[str] = []
+        for voice in self._tts.available_voices():
+            if voice not in voices:
+                voices.append(voice)
+        for alias in self._config.tts_speaker_map.keys():
+            if alias not in voices:
+                voices.append(alias)
+        return voices
+
+    def validate_voice_provider(self, provider: str | None) -> bool:
+        """Allowlist local provider names against the active backend without touching paths."""
+        if provider is None or provider == "local-tts":
+            return True
+        active = self._tts.name
+        if provider == "synthetic":
+            return active == "synthetic"
+        if provider in {"qwen3", "faster-qwen3-tts"}:
+            return active == "faster-qwen3-tts"
+        if provider == "piper":
+            return active == "piper"
+        if provider in {"espeak", "espeak-ng"}:
+            return active == "espeak-ng"
+        return False
+
     def preload(self, targets: list[str] | tuple[str, ...]) -> dict[str, str]:
         results: dict[str, str] = {}
         for target in targets:
@@ -899,6 +980,7 @@ class VoiceEngine:
                 "loaded": self._tts.loaded,
                 **({"reason": tts_reason} if tts_reason else {}),
             },
+            "voices": self.available_voices(),
             "gpu": self._gpu.to_dict(),
             "characters": {
                 "count": character_count,
@@ -935,9 +1017,28 @@ class VoiceEngine:
         if not ok:
             raise RuntimeError(reason or "tts_not_ready")
 
-        voice_id = req.voiceId or (manifest.voice.voiceId if manifest else "default")
-        speed = req.speed if req.speed is not None else (manifest.voice.speed if manifest else 1.0)
-        pitch = req.pitch if req.pitch is not None else (manifest.voice.pitch if manifest else 0.0)
+        voice_override = req.voice
+        requested_provider = (
+            voice_override.provider if voice_override and voice_override.provider is not None else req.provider
+        )
+        if not self.validate_voice_provider(requested_provider):
+            raise ValueError("unsupported_voice_provider")
+
+        voice_id = (
+            (voice_override.voiceId if voice_override and voice_override.voiceId is not None else None)
+            or req.voiceId
+            or (manifest.voice.voiceId if manifest else "default")
+        )
+        speed = (
+            voice_override.speed
+            if voice_override and voice_override.speed is not None
+            else (req.speed if req.speed is not None else (manifest.voice.speed if manifest else 1.0))
+        )
+        pitch = (
+            voice_override.pitch
+            if voice_override and voice_override.pitch is not None
+            else (req.pitch if req.pitch is not None else (manifest.voice.pitch if manifest else 0.0))
+        )
         language = detect_language(req.text, req.language or (self._config.default_language if self._config.default_language != "auto" else None))
         # Validate emotion resolution (apologetic falls back to neutral on playback when unset in manifest).
         if manifest is not None:

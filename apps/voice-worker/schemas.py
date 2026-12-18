@@ -15,6 +15,19 @@ MOUNT_PATH_PATTERN = re.compile(
 
 Emotion = Literal["neutral", "thinking", "alert", "happy", "apologetic"]
 LanguageCode = Literal["ko", "ja", "en", "auto"]
+AllowedVoiceProvider = Literal[
+    "local-tts",
+    "qwen3",
+    "faster-qwen3-tts",
+    "piper",
+    "espeak",
+    "espeak-ng",
+    "synthetic",
+]
+ALLOWED_VOICE_PROVIDERS: frozenset[str] = frozenset(
+    {"local-tts", "qwen3", "faster-qwen3-tts", "piper", "espeak", "espeak-ng", "synthetic"}
+)
+VOICE_ID_SAFE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.: -]{0,127}$")
 EMOTIONS: tuple[Emotion, ...] = ("neutral", "thinking", "alert", "happy", "apologetic")
 
 
@@ -139,16 +152,43 @@ class CharacterManifest(StrictModel):
         return self.model_dump(exclude_none=True)
 
 
+class SpeakVoiceOverride(StrictModel):
+    """Optional validated voice override matching CharacterManifest.voice fields."""
+
+    provider: AllowedVoiceProvider | None = None
+    voiceId: str | None = None
+    speed: float | None = Field(default=None, ge=0.25, le=4.0)
+    pitch: float | None = Field(default=None, ge=-24.0, le=24.0)
+
+    @field_validator("voiceId")
+    @classmethod
+    def check_voice_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = _validate_label(value)
+        if not VOICE_ID_SAFE_PATTERN.fullmatch(trimmed) or ".." in trimmed:
+            raise ValueError("Invalid voiceId")
+        return trimmed
+
+    @field_validator("speed", "pitch")
+    @classmethod
+    def check_optional_finite(cls, value: float | None) -> float | None:
+        if value is None:
+            return None
+        return _validate_finite_float(value)
+
+
 class SpeakRequest(StrictModel):
     sessionId: str
     handle: str
     text: str
     emotion: Emotion = "neutral"
+    voice: SpeakVoiceOverride | None = None
     voiceId: str | None = None
     speed: float | None = Field(default=None, ge=0.25, le=4.0)
     pitch: float | None = Field(default=None, ge=-24.0, le=24.0)
     language: LanguageCode | None = None
-    provider: str | None = None
+    provider: AllowedVoiceProvider | None = None
 
     @field_validator("sessionId")
     @classmethod
@@ -170,12 +210,15 @@ class SpeakRequest(StrictModel):
             raise ValueError("Text must be non-empty")
         return trimmed
 
-    @field_validator("voiceId", "provider")
+    @field_validator("voiceId")
     @classmethod
-    def check_optional_label(cls, value: str | None) -> str | None:
+    def check_optional_voice_id(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        return _validate_label(value)
+        trimmed = _validate_label(value)
+        if not VOICE_ID_SAFE_PATTERN.fullmatch(trimmed) or ".." in trimmed:
+            raise ValueError("Invalid voiceId")
+        return trimmed
 
     @field_validator("speed", "pitch")
     @classmethod

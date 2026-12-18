@@ -81,6 +81,21 @@ class RealAudioBackendTests(unittest.TestCase):
 
             self.assertNotEqual(health["stt"]["backend"], "synthetic")
             self.assertNotEqual(health["tts"]["backend"], "synthetic")
+            self.assertIsInstance(health["voices"], list)
+            self.assertGreaterEqual(len(health["voices"]), 1)
+
+            # Reject synthetic provider override when running a real backend.
+            bad_prov = client.post(
+                "/speak",
+                json={
+                    "sessionId": "real_ko_bad_prov",
+                    "handle": "amadeus",
+                    "text": "테스트",
+                    "emotion": "neutral",
+                    "voice": {"provider": "synthetic", "voiceId": health["voices"][0], "speed": 1.0, "pitch": 0.0},
+                },
+            )
+            self.assertEqual(bad_prov.status_code, 400)
 
             spoken_text = "안녕하세요. 배포 전 확인을 시작합니다."
             speak_res = client.post(
@@ -91,6 +106,12 @@ class RealAudioBackendTests(unittest.TestCase):
                     "text": spoken_text,
                     "emotion": "neutral",
                     "language": "ko",
+                    "voice": {
+                        "provider": "local-tts",
+                        "voiceId": health["voices"][0],
+                        "speed": 1.0,
+                        "pitch": 0.0,
+                    },
                 },
             )
             self.assertEqual(speak_res.status_code, 200)

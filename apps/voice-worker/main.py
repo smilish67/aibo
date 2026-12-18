@@ -133,6 +133,12 @@ def create_app(config: WorkerConfig | None = None) -> FastAPI:
         if not tts_ok:
             raise ApiError(503, "tts_not_ready")
 
+        requested_provider = (
+            req.voice.provider if req.voice and req.voice.provider is not None else req.provider
+        )
+        if not engine.validate_voice_provider(requested_provider):
+            raise ApiError(400, "unsupported_voice_provider")
+
         manifest, err = registry.load_character(req.handle)
         if err == "invalid_handle":
             raise ApiError(400, "invalid_handle")
