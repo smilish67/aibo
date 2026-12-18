@@ -164,7 +164,7 @@ node --import tsx --test --test-concurrency=1 tests/acceptance/desktop/{desktop,
 
 스크린샷은 `/tmp/aibo-ux-1218/qa/plane/`에 두었다. `empty-1920.png`, `create-1920.png`, `single-1920.png`, `peek-1920.png`, `detail-1920.png`에서 빈 상태와 단일 이슈의 흐름을 볼 수 있다. `list-1366.png`, `kanban-1366.png`, `sheet-1366.png`는 좁은 데스크톱에서 우측 패널을 유지한다. `assignment-1620.png`, `calendar-1620.png`, `gantt-1620.png`, `intake-1620.png`는 배정, 일정과 접수 화면이다. `mobile-{create,detail,single,board}-390.png`는 390×844 터치 에뮬레이션이다. `mobile-{single,create,undo}-320.png`에서 320×568 단일 이슈, 작성과 초안 실행 취소를 확인할 수 있다. `draft-undo-1620.png`는 데스크톱의 초안 저장 결과다. `edit-conflict-1620.png`는 동시 편집 충돌, `mobile-guest-390.png`는 게스트 상세다. `trash-undo-1620.png`, `project-trash-1620.png`, `mobile-trash-undo-320.png`, `mobile-trash-320.png`에서 실행 취소와 프로젝트 휴지통을 확인할 수 있다.
 
-이 브랜치의 모바일 셸은 미리보기 스크립트와 같은 로컬 커밋 `820157a20219106429a7c50ea2d13dccc79724fe`에서 임시 디렉터리로 꺼내 현재 업무 UI와 빌드했다. 모바일은 탭과 속성 편집, 별도 게스트 로그인에서 읽기 전용 상세와 쓰기 거부를 검증했다. 칸반과 달력의 HTML 드래그는 데스크톱에서 검증했다. PostgreSQL, 모바일 실기기, 실제 클립보드, 원본 Plane과의 픽셀 비교, 전체 통합 브랜치는 검증하지 않았다. Vite는 큰 청크 경고를 출력했다.
+이 브랜치의 모바일 셸은 미리보기 스크립트와 같은 로컬 커밋 `ba8f51d245bc161eff77f730357f8e977254349e`에서 임시 디렉터리로 꺼내 현재 업무 UI와 빌드했다. 모바일은 탭과 속성 편집, 별도 게스트 로그인에서 읽기 전용 상세와 쓰기 거부를 검증했다. 칸반과 달력의 HTML 드래그는 데스크톱에서 검증했다. PostgreSQL, 모바일 실기기, 실제 클립보드, 원본 Plane과의 픽셀 비교, 전체 통합 브랜치는 검증하지 않았다. Vite는 큰 청크 경고를 출력했다.
 
 ## 이전 작업 트리의 UX-RULES 자체 점검
 
@@ -197,3 +197,18 @@ PLANE_SHOTS=/tmp/aibo-ux-1218/qa/pl8 node --import tsx --test --test-concurrency
 | 5 | O | 동결한 `tests/e2e/ux-rules.spec.ts`를 변경 없이 전체 실행했다. |
 
 독립 검수와 패키지 메타데이터 통합은 코디네이터가 담당한다.
+
+## PL13–17 키보드 후속 검증
+
+2026-12-18 Aibo contributors가 `11eb4fa6`의 본문·댓글 편집기와 할 일 표시를 수정했다. 위의 Plane 커뮤니티 상세·이력 배치와 권한 조건을 유지했다. 두 수정은 Aibo의 기존 textarea와 저장 처리에 적용했고 추가로 가져온 코드나 의존성은 없다.
+
+- 서식 버튼, Ctrl/⌘ B·I, Enter로 목록을 이어 쓰거나 끝내는 동작을 브라우저의 입력 기록에 넣었다. 텍스트를 추가하거나 지운 뒤에도 서식과 일반 입력을 구분해 취소하고 다시 실행할 수 있다. 한글 조합 중에는 단축키 처리를 건너뛴다. Chromium에서 `execCommand('insertText')`를 사용한다. 이 API가 없는 환경에서는 기존 `setRangeText` 대체 경로로 입력할 수 있지만 서식 변경의 실행 취소는 보장하지 않는다.
+- 본문 할 일을 저장하는 동안 `aria-disabled`로 대기 상태를 표시하고 중복 변경을 막는다. 체크박스를 탭 순서에 유지하고 저장 완료 시 초점을 이동시키지 않는다. 같은 항목에서 다시 Space를 누르거나 저장 중 Tab으로 다음 항목에 이동할 수 있다. 게스트, 보관, 게시된 댓글과 충돌 복구 중에는 편집을 차단한다.
+
+격리된 로컬 Core와 SQLite에서 `npm ci --prefer-offline --no-fund --no-audit`, `npm run verify`(계약 22개, 타입 검사, 103/103), `npm run build`(동결 UX 1/1), 아래 헤드리스 Chromium 검사 8/8이 통과했다. 1366×820에서 일반 입력, 서식, 목록 이어쓰기·종료, 실행 취소와 재실행 뒤 자동 저장, 댓글 복구, 저장 중 연타와 초점 이동 및 충돌 응답 409를 확인했다. 390×844에서 같은 할 일의 두 번 전환과 댓글 서식 취소·재실행, 320×568에서 인용 취소·재실행을 확인했다. 모바일은 터치 에뮬레이션이며 한글 조합은 Chromium 입력 프로토콜과 합성 이벤트를 사용했다. Meta 조합은 Linux Chromium에서 검사했다. macOS·휴대전화 실기기와 실제 한글 입력기는 미검증이다.
+
+```sh
+PLANE_SHOTS=/tmp/aibo-ux-1218/qa/pl9 node --import tsx --test --test-concurrency=1 --test-name-pattern='Plane keyboard|Plane Markdown|keyboard creation|authenticated peer|drain outstanding|첫 댓글 저장' tests/acceptance/work/plane.test.mjs tests/acceptance/desktop/deep-links.test.mjs
+```
+
+§6 자체 판정은 ① O 에이전트 객체 생성 변경 없음, ② O 예시 프리셋 없음, ③ O 추가 단계 없음, ④ O 폐지된 UI 변경 없음, ⑤ O 원본 UX 전체 통과다. 실행 기록과 `task-pending-1366.png`, `markdown-mobile-390.png`, `markdown-comment-320.png`는 `/tmp/aibo-ux-1218/qa/pl9`에 있다.

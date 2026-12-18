@@ -2,9 +2,10 @@
 # Exercise a pinned candidate without changing a tracked file or merging its branch.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-candidate=820157a20219106429a7c50ea2d13dccc79724fe
+candidate=$(<deploy/mobile-candidate.txt)
+[[ $candidate =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid mobile revision.' >&2; exit 1; }
 if ! git cat-file -e "$candidate^{commit}" 2>/dev/null; then
-  echo 'Fetch the field candidate first with git fetch origin smilish67/aibo-f.' >&2
+  echo 'Fetch the field candidate first with git fetch origin smilish67/aibo-ux-field.' >&2
   exit 1
 fi
 stage=$(mktemp -d "${TMPDIR:-/tmp}/aibo-mobile.XXXXXXXX")

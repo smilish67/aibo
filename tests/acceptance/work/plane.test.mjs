@@ -1423,6 +1423,8 @@ test('Plane Markdown · touch creation and comment share one issue with desktop'
     [
       '검토',
       '',
+      '- [ ] 전송 확인',
+      '',
       '| 파일 | 설명 | 일정 | 작업 | 확인 | 담당자 |',
       '|---|---|---|---|---|---|',
       '| 1 | ' + wide + ' | 오늘 | 전달 | 진행 | 나 |',
@@ -1455,6 +1457,15 @@ test('Plane Markdown · touch creation and comment share one issue with desktop'
     assert(await el.evaluate((node) => node.scrollWidth > node.clientWidth))
   }
   await screenshot(phone, 'markdown-mobile-390')
+  await detail.getByTitle('설명 편집').focus()
+  await phone.keyboard.press('Tab')
+  const task = detail.getByRole('checkbox', { name: '전송 확인' })
+  for (const state of [':checked', ':not(:checked)']) {
+    assert(await task.evaluate((el) => document.activeElement === el))
+    await phone.keyboard.press('Space')
+    await detail.locator('.pl-task input:not([aria-disabled=true])' + state).waitFor()
+  }
+  assert(await task.evaluate((el) => document.activeElement === el))
   const comment = field('댓글')
   await comment.fill('확인했습니다')
   await comment.evaluate((el) => el.select())
@@ -1462,6 +1473,10 @@ test('Plane Markdown · touch creation and comment share one issue with desktop'
   assert.equal(await comment.inputValue(), '**확인했습니다**')
   await fits()
   await screenshot(phone, 'markdown-comment-390')
+  await phone.keyboard.press('Control+z')
+  assert.equal(await comment.inputValue(), '확인했습니다')
+  await phone.keyboard.press('Control+Shift+z')
+  assert.equal(await comment.inputValue(), '**확인했습니다**')
   await button('댓글 등록').tap()
   await detail.locator('article .pl-prose strong').getByText('확인했습니다').waitFor()
   await phone.setViewportSize({ width: 320, height: 568 })
@@ -1471,6 +1486,10 @@ test('Plane Markdown · touch creation and comment share one issue with desktop'
   assert.equal(await comment.inputValue(), '> 검토 완료')
   await fits()
   await screenshot(phone, 'markdown-comment-320')
+  await phone.keyboard.press('Control+z')
+  assert.equal(await comment.inputValue(), '검토 완료')
+  await phone.keyboard.press('Control+Shift+z')
+  assert.equal(await comment.inputValue(), '> 검토 완료')
   await page.setViewportSize({ width: 1366, height: 820 })
   await page.getByTestId('nav-issues').click()
   await page.locator('.aw-open').filter({ hasText: title }).click()
@@ -1478,4 +1497,149 @@ test('Plane Markdown · touch creation and comment share one issue with desktop'
   await page.locator('.pl-history article .pl-prose strong').getByText('확인했습니다').waitFor()
   assert.equal(await page.getByLabel('댓글', { exact: true }).inputValue(), '')
   assert.deepEqual(failures, [])
+})
+
+test('Plane keyboard · formatting and list continuation share native typing history', async (t) => {
+  const { page, open, create, rows, press, field, button, detail, patch } = await setup(t)
+  await page.setViewportSize({ width: 1366, height: 820 })
+  const row = await create('입력 기록', { descriptionMd: '기존 설명' })
+  await open()
+  await rows.click()
+  const comment = field('댓글')
+  const type = (text) => page.keyboard.type(text)
+  const verifyKey = async (key, value) => {
+    await press(key)
+    assert.equal(await comment.inputValue(), value, key)
+    assert(await comment.evaluate((el) => document.activeElement === el))
+  }
+  await comment.focus()
+  await type('proof')
+  await press('Control+a')
+  await button('할 일 목록').click()
+  assert.equal(await comment.inputValue(), '- [ ] proof')
+  await verifyKey('Control+z', 'proof')
+  // Native typing can group a word or undo just the last keystroke.
+  await press('Control+z')
+  assert('proo'.startsWith(await comment.inputValue()))
+  await verifyKey('Control+Shift+z', 'proof')
+  await verifyKey('Control+y', '- [ ] proof')
+  await press('End')
+  await verifyKey('Enter', '- [ ] proof\n- [ ] ')
+  await type('n')
+  await verifyKey('Control+z', '- [ ] proof\n- [ ] ')
+  await verifyKey('Control+z', '- [ ] proof')
+  await verifyKey('Control+Shift+z', '- [ ] proof\n- [ ] ')
+  await verifyKey('Enter', '- [ ] proof\n')
+  await verifyKey('Control+z', '- [ ] proof\n- [ ] ')
+  await verifyKey('Control+Shift+z', '- [ ] proof\n')
+  await press('Control+a')
+  await type('draft')
+  await press('Control+a')
+  await verifyKey('Control+b', '**draft**')
+  await verifyKey('Control+z', 'draft')
+  await verifyKey('Control+Shift+z', '**draft**')
+  await press('Control+a')
+  const ime = await page.context().newCDPSession(page)
+  await ime.send('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 })
+  await comment.dispatchEvent('keydown', { key: 'b', ctrlKey: true, isComposing: true })
+  await comment.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true })
+  await ime.send('Input.insertText', { text: '한국어' })
+  await ime.detach()
+  assert.equal(await comment.inputValue(), '한국어')
+  await press('Control+a')
+  await verifyKey('Meta+i', '_한국어_')
+  await verifyKey('Meta+z', '한국어')
+  await verifyKey('Meta+Shift+z', '_한국어_')
+  await button('변경 기록').click()
+  await button('댓글').click()
+  assert.equal(await comment.inputValue(), '_한국어_')
+  await detail.getByTitle('설명 편집').click()
+  const body = field('이슈 설명')
+  await body.press('Control+a')
+  await press('Control+b')
+  await press('Control+z')
+  assert.equal(await body.inputValue(), '기존 설명')
+  const saved = await (await patch(row.id, () => press('Control+Shift+z'))).json()
+  assert.equal(saved.descriptionMd, '**기존 설명**')
+  const reverted = await (await patch(row.id, () => press('Control+z'))).json()
+  assert.equal(reverted.descriptionMd, '기존 설명')
+  await body.press('Escape')
+  await detail.getByText('기존 설명', { exact: true }).waitFor()
+})
+
+test('Plane keyboard · two Spaces on one task, delayed writes, focus movement and conflicts', async (t) => {
+  const { page, create, open, rows, detail, press, ws, api } = await setup(t)
+  await page.setViewportSize({ width: 1366, height: 820 })
+  const original = '- [ ] 원고 확인\n- [ ] 전달'
+  const row = await create('초점 유지', { descriptionMd: original })
+  const url = ws + '/issues/' + row.id
+  await open()
+  await rows.click()
+  const first = detail.getByRole('checkbox', { name: '원고 확인' })
+  const second = detail.getByRole('checkbox', { name: '전달' })
+  const focused = (el) => el.evaluate((node) => document.activeElement === node)
+  await first.waitFor()
+  await detail.getByTitle('설명 편집').focus()
+  await press('Tab')
+  assert(await focused(first))
+  let writes = 0
+  const firstSave = Promise.withResolvers()
+  const thirdSave = Promise.withResolvers()
+  await page.route('**' + url, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      writes++
+      if (writes === 1) await firstSave.promise
+      if (writes === 3) await thirdSave.promise
+      if (writes === 4) await api(url, { descriptionMd: original + '\n\n동료 변경' }, 'PATCH')
+    }
+    await route.continue()
+  })
+  const response = () =>
+    page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(url))
+  const pending = detail.locator('.pl-task input[aria-disabled=true]').first()
+  const checked = detail.locator('.pl-task input:checked:not([aria-disabled=true])')
+  const initial = response()
+  try {
+    await press('Space')
+    await pending.waitFor()
+    assert(await focused(first))
+    await press('Space')
+    assert.equal(await first.isChecked(), false)
+    await screenshot(page, 'task-pending-1366')
+  } finally {
+    firstSave.resolve()
+  }
+  assert.equal((await initial).status(), 200)
+  await checked.waitFor()
+  assert(await focused(first))
+  assert.equal(writes, 1)
+  const undo = response()
+  await press('Space')
+  assert.equal((await undo).status(), 200)
+  await pending.waitFor({ state: 'detached' })
+  await detail.locator('.pl-task input:checked').waitFor({ state: 'detached' })
+  assert.equal((await api(url)).descriptionMd, original)
+  assert(await focused(first))
+  assert.equal(writes, 2)
+  const later = response()
+  try {
+    await press('Space')
+    await pending.waitFor()
+    await press('Tab')
+    assert(await focused(second))
+  } finally {
+    thirdSave.resolve()
+  }
+  assert.equal((await later).status(), 200)
+  await checked.waitFor()
+  assert(await focused(second))
+  assert.equal(writes, 3)
+  const refused = response()
+  await press('Space')
+  assert.equal((await refused).status(), 409)
+  await detail.getByText('다른 변경이 먼저 저장됐습니다.').waitFor()
+  assert(await first.isDisabled())
+  assert(await second.isDisabled())
+  assert.equal((await api(url)).descriptionMd, original + '\n\n동료 변경')
+  assert.equal(writes, 4)
 })

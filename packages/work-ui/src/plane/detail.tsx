@@ -317,6 +317,7 @@ function InlineText({
   ) : (
     <Markdown
       value={row.descriptionMd || '설명 없음'}
+      taskPending={!disabled && saving}
       changeTask={
         disabled || draft || saving
           ? undefined

@@ -74,8 +74,8 @@ function safeLink(value: string) {
   }
 }
 
-type ReadProps = { value: string; changeTask?: (next: string) => void }
-export function Markdown({ value, changeTask }: ReadProps) {
+type ReadProps = { value: string; changeTask?: (next: string) => void; taskPending?: boolean }
+export function Markdown({ value, changeTask, taskPending }: ReadProps) {
   const parse = useParser()
   const tree = useMemo(() => parse?.(value), [parse, value])
 
@@ -136,8 +136,12 @@ export function Markdown({ value, changeTask }: ReadProps) {
               type="checkbox"
               checked={node.checked}
               aria-label={literal().slice(marker?.[0].length).split('\n')[0].trim() || '할 일'}
-              disabled={!changeTask || offset == null}
-              onClick={(e) => e.stopPropagation()}
+              disabled={(!changeTask && !taskPending) || offset == null}
+              aria-disabled={taskPending || undefined}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (taskPending) e.preventDefault()
+              }}
               onChange={(e) => {
                 if (offset != null)
                   changeTask?.(
@@ -257,9 +261,22 @@ export function BodyInput({ value, change, autoFocus, keyDown, composing, commen
     if (ime.current || el.value.length + text.length - (to - from) > el.maxLength) return
     const direction = el.selectionDirection
     el.focus()
-    el.setRangeText(text, from, to)
-    el.setSelectionRange(start, end, direction)
-    change(el.value)
+    // Insert through the browser's editing stack. A collapsed insertion at
+    // the current caret otherwise coalesces with typing on either side.
+    function select(left: number, right: number) {
+      if (left === right && el.selectionStart === left && el.selectionEnd === right) {
+        const adjacent = left ? left - 1 : 1
+        el.setSelectionRange(adjacent, adjacent)
+      }
+      el.setSelectionRange(left, right, direction)
+    }
+    select(from, to)
+    if (!el.ownerDocument.execCommand?.('insertText', false, text)) {
+      // Older engines without insertText still support plain replacement.
+      el.setRangeText(text, from, to)
+      change(el.value)
+    }
+    select(start, end)
   }
 
   function format(mark: string) {
@@ -355,7 +372,13 @@ export function BodyInput({ value, change, autoFocus, keyDown, composing, commen
             e.stopPropagation()
             return
           }
-          const mark = marks.find((m) => m.shortcut === e.key.toLowerCase())
+          const key = e.key.toLowerCase()
+          if (e.metaKey && !e.ctrlKey && !e.altKey && key === 'z') {
+            if (e.currentTarget.ownerDocument.execCommand?.(e.shiftKey ? 'redo' : 'undo'))
+              e.preventDefault()
+            return
+          }
+          const mark = marks.find((m) => m.shortcut === key)
           if (mark && (e.ctrlKey || e.metaKey) && !e.altKey) {
             e.preventDefault()
             format(mark.token)

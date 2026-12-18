@@ -1,10 +1,9 @@
 // Run separately with the same local candidate as scripts/mobile-preview.sh.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { buildField, fieldCleanup } from '../../field.ts'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm, symlink } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { mkdtemp, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { chromium } from 'playwright'
@@ -22,20 +21,9 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   for (const k of Object.keys(process.env))
     if (/^(PUBLIC_ORIGIN|VOICE_URL|CHARACTER_DIR|GOOGLE_.*|AIBO_MODEL.*)$/.test(k)) delete process.env[k]
   const tmp = await mkdtemp(join(tmpdir(), 'plane-mobile-'))
-  t.after(() => rm(tmp, { recursive: true, force: true }))
+  const cleanup = fieldCleanup(t, tmp)
   await symlink(resolve('node_modules'), join(tmp, 'node_modules'), 'dir')
-  const candidate = existsSync('apps/mobile/src/main.tsx')
-    ? 'HEAD'
-    : '820157a20219106429a7c50ea2d13dccc79724fe'
-  const archive = execFileSync('git', ['archive', candidate, 'apps/mobile'], {
-    maxBuffer: 8 * 1024 * 1024
-  })
-  execFileSync('tar', ['-xf', '-', '-C', tmp], { input: archive })
-  execFileSync(
-    process.execPath,
-    [resolve('node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'error'],
-    { cwd: join(tmp, 'apps/mobile') }
-  )
+  await buildField(tmp)
   const app = await createApp(
     await connect('sqlite::memory:'),
     [
@@ -49,10 +37,10 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
     ],
     join(tmp, 'private')
   )
-  t.after(() => app.close())
+  cleanup.server = app
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
-  t.after(() => browser.close())
+  cleanup.browser = browser
   const page = await browser.newPage({
     locale: 'ko-KR',
     serviceWorkers: 'block',

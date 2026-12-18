@@ -6,16 +6,16 @@
 
 ## 후보 빌드
 
-기준 브랜치 `smilish67/aibo-handover`에서 실행합니다. Node.js 22.17 이상, Git, Chromium headless shell, Docker Compose와 실행 중인 음성 워커가 필요합니다. 저장소에 캐릭터나 런타임을 복사하지 않습니다.
+기준 브랜치 `smilish67/aibo-ux`에서 실행합니다. Node.js 22.17 이상, Git, Chromium headless shell, Docker Compose와 실행 중인 음성 워커가 필요합니다. 저장소에 캐릭터나 런타임을 복사하지 않습니다.
 
 ```sh
-git fetch origin smilish67/aibo-f
+git fetch origin smilish67/aibo-ux-field
 npm ci
 npx playwright install --only-shell chromium
 npm run preview:mobile
 ```
 
-[빌드 스크립트](../scripts/mobile-preview.sh)는 현재 커밋과 모바일 후보 `820157a20219106429a7c50ea2d13dccc79724fe`의 `apps/mobile`만 임시 폴더에 풀고 새로 설치합니다. 형 검사와 브라우저 시험이 모두 끝나면 `.cache/mobile-preview`에 정적 파일을 배치합니다. 두 커밋은 `.cache/mobile-build.txt`에 기록합니다.
+[빌드 스크립트](../scripts/mobile-preview.sh)는 현재 커밋과 모바일 후보 `ba8f51d245bc161eff77f730357f8e977254349e`의 `apps/mobile`만 임시 폴더에 풀고 새로 설치합니다. 형 검사와 브라우저 시험이 모두 끝나면 `.cache/mobile-preview`에 정적 파일을 배치합니다. 두 커밋은 `.cache/mobile-build.txt`에 기록합니다.
 
 일반 개발 서버에 미리보기를 함께 올리려면 [모바일 오버레이](../deploy/mobile-preview.yml)를 마지막에 적용하고 Core를 다시 만듭니다. 커밋과 DB는 변경되지 않습니다. 기존 GPU 설정을 쓰고 있다면 그 오버레이도 유지합니다.
 

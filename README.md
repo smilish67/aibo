@@ -6,7 +6,7 @@
 
 **처음 쓰신다면** [문서 작성부터 채널 메시지를 이슈로 만들고 원문으로 돌아오기까지](docs/ux/workflow.md)를 따라 해 보세요. [현재 동작과 검증 범위](docs/ux/verification.md)에서 각 화면의 지원 범위와 남은 차이를 확인할 수 있습니다.
 
-> 모바일은 실기기 검증 후보입니다. 5G 휴대폰에서 T4.3을 확인하기 전까지 [별도 브랜치](https://github.com/smilish67/aibo/tree/smilish67/aibo-f/apps/mobile)에 둡니다. 데스크톱 브랜치에서 후보 빌드를 함께 열 수 있습니다.
+> 모바일은 실기기 검증 후보입니다. 5G 휴대폰에서 T4.3을 확인하기 전까지 [별도 브랜치](https://github.com/smilish67/aibo/tree/smilish67/aibo-ux-field/apps/mobile)에 둡니다. 데스크톱 브랜치에서 후보 빌드를 함께 열 수 있습니다.
 
 ## Windows에서 먼저 써 보기
 

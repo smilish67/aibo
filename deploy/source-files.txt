@@ -187,6 +187,7 @@ compose.yaml
 deploy/.env.example
 deploy/Core.Dockerfile
 deploy/docker-compose.yml
+deploy/mobile-candidate.txt
 deploy/mobile-preview.yml
 deploy/source-files.txt
 deploy/voice-mounted.yml
@@ -357,6 +358,7 @@ tests/acceptance/work/plane.test.mjs
 tests/acceptance/work/work.test.mjs
 tests/e2e/fixture.ts
 tests/e2e/ux-rules.spec.ts
+tests/field.ts
 tests/stage/field.mjs
 tests/stage/headscale.yaml
 tests/stage/hosted.mjs
