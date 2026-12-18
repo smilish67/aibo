@@ -13,7 +13,16 @@ import {
 import { CharacterStudio, RequestError, post } from '@aibo/client'
 import { ChannelsView, IssuesView, SearchView } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
-import { Status, failure, useHost, useResource, updated, webUrl, type Route } from './shared'
+import {
+  Status,
+  failure,
+  localReview,
+  useHost,
+  useResource,
+  updated,
+  webUrl,
+  type Route
+} from './shared'
 import { replaceLink } from './links'
 import './global.css'
 
@@ -270,7 +279,12 @@ function Inbox({ queue }: { queue: Queue }) {
             ))}
           </>
         )}
-        {!filtered && <Google />}
+        {!filtered &&
+          (localReview ? (
+            <small>Google 캘린더와 Drive는 별도 서버에 연결해 사용하세요.</small>
+          ) : (
+            <Google />
+          ))}
       </div>
     </div>
   )

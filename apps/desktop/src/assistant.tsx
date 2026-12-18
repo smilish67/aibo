@@ -8,7 +8,7 @@ import {
   type ShellProps
 } from '@aibo/client'
 import { ArrowUp, Eye, Image, Mic, Sparkles, Square, Volume2, X } from 'lucide-react'
-import { failure, useHost, type Section, type RefChip } from './shared'
+import { failure, localReview, useHost, type Section, type RefChip } from './shared'
 
 type Line = { id: string; text: string; mine?: boolean; anchorId?: string; error?: boolean }
 export function useConversation({ client }: ShellProps, notify: (s: string) => void) {
@@ -306,13 +306,15 @@ export function Assistant({
           }}
         />
         <div className="d-row">
-          <button
-            title={voice === 'listening' ? '녹음 종료' : '음성 입력'}
-            disabled={disabled || voice === 'waiting'}
-            onClick={mic}
-          >
-            {voice === 'listening' ? <Square /> : <Mic />}
-          </button>
+          {!localReview && (
+            <button
+              title={voice === 'listening' ? '녹음 종료' : '음성 입력'}
+              disabled={disabled || voice === 'waiting'}
+              onClick={mic}
+            >
+              {voice === 'listening' ? <Square /> : <Mic />}
+            </button>
+          )}
           <small>Shift + Enter 줄바꿈</small>
           <button
             className="d-end d-primary"

@@ -25,6 +25,7 @@ import {
   Dialog,
   Status,
   failure,
+  localReview,
   string,
   titleOf,
   updated,
@@ -642,8 +643,17 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
             )}
             {(!chosen || chosen.status === 'active') && (
               <>
-                <small>{chosen ? '세션 탭 열기' : '자유 탭'}</small>
-                <div className="d-row">{options}</div>
+                {localReview ? (
+                  <small>
+                    로컬 검토판에서는 보드의 파일과 메모를 열 수 있습니다. 웹·터미널·VM은 별도 서버가
+                    필요합니다.
+                  </small>
+                ) : (
+                  <>
+                    <small>{chosen ? '세션 탭 열기' : '자유 탭'}</small>
+                    <div className="d-row">{options}</div>
+                  </>
+                )}
                 <small>파일 / 미디어 뷰어</small>
                 {cards.data
                   ?.filter((c) => c.cardType === 'material' || c.cardType === 'artifact')

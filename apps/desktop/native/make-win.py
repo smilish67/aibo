@@ -81,7 +81,14 @@ def add_local(add):
                 add(APP + file.relative_to(stage).as_posix(), file.read_bytes())
     for file in sorted(dist.rglob('*')):
         if file.is_file() and not file.is_symlink():
-            add(APP + file.relative_to(root).as_posix(), file.read_bytes())
+            data = file.read_bytes()
+            # Only this private edition lacks a remote runtime. Its UI hint
+            # has no effect on the server policy or the window sandbox.
+            if file == dist / 'index.html':
+                if data.count(b'<html lang="ko">') != 1:
+                    raise SystemExit('Unexpected desktop entry. Check the local edition marker.')
+                data = data.replace(b'<html lang="ko">', b'<html lang="ko" data-aibo-edition="local">')
+            add(APP + file.relative_to(root).as_posix(), data)
     for path in ('core.cjs', 'local.cjs'):
         add(APP + path, (HERE / path).read_bytes())
 

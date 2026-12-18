@@ -11,6 +11,10 @@ import { RequestError, type ShellProps } from '@aibo/client'
 import type { ServerEvent, WorkViewProps, BoardCard } from '@aibo/protocol'
 import { X, RefreshCw } from 'lucide-react'
 
+// Packaging hint only. Core authorization and Electron permissions stay authoritative.
+export const localReview =
+  typeof document !== 'undefined' && document.documentElement.dataset.aiboEdition === 'local'
+
 export const labels = {
   search: '통합 검색',
   inbox: '받은 편지함',

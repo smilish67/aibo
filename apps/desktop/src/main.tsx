@@ -31,6 +31,7 @@ import {
   Entry,
   failure,
   labels,
+  localReview,
   useEvents,
   useHost,
   type Host,
@@ -386,7 +387,7 @@ function Layout({
           {route ? labels[route.section] : current?.name || '프로젝트'}
         </b>
         <span className="d-end" />
-        {reauth && (
+        {reauth && !localReview && (
           <a className="d-warning" href="/api/google/start">
             Google 다시 연결
           </a>
@@ -402,11 +403,14 @@ function Layout({
           <span aria-hidden="true">&lt;/&gt;</span>
           <span>소스 코드</span>
         </a>
-        <span className={'d-network ' + network}>
+        <span
+          className={'d-network ' + network}
+          title={localReview ? '이 PC에 저장 · 마지막 창을 닫으면 로컬 서버도 종료됩니다.' : undefined}
+        >
           {network === 'online' ? (
             <>
               <i />
-              연결됨
+              {localReview ? '로컬 검토판' : '연결됨'}
             </>
           ) : network === 'connecting' ? (
             '연결 중'
@@ -568,6 +572,12 @@ function Layout({
       {modal === 'account' && (
         <Dialog title={user.name} close={close}>
           <div className="d-stack">
+            {localReview && (
+              <small>
+                이 PC의 로컬 검토판입니다. 자료는 %APPDATA%\AiboLocalReview에 저장됩니다. 마지막 창을
+                닫으면 전용 서버가 종료됩니다.
+              </small>
+            )}
             <button
               onClick={() =>
                 run(() => navigator.clipboard.writeText(user.id), '사용자 ID를 복사했습니다.')
