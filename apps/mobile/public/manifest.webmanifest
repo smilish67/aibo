@@ -1,0 +1,11 @@
+{
+  "name": "아이보 · Aibo",
+  "short_name": "아이보",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d1017",
+  "theme_color": "#0d1017",
+  "icons": [{ "src": "aibo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
