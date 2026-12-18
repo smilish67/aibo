@@ -14,6 +14,13 @@ export function SearchView(p: Props & { query?: string }) {
   const [value, set] = useState(p.query ?? '')
   const [query, search] = useState(value.trim())
   const input = useRef<HTMLInputElement>(null)
+  useEffect(
+    () =>
+      p.client.subscribe((event) => {
+        if (event.type === 'auth:notice' || event.type === 'ws:ready') w.reload()
+      }),
+    [p.client, w.reload]
+  )
   useEffect(() => set(p.query ?? ''), [p.query])
   useEffect(() => {
     const id = setTimeout(() => search(value.trim()), 140)
@@ -23,7 +30,8 @@ export function SearchView(p: Props & { query?: string }) {
     p.client,
     query
       ? w.path + '/search?q=' + encodeURIComponent(query) + (w.scope ? '&projectId=' + w.scope : '')
-      : undefined
+      : undefined,
+    w.version
   )
   return (
     <section

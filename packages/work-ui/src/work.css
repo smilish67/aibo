@@ -588,9 +588,6 @@
     width: auto;
     max-width: 190px;
   }
-  .aibo-work .aw-board {
-    display: none;
-  }
   .aibo-work .aw-bar {
     padding: 7px 9px;
     gap: 3px;

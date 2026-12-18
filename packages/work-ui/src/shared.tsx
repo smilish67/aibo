@@ -122,6 +122,7 @@ export function Overlay({
   useEffect(() => {
     const element = dialog.current!
     element.showModal()
+    element.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     return () => element.close()
   }, [])
   return (

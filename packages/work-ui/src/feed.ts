@@ -45,6 +45,9 @@ export function useFeed({ p, w, room, path, mode, parent, project, focus }: Chat
     '?limit=40' +
     (parent ? '&parentMessageId=' + parent : mode === 'main' ? '' : '&' + mode + '=true')
   const [rows, set] = useState<Row[]>([])
+  // A deep-linked reply can predate the whole loaded window. Only a history
+  // response moves its lower bound, even if a socket event arrives mid-page.
+  const oldest = useRef<string>(undefined)
   const [more, hasMore] = useState(false)
   const [loading, load] = useState(true)
   const [error, fail] = useState(false)
@@ -67,6 +70,7 @@ export function useFeed({ p, w, room, path, mode, parent, project, focus }: Chat
       try {
         const items = await history()
         if (!active || revision !== ticket) return
+        oldest.current = items[0]?.createdAt
         set((old) => merge(reset ? old.filter((r) => r.pending) : old, items, false))
         hasMore(items.length === 40)
         fail(false)
@@ -82,7 +86,7 @@ export function useFeed({ p, w, room, path, mode, parent, project, focus }: Chat
       p.client.request<Row>(w.path + '/messages/' + id).then(
         (m) => {
           if (active && latest.get(id) === ticket && (m.parentMessageId ?? undefined) === parent)
-            upsert(m)
+            set((old) => old.map((row) => (row.id === id ? m : row)))
         },
         () => {
           if (active && latest.get(id) === ticket) remove(id)
@@ -147,13 +151,14 @@ export function useFeed({ p, w, room, path, mode, parent, project, focus }: Chat
   }, [loading, last?.id, mark, focus])
   async function older() {
     const el = list.current,
-      first = rows.find((r) => !r.pending)
+      first = rows.find((r) => !r.pending && (!oldest.current || r.createdAt >= oldest.current))
     if (!el || !first || paging.current || !more) return
     paging.current = true
     setPageError(false)
     try {
       const items = await p.client.request<Row[]>(query + '&before_message_id=' + first.id)
       const height = el.scrollHeight
+      oldest.current = items[0]?.createdAt
       flushSync(() => {
         set((old) => merge(old, items, false))
         hasMore(items.length === 40)
