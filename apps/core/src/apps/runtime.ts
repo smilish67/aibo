@@ -2,8 +2,35 @@ import { randomUUID } from 'node:crypto'
 import { Id, type Role } from '@aibo/protocol'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
-import { due } from './clock.ts'
-import { metrics, put, registered, tools, watchdog } from './worker.ts'
+import { Registry, type Values } from './registry.ts'
+import { costWatchdog } from './worker.ts'
+
+export const production = new Registry([costWatchdog])
+export const bodyLimit = 16 * 1024
+
+export async function state(tx: Query, appId: string): Promise<Values> {
+  const rows = await tx.rows<{ key: string; value_json: string }>(
+    sql`SELECT key,value_json FROM global_app_kv WHERE app_id=${appId}`
+  )
+  return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value_json)]))
+}
+
+export async function put(tx: Query, appId: string, values: Values, now: Date) {
+  for (const [key, value] of Object.entries(values))
+    await tx.rows(sql`INSERT INTO global_app_kv(app_id,key,value_json,updated_at)
+ VALUES(${appId},${key},${JSON.stringify(value)},${now.toISOString()})
+ ON CONFLICT(app_id,key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at`)
+}
+
+function readJSON(text: string) {
+  // Match the board's serialized payload limit before parsing stored input.
+  if (text.length > 160_000) fail(413, 'card_too_large')
+  try {
+    return JSON.parse(text)
+  } catch {
+    fail(422, 'unregistered_app')
+  }
+}
 
 type Row = {
   id: string
@@ -20,9 +47,16 @@ type Row = {
   source_artifact_id: string
 }
 
-function describe(row: Row) {
-  const manifest = registered(JSON.parse(row.manifest_json))
-  if (row.slug !== manifest.id || row.cron_expr !== manifest.schedule) fail(422, 'unregistered_app')
+function resolve(registry: Registry, row: Row) {
+  const entry = registry.resolve(readJSON(row.manifest_json))
+  const { manifest } = entry
+  if (row.slug !== manifest.id || row.cron_expr !== manifest.schedule || row.name !== manifest.name)
+    fail(422, 'unregistered_app')
+  return entry
+}
+
+function describe(registry: Registry, row: Row) {
+  const { manifest } = resolve(registry, row)
   return {
     id: row.id,
     slug: manifest.id,
@@ -35,32 +69,45 @@ function describe(row: Row) {
 }
 
 // A workspace app runs a snapshot, never the (subsequently editable) source payload.
-const apps = sql`SELECT a.*,c.project_id FROM global_apps a
+const apps = sql`FROM global_apps a
  JOIN board_cards c ON c.id=a.source_artifact_id AND c.card_type='artifact'
  JOIN projects p ON p.id=c.project_id AND p.workspace_id=a.workspace_id AND p.archived_at IS NULL`
 
-export async function list(tx: Query, workspaceId: string, projectId?: string) {
-  const rows = await tx.rows<Row>(sql`${apps} WHERE a.workspace_id=${workspaceId}
- ${projectId ? sql`AND c.project_id=${projectId}` : sql``} ORDER BY a.slug`)
-  return rows.map(describe)
+export async function list(
+  registry: Registry,
+  tx: Query,
+  workspaceId: string,
+  { projectId, appId }: { projectId?: string; appId?: string }
+) {
+  const rows = await tx.rows<Row>(sql`SELECT a.*,c.project_id ${apps} WHERE a.workspace_id=${workspaceId}
+ ${projectId ? sql`AND c.project_id=${projectId}` : sql``}
+ ${appId ? sql`AND a.id=${appId}` : sql``} ORDER BY a.slug`)
+  return rows.map((row) => describe(registry, row))
 }
 
-export async function find(tx: Query, actor: Actor, id: string, write = false) {
-  const row = await tx.one<Row>(sql`${apps}
+export async function find(registry: Registry, tx: Query, actor: Actor, id: string, write = false) {
+  const row = await tx.one<
+    Row & { member_role: Role }
+  >(sql`SELECT a.*,c.project_id,m.role AS member_role ${apps}
  JOIN workspace_members m ON m.workspace_id=a.workspace_id AND m.user_id=${actor.user.id}
  WHERE a.workspace_id=${actor.workspaceId} AND a.id=${id}
  ${write ? sql`AND m.role<>'guest'` : sql``}
- ${write && tx.dialect === 'pg' ? sql`FOR UPDATE OF a` : sql``}`)
+ ${write && tx.dialect === 'pg' ? sql`FOR UPDATE OF a FOR SHARE OF m, c, p` : sql``}`)
   if (!row) fail(404, 'app_not_found')
-  describe(row)
-  return row
+  return { ...row, entry: resolve(registry, row) }
 }
 
 export function changed(ctx: Context, workspaceId: string, appId: string) {
   return ctx.security.publish({ workspaceId }, { type: 'app:changed', appId })
 }
 
-export async function promote(ctx: Context, actor: Actor, projectId: string, blockId: string) {
+export async function promote(
+  registry: Registry,
+  ctx: Context,
+  actor: Actor,
+  projectId: string,
+  blockId: string
+) {
   Id.parse(projectId)
   Id.parse(blockId)
   if (actor.role === 'guest') fail(403, 'forbidden')
@@ -74,28 +121,25 @@ export async function promote(ctx: Context, actor: Actor, projectId: string, blo
  AND p.workspace_id=${workspaceId} AND p.archived_at IS NULL AND m.user_id=${user.id} AND m.role<>'guest'
  ${tx.dialect === 'pg' ? sql`FOR SHARE` : sql``}`)
     if (!source) fail(404, 'artifact_not_found')
-    const manifest = registered(JSON.parse(source.payload_json)?.manifest)
+    const { manifest, initial } = registry.resolve(readJSON(source.payload_json)?.manifest)
     const id = randomUUID()
     const inserted =
       await tx.one(sql`INSERT INTO global_apps(id,workspace_id,owner_id,slug,name,source_artifact_id,manifest_json,cron_expr)
  VALUES(${id},${workspaceId},${user.id},${manifest.id},${manifest.name},${blockId},${JSON.stringify(manifest)},${manifest.schedule})
  ON CONFLICT(workspace_id,slug) DO NOTHING RETURNING id`)
-    if (inserted) {
-      const now = new Date()
-      await put(tx, id, 'daily_limit_usd', 50, now)
-      await put(tx, id, 'spend_ratio', null, now)
-    }
+    if (inserted) await put(tx, id, initial, new Date())
     const row = await tx.one<Row>(
-      sql`${apps} WHERE a.workspace_id=${workspaceId} AND a.slug=${manifest.id}`
+      sql`SELECT a.*,c.project_id ${apps} WHERE a.workspace_id=${workspaceId} AND a.slug=${manifest.id}`
     )
     if (!row || row.source_artifact_id !== blockId) fail(409, 'app_already_registered')
-    return describe(row)
+    return describe(registry, row)
   })
   await changed(ctx, workspaceId, result.id)
   return result
 }
 
 export async function callTool(
+  registry: Registry,
   ctx: Context,
   actor: Actor,
   id: string,
@@ -103,10 +147,10 @@ export async function callTool(
   now = new Date(),
   scheduled = false
 ) {
-  const tool = tools.get(name)
+  const app = await find(registry, ctx.db, actor, id)
+  const tool = app.entry.tools.get(name)
   if (!tool) fail(404, 'tool_not_found')
   if (tool.tier && actor.role === 'guest') fail(403, 'forbidden')
-  const app = await find(ctx.db, actor, id)
   if (!app.enabled) fail(409, 'app_disabled')
   const minute = new Date(now)
   minute.setUTCSeconds(0, 0)
@@ -114,7 +158,7 @@ export async function callTool(
     return (
       scheduled &&
       (row.owner_id !== actor.user.id ||
-        !due(row.cron_expr, now) ||
+        app.entry.scheduledTool !== name ||
         (row.last_run_at !== null && row.last_run_at >= minute.toISOString()))
     )
   }
@@ -127,14 +171,17 @@ export async function callTool(
     payload: { appId: id }
   })
   const result = await ctx.db.transaction(async (tx) => {
-    const current = await find(tx, actor, id, tool.tier !== 0)
-    if (!current.enabled || current.project_id !== app.project_id) fail(409, 'app_unavailable')
+    const current = await find(registry, tx, actor, id, tool.tier !== 0)
+    if (!current.enabled || current.project_id !== app.project_id || current.entry !== app.entry)
+      fail(409, 'app_unavailable')
     if (skip(current)) return
-    const data = await metrics(tx, id, now)
+    const { data, updates } = tool.run(await state(tx, id), now)
     if (tool.tier === 1) {
-      await put(tx, id, 'spend_ratio', data.spend_ratio, now)
+      if (updates) await put(tx, id, updates, now)
+      // A delayed manual request must not rewind the scheduler's durable minute claim.
       await tx.rows(
-        sql`UPDATE global_apps SET last_run_at=${now.toISOString()},last_status=${data.status} WHERE id=${id}`
+        sql`UPDATE global_apps SET last_run_at=${now.toISOString()},last_status=${data.status} WHERE id=${id}
+        AND (last_run_at IS NULL OR last_run_at<=${now.toISOString()})`
       )
     }
     return data
@@ -151,19 +198,25 @@ export async function callTool(
   return result
 }
 
-export async function runScheduledApps(ctx: Context, now: Date) {
-  if (!due(watchdog.schedule, now)) return 0
+export async function runScheduledApps(ctx: Context, now: Date, registry = production) {
+  const scheduled = registry.scheduled(now)
+  if (!scheduled.size) return 0
+  const slugs = sql.join(
+    [...scheduled.keys()].map((slug) => sql`${slug}`),
+    sql`,`
+  )
   const jobs = await ctx.db.rows<{
     id: string
+    slug: string
     workspace_id: string
     owner_id: string
     role: Role
     email: string
     name: string
   }>(sql`
- SELECT a.id,a.workspace_id,a.owner_id,m.role,u.email,u.name FROM global_apps a
+ SELECT a.id,a.slug,a.workspace_id,a.owner_id,m.role,u.email,u.name FROM global_apps a
  JOIN workspace_members m ON m.workspace_id=a.workspace_id AND m.user_id=a.owner_id
- JOIN users u ON u.id=a.owner_id WHERE a.enabled=1 AND m.role<>'guest' AND a.slug=${watchdog.id}`)
+ JOIN users u ON u.id=a.owner_id WHERE a.enabled=1 AND m.role<>'guest' AND a.slug IN (${slugs})`)
   let count = 0
   for (const job of jobs) {
     const actor: Actor = {
@@ -173,7 +226,8 @@ export async function runScheduledApps(ctx: Context, now: Date) {
       deviceId: 'scheduler'
     }
     try {
-      if (await callTool(ctx, actor, job.id, 'run_cost_check', now, true)) count++
+      const entry = scheduled.get(job.slug)!
+      if (await callTool(registry, ctx, actor, job.id, entry.scheduledTool, now, true)) count++
     } catch {
       ctx.app.log.error({ worker: 'apps' }, 'App execution failed')
     }
