@@ -9,6 +9,7 @@ import { connect } from '../../core/db/connect.ts'
 import { createApp } from '../../core/src/app.ts'
 import { installSecurity } from '../../core/src/security/index.ts'
 import { installDesk } from '../../core/src/desk/index.ts'
+import { installApps } from '../../core/src/apps/index.ts'
 import { installWork } from '../../core/src/work/index.ts'
 import { installCharacters } from '../../core/src/characters/index.ts'
 import type { Context, Actor } from '../../core/src/contract.ts'
@@ -36,6 +37,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
       installWork,
       installCharacters,
       installDesk,
+      installApps,
       async (ctx) => {
         core = ctx
         ctx.hooks.canvas = async (a, event) => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mountBoard } from '@aibo/canvas-bridge'
 import { post } from '@aibo/client'
-import type { AppManifest, BoardCard, CanvasToAiboEvent, SessionAnchor } from '@aibo/protocol'
+import type { BoardCard, CanvasToAiboEvent, SessionAnchor } from '@aibo/protocol'
 import { Box, FileText, LayoutGrid, NotebookPen, Sparkles, Upload } from 'lucide-react'
 import {
   Dialog,
@@ -15,25 +15,8 @@ import {
   useResource,
   type Spotlight
 } from './shared'
+import { Artifact, matchesManifest, useCatalog } from './artifact'
 
-const watchdog: AppManifest = {
-  id: 'api-cost-watchdog',
-  name: 'API 비용 워치독',
-  version: '1.0.0',
-  schedule: '*/5 * * * *',
-  entrypoint: './worker.ts',
-  mcpTools: [
-    { name: 'get_daily_spend', description: '오늘 공급자별 API 비용 조회' },
-    { name: 'run_cost_check', description: '즉시 비용 이상 급증 점검 실행' }
-  ],
-  mobileSheet: {
-    widgets: [
-      { type: 'progress', key: 'spend_ratio', label: '오늘 누적 사용량' },
-      { type: 'slider', key: 'daily_limit_usd', min: 20, max: 80, step: 5 },
-      { type: 'action', tool: 'run_cost_check', label: '지금 즉시 비용 점검 실행' }
-    ]
-  }
-}
 type Props = {
   p: string
   path: string
@@ -63,6 +46,8 @@ export function Board(props: Props) {
   const [busy, uploading] = useState(false)
   const [modal, show] = useState<'노트' | '세션 앵커' | '산출물'>()
   const hide = () => show(undefined)
+  const hasTools = cards.some((c) => c.cardType === 'artifact' && c.payload.manifest)
+  const catalog = useCatalog(writable && (modal === '산출물' || hasTools))
   const hasDrive = cards.some((c) => c.cardType === 'live_ref' && c.payload.refType === 'drive')
   const drive = useResource<{ id: string; name: string; url: string; modifiedTime?: string }[]>(
     hasDrive ? '/api/google/drive' : undefined
@@ -84,6 +69,14 @@ export function Board(props: Props) {
   const rendered = useMemo(
     () =>
       cards.map((c) => {
+        // Keep unregistered manifests available in the file preview only.
+        if (
+          c.cardType === 'artifact' &&
+          c.payload.manifest &&
+          !catalog.data?.some((tool) => matchesManifest(tool, c.payload.manifest))
+        ) {
+          return { ...c, payload: { ...c.payload, manifest: undefined } }
+        }
         if (c.cardType !== 'live_ref' || c.payload.refType !== 'drive') return c
         const file = drive.data?.find((f) => f.id === c.payload.refId)
         const status = drive.error
@@ -96,7 +89,7 @@ export function Board(props: Props) {
           payload: { ...c.payload, status, ...(file ? { title: file.name, url: file.url } : {}) }
         }
       }),
-    [cards, drive.data, drive.error]
+    [cards, drive.data, drive.error, catalog.data]
   )
   function emit(event: CanvasToAiboEvent) {
     if (event.projectId !== p) return
@@ -145,8 +138,8 @@ export function Board(props: Props) {
       }
     })
   }
-  const live = useRef({ props, emit, moved })
-  live.current = { props, emit, moved }
+  const live = useRef({ props, emit, moved, rendered })
+  live.current = { props, emit, moved, rendered }
   useEffect(() => {
     let disposed = false,
       board: Handle | undefined
@@ -157,7 +150,7 @@ export function Board(props: Props) {
     root.current!.append(el)
     void mountBoard(el, {
       projectId: p,
-      cards: live.current.props.cards,
+      cards: live.current.rendered,
       mode: page ? 'page' : 'edgeless',
       readOnly: !writable,
       emit: (e) => live.current.emit(e),
@@ -184,7 +177,9 @@ export function Board(props: Props) {
   useEffect(() => handle?.setCards(rendered), [handle, rendered])
   useEffect(() => handle?.highlightAnchor(highlight), [handle, highlight])
   useEvents((e) => {
-    if (e.type === 'aibo:insert_card' && e.projectId === p) handle?.receive(e)
+    // Desk reloads all inserted cards. Show artifacts only after the catalog check above.
+    if (e.type === 'aibo:insert_card' && e.projectId === p && e.cardType !== 'artifact')
+      handle?.receive(e)
   })
   useEffect(() => {
     if (!active || !handle || spot?.type !== 'aibo:spotlight') return
@@ -290,26 +285,15 @@ export function Board(props: Props) {
       {active && modal && (
         <Dialog title={modal + ' 만들기'} close={hide}>
           {modal === '산출물' ? (
-            <Entry
-              label="보드에 산출물 만들기"
-              submit={async () => {
-                const c = await insert(p, 'artifact', {
-                  title: watchdog.name,
-                  summary: '5분마다 API 비용을 확인하고 한도와 비교합니다.',
-                  manifest: watchdog
-                })
+            <Artifact
+              catalog={catalog}
+              save={async (payload) => {
+                const c = await insert(p, 'artifact', payload)
                 reload()
                 hide()
                 focus(p, c.id)
               }}
-            >
-              <h3>{watchdog.name}</h3>
-              <p>전역 앱으로 승격하면 5분마다 비용을 점검합니다.</p>
-              <details>
-                <summary>매니페스트 보기</summary>
-                <pre>{JSON.stringify(watchdog, null, 2)}</pre>
-              </details>
-            </Entry>
+            />
           ) : (
             <Entry
               label="만들기"
