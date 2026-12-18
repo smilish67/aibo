@@ -1,0 +1,442 @@
+/*
+ * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
+ * Changed for Aibo on 2026-12-18. Mapped timeline boundaries, empty states, pin errors and thread composition to Aibo feeds and pane placement.
+ * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ChannelTimeline.tsx
+ * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ThreadPanel.tsx
+ * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/pins-panel.tsx
+ * See docs/ux/buzz-implementation.md for scope and NOTICE.
+ */
+import { Fragment, useEffect, useRef, useState } from 'react'
+import {
+  AtSign,
+  ChevronDown,
+  Hash,
+  Lock,
+  MessageSquare,
+  MessagesSquare,
+  PanelRight,
+  Pin,
+  Search,
+  Sparkles,
+  Star,
+  Users,
+  X,
+  Maximize2,
+  PanelBottom,
+  Menu
+} from 'lucide-react'
+import { useData, write, Empty, stamp } from '../shared.tsx'
+import { useFeed, identity, type Chat, type Room, type Mode, type Row } from '../feed.ts'
+import { useBuzz } from './context.ts'
+import { Composer } from './composer.tsx'
+import { MessageItem } from './message.tsx'
+import {
+  calendarDay,
+  dateLabel,
+  continuesMessageGroup,
+  JumpToLatestButton,
+  nameOf
+} from './timeline.tsx'
+
+export const roomIcon = (room: Room) =>
+  room.isSolo
+    ? Sparkles
+    : { public: Hash, private: Lock, dm: MessageSquare, group_dm: MessagesSquare }[room.kind]
+const labels = {
+  public: '공개 채널',
+  private: '비공개 채널',
+  dm: '다이렉트 메시지',
+  group_dm: '그룹 메시지'
+}
+export const kindOf = (room: Room) => (room.isSolo ? 'Solo' : labels[room.kind])
+function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
+  const { room, w, members, p } = chat
+  const { options } = useBuzz()
+  const Icon = roomIcon(room)
+  const joined = members.some((x) => x.userId === p.userId)
+  const dm = room.kind.endsWith('dm')
+  return (
+    <div className="bz-begin">
+      <h3>
+        <Icon />
+        {room.name}
+      </h3>
+      <div>
+        {kindOf(room)} ·{' '}
+        {room.isSolo
+          ? '아마데우스와 나'
+          : dm
+            ? members.map((x) => x.name).join(', ')
+            : nameOf(w.people, room.createdBy) + ' 님이 개설'}{' '}
+        · {stamp(room.createdAt)}
+      </div>
+      {room.topic && <p>{room.topic}</p>}
+      {empty && (
+        <p>
+          {room.canWrite
+            ? '아직 메시지가 없습니다. 첫 메시지를 남겨 보세요.'
+            : '아직 메시지가 없습니다.'}
+        </p>
+      )}
+      {!dm && !room.isSolo && (
+        <div className="aw-actions">
+          {room.kind === 'public' && !joined && room.canWrite && (
+            <button
+              onClick={() =>
+                void w.run(async () => {
+                  await write(p.client, chat.path + '/members/' + p.userId, {}, 'PUT')
+                  w.reload()
+                })
+              }
+            >
+              <Users />
+              채널 참여
+            </button>
+          )}
+          {room.createdBy === p.userId && room.canWrite && (
+            <button onClick={() => options(room)}>
+              <Users />
+              멤버 초대
+            </button>
+          )}
+          <button onClick={() => options(room)}>대화 정보</button>
+        </div>
+      )}
+    </div>
+  )
+}
+function Feed({ chat, source }: { chat: Chat; source?: Row }) {
+  const feed = useFeed(chat)
+  const { room, mode, parent } = chat
+  const older = feed.more && (
+    <button className="bz-older" onClick={() => void feed.older()}>
+      {feed.pageError ? '다시 시도' : feed.gapBefore ? '사이의 메시지 불러오기' : '이전 메시지'}
+    </button>
+  )
+  const [target, setTarget] = useState<Row>()
+  const { prefs, update } = useBuzz()
+  return (
+    <>
+      <div className="bz-history">
+        <div
+          className="aw-scroll aw-feed"
+          role="log"
+          tabIndex={0}
+          aria-label={parent ? '답글 목록' : '메시지 목록'}
+          ref={feed.list}
+          onScroll={feed.scroll}
+        >
+          <div className="bz-timeline">
+            {source && (
+              <>
+                <MessageItem root m={source} chat={chat} feed={feed} target={setTarget} />
+                <div className="bz-divider">
+                  답글 {source.replyCount}개
+                  {feed.rows[0] && !feed.more ? ' · ' + dateLabel(feed.rows[0].createdAt) : ''}
+                </div>
+              </>
+            )}
+            {!feed.gapBefore && older}
+            {feed.error ? (
+              <div className="bz-state" role="alert">
+                메시지를 불러오지 못했습니다.<button onClick={feed.reload}>다시 시도</button>
+              </div>
+            ) : feed.loading && !feed.rows.length ? (
+              <Empty loading />
+            ) : (
+              <>
+                {!feed.loading && !feed.more && !parent && mode === 'main' && (
+                  <Beginning chat={chat} empty={!feed.rows.length} />
+                )}
+                {!feed.rows.length && mode !== 'main' && (
+                  <p className="bz-state">
+                    {chat.search
+                      ? '일치하는 메시지가 없습니다.'
+                      : mode === 'pinned'
+                        ? '고정된 메시지가 없습니다.'
+                        : '나를 멘션한 메시지가 없습니다.'}
+                  </p>
+                )}
+                {!feed.rows.length && parent && room.canWrite && (
+                  <p className="bz-state">첫 답글을 남겨 보세요.</p>
+                )}
+                {feed.rows.map((m, i) => {
+                  const gap = feed.gapBefore === m.id
+                  const previous = gap ? undefined : feed.rows[i - 1]
+                  const startsDay =
+                    !previous || calendarDay(m.createdAt) !== calendarDay(previous.createdAt)
+                  const boundary = feed.boundary === m.id && mode === 'main'
+                  return (
+                    <Fragment key={identity(m)}>
+                      {gap && older}
+                      {startsDay && (!source || i > 0 || feed.more) && (
+                        <div className="bz-divider">
+                          <time>{dateLabel(m.createdAt)}</time>
+                        </div>
+                      )}
+                      {boundary && (
+                        <div className="bz-divider bz-new" data-new-messages-boundary="">
+                          <span>새 메시지</span>
+                          {chat.manual && (
+                            <button
+                              onClick={() => update({ manual: { ...prefs.manual, [room.id]: '' } })}
+                            >
+                              읽음 처리
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      <MessageItem
+                        chat={chat}
+                        m={m}
+                        feed={feed}
+                        grouped={!boundary && mode === 'main' && continuesMessageGroup(previous, m)}
+                        target={setTarget}
+                      />
+                    </Fragment>
+                  )
+                })}
+              </>
+            )}
+          </div>
+        </div>
+        <JumpToLatestButton
+          visible={feed.jump}
+          newMessageCount={feed.newCount}
+          onClick={feed.jumpToLatest}
+        />
+      </div>
+      {mode === 'main' &&
+        (room.canWrite ? (
+          <Composer chat={chat} feed={feed} target={target} consume={() => setTarget(undefined)} />
+        ) : (
+          <div className="bz-state">
+            {room.archivedAt ? '보관된 대화입니다.' : '읽기 전용 대화입니다.'}
+          </div>
+        ))}
+    </>
+  )
+}
+export function Conversation({
+  room,
+  focus,
+  navigate
+}: {
+  room: Room
+  focus?: Row
+  navigate: () => void
+}) {
+  const { p, w, prefs, update, outbox, options, explore, settings } = useBuzz()
+  const [mode, setMode] = useState<Mode>('main')
+  const [search, find] = useState('')
+  const [parent, open] = useState<string>()
+  const [spot, highlight] = useState<Row>()
+  const [placement, place] = useState(prefs.thread)
+  const [target, setTarget] = useState<string>()
+  const main = useRef<HTMLElement>(null)
+  const project =
+    room.projectId ?? target ?? w.current ?? (w.projects.length === 1 ? w.projects[0].id : undefined)
+  const path = w.path + '/channels/' + room.id
+  const members = useData<Chat['members']>(p.client, path + '/members', w.version)
+  const source = useData<Row>(p.client, parent ? w.path + '/messages/' + parent : undefined, w.version)
+  const Icon = roomIcon(room)
+  function thread(id: string, m?: Row) {
+    if (!parent) place(prefs.thread)
+    open(id)
+    highlight(m)
+  }
+  function close() {
+    open(undefined)
+    highlight(undefined)
+    requestAnimationFrame(() => main.current?.querySelector('textarea')?.focus({ preventScroll: true }))
+  }
+  function switchMode(next: Mode) {
+    setMode(mode === next ? 'main' : next)
+    find('')
+  }
+  useEffect(() => {
+    if (focus && focus.channelId === room.id) {
+      thread(focus.parentMessageId ?? focus.id, focus)
+      setMode('main')
+    }
+  }, [focus])
+  useEffect(() => {
+    if (!parent) return
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        !document.querySelector('dialog[open]')
+      ) {
+        e.preventDefault()
+        close()
+      }
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [parent])
+  const chat: Chat = {
+    p,
+    w,
+    room,
+    path,
+    project,
+    thread,
+    mode,
+    members: members.data ?? [],
+    manual: prefs.manual[room.id],
+    outbox,
+    onCommand: (cmd) => {
+      if (cmd === 'search') explore('search', room.id)
+      if (cmd === 'pins') switchMode('pinned')
+      if (cmd === 'members') options(room)
+      if (cmd === 'settings') settings()
+    }
+  }
+  const starred = prefs.placement[room.id] === 'starred'
+  return (
+    <div className="aw-body bz-conversation" data-placement={parent ? placement : undefined}>
+      <section ref={main} className="aw-conversation bz-pane">
+        <header className="bz-header">
+          <button className="bz-mobile" aria-label="대화 목록 열기" onClick={navigate}>
+            <Menu />
+          </button>
+          <button className="bz-title" title="대화 정보" onClick={() => options(room)}>
+            <Icon />
+            <strong>{room.name}</strong>
+            <ChevronDown />
+          </button>
+          <button
+            className="bz-star"
+            title="즐겨찾기"
+            aria-label="즐겨찾기"
+            aria-pressed={starred}
+            onClick={() =>
+              update({ placement: { ...prefs.placement, [room.id]: starred ? '' : 'starred' } })
+            }
+          >
+            <Star fill={starred ? 'currentColor' : 'none'} />
+          </button>
+          <span className="bz-subject">
+            {room.topic || w.projects.find((i) => i.id === room.projectId)?.name}
+          </span>
+          {!room.projectId && (
+            <select
+              className="bz-project"
+              aria-label="이슈와 위임 대상 프로젝트"
+              value={project ?? ''}
+              onChange={(e) => setTarget(e.target.value)}
+            >
+              <option disabled value="">
+                대상 프로젝트
+              </option>
+              {w.projects.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <button className="bz-members" title="멤버" aria-label="멤버" onClick={() => options(room)}>
+            <Users />
+            {room.memberCount}
+          </button>
+          {!room.isSolo && (
+            <button
+              title="고정 메시지"
+              aria-label="고정 메시지"
+              aria-pressed={mode === 'pinned'}
+              onClick={() => switchMode('pinned')}
+            >
+              <Pin />
+            </button>
+          )}
+          <button
+            title="내 멘션"
+            aria-label="내 멘션"
+            aria-pressed={mode === 'mentions'}
+            onClick={() => switchMode('mentions')}
+          >
+            <AtSign />
+          </button>
+          <button title="대화 검색" aria-label="대화 검색" onClick={() => explore('search', room.id)}>
+            <Search />
+          </button>
+        </header>
+        {mode !== 'main' && (
+          <div className="bz-filter">
+            <strong>{mode === 'pinned' ? '고정 메시지' : '내 멘션'}</strong>
+            <input
+              maxLength={200}
+              placeholder="결과에서 검색"
+              aria-label="결과에서 검색"
+              value={search}
+              onChange={(e) => find(e.target.value)}
+            />
+            <button aria-label="목록 닫기" onClick={() => switchMode('main')}>
+              <X />
+            </button>
+          </div>
+        )}
+        <Feed
+          key={mode + search}
+          chat={{
+            ...chat,
+            search,
+            visible: !parent || (placement === 'right' && !p.compact),
+            focus: focus && !focus.parentMessageId ? focus : undefined
+          }}
+        />
+      </section>
+      {parent && (
+        <aside className="aw-detail aw-thread bz-pane" aria-label="스레드">
+          <header className="bz-header">
+            <strong>스레드</strong>
+            <span className="bz-subject">{room.name}</span>
+            <button
+              aria-label="대화 위에 열기"
+              title="대화 위에 열기"
+              aria-pressed={placement === 'sheet'}
+              onClick={() => place('sheet')}
+            >
+              <PanelBottom />
+            </button>
+            <button
+              aria-label="본문에서 열기"
+              title="본문에서 열기"
+              aria-pressed={placement === 'main'}
+              onClick={() => place('main')}
+            >
+              <Maximize2 />
+            </button>
+            <button
+              aria-label="오른쪽에 열기"
+              title="오른쪽에 열기"
+              aria-pressed={placement === 'right'}
+              onClick={() => place('right')}
+            >
+              <PanelRight />
+            </button>
+            <button aria-label="스레드 닫기" title="스레드 닫기" onClick={close}>
+              <X />
+            </button>
+          </header>
+          {source.data?.channelId === room.id ? (
+            <Feed
+              key={parent}
+              chat={{ ...chat, mode: 'main', parent, focus: spot }}
+              source={source.data}
+            />
+          ) : source.error ? (
+            <div className="bz-state" role="alert">
+              원본 메시지를 볼 수 없습니다.<button onClick={w.reload}>다시 시도</button>
+            </div>
+          ) : (
+            <Empty loading />
+          )}
+        </aside>
+      )}
+    </div>
+  )
+}
