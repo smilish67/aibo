@@ -4,7 +4,8 @@ import { installSecurity } from './security/index.ts'
 import { installWork } from './work/index.ts'
 import { installCharacters } from './characters/index.ts'
 import { installDesk } from './desk/index.ts'
-import { installAssistant } from './assistant/index.ts'
+import { assistant } from './assistant/index.ts'
+import { installRelay } from './relay/server.ts'
 
 const db = await connect()
 const app = await createApp(db, [
@@ -12,7 +13,7 @@ const app = await createApp(db, [
   installWork,
   installCharacters,
   installDesk,
-  installAssistant
+  async (ctx) => assistant(await installRelay(ctx))(ctx)
 ])
 const address = await app.listen({
   port: Number(process.env.PORT ?? 4310),

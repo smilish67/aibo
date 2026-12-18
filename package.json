@@ -15,6 +15,7 @@
   ],
   "scripts": {
     "dev": "npm start -w @aibo/core",
+    "relay": "tsx scripts/relay.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test packages/protocol/test/*.test.ts apps/core/test/*.test.ts",
     "contracts": "node scripts/contracts.mjs",

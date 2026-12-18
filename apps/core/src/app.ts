@@ -23,6 +23,10 @@ export async function createApp(
     const status = err.statusCode ?? 500
     if (status >= 400 && status < 500)
       return reply.code(status).send({ code: err.code ?? 'invalid_request', ...err.extra })
+    // Service unavailability is actionable in the shells. Forward only stable codes,
+    // never an upstream response body, host error, token or stack trace.
+    if ([502, 503, 504].includes(status) && err.code && /^[a-z][a-z0-9_]{1,63}$/.test(err.code))
+      return reply.code(status).send({ code: err.code })
     return reply.code(500).send({ code: 'internal_error' })
   })
   app.get('/health', async (_req, reply) => {
