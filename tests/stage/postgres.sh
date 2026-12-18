@@ -16,7 +16,7 @@ address=$(docker port "$pg" 5432/tcp)
 [[ $address =~ ^127\.0\.0\.1:[0-9]+$ ]]
 export PGPASSWORD="$POSTGRES_PASSWORD"
 unset POSTGRES_PASSWORD PGPASSWORD_FILE DATABASE_URL
-for suite in db security work apps-arcadia delegation; do
+for suite in db security work apps-arcadia delegation drive-live; do
   database="test_${suite//-/_}"
   docker exec "$pg" createdb -U postgres "$database"
   url="postgresql://postgres@$address/$database"

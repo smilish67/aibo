@@ -22,6 +22,8 @@
 | T5.1 | 통과 | 비용 워치독 승격, 예약 실행, 중복 방지, MCP 호출, 모바일 시트에서 한도 50→45 변경과 바로 점검을 확인했습니다. 시각과 정산 자료는 시험 입력입니다. [전역 앱](../tests/acceptance/memory/watchdog.test.mjs) |
 | T6.1 | 통과 | 원본과 후보 대조, 동시 실행 잠금, 하루 한 질문, 취소·승인 분리, 승인한 규칙만 반영합니다. 긴 규칙 17개 24,250바이트, 짧은 규칙 220개 중 최신 200줄 유지 확인. 날짜만 앞당기고 실제 파일을 썼습니다. [승인](../tests/acceptance/memory/arcadia.test.mjs) · [저장 상한](../tests/acceptance/memory/limits.test.mjs) |
 
+Drive의 오래된 문서, 권한이 없는 사용자, 응답 지연 중 멤버 제외와 연결 복구도 시험합니다. [권한·응답 검사](../apps/core/test/drive-live.test.ts)는 SQLite와 임시 PostgreSQL을 사용합니다. [데스크톱 표시 검사](../tests/acceptance/desktop/drive.test.mjs)는 승인한 개인별 제목이 카드 이동 때 다른 사람에게 공유되지 않는지 확인합니다.
+
 ## 수치 해석
 
 격리 재설치 시험 `92d49e88`에서 인증을 포함하는 루프백 HTTP 요청을 한 번씩 측정했습니다. 서빙 중인 사용자 DB에는 시험 자료를 넣지 않습니다. 요청별로 100ms 이내인지 검사하며 장기 부하 분포나 인터넷 지연을 나타내지 않습니다.
