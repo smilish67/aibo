@@ -2,6 +2,8 @@
 
 2026-12-18 · `packages/canvas-bridge` · [AFFiNE 동작 45개](research/affine.md) · [조사 원문](research/affine-sources.md)
 
+> 아래는 편집기 단독 구현 시점의 기록이다. 통합판에서 AF-28~30의 [역링크와 출처 이동](reference-implementation.md), AF-31의 [포함 편집](embed-implementation.md), AF-43·45의 [공유와 출력](../../tests/acceptance/desktop/documents.test.mjs)을 추가했다. [현재 동작과 한계](verification.md)를 먼저 확인한다.
+
 ## 호스트 연동
 
 `@aibo/canvas-bridge`에서 `mountDocument`와 `DocumentOptions`, `DocumentHandle`, `DocumentMode`, `DocumentChoice`, `MountDocument`를 가져온다. 기존 `mountBoard`와 네 종류의 카드 및 세 가지 브리지 훅은 그대로 둔다. 문서 안의 할 일 목록은 보드 카드 선택과 별개다.

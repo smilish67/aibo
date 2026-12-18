@@ -209,6 +209,8 @@ docs/ux/research/buzz.md
 docs/ux/research/plane-sources.md
 docs/ux/research/plane.md
 docs/ux/upstream.md
+docs/ux/verification.md
+docs/ux/workflow.md
 docs/verification.md
 package-lock.json
 package.json
