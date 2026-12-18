@@ -36,19 +36,18 @@ interface Runtime {
 }
 type WindowRuntime = Window & { PIXI?: Runtime; Live2DCubismCore?: unknown }
 export type Character = { id: string; manifest: CharacterManifest; active: boolean }
-let loading: Promise<Runtime> | undefined
-async function loadRuntime(workspace: string) {
-  const host = window as WindowRuntime
+const runtimes = new WeakMap<Window, Promise<Runtime>>()
+async function loadRuntime(workspace: string, host: WindowRuntime) {
   const load = (src: string) =>
     new Promise<void>((ok, fail) => {
-      const script = document.createElement('script')
+      const script = host.document.createElement('script')
       script.src = workspacePath(workspace) + '/characters/runtime/assets/' + src
       script.onload = () => ok()
       script.onerror = () => {
         script.remove()
         fail(Error('missing runtime'))
       }
-      document.head.append(script)
+      host.document.head.append(script)
     })
   if (!host.PIXI) await load('pixi.min.js')
   if (!host.PIXI) throw Error('incomplete runtime')
@@ -66,6 +65,7 @@ export interface PortraitProps {
   frame?: VoiceFrame | null
   className?: string
   crop?: 'full' | 'bust'
+  studioPreview?: boolean
   onReady?: () => void
   onStats?: (metrics: { frames: number; fps: number; mouth: number; emotion: string }) => void
 }
@@ -73,12 +73,23 @@ export function Portrait(props: PortraitProps) {
   const latest = useRef(props)
   latest.current = props
   const canvas = useRef<HTMLCanvasElement>(null)
+  const preview = useRef<HTMLIFrameElement>(null)
   const [error, setError] = useState(false)
   const [ready, setReady] = useState(false)
   const m = props.character?.manifest
   useEffect(() => {
-    const element = canvas.current
-    if (!m || !element) return
+    // The mounted renderer keeps its WebGL shader state per window. The studio
+    // preview and the assistant must never bind resources from each other's GL
+    // contexts. Keep the primary stage direct and give the preview a blank realm.
+    const host = props.studioPreview ? preview.current?.contentWindow : window
+    if (!host || !m) return
+    const element = props.studioPreview ? host.document.createElement('canvas') : canvas.current
+    if (!element) return
+    if (props.studioPreview) {
+      host.document.body.style.margin = '0'
+      Object.assign(element.style, { display: 'block', width: '100vw', height: '100vh' })
+      host.document.body.replaceChildren(element)
+    }
     const root =
       workspacePath(props.workspaceId) + '/characters/' + encodeURIComponent(m.handle) + '/assets/'
     const prefix = '/data/characters/' + m.handle + '/'
@@ -88,14 +99,17 @@ export function Portrait(props: PortraitProps) {
     let dispose = () => {}
     setError(false)
     setReady(false)
-    async function mount() {
-      loading ??= loadRuntime(props.workspaceId).catch((e) => {
-        loading = undefined
-        throw e
-      })
+    const mount = async () => {
+      const loading =
+        runtimes.get(host) ??
+        loadRuntime(props.workspaceId, host).catch((e) => {
+          runtimes.delete(host)
+          throw e
+        })
+      runtimes.set(host, loading)
       const PIXI = await loading
-      if (cancelled || !element || !m) return
-      const model = await PIXI.live2d.Live2DModel.from(modelUrl, {
+      if (cancelled) return
+      const model = await PIXI.live2d.Live2DModel.from(new URL(modelUrl, location.href).href, {
         autoUpdate: false,
         autoInteract: false,
         motionPreload: 'NONE'
@@ -258,15 +272,24 @@ export function Portrait(props: PortraitProps) {
     return () => {
       cancelled = true
       dispose()
+      if (props.studioPreview) element.remove()
     }
-  }, [props.workspaceId, m?.handle, m?.live2d.modelJsonPath, props.crop])
+  }, [props.workspaceId, m?.handle, m?.live2d.modelJsonPath, props.crop, props.studioPreview])
   return (
     <div
       className={props.className}
       style={{ position: 'relative', minWidth: 0, minHeight: 0, overflow: 'hidden' }}
       data-stage={error ? 'failed' : m && ready ? 'ready' : 'idle'}
     >
-      {m && (
+      {m && props.studioPreview && (
+        <iframe
+          ref={preview}
+          title={m.displayName + ' 미리보기'}
+          tabIndex={-1}
+          style={{ display: 'block', width: '100%', height: '100%', border: 0, pointerEvents: 'none' }}
+        />
+      )}
+      {m && !props.studioPreview && (
         <canvas
           ref={canvas}
           aria-label={m.displayName}

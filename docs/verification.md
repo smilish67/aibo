@@ -17,7 +17,7 @@
 | T3.2 | 통과 | BlockSuite에서 카드 두 개 드래그 → 질의 → 실제 WS로 2.5초 강조. 이슈·메시지 연결과 상태 배지, 저장한 문서·자막 미리보기, 허용된 도구 승격까지 검사했습니다. [산출물](../tests/acceptance/desktop/artifact.test.mjs) |
 | T3.3 | 통과 | 파일 뷰어 안의 변경점 전환, 앵커 색과 소유 탭만 닫기, 로그인 인수와 50/50 분할·반환을 확인했습니다. 일반 웹 프레임과 워커는 서로 쿠키를 넘기지 않습니다. |
 | T4.1 | 통과 | 격리한 Tailscale 두 노드와 실제 로컬 GPU에서 한국어 합성·인식·응답을 왕복하고 오디오, `voice:frame`, 자막과 입 모양을 검사했습니다. 녹음 입력은 시험용 합성 음성을 사용했습니다. [네트워크 시험](../tests/stage/tailnet.sh) |
-| T4.2 | 통과 | 권한이 있는 외부 마운트의 실제 모델을 읽고 제작소에서 매핑·장착 후 데스크톱과 모바일에 렌더링했습니다. 모델과 Cubism은 Git과 배포본에서 제외합니다. [마운트](../tests/stage/probe.mjs) · [제작소](../apps/core/test/characters.test.ts) |
+| T4.2 | 통과 | 외부 마운트의 실제 모델을 읽고 제작소에서 매핑·장착 후 데스크톱과 모바일에 렌더링했습니다. 제작소와 오른쪽 초상화에 동시에 그림이 나타나는지, 새로고침과 제작소 재진입 후에도 유지되는지 각 화면의 픽셀과 WebGL 오류를 검사합니다. 모델과 Cubism은 Git과 배포본에서 제외합니다. [마운트](../tests/stage/probe.mjs) · [제작소](../apps/core/test/characters.test.ts) · [동시 표시](../tests/stage/onboard.mjs) |
 | T4.3 | **실기기 대기** | 4탭, HUD, 브리핑, 읽기 전용 보드, 끊김 복구, 음성 답변이 끝난 뒤 이슈 상세 이동, 선택 기기 승인, DOM 입력·삭제, 실제 120초 만료, 오르카 `pwd`와 `git status --short`를 예행연습했습니다. 실제 5G Tailscale에서 휴대폰 60fps 대화와 같은 동작을 다시 확인해야 합니다. [후보](https://github.com/smilish67/aibo/tree/820157a20219106429a7c50ea2d13dccc79724fe/apps/mobile) |
 | T5.1 | 통과 | 비용 워치독 승격, 예약 실행, 중복 방지, MCP 호출, 모바일 시트에서 한도 50→45 변경과 바로 점검을 확인했습니다. 시각과 정산 자료는 시험 입력입니다. [전역 앱](../tests/acceptance/memory/watchdog.test.mjs) |
 | T6.1 | 통과 | 원본과 후보 대조, 동시 실행 잠금, 하루 한 질문, 취소·승인 분리, 승인한 규칙만 반영합니다. 긴 규칙 17개 24,250바이트, 짧은 규칙 220개 중 최신 200줄 유지 확인. 날짜만 앞당기고 실제 파일을 썼습니다. [승인](../tests/acceptance/memory/arcadia.test.mjs) · [저장 상한](../tests/acceptance/memory/limits.test.mjs) |

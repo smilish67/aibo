@@ -246,6 +246,7 @@ export function CharacterStudio({
             <Portrait
               workspaceId={workspaceId}
               className="studio-preview"
+              studioPreview
               character={current}
               frame={
                 speech.frame ?? {
