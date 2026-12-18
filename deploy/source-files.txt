@@ -25,6 +25,7 @@ apps/core/db/migrations/005_conversations.sql
 apps/core/db/migrations/006_issue_tools.sql
 apps/core/db/migrations/007_documents.sql
 apps/core/db/migrations/008_work_trash.sql
+apps/core/db/migrations/009_reference_locations.sql
 apps/core/package.json
 apps/core/src/app.ts
 apps/core/src/apps/README.md

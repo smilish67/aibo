@@ -122,6 +122,53 @@ test('competing updates never silently overwrite work; damage, truncated deltas 
   await api('/documents', 'POST', { fromId: a.id }, 403)
   doc.destroy()
 })
+test('backlinks locate a source block, preserve version copies and suppress template and trashed details', async (t) => {
+  const { api, create, base, app } = await session(t)
+  const target = await create('대상 원고')
+  const source = await create('편집 기준')
+  const url = '/documents/' + source.id
+  const path = '/documents/' + target.id + '/backlinks'
+  const loc = {
+    targetId: target.id,
+    kind: 'database',
+    blockId: 'row-A',
+    preview: '녹음 기준',
+    properties: [{ name: '기한', value: '월요일' }]
+  }
+  const change = {
+    revision: 1,
+    snapshot: snapshot('자료'),
+    plainText: '자료',
+    references: [target.id],
+    locations: [loc]
+  }
+  await api(url, 'PUT', { ...change, references: [] }, 400)
+  await api(url, 'PUT', { ...change, locations: [{ ...loc, blockId: '' }] }, 400)
+  await api(
+    url,
+    'PUT',
+    { ...change, locations: Array.from({ length: 500 }, () => ({ ...loc, preview: '한'.repeat(256) })) },
+    400
+  )
+  await api(url, 'PUT', change)
+  const expected = { id: source.id, title: source.title, locations: [loc] }
+  assert.deepEqual(await api(path), { items: [expected] })
+  assert.deepEqual(await api(path + '?after=' + source.id), { items: [] })
+  assert.equal((await app.inject({ url: base + '/projects/other' + path })).statusCode, 403)
+  await api(url + '/versions', 'POST', { revision: 2 })
+  await api(url, 'PUT', { revision: 2, template: true })
+  assert.equal((await api(path)).items[0].locations[0].properties, undefined)
+  await api(url, 'PUT', { revision: 3, archived: true })
+  assert.deepEqual(await api(path), { items: [] })
+  const version = await api('/documents', 'POST', { fromId: source.id, fromRevision: 2 })
+  assert.deepEqual((await api(path)).items, [{ ...expected, id: version.id, title: version.title }])
+  const copy = await api('/documents', 'POST', { fromId: version.id })
+  assert.deepEqual((await api(path)).items.find((v: { id: string }) => v.id === copy.id).locations, [
+    loc
+  ])
+  await api('/documents/' + target.id, 'PUT', { revision: 1, archived: true })
+  await api(path, 'GET', undefined, 404)
+})
 test('document assets are immutable, de-duplicated per project and never interpreted as an executable', async (t) => {
   const { app, data, api, root, actor } = await session(t)
   const part = (body: string) =>

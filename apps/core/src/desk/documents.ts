@@ -22,6 +22,26 @@ const plain = z
   .max(1024 * 1024)
   .transform((t) => t.replaceAll('\0', ''))
 const version = z.int().positive()
+const location = z.strictObject({
+  targetId: Id,
+  blockId: z
+    .string()
+    .min(1)
+    .max(256)
+    .regex(/^[^\u0000-\u001f]+$/u),
+  kind: z.enum(['block', 'database', 'note']),
+  preview: z.string().max(256),
+  properties: z
+    .array(
+      z.strictObject({
+        name: z.string().max(128),
+        value: z.string().max(512)
+      })
+    )
+    .max(50)
+    .optional()
+})
+type Location = z.infer<typeof location>
 const creation = z.strictObject({
   title: title.optional(),
   mode: mode.optional(),
@@ -36,6 +56,7 @@ const edit = z.strictObject({
   snapshot: z.string().min(1).optional(),
   plainText: plain.optional(),
   references: z.array(Id).max(500).optional(),
+  locations: z.array(location).max(500).optional(),
   template: z.boolean().optional(),
   archived: z.boolean().optional()
 })
@@ -77,17 +98,33 @@ async function links(db: Query, project: string, id: string) {
   }
 }
 
-async function index(db: Query, project: string, id: string, ids: string[]) {
+// The hints are authored by the source document. They only locate blocks.
+// Access to both ends of a link is always checked against the live project.
+async function outgoing(db: Query, project: string, id: string) {
+  const rows = await db.rows<{ target: string; locations: string }>(sql`SELECT
+    l.target_id AS target,l.locations_json AS locations FROM document_links l
+    JOIN board_cards b ON b.id=l.target_id WHERE l.source_id=${id} AND b.project_id=${project}`)
+  return {
+    references: rows.map((v) => v.target),
+    locations: rows.flatMap((v) => JSON.parse(v.locations) as Location[])
+  }
+}
+async function index(db: Query, project: string, id: string, ids: string[], locations: Location[] = []) {
   const refs = [...new Set(ids)].filter((ref) => ref !== id)
   await db.rows(sql`DELETE FROM document_links WHERE source_id=${id}`)
   if (!refs.length) return
+  const hints = new Map<string, Location[]>()
+  for (const hint of locations) {
+    const list = hints.get(hint.targetId) ?? []
+    list.push(hint)
+    hints.set(hint.targetId, list)
+  }
   // Pasting a link from an inaccessible project must not expose its existence.
-  await db.rows(sql`INSERT INTO document_links(source_id,target_id)
-    SELECT ${id},d.card_id ${from} WHERE b.project_id=${project} AND d.card_id IN
-    (${sql.join(
-      refs.map((ref) => sql`${ref}`),
-      sql`,`
-    )})`)
+  const values = refs.map((ref) => sql`(${ref},${JSON.stringify(hints.get(ref) ?? [])})`)
+  await db.rows(sql`WITH entries(target,locations) AS (VALUES ${sql.join(values, sql`,`)})
+    INSERT INTO document_links(source_id,target_id,locations_json)
+    SELECT ${id},d.card_id,entries.locations ${from} JOIN entries ON entries.target=d.card_id
+    WHERE b.project_id=${project}`)
 }
 
 function material(id: string, name: string, text: string, revision: number, view: string) {
@@ -105,7 +142,9 @@ function material(id: string, name: string, text: string, revision: number, view
 
 async function history(db: Query, id: string, revision: number) {
   return (
-    (await db.one<Snapshot & { refs: string }>(sql`SELECT d.card_id AS id,d.title,d.revision,
+    (await db.one<
+      Snapshot & { refs: string; locations: string }
+    >(sql`SELECT d.card_id AS id,d.title,d.revision,d.locations_json AS locations,
     d.default_mode AS mode,d.references_json AS refs,${contents},d.updated_at AS "updatedAt",
     d.edited_by AS "editedBy" FROM document_versions d WHERE d.card_id=${id} AND d.revision=${revision}`)) ??
     fail(404, 'version_not_found')
@@ -121,11 +160,11 @@ async function saveVersion(tx: Query, project: string, row: Document, force = fa
     ((!row.snapshot && !row.plainText) || (latest && Date.now() - Date.parse(latest.time) < 300000))
   )
     return
-  const refs = (await links(tx, project, row.id)).references
+  const refs = await outgoing(tx, project, row.id)
   await tx.rows(sql`INSERT INTO document_versions(card_id,revision,title,snapshot_b64,plain_text,
-    default_mode,references_json,edited_by,updated_at)
+    default_mode,references_json,locations_json,edited_by,updated_at)
     VALUES(${row.id},${row.revision},${row.title},${row.snapshot},${row.plainText},${row.mode},
-    ${JSON.stringify(refs)},${row.editedBy},${row.updatedAt}) ON CONFLICT DO NOTHING`)
+    ${JSON.stringify(refs.references)},${JSON.stringify(refs.locations)},${row.editedBy},${row.updatedAt}) ON CONFLICT DO NOTHING`)
   await tx.rows(sql`DELETE FROM document_versions WHERE card_id=${row.id} AND revision NOT IN
     (SELECT revision FROM document_versions WHERE card_id=${row.id} ORDER BY revision DESC LIMIT 30)`)
 }
@@ -166,6 +205,34 @@ export function installDocuments(ctx: Context) {
     }))
   })
 
+  // Load rich previews on demand. Normal sync and search never transfer
+  // property values, and restoring a source re-enables its backlinks.
+  app.get(detail + '/backlinks', async (req, reply) => {
+    const { projectId, id } = await resolve(req)
+    const { after } = z.strictObject({ after: Id.optional() }).parse(req.query)
+    reply.header('Cache-Control', 'private, no-store')
+    return db.transaction(async (tx) => {
+      const target = await tx.one(sql`SELECT d.card_id ${from} WHERE d.card_id=${id}
+        AND b.project_id=${projectId} AND d.archived_at IS NULL`)
+      if (!target) fail(404, 'document_not_found')
+      const rows = await tx.rows<{ id: string; title: string; template: number; locations: string }>(sql`
+        SELECT d.card_id AS id,d.title,d.is_template AS template,l.locations_json AS locations ${from}
+        JOIN document_links l ON l.source_id=d.card_id
+        WHERE l.target_id=${id} AND b.project_id=${projectId} AND d.archived_at IS NULL
+        ${after ? sql`AND d.card_id>${after}` : sql.empty()}
+        ORDER BY d.card_id LIMIT 13`)
+      const items = rows.slice(0, 12).map((row) => ({
+        id: row.id,
+        title: row.title,
+        locations: (JSON.parse(row.locations) as Location[]).map((loc) => {
+          if (row.template || loc.kind !== 'database') delete loc.properties
+          return loc
+        })
+      }))
+      return { items, next: rows.length > items.length ? items.at(-1)?.id : undefined }
+    })
+  })
+
   app.post(base, { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
     const { actor, projectId } = await access(ctx, req, '문서 만들기')
     const data = creation.parse(req.body)
@@ -188,13 +255,12 @@ export function installDocuments(ctx: Context) {
       })
       await tx.rows(sql`INSERT INTO project_documents(card_id,title,default_mode,snapshot_b64,plain_text,edited_by)
         VALUES(${id},${name},${view},${origin?.snapshot ?? null},${text},${actor.user.id})`)
-      if (source)
-        await index(
-          tx,
-          projectId,
-          id,
-          saved ? JSON.parse(saved.refs) : (await links(tx, projectId, source.id)).references
-        )
+      if (source) {
+        const metadata = saved
+          ? { references: JSON.parse(saved.refs), locations: JSON.parse(saved.locations) }
+          : await outgoing(tx, projectId, source.id)
+        await index(tx, projectId, id, metadata.references, metadata.locations)
+      }
       return { card, document: dto(await load(tx, projectId, id)) }
     })
     await announceCard(ctx, actor, result.card)
@@ -209,9 +275,16 @@ export function installDocuments(ctx: Context) {
     const data = edit.parse(req.body)
     if (
       (data.snapshot !== undefined) !== (data.plainText !== undefined) ||
-      (data.references !== undefined && data.snapshot === undefined)
+      (data.references !== undefined && data.snapshot === undefined) ||
+      (data.locations !== undefined && !data.references)
     )
       fail(400, 'incomplete_document')
+    if (
+      data.locations &&
+      (Buffer.byteLength(JSON.stringify(data.locations)) > 256 * 1024 ||
+        data.locations.some((v) => !data.references!.includes(v.targetId)))
+    )
+      fail(400, 'invalid_reference_locations')
     if (data.snapshot) {
       await inspect(data.snapshot)
       // Decoding is asynchronous. Check this session again before committing.
@@ -248,7 +321,7 @@ export function installDocuments(ctx: Context) {
         snapshot_b64=${next.snapshot},plain_text=${next.plainText},revision=${next.revision},
         is_template=${next.template},edited_by=${next.editedBy},updated_at=${now},archived_at=${next.archivedAt}
         WHERE card_id=${id}`)
-      if (data.references) await index(tx, projectId, id, data.references)
+      if (data.snapshot) await index(tx, projectId, id, data.references ?? [], data.locations)
       const payload = material(id, next.title, next.plainText, next.revision, next.mode)
       await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},revision=revision+1,
         updated_at=${now} WHERE project_id=${projectId} AND id=${id}`)
