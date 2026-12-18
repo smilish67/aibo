@@ -1,6 +1,17 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  stat,
+  symlink,
+  unlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fixture } from './fixture.ts'
@@ -204,6 +215,124 @@ test('scope enforcement for actors, anchors, projects and discovery', async (t) 
   assert.deepEqual(await get('notes'), [])
   assert.equal((await vote(q.id)).statusCode, 404)
   assert.equal(await ctx.hooks.context!(actor), '')
+})
+
+test('morning questions name the active project while identical rules retain separate project IDs', async (t) => {
+  const { record, dream, get, vote, context, db, w, p } = await setup(t)
+  const second = randomUUID()
+  await db.rows(
+    sql`INSERT INTO projects(id,workspace_id,key_prefix,name) VALUES(${second},${w},'MO','달')`
+  )
+  for (const project of [p, second, p, second, p, second, second]) {
+    await record(korean, 'user', 'session', project)
+  }
+  await db.rows(sql`UPDATE projects SET archived_at='2034-01-01' WHERE id=${p}`)
+  await dream()
+  const [moon] = await get('questions')
+  assert.equal(moon.patternSummary, '프로젝트 「달」에서 같은 요청을 4회 확인했어요.')
+  const legacy = '프로젝트 ' + second + '에서 같은 요청을 4회 확인했어요.'
+  await db.rows(sql`UPDATE arcadia_morning_questions SET pattern_summary=${legacy} WHERE id=${moon.id}`)
+  await db.rows(sql`UPDATE projects SET name='보름달' WHERE id=${second}`)
+  const renamed = '프로젝트 「보름달」에서 같은 요청을 4회 확인했어요.'
+  assert.equal((await get('questions'))[0].patternSummary, renamed)
+  assert.equal((await vote(moon.id)).json().patternSummary, renamed)
+  assert.equal(await context(), '- [프로젝트 ' + second + '] ' + korean)
+  await db.rows(sql`UPDATE projects SET name='새 드래곤', archived_at=NULL WHERE id=${p}`)
+  await dream(2)
+  const [dragon] = await get('questions')
+  assert.equal(dragon.patternSummary, '프로젝트 「새 드래곤」에서 같은 요청을 3회 확인했어요.')
+  assert.equal((await vote(dragon.id)).statusCode, 200)
+  assert.equal(await context(), [p, second].map((id) => '- [프로젝트 ' + id + '] ' + korean).join('\n'))
+})
+
+test('unchanged index avoids replacement while every injection rereads both evidence files', async (t) => {
+  const { record, dream, get, vote, context, dir, log, p } = await setup(t)
+  await record(korean)
+  await record(korean)
+  await dream()
+  const [q] = await get('questions')
+  assert.equal((await vote(q.id)).statusCode, 200)
+  const index = join(dir, '_index.md')
+  const approved = await readFile(index, 'utf8')
+  const before = await stat(index)
+  assert.equal(await context(), approved)
+  await dream(2)
+  assert.equal((await stat(index)).ino, before.ino)
+  const folder = join(dir, 'notes', p)
+  const note = join(folder, (await readdir(folder))[0])
+  for (const path of [note, log]) {
+    const original = await readFile(path, 'utf8')
+    const saved = path + '.saved'
+    const times = await stat(path)
+    await rename(path, saved)
+    assert.equal(await context(), '')
+    await symlink(saved, path)
+    assert.equal(await context(), '')
+    await unlink(path)
+    await link(saved, path)
+    assert.equal(await context(), '')
+    await unlink(path)
+    await writeFile(path, original.replace('한국어', '일본어'))
+    await utimes(path, times.atime, times.mtime)
+    assert.equal((await stat(path)).size, times.size)
+    assert.equal(await context(), '')
+    await rename(saved, path)
+    assert.equal(await context(), approved)
+  }
+  await writeFile(index, 'x'.repeat(25001))
+  assert.equal(await context(), approved)
+  assert.equal(await readFile(index, 'utf8'), approved)
+})
+
+test('broken later repetitions split runs across batches and cannot resurrect approved evidence', async (t) => {
+  const { record, dream, get, vote, context, dir, p } = await setup(t)
+  const other = '항상 요약을 먼저 보여 줘'
+  for (const text of [korean, other, korean, other]) await record(text)
+  await dream()
+  const [first] = await get('questions')
+  assert.equal(first.proposedRuleMd, korean)
+  assert.equal((await vote(first.id)).statusCode, 200)
+  for (let i = 0; i < 63; i++) await record(korean)
+  const [revision] = await get('notes')
+  const path = join(dir, 'notes', p, Date.parse(revision.createdAt) + '_' + revision.id + '.md')
+  await writeFile(path, 'x'.repeat(8193))
+  await record(korean)
+  await record(korean)
+  assert.equal(await context(), '')
+  await dream(2)
+  assert.equal((await get('questions'))[0].proposedRuleMd, other)
+  await dream(3)
+  const [replacement] = await get('questions')
+  assert.equal(replacement.proposedRuleMd, korean)
+  assert.ok(
+    replacement.evidenceTranscriptIds.every((id: string) => !first.evidenceTranscriptIds.includes(id))
+  )
+  assert.equal((await vote(replacement.id)).statusCode, 200)
+  await record('앞으로 영어로 답변해 줘')
+  await record(korean)
+  await record(korean)
+  assert.equal(await context(), '')
+})
+
+test('malformed UTF-8 cannot impersonate a valid replacement character in evidence', async (t) => {
+  const { record, dream, get, vote, context, dir, log, p } = await setup(t)
+  const rule = korean + '\uFFFD'
+  await record(rule)
+  await record(rule)
+  await dream()
+  const [q] = await get('questions')
+  assert.equal((await vote(q.id)).statusCode, 200)
+  const folder = join(dir, 'notes', p)
+  for (const file of [log, join(folder, (await readdir(folder))[0])]) {
+    const original = await readFile(file)
+    const altered = Buffer.from(original)
+    altered.set([0xf0, 0x90, 0x80], original.indexOf('\uFFFD'))
+    assert.equal(altered.toString('utf8'), original.toString('utf8'))
+    await writeFile(file, altered)
+    assert.equal(await context(), '')
+    await writeFile(file, original)
+    assert.ok((await context()).includes(rule))
+  }
 })
 
 test('wiki default off, explicit opt-in, read-only files, symlink denial and revocation', async (t) => {

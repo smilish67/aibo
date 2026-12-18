@@ -64,24 +64,55 @@ export function notes(tx: Query, scope: Scope, projectId?: string) {
  ORDER BY created_at,id`)
 }
 
-export async function questions(tx: Query, scope: Scope) {
+async function questionHistory(tx: Query, scope: Scope, acceptedOnly = false) {
   const rows = await tx.rows<
     Omit<Question, 'evidenceTranscriptIds'> & { ids: string }
   >(sql`SELECT id,pattern_summary AS "patternSummary",
  proposed_rule_md AS "proposedRuleMd",evidence_transcript_ids_json AS ids,status,shown_date AS "shownDate"
- FROM arcadia_morning_questions WHERE ${scoped(scope)} ORDER BY shown_date DESC`)
+ FROM arcadia_morning_questions WHERE ${scoped(scope)} ${acceptedOnly ? sql`AND status='accepted'` : sql``}
+ ORDER BY shown_date DESC`)
   return rows.map(({ ids, ...q }): Question => ({ ...q, evidenceTranscriptIds: JSON.parse(ids) }))
 }
 
-async function state(tx: Query, root: string, scope: Scope, injectionOnly = false) {
-  const parent = await home(root, scope)
-  const history = await questions(tx, scope)
-  // No source scan on a session start before the user has approved a rule.
-  const active =
-    injectionOnly && !history.some((q) => q.status === 'accepted')
-      ? []
-      : await patterns(parent, scope, await notes(tx, scope))
-  return { parent, active, history }
+function summary(name: string | undefined, count: number) {
+  const project = name ? `프로젝트 「${name}」` : '이전 프로젝트'
+  return `${project}에서 같은 요청을 ${count}회 확인했어요.`
+}
+
+// Old summaries contain UUIDs and a project may have been renamed. Use a scoped
+// evidence ID for display, never the label or project ID embedded in prose.
+async function formatQuestions(tx: Query, scope: Scope, rows: Question[]) {
+  for (let i = 0; i < rows.length; i += 400) {
+    const batch = rows.slice(i, i + 400)
+    const ids = batch.map((q) => sql`${q.evidenceTranscriptIds[0]}`)
+    const projects = await tx.rows<{ source: string; name: string }>(
+      sql`SELECT n.source_transcript_id AS source,p.name FROM arcadia_notes n
+ JOIN projects p ON p.id=n.project_id AND p.workspace_id=n.workspace_id
+ WHERE n.workspace_id=${scope.workspaceId} AND n.user_id=${scope.userId} AND p.archived_at IS NULL
+ AND n.source_transcript_id IN (${sql.join(ids, sql`,`)})`
+    )
+    const names = new Map(projects.map((p) => [p.source, p.name]))
+    for (const q of batch) {
+      const count = /같은 요청을 (\d+)회 확인했어요\.$/.exec(q.patternSummary)?.[1]
+      q.patternSummary = summary(
+        names.get(q.evidenceTranscriptIds[0]),
+        Number(count ?? q.evidenceTranscriptIds.length)
+      )
+    }
+  }
+  return rows
+}
+
+export async function questions(tx: Query, scope: Scope) {
+  return formatQuestions(tx, scope, await questionHistory(tx, scope))
+}
+
+async function approvedPatterns(tx: Query, parent: string, scope: Scope, history: Question[]) {
+  const requested = new Set(
+    history.flatMap((q) => (q.status === 'accepted' ? q.evidenceTranscriptIds : []))
+  )
+  if (!requested.size) return []
+  return patterns(parent, scope, await notes(tx, scope), requested)
 }
 
 // _index.md is a derived cache only. Never inject text from a mutable file, stale
@@ -90,7 +121,9 @@ export async function context(ctx: Context, actor: Actor) {
   const scope = scopeOf(actor)
   return ctx.db.transaction(async (tx) => {
     await lock(tx, scope, false)
-    const { parent, active, history } = await state(tx, ctx.dataRoot, scope, true)
+    const parent = await home(ctx.dataRoot, scope)
+    const history = await questionHistory(tx, scope, true)
+    const active = await approvedPatterns(tx, parent, scope, history)
     const content = approvedIndex(history, active)
     await saveIndex(parent, content)
     return content
@@ -106,18 +139,20 @@ export async function decide(ctx: Context, actor: Actor, id: string, decision: '
   })
   return ctx.db.transaction(async (tx) => {
     await lock(tx, scope, true)
-    const { parent, active, history } = await state(tx, ctx.dataRoot, scope)
+    const history = await questionHistory(tx, scope)
     const question = history.find((q) => q.id === id)
     if (!question) fail(404, 'question_not_found')
     if (question.status !== 'pending') fail(409, 'question_resolved')
+    question.status = decision === 'accept' ? 'accepted' : 'dismissed'
+    const parent = await home(ctx.dataRoot, scope)
+    const active = await approvedPatterns(tx, parent, scope, history)
     if (decision === 'accept' && !active.some((p) => supports(question, p)))
       fail(409, 'evidence_changed')
-    question.status = decision === 'accept' ? 'accepted' : 'dismissed'
     const row = await tx.one(sql`UPDATE arcadia_morning_questions SET status=${question.status}
  WHERE ${scoped(scope)} AND id=${id} AND status='pending' RETURNING id`)
     if (!row) fail(409, 'question_resolved')
     await saveIndex(parent, approvedIndex(history, active))
-    return question
+    return (await formatQuestions(tx, scope, [question]))[0]
   })
 }
 
@@ -141,17 +176,22 @@ export async function runDreaming(ctx: Context, now: Date) {
     const events = []
     for (const scope of scopes) {
       await lock(tx, scope, true)
-      const { parent, active, history } = await state(tx, ctx.dataRoot, scope)
+      const parent = await home(ctx.dataRoot, scope)
+      const history = await questionHistory(tx, scope)
+      const active = await patterns(parent, scope, await notes(tx, scope))
       await saveIndex(parent, approvedIndex(history, active))
       if (history.some((q) => q.shownDate === date)) continue
-      const pattern = active.find((p) => !history.some((q) => supports(q, p)))
+      const projects = await tx.rows<{ id: string; name: string }>(
+        sql`SELECT id,name FROM projects WHERE workspace_id=${scope.workspaceId} AND archived_at IS NULL`
+      )
+      const names = new Map(projects.map((project) => [project.id, project.name]))
+      const pattern = active.find((p) => names.has(p.projectId) && !history.some((q) => supports(q, p)))
       if (!pattern) continue
       const id = randomUUID()
-      const summary =
-        '프로젝트 ' + pattern.projectId + '에서 같은 요청을 ' + pattern.ids.length + '회 확인했어요.'
+      const label = summary(names.get(pattern.projectId), pattern.ids.length)
       const inserted = await tx.one(sql`INSERT INTO arcadia_morning_questions
  (id,workspace_id,user_id,pattern_summary,proposed_rule_md,evidence_transcript_ids_json,shown_date)
- VALUES(${id},${scope.workspaceId},${scope.userId},${summary},${pattern.rule},${JSON.stringify(pattern.ids.slice(-3))},${date})
+ VALUES(${id},${scope.workspaceId},${scope.userId},${label},${pattern.rule},${JSON.stringify(pattern.ids.slice(-3))},${date})
  ON CONFLICT(workspace_id,user_id,shown_date) DO NOTHING RETURNING id`)
       if (inserted) events.push({ scope, id })
     }
