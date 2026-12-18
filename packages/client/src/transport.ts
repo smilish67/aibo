@@ -153,7 +153,7 @@ export class WorkspaceClient implements AiboClient {
       if (ws !== this.#socket) return
       this.#socket = undefined
       clearInterval(this.#heartbeat)
-      if ([4001, 4401].includes(code)) {
+      if ([1008, 4001, 4401].includes(code)) {
         this.#status('expired')
         return
       }

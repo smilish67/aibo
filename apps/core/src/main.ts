@@ -1,8 +1,12 @@
 import { connect } from '../db/connect.ts'
 import { createApp } from './app.ts'
+import { installSecurity } from './security/index.ts'
+import { installWork } from './work/index.ts'
+import { installCharacters } from './characters/index.ts'
+import { installDesk } from './desk/index.ts'
 
 const db = await connect()
-const app = await createApp(db)
+const app = await createApp(db, [installSecurity, installWork, installCharacters, installDesk])
 const address = await app.listen({
   port: Number(process.env.PORT ?? 4310),
   host: process.env.HOST ?? '127.0.0.1'

@@ -1,0 +1,231 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { BoardCard, Id, CardType, Payload, AppManifest, type SessionAnchor } from '@aibo/protocol'
+import { sql, type Query } from '../../db/connect.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
+import { access, projectKeys, projectRoot, lockProject } from './access.ts'
+
+const path = projectRoot + '/board'
+const input = z.strictObject({
+  id: Id.optional(),
+  cardType: CardType.exclude(['anchor']),
+  payload: Payload,
+  x: z.number().finite().optional(),
+  y: z.number().finite().optional(),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional()
+})
+type Row = {
+  id: string
+  project_id: string
+  card_type: BoardCard['cardType']
+  payload_json: string
+  x: number
+  y: number
+  width: number | null
+  height: number | null
+  revision: number
+}
+
+function card(row: Row): BoardCard {
+  return BoardCard.parse({
+    id: row.id,
+    projectId: row.project_id,
+    cardType: row.card_type,
+    payload: JSON.parse(row.payload_json),
+    x: row.x,
+    y: row.y,
+    width: row.width ?? undefined,
+    height: row.height ?? undefined,
+    revision: row.revision
+  })
+}
+export async function insertCard(
+  tx: Query,
+  actor: Actor,
+  projectId: string,
+  data: Omit<z.infer<typeof input>, 'cardType'> & { cardType: BoardCard['cardType'] }
+) {
+  const index = Number(
+    (await tx.one(sql`SELECT count(*) AS n FROM board_cards WHERE project_id=${projectId}`))?.n ?? 0
+  )
+  const x = data.x ?? 32 + (index % 3) * 330,
+    y = data.y ?? 36 + Math.floor(index / 3) * 224
+  const result = await tx.one<Row>(sql`INSERT INTO board_cards
+    (id,project_id,card_type,payload_json,x,y,width,height,created_by)
+    VALUES(${data.id ?? randomUUID()},${projectId},${data.cardType},${JSON.stringify(data.payload)},${x},${y},${data.width ?? null},${data.height ?? null},${actor.user.id})
+    ON CONFLICT(id) DO NOTHING RETURNING *`)
+  if (!result) fail(409, 'duplicate_card')
+  return card(result)
+}
+export function anchorPayload(anchor: SessionAnchor) {
+  return {
+    title: anchor.title,
+    anchorId: anchor.id,
+    summary: anchor.goalPrompt.slice(0, 500),
+    colorAccent: anchor.colorAccent,
+    status: anchor.status
+  }
+}
+async function validate(
+  ctx: Context,
+  actor: Actor,
+  p: string,
+  type: BoardCard['cardType'],
+  payload: BoardCard['payload']
+) {
+  if (JSON.stringify(payload).length > 160000) fail(413, 'card_too_large')
+  if (payload.manifest !== undefined) AppManifest.parse(payload.manifest)
+  if (payload.url !== undefined)
+    z.url({ protocol: /^https?$/ })
+      .max(4096)
+      .parse(payload.url)
+  if (payload.attachmentId !== undefined) {
+    const id = Id.parse(payload.attachmentId)
+    const item = await ctx.db.one(
+      sql`SELECT id FROM attachments WHERE project_id=${p} AND id=${id} AND message_id IS NULL`
+    )
+    if (!item) fail(404, 'unknown_attachment')
+  }
+  if (type !== 'live_ref') return
+  const { refType, refId } = z
+    .object({ refType: z.enum(['issue', 'thread', 'drive']), refId: Id })
+    .parse(payload)
+  if (
+    refType === 'issue' &&
+    !(await ctx.db.one(sql`SELECT id FROM issues WHERE id=${refId} AND project_id=${p}`))
+  )
+    fail(404, 'unknown_issue')
+  if (refType === 'thread') {
+    const target = await ctx.db.one(sql`SELECT m.id FROM messages m JOIN channels c ON m.channel_id=c.id
+      JOIN projects p ON p.workspace_id=c.workspace_id WHERE p.id=${p} AND (c.project_id=p.id OR c.project_id IS NULL)
+      AND (c.kind='public' OR EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=c.id AND cm.user_id=${actor.user.id}))
+      AND m.id=${refId} AND m.deleted_at IS NULL`)
+    if (!target) fail(403, 'private_or_unavailable_thread')
+    // The shared copy contains only an opaque reference. Hydrate on each read.
+    for (const key of Object.keys(payload)) if (key !== 'refType' && key !== 'refId') delete payload[key]
+  }
+}
+export async function board(ctx: Context, actor: Actor, p: string): Promise<BoardCard[]> {
+  const rows = (
+    await ctx.db.rows<Row>(sql`SELECT * FROM board_cards WHERE project_id=${p} ORDER BY created_at,id`)
+  ).map(card)
+  const issues = rows
+    .filter((r) => r.cardType === 'live_ref' && r.payload.refType === 'issue')
+    .map((r) => r.payload.refId)
+  const messages = rows
+    .filter((r) => r.cardType === 'live_ref' && r.payload.refType === 'thread')
+    .map((r) => r.payload.refId)
+  const anchors = rows.filter((r) => r.cardType === 'anchor').map((r) => r.payload.anchorId)
+  const args = (items: unknown[]) =>
+    sql.join(
+      items.map((id) => sql`${Id.parse(id)}`),
+      sql`,`
+    )
+  const issueMap = new Map(
+    (issues.length
+      ? await ctx.db.rows(sql`SELECT i.id,i.title,i.issue_key,s.name AS status FROM issues i
+    JOIN issue_states s ON s.id=i.state_id WHERE i.project_id=${p} AND i.id IN (${args(issues)})`)
+      : []
+    ).map((i) => [i.id, i])
+  )
+  const messageMap = new Map(
+    (messages.length
+      ? await ctx.db.rows(sql`SELECT m.id,m.content_md,c.name,c.id AS channel_id,
+    (SELECT COUNT(*) FROM messages r WHERE r.parent_message_id=m.id AND r.deleted_at IS NULL) AS replies FROM messages m
+    JOIN channels c ON c.id=m.channel_id JOIN projects p ON p.workspace_id=c.workspace_id
+    WHERE p.id=${p} AND (c.project_id IS NULL OR c.project_id=p.id)
+    AND (c.kind='public' OR EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=c.id AND cm.user_id=${actor.user.id}))
+    AND m.deleted_at IS NULL AND m.id IN (${args(messages)})`)
+      : []
+    ).map((m) => [m.id, m])
+  )
+  const stateMap = new Map(
+    (anchors.length
+      ? await ctx.db.rows(
+          sql`SELECT id,status FROM session_anchors WHERE project_id=${p} AND id IN (${args(anchors)})`
+        )
+      : []
+    ).map((a) => [a.id, a.status])
+  )
+  for (const c of rows) {
+    const d = c.payload
+    if (c.cardType === 'anchor') d.status = stateMap.get(d.anchorId) ?? 'archived'
+    if (c.cardType !== 'live_ref') continue
+    if (d.refType === 'issue') {
+      const issue = issueMap.get(d.refId)
+      c.payload = issue
+        ? { ...d, title: issue.issue_key + ' · ' + issue.title, status: issue.status }
+        : { refId: d.refId, refType: 'issue', title: '삭제된 이슈', status: '연결 끊김' }
+    } else if (d.refType === 'thread') {
+      const msg = messageMap.get(d.refId)
+      c.payload = msg
+        ? {
+            ...d,
+            title: '#' + msg.name,
+            channelId: msg.channel_id,
+            summary: String(msg.content_md).slice(0, 360),
+            status: '답글 ' + msg.replies
+          }
+        : { refType: 'thread', title: '표시할 수 없는 스레드', status: '연결 끊김' }
+    }
+  }
+  return rows
+}
+export async function announceCard(ctx: Context, actor: Actor, c: BoardCard) {
+  if (c.cardType === 'live_ref' && c.payload.refType === 'thread') {
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId: c.projectId, blockId: c.id }
+    )
+    return
+  }
+  await ctx.security.publish(
+    { workspaceId: actor.workspaceId },
+    {
+      type: 'aibo:insert_card',
+      projectId: c.projectId,
+      cardType: c.cardType,
+      payload: { ...c, blockId: c.id }
+    }
+  )
+}
+export function installBoard(ctx: Context) {
+  const { db, app } = ctx
+  app.get(path, async (req) => {
+    const { actor, projectId } = await access(ctx, req)
+    return board(ctx, actor, projectId)
+  })
+  app.post(path, async (req) => {
+    const { actor, projectId } = await access(ctx, req, '보드에 카드 추가')
+    const data = input.parse(req.body)
+    await validate(ctx, actor, projectId, data.cardType, data.payload)
+    const value = await db.transaction(async (tx) => {
+      await lockProject(tx, projectId)
+      return insertCard(tx, actor, projectId, data)
+    })
+    await announceCard(ctx, actor, value)
+    return value
+  })
+  app.put(path + '/:id', async (req) => {
+    const { actor, workspaceId, projectId } = await access(ctx, req, '보드 카드 변경')
+    const { id } = projectKeys.extend({ id: Id }).parse(req.params)
+    const item = BoardCard.required({ revision: true }).parse(req.body)
+    if (item.id !== id || item.projectId !== projectId) fail(400, 'wrong_card')
+    const existing = await db.one<Row>(
+      sql`SELECT * FROM board_cards WHERE project_id=${projectId} AND id=${id}`
+    )
+    if (!existing || item.cardType !== existing.card_type) fail(404, 'unknown_card')
+    const immutable = ['anchor', 'live_ref'].includes(item.cardType)
+    if (!immutable) await validate(ctx, actor, projectId, item.cardType, item.payload)
+    const result =
+      await db.one<Row>(sql`UPDATE board_cards SET x=${item.x},y=${item.y},width=${item.width ?? null},height=${item.height ?? null},
+      payload_json=${immutable ? existing.payload_json : JSON.stringify(item.payload)},revision=revision+1,updated_at=${new Date().toISOString()}
+      WHERE project_id=${projectId} AND id=${id} AND revision=${item.revision} RETURNING *`)
+    if (!result) fail(409, 'stale_card')
+    await ctx.security.publish({ workspaceId }, { type: 'board:changed', projectId, blockId: id })
+    if (item.cardType === 'live_ref' && item.payload.refType === 'thread')
+      return (await board(ctx, actor, projectId)).find((c) => c.id === id)
+    return card(result)
+  })
+}

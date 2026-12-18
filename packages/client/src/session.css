@@ -1,0 +1,82 @@
+.aibo-gate {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% -10%, #1a2444 0, transparent 62%), #0d0f13;
+  color: #e7e9ef;
+  padding: 28px 22px;
+  box-sizing: border-box;
+  font:
+    14px/1.5 Inter,
+    Pretendard,
+    system-ui,
+    sans-serif;
+  color-scheme: dark;
+}
+.aibo-gate .aibo-access {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(100%, 338px);
+  min-width: 0;
+}
+.aibo-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.9px;
+}
+.aibo-access h1 {
+  margin: 18px 0 4px;
+  font-weight: 560;
+  font-size: 24px;
+  letter-spacing: -0.035em;
+}
+.aibo-access label {
+  display: grid;
+  gap: 8px;
+  color: #b7bfd1;
+  font-size: 13px;
+}
+.aibo-access input {
+  padding: 11px 13px;
+  font-size: 16px;
+  background: #141923;
+  border: 1px solid #333b4e;
+  border-radius: 9px;
+  color: #f6f7fa;
+  min-width: 0;
+}
+.aibo-access button {
+  border: 0;
+  border-radius: 9px;
+  background: #6468df;
+  color: #fff;
+  cursor: pointer;
+  padding: 13px;
+  font: inherit;
+  font-weight: 600;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+.aibo-access button[type='button'] {
+  background: none;
+  color: #a6adef;
+  font-size: 13px;
+}
+.aibo-access button:hover {
+  filter: brightness(1.12);
+}
+.aibo-access :focus-visible {
+  outline: 2px solid #9da8fc;
+  outline-offset: 2px;
+}
+.aibo-access [role='alert'] {
+  color: #fca5a5;
+}

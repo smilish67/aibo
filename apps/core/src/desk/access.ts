@@ -1,0 +1,19 @@
+import { z } from 'zod'
+import { Id } from '@aibo/protocol'
+import type { FastifyRequest } from 'fastify'
+import type { Actor, Context } from '../contract.ts'
+import { sql, type Query } from '../../db/connect.ts'
+
+export const projectRoot = '/api/workspaces/:workspaceId/projects/:projectId'
+export const projectKeys = z.object({ workspaceId: Id, projectId: Id })
+export async function access(ctx: Context, req: FastifyRequest, action?: string) {
+  const { workspaceId, projectId } = projectKeys.parse(req.params)
+  const actor = await ctx.security.actor(req, workspaceId, !!action, projectId)
+  if (action)
+    await ctx.security.guard(actor, { tier: 1, action: 'project.edit', label: action, projectId })
+  return { actor, projectId, workspaceId }
+}
+export const audience = (a: Actor) => ({ workspaceId: a.workspaceId, userId: a.user.id })
+export async function lockProject(tx: Query, p: string) {
+  if (tx.dialect === 'pg') await tx.one(sql`SELECT id FROM projects WHERE id=${p} FOR UPDATE`)
+}
