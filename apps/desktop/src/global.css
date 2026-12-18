@@ -1,0 +1,98 @@
+.d-overview > header {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+
+.d-overview > header h2 {
+  margin-right: 8px;
+}
+
+.d-overview > section:not(.d-card) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-block: 6px;
+}
+
+.d-overview .d-request {
+  border-left: 3px solid var(--accent);
+}
+
+.d-overview .d-state,
+.d-overview summary,
+.d-overview > p svg,
+.d-overview .d-request > svg {
+  color: var(--accent);
+}
+
+.d-overview .d-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.d-overview .d-proposal {
+  font-size: 16px;
+  font-weight: 550;
+}
+
+.d-overview .d-records {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.d-overview .d-records > li {
+  padding-block: 11px;
+  line-height: 1.65;
+}
+
+.d-overview .d-records > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.d-overview .d-records > li:first-child {
+  padding-top: 4px;
+}
+
+.d-overview time,
+.d-overview .d-schedule {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.d-overview .d-row.d-schedule {
+  column-gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.d-overview pre {
+  font: inherit;
+  line-height: 1.65;
+  max-height: 45dvh;
+}
+
+.d-overview summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+
+.d-overview summary svg {
+  vertical-align: text-bottom;
+}
+
+.d-overview .d-wiki {
+  border-block: 1px solid var(--line);
+  padding-block: 8px;
+}
+
+.d-overview .d-wiki .d-stack {
+  padding-block: 10px;
+}
+
+.d-overview .d-wiki input {
+  flex: 0 1 16rem;
+}
