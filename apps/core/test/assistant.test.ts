@@ -89,6 +89,7 @@ test('three canvas hooks resolve trusted selections and 2500 ms targets, only ar
   assert.equal(log.length, 3)
   assert.deepEqual(events.at(-1), {
     type: 'aibo:spotlight',
+    areaId: 'main',
     projectId: p,
     tabId: 'board',
     blockId: blockIds[1],
@@ -146,7 +147,11 @@ test('channel mention replies in the correct thread only once without personal m
   assert.match(replies[0].contentMd, /목소리 선택/)
   assert.ok(
     events.some(
-      (e) => e.type === 'aibo:spotlight' && e.tabId === 'channels' && e.blockId === replies[0].id
+      (e) =>
+        e.type === 'aibo:spotlight' &&
+        e.tabId === 'channels' &&
+        e.channelId === channel.id &&
+        e.blockId === replies[0].id
     )
   )
 })

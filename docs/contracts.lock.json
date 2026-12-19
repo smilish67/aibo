@@ -13,12 +13,14 @@
   "apps/core/db/migrations/008_work_trash.sql": "7f71f6e70ab69ad4a996af79efaf18fcf417d23f86bc88e557394175f36d9436",
   "apps/core/db/migrations/009_reference_locations.sql": "beb6cccb86b53cca1cb96e5106a2e4fac68ea9e39a447ea8cd74551f6b04b49d",
   "apps/core/db/migrations/010_message_issue_origin.sql": "e5fe102460255448d751711f9561e84d99087d5591d2ea208e69b8833994e612",
-  "apps/core/src/contract.ts": "0bcd7934a9347807a3523e929544c88521bf0a6d6ba7d6019de3c2d9a1e58d28",
+  "apps/core/db/migrations/011_project_areas.sql": "148e7513a64ba9a5032b29e5ed77856c3c2c430dc1fc61308cdd2bb46948623b",
+  "apps/core/src/contract.ts": "f0e04acda4bb018f82397d45bca2a48124ed04cc72a734f0076cbf41d65d8e11",
   "docs/AIBO-HANDOVER-SPEC.md": "770ab8fbc984e485f9ec8df1a9b2864aa849cf169f40497d5dfc5403719a8e36",
   "packages/protocol/package.json": "bfa918c709dc43f483b1f08f67ccde2d21a5d00e78032f8bc62b90ff4b1cb1a1",
-  "packages/protocol/src/domain.ts": "fb99d45e66a87169b1b43f0cbbc54bc7e832336068c6e02a3af76688a8a947c7",
-  "packages/protocol/src/events.ts": "42e91d1f5fa33c9ecdddff468c7d8f76b78d6a397fee91a5bc3316c075ec9c1f",
-  "packages/protocol/src/index.ts": "84e906e1b43c3342bfe286f610d7eca3cb7650c52002d0314bfcf0a46e3dcdbf",
+  "packages/protocol/src/desktop.ts": "115dc6748f318a0396db030d7248460f32ecfc17dc1768f7896cc634633ef80b",
+  "packages/protocol/src/domain.ts": "99a05419da019d55c7878f863e41de45a733317e361999aad106cdc97600004d",
+  "packages/protocol/src/events.ts": "1522d6c0607e5b2e086dfb9751780c08548a1ae4aee081f9db7dfc764c232b12",
+  "packages/protocol/src/index.ts": "9fd98d2ceb7440da24cd47ecfe6fbea88a532bf963f9d252c1628ae4d5adc35d",
   "packages/protocol/src/wire.ts": "a73965596b9463313f6488f2558db26b0d36aa3fed35b7091944158dd6a147ae",
   "packages/protocol/test/protocol.test.ts": "b7ad9f36d91ae3dec2bdb47f35e2d8f4e7986f87debfa3cac4f824cfce3ec95c"
 }

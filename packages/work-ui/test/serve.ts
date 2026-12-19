@@ -109,9 +109,9 @@ export async function exercise(url: string) {
       await button('고정 메시지').click()
       await posted.waitFor()
       await button('고정 메시지').click()
-      await input.fill('@아마')
-      await page.getByRole('option', { name: '@아마데우스' }).click()
-      assert.equal(await input.inputValue(), '@아마데우스 ')
+      await input.fill('@아이')
+      await page.getByRole('option', { name: '@아이보' }).click()
+      assert.equal(await input.inputValue(), '@아이보 ')
       await input.fill('')
       if (width > 390) {
         await posted.click({ button: 'right' })

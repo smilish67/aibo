@@ -413,7 +413,7 @@ export function useFeed({
     // Commit synchronously in the submit event before initiating network I/O.
     const pending: Row = { ...row, pending: 'sending' }
     outbox.rows.set(row.id, pending)
-    const agent = /(?:^|\s)@(?:아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(row.contentMd)
+    const agent = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(row.contentMd)
     if (agent) setWaiting((old) => new Set(old).add(row.id))
     flushSync(() => {
       showJump(false)

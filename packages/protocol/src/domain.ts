@@ -53,6 +53,25 @@ export const SessionAnchor = z.object({
 export type SessionAnchor = z.infer<typeof SessionAnchor>
 export const TabKind = z.enum(['board', 'web', 'file', 'terminal', 'vm'])
 export type TabKind = z.infer<typeof TabKind>
+// The shell resolves a detected agent against its own catalog. This value
+// cannot supply an executable, command arguments or an environment.
+export const AgentChoice = z.strictObject({
+  agent: z.enum(['shell', 'agy', 'codex', 'gemini', 'opencode', 'copilot', 'claude']),
+  model: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119}$/)
+    .optional()
+})
+export type AgentChoice = z.infer<typeof AgentChoice>
+export const ProjectArea = z.strictObject({
+  id: Id,
+  name: Label,
+  kind: z.enum(['managed', 'folder', 'worktree']),
+  host: Label,
+  folder: z.string().nullable(),
+  branch: z.string().nullable()
+})
+export type ProjectArea = z.infer<typeof ProjectArea>
 export const Tab = z
   .strictObject({
     id: Id,
@@ -61,9 +80,12 @@ export const Tab = z
     anchorId: Id.optional(),
     url: z.string().max(4096).optional(),
     resourceId: Id.optional(),
+    launch: AgentChoice.optional(),
     viewChanges: z.boolean().optional()
   })
   .superRefine((tab, ctx) => {
+    if (tab.kind !== 'terminal' && tab.launch)
+      ctx.addIssue({ code: 'custom', message: 'Only terminals have an agent choice' })
     if (tab.kind === 'board' && tab.anchorId)
       ctx.addIssue({ code: 'custom', message: 'Board cannot be owned' })
     if (tab.kind !== 'file' && tab.viewChanges !== undefined)

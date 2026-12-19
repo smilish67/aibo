@@ -70,7 +70,7 @@ export const mount: typeof mountBoard = async (container, options) => {
     }
     const count = gfx.selection.selectedIds.length
     ask.hidden = readOnly || !count
-    ask.textContent = '✦ 아마데우스에 묻기  ·  ' + count
+    ask.textContent = '✦ 아이보에게 묻기  ·  ' + count
   }
   function setCards(next: BoardCard[]) {
     if (disposed) return

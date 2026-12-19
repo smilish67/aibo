@@ -394,7 +394,7 @@ test('Buzz revision · revoked private transfer and draft never reappear after r
   await input(page).press('Enter')
   await pending(page).waitFor()
   await input(page).fill('이전 계정의 초안')
-  await page.getByTitle('계정 및 작업공간').click()
+  await page.getByTitle('계정 및 워크스페이스').click()
   await button(page, '로그아웃').click()
   await page.locator('input[name=email]').fill(other.creds.email)
   await page.locator('input[name=password]').fill(other.creds.password)
@@ -526,7 +526,7 @@ test('Buzz revision · switching workspaces keeps same-name channel drafts and r
   const other = await api(rooms, { name: '기록' })
   await member.open()
   const switchTo = async (w) => {
-    await page.getByTitle('계정 및 작업공간').click()
+    await page.getByTitle('계정 및 워크스페이스').click()
     await button(page.getByRole('dialog'), w.name).click()
     await page.locator('.d-network.online').waitFor()
     await section(page)

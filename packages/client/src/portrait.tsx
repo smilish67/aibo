@@ -63,6 +63,7 @@ export interface PortraitProps {
   workspaceId: string
   character?: Character | null
   frame?: VoiceFrame | null
+  emotion?: VoiceFrame['emotion']
   className?: string
   crop?: 'full' | 'bust'
   studioPreview?: boolean
@@ -184,7 +185,7 @@ export function Portrait(props: PortraitProps) {
       element.addEventListener('pointerleave', leave)
       const pose = () => {
         const manifest = latest.current.character?.manifest ?? m
-        const current = latest.current.frame?.emotion ?? 'neutral'
+        const current = latest.current.frame?.emotion ?? latest.current.emotion ?? 'neutral'
         const mapping = manifest.emotionMap[current] ?? manifest.emotionMap.neutral
         const expression = mapping.expression
         if (emotion !== current) {

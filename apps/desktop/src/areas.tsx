@@ -1,0 +1,274 @@
+import { createContext, useContext, useEffect, useState } from 'react'
+import { Folder, FolderOpen, GitBranch, Plus, PanelTop, FolderPlus } from 'lucide-react'
+import { post, projectPath, type ShellProps } from '@aibo/client'
+import type { FolderSelection, ProjectArea } from '@aibo/protocol'
+import { Dialog, Entry, failure, localReview, useHost, useResource } from './shared'
+import { FolderPicker, HostSelect, usePC } from './machine'
+
+export const scopeKey = (project: string, area: string) =>
+  area === 'main' ? project : project + '|' + area
+const main: ProjectArea = {
+  id: 'main',
+  name: '기본',
+  host: 'local',
+  kind: 'managed',
+  folder: null,
+  branch: null
+}
+export const scopePath = (path: string, id: string) =>
+  id === 'main' ? path : path + '?area=' + encodeURIComponent(id)
+export function useProjectAreas(props: ShellProps) {
+  const { workspace, user, client, projectId: p } = props
+  const key = 'aibo:areas:' + user.id + ':' + workspace.id + ':'
+  const [groups, store] = useState<Record<string, ProjectArea[]>>({})
+  const [errors, report] = useState<Record<string, string>>({})
+  const [ids, set] = useState<Record<string, string>>({})
+  const [visited, remember] = useState<{ p: string; area: string }[]>([])
+  const [revision, refresh] = useState(0)
+  const selected = (project: string) => {
+    if (ids[project]) return ids[project]
+    try {
+      return localStorage.getItem(key + project) || 'main'
+    } catch {
+      return 'main'
+    }
+  }
+  function choose(project: string, id: string) {
+    set((list) => ({ ...list, [project]: id }))
+    try {
+      localStorage.setItem(key + project, id)
+    } catch {
+      /* persisted on Core, transient selection */
+    }
+  }
+  useEffect(() => {
+    if (!p) return
+    let current = true
+    client.request<ProjectArea[]>(projectPath(workspace.id, p) + '/areas').then(
+      (rows) => {
+        if (!current) return
+        store((all) => ({ ...all, [p]: rows }))
+        report((all) => ({ ...all, [p]: '' }))
+        if (!rows.some((r) => r.id === selected(p))) choose(p, 'main')
+      },
+      (e) => {
+        if (!current) return
+        report((all) => ({ ...all, [p]: failure(e) }))
+      }
+    )
+    return () => {
+      current = false
+    }
+  }, [p, workspace.id, revision])
+  useEffect(
+    () =>
+      client.subscribe((e) => {
+        if (e.type === 'ws:ready' || (e.type === 'project:changed' && e.projectId === p))
+          refresh((n) => n + 1)
+      }),
+    [client, p]
+  )
+  const area = p ? selected(p) : 'main'
+  const ready = !p || !!groups[p] || area === 'main' || !!errors[p]
+  useEffect(() => {
+    if (!p || !ready) return
+    remember((list) => (list.some((x) => x.p === p && x.area === area) ? list : [...list, { p, area }]))
+  }, [p, area, ready])
+  const list = (id: string) => groups[id] ?? [main]
+  const current = p ? (list(p).find((g) => g.id === area) ?? main) : main
+  return {
+    groups,
+    list,
+    current,
+    ready,
+    errors,
+    selected,
+    visited,
+    choose,
+    reload: () => refresh((i) => i + 1),
+    add: async (project: string, body: object) => {
+      const next = await client.request<ProjectArea>(
+        projectPath(workspace.id, project) + '/areas',
+        post(body)
+      )
+      store((all) => ({
+        ...all,
+        [project]: [...(all[project] ?? [main]).filter((row) => row.id !== next.id), next]
+      }))
+      choose(project, next.id)
+      return next
+    }
+  }
+}
+export const Areas = createContext<ReturnType<typeof useProjectAreas> | null>(null)
+export const useAreas = () => useContext(Areas)!
+export function Workspaces({
+  project,
+  mini,
+  onSelect
+}: {
+  project: string
+  mini: boolean
+  onSelect: () => void
+}) {
+  const { writable, workspace, notify } = useHost()
+  const { status } = usePC()
+  const { current, list, choose, errors, reload } = useAreas()
+  const [adding, show] = useState(false)
+  const rows = list(project)
+  async function reveal(row: ProjectArea) {
+    const ok = await window.aiboPC?.revealArea(workspace.id, project, row.id).catch(() => false)
+    if (!ok) notify('작업 폴더를 열 수 없습니다. 폴더 위치를 확인하세요.')
+  }
+  return (
+    <div className="pc-areas" role="group" aria-label="프로젝트 작업공간">
+      {!mini && (
+        <div className="d-row">
+          <small>작업공간</small>
+          {writable && (
+            <button
+              title="작업공간 추가"
+              aria-label="작업공간 추가"
+              className="d-end"
+              onClick={() => show(true)}
+            >
+              <Plus />
+            </button>
+          )}
+        </div>
+      )}
+      {rows.map((row) => {
+        const Icon = row.kind === 'worktree' ? GitBranch : row.kind === 'folder' ? Folder : PanelTop
+        const host = status?.machines.find((m) => m.id === row.host)?.name ?? ''
+        return (
+          <div key={row.id} className="pc-area">
+            <button
+              aria-label={row.name + ' 작업공간'}
+              title={[row.name, host, row.folder].filter(Boolean).join(' · ')}
+              onClick={() => {
+                choose(project, row.id)
+                onSelect()
+              }}
+              aria-current={row.id === current.id}
+            >
+              <Icon />
+              {!mini && (
+                <span className="d-truncate">
+                  {row.name}
+                  {row.branch && <small className="d-truncate">{row.branch}</small>}
+                </span>
+              )}
+            </button>
+            {!mini && row.folder && window.aiboPC && (
+              <button title={row.name + ' 폴더 열기'} onClick={() => void reveal(row)}>
+                <FolderOpen />
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {mini && writable && (
+        <button title="작업공간 추가" aria-label="작업공간 추가" onClick={() => show(true)}>
+          <FolderPlus />
+        </button>
+      )}
+      {errors[project] && (
+        <button title={errors[project]} onClick={reload}>
+          다시 읽기
+        </button>
+      )}
+      {adding && (
+        <AreaDialog
+          project={project}
+          done={() => {
+            show(false)
+            onSelect()
+          }}
+          close={() => show(false)}
+        />
+      )}
+    </div>
+  )
+}
+function AreaDialog({ project, done, close }: { project: string; done: () => void; close: () => void }) {
+  const { workspace } = useHost()
+  const { list, current, add } = useAreas()
+  const { status } = usePC()
+  const [host, setHost] = useState(status?.settings.preferredHost ?? current.host)
+  const [picked, pick] = useState<FolderSelection>()
+  const [kind, type] = useState('managed')
+  const [from, source] = useState(current.id)
+  const info = useResource<{ branch: string | null; present: boolean }>(
+    localReview && status ? projectPath(workspace.id, project) + '/areas/' + from + '/info' : undefined
+  )
+  return (
+    <Dialog title="작업공간 추가" close={close}>
+      <Entry
+        label="추가"
+        submit={async (data) => {
+          await add(project, {
+            name: String(data.get('name')).trim(),
+            host: status && kind === 'managed' ? host : undefined,
+            directory: kind === 'managed' ? picked : undefined,
+            from: kind === 'git' ? from : undefined,
+            branch: kind === 'git' ? String(data.get('branch') ?? '').trim() || undefined : undefined
+          })
+          done()
+        }}
+      >
+        <label>
+          작업공간 이름
+          <input name="name" required maxLength={200} autoFocus />
+        </label>
+        <small>프로젝트 홈과 문서는 공유합니다. 파일과 탭, 세션은 여기서 따로 관리합니다.</small>
+        {status && (
+          <>
+            <div className="pc-cats">
+              <button type="button" aria-pressed={kind === 'managed'} onClick={() => type('managed')}>
+                <Folder />
+                폴더
+              </button>
+              <button type="button" aria-pressed={kind === 'git'} onClick={() => type('git')}>
+                <GitBranch />
+                Git 워크트리
+              </button>
+            </div>
+            {kind === 'managed' ? (
+              <>
+                <FolderPicker value={picked} change={pick} />
+                {!picked && <small>비워 두면 아이보가 전용 폴더를 만듭니다.</small>}
+                {status.machines.length > 1 && <HostSelect value={host} change={setHost} />}
+              </>
+            ) : (
+              <>
+                <label>
+                  기준 작업공간
+                  <select value={from} onChange={(e) => source(e.target.value)}>
+                    {list(project)
+                      .filter((r) => r.folder)
+                      .map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <small>
+                  {info.data?.branch
+                    ? '현재 브랜치 · ' + info.data.branch
+                    : info.data
+                      ? '기준 폴더에 커밋이 있는 Git 저장소가 필요합니다.'
+                      : '저장소 확인 중…'}
+                </small>
+                <label>
+                  새 브랜치 이름 (선택)
+                  <input name="branch" maxLength={120} placeholder="자동 생성" />
+                </label>
+              </>
+            )}
+          </>
+        )}
+      </Entry>
+    </Dialog>
+  )
+}

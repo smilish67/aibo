@@ -29,14 +29,16 @@ import {
 
 type Surface = { tab: Tab; path: string; patch: (data: Partial<Tab>) => void }
 type Device = { id: string; current: boolean; createdAt: string }
+import { scopePath } from './areas'
 export function Browser({
+  areaId,
   tab,
   path,
   p,
   patch,
   drafts,
   wait
-}: Surface & { p: string; wait: () => Promise<void>; drafts: Map<string, TabDraft> }) {
+}: Surface & { areaId: string; p: string; wait: () => Promise<void>; drafts: Map<string, TabDraft> }) {
   const { notify, insert, run, writable } = useHost()
   const [address, set] = useState(() => drafts.get(tab.id)?.text ?? tab.url ?? '')
   useEffect(() => {
@@ -124,16 +126,19 @@ export function Browser({
           <small>이곳에서 열리지 않는 사이트는 외부 브라우저로 열 수 있습니다.</small>
         </div>
       )}
-      {manage && <Worker tab={tab} path={path} wait={wait} close={() => launch(false)} />}
+      {manage && (
+        <Worker areaId={areaId} tab={tab} path={path} wait={wait} close={() => launch(false)} />
+      )}
     </section>
   )
 }
 function Worker({
+  areaId,
   path,
   tab,
   close,
   wait
-}: Pick<Surface, 'tab' | 'path'> & { close: () => void; wait: () => Promise<void> }) {
+}: Pick<Surface, 'tab' | 'path'> & { areaId: string; close: () => void; wait: () => Promise<void> }) {
   const { client, run, notify } = useHost()
   const devices = useResource<Device[]>(path + '/devices')
   const [deviceId, select] = useState(''),
@@ -172,7 +177,7 @@ function Worker({
                   try {
                     await wait()
                     const result = await client.request<{ challengeId?: string; title: string }>(
-                      path + '/anchors/' + tab.anchorId + '/browser',
+                      scopePath(path + '/anchors/' + tab.anchorId + '/browser', areaId),
                       post({ tabId: tab.id, deviceId: deviceId || undefined })
                     )
                     notify(

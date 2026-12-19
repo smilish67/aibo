@@ -112,6 +112,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   async function project(name, key) {
     await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
     await field('프로젝트 이름').fill(name)
+    await page.getByText('고급 옵션', { exact: true }).click()
     await field('이슈 키').fill(key)
     await button('만들기').click()
     await page.locator('.d-rail [aria-current=true]').getByText(name).waitFor()

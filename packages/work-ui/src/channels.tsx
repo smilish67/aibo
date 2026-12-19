@@ -18,7 +18,7 @@ import { CreateRoom, Preferences, RoomOptions } from './chat/dialogs.tsx'
 import { Activity } from './chat/activity.tsx'
 import { useDialogBounds } from './chat/surface.ts'
 import './chat/style.css'
-type ChannelProps = Props & { onFocusChange?: (id?: string) => void }
+type ChannelProps = Props & { onChannelChange?: (id?: string) => void }
 
 type Jump = { message?: string; version: number; firstUnread?: boolean; missing?: boolean }
 type FocusTarget = { id?: string; grant?: string; projectId?: string | null }
@@ -144,6 +144,12 @@ function Channels(p: ChannelProps) {
     : (rooms.find((r) => r.id === (focused.data?.channelId ?? selected)) ??
       rooms.find((r) => !r.archivedAt && !prefs.hidden[r.id]) ??
       rooms[0])
+  // Only the foreground conversation may open a mention reply automatically.
+  const visibleRoomId = !dialog && !(overlay && sidebar) ? room?.id : undefined
+  useLayoutEffect(() => {
+    p.onChannelChange?.(visibleRoomId)
+    return () => p.onChannelChange?.(undefined)
+  }, [p.onChannelChange, visibleRoomId])
   function close() {
     show(undefined)
   }

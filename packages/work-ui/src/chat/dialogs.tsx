@@ -17,7 +17,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
     dm = kind.endsWith('dm')
   const recipients = w.people.filter((x) => x.id !== p.userId)
   const auto = solo
-    ? '아마데우스와 대화'
+    ? '아이보와 대화'
     : dm
       ? people
           .map((id) => nameOf(w.people, id))
@@ -66,7 +66,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
             <option value="private">비공개 채널</option>
             <option value="dm">다이렉트 메시지</option>
             <option value="group_dm">그룹 대화</option>
-            <option value="solo">Solo · 아마데우스</option>
+            <option value="solo">Solo · 아이보</option>
           </select>
         </label>
         <label>
@@ -93,7 +93,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
         {solo ? (
           <small className="aw-wide">
             {w.projects.length
-              ? '나만 볼 수 있습니다. 메시지를 보내면 아마데우스가 스레드에 답합니다.'
+              ? '나만 볼 수 있습니다. 메시지를 보내면 아이보가 스레드에 답합니다.'
               : '먼저 프로젝트를 만드세요.'}
           </small>
         ) : (

@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { scopeKey, useAreas } from './areas'
+import { usePC, agentLabel, modelLabel } from './machine'
+import type { Emotion } from '@aibo/protocol'
 import {
   Portrait,
   enableAudio,
@@ -11,7 +14,11 @@ import { ArrowUp, Eye, Image, Mic, Sparkles, Square, Volume2, X } from 'lucide-r
 import { failure, localReview, useHost, type Section, type RefChip } from './shared'
 
 type Line = { id: string; text: string; mine?: boolean; anchorId?: string; error?: boolean }
-export function useConversation({ client }: ShellProps, notify: (s: string) => void) {
+export function useConversation(
+  { client }: ShellProps,
+  notify: (s: string) => void,
+  selected: (project: string) => string
+) {
   const [lines, set] = useState<Record<string, Line[]>>({})
   const [pending, mark] = useState<Record<string, number>>({})
   // A reply can precede its HTTP acknowledgement. Match opposite transports once,
@@ -35,20 +42,23 @@ export function useConversation({ client }: ShellProps, notify: (s: string) => v
   useEffect(
     () =>
       client.subscribe((e) => {
-        if (e.type === 'aibo:reply') reply(e.projectId, e.text, 'ws', e.anchorId)
+        if (e.type === 'aibo:reply')
+          reply(scopeKey(e.projectId, e.areaId ?? 'main'), e.text, 'ws', e.anchorId)
       }),
     [client]
   )
-  async function ask(p: string, text: string, ids: string[] = []) {
+  async function ask(project: string, text: string, ids: string[] = []) {
     if (/^\s*\d{6}\s*$/.test(text)) {
       notify('인증번호는 받은 편지함에서 입력하세요.')
       return
     }
+    const area = selected(project),
+      p = scopeKey(project, area)
     const adjust = (n: number) => mark((prev) => ({ ...prev, [p]: (prev[p] || 0) + n }))
     adjust(1)
     append(p, { id: crypto.randomUUID(), mine: true, text: instructionLabel(text) })
     try {
-      const r = await client.instruct(p, text, ids)
+      const r = await client.instruct(project, text, ids, area === 'main' ? undefined : area)
       if (r.queued) notify('연결되면 자동으로 전송합니다.')
       else reply(p, r.text, 'http', r.anchorId)
     } catch (e) {
@@ -85,15 +95,38 @@ export function Assistant({
     notify,
     go
   } = useHost()
-  const [visible, show] = useState(true)
+  const pc = usePC()
+  const { current, selected } = useAreas()
+  const slot = p ? scopeKey(p, selected(p)) : ''
+  const prefs = pc.status?.settings
+  const brain = prefs?.brain
+  const [fallbackVisible, show] = useState(true)
+  const visible = prefs?.portraitVisible ?? fallbackVisible
+  const micReady = !localReview || !!prefs?.voicePort
+  const voiceReady = micReady || /^(Windows|Piper) · /.test(character?.manifest.voice.voiceId ?? '')
+  const [emotion, express] = useState<Emotion>('neutral')
+  const last = lines.at(-1)
+  useEffect(() => {
+    if (!last || last.mine) return
+    express(last.error ? 'apologetic' : 'happy')
+    const id = setTimeout(() => express('neutral'), 2500)
+    return () => {
+      clearTimeout(id)
+      express('neutral')
+    }
+  }, [last?.id])
+  const toggle = () => {
+    if (prefs) void pc.save({ ...prefs, portraitVisible: !visible }).catch((e) => notify(failure(e)))
+    else show(!visible)
+  }
   const [drafts, write] = useState<Record<string, string>>({})
-  const text = p ? drafts[p] || '' : ''
+  const text = slot ? drafts[slot] || '' : ''
   const edit = (value: string) => {
-    if (p) write((prev) => ({ ...prev, [p]: value }))
+    if (slot) write((prev) => ({ ...prev, [slot]: value }))
   }
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useRef<HTMLDivElement>(null)
-  const name = character?.manifest.displayName || '아마데우스'
+  const name = character?.manifest.displayName || '아이보'
   const audio = useSpeech(workspace.id)
   const recorder = useRef<MediaRecorder | null>(null)
   const [voice, mode] = useState<'listening' | 'waiting' | 'off'>('off')
@@ -127,10 +160,10 @@ export function Assistant({
         r.stream.getTracks().forEach((t) => t.stop())
       }
     }
-  }, [p, character?.id])
+  }, [slot, character?.id])
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight
-  }, [p, lines.length, lines.at(-1)?.id, pending])
+  }, [slot, lines.length, lines.at(-1)?.id, pending])
   const fallback = () => {
     notify('음성을 사용할 수 없어 텍스트로 전환했습니다.')
     mode('off')
@@ -197,17 +230,27 @@ export function Assistant({
     edit('')
   }
   return (
-    <aside className="d-assistant" aria-label="아이보 비서" data-testid="right-amadeus-panel">
+    <aside
+      className="d-assistant"
+      style={{ '--pc-portrait': (prefs?.portraitHeight ?? 340) + 'px' } as CSSProperties}
+      aria-label="아이보 비서"
+      data-testid="right-amadeus-panel"
+    >
       <div className="d-row d-toolbar">
         <Sparkles />
         <strong>{name}</strong>
-        <small>내 아이보</small>
-        <button
-          title="포트레이트 전환"
-          aria-pressed={visible}
-          className="d-end"
-          onClick={() => show(!visible)}
-        >
+        {localReview ? (
+          <button className="pc-model d-truncate" title="아이보의 브레인 설정" onClick={() => pc.open()}>
+            {brain && brain.agent !== 'off'
+              ? [agentLabel(brain.agent), modelLabel(brain.model)].filter(Boolean).join(' · ')
+              : pc.pending
+                ? '연결 확인 중…'
+                : '브레인 설정'}
+          </button>
+        ) : (
+          <small>내 아이보</small>
+        )}
+        <button title="포트레이트 전환" aria-pressed={visible} className="d-end" onClick={toggle}>
           <Image />
         </button>
       </div>
@@ -216,8 +259,9 @@ export function Assistant({
           <Portrait
             workspaceId={workspace.id}
             character={character}
-            crop="bust"
+            crop={prefs?.portraitCrop ?? 'bust'}
             frame={audio.frame}
+            emotion={pending ? 'thinking' : voice === 'listening' ? 'alert' : emotion}
             className="d-portrait"
           />
         ) : (
@@ -230,7 +274,11 @@ export function Assistant({
         <Eye />
         함께 보는 화면{' '}
         <b className="d-truncate">
-          {p ? projects.find((x) => x.id === p)?.name + ' · ' : ''}
+          {p
+            ? projects.find((x) => x.id === p)?.name +
+              (current.id === 'main' ? '' : ' · ' + current.name) +
+              ' · '
+            : ''}
           {sight}
         </b>
       </div>
@@ -244,7 +292,11 @@ export function Assistant({
               <div className="d-row">
                 {l.anchorId && p && <button onClick={() => focus(p, l.anchorId)}>세션 보기</button>}
                 {character && (
-                  <button className="d-end" title="답변 듣기" onClick={() => speak(l.text)}>
+                  <button
+                    className="d-end"
+                    title="답변 듣기"
+                    onClick={() => (voiceReady ? speak(l.text) : pc.open('voice'))}
+                  >
                     <Volume2 />
                   </button>
                 )}
@@ -306,15 +358,15 @@ export function Assistant({
           }}
         />
         <div className="d-row">
-          {!localReview && (
+          {
             <button
-              title={voice === 'listening' ? '녹음 종료' : '음성 입력'}
+              title={!micReady ? '음성 설정' : voice === 'listening' ? '녹음 종료' : '음성 입력'}
               disabled={disabled || voice === 'waiting'}
-              onClick={mic}
+              onClick={micReady ? mic : () => pc.open('voice')}
             >
               {voice === 'listening' ? <Square /> : <Mic />}
             </button>
-          )}
+          }
           <small>Shift + Enter 줄바꿈</small>
           <button
             className="d-end d-primary"

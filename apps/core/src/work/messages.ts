@@ -95,7 +95,7 @@ const sendInput = z
     projectId: Id.optional()
   })
   .refine((d) => !d.clientMsgId || !d.client_msg_id || d.clientMsgId === d.client_msg_id)
-const assistant = /(?:^|\s)@(?:아마데우스|amadeus)(?=$|[\s,.!?，。])/iu
+const assistant = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu
 
 // Writers serialize on the channel row (SQLite uses BEGIN IMMEDIATE). Advance the
 // timestamp even within the same millisecond so a late insert never precedes a read.

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShieldCheck
 } from 'lucide-react'
+import { usePC, VoiceSetup } from './machine'
 import { CharacterStudio, RequestError, post } from '@aibo/client'
 import { ChannelsView, IssuesView, SearchView, WebLink } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
@@ -86,6 +87,7 @@ export function useInbox() {
 type Queue = ReturnType<typeof useInbox>
 export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
   const h = useHost()
+  const pc = usePC()
   const live = useRef(false)
   useLayoutEffect(() => {
     live.current = true
@@ -137,10 +139,16 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     case 'issues':
       return <IssuesView {...work} />
     case 'channels':
-      return <ChannelsView {...work} />
+      return <ChannelsView {...work} onChannelChange={h.setActiveChannel} />
     case 'studio':
       return (
         <CharacterStudio
+          voiceSetup={<VoiceSetup />}
+          pickModelFolder={
+            localReview && pc.status && window.aiboPC
+              ? () => window.aiboPC!.pickDirectory('model')
+              : undefined
+          }
           client={h.client}
           workspaceId={h.workspace.id}
           canEdit={h.workspace.role === 'owner'}
@@ -726,8 +734,7 @@ function Apps() {
           <section className="d-card d-stack">
             <h3>{filtered ? '이 프로젝트에서 승격한 앱이 없습니다.' : '아직 등록된 앱이 없습니다.'}</h3>
             <p>
-              아마데우스에게 필요한 도구를 부탁하세요. 보드에 도착한 도구를 전역 앱으로 승격할 수
-              있습니다.
+              아이보에게 필요한 도구를 부탁하세요. 보드에 도착한 도구를 전역 앱으로 승격할 수 있습니다.
             </p>
             {projectId && <button onClick={() => focus(projectId)}>프로젝트 보드 열기</button>}
           </section>

@@ -1,0 +1,38 @@
+.d-local-terminal {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #0e1118;
+  overflow: hidden;
+}
+.d-local-terminal[hidden] {
+  display: none;
+}
+.d-local-terminal-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--raised);
+  color: #c5cddd;
+  border-bottom: 1px solid var(--line);
+  overflow: auto;
+}
+.d-local-terminal-screen {
+  flex: 1;
+  min-height: 0;
+  margin: 6px 2px 6px 10px;
+  overflow: hidden;
+  letter-spacing: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.d-local-terminal-screen .xterm {
+  height: 100%;
+}
+.d-local-terminal-screen .xterm-helper-textarea {
+  line-height: normal;
+  outline: none;
+}

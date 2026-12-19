@@ -140,6 +140,7 @@ export async function desktop(t, site) {
   async function project(name, key) {
     await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
     await field('프로젝트 이름').fill(name)
+    await page.getByText('고급 옵션', { exact: true }).click()
     await field('이슈 키').fill(key)
     const created = await response(ws + '/projects', () => button('만들기').click())
     const { id } = await created.json()

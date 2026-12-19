@@ -3,10 +3,11 @@ import { z } from 'zod'
 import { Id, spotlightDuration, type BoardCard } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
-import { access, projectRoot, audience, lockProject } from '../desk/access.ts'
+import { access, projectRoot, audience, lockProject, inArea } from '../desk/access.ts'
 import { announceCard, board, insertCard } from '../desk/board.ts'
 import { createAnchor } from '../desk/tabs.ts'
 import { digest, membership } from '../security/identity.ts'
+import { embedded } from '../desktop/host.ts'
 import { message, replyToMention } from '../work/messages.ts'
 import { inference, scrub, type Inference, type Dialogue } from './model.ts'
 import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
@@ -32,7 +33,8 @@ type Input = z.infer<typeof request>
 export type AssistantTools = {
   read?: (a: Actor, p: string, prompt: string) => Promise<Answer | undefined>
 }
-const scope = (a: Actor, p: string) => digest(JSON.stringify([a.workspaceId, a.user.id, p]))
+const scope = (a: Actor, p: string) =>
+  digest(JSON.stringify([a.workspaceId, a.user.id, p, ...(a.areaId ? [a.areaId] : [])]))
 const memoStart = /^(?:메모|보드(?:에)?\s*(?:추가|저장|메모)|노트)\s*[:：]\s*([\s\S]+)/u
 const memoEnd =
   /^([\s\S]{1,4096}?)(?:을|를)?\s*(?:보드에\s*(?:저장|남겨|추가)|메모해)\s*(?:해)?\s*(?:줘|주세요|둬)?[.!?]?$/u
@@ -91,10 +93,17 @@ async function select(ctx: Context, a: Actor, p: string, ids: string[]) {
 }
 async function notify(ctx: Context, a: Actor, p: string, answer: Answer) {
   const { text, anchorId, target } = answer
-  await ctx.security.publish(audience(a), { type: 'aibo:reply', projectId: p, text, anchorId })
+  await ctx.security.publish(audience(a), {
+    type: 'aibo:reply',
+    projectId: p,
+    ...(a.areaId ? { areaId: a.areaId } : {}),
+    text,
+    anchorId
+  })
   if (target)
     await ctx.security.publish(audience(a), {
       type: 'aibo:spotlight',
+      areaId: a.areaId ?? 'main',
       projectId: p,
       ...target,
       durationMs: spotlightDuration
@@ -198,7 +207,9 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         const fallback = cards.length
           ? quoted(cards, text)
           : {
-              text: '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
+              text: embedded()
+                ? '아이보의 브레인에서 답변을 받지 못했어요. 아이보 설정에서 대화 에이전트와 모델을 확인하고, 선택한 환경의 터미널에서 로그인 상태를 확인해 주세요.'
+                : '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
             }
         // No file contents in prompts or history without an explicit owner opt-in.
         if (excerpts && process.env.AIBO_MODEL_FILE_CONTEXT !== '1') return fallback
@@ -285,6 +296,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
     ctx.hooks.canvas = async (a, event) => {
       const p = event.projectId
       await membership(ctx.db, a, a.workspaceId, event.type !== 'canvas:selection_changed', p)
+      a = await inArea(ctx, a, p, event.areaId)
       if (event.type === 'canvas:selection_changed') {
         // The selection stays local to the device. Client summaries never become trusted context.
         if (event.blockIds.length) await select(ctx, a, p, event.blockIds)
@@ -314,7 +326,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       await membership(ctx.db, a, a.workspaceId, true, p)
       const source = await message(ctx.db, a, sourceId)
       if (source.authorId !== a.user.id || source.authorType !== 'user') fail(403, 'invalid_mention')
-      const body = source.contentMd.replace(/@(?:아마데우스|amadeus)/giu, '').trim()
+      const body = source.contentMd.replace(/@(?:아이보|aibo|아마데우스|amadeus)/giu, '').trim()
       // A channel answer has no personal context, private board data, Calendar or Drive access.
       const resolved = await projectIssues(ctx, p, body)
       const answer =
@@ -324,7 +336,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         tier: 1,
         action: 'channel.reply',
         projectId: p,
-        label: '아마데우스가 스레드에 답장'
+        label: '아이보가 스레드에 답장'
       })
       const posted = await replyToMention(ctx, a, source.id, answer)
       await ctx.security.publish(
@@ -333,6 +345,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           type: 'aibo:spotlight',
           projectId: p,
           tabId: 'channels',
+          channelId: source.channelId,
           blockId: posted.id,
           durationMs: spotlightDuration
         }

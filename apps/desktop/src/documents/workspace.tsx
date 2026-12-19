@@ -1,13 +1,14 @@
 // Adapted 2026-12-18 from AddPageButton by AFFiNE contributors (MIT).
 // https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/modules/app-sidebar/views/add-page-button/index.tsx
 // The Aibo board owns the view. Templates, history and links share the same project identity.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArchiveRestore,
   ChevronDown,
   FilePlus2,
   FileText,
   Files,
+  House,
   LayoutTemplate,
   Network,
   PanelLeft,
@@ -21,7 +22,7 @@ import type { BoardCard } from '@aibo/protocol'
 import type { DocumentMode } from '@aibo/canvas-bridge'
 import { Status, updated, useEvents, useHost, useResource, type Spotlight } from '../shared'
 import type { DocumentTarget } from '../links'
-import { date, useDocumentPreferences } from './preferences'
+import { date, useDocumentPreferences, useProjectHome } from './preferences'
 import { type DocumentSync, type PageSummary, type PageData, type ReferenceLocation } from './sync'
 import { Page } from './page'
 import './style.css'
@@ -31,6 +32,7 @@ type Props = {
   p: string
   cards: BoardCard[]
   active: boolean
+  homeActivation?: number
   target?: DocumentTarget
   spot?: Spotlight
   title: (name?: string) => void
@@ -48,10 +50,26 @@ type Selection = { id: string; mode?: DocumentMode; focus?: boolean; location?: 
 type Filter = 'all' | 'starred' | 'templates' | 'trash'
 const filters = { all: '전체', starred: '즐겨찾기', templates: '템플릿', trash: '휴지통' } as const
 
-export function Documents({ path, p, cards, active, target, spot, title, reload, children }: Props) {
+// The shell can keep several areas of one project mounted. A suspended
+// editor owns its draft until it can safely hand the document to another area.
+const owners = new Map<string, () => Promise<boolean>>()
+
+export function Documents({
+  path,
+  p,
+  cards,
+  active,
+  homeActivation,
+  target,
+  spot,
+  title,
+  reload,
+  children
+}: Props) {
   const { client, run, notify, writable, workspace, user } = useHost()
   const scope = JSON.stringify([user.id, workspace.id, p])
   const preferences = useDocumentPreferences(scope)
+  const { home, setHome } = useProjectHome(user.id, p)
   const { settings, change, star } = preferences
   const [selection, select] = useState<Selection>()
   const [hidden, suspend] = useState(false)
@@ -89,6 +107,31 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
   )
   const last = useRef<DocumentTarget | undefined>(undefined)
   const lastSpot = useRef<Spotlight | undefined>(undefined)
+  const homePage = choices.find((item) => item.id === home)
+  const ownerKey = (id: string) => JSON.stringify([user.id, p, id])
+  const navigation = useRef(0)
+  const selectedId = selection?.id
+  useLayoutEffect(() => {
+    if (!selectedId) return
+    const key = ownerKey(selectedId)
+    const handoff = async () => {
+      if (active) return false
+      const sync = current.current
+      if (sync?.dirty && !(await sync.flush())) return false
+      if (owners.get(key) !== handoff || current.current?.dirty) return false
+      select(undefined)
+      title(undefined)
+      return true
+    }
+    owners.set(key, handoff)
+    return () => {
+      if (owners.get(key) === handoff) owners.delete(key)
+    }
+  }, [user.id, p, selectedId, active, title])
+  function chooseHome(id?: string) {
+    if (!setHome(id)) notify('홈 설정을 저장하지 못했습니다. 브라우저의 저장 공간을 확인하세요.')
+    else notify(id ? '이 기기에서 프로젝트를 열면 이 문서로 시작합니다.' : '프로젝트 홈을 해제했습니다.')
+  }
   const requery = () => {
     entries.reload()
     list.reload()
@@ -145,9 +188,21 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
     select(next)
   }
   function open(id: string, mode?: DocumentMode, location?: ReferenceLocation) {
+    if (busyRef.current) return
+    if (selection?.id === id && !location && !mode) {
+      showSelection(selection)
+      return
+    }
+    const request = ++navigation.current
     run(async () => {
       if (!(await acquire())) return
       try {
+        const handoff = id !== selectedId && owners.get(ownerKey(id))
+        if (handoff && !(await handoff())) {
+          notify('다른 작업공간에 열려 있는 문서의 저장 상태를 확인하세요.')
+          return
+        }
+        if (request !== navigation.current || current.current?.dirty) return
         showSelection({ id, mode, location })
       } finally {
         release()
@@ -162,11 +217,14 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
   }
   function create(options: CreateOptions) {
     drop(false)
+    const request = navigation.current
     run(async () => {
       if (!(await acquire())) return
       try {
         const page = await produce(options)
-        showSelection({ id: page.id, mode: page.mode, focus: true })
+        if (request === navigation.current && !current.current?.dirty)
+          showSelection({ id: page.id, mode: page.mode, focus: true })
+        else notify('새 문서를 문서함에 추가했습니다.')
       } finally {
         release()
       }
@@ -179,28 +237,45 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
     else create({ mode: settings.mode })
   }
   function dismiss() {
-    current.current = undefined
+    navigation.current++
     select(undefined)
     title(undefined)
     requery()
     reload()
   }
-  useEffect(() => {
-    if (!active || !target || last.current === target) return
-    last.current = target
-    open(target.id, target.mode)
-  }, [active, target])
-  // A spotlight must reach the board even if the current page is offline.
-  // Suspend the page in place. Its live Y.Doc and unsaved draft remain owned by this project.
-  useEffect(() => {
-    if (!spot || !active || spot === lastSpot.current) return
-    lastSpot.current = spot
-    if (selection) {
-      suspend(true)
-      title(undefined)
-    }
+  function materials() {
+    navigation.current++
+    suspend(true)
+    title(undefined)
     drop(false)
-  }, [spot, active, selection])
+    void current.current?.flush()
+  }
+  const entered = useRef<number | undefined>(undefined)
+  const previousHome = useRef(home)
+  useEffect(() => {
+    if (!active) {
+      navigation.current++
+      if (homeActivation === undefined) entered.current = undefined
+      return
+    }
+    const token = homeActivation ?? 0
+    const entering = entered.current !== token
+    entered.current = token
+    const reset = previousHome.current && !home
+    if (home || entering) previousHome.current = home
+    // Preference and card updates refresh controls only. Explicit destinations
+    // win over home, including an offline spotlight that needs the materials.
+    if (spot && spot !== lastSpot.current) {
+      lastSpot.current = spot
+      materials()
+    } else if (target && target !== last.current) {
+      last.current = target
+      open(target.id, target.mode)
+    } else if (entering && !spot && !current.current?.dirty) {
+      if (homePage) open(homePage.id)
+      else if (home || reset) materials()
+    }
+  }, [active, homeActivation, target, spot, home])
   useEffect(() => {
     if (!active || !drawer) return
     const dismiss = (e: KeyboardEvent) => {
@@ -233,12 +308,22 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
   function restore(id: string, revision: number) {
     run(async () => {
       await client.request(base + '/' + id, updated('PUT', { revision, archived: false }))
+      if (current.current?.path === base + '/' + id) void current.current.pull()
       requery()
       reload()
-      if (selection?.id === id) dismiss()
       notify('보드에 문서를 복원했습니다.')
     })
   }
+  const homeButton = homePage && (
+    <button
+      className="dp-home"
+      aria-label="프로젝트 홈 열기"
+      title={'프로젝트 홈 · ' + homePage.title}
+      onClick={() => open(homePage.id)}
+    >
+      <House /> <span>프로젝트 홈</span>
+    </button>
+  )
   const library = (
     <button aria-label="문서함" title="문서함" aria-pressed={drawer} onClick={() => show(!drawer)}>
       <Files />
@@ -387,7 +472,13 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
                     aria-current={!board && selection.id === item.id}
                     onClick={() => open(item.id, item.mode)}
                   >
-                    {item.mode === 'edgeless' ? <Network /> : <FileText />}
+                    {item.id === home ? (
+                      <House aria-label="프로젝트 홈" />
+                    ) : item.mode === 'edgeless' ? (
+                      <Network />
+                    ) : (
+                      <FileText />
+                    )}
                     <span className="d-truncate">
                       <strong className="d-truncate">{item.title || '제목 없음'}</strong>
                       <small className="d-truncate">{item.excerpt || date(item.updatedAt)}</small>
@@ -410,9 +501,10 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
         <div className="dp-view" hidden={!board}>
           {children(
             <>
+              {board && homeButton}
               {board && library}
               {board && make}
-              {selection && board && (
+              {selection && board && selection.id !== homePage?.id && (
                 <button title="직전 문서로" onClick={() => suspend(false)}>
                   이어서 쓰기
                 </button>
@@ -434,6 +526,8 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
                 choices,
                 current,
                 preferences,
+                home,
+                chooseHome,
                 open,
                 create,
                 produce,
@@ -447,15 +541,12 @@ export function Documents({ path, p, cards, active, target, spot, title, reload,
               }}
               tools={
                 <>
+                  {!board && selection.id !== home && homeButton}
                   {!board && library}
                   {!board && make}
                 </>
               }
-              back={() => {
-                suspend(true)
-                title(undefined)
-                void current.current?.flush()
-              }}
+              back={materials}
             />
           </div>
         )}

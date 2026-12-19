@@ -235,6 +235,18 @@
 .dp-header button {
   white-space: nowrap;
 }
+.dp-home {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.dp-header .dp-home {
+  margin-inline: 4px;
+}
+.dp-main .d-board .d-toolbar:has(.dp-home) {
+  flex-wrap: wrap;
+}
 .dp-space {
   flex: 1;
 }
@@ -350,6 +362,9 @@
   .dp-saved {
     display: none;
   }
+  .dp-header > button:first-child span {
+    display: inline;
+  }
   .dp-header {
     padding-inline: 6px;
   }
@@ -364,6 +379,10 @@
   }
 }
 @container (max-width:490px) {
+  .dp-header > button:first-child span,
+  .d-toolbar .dp-home span {
+    display: none;
+  }
   .dp-title {
     padding-inline: 26px;
   }

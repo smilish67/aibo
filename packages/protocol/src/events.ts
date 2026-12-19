@@ -2,25 +2,28 @@ import { z } from 'zod'
 import { Id, CardType, Payload, Emotion, AnchorStatus, spotlightDuration } from './domain.ts'
 
 const target = { projectId: Id }
+const scoped = { ...target, areaId: Id.optional() }
 const blockIds = z.array(Id).max(256)
 export const CanvasToAiboEvent = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('canvas:selection_changed'),
-    ...target,
+    ...scoped,
     blockIds,
     summaries: z.array(z.string().max(4096)).max(256)
   }),
   z.strictObject({
     type: z.literal('canvas:ask_amadeus'),
-    ...target,
+    ...scoped,
     blockIds,
     prompt: z.string().max(32_768).optional()
   }),
-  z.strictObject({ type: z.literal('canvas:promote_artifact'), ...target, blockId: Id })
+  z.strictObject({ type: z.literal('canvas:promote_artifact'), ...scoped, blockId: Id })
 ])
 export type CanvasToAiboEvent = z.infer<typeof CanvasToAiboEvent>
 export const Spotlight = z.strictObject({
   type: z.literal('aibo:spotlight'),
+  areaId: Id.optional(),
+  channelId: Id.optional(),
   ...target,
   tabId: Id,
   blockId: Id.optional(),
@@ -30,7 +33,7 @@ export const AiboToCanvasEvent = z.discriminatedUnion('type', [
   Spotlight,
   z.strictObject({
     type: z.literal('aibo:insert_card'),
-    ...target,
+    ...scoped,
     cardType: CardType,
     payload: Payload
   })
@@ -67,16 +70,23 @@ export const ServerEvent = z.discriminatedUnion('type', [
     projectId: Id.optional()
   }),
   z.object({ type: z.literal('auth:resolved'), id: Id }),
-  z.object({ type: z.literal('anchor:updated'), ...target, anchorId: Id, status: AnchorStatus }),
+  z.object({ type: z.literal('anchor:updated'), ...scoped, anchorId: Id, status: AnchorStatus }),
   z.object({
     type: z.literal('anchor:takeover'),
+    areaId: Id.optional(),
     ...target,
     anchorId: Id,
     tabId: Id,
     url: z.string().optional()
   }),
-  z.object({ type: z.literal('aibo:reply'), ...target, anchorId: Id.optional(), text: z.string() }),
-  z.object({ type: z.literal('board:changed'), ...target, blockId: Id }),
+  z.object({
+    type: z.literal('aibo:reply'),
+    ...target,
+    areaId: Id.optional(),
+    anchorId: Id.optional(),
+    text: z.string()
+  }),
+  z.object({ type: z.literal('board:changed'), ...scoped, blockId: Id }),
   z.object({ type: z.literal('project:changed'), ...target }),
   z.object({ type: z.literal('channel:message'), channelId: Id, message: Payload }),
   z.object({ type: z.literal('channel:changed'), channelId: Id, messageId: Id.optional() }),

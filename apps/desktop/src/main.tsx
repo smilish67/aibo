@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { WorkspaceGate, workspacePath, projectPath, post, type ShellProps } from '@aibo/client'
-import type { BoardCard, WorkViewProps } from '@aibo/protocol'
+import type { BoardCard, FolderSelection, WorkViewProps } from '@aibo/protocol'
 import {
   ArrowLeft,
   AudioLines,
@@ -18,6 +18,7 @@ import {
   PanelLeft,
   Plus,
   Search,
+  Settings2,
   SquareArrowOutUpRight,
   UserPlus,
   VenetianMask,
@@ -44,33 +45,75 @@ import { clampRightSidebarPanelWidth } from './orca'
 import { Assistant, useConversation } from './assistant'
 import { replaceLink } from './links'
 import { Desk } from './desk'
+import { getProjectHome } from './documents/preferences'
 import { Global, useInbox } from './global'
 import { consumeLink, type DocumentTarget } from './links'
 import './style.css'
+import './machine.css'
+import { Machine, DesktopWelcome, FolderPicker, HostSelect, usePC } from './machine'
+import {
+  Areas,
+  scopeKey,
+  useAreas as useProjectAreasDisplay,
+  useProjectAreas,
+  Workspaces
+} from './areas'
+
+type Notice = { text: string; action: () => void; label: string }
+
+function useNotice() {
+  const [notice, set] = useState<Notice>()
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => set(undefined), 10000)
+    return () => clearTimeout(timer)
+  }, [notice])
+  const close = () => set(undefined)
+  const content = notice && (
+    <div className="d-toast" role="status">
+      {notice.text}
+      <button
+        onClick={() => {
+          close()
+          notice.action()
+        }}
+      >
+        {notice.label}
+      </button>
+      <button aria-label={notice.label + ' 알림 닫기'} onClick={close}>
+        <X size={15} />
+      </button>
+    </div>
+  )
+  return [content, set] as const
+}
 
 function Shell(props: ShellProps) {
   const { workspace, projectId: p, selectProject, projects, client } = props
   const root = workspacePath(workspace.id)
+  const areas = useProjectAreas(props)
+  const scoped = (project: string) => scopeKey(project, areas.selected(project))
+  const currentSlot = p ? scoped(p) : ''
   const [route, navigate] = useState<Route>()
+  const [homeVisits, visit] = useState<Record<string, number>>({})
   const [target, direct] = useState<Spotlight>()
   const [waiting, waitForProject] = useState<Spotlight>()
   const [documentTarget, openDocument] = useState<DocumentTarget>()
-  const [toast, show] = useState<{ text: string; undo?: () => void }>()
+  const activeChannel = useRef<string | undefined>(undefined)
+  const setActiveChannel = useCallback((id?: string) => {
+    activeChannel.current = id
+  }, [])
+  const [undoNotice, offerUndo] = useNotice()
+  const [replyNotice, show] = useNotice()
   const [background, queue] = useState<string>()
   const [refs, remember] = useState<Record<string, RefChip[]>>({})
   const [sights, update] = useState<Record<string, string>>({})
   const key = useRef(0)
   const writable = workspace.role !== 'guest'
   const notify: Host['notify'] = (text, undo) => {
-    if (undo) show({ text, undo })
+    if (undo) offerUndo({ text, action: undo, label: '실행 취소' })
     else queue(text)
   }
-  useEffect(() => {
-    if (toast) {
-      const t = setTimeout(() => show(undefined), 10000)
-      return () => clearTimeout(t)
-    }
-  }, [toast])
   useEffect(() => {
     if (!background) return
     const t = setTimeout(() => queue(undefined), 4200)
@@ -84,12 +127,12 @@ function Shell(props: ShellProps) {
       (e) => notify(failure(e))
     )
   }
-  const go = (section: Section, id?: string) => {
+  const go = (section: Section, id?: string, returnTo = route?.returnTo ?? p ?? undefined) => {
     waitForProject(undefined)
     if (id && (section === 'issues' || section === 'channels'))
       replaceLink(workspace.id, { kind: section === 'issues' ? 'issue' : 'thread', id })
     else replaceLink()
-    navigate({ section, id, key: ++key.current, returnTo: route?.returnTo ?? p ?? undefined })
+    navigate({ section, id, key: ++key.current, returnTo })
     direct(undefined)
   }
   useEffect(() => {
@@ -112,14 +155,46 @@ function Shell(props: ShellProps) {
     navigate(undefined)
     direct(undefined)
   }
-  function spot(event: Spotlight) {
+  function spot(event: Spotlight, requested = false) {
     if (!projects.some((x) => x.id === event.projectId)) {
       waitForProject(event)
       void props.refresh()
       return
     }
+    // A reply can arrive after the user switches desks. Offer navigation
+    // before opening *any* target, including global issues and threads.
+    if (!requested && event.type === 'aibo:spotlight') {
+      if (event.areaId && (event.projectId !== p || areas.selected(event.projectId) !== event.areaId)) {
+        const project = projects.find((row) => row.id === event.projectId)
+        const area = areas.list(event.projectId).find((row) => row.id === event.areaId)
+        const name = [event.projectId !== p && project?.name, area?.name].filter(Boolean).join(' · ')
+        show({
+          text: (name || '다른') + ' 작업공간에 답변이 도착했습니다.',
+          label: '작업공간 열기',
+          action: () => spot(event, true)
+        })
+        return
+      }
+      // Channel mentions belong to the conversation, independent of a desk.
+      if (
+        !event.areaId &&
+        event.tabId === 'channels' &&
+        (route?.section !== 'channels' || !event.channelId || activeChannel.current !== event.channelId)
+      ) {
+        show({
+          text: '채널에 답글이 도착했습니다.',
+          label: '답글 보기',
+          action: () => spot(event, true)
+        })
+        return
+      }
+    }
+    if (event.areaId) areas.choose(event.projectId, event.areaId)
     if (event.type === 'aibo:spotlight' && (event.tabId === 'issues' || event.tabId === 'channels')) {
-      go(event.tabId, event.blockId)
+      if (requested && event.areaId) {
+        selectProject(event.projectId)
+        go(event.tabId, event.blockId, event.projectId)
+      } else go(event.tabId, event.blockId)
       return
     }
     back(event.projectId)
@@ -145,9 +220,10 @@ function Shell(props: ShellProps) {
       if (project || p) focus(project || p!, id)
     } else go(kind === 'thread' ? 'channels' : 'issues', id)
   }
-  const chat = useConversation(props, notify)
+  const chat = useConversation(props, notify, areas.selected)
   const host: Host = {
     ...props,
+    setActiveChannel,
     root,
     notify,
     writable,
@@ -156,70 +232,80 @@ function Shell(props: ShellProps) {
     open,
     focus,
     ask: chat.ask,
-    chooseRefs: (id, list) => remember((all) => ({ ...all, [id]: list })),
+    chooseRefs: (id, list) => remember((all) => ({ ...all, [scoped(id)]: list })),
     insert: (id, cardType, payload) =>
       client.request<BoardCard>(projectPath(workspace.id, id) + '/board', post({ cardType, payload }))
   }
-  const [visited, keep] = useState<string[]>([])
-  useEffect(() => {
-    if (p) keep((list) => (list.includes(p) ? list : [...list, p]))
-  }, [p])
   const current = projects.find((v) => v.id === p)
-  const sight = route ? labels[route.section] : p ? sights[p] || '보드' : '작업공간'
+  const sight = route ? labels[route.section] : p ? sights[currentSlot] || '보드' : '워크스페이스'
   return (
     <Context.Provider value={host}>
-      <Layout
-        route={route}
-        back={back}
-        spot={spot}
-        assistant={
-          <Assistant
-            section={route?.section}
-            sight={sight}
-            refs={p ? (refs[p] ?? []) : []}
-            lines={p ? (chat.lines[p] ?? []) : []}
-            pending={!!p && !!chat.pending[p]}
-          />
-        }
-      >
-        {projects
-          .filter((v) => visited.includes(v.id) || v.id === p)
-          .map((v) => (
-            <Desk
-              key={v.id}
-              project={v}
-              active={!route && p === v.id}
-              target={target?.projectId === v.id ? target : undefined}
-              documentTarget={documentTarget?.projectId === v.id ? documentTarget : undefined}
-              setSight={(value) => update((prev) => ({ ...prev, [v.id]: value }))}
-            />
-          ))}
-        {!route && !current && <Welcome />}
-      </Layout>
-      {background && (
-        <div className="d-toast" style={toast ? { bottom: 80 } : undefined} role="status">
-          {background}
-          <button aria-label="알림 닫기" onClick={() => queue(undefined)}>
-            <X size={15} />
-          </button>
-        </div>
-      )}
-      {toast && (
-        <div className="d-toast" role="status">
-          {toast.text}
-          <button
-            onClick={() => {
-              show(undefined)
-              toast.undo?.()
+      <Areas.Provider value={areas}>
+        <Machine>
+          <Layout
+            route={route}
+            back={back}
+            visitProject={(id) => {
+              back(id)
+              if (!getProjectHome(props.user.id, id)) return
+              const slot = scoped(id)
+              visit((all) => ({ ...all, [slot]: (all[slot] ?? 0) + 1 }))
             }}
+            spot={spot}
+            assistant={
+              <Assistant
+                section={route?.section}
+                sight={sight}
+                refs={p ? (refs[currentSlot] ?? []) : []}
+                lines={p ? (chat.lines[currentSlot] ?? []) : []}
+                pending={!!p && !!chat.pending[currentSlot]}
+              />
+            }
           >
-            실행 취소
-          </button>
-          <button aria-label="실행 취소 알림 닫기" onClick={() => show(undefined)}>
-            <X size={15} />
-          </button>
-        </div>
-      )}
+            {areas.visited.map(({ p: id, area }) => {
+              const project = projects.find((v) => v.id === id)
+              if (!project) return null
+              const key = scopeKey(id, area)
+              const selected = currentSlot === key
+              return (
+                <Desk
+                  key={key}
+                  project={project}
+                  areaId={area}
+                  active={!route && selected}
+                  homeVisits={homeVisits[key] ?? 0}
+                  target={
+                    selected && target?.projectId === id && (!target.areaId || target.areaId === area)
+                      ? target
+                      : undefined
+                  }
+                  documentTarget={
+                    selected && documentTarget?.projectId === id ? documentTarget : undefined
+                  }
+                  setSight={(value) =>
+                    update((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
+                  }
+                />
+              )
+            })}
+            {!route && !current && <Welcome />}
+          </Layout>
+          {(background || replyNotice || undoNotice) && (
+            <div className="d-notices">
+              {background && (
+                <div className="d-toast" role="status">
+                  {background}
+                  <button aria-label="알림 닫기" onClick={() => queue(undefined)}>
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
+              {replyNotice}
+              {undoNotice}
+            </div>
+          )}
+        </Machine>
+      </Areas.Provider>
     </Context.Provider>
   )
 }
@@ -238,18 +324,22 @@ function newWindow() {
 function Layout({
   route,
   back,
+  visitProject,
   spot,
   children,
   assistant
 }: {
   route?: Route
   back: (p?: string) => void
+  visitProject: (id: string) => void
   spot: (s: Spotlight) => void
   children: React.ReactNode
   assistant: React.ReactNode
 }) {
   const h = useHost()
   const { workspace, workspaces, projects, projectId: p, network, user, writable, go, run, notify } = h
+  const pc = usePC()
+  const areas = useProjectAreasDisplay()
   const [modal, setModal] = useState<'project' | 'invite' | 'account'>()
   const [collapsed, toggle] = useState(false),
     [expanded, expand] = useState(true)
@@ -397,6 +487,12 @@ function Layout({
         <b className="d-truncate" aria-current="page">
           {route ? labels[route.section] : current?.name || '프로젝트'}
         </b>
+        {current && !route && areas.list(current.id).length > 1 && (
+          <>
+            <ChevronRight />
+            <span className="pc-breadcrumb d-truncate">{areas.current.name}</span>
+          </>
+        )}
         <span className="d-activity d-truncate" role="status" title={activity?.label}>
           {activity?.label}
         </span>
@@ -423,7 +519,7 @@ function Layout({
           {network === 'online' ? (
             <>
               <i />
-              {localReview ? '로컬 검토판' : '연결됨'}
+              {localReview ? '이 PC' : '연결됨'}
             </>
           ) : network === 'connecting' ? (
             '연결 중'
@@ -438,11 +534,11 @@ function Layout({
         <button onClick={newWindow} title={'새 창 (' + modKey + 'N)'}>
           <SquareArrowOutUpRight />
         </button>
-        <button title="계정 및 작업공간" className="d-avatar" onClick={() => setModal('account')}>
+        <button title="계정 및 워크스페이스" className="d-avatar" onClick={() => setModal('account')}>
           {user.name[0]}
         </button>
       </header>
-      <nav className="d-rail" aria-label="작업공간">
+      <nav className="d-rail" aria-label="워크스페이스">
         <button className="d-search" title="통합 검색" onClick={() => go('search')}>
           <Search />
           {!mini && (
@@ -451,7 +547,7 @@ function Layout({
             </>
           )}
         </button>
-        {!mini && <small>작업공간</small>}
+        {!mini && <small>워크스페이스</small>}
         {(Object.keys(sections) as (keyof typeof sections)[]).map((s) => {
           const Icon = sections[s]
           return (
@@ -487,24 +583,36 @@ function Layout({
         </div>
         {(mini || expanded) &&
           projects.map((v) => (
-            <button
-              key={v.id}
-              title={v.name}
-              data-testid={'project-switch-' + v.keyPrefix.toLowerCase()}
-              aria-current={p === v.id && !route}
-              onClick={() => back(v.id)}
-            >
-              {mini ? (
-                <b>{v.keyPrefix.slice(0, 2)}</b>
-              ) : (
-                <>
-                  {p === v.id ? <FolderOpen /> : <FolderClosed />}
-                  <span className="d-truncate">{v.name}</span>
-                  <code className="d-end">{v.keyPrefix}</code>
-                </>
-              )}
-            </button>
+            <div className="pc-project" key={v.id}>
+              <button
+                title={v.name}
+                data-testid={'project-switch-' + v.keyPrefix.toLowerCase()}
+                aria-current={p === v.id && !route}
+                onClick={() => visitProject(v.id)}
+              >
+                {mini ? (
+                  <b>{v.keyPrefix.slice(0, 2)}</b>
+                ) : (
+                  <>
+                    {p === v.id ? <FolderOpen /> : <FolderClosed />}
+                    <span className="d-truncate">{v.name}</span>
+                  </>
+                )}
+              </button>
+              {v.id === p && <Workspaces project={p} mini={mini} onSelect={() => back(v.id)} />}
+            </div>
           ))}
+        {localReview && (
+          <button
+            title="아이보 설정"
+            aria-label="아이보 설정"
+            className="pc-preferences"
+            onClick={() => pc.open()}
+          >
+            <Settings2 />
+            {!mini && '아이보 설정'}
+          </button>
+        )}
         {workspace.role === 'owner' && (
           <button title="멤버 초대" className="d-invite" onClick={() => setModal('invite')}>
             <UserPlus />
@@ -548,6 +656,7 @@ function Layout({
             change(right + (e.key === 'ArrowLeft' ? 16 : -16))
         }}
       />
+      {pc.dialog}
       {modal === 'project' && (
         <ProjectDialog
           close={close}
@@ -560,7 +669,7 @@ function Layout({
       {modal === 'invite' && (
         <Dialog title="멤버 초대" close={close}>
           <Entry
-            label="작업공간에 추가"
+            label="워크스페이스에 추가"
             submit={async (data) => {
               await h.client.request(h.root + '/invites', post(Object.fromEntries(data)))
               notify('멤버를 추가했습니다.')
@@ -587,8 +696,8 @@ function Layout({
           <div className="d-stack">
             {localReview && (
               <small>
-                이 PC의 로컬 검토판입니다. 자료는 %APPDATA%\AiboLocalReview에 저장됩니다. 마지막 창을
-                닫으면 전용 서버가 종료됩니다.
+                이 PC에서 서버가 함께 실행됩니다. 자료는 %APPDATA%\AiboLocalReview에 저장됩니다. 마지막
+                창을 닫으면 전용 서버가 종료됩니다.
               </small>
             )}
             <button
@@ -598,7 +707,7 @@ function Layout({
             >
               사용자 ID 복사
             </button>
-            <small>작업공간</small>
+            <small>워크스페이스</small>
             {workspaces.map((w) => (
               <button
                 key={w.id}
@@ -629,37 +738,56 @@ function Layout({
 }
 function ProjectDialog({ close, done }: { close: () => void; done: (p: string) => void }) {
   const { createProject } = useHost()
+  const pc = usePC()
+  const [directory, pick] = useState<FolderSelection>()
+  const [choice, select] = useState<string>()
+  const host = choice ?? pc.status?.settings.preferredHost ?? 'local'
   return (
     <Dialog title="프로젝트 만들기" close={close}>
       <Entry
         label="만들기"
         submit={async (data) => {
-          const p = await createProject({
+          const project = await createProject({
             name: String(data.get('name')).trim(),
-            keyPrefix: String(data.get('keyPrefix')).toUpperCase(),
-            description: String(data.get('description'))
+            keyPrefix:
+              String(data.get('keyPrefix') ?? '')
+                .trim()
+                .toUpperCase() || undefined,
+            description: String(data.get('description') ?? ''),
+            area: pc.status ? { host, directory } : undefined
           })
-          done(p.id)
+          done(project.id)
         }}
       >
         <label>
           프로젝트 이름
-          <input name="name" required maxLength={200} />
+          <input name="name" required maxLength={200} autoFocus />
         </label>
-        <label>
-          이슈 키
-          <input
-            name="keyPrefix"
-            pattern="[a-zA-Z][a-zA-Z0-9]{0,9}"
-            required
-            placeholder="영문으로 시작하는 1~10자"
-            style={{ textTransform: 'uppercase' }}
-          />
-        </label>
-        <label>
-          설명
-          <textarea name="description" maxLength={10000} />
-        </label>
+        {localReview && (
+          <>
+            {pc.status && <FolderPicker value={directory} change={pick} />}
+            {!directory && <small>아이보가 이 프로젝트의 작업 폴더를 만듭니다.</small>}
+            {(pc.status?.machines.length ?? 0) > 1 && <HostSelect value={host} change={select} />}
+          </>
+        )}
+        <details className="pc-advanced">
+          <summary>고급 옵션</summary>
+          <label>
+            이슈 키
+            <input
+              name="keyPrefix"
+              pattern="[a-zA-Z][a-zA-Z0-9]{0,9}"
+              maxLength={10}
+              placeholder="프로젝트 이름에서 자동 생성"
+              style={{ textTransform: 'uppercase' }}
+            />
+          </label>
+          <small>필요하면 영문으로 시작하는 1~10자를 입력하세요.</small>
+          <label>
+            설명
+            <textarea name="description" maxLength={10000} />
+          </label>
+        </details>
       </Entry>
     </Dialog>
   )
@@ -673,7 +801,8 @@ function Welcome() {
       <h2>{writable ? '첫 프로젝트를 시작하세요' : '참여 중인 프로젝트가 없습니다'}</h2>
       {writable && (
         <>
-          <p>프로젝트마다 보드와 작업 탭이 따로 저장됩니다.</p>
+          <p>프로젝트의 홈과 문서를 여러 작업공간에서 함께 사용합니다.</p>
+          <DesktopWelcome />
           <button className="d-primary" onClick={() => set(true)}>
             <Plus />
             프로젝트 만들기

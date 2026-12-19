@@ -6,14 +6,17 @@ import { FileText, LayoutGrid, NotebookPen, Upload } from 'lucide-react'
 import { Status, titleOf, updated, useEvents, useHost, type Spotlight } from './shared'
 import { matchesManifest, useCatalog } from './artifact'
 import { Documents } from './documents/workspace'
+import { scopePath } from './areas'
 import type { DocumentTarget } from './links'
 
 type Props = {
   p: string
+  areaId: string
   path: string
   cards: BoardCard[]
   reload: () => void
   active: boolean
+  homeActivation?: number
   open: (card: BoardCard) => void
   highlight: string | null
   onHighlight: (a: string | null) => void
@@ -34,6 +37,7 @@ export function Board({
       path={props.path}
       p={props.p}
       active={props.active}
+      homeActivation={props.homeActivation}
       target={documentTarget}
       title={documentTitle}
       reload={props.reload}
@@ -46,7 +50,7 @@ export function Board({
 }
 function Canvas(props: Props & { tools: ReactNode }) {
   const { client, writable, notify, run, ask, insert, chooseRefs } = useHost()
-  const { cards, p, path, active, reload, highlight, spot } = props
+  const { cards, p, areaId, path, active, reload, highlight, spot } = props
   const root = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null)
   const [handle, set] = useState<Handle>()
@@ -130,7 +134,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       chooseRefs(p, refs)
       if (client.state === 'online')
         try {
-          client.send({ ...event, summaries })
+          client.send({ ...event, summaries, areaId })
         } catch {
           notify('선택한 자료는 이 창에서만 참조합니다.')
         }
@@ -139,7 +143,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
     } else {
       if (client.state !== 'online') return notify('연결을 복구한 후 승격하세요.')
       try {
-        client.send(event)
+        client.send({ ...event, areaId })
         notify('전역 앱 승격을 요청했습니다.')
       } catch {
         notify('연결을 복구한 후 승격하세요.')
@@ -156,7 +160,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
         for (const c of changed) {
           const before = cards.find((v) => v.id === c.id)!
           await client.request(
-            path + '/board/' + c.id,
+            scopePath(path + '/board/' + c.id, areaId),
             updated('PUT', {
               ...before,
               payload: isDrive(before) ? { refType: 'drive' } : before.payload,
@@ -215,7 +219,12 @@ function Canvas(props: Props & { tools: ReactNode }) {
   useEffect(() => handle?.highlightAnchor(highlight), [handle, highlight])
   useEvents((e) => {
     // Desk reloads all inserted cards. Show artifacts only after the catalog check above.
-    if (e.type === 'aibo:insert_card' && e.projectId === p && e.cardType !== 'artifact')
+    if (
+      e.type === 'aibo:insert_card' &&
+      e.projectId === p &&
+      (!e.areaId || e.areaId === areaId) &&
+      e.cardType !== 'artifact'
+    )
       handle?.receive(e)
   })
   useEffect(() => {

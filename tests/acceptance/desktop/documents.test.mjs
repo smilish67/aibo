@@ -6,6 +6,12 @@ import { chromium, expect } from 'playwright/test'
 import { randomUUID } from 'node:crypto'
 import { desktop, checkShell } from './fixture.mjs'
 
+// Fixed bytes exercise the image upload without capturing window contents.
+const imageFixture = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1kAAAAASUVORK5CYII=',
+  'base64'
+)
+
 async function mounted(t) {
   const host = await desktop(t)
   const { page, button, field, response, root, api } = host
@@ -103,7 +109,7 @@ test('AF-03/04/19/20 · 제목 분할과 한글 조합, 캔버스 양방향 편�
     await btn('페이지 보기').click()
     await expect(doc.locator('affine-page-root')).toContainText('변경됨')
     assert.equal((await api(root + '/board')).filter((c) => c.payload.documentId === id).length, 1)
-    await btn('이 문서를 아마데우스에게 묻기').click()
+    await btn('이 문서를 아이보에게 묻기').click()
     await expect(page.locator('.d-assistant')).toContainText('리서치 노트')
     await expect(page.getByLabel('아이보에게 질문')).toBeFocused()
     await btn('보드로 돌아가기').click()
@@ -255,7 +261,7 @@ test('AF-44 · 파일을 실제로 저장하고 다시 열 때와 ZIP 내보내�
     )
     await expect(doc.locator('affine-paragraph').filter({ hasText: '확인할 내용' })).toBeVisible()
     await doc.locator('affine-paragraph').last().click()
-    const png = await editor.locator('.dp-header').screenshot()
+    const png = imageFixture
     await upload('이미지', '작업창.png', 'image/png', png)
     await expect(doc.locator('affine-image img').first()).toBeVisible()
     await doc.locator('affine-paragraph').first().click()
@@ -547,7 +553,7 @@ test('AF-43 · 문서 본문만 이미지와 인쇄로 내보내기, 캔버스�
       .toMatch(/자료 전달[\s\S]*첫 번째 문단[\s\S]*두 번째 문단/)
     assert.doesNotMatch(
       await page.evaluate(() => window.printSample),
-      /아마데우스|문서함|소스 코드|캐릭터제작소/
+      /아이보|아마데우스|문서함|소스 코드|캐릭터제작소/
     )
     await expect(page.locator('iframe[title="문서 출력"]')).toHaveCount(0)
     await btn('캔버스 보기').click()
@@ -848,7 +854,7 @@ test('첨부가 끝날 때 다른 프로젝트나 이슈를 열어도 최초 문
         release.resolve()
       })
       const action = picture ? '이미지' : '파일 첨부'
-      const buffer = picture ? await headline.screenshot() : Buffer.from('승인되지 않은 송출 없음')
+      const buffer = picture ? imageFixture : Buffer.from('승인되지 않은 송출 없음')
       const mimeType = picture ? 'image/png' : 'text/plain'
       await page.route(
         '**/files?documentAsset=*',

@@ -1,0 +1,240 @@
+import { spawn } from 'node:child_process'
+import { constants } from 'node:fs'
+import { access, realpath, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { delimiter, isAbsolute, join, resolve } from 'node:path'
+import { z } from 'zod'
+import { AgentChoice } from '@aibo/protocol'
+import { sql, type Query } from '../../db/connect.ts'
+import { fail, type Actor } from '../contract.ts'
+
+// Only the private Electron utility process sets this in memory. Never inherit it
+// in terminals, git or agents. The hosted server has no desktop capability.
+export const embedded = () => process.env.AIBO_DESKTOP_TOKEN?.length === 64
+export async function operator(db: Query, actor: Actor) {
+  if (!embedded() || actor.role !== 'owner') return false
+  return (await db.one(sql`SELECT id FROM users ORDER BY created_at,id LIMIT 1`))?.id === actor.user.id
+}
+export const HostId = z.string().regex(/^(local|wsl:[a-zA-Z0-9][. a-zA-Z0-9_-]{0,99})$/)
+export const windows = process.platform === 'win32'
+export type Launch = { file: string; args: string[]; cwd: string }
+const wsl = () => join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wsl.exe')
+export const providers = ['agy', 'codex', 'gemini', 'opencode', 'copilot', 'claude'] as const
+type Provider = (typeof providers)[number]
+export type Machine = { id: string; name: string; agents: Provider[]; git: boolean }
+type Tool = Provider | 'git' | 'pwsh' | 'powershell' | 'bash' | 'zsh' | 'sh' | 'node'
+export function cleanEnv() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([k, v]) =>
+        v !== undefined &&
+        !/^(AIBO_|DATABASE_URL$|PG|VOICE_|NODE_OPTIONS$|ELECTRON_|ORCA_|GIT_|HOST$|PORT$|DATA_ROOT$)/i.test(
+          k
+        )
+    )
+  ) as Record<string, string>
+}
+export function run(
+  { file, args, cwd }: Launch,
+  timeout = 10000,
+  signal?: AbortSignal
+): Promise<string> {
+  return new Promise((accept, reject) => {
+    const child = spawn(file, args, {
+      cwd,
+      env: cleanEnv(),
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      signal
+    })
+    const timer = setTimeout(() => {
+      child.kill()
+      reject(new Error('timed_out'))
+    }, timeout)
+    const data: Buffer[] = []
+    let length = 0
+    child.stdout.on('data', (chunk: Buffer) => {
+      length += chunk.length
+      if (length > 512 * 1024) child.kill()
+      else data.push(chunk)
+    })
+    child.once('error', () => {
+      clearTimeout(timer)
+      reject(new Error('unavailable'))
+    })
+    child.once('close', (code) => {
+      clearTimeout(timer)
+      if (code !== 0 || length > 512 * 1024) return reject(new Error('command_failed'))
+      const bytes = Buffer.concat(data)
+      accept(
+        bytes
+          .toString(bytes.includes(0) ? 'utf16le' : 'utf8')
+          .replace(/^\uFEFF/, '')
+          .trim()
+      )
+    })
+  })
+}
+async function native(tool: Tool) {
+  // Do not scan the active project or honor relative PATH entries.
+  const dirs = [
+    ...(windows
+      ? [
+          join(process.env.LOCALAPPDATA ?? '', 'agy', 'bin'),
+          ...(tool === 'opencode'
+            ? [join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@opencode', 'cli', 'bin')]
+            : []),
+          join(homedir(), '.local', 'bin'),
+          join(homedir(), '.opencode', 'bin'),
+          join(process.env.ProgramFiles ?? '', 'Git', 'cmd'),
+          join(process.env.SystemRoot ?? '', 'System32', 'WindowsPowerShell', 'v1.0')
+        ]
+      : [join(homedir(), '.local', 'bin'), join(homedir(), '.opencode', 'bin')]),
+    ...(process.env.PATH || '').split(delimiter)
+  ]
+  for (const dir of new Set(dirs)) {
+    if (!isAbsolute(dir)) continue
+    const path = join(dir, tool + (windows ? '.exe' : ''))
+    try {
+      await access(path, constants.X_OK)
+      if ((await stat(path)).isFile()) return await realpath(path)
+    } catch {
+      /* absent here */
+    }
+  }
+  return undefined
+}
+function linuxPath(cwd: string, host: string) {
+  const unc = /^\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)\\?(.*)$/i.exec(cwd)
+  if (!unc) return cwd
+  if (host !== 'wsl:' + unc[1]) fail(400, 'host_mismatch')
+  return '/' + unc[2].replaceAll('\\', '/')
+}
+function linux(host: string, cwd: string, args: string[]): Launch {
+  if (!windows || !HostId.safeParse(host).success || !host.startsWith('wsl:')) fail(400, 'invalid_host')
+  return {
+    file: wsl(),
+    cwd: homedir(),
+    args: ['--distribution', host.slice(4), '--cd', linuxPath(cwd, host), '--exec', ...args]
+  }
+}
+const cache = new Map<string, Promise<Map<Tool, string>>>()
+export function binaries(host: string) {
+  let current = cache.get(host)
+  if (!current) {
+    current = (async () => {
+      const tools: Tool[] = [
+        ...providers,
+        'git',
+        'node',
+        ...(host === 'local' && windows
+          ? (['pwsh', 'powershell'] as const)
+          : (['zsh', 'bash', 'sh'] as const))
+      ]
+      const map = new Map<Tool, string>()
+      if (host === 'local') {
+        await Promise.all(
+          tools.map(async (key) => {
+            const file = await native(key)
+            if (file) map.set(key, file)
+          })
+        )
+      } else {
+        // All script text is constant. Only known tool names are positional arguments.
+        const script =
+          'export PATH="$HOME/.local/bin:$HOME/.opencode/bin:/usr/local/bin:/usr/bin:/bin"; for name do file=$(command -v "$name") && printf "%s\\t%s\\n" "$name" "$file"; done; exit 0'
+        const names = await run(linux(host, '/', ['/bin/sh', '-c', script, 'aibo', ...tools]), 15000)
+        for (const line of names.split(/\r?\n/)) {
+          const [key, path] = line.split('\t')
+          if (tools.includes(key as Tool) && path?.startsWith('/')) map.set(key as Tool, path)
+        }
+      }
+      return map
+    })()
+    cache.set(host, current)
+    current.catch(() => cache.delete(host))
+  }
+  return current
+}
+export async function machines(refresh = false): Promise<Machine[]> {
+  if (refresh) cache.clear()
+  const hosts = ['local']
+  if (windows) {
+    const names = await run({ file: wsl(), cwd: homedir(), args: ['--list', '--quiet'] }, 8000).catch(
+      () => ''
+    )
+    for (const name of names.split(/\r?\n/).slice(0, 12)) {
+      const id = 'wsl:' + name.trim()
+      if (HostId.safeParse(id).success && !/docker-desktop|podman-machine/i.test(name)) hosts.push(id)
+    }
+  }
+  return (
+    await Promise.all(
+      hosts.map(async (id) => {
+        const files = await binaries(id).catch(() => null)
+        if (!files) return null
+        const name =
+          id === 'local'
+            ? windows
+              ? 'Windows'
+              : process.platform === 'darwin'
+                ? 'macOS'
+                : 'Linux'
+            : id.slice(4) + ' (WSL)'
+        return { id, name, agents: providers.filter((p) => files.has(p)), git: files.has('git') }
+      })
+    )
+  ).filter((x): x is Machine => x !== null)
+}
+export async function launch(host: string, tool: Tool, args: string[], cwd: string): Promise<Launch> {
+  const file = (await binaries(host)).get(tool)
+  if (!file) fail(422, 'missing_tool')
+  return host === 'local' ? { file, args, cwd: resolve(cwd) } : linux(host, cwd, [file, ...args])
+}
+export async function terminal(host: string, folder: string, choice: AgentChoice): Promise<Launch> {
+  if (!(await stat(folder).catch(() => null))?.isDirectory()) fail(422, 'folder_missing')
+  const files = await binaries(host)
+  if (choice.agent === 'shell') {
+    // Preserve the distribution's chosen login shell, including its normal environment.
+    if (host !== 'local')
+      return {
+        ...linux(host, folder, []),
+        args: ['--distribution', host.slice(4), '--cd', linuxPath(folder, host)]
+      }
+    const tool =
+      host === 'local' && windows
+        ? files.has('pwsh')
+          ? 'pwsh'
+          : 'powershell'
+        : files.has('zsh') && (process.env.SHELL?.endsWith('/zsh') || !files.has('bash'))
+          ? 'zsh'
+          : files.has('bash')
+            ? 'bash'
+            : 'sh'
+    return launch(host, tool, [], folder)
+  }
+  const args = choice.model ? ['--model', choice.model] : []
+  return launch(host, choice.agent, args, folder)
+}
+export async function git(host: string, folder: string, args: string[]) {
+  return run(
+    await launch(
+      host,
+      'git',
+      [
+        '-c',
+        'core.hooksPath=' + (windows && host === 'local' ? 'NUL' : '/dev/null'),
+        '-c',
+        'core.fsmonitor=false',
+        ...args
+      ],
+      folder
+    ),
+    60000
+  )
+}
+export async function worktreeDestination(host: string, path: string) {
+  if (host === 'local') return path
+  const dest = linuxPath(path, host)
+  return dest.startsWith('/') ? dest : run(linux(host, '/', ['/usr/bin/wslpath', '-u', dest]))
+}

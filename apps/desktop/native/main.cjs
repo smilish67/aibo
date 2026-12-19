@@ -49,7 +49,7 @@ function openDesktop(start = origin + '/') {
     title: 'Aibo',
     backgroundColor: '#0d0f13',
     webPreferences: {
-      ...(check ? { session: checkSession } : {}),
+      ...(check ? { session: checkSession } : local ? { preload: join(__dirname, 'preload.cjs') } : {}),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -85,6 +85,7 @@ function openDesktop(start = origin + '/') {
       .catch(() => finish(2))
     return
   }
+  if (local) require('./desktop.cjs').installPC(win, origin, profile)
   const trusted = () => desktop(wc.getURL(), origin)
   wc.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame) {
@@ -176,13 +177,11 @@ app.whenReady().then(async () => {
   const ses = check ? checkSession : session.defaultSession
   ses.setPermissionCheckHandler(
     (wc, permission, requestingOrigin, details) =>
-      !local && !check && microphone(origin, wc, permission, details, requestingOrigin)
+      !check && microphone(origin, wc, permission, details, requestingOrigin)
   )
   ses.setPermissionRequestHandler((wc, permission, callback, details) =>
     callback(
-      !check &&
-        (canCopy(origin, wc, permission, details) ||
-          (!local && microphone(origin, wc, permission, details)))
+      !check && (canCopy(origin, wc, permission, details) || microphone(origin, wc, permission, details))
     )
   )
   ses.setDevicePermissionHandler(() => false)

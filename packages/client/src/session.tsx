@@ -35,7 +35,12 @@ export interface ShellProps {
   selectWorkspace: (id: string) => void
   selectProject: (id: string) => void
   refresh: () => Promise<void>
-  createProject: (input: { name: string; keyPrefix: string; description?: string }) => Promise<Project>
+  createProject: (input: {
+    name: string
+    keyPrefix?: string
+    description?: string
+    area?: { host?: string; directory?: { path: string; signature: string } }
+  }) => Promise<Project>
   logout: () => Promise<void>
 }
 type Login = { user: User; deviceId: string }
@@ -89,7 +94,7 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
       }}
     >
       <Mark />
-      <h1>{signup ? '내 작업공간 만들기' : '로그인'}</h1>
+      <h1>{signup ? '내 계정 만들기' : '로그인'}</h1>
       {signup && (
         <label>
           이름
@@ -180,7 +185,7 @@ function Authenticated({ me, leave, shell: Shell }: { me: Login; leave: () => vo
       <div className="aibo-gate">
         <div className="aibo-access">
           <Mark />
-          {error ? '작업공간을 불러오지 못했습니다.' : '작업공간을 확인하고 있습니다.'}
+          {error ? '워크스페이스를 불러오지 못했습니다.' : '워크스페이스를 확인하고 있습니다.'}
           <button onClick={reload}>다시 연결</button>
           <button onClick={logout}>로그아웃</button>
         </div>

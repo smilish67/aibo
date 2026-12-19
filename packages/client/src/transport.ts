@@ -36,7 +36,7 @@ export const workspacePath = (id: string) => '/api/workspaces/' + encodeURICompo
 export const projectPath = (w: string, p: string) =>
   workspacePath(w) + '/projects/' + encodeURIComponent(p)
 export const post = (payload: unknown = {}) => ({ method: 'POST', body: JSON.stringify(payload) })
-type Instruction = { id: string; projectId: string; prompt: string; blockIds: string[] }
+type Instruction = { id: string; projectId: string; areaId?: string; prompt: string; blockIds: string[] }
 type Pending = Instruction & { sending?: true }
 const limit = 100
 // Conservative offline filter only. Core remains responsible for access and approval.
@@ -75,6 +75,7 @@ function valid(item: Pending) {
   return (
     safeId(item.id) &&
     safeId(item.projectId) &&
+    (item.areaId === undefined || safeId(item.areaId)) &&
     typeof item.prompt === 'string' &&
     item.prompt.length <= 32768 &&
     !!item.prompt.trim() &&
@@ -103,7 +104,9 @@ function readQueue(raw: string | null): Pending[] {
     if (
       !item ||
       typeof item !== 'object' ||
-      Object.keys(item).some((k) => !['id', 'projectId', 'prompt', 'blockIds', 'sending'].includes(k)) ||
+      Object.keys(item).some(
+        (k) => !['id', 'projectId', 'prompt', 'blockIds', 'areaId', 'sending'].includes(k)
+      ) ||
       ('sending' in item && item.sending !== true) ||
       !valid(item) ||
       !queueable(item)
@@ -343,12 +346,18 @@ export class WorkspaceClient implements AiboClient {
     }, delay)
   }
   // Only explicit assistant instructions are queued, never API calls, approvals, or codes.
-  async instruct(projectId: string, prompt: string, blockIds: string[] = []) {
+  async instruct(projectId: string, prompt: string, blockIds: string[] = [], areaId?: string) {
     const signal = this.#session.signal
     if (signal.aborted || this.state === 'expired') throw new RequestError(409, 'cannot_queue')
     if (typeof prompt !== 'string' || !Array.isArray(blockIds))
       throw new RequestError(400, 'invalid_instruction')
-    const item = { id: crypto.randomUUID(), projectId, prompt: prompt.trim(), blockIds: [...blockIds] }
+    const item = {
+      id: crypto.randomUUID(),
+      projectId,
+      ...(areaId && areaId !== 'main' ? { areaId } : {}),
+      prompt: prompt.trim(),
+      blockIds: [...blockIds]
+    }
     if (!valid(item)) throw new RequestError(400, 'invalid_instruction')
     const immediate = this.state === 'online' && !this.queued
     if (immediate) {
@@ -386,10 +395,12 @@ export class WorkspaceClient implements AiboClient {
       throw new RequestError(401, 'profile_changed')
     }
   }
-  #deliver({ id, projectId, prompt, blockIds }: Instruction, signal: AbortSignal) {
+  #deliver({ id, projectId, areaId, prompt, blockIds }: Instruction, signal: AbortSignal) {
     signal.throwIfAborted()
     return this.request<{ id: string; text: string; anchorId?: string; queued?: false }>(
-      projectPath(this.workspaceId, projectId) + '/instructions',
+      projectPath(this.workspaceId, projectId) +
+        '/instructions' +
+        (areaId ? '?area=' + encodeURIComponent(areaId) : ''),
       { ...post({ id, projectId, prompt, blockIds }), signal }
     )
   }

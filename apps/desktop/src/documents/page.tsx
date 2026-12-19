@@ -26,6 +26,7 @@ import {
   FileCode,
   FileText,
   History,
+  House,
   ImageDown,
   Printer,
   LayoutTemplate,
@@ -59,6 +60,8 @@ type Props = Binding & {
   restore: (id: string, revision: number) => void
   reload: () => void
   preferences: PreferenceActions
+  home?: string
+  chooseHome: (id?: string) => void
 }
 const labels = {
   ready: '저장됨',
@@ -108,6 +111,7 @@ export function Page(props: Props) {
   const details = path + '/documents/' + id
   const versions = useResource<Version[]>(pane === 'history' ? details + '/versions' : undefined)
   const starred = settings.starred.includes(id)
+  const isHome = props.home === id
   const archived = state?.phase === 'archived'
   const revoked = state?.phase === 'revoked'
   const display = state?.title || '제목 없음'
@@ -255,7 +259,10 @@ export function Page(props: Props) {
           updated('PUT', { revision: sync.revision, ...data })
         )
         if (data.archived) {
-          props.dismiss()
+          if (current.current === sync) {
+            if (sync.dirty) await sync.pull()
+            else props.dismiss()
+          }
           notify('문서를 휴지통으로 옮겼습니다.', () => props.restore(id, saved.revision))
           return
         }
@@ -349,10 +356,15 @@ export function Page(props: Props) {
   return (
     <section className="dp-page" data-mode={mode} aria-label="문서 편집기">
       <header className="dp-header">
-        <button aria-label="보드로 돌아가기" title="보드로 돌아가기" onClick={goBack}>
+        <button aria-label="보드로 돌아가기" title="프로젝트 자료로 돌아가기" onClick={goBack}>
           <ArrowLeft />
-          <span>보드</span>
+          <span>자료</span>
         </button>
+        {isHome && !archived && !revoked && (
+          <span className="dp-home" title="프로젝트 홈">
+            <House aria-label="프로젝트 홈" />
+          </span>
+        )}
         {tools}
         <span className="dp-space" />
         {!!engine && !revoked && !archived && (
@@ -463,15 +475,15 @@ export function Page(props: Props) {
               </button>
               {writable && !archived && (
                 <button
-                  title="이 문서를 아마데우스에게 묻기"
-                  aria-label="이 문서를 아마데우스에게 묻기"
+                  title="이 문서를 아이보에게 묻기"
+                  aria-label="이 문서를 아이보에게 묻기"
                   onClick={() => {
                     chooseRefs(p, [{ id, title: display }])
                     document.querySelector<HTMLTextAreaElement>('.d-assistant textarea')?.focus()
                   }}
                 >
                   <Sparkles />
-                  아마데우스에 묻기
+                  아이보에게 묻기
                 </button>
               )}
             </div>
@@ -513,6 +525,17 @@ export function Page(props: Props) {
                 <History />
                 버전 기록
               </button>
+              {(!archived || isHome) && (
+                <button
+                  onClick={() => {
+                    dismiss()
+                    props.chooseHome(isHome ? undefined : id)
+                  }}
+                >
+                  <House />
+                  {isHome ? '프로젝트 홈 해제' : '프로젝트 홈으로 지정'}
+                </button>
+              )}
               {writable && (
                 <button
                   onClick={() => {

@@ -184,6 +184,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   async function create(name: string, key: string) {
     await page.locator('nav').getByTitle('프로젝트 만들기').click()
     await field('프로젝트 이름').fill(name)
+    await dialog.getByText('고급 옵션', { exact: true }).click()
     await field('이슈 키').fill(key)
     await button('만들기').click()
     await dialog.waitFor({ state: 'hidden' })
@@ -219,7 +220,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await page.mouse.down()
   await page.mouse.move(box.x + 660, box.y + 240, { steps: 9 })
   await page.mouse.up()
-  const ask = page.getByRole('button', { name: /아마데우스에 묻기/ })
+  const ask = page.getByRole('button', { name: /아이보에게 묻기/ })
   await ask.waitFor()
   await page.locator('.d-context span').nth(1).waitFor()
   await cards.evaluateAll((list) =>

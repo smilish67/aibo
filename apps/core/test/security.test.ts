@@ -8,17 +8,19 @@ import { connect, sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import type { Actor, Context } from '../src/contract.ts'
 import { installSecurity } from '../src/security/index.ts'
+import { installDesk } from '../src/desk/index.ts'
 import { assistant } from '../src/assistant/index.ts'
 import { Project, ServerEvent, Workspace } from '@aibo/protocol'
 
 delete process.env.PUBLIC_ORIGIN
 for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
 
-async function fixture(t: TestContext, includeAssistant = false) {
+async function fixture(t: TestContext, includeAssistant = false, includeDesk = false) {
   const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
   let ctx!: Context
   const app = await createApp(db, [
     installSecurity,
+    ...(includeDesk ? [installDesk] : []),
     ...(includeAssistant
       ? [
           assistant({}, async (_actor, request) => {
@@ -615,4 +617,83 @@ test('configured HTTPS cookie and CSRF checks reject missing browser origins and
   }
   const valid = await app.inject({ url: '/api/auth/me', headers: { cookie: cookie.split(';')[0] } })
   assert.equal(valid.statusCode, 200)
+})
+
+test('workspace members share project notes but never receive another person’s anchor over HTTP or WS', async (t) => {
+  const f = await fixture(t, true, true)
+  const a = await f.account(),
+    b = await f.account()
+  const p = Project.parse(await f.api(a.path + '/projects', a.cookie, 'POST', { name: '자료 정리' }))
+  await f.api(a.path + '/invites', a.cookie, 'POST', { userId: b.actor.user.id, role: 'member' })
+  const root = a.path + '/projects/' + p.id
+  const area = await f.api(root + '/areas', a.cookie, 'POST', { name: '외부 검토' })
+  const owner = await f.socket(a.cookie, a.actor.workspaceId)
+  const other = await f.socket(b.cookie, a.actor.workspaceId)
+  const own: ServerEvent[] = [],
+    peer: ServerEvent[] = []
+  owner.on('message', (data) => own.push(ServerEvent.parse(JSON.parse(data.toString()))))
+  other.on('message', (data) => peer.push(ServerEvent.parse(JSON.parse(data.toString()))))
+  for (const areaId of ['main', area.id]) {
+    const suffix = areaId === 'main' ? '' : '?area=' + areaId
+    const result = await f.api(root + '/instructions' + suffix, a.cookie, 'POST', {
+      id: randomUUID(),
+      projectId: p.id,
+      prompt: '개인 검토 작업을 시작해 줘'
+    })
+    assert.ok(result.anchorId)
+    const card = (await f.api(root + '/board' + suffix, a.cookie)).find(
+      (c: { id: string }) => c.id === result.anchorId
+    )
+    assert.equal(card.cardType, 'anchor')
+    const target = root + '/board/' + card.id
+    const moved = await f.api(target + suffix, a.cookie, 'PUT', { ...card, x: 107 })
+    await f.api(target, b.cookie, 'PUT', { ...moved, x: 41 }, 404)
+    if (suffix) {
+      await f.api(target, a.cookie, 'PUT', { ...moved, x: 41 }, 404)
+      await f.api(root + '/board' + suffix, b.cookie, 'GET', undefined, 404)
+      await f.api(target + suffix, b.cookie, 'PUT', { ...moved, x: 41 }, 404)
+    }
+  }
+  assert.deepEqual(await f.api(root + '/board', b.cookie), [])
+  const note = await f.api(root + '/board', a.cookie, 'POST', {
+    cardType: 'material',
+    payload: { title: '함께 보기' }
+  })
+  for (const ws of [owner, other]) {
+    await new Promise<void>((resolve, reject) => {
+      const end = setTimeout(() => reject(Error('missing WS barrier')), 3000)
+      ws.on('message', (data) => {
+        if (JSON.parse(data.toString()).type === 'ws:pong') {
+          clearTimeout(end)
+          resolve()
+        }
+      })
+      ws.send(JSON.stringify({ type: 'ws:ping' }))
+    })
+  }
+  const inserted = own.filter((e) => e.type === 'aibo:insert_card' && e.cardType === 'anchor')
+  assert.deepEqual(
+    inserted.map((e) => ('areaId' in e ? e.areaId : null)),
+    ['main', area.id]
+  )
+  assert.deepEqual(
+    own.filter((e) => e.type === 'aibo:spotlight').map((e) => e.areaId),
+    ['main', area.id]
+  )
+  // The member receives generic notices for their own attempted writes.
+  const cards = peer.filter((e) => e.type !== 'ws:pong' && e.type !== 'auth:notice')
+  assert.deepEqual(
+    cards.map((e) => e.type),
+    ['aibo:insert_card']
+  )
+  assert.equal(cards[0].type === 'aibo:insert_card' && cards[0].payload.blockId, note.id)
+  for (const card of inserted) {
+    assert(card.type === 'aibo:insert_card')
+    assert(!JSON.stringify(peer).includes(String(card.payload.blockId)))
+  }
+  assert(!JSON.stringify(peer).includes('개인 검토'))
+  assert.deepEqual(
+    (await f.api(root + '/board', b.cookie)).map((c: { id: string }) => c.id),
+    [note.id]
+  )
 })

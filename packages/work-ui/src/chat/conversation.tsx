@@ -74,7 +74,7 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
       <div>
         {kindOf(room)} ·{' '}
         {room.isSolo
-          ? '아마데우스와 나'
+          ? '아이보와 나'
           : dm
             ? members.map((x) => x.name).join(', ')
             : nameOf(w.people, room.createdBy) + ' 님이 개설'}{' '}

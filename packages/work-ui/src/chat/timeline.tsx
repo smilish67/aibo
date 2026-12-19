@@ -67,8 +67,7 @@ export function JumpToLatestButton({
     </div>
   )
 }
-export const nameOf = (people: Person[], id: string) =>
-  id === 'aibo' ? '아마데우스' : person(people, id)
+export const nameOf = (people: Person[], id: string) => (id === 'aibo' ? '아이보' : person(people, id))
 export function Avatar({ id, name }: { id: string; name: string }) {
   const hue = Array.from(id).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0)
   return (

@@ -5,7 +5,7 @@ import { driveId } from '../../../../packages/adapters/src/google/index.ts'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { readPersonal } from '../security/google.ts'
-import { access, projectKeys, projectRoot, lockProject } from './access.ts'
+import { access, audience, projectKeys, projectRoot, lockProject } from './access.ts'
 
 const path = projectRoot + '/board'
 const input = z.strictObject({
@@ -131,6 +131,11 @@ async function validate(
 }
 // Only the reader's board response needs Google metadata. Assistant selection
 // and other internal reads never contact Drive or receive even a legacy title.
+// Reuse the same visibility rule for reads and edits. An anchor contains
+// a private goal and belongs to exactly one user's working folder.
+const visibleCard = (actor: Actor) => sql`(b.card_type <> 'anchor' OR EXISTS(
+  SELECT 1 FROM session_anchors s WHERE s.id=b.id AND s.project_id=b.project_id
+  AND s.area_id=${actor.areaId ?? 'main'} AND s.user_id=${actor.user.id}))`
 export async function board(
   ctx: Context,
   actor: Actor,
@@ -139,7 +144,9 @@ export async function board(
 ): Promise<BoardCard[]> {
   const stored = await ctx.db.rows<Row>(
     sql`SELECT b.* FROM board_cards b LEFT JOIN project_documents d ON b.id=d.card_id
-      WHERE b.project_id=${p} AND d.archived_at IS NULL ORDER BY b.created_at,b.id`
+      WHERE b.project_id=${p} AND d.archived_at IS NULL
+      AND ${visibleCard(actor)}
+      ORDER BY b.created_at,b.id`
   )
   const rows = stored.map(card)
   const fileIds = rows
@@ -250,9 +257,10 @@ export async function announceCard(ctx: Context, actor: Actor, c: BoardCard) {
     return
   }
   await ctx.security.publish(
-    { workspaceId: actor.workspaceId },
+    c.cardType === 'anchor' ? audience(actor) : { workspaceId: actor.workspaceId },
     {
       type: 'aibo:insert_card',
+      ...(c.cardType === 'anchor' ? { areaId: actor.areaId ?? 'main' } : {}),
       projectId: c.projectId,
       cardType: c.cardType,
       payload: { ...c, blockId: c.id }
@@ -303,7 +311,7 @@ export function installBoard(ctx: Context) {
     const item = BoardCard.required({ revision: true }).parse(req.body)
     if (item.id !== id || item.projectId !== projectId) fail(400, 'wrong_card')
     const existing = await db.one<Row>(
-      sql`SELECT * FROM board_cards WHERE project_id=${projectId} AND id=${id}`
+      sql`SELECT b.* FROM board_cards b WHERE b.project_id=${projectId} AND b.id=${id} AND ${visibleCard(actor)}`
     )
     if (!existing || item.cardType !== existing.card_type) fail(404, 'unknown_card')
     const immutable =
@@ -316,7 +324,13 @@ export function installBoard(ctx: Context) {
       payload_json=${JSON.stringify(payload)},revision=revision+1,updated_at=${new Date().toISOString()}
       WHERE project_id=${projectId} AND id=${id} AND revision=${item.revision} RETURNING *`)
     if (!result) fail(409, 'stale_card')
-    await ctx.security.publish({ workspaceId }, { type: 'board:changed', projectId, blockId: id })
+    const personal = item.cardType === 'anchor'
+    await ctx.security.publish(personal ? audience(actor) : { workspaceId }, {
+      type: 'board:changed',
+      projectId,
+      blockId: id,
+      ...(personal ? { areaId: actor.areaId ?? 'main' } : {})
+    })
     if (item.cardType === 'live_ref' && payload.refType === 'drive')
       return { ...card(result), payload: unavailableDrive() }
     if (item.cardType === 'live_ref' && payload.refType === 'thread')
