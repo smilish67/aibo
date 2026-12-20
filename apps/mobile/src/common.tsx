@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -55,17 +56,29 @@ export function useEvent(fn: (e: ServerEvent) => void) {
 
 // Invalidate on reconnect and relevant workspace events. Never show the previous path's snapshot.
 export function useData<T>(path: string | null, events: ServerEvent['type'][] = [], interval = 0) {
-  const { client } = useMobile()
+  const { client, deviceId } = useMobile()
   const [version, setVersion] = useState(0)
   const refresh = useCallback(() => setVersion((n) => n + 1), [])
   const [result, set] = useState<{ path: string; data?: T; error?: unknown }>()
+  // Some snapshots (e.g. a one-use challenge) cannot be shown while revalidating.
+  const reset = useCallback(() => {
+    set(undefined)
+    refresh()
+  }, [refresh])
   useEvent((e) => {
     if (e.type === 'ws:ready' || events.includes(e.type)) refresh()
   })
-  useEffect(() => {
-    if (!path) return
+  useLayoutEffect(() => {
+    if (!path) {
+      set(undefined)
+      return
+    }
     const abort = new AbortController()
-    client.request<T>(path, { signal: abort.signal }).then(
+    // Reconnecting can replace the login without changing this URL. Invalidate
+    // account-bound results before paint, even for same-path retries.
+    const headers = path.startsWith('/api/google/') ? { 'X-Aibo-Device': deviceId } : undefined
+    if (headers) set(undefined)
+    client.request<T>(path, { signal: abort.signal, headers }).then(
       (data) => {
         if (!abort.signal.aborted) set({ path, data })
       },
@@ -74,7 +87,7 @@ export function useData<T>(path: string | null, events: ServerEvent['type'][] = 
       }
     )
     return () => abort.abort()
-  }, [client, path, version])
+  }, [client, deviceId, path, version])
   useEffect(() => {
     if (!path) return
     const resume = () => {
@@ -87,7 +100,7 @@ export function useData<T>(path: string | null, events: ServerEvent['type'][] = 
       document.removeEventListener('visibilitychange', resume)
     }
   }, [path, interval, refresh])
-  return { ...(result?.path === path ? result : undefined), refresh }
+  return { ...(result?.path === path ? result : undefined), refresh, reset }
 }
 
 export function Failed({ error, refresh }: { error?: unknown; refresh: () => void }) {

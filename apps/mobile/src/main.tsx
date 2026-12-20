@@ -47,6 +47,11 @@ function Shell(props: ShellProps) {
   const [terminal, showTerminal] = useState(false)
   const [focus, setFocus] = useState<Focus>()
   const [modal, setModal] = useState<Modal>(null)
+  useEffect(() => {
+    if (location.hash !== '#google-briefing' || location.search) return
+    window.history.replaceState(window.history.state, '', location.pathname)
+    setModal('brief')
+  }, [])
   const [toast, setToast] = useState('')
   // Session-only state. A delayed response can update only the original project's draft.
   const [drafts, setDrafts] = useState(new Map<string, Draft>())
@@ -360,6 +365,7 @@ function Shell(props: ShellProps) {
           {page === 'home' && (
             <Stage
               key={projectId}
+              covered={modal !== null}
               lines={history.get(projectId ?? '') ?? []}
               line={(from, text, links) => {
                 return append(projectId ?? '', { from, text, links })
@@ -375,7 +381,7 @@ function Shell(props: ShellProps) {
                 return () => {
                   if (voiceTurn.current !== turn) return
                   voiceTurn.current = undefined
-                  if (turn.target) target(turn.target)
+                  if (turn.target && !document.hidden) target(turn.target)
                 }
               }}
               receive={(r) => receive(r, 'http')}
@@ -478,7 +484,7 @@ function Chrome({
   workProps: WorkViewProps
 }) {
   const { workspace, character, projectId, projects, network, queued, choose, openBrief } = useMobile()
-  const inbox = useInbox()
+  const inbox = useInbox(modal === 'brief')
   const channels = useData<{ unreadCount: number }[]>(workspacePath(workspace.id) + '/channels', [
     'channel:message',
     'channel:changed'

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   enableAudio,
   instructionLabel,
@@ -34,6 +34,7 @@ export type Reply = {
 }
 export type Line = { receipt?: string; from: 'me' | 'aibo'; text: string; links?: Reply['links'] }
 type Props = {
+  covered: boolean
   lines: Line[]
   line: (from: Line['from'], text: string, links?: Line['links']) => (() => void) | undefined
   draft: Draft
@@ -66,9 +67,69 @@ function Orbit() {
   )
 }
 
-export function Stage({ lines, line, draft, update, begin, hold, receive }: Props) {
+type VoiceHealth = { ready: boolean; workerReady?: boolean; workerSttReady?: boolean }
+type VoiceAttempt = { controller: AbortController; finish?: () => void }
+
+async function recordAudio(stream: MediaStream, attempt: VoiceAttempt, started: () => void) {
+  const { signal } = attempt.controller
+  const recorder = new MediaRecorder(stream)
+  const chunks: Blob[] = []
+  let timer: number | undefined
+  let finished = false
+  const listeners = new AbortController()
+  const options = { signal: listeners.signal }
+  try {
+    return await new Promise<Blob>((resolve, reject) => {
+      const interrupt = () => reject(Error('recording_interrupted'))
+      signal.addEventListener('abort', interrupt, options)
+      for (const track of stream.getTracks()) {
+        track.addEventListener('ended', interrupt, options)
+        track.addEventListener('mute', interrupt, options)
+      }
+      recorder.addEventListener('error', interrupt, options)
+      recorder.addEventListener('pause', interrupt, options)
+      recorder.addEventListener(
+        'dataavailable',
+        (e) => {
+          if (e.data.size) chunks.push(e.data)
+        },
+        options
+      )
+      recorder.addEventListener(
+        'stop',
+        () => {
+          // A device loss can stop the recorder with a perfectly valid partial clip.
+          if (
+            !finished ||
+            !stream.active ||
+            stream.getTracks().some((t) => t.muted || t.readyState === 'ended')
+          )
+            return interrupt()
+          resolve(new Blob(chunks, { type: recorder.mimeType }))
+        },
+        options
+      )
+      recorder.start()
+      attempt.finish = () => {
+        if (finished) return
+        if (recorder.state !== 'recording') return interrupt()
+        finished = true
+        recorder.stop()
+      }
+      timer = window.setTimeout(attempt.finish, 60000)
+      started()
+    })
+  } finally {
+    clearTimeout(timer)
+    listeners.abort()
+    attempt.finish = undefined
+    if (recorder.state !== 'inactive') recorder.stop()
+  }
+}
+
+export function Stage({ covered, lines, line, draft, update, begin, hold, receive }: Props) {
   const { workspace, projectId, character, choose, client, network, notify, openBrief } = useMobile()
-  const health = useData<{ ready: boolean }>(workspacePath(workspace.id) + '/voice/health', [], 20000)
+  const health = useData<VoiceHealth>(workspacePath(workspace.id) + '/voice/health', [], 20000)
   const { playing, stop, speak, frame, caption } = useSpeech(workspace.id)
   const { text = '', blocks = [], file, expanded = false, error } = draft
   const expand = (expanded: boolean) => update({ expanded })
@@ -78,12 +139,12 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
   const meter = useRef<HTMLOutputElement>(null)
   const samples = useRef<number[]>([])
   const diagnostics = new URLSearchParams(location.search).get('field') === '1'
-  const [listening, working] = useState(false)
-  const busy = listening || draft.busy
-  const [recording, record] = useState(false)
+  const [phase, setPhase] = useState<'idle' | 'waiting' | 'recording'>('idle')
+  const busy = phase === 'waiting' || draft.busy
+  const recording = phase === 'recording'
+  const cancellable = phase === 'waiting' && !draft.busy
   const [voiceFailure, fail] = useState(false)
-  const recorder = useRef<MediaRecorder | null>(null)
-  const controller = useRef(new AbortController())
+  const voiceAttempt = useRef<VoiceAttempt | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const history = useRef<HTMLDivElement>(null)
   const pull = usePull('up', openBrief)
@@ -134,8 +195,11 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
     }
   }
   const canRecord = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
-  const ready = health.data?.ready && network === 'online' && canRecord
-  const fallback = !!health.error || (!ready && !!health.data) || network === 'offline' || voiceFailure
+  const { workerSttReady, workerReady, ready } = health.data ?? {}
+  const micReady = (workerSttReady ?? workerReady ?? ready) && network === 'online' && canRecord
+  const playbackReady = useRef(false)
+  const fallback =
+    !!health.error || (!micReady && !!health.data) || network === 'offline' || voiceFailure
   const active = expanded || fallback
 
   useEffect(() => {
@@ -146,123 +210,112 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight
   }, [lines, expanded, problemCount])
-  useEffect(
-    () => () => {
-      controller.current.abort()
+  function cancelRecording() {
+    const attempt = voiceAttempt.current
+    if (!attempt) return
+    voiceAttempt.current = null
+    attempt.controller.abort()
+    setPhase('idle')
+  }
+  // Edits take priority over a pending transcript, even if the text later changes back.
+  useLayoutEffect(() => cancelRecording, [client, projectId, micReady, guest, text, file, draft.blocks])
+  useLayoutEffect(() => {
+    // Synthesis can become unavailable while we wait for an answer.
+    playbackReady.current = !!ready && network === 'online'
+    if (!playbackReady.current) stop()
+  }, [ready, network, stop])
+  useLayoutEffect(() => {
+    if (covered) {
+      // Never keep the microphone live behind a private approval or code field.
       cancelRecording()
-    },
-    []
-  )
-  useEffect(() => {
-    if (!ready) {
-      cancelRecording()
-      record(false)
       stop()
     }
-  }, [ready, stop])
+  }, [covered, stop])
   useEffect(() => {
-    function hide() {
-      if (document.hidden) {
-        cancelRecording()
-        record(false)
-      }
+    function suspend() {
+      cancelRecording()
+      stop()
     }
+    function hide() {
+      if (document.hidden) suspend()
+    }
+    // Observe the disconnect itself, even if React batches it with the reconnect.
+    const unwatch = client.watch(() => {
+      if (client.state !== 'online') suspend()
+    })
     document.addEventListener('visibilitychange', hide)
-    return () => document.removeEventListener('visibilitychange', hide)
-  }, [])
-  function cancelRecording() {
-    const r = recorder.current
-    recorder.current = null
-    if (!r) return
-    r.onstop = null
-    r.stream.getTracks().forEach((t) => t.stop())
-    if (r.state !== 'inactive') r.stop()
-  }
+    window.addEventListener('pagehide', suspend)
+    return () => {
+      unwatch()
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', suspend)
+    }
+  }, [client, stop])
   async function mic() {
     if (playing) {
       stop()
       return
     }
-    if (recording) {
-      if (recorder.current?.state === 'recording') recorder.current.stop()
+    if (voiceAttempt.current) {
+      if (cancellable) cancelRecording()
+      else voiceAttempt.current.finish?.()
       return
     }
+    if (covered || !micReady || busy || document.hidden || client.state !== 'online') return
+    const attempt: VoiceAttempt = { controller: new AbortController() }
+    voiceAttempt.current = attempt
+    const { signal } = attempt.controller
     show('')
-    working(true)
-    let stream: MediaStream | undefined
+    setPhase('waiting')
+    let failure = '마이크 권한과 음성 연결을 확인하세요.'
     try {
-      await enableAudio()
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      if (controller.current.signal.aborted || document.hidden || client.state !== 'online') {
-        stream.getTracks().forEach((t) => t.stop())
+      if (playbackReady.current) await enableAudio()
+      if (signal.aborted) return
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      let audio: Blob
+      try {
+        if (signal.aborted || document.hidden || client.state !== 'online') return
+        failure = '녹음할 수 없어 텍스트로 전환했어요.'
+        audio = await recordAudio(stream, attempt, () => {
+          setPhase('recording')
+          fail(false)
+          expand(false)
+        })
+      } finally {
+        // getUserMedia itself cannot be aborted and may resolve after a retry.
+        stream.getTracks().forEach((track) => track.stop())
+      }
+      if (signal.aborted) return
+      setPhase('waiting')
+      failure = '음성을 인식할 수 없어요. 텍스트로 입력해 주세요.'
+      const spoken = (await transcribe(workspace.id, audio, signal)).trim()
+      if (signal.aborted || document.hidden || client.state !== 'online') return
+      if (!spoken) throw Error()
+      if (text.trim() || file) {
+        const combined = text + (text && !/\s$/.test(text) ? ' ' : '') + spoken
+        if (combined.length > 32768) {
+          update({
+            expanded: true,
+            error: '입력 한도를 넘어 받아쓰기를 추가하지 못했어요. 문장을 줄여 주세요.'
+          })
+          return
+        }
+        update({ text: combined, expanded: true, focus: true, error: '' })
         return
       }
-      const r = (recorder.current = new MediaRecorder(stream))
-      const chunks: Blob[] = []
-      r.ondataavailable = (e) => {
-        if (e.data.size) chunks.push(e.data)
-      }
-      r.onerror = () => {
-        cancelRecording()
-        record(false)
-        fail(true)
-        show('녹음할 수 없어 텍스트로 전환했어요.')
-      }
-      r.onstop = async () => {
-        r.stream.getTracks().forEach((t) => t.stop())
-        recorder.current = null
-        record(false)
-        working(true)
-        try {
-          const spoken = (
-            await transcribe(
-              workspace.id,
-              new Blob(chunks, { type: r.mimeType }),
-              controller.current.signal
-            )
-          ).trim()
-          if (!spoken) throw Error()
-          if (controller.current.signal.aborted) return
-          if (text.trim() || file) {
-            const combined = text + (text && !/\s$/.test(text) ? ' ' : '') + spoken
-            if (combined.length > 32768) {
-              update({
-                expanded: true,
-                error: '입력 한도를 넘어 받아쓰기를 추가하지 못했어요. 문장을 줄여 주세요.'
-              })
-              return
-            }
-            update({ text: combined, expanded: true, focus: true, error: '' })
-            return
-          }
-          await send(spoken, true)
-        } catch {
-          fail(true)
-          show('음성을 인식할 수 없어요. 텍스트로 입력해 주세요.')
-        } finally {
-          working(false)
-        }
-      }
-      r.start()
-      record(true)
-      fail(false)
-      expand(false)
+      await send(spoken, signal)
     } catch {
-      stream?.getTracks().forEach((t) => t.stop())
+      if (signal.aborted) return
       fail(true)
-      show('마이크 권한과 음성 연결을 확인하세요.')
+      show(failure)
     } finally {
-      working(false)
+      if (voiceAttempt.current === attempt) {
+        voiceAttempt.current = null
+        setPhase('idle')
+      }
     }
   }
-  useEffect(() => {
-    if (!recording) return
-    const timer = setTimeout(() => {
-      if (recorder.current?.state === 'recording') recorder.current.stop()
-    }, 60000)
-    return () => clearTimeout(timer)
-  }, [recording])
-  async function send(raw: string, voice = false) {
+  async function send(raw: string, voice?: AbortSignal) {
     const prompt = raw.trim()
     if (!projectId && file) {
       choose()
@@ -288,7 +341,7 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
     // belong to another device). Keep the stage mounted until playback ends.
     const release = voice ? hold(projectId ?? '') : undefined
     async function readAnswer(body: string) {
-      if (!voice || !character || !ready || controller.current.signal.aborted) return
+      if (!voice || !character || !playbackReady.current || voice.aborted) return
       try {
         await speak({ handle: character.manifest.handle, text: body, emotion: 'neutral' })
       } catch {
@@ -513,7 +566,7 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
                   <button
                     type="button"
                     className="file"
-                    disabled={busy}
+                    disabled={draft.busy}
                     onClick={() => update({ file: undefined })}
                   >
                     {file.name}
@@ -524,7 +577,7 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
                   <button
                     type="button"
                     className="file"
-                    disabled={busy}
+                    disabled={draft.busy}
                     onClick={() => update({ blocks: undefined })}
                   >
                     보드 참조 {blocks.length}개<X />
@@ -537,7 +590,7 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
                       <input
                         type="file"
                         aria-label="사진 또는 파일 첨부"
-                        disabled={busy}
+                        disabled={draft.busy}
                         onChange={(e) => {
                           update({ file: e.target.files?.[0] })
                           e.target.value = ''
@@ -553,7 +606,7 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
                     maxLength={32768}
                     ref={field}
                     value={text}
-                    disabled={busy}
+                    disabled={draft.busy}
                     onChange={(e) => update({ text: e.target.value })}
                     onFocus={() => expand(true)}
                     onKeyDown={(e) => {
@@ -587,24 +640,26 @@ export function Stage({ lines, line, draft, update, begin, hold, receive }: Prop
                     ? '말하는 중'
                     : busy
                       ? '처리 중'
-                      : !ready
+                      : !micReady
                         ? '텍스트 모드'
                         : '대기 중'}
               </span>
-              {ready ? (
+              {micReady || playing ? (
                 <button
                   className={'speak' + (recording ? ' hot' : '')}
-                  disabled={!playing && !recording && !!busy}
+                  disabled={!playing && !recording && !!draft.busy}
                   onClick={mic}
                 >
-                  {recording || playing ? <Square /> : <Mic />}
-                  {recording
-                    ? '녹음 끝내기'
-                    : playing
-                      ? '재생 중지'
-                      : text.trim() || file
-                        ? '이어서 받아쓰기'
-                        : '음성 대화 시작'}
+                  {recording || playing ? <Square /> : cancellable ? <X /> : <Mic />}
+                  {cancellable
+                    ? '음성 입력 취소'
+                    : recording
+                      ? '녹음 끝내기'
+                      : playing
+                        ? '재생 중지'
+                        : text.trim() || file
+                          ? '이어서 받아쓰기'
+                          : '음성 대화 시작'}
                 </button>
               ) : canRecord && network === 'online' ? (
                 <button

@@ -244,6 +244,285 @@ test('아이보 · mobile field journeys', { timeout: 120000 }, async (t) => {
   })
   const b = await api(projects, { name: '새 작업', keyPrefix: 'NEXT' })
   const bPath = projects + '/' + b.id
+  await t.test('mobile voice attempts at 320px', async (voice) => {
+    const start = button('음성 대화 시작')
+    const finish = button('녹음 끝내기')
+    const cancel = button('음성 입력 취소')
+    const dictate = button('이어서 받아쓰기')
+    const overlay = button('텍스트 대화')
+    const health = '**/voice/health'
+    let availability: { ready: boolean; workerReady?: boolean; workerSttReady?: boolean } = {
+      ready: true
+    }
+    await page.route(health, (r) => r.fulfill({ json: availability }))
+    voice.after(() => page.unroute(health))
+    async function setup() {
+      await page.goto(origin + '/mobile/')
+      await expect(start).toBeEnabled()
+      await choose(a.name)
+      const mic = await page.evaluateHandle(() => {
+        // Synthetic tracks only. No device access or actual audio capture.
+        const audio = new AudioContext()
+        const tracks: MediaStreamTrack[] = []
+        const permissions: (() => void)[] = []
+        const results: ((text: string) => void)[] = []
+        const signals: (AbortSignal | null | undefined)[] = []
+        let recorder!: MediaRecorder
+        let writes = 0
+        navigator.mediaDevices.getUserMedia = () =>
+          new Promise<MediaStream>((resolve) => {
+            permissions.push(() => {
+              const track = audio.createMediaStreamDestination().stream.getTracks()[0]
+              const pair = [track, track.clone()]
+              tracks.push(...pair)
+              resolve(new MediaStream(pair))
+            })
+          })
+        MediaRecorder.prototype.start = function () {
+          recorder = this
+          Object.defineProperty(this, 'state', { value: 'recording', configurable: true })
+        }
+        MediaRecorder.prototype.stop = function () {
+          Object.defineProperty(this, 'state', { value: 'inactive' })
+          queueMicrotask(() => {
+            this.dispatchEvent(new BlobEvent('dataavailable', { data: new Blob(['synthetic']) }))
+            this.dispatchEvent(new Event('stop'))
+          })
+        }
+        OfflineAudioContext.prototype.decodeAudioData = async () =>
+          new AudioBuffer({ length: 8, sampleRate: 16000 })
+        const original = window.fetch
+        window.fetch = async (input, init) => {
+          if (String(input).endsWith('/voice/transcribe')) {
+            signals.push(init?.signal)
+            // Deliberately deliver late, even if the browser was asked to abort.
+            return new Promise<Response>((resolve) =>
+              results.push((text) => resolve(Response.json({ text })))
+            )
+          }
+          if (init?.method === 'POST') {
+            writes++
+            return Response.json({ text: '응답 완료' })
+          }
+          return original(input, init)
+        }
+        return {
+          permissions,
+          results,
+          signals,
+          recorder() {
+            return recorder
+          },
+          writes() {
+            return writes
+          },
+          live() {
+            return tracks.filter((track) => track.readyState === 'live').length
+          }
+        }
+      })
+      return {
+        mic,
+        async record() {
+          await page.locator('.speak').tap()
+          await expect.poll(() => mic.evaluate((m) => m.permissions.length)).toBe(1)
+          await mic.evaluate((m) => m.permissions.shift()!())
+          await expect(finish).toBeEnabled()
+        },
+        async transcribe() {
+          await finish.press('Enter')
+          await expect.poll(() => mic.evaluate((m) => m.results.length)).toBe(1)
+          assert.equal(await mic.evaluate((m) => m.live()), 0)
+        }
+      }
+    }
+    await voice.test(
+      'cancel before permission, while transcribing or on opening the briefing',
+      async () => {
+        const { mic, record, transcribe } = await setup()
+        await start.tap()
+        await expect.poll(() => mic.evaluate((m) => m.permissions.length)).toBe(1)
+        await cancel.press('Enter')
+        await mic.evaluate((m) => m.permissions.shift()!())
+        await expect(start).toBeEnabled()
+        assert.equal(await mic.evaluate((m) => m.live()), 0)
+        await record()
+        await transcribe()
+        await cancel.tap()
+        assert.equal(await mic.evaluate((m) => m.signals[0]?.aborted), true)
+        await mic.evaluate((m) => m.results.shift()!('폐기'))
+        await record()
+        await button('긴급 확인').tap()
+        await expect(page.getByRole('dialog')).toBeVisible()
+        await expect.poll(() => mic.evaluate((m) => m.live())).toBe(0)
+        await page.keyboard.press('Escape')
+        await expect(start).toBeEnabled()
+        assert.equal(await mic.evaluate((m) => m.writes()), 0)
+        assert.equal(await mic.evaluate((m) => m.results.length), 0)
+      }
+    )
+    for (const interruption of ['background', 'offline']) {
+      const interrupt = async () => {
+        if (interruption === 'background') {
+          await page.evaluate(() => {
+            for (const hidden of [true, false]) {
+              Object.defineProperty(document, 'hidden', { value: hidden, configurable: true })
+              document.dispatchEvent(new Event('visibilitychange'))
+            }
+          })
+        } else {
+          try {
+            await context.setOffline(true)
+            await expect(page.locator('.offline')).toBeVisible()
+          } finally {
+            await context.setOffline(false)
+          }
+          await expect(page.locator('.net')).toHaveText('Aibo Core · 연결됨')
+        }
+      }
+      await voice.test(interruption + ' invalidates late permission', async () => {
+        const { mic } = await setup()
+        await start.press('Enter')
+        await expect.poll(() => mic.evaluate((m) => m.permissions.length)).toBe(1)
+        await interrupt()
+        await expect(start).toBeEnabled()
+        await start.tap()
+        await expect.poll(() => mic.evaluate((m) => m.permissions.length)).toBe(2)
+        await mic.evaluate((m) => m.permissions.shift()!())
+        assert.equal(await mic.evaluate((m) => m.live()), 0)
+        await expect(start).toHaveCount(0)
+        await expect(cancel).toBeEnabled()
+        await mic.evaluate((m) => m.permissions.shift()!())
+        await expect(finish).toBeEnabled()
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+        await expect(start).toBeEnabled()
+        assert.equal(await mic.evaluate((m) => m.live()), 0)
+        assert.equal(await mic.evaluate((m) => m.results.length), 0)
+      })
+      await voice.test(interruption + ' invalidates late recognition', async () => {
+        const { mic, record, transcribe } = await setup()
+        await record()
+        await transcribe()
+        await interrupt()
+        await expect(start).toBeEnabled()
+        assert.equal(await mic.evaluate((m) => m.signals[0]?.aborted), true)
+        await record()
+        await mic.evaluate((m) => m.results.shift()!('이전 요청'))
+        await expect(finish).toBeEnabled()
+        assert.equal(await mic.evaluate((m) => m.live()), 2)
+        await tab('프로젝트')
+        assert.equal(await mic.evaluate((m) => m.live()), 0)
+        assert.equal(await mic.evaluate((m) => m.writes()), 0)
+        await tab('아이보')
+        await expect(start).toBeEnabled()
+        await expect(page.getByRole('alert')).toHaveCount(0)
+      })
+    }
+    await voice.test('interrupted tracks and unsolicited recorder stops never transcribe', async () => {
+      const { mic, record } = await setup()
+      for (const event of ['ended', 'mute', 'stop', 'error', 'pause']) {
+        await record()
+        await mic.evaluate((m, event) => {
+          const r = m.recorder()
+          if (event === 'stop') r.stop()
+          else if (event === 'error' || event === 'pause') r.dispatchEvent(new Event(event))
+          else r.stream.getTracks()[1].dispatchEvent(new Event(event))
+        }, event)
+        assert.equal(await mic.evaluate((m) => m.live()), 0)
+        await expect(start).toBeEnabled()
+        assert.equal(await mic.evaluate((m) => m.results.length), 0)
+      }
+    })
+    await voice.test('edits or an attachment supersede recognition, retry appends once', async () => {
+      const { mic, record, transcribe } = await setup()
+      await record()
+      await transcribe()
+      await overlay.tap()
+      await expect(field).toBeEditable()
+      await field.fill('새 원고')
+      await expect(dictate).toBeEnabled()
+      await mic.evaluate((m) => m.results.shift()!('폐기'))
+      await expect(field).toHaveValue('새 원고')
+      await record()
+      await transcribe()
+      await overlay.tap()
+      await page.getByLabel('사진 또는 파일 첨부').setInputFiles({
+        name: 'draft.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('draft')
+      })
+      await expect(dictate).toBeEnabled()
+      await mic.evaluate((m) => m.results.shift()!('폐기'))
+      await expect(field).toHaveValue('새 원고')
+      await record()
+      await transcribe()
+      await mic.evaluate((m) => m.results.shift()!('이어서'))
+      await expect(field).toHaveValue('새 원고 이어서')
+      await expect(button('draft.txt')).toBeVisible()
+      assert.equal(await mic.evaluate((m) => m.writes()), 0)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    })
+    await voice.test('project change, recognition failure and hands-free retry', async () => {
+      const { mic, record, transcribe } = await setup()
+      await record()
+      await transcribe()
+      await choose(b.name)
+      await expect(start).toBeEnabled()
+      await start.press('Enter')
+      await mic.evaluate((m) => m.results.shift()!('폐기'))
+      await expect(start).toHaveCount(0)
+      await expect(cancel).toBeEnabled()
+      await mic.evaluate((m) => m.permissions.shift()!())
+      await transcribe()
+      await mic.evaluate((m) => m.results.shift()!(''))
+      await expect(page.getByRole('alert')).toContainText('인식')
+      await record()
+      await transcribe()
+      await mic.evaluate((m) => m.results.shift()!('응답해 줘'))
+      await expect(button('응답 완료')).toBeVisible()
+      await expect(start).toBeEnabled()
+      assert.equal(await mic.evaluate((m) => m.writes()), 1)
+      await choose(a.name)
+      await overlay.tap()
+      await expect(page.locator('.history .me')).toHaveCount(0)
+    })
+    await voice.test('synthesis alone keeps text input available without a microphone', async () => {
+      for (const status of [
+        { ready: true, workerReady: false },
+        { ready: true, workerReady: true, workerSttReady: false }
+      ]) {
+        availability = status
+        await home()
+        await expect(field).toBeEditable()
+        await expect(start).toHaveCount(0)
+        await expect(button('음성 재확인')).toBeEnabled()
+      }
+    })
+    await voice.test(
+      'recognition alone sends once and skips synthesis with an active character',
+      async (t) => {
+        availability = { ready: false, workerReady: false, workerSttReady: true }
+        const manifest = {
+          handle: 'voice',
+          displayName: '음성 점검',
+          live2d: { modelJsonPath: '/data/characters/voice/test.json' }
+        }
+        await page.route('**/characters', (route) =>
+          route.fulfill({ json: [{ id: 'voice', active: true, manifest }] })
+        )
+        t.after(() => page.unroute('**/characters'))
+        const { mic, record, transcribe } = await setup()
+        await expect(page.getByRole('heading', { name: manifest.displayName })).toBeVisible()
+        await record()
+        await transcribe()
+        await mic.evaluate((m) => m.results.shift()!('요청 확인'))
+        await expect(button('응답 완료')).toBeVisible()
+        await expect(start).toBeEnabled()
+        await expect(page.getByRole('alert')).toHaveCount(0)
+        assert.equal(await mic.evaluate((m) => m.writes()), 1)
+      }
+    )
+  })
   await t.test(
     'a rejected offline turn stays with its author and retries once without replacing the newer draft',
     async () => {

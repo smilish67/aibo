@@ -243,6 +243,7 @@ apps/mobile/src/stage.tsx
 apps/mobile/src/style.css
 apps/mobile/src/terminal.tsx
 apps/mobile/sw.js
+apps/mobile/test/briefing.test.ts
 apps/mobile/test/journeys.test.ts
 apps/mobile/test/mobile.test.ts
 apps/mobile/test/pwa.test.ts

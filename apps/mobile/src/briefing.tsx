@@ -38,16 +38,72 @@ const auth: ServerEvent['type'][] = [
   'auth:resolved',
   'anchor:updated'
 ]
-// An unauthorized Google read itself emits google:reauth. Pause these reads
-// until a new navigation or connection, so calendar and Drive cannot trigger a retry loop.
-function useGoogle<T>(path: string, interval = 0) {
-  const [expired, setExpired] = useState(false)
+const needsReauth = (error: unknown) =>
+  error instanceof RequestError && error.status === 409 && error.code === 'google_reauth'
+
+// One session backs all three reads. A changed cookie on the HUD's next poll
+// also invalidates an open document list and an otherwise idle weekly agenda.
+function useGoogle(open: boolean) {
+  const { client, network } = useMobile()
+  const [stopped, stop] = useState<RequestError>()
+  const [visible, setVisible] = useState(() => !document.hidden)
+  const online = visible && network === 'online'
+  const active = online && !stopped
+  const calendar = useData<Schedule[]>(active ? '/api/google/calendar?range=today' : null, [], 60000)
+  const weekly = useData<Schedule[]>(active && open ? '/api/google/calendar?range=week' : null)
+  const drive = useData<Doc[]>(active && open ? '/api/google/drive' : null)
+  const errors = [calendar.error, weekly.error, drive.error]
+  const changed = errors.find((e): e is RequestError => e instanceof RequestError && e.status === 401)
+  const blocked = changed ?? stopped ?? errors.find((e): e is RequestError => needsReauth(e))
+  // Returning from Google can resolve a revoked grant. Only a full reload
+  // can replace the current app session and its bound device.
+  const retry = () => stop((reason) => (reason?.status === 401 ? reason : undefined))
   useEvent((e) => {
-    if (e.type === 'google:reauth') setExpired(true)
-    if (e.type === 'ws:ready') setExpired(false)
+    if (e.type === 'google:reauth') stop((reason) => reason ?? new RequestError(409, 'google_reauth'))
+    if (e.type === 'ws:ready') retry()
   })
-  const result = useData<T>(expired ? null : path, [], interval)
-  return expired ? { ...result, error: new RequestError(409, 'google_reauth') } : result
+  useEffect(() => {
+    if (blocked && blocked !== stopped) stop(blocked)
+  }, [blocked, stopped])
+  const resetToday = calendar.reset
+  const resetWeek = weekly.reset
+  const resetDrive = drive.reset
+  useEffect(() => {
+    // A page can return from the back-forward cache in the same task.
+    const hide = () => {
+      setVisible(false)
+      resetToday()
+      resetWeek()
+      resetDrive()
+    }
+    const resume = () => {
+      if (document.hidden) return
+      setVisible(true)
+      if (client.state === 'online') retry()
+    }
+    const sync = () => (document.hidden ? hide() : resume())
+    window.addEventListener('blur', hide)
+    window.addEventListener('focus', resume)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      window.removeEventListener('blur', hide)
+      window.removeEventListener('focus', resume)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', sync)
+    }
+  }, [client, resetToday, resetWeek, resetDrive])
+  function safe<T>(read: ReturnType<typeof useData<T>>) {
+    return blocked && online ? { ...read, data: undefined, error: blocked } : read
+  }
+  return {
+    calendar: safe(calendar),
+    weekly: safe(weekly),
+    drive: safe(drive),
+    blocked: online ? blocked : undefined
+  }
 }
 const live = (end: string, now: number) => Date.parse(end) > now
 const localDay = () => new Date().toLocaleDateString('sv-SE')
@@ -58,9 +114,16 @@ function time(iso: string) {
 }
 function Google({ error, refresh }: { error: unknown; refresh: () => void }) {
   if (error instanceof RequestError) {
-    if (error.code === 'google_reauth' || error.status === 401)
+    if (error.status === 401)
+      return <button onClick={() => location.reload()}>로그인 변경 · 새로고침</button>
+    if (needsReauth(error))
       return (
-        <a className="google" href="/api/google/start">
+        <a
+          className="google"
+          href="/api/google/start?from=mobile"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           Google 다시 연결 <ExternalLink />
         </a>
       )
@@ -104,14 +167,55 @@ export function Hud({
     </div>
   )
 }
-export function useInbox() {
-  const { workspace } = useMobile()
+export function useInbox(briefOpen: boolean) {
+  const { workspace, network } = useMobile()
   const root = workspacePath(workspace.id)
   const guest = workspace.role === 'guest'
   const approvals = useData<Approval[]>(guest ? null : root + '/approvals', auth, 60000)
-  const challenges = useData<Challenge[]>(guest ? null : root + '/challenges', auth, 30000)
+  const [visible, setVisible] = useState(() => !document.hidden)
+  const active = visible && network === 'online' && !guest
+  const challenges = useData<Challenge[]>(active ? root + '/challenges' : null, auth, 30000)
+  // A request can outlive the sheet. Keep its lock and feedback in the workspace.
+  const [sending, setSending] = useState<string[]>([])
+  const [result, report] = useState('')
+  async function send(item: Approval | Challenge, request: Promise<unknown>, success: string) {
+    setSending((ids) => [...ids, item.id])
+    report('')
+    try {
+      await request
+      report(success)
+    } catch (error) {
+      report(message(error))
+    } finally {
+      setSending((ids) => ids.filter((id) => id !== item.id))
+      if ('approvalStatus' in item && item.approvalStatus === 'approved') challenges.reset()
+      else {
+        approvals.refresh()
+        challenges.refresh()
+      }
+    }
+  }
+  useEffect(() => {
+    if (network !== 'online') challenges.reset()
+  }, [network, challenges.reset])
+  useEffect(() => {
+    const hide = () => {
+      // A frozen page can resume before React commits the hidden state.
+      challenges.reset()
+      setVisible(false)
+    }
+    const sync = () => (document.hidden ? hide() : setVisible(true))
+    document.addEventListener('visibilitychange', sync)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', sync)
+    }
+  }, [challenges.reset])
   const questions = useData<Question[]>(guest ? null : root + '/arcadia/questions', ['arcadia:question'])
-  const calendar = useGoogle<Schedule[]>('/api/google/calendar?range=today', 60000)
+  const google = useGoogle(briefOpen)
   const [now, tick] = useState(Date.now)
   useEffect(() => {
     tick(Date.now())
@@ -121,7 +225,7 @@ export function useInbox() {
     )
     return () => clearInterval(timer)
   }, [challenges.data, approvals.data])
-  const codes = challenges.data?.filter((c) => live(c.expiresAt, now)) ?? []
+  const codes = challenges.data?.filter((c) => live(c.expiresAt, Date.now())) ?? []
   const actions =
     approvals.data?.filter(
       (a) =>
@@ -135,9 +239,13 @@ export function useInbox() {
     codes,
     actions,
     now,
-    calendar,
+    ...google,
     approvals,
     challenges,
+    sending,
+    send,
+    result,
+    report,
     questions,
     guest,
     failed: !!(challenges.error || approvals.error)
@@ -168,37 +276,32 @@ function Decision({
   )
 }
 
+// Clear the actual DOM value when the card expires, is dismissed or goes offline.
+function clearOnRemoval(input: HTMLInputElement | null) {
+  if (input)
+    return () => {
+      input.value = ''
+    }
+}
+
 function ApprovalCard({
   item,
-  now,
-  refresh,
-  report
+  inbox
 }: {
   item: Approval | Challenge
-  now: number
-  refresh: () => void
-  report: (s: string) => void
+  inbox: ReturnType<typeof useInbox>
 }) {
   const { client, workspace, network, projects } = useMobile()
-  const [busy, setBusy] = useState(false)
+  const { now, sending, send } = inbox
   const challenge = 'approvalStatus' in item ? item : null
   const seconds = Math.max(0, Math.ceil((Date.parse(item.expiresAt) - now) / 1000))
-  const disabled = busy || network !== 'online' || seconds === 0
-  async function send(request: Promise<unknown>, success: string) {
-    setBusy(true)
-    try {
-      await request
-      report(success)
-    } catch (e) {
-      report(message(e))
-    } finally {
-      setBusy(false)
-      refresh()
-    }
-  }
+  const disabled = sending.includes(item.id) || network !== 'online' || seconds === 0
+  const canSend = () =>
+    !disabled && !document.hidden && client.state === 'online' && live(item.expiresAt, Date.now())
   function decide(ok: boolean) {
-    if (!live(item.expiresAt, Date.now())) return refresh()
+    if (!canSend()) return
     void send(
+      item,
       client.request(
         workspacePath(workspace.id) + '/approvals/' + (challenge?.approvalId ?? item.id),
         post({ decision: ok ? 'approve' : 'reject' })
@@ -223,18 +326,18 @@ function ApprovalCard({
           onSubmit={(e) => {
             e.preventDefault()
             const input = e.currentTarget.querySelector('input')!
-            if (disabled || !live(item.expiresAt, Date.now())) {
+            if (!canSend()) {
               input.value = ''
-              refresh()
               return
             }
             // No React state, retry, telemetry or queued transport for this single-use secret.
             const request = client.request('/api/auth/2fa/' + challenge.id, post({ code: input.value }))
             input.value = ''
-            void send(request, '인증 코드를 전달했어요.')
+            void send(item, request, '인증 코드를 전달했어요.')
           }}
         >
           <input
+            ref={clearOnRemoval}
             className="grow otp"
             required
             disabled={disabled}
@@ -326,12 +429,12 @@ function Tasks() {
   )
 }
 export function Briefing({ inbox }: { inbox: ReturnType<typeof useInbox> }) {
-  const { codes, actions, now, questions, calendar, approvals, challenges, guest, failed } = inbox
+  const { codes, actions, result, report, questions, calendar, approvals, challenges, guest, failed } =
+    inbox
   const { client, workspace } = useMobile()
   const [week, setWeek] = useState(false)
-  const weekly = useGoogle<Schedule[]>('/api/google/calendar?range=week')
-  const drive = useGoogle<Doc[]>('/api/google/drive')
-  const [result, report] = useState('')
+  const { weekly, drive, blocked } = inbox
+  useEffect(() => () => report(''), [report])
   const [busy, setBusy] = useState(false)
   const q = questions.data?.find(
     (q) => q.status === 'pending' && (!q.shownDate || q.shownDate.slice(0, 10) === localDay())
@@ -357,10 +460,14 @@ export function Briefing({ inbox }: { inbox: ReturnType<typeof useInbox> }) {
           {failed ? (
             <Failed error={approvals.error ?? challenges.error} refresh={refresh} />
           ) : (
-            !inbox.count && <p className="quiet">승인이나 인증이 필요한 작업이 없어요.</p>
+            !inbox.count && (
+              <p className="quiet">
+                {challenges.data ? '승인이나 인증이 필요한 작업이 없어요.' : '인증 요청 확인 중…'}
+              </p>
+            )
           )}
           {[...codes, ...actions].map((item) => (
-            <ApprovalCard key={item.id} {...{ item, now, report, refresh }} />
+            <ApprovalCard key={item.id} item={item} inbox={inbox} />
           ))}
           {q && (
             <article className="card stack">
@@ -404,50 +511,65 @@ export function Briefing({ inbox }: { inbox: ReturnType<typeof useInbox> }) {
         오늘 할 일
       </h3>
       <Tasks />
-      <div className="row">
-        <h3 className="grow">
-          <CalendarDays />
-          일정
-        </h3>
-        <div className="switch">
-          <button aria-pressed={!week} onClick={() => setWeek(false)}>
-            오늘
-          </button>
-          <button aria-pressed={week} onClick={() => setWeek(true)}>
-            이번 주
-          </button>
-        </div>
-      </div>
-      {schedule.error ? (
-        <Google error={schedule.error} refresh={schedule.refresh} />
-      ) : schedule.data?.length === 0 ? (
-        <p className="quiet">등록된 일정이 없어요.</p>
+      {blocked ? (
+        <section>
+          <h3>
+            <CalendarDays />
+            Google 일정과 최근 문서
+          </h3>
+          {blocked.status === 401 && (
+            <p className="quiet">아이보 로그인 상태가 달라져 이전 계정의 자료를 가렸어요.</p>
+          )}
+          <Google error={blocked} refresh={calendar.refresh} />
+        </section>
       ) : (
-        schedule.data?.map((e) => (
-          <a className="line" key={e.id} href={safeLink(e.url)} target="_blank" rel="noreferrer">
-            <small>
-              {week ? (e.start.length === 10 ? e.start.slice(5) : dateTime(e.start)) : time(e.start)}
-            </small>
-            {e.title}
-            {safeLink(e.url) && <ChevronRight />}
-          </a>
-        ))
-      )}
-      <h3>
-        <FileText />
-        최근 Google Drive 문서
-      </h3>
-      {drive.error ? (
-        <Google error={drive.error} refresh={drive.refresh} />
-      ) : drive.data?.length === 0 ? (
-        <p className="quiet">최근 문서가 없어요.</p>
-      ) : (
-        drive.data?.map((d) => (
-          <a className="line" key={d.id} href={safeLink(d.url)} target="_blank" rel="noreferrer">
-            {d.name}
-            <ExternalLink />
-          </a>
-        ))
+        <>
+          <div className="row">
+            <h3 className="grow">
+              <CalendarDays />
+              일정
+            </h3>
+            <div className="switch">
+              <button aria-pressed={!week} onClick={() => setWeek(false)}>
+                오늘
+              </button>
+              <button aria-pressed={week} onClick={() => setWeek(true)}>
+                이번 주
+              </button>
+            </div>
+          </div>
+          {schedule.error ? (
+            <Google error={schedule.error} refresh={schedule.refresh} />
+          ) : schedule.data?.length === 0 ? (
+            <p className="quiet">등록된 일정이 없어요.</p>
+          ) : (
+            schedule.data?.map((e) => (
+              <a className="line" key={e.id} href={safeLink(e.url)} target="_blank" rel="noreferrer">
+                <small>
+                  {week ? (e.start.length === 10 ? e.start.slice(5) : dateTime(e.start)) : time(e.start)}
+                </small>
+                {e.title}
+                {safeLink(e.url) && <ChevronRight />}
+              </a>
+            ))
+          )}
+          <h3>
+            <FileText />
+            최근 Google Drive 문서
+          </h3>
+          {drive.error ? (
+            <Google error={drive.error} refresh={drive.refresh} />
+          ) : drive.data?.length === 0 ? (
+            <p className="quiet">최근 문서가 없어요.</p>
+          ) : (
+            drive.data?.map((d) => (
+              <a className="line" key={d.id} href={safeLink(d.url)} target="_blank" rel="noreferrer">
+                {d.name}
+                <ExternalLink />
+              </a>
+            ))
+          )}
+        </>
       )}
     </>
   )
