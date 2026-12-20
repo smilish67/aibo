@@ -1,3 +1,14 @@
+.agents/skills/apple-design/LICENSE
+.agents/skills/apple-design/SKILL.md
+.agents/skills/apple-design/assets/apple-style.css.md
+.agents/skills/apple-design/assets/exemplo.html.md
+.agents/skills/apple-design/references/code-audit.md
+.agents/skills/apple-design/references/cross-platform.md
+.agents/skills/apple-design/references/heritage.md
+.agents/skills/apple-design/references/hig/liquid-glass.md
+.agents/skills/apple-design/references/pt-br-copy.md
+.agents/skills/apple-design/references/tokens.md
+.agents/skills/apple-design/references/web-build.md
 .dockerignore
 .gitattributes
 .gitignore
@@ -257,6 +268,7 @@ docs/AIBO-HANDOVER-SPEC.md
 docs/UX-RULES.md
 docs/brand/aibo.svg
 docs/contracts.lock.json
+docs/direction.md
 docs/field.md
 docs/interfaces.md
 docs/operations.md

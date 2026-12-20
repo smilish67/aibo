@@ -13,3 +13,7 @@
 ## 검증
 
 같은 작업을 시작해서 끝내는 과정, 키보드만 사용하는 경로, 빈 화면과 항목 하나, 긴 콘텐츠, 화면 크기 변경, 오류와 복구, 재로그인과 데이터 보존을 기록한다. UI에 표시된 동작은 실제 계정 권한을 지키고 워크스페이스 안의 동일한 데이터에 반영되어야 한다. 원격 문서 원본, 개인별 권한, 승인 및 접근 철회는 기존 계약을 유지한다. 검증되지 않은 기능을 동등한 것으로 산정하지 않는다.
+
+## 화면 검수용 apple-design
+
+[Peilin Wu의 apple-design-skill](https://github.com/dickwu/apple-design-skill/tree/eb3fb3a0dccdd957c53a48a28c258cd9163d942b/plugin/skills/apple-design)에서 커밋 `eb3fb3a0dccdd957c53a48a28c258cd9163d942b`의 `plugin/skills/apple-design/`과 [MIT 라이선스](https://github.com/dickwu/apple-design-skill/blob/eb3fb3a0dccdd957c53a48a28c258cd9163d942b/LICENSE)만 [프로젝트 스킬](../../.agents/skills/apple-design/SKILL.md)에 보존한다. Apple의 원문 페이지 모음과 설치 프로그램은 포함하지 않는다. 아이보 화면에는 [UX 규칙](../UX-RULES.md)을 우선 적용한다. PC와 모바일에서 접근성, 읽기 순서, 키보드와 터치, 투명도 감소, 실행 중과 실패 후 동작을 확인한다.
