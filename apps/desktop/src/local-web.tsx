@@ -156,14 +156,20 @@ function address(value: string) {
   return webUrl((local.test(raw) ? 'http://' : 'https://') + raw)
 }
 
-type Props = { tab: Tab; patch: (data: Partial<Tab>) => void; active: boolean; p: string }
+type Props = {
+  tab: Tab
+  patch: (data: Partial<Tab>) => void
+  active: boolean
+  p: string
+  requestId?: string
+}
 
 // Desk.restore reinserts the exact closed Tab object. Its identity belongs to
 // one user's project area in this window, even if other tabs have the same ID.
 // Let the Undo snapshot own the lifetime of the edit. Never serialize it.
 const addressEdits = new WeakMap<Tab, { text: string; start: number; end: number }>()
 
-export function LocalWeb({ tab, patch, active, p }: Props) {
+export function LocalWeb({ tab, patch, active, p, requestId }: Props) {
   const { notify, run, writable, insert } = useHost()
   const api = window.aiboWeb
   const [id] = useState(() => crypto.randomUUID())
@@ -175,6 +181,7 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const slot = useRef<HTMLDivElement>(null)
   const started = useRef(false)
+  const handled = useRef<string | undefined>(undefined)
   const current = page?.url ?? tab.url ?? ''
   const ready = !!page && !page.error && !page.loading
   const editing = draft !== undefined
@@ -272,6 +279,13 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
       input.current?.setSelectionRange(restored.start, restored.end)
     } else if (!tab.url) select()
   }, [active, tab.url])
+  useEffect(() => {
+    if (!active || !requestId || handled.current === requestId) return
+    handled.current = requestId
+    // An explicit repeat can recover a failed navigation. Never submit an
+    // address edit, reload a working page or retry a blocked redirect.
+    if (page?.error === 'load' && page.url === tab.url) api?.navigate(id, page.url)
+  }, [active, requestId, page, tab.url, api, id])
   useLayoutEffect(() => {
     if (api && active && ready && slot.current) return track(slot.current, (rect) => api.place(id, rect))
   }, [id, api, active, ready])

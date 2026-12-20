@@ -6,6 +6,7 @@ import { getChannel, visible, announce } from '../work/common.ts'
 import { checkGrant, writableChannel } from '../work/buzz.ts'
 import { issue, changed } from '../work/issues.ts'
 import { message, promoteMessage } from '../work/messages.ts'
+import { sessionIntent } from './sessions.ts'
 import { actOnIssue, issueLink } from './actions.ts'
 import { findReport, presentation, report } from './reports.ts'
 import { scrub } from './model.ts'
@@ -149,12 +150,14 @@ export async function resolveSubject(
   ref: AssistantSubject
 ): Promise<Resolution | undefined> {
   const input = normalize(text)
-  if (input.length > 600 || /[\r\n]/u.test(input)) return
+  const follow = ref.kind === 'report' && sessionIntent(text)?.kind
+  const inSession = follow === 'resume' || follow === 'status'
+  if (!inSession && (input.length > 600 || /[\r\n]/u.test(input))) return
   const start = point.exec(input)
   const rest = start ? input.slice(start[0].length).trim() : input
   const noun = start?.[1]
   const isQuestion = query.test(input)
-  if (ref.kind === 'report' && isQuestion) {
+  if (!inSession && ref.kind === 'report' && isQuestion) {
     const found = await findReport(
       ctx,
       a,
@@ -165,7 +168,7 @@ export async function resolveSubject(
     )
     if (found) return { answer: found }
   }
-  if (!start) return
+  if (!start && !inSession) return
   if (ref.kind === 'issue') {
     if (noun && !/^(이슈|티켓|내용)$/u.test(noun)) return
     const row = await issue(ctx.db, a, ref.id)
@@ -218,7 +221,7 @@ export async function resolveSubject(
     return { answer: await discussion(ctx, a, p, ref, rest) }
   }
   if (noun && !/^(문서|캔버스|페이지|보고서|결과|자료|내용)$/u.test(noun)) return
-  if (!isQuestion && !/다듬|고쳐|바꿔|번역|수정|읽어|풀어|짚어/u.test(rest)) return
+  if (!inSession && !isQuestion && !/다듬|고쳐|바꿔|번역|수정|읽어|풀어|짚어/u.test(rest)) return
   const card = (await board(ctx, a, p)).find((c) => c.id === ref.id)
   if (
     !card ||

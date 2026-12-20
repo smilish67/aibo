@@ -12,24 +12,27 @@ import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
 import { access, projectRoot, audience, lockProject, inArea } from '../desk/access.ts'
 import { announceCard, board, insertCard } from '../desk/board.ts'
-import { createAnchor } from '../desk/tabs.ts'
+import { sessionIntent, runSession } from './sessions.ts'
 import { digest, membership } from '../security/identity.ts'
 import { embedded } from '../desktop/host.ts'
 import { message, replyToMention } from '../work/messages.ts'
-import { inference, modelMayRead, scrub, type Inference, type Dialogue } from './model.ts'
+import { mentionAnswer } from './mentions.ts'
+import { inference, modelMayRead, projectRules, scrub, type Inference, type Dialogue } from './model.ts'
 import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
 import { personal } from './personal.ts'
 import {
   findReport,
+  StaleReview,
   presentation,
   substantial,
   localReport,
+  localReview,
   report,
   contentForModel
 } from './reports.ts'
 import { command } from './commands.ts'
 import { resolveSubject } from './subject.ts'
-import { workAction } from './actions.ts'
+import { workAction, isIssueReview } from './actions.ts'
 import { browse, browserRequest } from '../browser/index.ts'
 import { selectedMaterials } from './materials.ts'
 import { produce } from './artifacts.ts'
@@ -155,14 +158,32 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       let cards: BoardCard[] = []
       let excerpts = false
       let rememberDialogue = false
+      let privateReply = false
       let spokenContext: string | undefined
       const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
         p && ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
-      const web = p && !blockIds.length ? browserRequest(text) : undefined
+      const web = browserRequest(text)
       await record('user', web ? '브라우저에서 웹 주소 확인 요청' : text)
       async function resolve(): Promise<Answer> {
+        // Explicit navigation never becomes a material prompt or model input.
+        // This also protects a URL when the client still has a previous selection.
+        if (web) {
+          if (!p) return { text: '웹 탭을 열 프로젝트를 먼저 열어 주세요.' }
+          await record('tool', '허용된 브라우저 주소와 세션 확인')
+          return browse(ctx, a, p, sessionId, web)
+        }
+        // A concrete issue key names the target of the review. An older
+        // selection from another view must not substitute a different task.
+        if (p && isIssueReview(text)) {
+          const action = await workAction(ctx, a, p, sessionId, text)
+          if (action) {
+            privateReply = true
+            await record('tool', '지정한 이슈 검토')
+            return action
+          }
+        }
         const context =
-          p && data.subject && !blockIds.length && !web
+          p && data.subject && !blockIds.length
             ? await resolveSubject(ctx, a, p, sessionId, text, data.subject)
             : undefined
         if (context && 'answer' in context) {
@@ -171,13 +192,12 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         }
         const prior = last.get(sid)
         const nearby = prior && Date.now() - prior.at < 900000 ? prior.link : undefined
-        if (!context && p && !web) {
+        if (!context && p) {
           const found = await findReport(ctx, a, p, text, nearby)
           if (found) return found
         }
         const native =
           !context &&
-          !web &&
           (await command(
             ctx,
             a,
@@ -217,39 +237,17 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           // the user is selecting a report a second time.
           excerpts = cards.some((card, i) => card !== originals[i] || !!card.personal)
         }
-        if (web) {
-          await record('tool', '허용된 브라우저 주소와 세션 확인')
-          return browse(ctx, a, p, sessionId, web)
-        }
         const note = memo(text)
         if (note && !context && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
-        const goal = (
-          text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/)?.[1] ??
-          text.match(
-            /^([^:\n]{1,170}?)(?:\s+작업)?(?:을|를)?\s+(?:시작해|맡아서\s*진행해)\s*(?:줘|주세요|줄래)[.!?]?$/u
-          )?.[1]
-        )?.trim()
-        if (goal && !/(?:하지\s*마|말고|예시|방법|어떻게|금지|취소)/.test(goal)) {
-          await ctx.security.guard(a, {
-            tier: 1,
-            action: 'anchor.create',
-            projectId: p,
-            label: '보드에서 작업 시작'
-          })
-          const entry = await createAnchor(
-            ctx,
-            a,
-            p,
-            { title: goal.slice(0, 64), goalPrompt: goal },
-            sessionId
-          )
-          const read = (await tools.read?.(a, p, goal)) ?? (await projectIssues(ctx, p, goal))
-          if (read) await record('tool', '세션 자료 확인')
-          return {
-            text: '“' + entry.title + '” 세션을 보드에 열었어요.' + (read ? '\n' + read.text : ''),
-            anchorId: entry.id,
-            target: { tabId: 'board', blockId: entry.id }
-          }
+        const task = sessionIntent(text)
+        if (task) {
+          // A resumed turn can read private material that was never in this request.
+          // Keep the recap out of subsequent model history and memory indexing.
+          privateReply = true
+          const result = await runSession(ctx, a, p, sessionId, task, cards, excerpts, model, tools.read)
+          if (result.anchorId)
+            await record('tool', result.links?.[0]?.kind === 'report' ? '세션 결과 확인' : '세션 확인')
+          return result
         }
         const form = presentation(text)
         const structured = form === 'report'
@@ -275,8 +273,23 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
             )
             return action
           }
+          // A new turn can still locate a previously discussed item by
+          // name, without carrying private selections across messages.
+          const title = /^(.+?)\s+자료(?:를)?\s*찾아\s*(?:줘|주세요|줄래)[?.!]?$/u.exec(text)?.[1].trim()
+          if (title) {
+            privateReply = true
+            const matches = (await select(ctx, a, p, [])).filter((c) => c.payload.title === title)
+            if (!matches.length) return { text: '이 프로젝트에서 그 제목의 자료를 찾지 못했어요.' }
+            const result = quoted(matches, text)
+            if (matches.length === 1) return result
+            return {
+              text: '같은 제목의 자료가 여러 개 있어요. 열어 볼 자료를 골라 주세요.',
+              links: result.links
+            }
+          }
           const personalReply = await personal(ctx, a, p, text)
           if (personalReply) {
+            privateReply = true
             await record('tool', '개인 Google 자료 조회 요청')
             return personalReply
           }
@@ -337,8 +350,14 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         )
           return fallback
         async function local() {
-          const body =
-            structured || (form === 'auto' && substantial(fallback.text) && cards.length > 1)
+          const extractTasks =
+            form !== 'speech' &&
+            blockIds.length > 0 &&
+            /(?:질문|남은\s*일|해야\s*할\s*일|미완료|할\s*일|TODO|체크리스트)/iu.test(text) &&
+            /(?:정리|추려|뽑아|모아|찾아|확인|알려|보여)/u.test(text)
+          const body = extractTasks
+            ? localReview(cards, text)
+            : structured || (form === 'auto' && substantial(fallback.text) && cards.length > 1)
               ? localReport(cards, text)
               : undefined
           return body ? report(ctx, a, p, sessionId, text, body, cards, 'selection') : fallback
@@ -347,12 +366,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         const references = cards
           .slice(0, 24)
           .map((c) => (structured ? contentForModel(c) : summary(c).slice(0, 1200)))
-        const rules = ((await ctx.hooks.context?.(a)) ?? '')
-          .split('\n')
-          .filter(
-            (line) => !line.startsWith('- [프로젝트 ') || line.startsWith('- [프로젝트 ' + p + '] ')
-          )
-          .join('\n')
+        const rules = await projectRules(ctx, a, p)
         const result = await model(a, {
           prompt: text,
           references,
@@ -384,7 +398,13 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           target: target ? { tabId: 'board', blockId: target.id } : fallback.target
         }
       }
-      const resolved = await resolve()
+      const resolved: Answer = await resolve().catch((error) => {
+        if (error instanceof StaleReview)
+          return {
+            text: '검토 중에 자료나 세션이 바뀌어 결과를 저장하지 않았어요. 현재 자료를 확인해 주세요.'
+          }
+        throw error
+      })
       await membership(ctx.db, a, a.workspaceId, true, p || undefined)
       if (resolved.links?.length === 1 || resolved.links?.[0]?.kind === 'report') {
         last.set(sid, { link: resolved.links[0], at: Date.now() })
@@ -393,7 +413,10 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       if (resolved.target)
         await record('tool', '참조 ' + resolved.target.tabId + ' ' + (resolved.target.blockId ?? ''))
       const restricted =
-        excerpts || cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))
+        privateReply ||
+        !!resolved.anchorId ||
+        excerpts ||
+        cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))
       await record('assistant', restricted ? '선택한 자료를 확인하고 답변했습니다.' : resolved.text)
       // Retain only turns already shared with the answer model. A later question
       // must never export terminal output, notes, lookups or delegated work.
@@ -486,22 +509,20 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       )
     }
     ctx.hooks.delegate = async (a, p, _hint, sourceId) => {
-      await membership(ctx.db, a, a.workspaceId, true, p)
+      await membership(ctx.db, a, a.workspaceId, true, p || undefined)
       const source = await message(ctx.db, a, sourceId)
       if (source.authorId !== a.user.id || source.authorType !== 'user') fail(403, 'invalid_mention')
-      const body = source.contentMd.replace(/@(?:아이보|aibo|아마데우스|amadeus)/giu, '').trim()
-      // A channel answer has no personal context, private board data, Calendar or Drive access.
-      const resolved = await projectIssues(ctx, p, body)
-      const answer =
-        resolved?.text ??
-        '요청을 받았어요. 이 스레드에서 이슈 번호나 “남은 이슈”를 알려 주시면 상태를 찾아드릴게요.'
       await ctx.security.guard(a, {
         tier: 1,
         action: 'channel.reply',
-        projectId: p,
+        projectId: p || undefined,
         label: '아이보가 스레드에 답장'
       })
-      const posted = await replyToMention(ctx, a, source.id, answer)
+      const answer = await mentionAnswer(ctx, a, p, source)
+      const posted = await replyToMention(ctx, a, source, p, answer)
+      // The channel has already received its message. Workspace-only recaps
+      // have no project for a spotlight, session or project transcript.
+      if (!p) return
       await ctx.security.publish(
         { ...audience(a), channelId: source.channelId },
         {

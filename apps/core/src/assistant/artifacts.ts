@@ -1,5 +1,5 @@
 import type { BoardCard } from '@aibo/protocol'
-import { sql } from '../../db/connect.ts'
+import { sql, type Query } from '../../db/connect.ts'
 import { checkDefinition, type Metric } from '../apps/checks.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { lockProject } from '../desk/access.ts'
@@ -200,7 +200,8 @@ export async function saveArtifact(
   projectId: string,
   sessionId: string,
   payload: Output,
-  personal = false
+  personal = false,
+  beforeInsert?: (tx: Query) => Promise<void>
 ) {
   await ctx.security.guard(actor, {
     tier: 1,
@@ -225,6 +226,7 @@ export async function saveArtifact(
         fail(409, 'idempotency_conflict')
       return
     }
+    await beforeInsert?.(tx)
     return insertCard(tx, actor, projectId, { id, cardType: 'artifact', payload, personal })
   })
   if (card) await announceCard(ctx, actor, card)

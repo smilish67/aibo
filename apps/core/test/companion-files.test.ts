@@ -408,3 +408,36 @@ test('shared file context opt-in never forwards a personal upload, its derived r
   assert.ok(payload.includes('동료와 함께 쓰는 문장'))
   assert.doesNotMatch(payload, /개인 자료에만|혼자만의 회의 기록/)
 })
+
+test('A private Markdown handoff preserves lines for a review, skips completed items and does not send private notes to the brain', async (t) => {
+  const { create, post, root, p, board, calls, ctx } = await setup(t)
+  const transcript: unknown[] = []
+  ctx.hooks.transcript = async (_, __, entry) => {
+    transcript.push(entry)
+  }
+  const note = await create(
+    '# 회의 기록\r\n누가 초안을 보내나요?\r\n- [x] 사진 촬영\r\n- [ ] 기획서 전달\r\n- [ ] password=do_not_print\r\n',
+    '회의.md'
+  )
+  for (const prompt of ['이 자료 검토를 맡아 줘', '질문과 남은 일을 정리해 줘']) {
+    const res = await post(root + '/instructions', {
+      id: randomUUID(),
+      projectId: p,
+      prompt,
+      blockIds: [note.id]
+    })
+    assert.equal(res.statusCode, 200)
+    const answer = res.json()
+    assert.doesNotMatch(answer.text, /사진 촬영|기획서 전달/)
+    assert.equal(answer.links?.[0]?.kind, 'report')
+    const output = (await board()).find((c) => c.id === answer.links[0].id)
+    assert.ok(output?.personal)
+    const body = String(output.payload.text).split('## 자료 정리')[0]
+    assert.match(body, /## 확인할 질문[\s\S]*누가 초안을 보내나요/)
+    assert.match(body, /## 남은 일[\s\S]*기획서 전달/)
+    assert.doesNotMatch(body, /사진 촬영/)
+    assert.doesNotMatch(JSON.stringify(output), /do_not_print/)
+  }
+  assert.equal(calls.length, 0)
+  assert.doesNotMatch(JSON.stringify(transcript), /기획서 전달|do_not_print/)
+})

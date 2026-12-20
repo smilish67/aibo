@@ -11,6 +11,15 @@ export function modelMayRead(cards: BoardCard[], excerpts: boolean) {
   return !cards.some((c) => c.personal) && (!excerpts || process.env.AIBO_MODEL_FILE_CONTEXT === '1')
 }
 
+export async function projectRules(ctx: Context, actor: Actor, projectId: string) {
+  return ((await ctx.hooks.context?.(actor)) ?? '')
+    .split('\n')
+    .filter(
+      (line) => !line.startsWith('- [프로젝트 ') || line.startsWith('- [프로젝트 ' + projectId + '] ')
+    )
+    .join('\n')
+}
+
 const response = z.object({
   choices: z
     .array(z.object({ message: z.object({ content: z.string().trim().min(1).max(16000) }) }))

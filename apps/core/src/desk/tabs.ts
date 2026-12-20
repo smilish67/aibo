@@ -80,7 +80,8 @@ export async function createAnchor(
   a: Actor,
   p: string,
   fields: z.infer<typeof input>,
-  id = randomUUID() as string
+  id = randomUUID() as string,
+  source?: { issueId: string }
 ) {
   const result = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
@@ -94,7 +95,11 @@ export async function createAnchor(
       if (entry.goalPrompt !== fields.goalPrompt) fail(409, 'idempotency_conflict')
       return { entry }
     }
-    const card = await insertCard(tx, a, p, { id, cardType: 'anchor', payload: anchorPayload(entry) })
+    const card = await insertCard(tx, a, p, {
+      id,
+      cardType: 'anchor',
+      payload: { ...anchorPayload(entry), ...(source ? { reviewIssueId: source.issueId } : {}) }
+    })
     return { entry, card }
   })
   if (result.card) await announceCard(ctx, a, result.card)

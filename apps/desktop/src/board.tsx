@@ -50,7 +50,7 @@ export function Board({
   )
 }
 function Canvas(props: Props & { tools: ReactNode }) {
-  const { client, writable, notify, run, ask, insert, chooseRefs, user } = useHost()
+  const { client, writable, notify, run, ask, insert, chooseRefs, forgetRefs, user } = useHost()
   const { p, areaId, path, active, reload, highlight, spot } = props
   const [removed, hide] = useState(() => new Map<string, number>())
   const cards = useMemo(
@@ -211,6 +211,9 @@ function Canvas(props: Props & { tools: ReactNode }) {
           notify('선택한 자료는 이 창에서만 참조합니다.')
         }
     } else if (event.type === 'canvas:ask_amadeus') {
+      // This button submits a turn directly. Its retry keeps these ids on
+      // the original message, never on the next unrelated question.
+      forgetRefs(p, areaId, new Set(event.blockIds))
       void ask(p, event.prompt || '선택한 자료를 함께 검토하고 핵심 내용을 정리해 줘.', event.blockIds)
     } else {
       if (client.state !== 'online') return notify('연결을 복구한 후 승격하세요.')

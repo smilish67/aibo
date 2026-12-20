@@ -14,7 +14,7 @@ import { assistant as assistantModule } from '../../core/src/assistant/index.ts'
 import { installWork } from '../../core/src/work/index.ts'
 import { installCharacters } from '../../core/src/characters/index.ts'
 import type { Context, Actor } from '../../core/src/contract.ts'
-import { AppManifest } from '@aibo/protocol'
+import { AppManifest, type BoardCard } from '@aibo/protocol'
 
 test('§9 · desktop production build, Core and native BlockSuite', { timeout: 60000 }, async (t) => {
   for (const name of ['PUBLIC_ORIGIN', 'GOOGLE_CLIENT_ID', 'VOICE_URL']) delete process.env[name]
@@ -343,9 +343,11 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await instruction.press('Enter')
   await button('전역 앱 승격').click()
   const snapshot = await (await page.request.get(origin + root + '/board')).json()
-  manifest = AppManifest.parse(
-    snapshot.find((c: { cardType: string }) => c.cardType === 'artifact').payload.manifest
+  const tools = (snapshot as BoardCard[]).filter(
+    (c) => c.cardType === 'artifact' && c.payload.artifactType === 'tool'
   )
+  assert.equal(tools.length, 1)
+  manifest = AppManifest.parse(tools[0].payload.manifest)
   assert.equal(manifest.id, 'api-cost-watchdog')
   await promotion
   assert.equal(promoted, true)

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { scopeKey, useAreas } from './areas'
-import { useCompanionFiles } from './companion-files'
+import { maxRefs, useCompanionFiles } from './companion-files'
 import { usePC, brainLabel } from './machine'
 import { useGaze } from './guidance'
-import { currentSubject } from './subject'
+import { questionTargets } from './subject'
 import type { AssistantLink, AssistantSubject, Emotion } from '@aibo/protocol'
 import {
   Portrait,
@@ -26,7 +26,7 @@ import {
   Volume2,
   X
 } from 'lucide-react'
-import { failure, localReview, useHost, type Section, type RefChip } from './shared'
+import { failure, localReview, useHost, type Section, type RefChip, type Attempt } from './shared'
 
 type Line = {
   id: string
@@ -100,18 +100,14 @@ export function useConversation(
       }),
     [client]
   )
-  async function ask(
-    project: string,
-    text: string,
-    ids: string[] = [],
-    retryId?: string,
-    subject?: AssistantSubject
-  ) {
+  async function ask(project: string, text: string, ids: string[] = [], attempt?: Attempt) {
     if (/^\s*\d{6}\s*$/.test(text)) {
       notify('인증번호는 받은 편지함에서 입력하세요.')
       return true
     }
-    const requestId = retryId ?? crypto.randomUUID()
+    const requestId = attempt?.id ?? crypto.randomUUID()
+    const retryId = attempt?.retry ? requestId : undefined
+    const subject = attempt?.subject
     const area = project ? selected(project) : 'main',
       p = scopeKey(project, area)
     const recovery = retryId && failed.find((item) => item.id === retryId)
@@ -174,7 +170,7 @@ export function useConversation(
       recovery: {
         reason,
         online: network === 'online',
-        retry: () => void ask(projectId, prompt, blockIds, id),
+        retry: () => void ask(projectId, prompt, blockIds, { id, retry: true }),
         dismiss: () => {
           client.dismissFailed(id)
           set((all) => ({ ...all, [p]: (all[p] ?? []).filter((l) => l.id !== id) }))
@@ -197,11 +193,43 @@ export function useConversation(
   }
 }
 
+// The text and its references move together. Only an untouched, empty slot
+// can receive a failed send back. Other failures remain in the conversation.
+type Draft = {
+  text: string
+  refs: RefChip[]
+  sending?: { id: string; refs: RefChip[] }
+  retryId?: string
+}
+type Drafts = Record<string, Draft>
+
+// The canvas and the composer write to the same per-workspace store. Only
+// the composer subscribes, so typing never re-renders the editor or tabs.
+export function createDraftStore() {
+  let drafts: Drafts = {}
+  const listeners = new Set<() => void>()
+  return {
+    snapshot: () => drafts,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    write(update: (current: Drafts) => Drafts) {
+      const next = update(drafts)
+      if (next === drafts) return
+      drafts = next
+      for (const listener of listeners) listener()
+    }
+  }
+}
+
 export function Assistant({
   section,
   sight,
   lines,
-  refs,
+  draftStore,
   visit,
   settings,
   first,
@@ -210,7 +238,7 @@ export function Assistant({
   section?: Section
   sight: string
   lines: Line[]
-  refs: RefChip[]
+  draftStore: ReturnType<typeof createDraftStore>
   visit: (link: AssistantLink) => void
   settings?: Extract<AssistantLink, { kind: 'settings' }>
   first: string | null
@@ -261,25 +289,33 @@ export function Assistant({
     if (prefs) void pc.save({ ...prefs, portraitVisible: !visible }).catch((e) => notify(failure(e)))
     else show(!visible)
   }
-  const [drafts, write] = useState<Record<string, string>>({})
-  const text = drafts[slot] || ''
-  const submissions = useRef(new Map<string, number>())
+  const { write, subscribe, snapshot } = draftStore
+  const drafts = useSyncExternalStore(subscribe, snapshot)
+  const draft = drafts[slot]
+  const text = draft?.text ?? ''
+  const refs = draft?.refs ?? []
+  const viewed = useRef<{ slot: string; anchor: string } | undefined>(undefined)
   const edit = (value: string) => {
-    write((prev) => ({ ...prev, [slot]: value }))
+    write((prev) => ({ ...prev, [slot]: { text: value, refs: prev[slot]?.refs ?? [] } }))
   }
   const input = useRef<HTMLTextAreaElement>(null)
-  const files = useCompanionFiles(slot, refs, input)
-  // A rejected workspace request can restore a draft *after* the first
-  // project opens. Consume it once, without overwriting later edits or
-  // letting a second project inherit the text on the next switch.
+  const files = useCompanionFiles(slot, refs, input, () => {
+    // The upload may finish after a rejection. Reserve the next draft on drop.
+    write((all) => {
+      const before = all[slot]
+      if (!before?.sending && !before?.retryId) return all
+      return { ...all, [slot]: { text: before.text, refs: before.refs } }
+    })
+  })
+  // A failed workspace request may arrive after the first project was created.
   const opening = drafts['']
   useEffect(() => {
-    if (!first || !opening) return
+    if (!first || !opening?.text) return
     write((prev) => {
       if (prev[''] !== opening) return prev
-      return { ...prev, [first]: prev[first] ?? opening, '': '' }
+      return { ...prev, [first]: prev[first] ?? opening, '': { text: '', refs: [] } }
     })
-  }, [first, opening])
+  }, [first, opening, write])
   const history = useRef<HTMLDivElement>(null)
   const name = character?.manifest.displayName || '아이보'
   const audio = useSpeech(workspace.id)
@@ -389,30 +425,45 @@ export function Assistant({
     }
   }
   function submit(previous?: Line['retry']) {
-    const body = previous?.text ?? text.trim()
-    if (!body || disabled || (!previous && files.pending)) return
-    const ids = previous?.ids ?? refs.map((r) => r.id)
-    const subject = previous
-      ? previous.subject
-      : p && !ids.length
-        ? currentSubject(body, section)
-        : undefined
     const retry =
       previous ??
-      lines.findLast(
-        (l) =>
-          l.retry?.text === body &&
-          JSON.stringify(l.retry.subject) === JSON.stringify(subject) &&
-          JSON.stringify(l.retry.ids) === JSON.stringify(ids)
-      )?.retry
-    const keepDraft = !!previous && !!text && text.trim() !== body
-    const version = (submissions.current.get(slot) ?? 0) + 1
-    submissions.current.set(slot, version)
-    if (!keepDraft) edit('')
-    void ask(retry?.project ?? p ?? '', body, ids, retry?.id, subject).then((ok) => {
-      if (ok || keepDraft || submissions.current.get(slot) !== version) return
-      // An older failed send must not replace a newer draft, even across work areas.
-      write((prev) => (prev[slot] ? prev : { ...prev, [slot]: instructionLabel(body) }))
+      (draft?.retryId ? lines.findLast((l) => l.retry?.id === draft.retryId)?.retry : undefined)
+    const body = retry?.text ?? text.trim()
+    if (!body || disabled || (!previous && files.pending)) return
+    const target = viewed.current
+    const { subject, ids } =
+      retry ??
+      questionTargets(body, section, refs, target?.slot === slot ? target.anchor : undefined, !!p)
+    if (ids.length > maxRefs) {
+      notify(`열린 자료를 포함해 ${maxRefs}개까지 한 번에 보낼 수 있어요.`)
+      return
+    }
+    const id = retry?.id ?? crypto.randomUUID()
+    // Retrying an older turn must leave a later question untouched, even if
+    // its wording or file names happen to be identical.
+    const ownsDraft = !previous || draft?.retryId === previous.id
+    if (!retry) viewed.current = undefined
+    if (ownsDraft) {
+      const attached = refs.filter((r) => ids.includes(r.id))
+      write((all) => ({
+        ...all,
+        [slot]: {
+          text: '',
+          refs: refs.filter((r) => !attached.includes(r)),
+          sending: { id, refs: attached }
+        }
+      }))
+    }
+    void ask(retry?.project ?? p ?? '', body, ids, { id, retry: !!retry, subject }).then((ok) => {
+      if (!ownsDraft) return
+      write((all) => {
+        const live = all[slot]
+        if (live?.sending?.id !== id) return all
+        const next: Draft = ok
+          ? { text: '', refs: live.refs }
+          : { text: instructionLabel(body), refs, retryId: id }
+        return { ...all, [slot]: next }
+      })
     })
   }
   return (
@@ -528,7 +579,16 @@ export function Assistant({
             )}
             {!l.mine && !l.error && (
               <div className="d-row">
-                {l.anchorId && p && <button onClick={() => focus(p, l.anchorId)}>세션 보기</button>}
+                {l.anchorId && p && (
+                  <button
+                    onClick={() => {
+                      viewed.current = { slot, anchor: l.anchorId! }
+                      focus(p, l.anchorId)
+                    }}
+                  >
+                    세션 보기
+                  </button>
+                )}
                 {character && (
                   <button
                     className="d-end"
@@ -578,6 +638,7 @@ export function Assistant({
         <textarea
           ref={input}
           aria-label="아이보에게 질문"
+          data-aibo-composer=""
           maxLength={32768}
           disabled={disabled}
           value={text}

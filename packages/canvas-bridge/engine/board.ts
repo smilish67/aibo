@@ -106,7 +106,19 @@ export const mount: typeof mountBoard = async (container, options) => {
     })
     const position = el.getBoundingClientRect()
     options.onGuide?.({ x: position.left + position.width / 2, y: position.top + position.height / 2 })
-    el.focus({ preventScroll: true })
+    // BlockSuite finishes layout asynchronously. The user may already be
+    // writing their next message when the requested card becomes visible.
+    const editing = document.activeElement
+    if (
+      !(editing instanceof HTMLInputElement) &&
+      !(
+        editing instanceof HTMLTextAreaElement &&
+        (editing.value || !editing.hasAttribute('data-aibo-composer'))
+      ) &&
+      !(editing instanceof HTMLElement && editing.isContentEditable) &&
+      !editing?.closest('dialog[open], [role="dialog"]')
+    )
+      el.focus({ preventScroll: true })
     el.toggleAttribute('data-spotlight', true)
     timer = window.setTimeout(() => el.removeAttribute('data-spotlight'), spotlightDuration)
   }

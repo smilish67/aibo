@@ -8,6 +8,8 @@ import { Id } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { access, projectKeys, projectRoot } from '../desk/access.ts'
+import { getArea } from '../desk/areas.ts'
+import { embedded, localGitStatus, operator } from '../desktop/host.ts'
 import { digest } from '../security/identity.ts'
 import type { AssistantTools } from '../assistant/index.ts'
 import { Done, Frame, Input, Job, Response, Session } from './schema.ts'
@@ -249,12 +251,14 @@ export async function installRelay(ctx: Context): Promise<AssistantTools> {
   return {
     read: async (a, p, text) => {
       if (
-        !/^(?:git\s+status|깃\s*상태|작업\s*트리\s*상태)(?:\s*(?:알려|보여|확인해)?\s*(?:줘|주세요)?)?[.!?]?$/iu.test(
+        !/^(?:git\s+status|(?:git|깃)\s*상태|작업\s*트리\s*상태)(?:\s*(?:알려|보여|확인해)?\s*(?:줘|주세요)?)?[.!?]?$/iu.test(
           text
         )
       )
         return
-      if (!clients.has(p))
+      const local = embedded()
+      if (local && !(await operator(db, a))) fail(403, 'operator_only')
+      if (!local && !clients.has(p))
         return { text: '이 프로젝트에 오르카가 연결되지 않았어요. 호스트에서 터미널을 연결해 주세요.' }
       await ctx.security.guard(a, {
         tier: 0,
@@ -262,6 +266,16 @@ export async function installRelay(ctx: Context): Promise<AssistantTools> {
         label: 'Git 상태 조회',
         projectId: p
       })
+      if (local) {
+        const area = await getArea(db, a, p, a.areaId ?? 'main')
+        if (!area?.folder) return { text: '현재 작업공간에 연결된 폴더가 없어요.' }
+        if (area.host !== 'local')
+          return { text: '이 PC의 로컬 작업공간에서만 Git 상태를 확인할 수 있어요.' }
+        const text = await localGitStatus(area.folder).catch(
+          () => 'Git 상태를 읽지 못했어요. 작업공간 폴더와 Git 설치를 확인해 주세요.'
+        )
+        return { text }
+      }
       const value = await rpc(peer(a, p), { op: 'status' }, z.string().max(30000))
       return { text: value || '현재 작업 트리에 변경된 파일이 없어요.' }
     }

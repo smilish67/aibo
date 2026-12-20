@@ -20,7 +20,7 @@ import './companion-files.css'
 
 const limit = 32 * 1024 * 1024
 const tooLarge = '32 MiB 초과'
-const maxRefs = 256 // Core instruction blockIds limit
+export const maxRefs = 256 // Core instruction blockIds limit
 type Upload = {
   id: string
   project: string
@@ -39,7 +39,8 @@ function transferFiles(data: DataTransfer) {
 export function useCompanionFiles(
   slot: string,
   refs: RefChip[],
-  input: RefObject<HTMLTextAreaElement | null>
+  input: RefObject<HTMLTextAreaElement | null>,
+  onAttach: () => void
 ) {
   const { client, workspace, projectId, projects, writable, chooseRefs, notify } = useHost()
   const [uploads, setUploads] = useState<Upload[]>([])
@@ -143,6 +144,7 @@ export function useCompanionFiles(
       if (!error) files.current.set(id, file)
       added.push({ id, project: projectId, slot, name: file.name, error })
     }
+    if (added.length) onAttach()
     setUploads((list) => [...list, ...added])
   }
 

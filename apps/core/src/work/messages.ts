@@ -95,7 +95,7 @@ const sendInput = z
     projectId: Id.optional()
   })
   .refine((d) => !d.clientMsgId || !d.client_msg_id || d.clientMsgId === d.client_msg_id)
-const assistant = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu
+export const assistantMention = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu
 
 // Writers serialize on the channel row (SQLite uses BEGIN IMMEDIATE). Advance the
 // timestamp even within the same millisecond so a late insert never precedes a read.
@@ -159,23 +159,44 @@ async function send(
  ON CONFLICT(user_id,channel_id) DO UPDATE SET unread_count=read_cursors.unread_count+1,updated_at=${now()}`)
   return { row: await message(tx, a, id, c.id), inserted: true }
 }
-export async function replyToMention(ctx: Context, actor: Actor, sourceId: string, text: string) {
+export async function replyToMention(
+  ctx: Context,
+  actor: Actor,
+  source: WireMessage,
+  projectId: string,
+  answer: string | ((tx: Query) => Promise<string>)
+) {
   const { row, inserted } = await ctx.db.transaction(async (tx) => {
-    const parent = await message(tx, actor, sourceId)
+    // Read the thread and post under the same channel lock used by edits,
+    // removals and invitations. Never act on a changed or withdrawn request.
+    const c = await getChannel(tx, actor, source.channelId, true)
+    if (c.projectId && c.projectId !== projectId) fail(400, 'project_mismatch')
+    if (projectId) await checkProject(tx, actor, projectId)
+    const parent = await message(tx, actor, source.id, c.id)
     if (
       parent.authorId !== actor.user.id ||
       parent.authorType !== 'user' ||
-      !assistant.test(parent.contentMd)
+      parent.editedAt ||
+      parent.contentMd !== source.contentMd ||
+      !assistantMention.test(parent.contentMd)
     )
       fail(403, 'invalid_mention')
-    const c = await getChannel(tx, actor, parent.channelId, true)
+    if (
+      !(await tx.one(sql`SELECT 1 FROM workspace_members w
+      WHERE w.workspace_id=${actor.workspaceId} AND w.user_id=${actor.user.id} AND w.role<>'guest'
+      AND (${c.kind}='public' OR EXISTS(SELECT 1 FROM channel_members cm
+        WHERE cm.channel_id=${c.id} AND cm.user_id=w.user_id AND cm.joined_at<=${parent.createdAt}))
+      ${tx.dialect === 'pg' ? sql`FOR SHARE` : sql.empty()}`))
+    )
+      fail(403, 'membership_changed')
+    const text = typeof answer === 'string' ? answer : await answer(tx)
     return send(
       tx,
       actor,
       c,
       {
         contentMd: bodyText.parse(text),
-        clientMsgId: sourceId,
+        clientMsgId: source.id,
         parentMessageId: parent.parentMessageId ?? parent.id,
         attachmentIds: []
       },
@@ -300,18 +321,18 @@ export function messages(ctx: Context) {
       }
       if (d.projectId) await checkProject(tx, a, d.projectId)
       if (c.projectId && d.projectId && c.projectId !== d.projectId) fail(400, 'project_mismatch')
-      if (!d.forwardFrom && assistant.test(d.contentMd) && !(c.projectId ?? d.projectId))
-        fail(400, 'project_required')
       return { c, ...(await send(tx, a, c, d)) }
     })
     if (inserted) {
       await announce(ctx, a, { type: 'channel:message', channelId: c.id, message: row })
       const projectId = c.projectId ?? d.projectId
-      if (!d.forwardFrom && projectId && assistant.test(row.contentMd)) {
+      if (!d.forwardFrom && assistantMention.test(row.contentMd)) {
         const prompt = c.kind === 'public' ? row.contentMd : '비공개 대화에서 위임 요청이 도착했습니다.'
         try {
           if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')
-          await ctx.hooks.delegate(a, projectId, prompt, row.id)
+          // Match the assistant's workspace-only scope. Reading the conversation
+          // needs no project, and never implies permission to access one.
+          await ctx.hooks.delegate(a, projectId ?? '', prompt, row.id)
         } catch {
           await ctx.security.publish(
             { workspaceId: a.workspaceId, userId: a.user.id },

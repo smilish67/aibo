@@ -234,3 +234,391 @@ test('A lost first project reply still belongs to the workspace. Retry never cre
   await expect(composer).toHaveValue('')
   await expect(turns).toHaveCount(0)
 })
+
+test('Work session · select a source, review it, reload and open the same result from both the conversation and the session', async (t) => {
+  const env = await desktop(t)
+  const { page, active, note, api, root, tab } = env
+  const { say, turns, composer } = conversation(env)
+  const source = await note('출간 준비', '표지를 언제 확정하나요?\n- [ ] 시안 전달\n- [x] 종료된 일')
+  const tile = (id) => active.locator('article[data-card-id="' + id + '"]')
+  await tile(source.id).press('Space')
+  const start = await say('원고 검토 작업을 시작해 줘')
+  const [link] = start.links
+  assert.equal(link.kind, 'report')
+  assert.ok(start.anchorId)
+  assert.ok(start.text.length < 150)
+  const first = active.locator('article[data-report="' + link.id + '"]:visible')
+  await expect(turns.last().locator('[data-result=report]')).toBeVisible()
+  await tile(start.anchorId).locator('[data-action=open]').click()
+  const recent = page.getByRole('button', { name: /최근 결과 열기/ })
+  await recent.press('Enter')
+  await expect(first).toContainText('표지를 언제 확정하나요?')
+  await expect(first).toContainText('시안 전달')
+  await expect(first.locator('.d-evidence')).toContainText('출간 준비')
+  await page.reload()
+  await expect(composer).toBeEditable()
+  await tab('보드').click()
+  const again = await say('우리 어디까지 했지?')
+  assert.equal(again.anchorId, start.anchorId)
+  assert.equal(again.links[0].id, link.id)
+  await turns.last().locator('[data-result=report]').press('Enter')
+  await expect(first).toBeVisible()
+  // Reopening from chat must reuse the active session's file tab; otherwise
+  // "close related tabs" would strand the duplicate in the project.
+  const opened = await api(root + '/tabs')
+  const reportTabs = opened.tabs.filter((tab) => tab.resourceId === link.id)
+  assert.equal(reportTabs.length, 1)
+  assert.equal(reportTabs[0].anchorId, start.anchorId)
+  assert.equal(opened.activeTabId, reportTabs[0].id)
+  await turns.last().getByRole('button', { name: '세션 보기' }).click()
+  await composer.fill('이어서 검토해 줘')
+  await expect(tile(start.anchorId)).toHaveAttribute('data-spotlight', /.*/)
+  await expect(composer).toBeFocused()
+  const more = await (
+    await env.response(root + '/instructions', () => page.keyboard.press('Enter'))
+  ).json()
+  assert.equal(more.anchorId, start.anchorId)
+  assert.notEqual(more.links[0].id, link.id)
+  await tile(start.anchorId).locator('[data-action=open]').click()
+  await recent.click()
+  await expect(active.locator('article[data-report="' + more.links[0].id + '"]:visible')).toContainText(
+    '시안 전달'
+  )
+  const all = await api(root + '/board')
+  assert.equal(all.filter((c) => c.cardType === 'anchor').length, 1)
+  assert.equal(all.filter((c) => c.cardType === 'artifact' && c.personal).length, 2)
+})
+
+test('Workspace thread recap · use @아이보 before creating any projects and keep the reply in its thread', async (t) => {
+  const env = await desktop(t, undefined, { empty: true })
+  const { ws, api, field, page } = env
+  const { say } = conversation(env)
+  const created = await say('아이보에 #기획 채널 만들어 줘', ws + '/instructions')
+  const room = created.links[0].id
+  await expect(page.locator('.bz-title')).toHaveAttribute('data-aibo-room', room)
+  const input = field('메시지')
+  await input.fill('초안을 언제 검토하나요?\n- [ ] 원고 취합')
+  await input.press('Control+Enter')
+  const first = page
+    .locator('.aw-message[data-delivery=sent]')
+    .filter({ hasText: '초안을 언제 검토하나요?' })
+    .first()
+  await first.hover()
+  await first.getByRole('button', { name: '답글', exact: true }).click()
+  const reply = field('스레드 답장')
+  await reply.fill('@아이보 이 스레드의 질문과 남은 일 정리해 줘')
+  await reply.press('Enter')
+  await expect(reply).toHaveValue('')
+  const written = page.locator('.aw-thread article').filter({ hasText: '• 초안을 언제 검토하나요?' })
+  await expect(written).toContainText('초안을 언제 검토하나요?')
+  assert.equal((await api(ws + '/projects')).length, 0)
+  assert.equal((await api(ws + '/channels/' + room + '/messages')).length, 1)
+})
+
+test('An open report keeps the conversation in its session when another review was started later', async (t) => {
+  const env = await desktop(t)
+  const { active, api, page, root, note } = env
+  const { say, turns } = conversation(env)
+  const source = await note('인쇄', '표지 작업을 언제 끝내나요?')
+  await active.locator('article[data-card-id="' + source.id + '"]').press('Space')
+  const first = await say('표지 검토를 맡아 줘')
+  const [link] = first.links
+  await expect(turns.first().locator('[data-result=report]')).toBeVisible()
+  const other = await note('보도자료', '인터뷰 일정을 확인했나요?')
+  const second = await api(root + '/instructions', {
+    projectId: first.links[0].projectId,
+    prompt: '보도자료 검토를 맡아 줘',
+    id: crypto.randomUUID(),
+    blockIds: [other.id]
+  })
+  assert.ok(second.anchorId && second.anchorId !== first.anchorId)
+  await turns.first().locator('[data-result=report]').click()
+  await expect(active.locator('article[data-report="' + link.id + '"]:visible')).toContainText(
+    '표지 작업'
+  )
+  const request = page.waitForRequest(
+    (r) => r.url().endsWith(root + '/instructions') && r.method() === 'POST'
+  )
+  const more = await say('이걸로 이어서 해 줘')
+  assert.deepEqual((await request).postDataJSON().subject, { kind: 'report', id: link.id })
+  assert.equal(more.anchorId, first.anchorId)
+  const saved = (await api(root + '/board')).find((c) => c.id === more.links[0].id)
+  assert.deepEqual(
+    saved.payload.sources.map((r) => r.id),
+    [source.id]
+  )
+  assert.match(saved.payload.text, /표지 작업/)
+  assert.doesNotMatch(saved.payload.text, /인터뷰/)
+})
+
+test('The next request is independent of sent materials, including an issue opened in between', async (t) => {
+  const env = await desktop(t)
+  const { active, api, page, root, note, button } = env
+  const { say, turns } = conversation(env)
+  const source = await note('고친 원고', '여기 있는 메모가 이슈에 섞이면 안 됩니다.')
+  const tile = (id) => active.locator('article[data-card-id="' + id + '"]')
+  const issue = await api(root + '/issues', { title: '오디오 점검' })
+  await tile(source.id).press('Space')
+  const first = await say('이 자료 검토를 맡아 줘')
+  assert.ok(first.anchorId)
+  await expect(turns.first().locator('[data-result=report]')).toBeVisible()
+  await page.getByTestId('nav-issues').click()
+  await page.locator('.aw-open').filter({ hasText: issue.issueKey }).click()
+  await expect(page.locator('.pl-detail:visible')).toHaveAttribute('data-aibo-issue', issue.id)
+  const review = await say('이 이슈 검토를 맡아 줘')
+  assert.ok(review.anchorId && review.anchorId !== first.anchorId)
+  await turns.last().getByRole('button', { name: '세션 보기' }).click()
+  await expect(tile(review.anchorId)).toHaveAttribute('data-spotlight', /.*/)
+  const resumed = await say('이어서 검토해 줘')
+  assert.equal(resumed.anchorId, review.anchorId)
+  const rows = await api(root + '/board')
+  const report = rows.find((c) => c.id === resumed.links[0].id)
+  assert.deepEqual(
+    report.payload.sources.map((s) => s.id),
+    [issue.id]
+  )
+  assert.doesNotMatch(report.payload.text, /고친 원고|여기 있는 메모/)
+  await expect(button('고친 원고 참조 해제')).toHaveCount(0)
+  const calendar = await say('내일 일정 알려 줘')
+  assert.match(calendar.text, /Google/)
+  const web = await say('https://example.invalid 열어 줘')
+  assert.match(web.text, /브라우저/)
+  const byKey = await say(issue.issueKey + ' 검토를 맡아 줘')
+  assert.equal(byKey.links[1].id, issue.id)
+  await turns.first().getByRole('button', { name: '세션 보기' }).click()
+  await expect(tile(first.anchorId)).toHaveAttribute('data-spotlight', /.*/)
+  const old = await say('이어서 검토해 줘')
+  assert.equal(old.anchorId, first.anchorId)
+  const restarted = (await api(root + '/board')).find((c) => c.id === old.links[0].id)
+  assert.deepEqual(
+    restarted.payload.sources.map((s) => s.id),
+    [source.id]
+  )
+})
+
+test('Sent chips disappear independently of later drops and failed sends retain the right sources', async (t) => {
+  const env = await desktop(t)
+  const { active, page, root, note, button, field } = env
+  const { say, turns } = conversation(env)
+  const source = await note('처음', '올해 계획')
+  const chip = (name) => button(name + ' 참조 해제')
+  const q = field('아이보에게 질문')
+  const tile = active.locator('article[data-card-id="' + source.id + '"]')
+  await tile.press('Space')
+  const held = Promise.withResolvers()
+  const sent = Promise.withResolvers()
+  await page.route(
+    '**' + root + '/instructions',
+    async (route) => {
+      sent.resolve()
+      await held.promise
+      await route.continue()
+    },
+    { times: 1 }
+  )
+  const first = say('이 자료 검토를 맡아 줘')
+  await sent.promise
+  const panel = page.getByTestId('right-amadeus-panel')
+  await panel.locator('.d-discussion').drop({
+    files: [{ name: '새 원고.txt', mimeType: 'text/plain', buffer: Buffer.from('확인할 질문은?') }]
+  })
+  await expect(chip('새 원고.txt')).toBeVisible()
+  held.resolve()
+  await first
+  await expect(turns.last().locator('[data-result=report]')).toBeVisible()
+  await expect(chip('처음')).toHaveCount(0)
+  await expect(chip('새 원고.txt')).toBeVisible()
+  await page.route(
+    '**' + root + '/instructions',
+    (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }),
+    { times: 1 }
+  )
+  await q.fill('이걸로 이어서 검토해 줘')
+  await q.press('Enter')
+  const retry = button('다시 보내기')
+  await expect(retry).toBeVisible()
+  await expect(chip('새 원고.txt')).toBeVisible()
+  const next = page.waitForRequest(
+    (r) => r.url().endsWith(root + '/instructions') && r.method() === 'POST'
+  )
+  await retry.click()
+  assert.equal((await next).postDataJSON().blockIds.length, 1)
+  await expect(turns.last().locator('[data-result=report]')).toBeVisible()
+  await expect(chip('새 원고.txt')).toHaveCount(0)
+})
+
+test('Canvas ask consumes only its own selection before a keyed issue review', async (t) => {
+  const env = await desktop(t)
+  const { active, api, page, root, note, button, response } = env
+  const { say } = conversation(env)
+  const source = await note('처음 쓴 메모', '다른 일에 들어가면 안 되는 문장')
+  const issue = await api(root + '/issues', { title: '인쇄 일정 확인' })
+  const article = active.locator('article[data-card-id="' + source.id + '"]')
+  await article.press('Space')
+  const chip = button('처음 쓴 메모 참조 해제')
+  await expect(chip).toBeVisible()
+  const url = root + '/instructions'
+  const ask = active.getByRole('button', { name: /아이보에게 묻기/ })
+  const initial = await response(url, () => ask.click())
+  assert.deepEqual(initial.request().postDataJSON().blockIds, [source.id])
+  await expect(chip).toHaveCount(0)
+  const next = page.waitForRequest((r) => r.url().endsWith(url) && r.method() === 'POST')
+  const result = await say(issue.issueKey + ' 검토를 맡아 줘')
+  assert.deepEqual((await next).postDataJSON().blockIds, [])
+  assert.equal(result.links[1].id, issue.id)
+  const saved = (await api(root + '/board')).find((row) => row.id === result.links[0].id)
+  assert.deepEqual(
+    saved.payload.sources.map((s) => s.id),
+    [issue.id]
+  )
+  assert.doesNotMatch(saved.payload.text, /처음 쓴 메모|다른 일에 들어가면/)
+  // A new explicit selection cannot silently override the named issue either.
+  await article.press('Space')
+  await expect(chip).toBeVisible()
+  const byKey = await say(issue.issueKey + ' 이슈를 맡아 줘')
+  assert.equal(byKey.links[1].id, issue.id)
+})
+
+for (const pendingUpload of [false, true])
+  test(
+    'Failed send A leaves the next drop B independent · ' + (pendingUpload ? 'uploading' : 'ready'),
+    async (t) => {
+      const env = await desktop(t)
+      const { active, page, root, note, button, response, api } = env
+      const { composer, turns } = conversation(env)
+      const source = await note('첫 자료', '이전 문장')
+      const chip = (name) => button(name + ' 참조 해제')
+      const url = root + '/instructions'
+      const arrived = Promise.withResolvers()
+      const reject = Promise.withResolvers()
+      const upload = Promise.withResolvers()
+      const acceptUpload = Promise.withResolvers()
+      let firstAttempt = true
+      await page.route(
+        (u) => u.pathname === url || u.pathname === root + '/companion-files',
+        async (route) => {
+          if (new URL(route.request().url()).pathname === url && firstAttempt) {
+            firstAttempt = false
+            arrived.resolve(route.request().postDataJSON())
+            await reject.promise
+            return route.fulfill({ status: 403, json: { code: 'forbidden' } })
+          }
+          if (new URL(route.request().url()).pathname === root + '/companion-files') {
+            upload.resolve()
+            if (pendingUpload) await acceptUpload.promise
+          }
+          return route.continue()
+        }
+      )
+      const prompt = '이 자료 검토를 맡아 줘'
+      await active.locator('article[data-card-id="' + source.id + '"]').press('Space')
+      await expect(chip('첫 자료')).toBeVisible()
+      await composer.fill(prompt)
+      await composer.press('Enter')
+      const first = await arrived.promise
+      assert.deepEqual(first.blockIds, [source.id])
+      const retry = button('다시 보내기')
+      try {
+        await page
+          .getByTestId('right-amadeus-panel')
+          .locator('.d-discussion')
+          .drop({
+            files: [{ name: '두번째.txt', mimeType: 'text/plain', buffer: Buffer.from('다음 질문') }]
+          })
+        await upload.promise
+        if (!pendingUpload) await expect(chip('두번째.txt')).toBeVisible()
+        reject.resolve()
+        await expect(retry).toBeVisible()
+        await expect(composer).toHaveValue('')
+      } finally {
+        reject.resolve()
+        acceptUpload.resolve()
+      }
+      await expect(chip('두번째.txt')).toBeVisible()
+      await expect(composer).toHaveValue('')
+      await expect(chip('첫 자료')).toHaveCount(0)
+      await composer.press('Enter')
+      await expect(retry).toBeVisible()
+      // Identical wording in the new draft must stay with B when A is retried.
+      await composer.fill(prompt)
+      const again = await response(url, () => retry.click())
+      assert.deepEqual(again.request().postDataJSON(), first)
+      await expect(turns.last().locator('[data-result=report]')).toBeVisible()
+      await expect(composer).toHaveValue(prompt)
+      await expect(chip('두번째.txt')).toBeVisible()
+      const next = await response(url, () => composer.press('Enter'))
+      const second = next.request().postDataJSON()
+      assert.notEqual(second.id, first.id)
+      assert.equal(second.blockIds.length, 1)
+      assert.notEqual(second.blockIds[0], source.id)
+      const rows = await api(root + '/board')
+      assert.equal(rows.find((c) => c.id === second.blockIds[0]).payload.title, '두번째.txt')
+      await expect(chip('두번째.txt')).toHaveCount(0)
+    }
+  )
+
+for (const prompt of [
+  '이걸로 이어서 해 줘',
+  '이 보고서로 이어서 검토해 줘',
+  '이 보고서로\n이어서 검토해 줘',
+  '크리스, 이걸로 이 어 서 해 줘'
+]) {
+  test('Open report plus a new file stays in the displayed session · ' + prompt, async (t) => {
+    const env = await desktop(t)
+    const { active, api, page, root, note, button } = env
+    const { say, turns } = conversation(env)
+    const original = await note('인쇄 일정', '표지 담당자를 확인해야 합니다.')
+    await active.locator('article[data-card-id="' + original.id + '"]').press('Space')
+    const first = await say('표지 검토를 맡아 줘')
+    const report = first.links[0]
+    const other = await note('방송 일정', '인터뷰 편집기한을 확인해야 합니다.')
+    const second = await api(root + '/instructions', {
+      projectId: report.projectId,
+      id: crypto.randomUUID(),
+      prompt: '방송 검토를 맡아 줘',
+      blockIds: [other.id]
+    })
+    assert.ok(first.anchorId && second.anchorId && first.anchorId !== second.anchorId)
+    await turns.first().locator('[data-result=report]').click()
+    const shown = active.locator('article[data-report="' + report.id + '"]:visible')
+    await expect(shown).toContainText('표지 담당자')
+    await page
+      .getByTestId('right-amadeus-panel')
+      .locator('.d-discussion')
+      .drop({
+        files: [
+          {
+            name: '재인쇄.txt',
+            mimeType: 'text/plain',
+            buffer: Buffer.from('추가 부수를 결정해야 합니다.')
+          }
+        ]
+      })
+    const chip = button('재인쇄.txt 참조 해제')
+    await expect(chip).toBeVisible()
+    await expect(shown).toBeVisible()
+    const msg = page.waitForRequest(
+      (r) => r.url().endsWith(root + '/instructions') && r.method() === 'POST'
+    )
+    const response = await say(prompt)
+    assert.equal(response.anchorId, first.anchorId)
+    const rows = await api(root + '/board')
+    const file = rows.find((c) => c.payload.title === '재인쇄.txt')
+    const sent = (await msg).postDataJSON()
+    assert.deepEqual(sent.blockIds, [report.id, file.id])
+    assert.equal(sent.subject, undefined)
+    const result = rows.find((c) => c.id === response.links[0].id)
+    assert.equal(result.payload.workSessionId, first.anchorId)
+    assert.deepEqual(
+      result.payload.sources.map((s) => s.id),
+      [file.id]
+    )
+    assert.match(result.payload.text, /추가 부수/)
+    assert.doesNotMatch(result.payload.text, /표지 담당자|인터뷰 편집/)
+    assert.deepEqual(
+      rows.filter((c) => c.payload.workSessionId === second.anchorId).map((c) => c.id),
+      [second.links[0].id]
+    )
+    await expect(chip).toHaveCount(0)
+  })
+}

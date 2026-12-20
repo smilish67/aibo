@@ -39,11 +39,10 @@ import {
   type Host,
   type Section,
   type Route,
-  type Spotlight,
-  type RefChip
+  type Spotlight
 } from './shared'
 import { clampRightSidebarPanelWidth } from './orca'
-import { Assistant, useConversation } from './assistant'
+import { Assistant, useConversation, createDraftStore } from './assistant'
 import { channelFragment, consumeLink, replaceLink, type DocumentTarget } from './links'
 import { Desk } from './desk'
 import { getProjectHome } from './documents/preferences'
@@ -125,14 +124,22 @@ function Shell(props: ShellProps) {
   const [undoNotice, offerUndo] = useNotice()
   const [replyNotice, show] = useNotice()
   const [background, queue] = useState<string>()
-  const [refs, remember] = useState<Record<string, RefChip[]>>({})
-  const forgetRefs = useCallback((project: string, area: string, removed: Set<string>) => {
-    const key = scopeKey(project, area)
-    remember((all) => {
-      if (!all[key]?.some((r) => removed.has(r.id))) return all
-      return { ...all, [key]: all[key].filter((r) => !removed.has(r.id)) }
-    })
-  }, [])
+  const [draftStore] = useState(createDraftStore)
+  const { write } = draftStore
+  const forgetRefs = useCallback(
+    (project: string, area: string, removed: ReadonlySet<string>) => {
+      const key = scopeKey(project, area)
+      write((all) => {
+        const draft = all[key]
+        if (!draft) return all
+        const refs = draft.refs.filter((r) => !removed.has(r.id))
+        if (refs.length === draft.refs.length && !draft.sending?.refs.some((r) => removed.has(r.id)))
+          return all
+        return { ...all, [key]: { text: draft.text, refs } }
+      })
+    },
+    [write]
+  )
   const [sights, update] = useState<Record<string, string>>({})
   const key = useRef(0)
   const writable = workspace.role !== 'guest'
@@ -369,7 +376,10 @@ function Shell(props: ShellProps) {
     focus,
     ask: chat.ask,
     forgetRefs,
-    chooseRefs: (id, list) => remember((all) => ({ ...all, [scoped(id)]: list })),
+    chooseRefs: (id, refs) => {
+      const key = scoped(id)
+      write((all) => ({ ...all, [key]: { text: all[key]?.text ?? '', refs } }))
+    },
     insert: (id, cardType, payload) =>
       client.request<BoardCard>(projectPath(workspace.id, id) + '/board', post({ cardType, payload }))
   }
@@ -394,7 +404,7 @@ function Shell(props: ShellProps) {
                 <Assistant
                   section={route?.section}
                   sight={sight}
-                  refs={speakingIn ? (refs[conversationSlot] ?? []) : []}
+                  draftStore={draftStore}
                   visit={visit}
                   settings={settings}
                   first={chat.first}

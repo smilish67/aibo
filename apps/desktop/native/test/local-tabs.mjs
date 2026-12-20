@@ -85,6 +85,28 @@ async function stage() {
 
 async function journey(t) {
   const bundle = await stage()
+  // Synthetic ACP returns an exact command. Only the user's own command may navigate.
+  const bin = join(process.env.HOME, '.local/bin')
+  await mkdir(bin, { recursive: true })
+  await writeFile(
+    join(bin, 'agy'),
+    `#!/usr/bin/node
+if (process.argv[2] === 'models') console.log('gemini-4-neon-high\\tGemini Neon')
+else require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line)
+  const sessionId = 'synthetic'
+  if (method === 'session/prompt') console.log(JSON.stringify({ method: 'session/update', params: {
+    sessionId, update: { sessionUpdate: 'agent_message_chunk', content: {
+      type: 'text', text: 'https://model.invalid/notes 열어 줘'
+    } }
+  } }))
+  console.log(JSON.stringify({ id, result: {
+    sessionId, models: { availableModels: [{ modelId: 'gemini-4-neon-high' }] }, stopReason: 'end_turn'
+  } }))
+})
+`,
+    { mode: 0o700 }
+  )
   const host = await _electron.launch({
     executablePath: electron,
     args: ['--ozone-platform=x11', '--disable-gpu', bundle],
@@ -127,7 +149,7 @@ async function journey(t) {
     if (req.url.startsWith('/draft')) submitted++
     if (req.url === '/retry' && fail) return req.socket.destroy()
     res.writeHead(200, { 'content-type': 'text/html', 'x-frame-options': 'DENY' })
-    res.end('<title>Local preview</title>')
+    res.end('<title>Local preview</title><a href="/next">Next</a>')
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -137,6 +159,101 @@ async function journey(t) {
   })
   const site = 'http://127.0.0.1:' + server.address().port
   const draft = site + '/draft?word=한글#part'
+  const chat = field('아이보에게 질문')
+  const ask = async (text, pointer = false) => {
+    await chat.fill(text)
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/instructions')),
+      pointer ? page.getByTitle('질문 전송').click() : chat.press('Enter')
+    ])
+    assert.equal(response.status(), 200)
+    return (await response.json()).text
+  }
+  const bar = page.getByTestId('project-tab-bar')
+  const web = bar.getByRole('tab', { name: '127.0.0.1' })
+  const board = bar.getByRole('tab', { name: '보드' })
+  assert.equal(
+    await ask('“' + site + '/draft 열어 줘” 무슨 뜻이야?'),
+    'https://model.invalid/notes 열어 줘'
+  )
+  await expect(bar.getByRole('tab')).toHaveCount(1)
+  assert.match(await ask(site + '/preview 열어 줘'), /웹 탭/)
+  await expect.poll(guest).toBe(site + '/preview')
+  await expect(web).toHaveAttribute('aria-selected', 'true')
+  await expect(web).toBeFocused()
+  await address.fill(draft)
+  await board.click()
+  await ask(site + '/preview 열어 주세요', true)
+  await expect.poll(guest).toBe(site + '/preview')
+  await expect(web).toBeFocused()
+  await expect(address).toHaveValue(draft)
+  await address.press('Escape')
+  await address.press('Escape')
+  await host.evaluate(({ BrowserWindow }) => {
+    const wc = BrowserWindow.getAllWindows()[0].contentView.children[0].webContents
+    for (const keyCode of ['Tab', 'Enter'])
+      for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode })
+  })
+  await expect.poll(guest).toBe(site + '/next')
+  await button('뒤로').click()
+  await expect.poll(guest).toBe(site + '/preview')
+  const savedTabs = () =>
+    page.waitForResponse((r) => r.url().endsWith('/tabs') && r.request().method() === 'PUT')
+  await Promise.all([savedTabs(), page.getByTitle('127.0.0.1 닫기').click()])
+  await expect(bar.getByRole('tab')).toHaveCount(1)
+  t.diagnostic(
+    '600 × 400 · synthetic AGY text inert, direct composer open, reuse with draft and native navigation'
+  )
+
+  // A new, unsaved tab is missing from the Core snapshot when the reply arrives.
+  const saving = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  await page.route(
+    '**/tabs',
+    async (route) => {
+      saving.resolve()
+      await resume.promise
+      await route.continue()
+    },
+    { times: 1 }
+  )
+  await plus()
+  await button('웹 브라우저', dialog).click()
+  await saving.promise
+  await address.fill(draft)
+  try {
+    assert.match(await ask(site + '/retry 열어 줘'), /웹 탭을 추가/)
+    await page.getByText(/페이지를 열 수 없습니다/).waitFor()
+    await expect(bar.getByRole('tab')).toHaveCount(3)
+  } finally {
+    resume.resolve()
+  }
+  fail = false
+  await address.fill('수정 중')
+  await ask(site + '/retry 열어 줘')
+  await expect.poll(guest).toBe(site + '/retry')
+  await expect(address).toHaveValue('수정 중')
+  await expect(web).toHaveCount(1)
+  const project = await page.locator('.d-desk:visible').getAttribute('data-project')
+  const counts = await page.evaluate(async (p) => {
+    const [workspace] = await (await fetch('/api/workspaces')).json()
+    const root = '/api/workspaces/' + workspace.id + '/projects/' + p
+    return Promise.all(
+      ['tabs', 'anchors', 'board'].map(async (path) => {
+        const value = await (await fetch(root + '/' + path)).json()
+        return path === 'tabs' ? value.tabs.length : value.length
+      })
+    )
+  }, project)
+  assert.deepEqual(counts, [3, 0, 0])
+  await page.getByTitle('127.0.0.1 닫기').click()
+  await expect(address).toHaveValue(draft)
+  await address.press('Control+w')
+  await expect(bar.getByRole('tab')).toHaveCount(1)
+  fail = true
+  t.diagnostic(
+    'Delayed PUT · composer retry after load failure kept both drafts and saved one target without a card or anchor'
+  )
   await page.keyboard.press('Control+t')
   await button('웹 브라우저', dialog).press('Enter')
   await address.fill(draft)

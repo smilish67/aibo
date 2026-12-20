@@ -1,9 +1,11 @@
 import type { AssistantLink, BoardCard } from '@aibo/protocol'
-import { sql } from '../../db/connect.ts'
+import { sql, type Query } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
+import { visibleCard } from '../desk/board.ts'
 import { saveArtifact } from './artifacts.ts'
 import type { Answer } from './grounding.ts'
 import { scrub } from './model.ts'
+import { localLines } from './materials.ts'
 
 // The caller decides what may leave Core. The model provides only Markdown,
 // never links into the application, permissions, actions, or a storage scope.
@@ -106,6 +108,59 @@ export function localReport(cards: BoardCard[], question: string) {
   ].join('\n')
 }
 
+/** Local evidence from the actual text. No generated conclusions when a
+ * provider is unavailable or the selected content must stay on this device. */
+export function localReview(cards: BoardCard[], goal: string) {
+  const questions = new Set<string>()
+  const tasks = new Set<string>()
+  let readable = 0
+  for (const c of cards.slice(0, 24)) {
+    const text = c.payload.attachmentId ? localLines(c) : c.payload.text || c.payload.summary
+    if (typeof text !== 'string' || !text.trim()) continue
+    readable++
+    for (const line of scrub(text).slice(0, 16000).split(/\r?\n/u)) {
+      const s = line.trim().replace(/^(?:[-*+]|\d+[.)])\s+/u, '')
+      if (!s || /^\[[xX]\]/u.test(s)) continue
+      const todo = s.match(/^(?:\[ \]|할\s*일\s*[:：]|TODO\s*[:：])\s*(.+)$/iu)
+      if ((!todo && !/[?？]$/u.test(s)) || (todo && !todo[1].replaceAll('[가림]', '').trim())) continue
+      const value = plain(short(todo?.[1] ?? s, 220)) + ' · ' + plain(short(scrub(titleOf(c)), 60))
+      if (todo && tasks.size < 16) tasks.add(value)
+      else if (!todo && questions.size < 16) questions.add(value)
+    }
+  }
+  if (!readable) return
+  const extract = localReport(cards, goal)!
+  if (!questions.size && !tasks.size) return extract
+  const section = (heading: string, lines: Set<string>) =>
+    lines.size ? ['## ' + heading, '', ...[...lines].map((line) => '- ' + line), ''] : []
+  return [
+    '# 질문과 할 일',
+    '',
+    '읽은 부분에서 질문 ' + questions.size + '개와 남은 일 ' + tasks.size + '개를 추렸어요.',
+    '',
+    ...section('확인할 질문', questions),
+    ...section('남은 일', tasks),
+    extract.replace(/^# /u, '## ')
+  ].join('\n')
+}
+
+export class StaleReview extends Error {}
+async function checkBeforeSave(tx: Query, a: Actor, p: string, id: string, cards: BoardCard[]) {
+  const active =
+    await tx.one(sql`SELECT s.id FROM session_anchors s JOIN board_cards b ON b.id=s.id AND b.project_id=s.project_id
+    WHERE s.id=${id} AND s.project_id=${p} AND s.user_id=${a.user.id} AND s.area_id=${a.areaId ?? 'main'}
+    AND s.status='active' AND b.removed_at IS NULL`)
+  if (!active) throw new StaleReview()
+  for (const card of cards) {
+    if (
+      !(await tx.one(sql`SELECT b.id FROM board_cards b LEFT JOIN project_documents d ON d.card_id=b.id
+      WHERE b.id=${card.id} AND b.project_id=${p} AND b.revision=${card.revision} AND b.removed_at IS NULL
+      AND d.archived_at IS NULL AND ${visibleCard(a)}`))
+    )
+      throw new StaleReview()
+  }
+}
+
 export async function report(
   ctx: Context,
   actor: Actor,
@@ -115,7 +170,9 @@ export async function report(
   body: string,
   cards: BoardCard[],
   basis: 'model' | 'project' | 'selection',
-  extra: AssistantLink[] = []
+  extra: AssistantLink[] = [],
+  workSessionId?: string,
+  verifyEvidence?: (tx: Query) => Promise<void>
 ): Promise<Answer> {
   const text = scrub(body).trim().slice(0, 64000)
   const title = scrub(nameFrom(prompt, text))
@@ -131,8 +188,22 @@ export async function report(
     actor,
     projectId,
     sessionId,
-    { artifactType: 'document', title, text, summary, sources, basis },
-    true
+    {
+      artifactType: 'document',
+      title,
+      text,
+      summary,
+      sources,
+      basis,
+      ...(workSessionId ? { workSessionId } : {})
+    },
+    true,
+    workSessionId
+      ? async (tx) => {
+          await checkBeforeSave(tx, actor, projectId, workSessionId, cards)
+          await verifyEvidence?.(tx)
+        }
+      : verifyEvidence
   )
   const link: AssistantLink = { kind: 'report', projectId, id, label: title }
   return { text: summary, links: [link, ...extra.slice(0, 5)], target: { tabId: 'board', blockId: id } }

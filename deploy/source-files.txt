@@ -54,9 +54,11 @@ apps/core/src/assistant/grounding.ts
 apps/core/src/assistant/index.ts
 apps/core/src/assistant/intent.ts
 apps/core/src/assistant/materials.ts
+apps/core/src/assistant/mentions.ts
 apps/core/src/assistant/model.ts
 apps/core/src/assistant/personal.ts
 apps/core/src/assistant/reports.ts
+apps/core/src/assistant/sessions.ts
 apps/core/src/assistant/subject.ts
 apps/core/src/browser/index.ts
 apps/core/src/characters/index.ts
@@ -135,6 +137,7 @@ apps/core/test/global-flow.test.ts
 apps/core/test/live.ts
 apps/core/test/local-model.test.ts
 apps/core/test/materials.test.ts
+apps/core/test/mention-recap.test.ts
 apps/core/test/model.test.ts
 apps/core/test/offline.test.ts
 apps/core/test/plane.test.ts
@@ -289,6 +292,7 @@ package-lock.json
 package.json
 packages/adapters/package.json
 packages/adapters/src/google/index.ts
+packages/adapters/src/session-followup.ts
 packages/canvas-bridge/README.md
 packages/canvas-bridge/build.mjs
 packages/canvas-bridge/check.mjs
@@ -435,6 +439,7 @@ tests/acceptance/desktop/fixture.mjs
 tests/acceptance/desktop/global-flow.test.mjs
 tests/acceptance/desktop/home-deletion.test.mjs
 tests/acceptance/desktop/inbox-area.test.mjs
+tests/acceptance/desktop/issue-brief.test.mjs
 tests/acceptance/desktop/project-home.test.mjs
 tests/acceptance/desktop/queued-instructions.test.mjs
 tests/acceptance/desktop/report.test.mjs

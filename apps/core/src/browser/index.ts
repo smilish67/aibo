@@ -9,6 +9,8 @@ import { getTabs, saveTabs, anchor, createAnchor, changeStatus } from '../desk/t
 import type { Answer } from '../assistant/grounding.ts'
 import { membership } from '../security/identity.ts'
 import { scrub } from '../assistant/model.ts'
+import { embedded, operator } from '../desktop/host.ts'
+import { getArea } from '../desk/areas.ts'
 
 type Session = {
   id: string
@@ -38,10 +40,94 @@ type BrowserTools = {
 const handlers = new WeakMap<Context, BrowserTools>()
 
 export function browserRequest(text: string) {
+  if (embedded()) {
+    // Only a single line and an explicit open verb. Route unsafe schemes to
+    // the local refusal too, so they don't become a model prompt or transcript.
+    return (
+      /^(?:브라우저|웹) *열기 *[:：] *([a-z][\w+.-]*:\S+)$/iu.exec(text)?.[1] ??
+      /^([a-z][\w+.-]*:\S+) +(?:브라우저에서 *)?열어 *(?:줘|주세요|줄래)[.!?]?$/iu.exec(text)?.[1]
+    )
+  }
   return (
     /^(?:브라우저|웹)\s*(?:열기|확인)\s*[:：]\s*(https?:\/\/\S+)$/iu.exec(text)?.[1] ??
     /^(https?:\/\/\S+)\s+(?:브라우저에서\s*)?열어\s*(?:줘|주세요|줄래)[.!?]?$/iu.exec(text)?.[1]
   )
+}
+
+function localAddress(ctx: Context, raw: string) {
+  // This URL will be saved and restored. Accept a plain host and path only,
+  // checking the supplied spelling before URL normalizes controls and dot segments.
+  if (raw.length > 4096 || !URL.canParse(raw)) return
+  const match = /^https?:\/\/(?:[\p{L}\p{N}.-]+|\[[:\da-f]+\])(?::\d+)?(\/.*)?$/iu.exec(raw)
+  if (!match) return
+  const url = new URL(raw)
+  const address = ctx.app.server.address()
+  const port = address && typeof address === 'object' ? String(address.port) : undefined
+  // Match Electron's port exclusion on every host, including DNS aliases.
+  if (
+    url.href.length > 4096 ||
+    (url.port && ['4310', '4317', port, process.env.PORT].includes(url.port))
+  )
+    return
+  let path: string
+  try {
+    path = decodeURIComponent(match[1] ?? '/')
+  } catch {
+    return
+  }
+  if (
+    !/^[/\p{L}\p{N}._~-]+$/u.test(path) ||
+    /\/\/|(?:^|\/)\.{1,2}(?:\/|$)/.test(path) ||
+    /token|passw(?:or)?d|secret|credential|(?:api|private|access)[-_]?key/i.test(path) ||
+    /\/(?:auth|oauth2?|logout|reset|invite|session|verify|code|bearer|key)(?:[./_-]|$)/i.test(path) ||
+    /[a-z0-9_-]{32,}/i.test(path) ||
+    scrub(url.hostname) !== url.hostname ||
+    scrub(path) !== path
+  )
+    return
+  return url
+}
+
+async function localTab(ctx: Context, a: Actor, p: string, raw: string): Promise<Answer> {
+  if (!(await operator(ctx.db, a))) fail(403, 'operator_only')
+  const url = localAddress(ctx, raw)
+  if (!url)
+    return {
+      text: '이 주소는 열 수 없어요. 인증 정보와 쿼리가 없는 일반 HTTP 또는 HTTPS 외부 주소 하나를 보내 주세요.'
+    }
+  await ctx.security.guard(a, {
+    tier: 1,
+    projectId: p,
+    action: 'browser.tab',
+    label: '이 PC에서 웹 탭 열기'
+  })
+  return ctx.db.transaction(async (tx) => {
+    await lockProject(tx, p)
+    const current = await membership(tx, a, a.workspaceId, true, p)
+    if (!(await operator(tx, current))) fail(403, 'operator_only')
+    if (!(await tx.one(sql`SELECT id FROM projects WHERE id=${p} AND archived_at IS NULL`)))
+      fail(404, 'project_not_found')
+    if (a.areaId && a.areaId !== 'main' && !(await getArea(tx, a, p, a.areaId)))
+      fail(404, 'area_not_found')
+    const space = await getTabs(tx, a, p)
+    const existing = space.tabs.find((t) => {
+      // These spotlight destinations are handled by the shell, not a web tab.
+      if (t.kind !== 'web' || t.anchorId || ['board', 'issues', 'channels'].includes(t.id)) return false
+      return t.url && URL.canParse(t.url) && new URL(t.url).href === url.href
+    })
+    const tabId = existing?.id ?? randomUUID()
+    if (!existing) {
+      if (space.tabs.length >= 128)
+        return { text: '탭이 가득 찼어요. 사용하지 않는 탭을 닫고 다시 요청해 주세요.' }
+      space.tabs.push({ id: tabId, kind: 'web', url: url.href, title: url.hostname.slice(0, 160) })
+    }
+    space.activeTabId = tabId
+    await saveTabs(tx, a, p, TabSpace.parse(space))
+    return {
+      text: existing ? '열려 있는 웹 탭을 선택했어요.' : '이 PC에 웹 탭을 추가했어요.',
+      target: { tabId }
+    }
+  })
 }
 
 /** Only a direct, exact user command can open an isolated read-only page. */
@@ -53,6 +139,7 @@ export async function browse(
   raw: string
 ): Promise<Answer> {
   const tools = handlers.get(ctx)
+  if (tools && embedded()) return localTab(ctx, a, p, raw)
   if (!tools?.allowed.size)
     return {
       text: '서버에 브라우저 워커용 주소가 등록되어 있지 않아요. 탭의 + 메뉴에서 웹을 직접 열 수 있어요.'

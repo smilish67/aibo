@@ -80,6 +80,7 @@ function useTabs(path: string, areaId: string) {
   const latest = useRef<TabSpace | undefined>(undefined)
   const history = useRef<string[]>([])
   const queue = useRef(Promise.resolve())
+  const unsaved = useRef(false)
   const [error, fail] = useState<unknown>()
   const [retry, reload] = useState(0)
   function apply(next: TabSpace) {
@@ -116,9 +117,11 @@ function useTabs(path: string, areaId: string) {
       return
     }
     apply(next)
+    unsaved.current = true
     queue.current = queue.current.then(async () => {
       try {
         await client.request(endpoint, updated('PUT', next))
+        if (latest.current === next) unsaved.current = false
         if (start && latest.current?.tabs.some((t) => t.id === start))
           setLaunch((ids) => new Set([...ids, start]))
         fail(undefined)
@@ -131,6 +134,30 @@ function useTabs(path: string, areaId: string) {
   function select(id: string) {
     const s = latest.current!
     if (id !== s.activeTabId && s.tabs.some((t) => t.id === id)) persist({ ...s, activeTabId: id })
+  }
+  async function spotlightWeb(id: string, current: () => boolean) {
+    // Read the new tab before an older queued PUT can replace the server layout.
+    // If local writes overlap, append only this target and save after those writes.
+    const before = latest.current!
+    const pending = unsaved.current
+    const remote = await client.request<TabSpace>(endpoint)
+    if (!current()) return
+    const web = remote.tabs.find((t) => t.id === id && t.kind === 'web' && !t.anchorId)
+    if (!web) return notify('대상 탭이 닫혔습니다.')
+    const local = latest.current!
+    if (!pending && local === before) {
+      apply(remote)
+      select(id)
+      return
+    }
+    const match = local.tabs.find(
+      (t) => t.id === id || (t.kind === 'web' && !t.anchorId && t.url === web.url)
+    )
+    persist({
+      ...local,
+      tabs: match ? local.tabs : [...local.tabs, web],
+      activeTabId: local.activeTabId === before.activeTabId ? (match?.id ?? id) : local.activeTabId
+    })
   }
   function add(tab: Omit<Tab, 'id'>) {
     const s = latest.current!
@@ -191,6 +218,7 @@ function useTabs(path: string, areaId: string) {
     error,
     apply,
     select,
+    spotlightWeb,
     patch,
     add,
     close,
@@ -242,6 +270,7 @@ export function Desk({
   const [split, take] = useState<string>()
   const [spot, point] = useState<Spotlight>()
   const seen = useRef<Spotlight | undefined>(undefined)
+  const focusedWeb = useRef<Spotlight | undefined>(undefined)
   const [opened, openDocument] = useState<DocumentTarget>()
   // Explicit navigation goes to the project home. Returning from a global tool
   // or switching between working folders preserves each workspace's current tab.
@@ -300,6 +329,17 @@ export function Desk({
   }, [focused?.id, active, reportTarget])
   const owner = (id?: string) => anchors.data?.find((a) => a.id === id)
   const chosen = owner(dialog)
+  const latestReport =
+    chosen &&
+    cards.data
+      ?.filter(
+        (c) =>
+          c.personal &&
+          c.cardType === 'artifact' &&
+          c.payload.artifactType === 'document' &&
+          c.payload.workSessionId === chosen.id
+      )
+      .at(-1)
   const control = owner(focused?.anchorId)
   const board = space?.tabs[0]
   const divided = !!split && split === focused?.id
@@ -368,6 +408,7 @@ export function Desk({
     }
   }, [focused?.id, focused?.title, active, documentTitle])
   useEffect(() => {
+    if (!target) seen.current = undefined
     if (!active || !space || !target || target === seen.current) return
     seen.current = target
     popup(undefined)
@@ -381,6 +422,8 @@ export function Desk({
       }
     }
     if (space.tabs.some((t) => t.id === id)) show()
+    else if (localReview && target.type === 'aibo:spotlight' && target.tabId !== 'board')
+      run(() => tabs.spotlightWeb(id, () => seen.current === target && !!strip.current))
     else
       run(async () => {
         await tabs.wait()
@@ -390,6 +433,22 @@ export function Desk({
         show()
       })
   }, [target, active, space])
+  useEffect(() => {
+    if (
+      !localReview ||
+      !active ||
+      focused?.kind !== 'web' ||
+      target?.type !== 'aibo:spotlight' ||
+      target.tabId !== focused.id ||
+      focusedWeb.current === target
+    )
+      return
+    focusedWeb.current = target
+    const input = document.activeElement
+    if ((input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement) && input.value)
+      return
+    strip.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()
+  }, [active, focused, target])
   function offerUndo(before: TabSpace, closed: Tab[]) {
     if (!closed.length) return
     const edits = new Map<string, TabDraft>()
@@ -483,6 +542,18 @@ export function Desk({
     }
     const url = webUrl(d.url)
     if (d.url && !url) return notify('허용되지 않은 주소입니다.')
+    // A link from the conversation, the card and the review session all
+    // refer to the same result. Keep the active owner's colour and close set.
+    if (!url && c.personal && c.cardType === 'artifact' && typeof d.workSessionId === 'string') {
+      const openReport = tabs
+        .snapshot()
+        ?.tabs.find(
+          (t) => t.kind === 'file' && t.resourceId === c.id && (!anchorId || t.anchorId === anchorId)
+        )
+      if (openReport) return tabs.select(openReport.id)
+      const session = owner(d.workSessionId)
+      if (!anchorId && session?.status === 'active') anchorId = session.id
+    }
     tabs.add({
       kind: url ? 'web' : 'file',
       url,
@@ -686,7 +757,17 @@ export function Desk({
                   autoStart={tabs.launch.has(t.id)}
                 />
               ) : t.kind === 'web' && localReview ? (
-                <LocalWeb tab={t} p={p} active={active && shown} patch={patch} />
+                <LocalWeb
+                  tab={t}
+                  p={p}
+                  active={active && shown}
+                  patch={patch}
+                  requestId={
+                    target?.type === 'aibo:spotlight' && target.tabId === t.id
+                      ? target.requestId
+                      : undefined
+                  }
+                />
               ) : t.kind === 'terminal' ? (
                 <Terminal
                   path={path}
@@ -717,6 +798,15 @@ export function Desk({
               <>
                 <small style={{ color: chosen.colorAccent }}>{status[chosen.status]}</small>
                 <p>{chosen.goalPrompt}</p>
+                {latestReport && (
+                  <button
+                    onClick={() =>
+                      preview(latestReport, chosen.status === 'active' ? chosen.id : undefined)
+                    }
+                  >
+                    최근 결과 열기 · {titleOf(latestReport)}
+                  </button>
+                )}
                 {owned.map((t) => (
                   <div className="d-row" key={t.id}>
                     <button

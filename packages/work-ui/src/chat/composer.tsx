@@ -93,7 +93,7 @@ export function Composer({
   target?: Row
   consume: () => void
 }) {
-  const { p, w, room, parent, members, project } = chat
+  const { p, w, room, parent, members } = chat
   const { prefs } = useBuzz()
   const editor = useDraft(draftKey(p, room, parent))
   const { draft, change, conflict } = editor
@@ -132,7 +132,11 @@ export function Composer({
     query = token?.[2].toLowerCase() ?? ''
   const choices: Choice[] = []
   if (trigger === '@') {
-    if (project) choices.push({ value: '@아이보', label: '@아이보', hint: '프로젝트 도우미' })
+    choices.push({
+      value: '@아이보',
+      label: '@아이보',
+      hint: room.projectId ? '스레드 정리와 이슈 조회' : '스레드 정리'
+    })
     for (const person of w.people) {
       const joined = members.some((m) => m.userId === person.id)
       if (!joined && room.kind !== 'public' && !query) continue
@@ -146,8 +150,7 @@ export function Composer({
     for (const [value, hint] of emoji) choices.push({ value, label: value, hint })
   } else if (trigger === '/' && text.trimStart().startsWith('/')) {
     for (const [value, hint] of commands)
-      if (!((value === 'agent' && !project) || (value === 'pins' && room.isSolo)))
-        choices.push({ value, label: '/' + value, hint })
+      if (!(value === 'pins' && room.isSolo)) choices.push({ value, label: '/' + value, hint })
   }
   const matches = choices
     .filter((c) => (c.label + ' ' + c.hint).toLowerCase().includes(query))
@@ -159,7 +162,7 @@ export function Composer({
     conflict ||
     uploads.blocked ||
     (!text.trim() && !draft.files.length) ||
-    (hasAgent && (!project || (dm && !includeAgent)))
+    (hasAgent && dm && !includeAgent)
   useEffect(() => {
     if (!target) return
     change({ target: target.id, share: false })
@@ -462,7 +465,6 @@ export function Composer({
             )}
           </div>
         ))}
-        {hasAgent && !project && <small role="alert">위임할 프로젝트를 선택하세요.</small>}
         {hasAgent && dm && (
           <label>
             <input

@@ -65,12 +65,81 @@ function vault(config: google.Config) {
   return { seal, open }
 }
 
-type Query = 'today' | 'week' | 'drive' | { fileIds: string[] }
+type Agenda = { period: 'today' | 'tomorrow' | 'week' | 'nextWeek'; at: number }
+type Query = 'today' | 'week' | 'drive' | Agenda | { fileIds: string[] }
 type Reading =
   | { kind: 'calendar'; timeZone: string; items: Awaited<ReturnType<typeof google.calendar>> }
+  | Awaited<ReturnType<typeof agenda>>
   | { kind: 'drive'; items: Awaited<ReturnType<typeof google.drive>> }
   | { kind: 'error'; code: 'google_unavailable' | 'google_not_configured' | 'google_reauth' }
 const readers = new WeakMap<Context, (userId: string, query: Query) => Promise<Reading>>()
+
+const point = z.union([
+  z.object({ date: z.iso.date() }),
+  z.object({ dateTime: z.iso.datetime({ offset: true }) })
+])
+const appointment = z.object({
+  id: z.string().min(1),
+  status: z.string().optional(),
+  summary: z.string().nullish(),
+  start: point,
+  end: point
+})
+
+// The public Calendar adapter only reads the current day/week. Pin the
+// assistant's window across OAuth retries and the Sunday-to-Monday handoff.
+async function agenda(access: string, { period, at }: Agenda, timeZone: string) {
+  const unit = period === 'week' || period === 'nextWeek' ? 'week' : 'today'
+  const current = google.calendarRange(unit, timeZone, at)
+  const window =
+    period === 'tomorrow' || period === 'nextWeek'
+      ? google.calendarRange(unit, timeZone, Date.parse(current.timeMax))
+      : current
+  const local = new Intl.DateTimeFormat('sv-SE', { timeZone })
+  const from = local.format(Date.parse(window.timeMin))
+  const until = local.format(Date.parse(window.timeMax))
+  const params = new URLSearchParams({
+    ...window,
+    timeZone,
+    singleEvents: 'true',
+    orderBy: 'startTime',
+    maxResults: '2500',
+    fields: 'nextPageToken,items(id,summary,start,end,status)'
+  })
+  const items: { title: string; start: string; end: string }[] = []
+  const signal = AbortSignal.timeout(10000)
+  for (let page = 0; page < 20; page++) {
+    const response = await fetch(
+      'https://www.googleapis.com/calendar/v3/calendars/primary/events?' + params,
+      {
+        headers: { Authorization: 'Bearer ' + access },
+        redirect: 'error',
+        signal
+      }
+    )
+    if (response.status === 401) throw new google.Reauthorize()
+    if (!response.ok) throw Error('google_unavailable')
+    const result = await response.json()
+    for (const entry of result.items ?? []) {
+      const parsed = appointment.safeParse(entry)
+      if (!parsed.success || parsed.data.status === 'cancelled') continue
+      const { summary, start, end } = parsed.data
+      const title = summary?.trim() || '제목 없음'
+      if ('date' in start && 'date' in end) {
+        // Google all-day dates are local, with an exclusive end date.
+        if (start.date < until && end.date > from && start.date < end.date)
+          items.push({ title, start: start.date, end: end.date })
+      } else if ('dateTime' in start && 'dateTime' in end) {
+        const a = new Date(start.dateTime).toISOString()
+        const b = new Date(end.dateTime).toISOString()
+        if (a < window.timeMax && b > window.timeMin && a < b) items.push({ title, start: a, end: b })
+      }
+    }
+    if (!result.nextPageToken) return { kind: 'agenda' as const, timeZone, from, until, items }
+    params.set('pageToken', result.nextPageToken)
+  }
+  throw Error('google_unavailable')
+}
 
 /** Never expose the vault, tokens, or credentials to the assistant. */
 export async function readPersonal(
@@ -184,16 +253,19 @@ export function installGoogle(ctx: Context) {
   })
   async function read(
     userId: string,
-    query: Exclude<Query, object> | { fileIds: string[]; signal: AbortSignal }
+    query: Exclude<Query, { fileIds: string[] }> | { fileIds: string[]; signal: AbortSignal }
   ): Promise<Reading> {
     if (!config) return { kind: 'error', code: 'google_not_configured' }
     const { timeZone } = config
-    const job = async (access: string): Promise<Reading> =>
-      typeof query === 'object'
-        ? { kind: 'drive', items: await google.driveFiles(access, query.fileIds, query.signal) }
-        : query === 'drive'
-          ? { kind: 'drive', items: await google.drive(access) }
-          : { kind: 'calendar', timeZone, items: await google.calendar(access, query, timeZone) }
+    const job = async (access: string): Promise<Reading> => {
+      if (typeof query === 'object') {
+        if ('period' in query) return agenda(access, query, timeZone)
+        return { kind: 'drive', items: await google.driveFiles(access, query.fileIds, query.signal) }
+      }
+      return query === 'drive'
+        ? { kind: 'drive', items: await google.drive(access) }
+        : { kind: 'calendar', timeZone, items: await google.calendar(access, query, timeZone) }
+    }
     try {
       const { tokens } = await load(userId)
       if (tokens.expires <= Date.now() + 60000)
@@ -209,7 +281,7 @@ export function installGoogle(ctx: Context) {
     }
   }
   readers.set(ctx, (userId, query) => {
-    if (typeof query === 'string') return read(userId, query)
+    if (typeof query === 'string' || 'period' in query) return read(userId, query)
     const ids = [...new Set(query.fileIds.filter(google.driveId))]
     if (!ids.length) return Promise.resolve({ kind: 'drive', items: [] })
     // Concurrent reloads from WS, focus and drag share work, never completed

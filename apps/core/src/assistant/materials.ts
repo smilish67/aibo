@@ -12,6 +12,11 @@ const sensitiveName =
 const privateData =
   /-----BEGIN [^-]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-[a-zA-Z0-9_-]{12}|AKIA[A-Z0-9]{16})/u
 
+// These lines only belong to the authorized, transient selection. Do not
+// serialize another field into a card, log, wire payload or model request.
+const reviewLines = new WeakMap<BoardCard, string>()
+export const localLines = (card: BoardCard) => reviewLines.get(card)
+
 function excerpt(text: string, partial: boolean) {
   if (privateData.test(text)) return
   // A complete UTF-8 code point can still be part of a longer emoji or syllable.
@@ -20,7 +25,11 @@ function excerpt(text: string, partial: boolean) {
     text = text.slice(0, last?.index ?? 0).replace(/\d{1,6}$/, '')
   }
   // Scrub before truncating so even a value crossing the excerpt boundary is masked.
-  const clean = scrub(text).replace(/\s+/gu, ' ').trim()
+  // Preserve list and paragraph boundaries for local Markdown reviews.
+  const clean = scrub(text)
+    .replace(/\r\n?/gu, '\n')
+    .replace(/[^\S\n]+/gu, ' ')
+    .trim()
   let end = 0
   for (const { segment } of graphemes.segment(clean)) {
     if (end + segment.length > 800) break
@@ -67,8 +76,9 @@ export async function selectedMaterials(
     if (sensitiveName.test(row.filename.normalize('NFKC').trim())) continue
     if (JSON.parse(row.payload_json)?.attachmentId !== row.id) continue
     const source = await projectText(ctx, row)
-    const content = source && excerpt(source.text, source.partial)
-    if (!content) continue
+    const lines = source && excerpt(source.text, source.partial)
+    if (!lines) continue
+    const content = lines.replace(/\s+/gu, ' ')
     const card = cards[row.slot]
     const { summary, text: note } = card.payload
     const prior = typeof summary === 'string' && summary.trim() ? summary : note
@@ -78,6 +88,7 @@ export async function selectedMaterials(
       merged = prior.length + 1 + content.length <= 900 ? prior + '\n' + content : content + '\n' + prior
     }
     result[row.slot] = { ...card, payload: { ...card.payload, summary: merged } }
+    reviewLines.set(result[row.slot], lines)
   }
   return result
 }

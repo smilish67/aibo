@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, realpath, stat } from 'node:fs/promises'
+import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join, resolve } from 'node:path'
+import { delimiter, isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { AgentChoice } from '@aibo/protocol'
 import { sql, type Query } from '../../db/connect.ts'
@@ -34,15 +34,19 @@ export function cleanEnv() {
     )
   ) as Record<string, string>
 }
-export function run(
+export function run(command: Launch, timeout = 10000, signal?: AbortSignal) {
+  return execute(command, cleanEnv(), timeout, signal)
+}
+function execute(
   { file, args, cwd }: Launch,
-  timeout = 10000,
+  env: NodeJS.ProcessEnv,
+  timeout: number,
   signal?: AbortSignal
 ): Promise<string> {
   return new Promise((accept, reject) => {
     const child = spawn(file, args, {
       cwd,
-      env: cleanEnv(),
+      env,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       signal
@@ -236,22 +240,110 @@ export async function terminal(host: string, folder: string, choice: AgentChoice
   const args = choice.model ? ['--model', choice.model] : []
   return launch(host, choice.agent, args, folder)
 }
-export async function git(host: string, folder: string, args: string[]) {
-  return run(
-    await launch(
-      host,
-      'git',
-      [
-        '-c',
-        'core.hooksPath=' + (windows && host === 'local' ? 'NUL' : '/dev/null'),
-        '-c',
-        'core.fsmonitor=false',
-        ...args
-      ],
-      folder
-    ),
-    60000
+function gitCommand(host: string, folder: string, args: string[]) {
+  return launch(
+    host,
+    'git',
+    [
+      '-c',
+      'core.hooksPath=' + (windows && host === 'local' ? 'NUL' : '/dev/null'),
+      '-c',
+      'core.fsmonitor=false',
+      ...args
+    ],
+    folder
   )
+}
+export async function git(host: string, folder: string, args: string[]) {
+  return run(await gitCommand(host, folder, args), 60000)
+}
+
+async function localGitDirectory(folder: string) {
+  if (
+    !isAbsolute(folder) ||
+    (windows && /^[\\/]{2}/.test(folder)) ||
+    relative(folder, await realpath(folder))
+  )
+    throw Error('folder_changed')
+  const marker = join(folder, '.git')
+  const info = await lstat(marker).catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (!info) return
+  if (info.isDirectory()) return marker
+  // A linked worktree's private index must point back to this exact checkout.
+  if (!info.isFile() || info.size > 8192) throw Error('invalid_repository')
+  const path = /^gitdir: (.+)\r?\n?$/u.exec(await readFile(marker, 'utf8'))?.[1]
+  if (!path || (windows && /^[\\/]{2}/.test(path))) throw Error('invalid_worktree')
+  const directory = resolve(folder, path)
+  const back = join(directory, 'gitdir')
+  const link = await lstat(back)
+  if (!link.isFile() || link.size > 8192) throw Error('invalid_worktree')
+  if (relative(marker, resolve(directory, (await readFile(back, 'utf8')).trimEnd())))
+    throw Error('wrong_worktree')
+  return directory
+}
+
+export async function localGitStatus(folder: string) {
+  const directory = await localGitDirectory(folder)
+  if (!directory) return '이 작업공간은 Git 저장소가 아니에요. 저장소가 있는 작업공간을 선택해 주세요.'
+  // Reading a split index refreshes its mtime even with --no-optional-locks.
+  if ((await readdir(directory)).some((name) => /^sharedindex\./i.test(name)))
+    return '분할 인덱스를 사용하는 저장소는 읽기 전용으로 상태를 확인할 수 없어요.'
+
+  // Explicit roots prevent parent discovery and core.worktree redirection. Do not
+  // load machine-wide commands or fetch missing objects from partial clones.
+  const env = {
+    ...cleanEnv(),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_NO_LAZY_FETCH: '1',
+    GIT_ALLOW_PROTOCOL: '',
+    GIT_TERMINAL_PROMPT: '0'
+  }
+  const read = async (...args: string[]) => {
+    const command = await gitCommand('local', folder, [
+      '--no-optional-locks',
+      '--no-pager',
+      '--git-dir=.git',
+      '--work-tree=.',
+      '-c',
+      'status.submoduleSummary=false',
+      '-c',
+      'submodule.recurse=false',
+      ...args
+    ])
+    return execute(command, env, 10000)
+  }
+  // Even status can run clean/process filters while comparing tracked files.
+  // Inspect only key names, refusing indirection and executable filters.
+  const keys = await read('config', '--list', '--name-only', '--no-includes')
+  const unsafe =
+    /^(?:include(?:if)?\.|filter\.|extensions\.partialclone$|remote\..*\.promisor$|diff\..*\.(?:textconv|command)$|diff\.external$|core\.alternaterefscommand$)/im
+  if (unsafe.test(keys)) return '이 저장소의 Git 설정으로는 안전하게 상태를 조회할 수 없어요.'
+
+  const output = await read(
+    'status',
+    '--porcelain=v2',
+    '--untracked-files=all',
+    '--ignore-submodules=all',
+    '--no-ahead-behind'
+  )
+  if (!output) return '현재 작업 트리에 변경된 파일이 없어요. (하위 모듈 제외)'
+  let staged = 0,
+    modified = 0,
+    untracked = 0,
+    conflicts = 0
+  // Porcelain v2 quotes embedded newlines and puts both rename paths on one line.
+  for (const line of output.split('\n')) {
+    if (line.startsWith('? ')) untracked++
+    else if (line.startsWith('u ')) conflicts++
+    else if (/^[12] [A-Z.][A-Z.] /.test(line)) {
+      if (line[2] !== '.') staged++
+      if (line[3] !== '.') modified++
+    } else throw Error('invalid_status')
+  }
+  return `Git 상태 (하위 모듈 제외) · 스테이징 ${staged}개 · 수정 ${modified}개 · 미추적 ${untracked}개 · 충돌 ${conflicts}개`
 }
 export async function worktreeDestination(host: string, path: string) {
   if (host === 'local') return path

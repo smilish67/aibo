@@ -195,8 +195,13 @@ test(
         '-e',
         [
           'if(!process.stdin.isTTY || !process.stdout.isTTY || process.cwd()!==process.env.HOME) process.exit(2)',
-          "console.log('PTY-ready')",
-          "process.stdin.once('data',data=>{console.log(process.stdout.columns+'x'+process.stdout.rows+' '+data.toString().trim().toUpperCase()); process.exitCode=7; process.stdin.pause()})"
+          // libuv may deliver input before SIGWINCH refreshes stdout's cached size.
+          // Observe both events in either order while still sending them back-to-back.
+          'let input,size',
+          "function report(){if(!input || !size) return; console.log(size+' '+input); process.exitCode=7; process.stdin.pause()}",
+          "process.stdout.once('resize',()=>{size=process.stdout.columns+'x'+process.stdout.rows; report()})",
+          "process.stdin.once('data',data=>{input=data.toString().trim().toUpperCase(); report()})",
+          "console.log('PTY-ready')"
         ].join(';')
       ]
     }))

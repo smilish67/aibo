@@ -554,6 +554,10 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
         prompt
       })
     ).text
+  const personalLog: string[] = []
+  f.ctx.hooks.transcript = async (_actor, _session, event) => {
+    if (event.role === 'assistant') personalLog.push(String(event.text))
+  }
   range = 'today'
   assert.match(await ask('오늘 회의 일정 알려 줘'), /오전 10:00 · 일정\n종일/)
   range = 'week'
@@ -561,6 +565,9 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   assert.match(await ask('다음 일정이 언제야?'), /오전 10:00/)
   assert.match(await ask('최근 Drive 문서 보여줘'), /1\. 문서/)
   assert.match(await ask('회의 일정 바꿔줘'), /읽기 전용/)
+  assert.ok(personalLog.length >= 4)
+  assert.doesNotMatch(personalLog.join(' '), /오전 10:00|종일|1\. 문서|docs\.google/)
+
   assert.equal(await ask('안녕'), 'model response')
   assert.equal(refreshes, 1)
   const row = await f.db.one<{ token_ciphertext: string }>(
@@ -696,4 +703,206 @@ test('workspace members share project notes but never receive another person’s
     (await f.api(root + '/board', b.cookie)).map((c: { id: string }) => c.id),
     [note.id]
   )
+})
+
+async function agendaFixture(t: TestContext, at: string, timeZone: string) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(at) })
+  const env = process.env
+  process.env = {
+    ...env,
+    GOOGLE_CLIENT_ID: 'test-calendar',
+    GOOGLE_CLIENT_SECRET: randomUUID(),
+    GOOGLE_REDIRECT_URI: 'http://127.0.0.1:4310/api/google/callback',
+    AIBO_TIMEZONE: timeZone
+  }
+  t.after(() => {
+    process.env = env
+  })
+  const f = await fixture(t, true)
+  const a = await f.account()
+  const p = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '일정 확인', keyPrefix: 'AG' })
+  const path = a.path + '/projects/' + p.id + '/instructions'
+  const ask = (prompt: string, cookie = a.cookie, status = 200) =>
+    f.api(path, cookie, 'POST', { projectId: p.id, id: randomUUID(), prompt }, status)
+  const original = globalThis.fetch
+  const calls: URLSearchParams[] = []
+  const google = {
+    exchanges: 0,
+    events: (_params: URLSearchParams): Response => Response.json({ items: [] })
+  }
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.hostname === '127.0.0.1') return original(input, init)
+    assert.equal(init.redirect, 'error')
+    if (url.href === 'https://oauth2.googleapis.com/token') {
+      google.exchanges++
+      return Response.json({ access_token: randomUUID(), refresh_token: randomUUID(), expires_in: 3600 })
+    }
+    assert.equal(
+      url.origin + url.pathname,
+      'https://www.googleapis.com/calendar/v3/calendars/primary/events'
+    )
+    assert.equal(init.method ?? 'GET', 'GET')
+    assert.equal(url.searchParams.get('timeZone'), timeZone)
+    assert.equal(url.searchParams.get('orderBy'), 'startTime')
+    calls.push(url.searchParams)
+    return google.events(url.searchParams)
+  })
+  assert.match((await ask('내일 일정')).text, /다시 연결/)
+  const start = await f.request('/google/start', a.cookie)
+  const state = new URL(start.headers.get('location')!).searchParams.get('state')
+  const callback = await f.request('/google/callback?code=fixture&state=' + state, a.cookie)
+  assert.equal(callback.status, 302)
+  return { ask, google, calls, f, a }
+}
+
+test('Sunday night: tomorrow, next week and the next start cross a local year boundary', async (t) => {
+  const { ask, google, calls, f, a } = await agendaFixture(t, '2023-12-31T14:59:00Z', 'Asia/Seoul')
+  const monday = '2023-12-31T15:00:00.000Z'
+  const holiday = {
+    id: 'm',
+    summary: '휴무',
+    start: { date: '2024-01-01' },
+    end: { date: '2024-01-02' }
+  }
+  const sunday = {
+    id: 's',
+    summary: '이미 시작',
+    start: { date: '2023-12-31' },
+    end: { date: '2024-01-01' }
+  }
+  google.events = (params) =>
+    Response.json({
+      items:
+        params.get('timeMin') === monday
+          ? [
+              sunday,
+              holiday,
+              { ...holiday, id: 'late', start: { date: '2024-01-08' }, end: { date: '2024-01-09' } }
+            ]
+          : [
+              sunday,
+              {
+                id: 'ongoing',
+                summary: '진행 중',
+                start: { dateTime: '2023-12-31T14:30:00Z' },
+                end: { dateTime: '2023-12-31T15:30:00Z' }
+              }
+            ]
+    })
+  const tomorrow = await ask('내일 약속 있어?')
+  assert.match(tomorrow.text, /내일 일정은 1건.*01\/01\(월\)\n종일 · 휴무/)
+  assert.equal(tomorrow.links, undefined)
+  assert.match((await ask('다음주 회의 일정')).text, /다음 주 일정은 1건.*01\/07\(일\)/)
+  const next = await ask('다음 일정이 언제야?')
+  assert.match(next.text, /01\/01\(월\) 종일 · 휴무/)
+  assert.doesNotMatch(next.text, /이미 시작|진행 중/)
+  assert.deepEqual(
+    calls.map((q) => [q.get('timeMin'), q.get('timeMax')]),
+    [
+      [monday, '2024-01-01T15:00:00.000Z'],
+      [monday, '2024-01-07T15:00:00.000Z'],
+      ['2023-12-24T15:00:00.000Z', monday],
+      [monday, '2024-01-07T15:00:00.000Z']
+    ]
+  )
+  assert.match((await ask('오늘 다음 일정')).text, /오늘.*없어요/)
+  assert.equal(calls.length, 5)
+  const today = await ask('오늘 일정')
+  assert.equal(today.links[0].section, 'inbox')
+  assert.equal(today.links[0].kind, 'section')
+  assert(!today.reveal)
+  // A retry after local midnight must keep the original question's date.
+  const before = calls.length
+  google.events = () => {
+    if (calls.length === before + 1) {
+      t.mock.timers.setTime(Date.parse('2023-12-31T15:00:01Z'))
+      return new Response(null, { status: 401 })
+    }
+    return Response.json({ items: [holiday] })
+  }
+  assert.match((await ask('calendar tomorrow')).text, /종일 · 휴무/)
+  assert.deepEqual(
+    calls.slice(before).map((q) => q.get('timeMin')),
+    [monday, monday]
+  )
+  assert.equal(google.exchanges, 2)
+  await f.api('/google/calendar?range=tomorrow', a.cookie, 'GET', undefined, 400)
+  assert.equal((await ask('안녕')).text, 'model response')
+})
+
+test('Agenda details refetch every page, bound the reply and recover from denial without stale titles', async (t) => {
+  const { ask, google, calls, f } = await agendaFixture(t, '2026-03-07T20:00:00Z', 'America/New_York')
+  const entries = Array.from({ length: 11 }, (_, i) => ({
+    id: String(i),
+    summary: '검토 ' + (i + 1),
+    start: { dateTime: new Date(Date.parse('2026-03-08T07:00:00Z') + i * 3600000).toISOString() },
+    end: { dateTime: new Date(Date.parse('2026-03-08T07:30:00Z') + i * 3600000).toISOString() }
+  }))
+  const good = (params: URLSearchParams) =>
+    Response.json(
+      params.has('pageToken')
+        ? { items: entries.slice(1) }
+        : {
+            items: [{ id: 'missing' }, { ...entries[0], status: 'cancelled' }, entries[0]],
+            nextPageToken: 'more'
+          }
+    )
+  google.events = good
+  const brief = await ask('내일 일정')
+  assert.match(brief.text, /11건.*03\/08\(일\).*오전 3:00 · 검토 1.*내일 일정 전체/s)
+  assert.doesNotMatch(brief.text, /검토 3/)
+  assert.equal(calls[0].get('timeMin'), '2026-03-08T05:00:00.000Z')
+  assert.equal(calls[0].get('timeMax'), '2026-03-09T04:00:00.000Z')
+  assert.equal(calls[1].get('pageToken'), 'more')
+  const peer = await f.account()
+  await ask('내일 일정 전체', peer.cookie, 403)
+  assert.match((await ask('내일 일정 추가해 줘')).text, /읽기 전용/)
+  assert.match((await ask('지난주 일정')).text, /오늘, 내일/)
+  assert.equal(calls.length, 2)
+  google.events = () => new Response(null, { status: 401 })
+  assert.match((await ask('내일 일정 전체')).text, /다시 연결/)
+  assert.equal(google.exchanges, 2)
+  google.events = (p) => (p.has('pageToken') ? new Response(null, { status: 503 }) : good(p))
+  const failed = await ask('내일 일정 전체')
+  assert.match(failed.text, /잠시 뒤/)
+  assert.doesNotMatch(failed.text, /검토/)
+  entries[0].summary = '변경된 시간표'
+  google.events = good
+  const detail = await ask('내일 일정 전체')
+  assert.match(detail.text, /오전 3:00 ~ 오전 3:30 · 변경된 시간표.*검토 10.*내일 일정 11번부터/s)
+  assert.match((await ask('내일 일정 11번부터')).text, /11\. .*검토 11/)
+  google.events = () => Response.json({})
+  assert.match((await ask('다음 일정')).text, /다음 주 일요일까지.*없어요/)
+  assert.equal((await ask('안녕')).text, 'model response')
+})
+
+test('Next week includes the 25-hour Sunday and distinguishes the repeated local hour', async (t) => {
+  const { ask, calls, google } = await agendaFixture(t, '2026-10-25T20:00:00Z', 'America/New_York')
+  google.events = () =>
+    Response.json({
+      items: [
+        { id: 'span', start: { date: '2026-10-25' }, end: { date: '2026-10-27' } },
+        {
+          id: 'first',
+          summary: '첫째',
+          start: { dateTime: '2026-11-01T01:30:00-04:00' },
+          end: { dateTime: '2026-11-01T01:45:00-04:00' }
+        },
+        {
+          id: 'second',
+          summary: '둘째',
+          start: { dateTime: '2026-11-01T01:30:00-05:00' },
+          end: { dateTime: '2026-11-01T01:45:00-05:00' }
+        }
+      ]
+    })
+  const answer = await ask('다음 주 일정 자세히')
+  assert.match(answer.text, /10\/25\(일\) ~ 10\/26\(월\) 종일 · 제목 없음/)
+  assert.equal(calls[0].get('timeMin'), '2026-10-26T04:00:00.000Z')
+  assert.equal(calls[0].get('timeMax'), '2026-11-02T05:00:00.000Z')
+  t.mock.timers.setTime(Date.parse('2026-11-01T05:50:00Z'))
+  const next = await ask('다음 회의')
+  assert.match(next.text, /11\/01\(일\) 오전 1:30 · 둘째/)
+  assert.doesNotMatch(next.text, /첫째/)
 })

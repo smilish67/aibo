@@ -35,6 +35,7 @@ export type Route = {
 }
 export type Spotlight = Extract<ServerEvent, { type: 'aibo:spotlight' | 'anchor:takeover' }>
 export type RefChip = { id: string; title: string }
+export type Attempt = { id: string; retry?: boolean; subject?: AssistantSubject }
 export type Host = ShellProps & {
   setActiveChannel: (id?: string) => void
   setSubjectProject: (id?: string) => void
@@ -46,15 +47,9 @@ export type Host = ShellProps & {
   open: NonNullable<WorkViewProps['onOpen']>
   insert: (p: string, type: 'material' | 'live_ref', payload: BoardCard['payload']) => Promise<BoardCard>
   focus: (p: string, id?: string, areaId?: string) => void
-  ask: (
-    p: string,
-    text: string,
-    ids?: string[],
-    retryId?: string,
-    subject?: AssistantSubject
-  ) => Promise<boolean>
+  ask: (p: string, text: string, ids?: string[], attempt?: Attempt) => Promise<boolean>
   chooseRefs: (p: string, refs: RefChip[]) => void
-  forgetRefs: (p: string, area: string, removed: Set<string>) => void
+  forgetRefs: (p: string, area: string, removed: ReadonlySet<string>) => void
 }
 export const Context = createContext<Host | null>(null)
 export const useHost = () => useContext(Context)!

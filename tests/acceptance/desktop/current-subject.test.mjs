@@ -191,3 +191,68 @@ test('Global channel and thread follow the room project, then return to the orig
   await expect(active).toHaveAttribute('data-project', other)
   await expect(chat).toHaveValue('원래 초안')
 })
+
+for (const kind of ['document', 'report']) {
+  test(
+    'Combine the displayed ' +
+      kind +
+      ' and new attachment in one comparison without carrying either to the next turn',
+    async (t) => {
+      const env = await desktop(t)
+      const { api, root, page, button } = env
+      const say = askFrom(env)
+      const doc = await api(root + '/documents', {
+        title: '인쇄 규칙',
+        initialText: '납품 기준은 초판 200부입니다.'
+      })
+      await say('“인쇄 규칙” 문서 열어 줘')
+      await expect(page.locator('.dp-shell:visible')).toHaveAttribute('data-active-document', doc.id)
+      let displayed = doc.id
+      if (kind === 'report') {
+        const r = await say('이 문서를 보고서로 정리해 줘')
+        displayed = r.answer.links[0].id
+        await page.locator('.d-message [data-result=report]').last().click()
+        await expect(page.locator('article[data-aibo-report]:visible')).toHaveAttribute(
+          'data-aibo-report',
+          displayed
+        )
+      }
+      await page
+        .getByTestId('right-amadeus-panel')
+        .locator('.d-discussion')
+        .drop({
+          files: [
+            {
+              name: '새 견적.md',
+              mimeType: 'text/plain',
+              buffer: Buffer.from('증쇄 요청은 350부입니다.')
+            }
+          ]
+        })
+      const chip = button('새 견적.md 참조 해제')
+      await expect(chip).toBeVisible()
+      const prompt =
+        kind === 'report'
+          ? '이 보고서와 첨부한 파일을 표로 비교해 줘'
+          : '이 문서와 새 견적을 표로 비교해 줘'
+      const { sent, answer } = await say(prompt)
+      const rows = await api(root + '/board')
+      const file = rows.find((c) => c.payload.title === '새 견적.md')
+      assert.deepEqual(sent.blockIds, [displayed, file.id])
+      assert.equal(sent.subject, undefined)
+      assert.equal(answer.links[0].kind, 'report')
+      const result = rows.find((c) => c.id === answer.links[0].id)
+      assert.equal(result.personal, true)
+      assert.deepEqual(
+        result.payload.sources.map((s) => s.id),
+        sent.blockIds
+      )
+      assert.match(result.payload.text, /200부/)
+      assert.match(result.payload.text, /350부/)
+      await expect(chip).toHaveCount(0)
+      const next = await say('내일 일정 알려 줘')
+      assert.deepEqual(next.sent.blockIds, [])
+      assert.match(next.answer.text, /Google/)
+    }
+  )
+}

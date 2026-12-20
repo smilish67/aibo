@@ -92,13 +92,18 @@ export function interactions(
     listener
   )
 
-  function select(models: CardModel[]) {
+  function select(models: CardModel[], explicit = false) {
     if (store.readonly) return
     const next = [...new Set(models)].slice(0, 256)
     const ids = gfx.selection.selectedIds
-    if (next.length === ids.length && next.every((m, i) => m.id === ids[i])) return
-    gfx.selection.set({ elements: next.map((m) => m.id) })
-    paint()
+    if (next.length === ids.length && next.every((m, i) => m.id === ids[i])) {
+      // Sending a question consumes its references, not the visual selection.
+      // Picking the same card again must attach it to the new question.
+      if (!explicit) return
+    } else {
+      gfx.selection.set({ elements: next.map((m) => m.id) })
+      paint()
+    }
     const cards = next.map((m) => m.card)
     emit({
       type: 'canvas:selection_changed',
@@ -123,7 +128,7 @@ export function interactions(
     options.onRemove(items.map((m) => m.card))
   }
   function choose(m: CardModel, shift: boolean) {
-    if (!shift) select([m])
+    if (!shift) select([m], true)
     else select(gfx.selection.has(m.id) ? current().filter((item) => item !== m) : [...current(), m])
   }
   ask.addEventListener(
