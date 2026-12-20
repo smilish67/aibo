@@ -46,6 +46,16 @@ function audience(row: ChallengeRow) {
   return { workspaceId: row.workspace_id, userId: row.user_id, deviceId: row.device_id }
 }
 
+// The default area can predate project_areas. Every other area is private
+// to one user in one project and must still exist.
+function availableAnchor(workspaceId: string) {
+  return sql`s.status IN ('active','waiting_approval','waiting_2fa')
+    AND EXISTS (SELECT 1 FROM projects p WHERE p.id=s.project_id
+      AND p.workspace_id=${workspaceId} AND p.archived_at IS NULL)
+    AND (s.area_id='main' OR EXISTS (SELECT 1 FROM project_areas r
+      WHERE r.project_id=s.project_id AND r.user_id=s.user_id AND r.id=s.area_id))`
+}
+
 export async function challenges(ctx: Context, publish: Publish) {
   const { app, db } = ctx
   const callbacks = new Map<string, Live>()
@@ -125,8 +135,8 @@ export async function challenges(ctx: Context, publish: Publish) {
       )
         fail(403, 'invalid_device')
       const anchor =
-        await tx.one(sql`SELECT id FROM session_anchors WHERE id=${anchorId} AND project_id=${projectId}
-        AND user_id=${user.id} AND status IN ('active','waiting_approval','waiting_2fa') ${tx.dialect === 'pg' ? sql`FOR UPDATE` : sql``}`)
+        await tx.one(sql`SELECT s.id FROM session_anchors s WHERE s.id=${anchorId} AND s.project_id=${projectId}
+        AND s.user_id=${user.id} AND ${availableAnchor(workspaceId)} ${tx.dialect === 'pg' ? sql`FOR UPDATE` : sql``}`)
       if (!anchor) fail(404, 'anchor_unavailable')
       if (
         await tx.one(
@@ -169,11 +179,20 @@ export async function challenges(ctx: Context, publish: Publish) {
   app.get('/api/workspaces/:workspaceId/challenges', async (req) => {
     const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
     const { user, deviceId } = await ctx.security.actor(req, workspaceId, true)
+    const time = now()
+    // Removing a card doesn't cancel authentication. Only offer a navigation
+    // destination while the owner's corresponding board card is visible.
     return db.rows(sql`SELECT c.id,c.id AS "challengeId",c.project_id AS "projectId",c.anchor_id AS "anchorId",
+      CASE WHEN EXISTS (SELECT 1 FROM board_cards b WHERE b.project_id=s.project_id AND b.id=s.id
+        AND b.card_type='anchor' AND b.removed_at IS NULL AND (b.personal=0 OR b.created_by=s.user_id))
+        THEN s.area_id END AS "areaId",
       c.approval_id AS "approvalId",a.status AS "approvalStatus",c.label,c.expires_at AS "expiresAt"
-      FROM auth_challenges c JOIN approvals a ON a.id=c.approval_id WHERE c.user_id=${user.id}
+      FROM auth_challenges c JOIN approvals a ON a.id=c.approval_id AND a.user_id=c.user_id
+        AND a.project_id=c.project_id AND a.workspace_id=c.workspace_id AND a.action=${injection}
+      JOIN session_anchors s ON s.id=c.anchor_id AND s.project_id=c.project_id AND s.user_id=c.user_id
+      WHERE c.user_id=${user.id} AND ${availableAnchor(workspaceId)}
         AND c.workspace_id=${workspaceId} AND c.device_id=${deviceId} AND c.consumed_at IS NULL
-        AND c.expires_at>${now()} AND a.status IN ('pending','approved') ORDER BY c.created_at,c.id`)
+        AND c.expires_at>${time} AND a.expires_at>${time} AND a.status IN ('pending','approved') ORDER BY c.created_at,c.id`)
   })
   await app.register(async (scoped) => {
     scoped.removeAllContentTypeParsers()
@@ -205,8 +224,8 @@ export async function challenges(ctx: Context, publish: Publish) {
       await membership(tx, { user, deviceId }, row.workspace_id, true, row.project_id)
       if (
         !(await tx.one(sql`UPDATE auth_challenges SET consumed_at=${now()} WHERE id=${id} AND consumed_at IS NULL
-        AND expires_at>${now()} AND EXISTS(SELECT 1 FROM session_anchors WHERE id=${row.anchor_id}
-          AND user_id=${user.id} AND status IN ('active','waiting_approval','waiting_2fa'))
+        AND expires_at>${now()} AND EXISTS(SELECT 1 FROM session_anchors s WHERE s.id=${row.anchor_id}
+          AND s.project_id=${row.project_id} AND s.user_id=${user.id} AND ${availableAnchor(row.workspace_id)})
         AND EXISTS(SELECT 1 FROM auth_sessions WHERE device_id=${deviceId} AND user_id=${user.id}
           AND expires_at>${now()}) RETURNING id`))
       )

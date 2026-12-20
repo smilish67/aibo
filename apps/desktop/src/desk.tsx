@@ -215,7 +215,7 @@ export function Desk({
   documentTarget,
   reportTarget
 }: Props) {
-  const { client, writable, notify, run, open, workspace } = useHost()
+  const { client, writable, notify, run, open, workspace, forgetRefs } = useHost()
   const p = project.id,
     path = projectPath(workspace.id, p)
   const scoped = (part: string) => scopePath(path + part, areaId)
@@ -223,6 +223,19 @@ export function Desk({
   const { space } = tabs
   const anchors = useResource<SessionAnchor[]>(scoped('/anchors'))
   const cards = useResource<BoardCard[]>(scoped('/board'))
+  // A file dropped on the companion need not be selected on the canvas. Only
+  // prune IDs that disappeared between two successful reads of the same board.
+  // A stale response must not detach a new upload or clear a background draft.
+  const confirmed = useRef<{ project: string; area: string; ids: Set<string> } | undefined>(undefined)
+  useEffect(() => {
+    if (!cards.data) return
+    const before = confirmed.current
+    const ids = new Set(cards.data.map((c) => c.id))
+    confirmed.current = { project: p, area: areaId, ids }
+    if (before?.project !== p || before.area !== areaId) return
+    const gone = new Set([...before.ids].filter((id) => !ids.has(id)))
+    if (gone.size) forgetRefs(p, areaId, gone)
+  }, [cards.data, p, areaId, forgetRefs])
   const [dialog, popup] = useState<string>()
   const [tabHover, lightCard] = useState<string | null>(null),
     [cardHover, lightTab] = useState<string | null>(null)

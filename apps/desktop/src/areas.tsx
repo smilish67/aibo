@@ -17,7 +17,7 @@ const main: ProjectArea = {
 }
 export const scopePath = (path: string, id: string) =>
   id === 'main' ? path : path + '?area=' + encodeURIComponent(id)
-export function useProjectAreas(props: ShellProps) {
+export function useProjectAreas(props: ShellProps, speakingIn: string | null) {
   const { workspace, user, client, projectId: p } = props
   const key = 'aibo:areas:' + user.id + ':' + workspace.id + ':'
   const [groups, store] = useState<Record<string, ProjectArea[]>>({})
@@ -41,7 +41,7 @@ export function useProjectAreas(props: ShellProps) {
       /* persisted on Core, transient selection */
     }
   }
-  useEffect(() => {
+  function loadAreas(p: string | null) {
     if (!p) return
     let current = true
     client.request<ProjectArea[]>(projectPath(workspace.id, p) + '/areas').then(
@@ -59,14 +59,21 @@ export function useProjectAreas(props: ShellProps) {
     return () => {
       current = false
     }
-  }, [p, workspace.id, revision])
+  }
+  // Reading another project's areas must not mount its desktop or restore its tabs.
+  const other = speakingIn === p ? null : speakingIn
+  useEffect(() => loadAreas(p), [p, workspace.id, revision])
+  useEffect(() => loadAreas(other), [other, workspace.id, revision])
   useEffect(
     () =>
       client.subscribe((e) => {
-        if (e.type === 'ws:ready' || (e.type === 'project:changed' && e.projectId === p))
+        if (
+          e.type === 'ws:ready' ||
+          (e.type === 'project:changed' && (e.projectId === p || e.projectId === other))
+        )
           refresh((n) => n + 1)
       }),
-    [client, p]
+    [client, p, other]
   )
   const area = p ? selected(p) : 'main'
   const ready = !p || !!groups[p] || area === 'main' || !!errors[p]

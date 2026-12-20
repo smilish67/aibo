@@ -57,6 +57,7 @@ apps/core/src/assistant/materials.ts
 apps/core/src/assistant/model.ts
 apps/core/src/assistant/personal.ts
 apps/core/src/assistant/reports.ts
+apps/core/src/assistant/subject.ts
 apps/core/src/browser/index.ts
 apps/core/src/characters/index.ts
 apps/core/src/characters/local-model.ts
@@ -121,7 +122,9 @@ apps/core/test/buzz.test.ts
 apps/core/test/channel-service.test.ts
 apps/core/test/characters.test.ts
 apps/core/test/companion-actions.test.ts
+apps/core/test/companion-files.test.ts
 apps/core/test/companion-reports.test.ts
+apps/core/test/current-subject.test.ts
 apps/core/test/db.test.ts
 apps/core/test/delegation.test.ts
 apps/core/test/desk.test.ts
@@ -182,6 +185,8 @@ apps/desktop/src/areas.tsx
 apps/desktop/src/artifact.tsx
 apps/desktop/src/assistant.tsx
 apps/desktop/src/board.tsx
+apps/desktop/src/companion-files.css
+apps/desktop/src/companion-files.tsx
 apps/desktop/src/desk.tsx
 apps/desktop/src/documents/backlinks.tsx
 apps/desktop/src/documents/card-picker.tsx
@@ -210,6 +215,7 @@ apps/desktop/src/report.css
 apps/desktop/src/report.tsx
 apps/desktop/src/shared.tsx
 apps/desktop/src/style.css
+apps/desktop/src/subject.ts
 apps/desktop/src/surfaces.tsx
 apps/desktop/src/voice-library.tsx
 apps/desktop/test/doc-sync.test.ts
@@ -346,6 +352,7 @@ packages/client/src/transport.ts
 packages/client/test/portrait-browser.test.mjs
 packages/client/test/portrait-fixture.tsx
 packages/client/test/portrait-motion.test.ts
+packages/client/test/queued-instructions.test.ts
 packages/protocol/package.json
 packages/protocol/src/desktop.ts
 packages/protocol/src/domain.ts
@@ -396,6 +403,7 @@ packages/work-ui/src/plane/style.css
 packages/work-ui/src/plane/text-save.ts
 packages/work-ui/src/plane/toolbar.tsx
 packages/work-ui/src/plane/trash.tsx
+packages/work-ui/src/report-markdown.tsx
 packages/work-ui/src/search.tsx
 packages/work-ui/src/shared.tsx
 packages/work-ui/src/web-link.tsx
@@ -413,7 +421,9 @@ scripts/verify-release.sh
 tests/acceptance/desktop/areas.test.mjs
 tests/acceptance/desktop/artifact.test.mjs
 tests/acceptance/desktop/brain-setup.test.mjs
+tests/acceptance/desktop/companion-files.test.mjs
 tests/acceptance/desktop/companion.test.mjs
+tests/acceptance/desktop/current-subject.test.mjs
 tests/acceptance/desktop/deep-links.test.mjs
 tests/acceptance/desktop/delegate.test.mjs
 tests/acceptance/desktop/desk-audit.test.mjs
@@ -423,7 +433,9 @@ tests/acceptance/desktop/drive.test.mjs
 tests/acceptance/desktop/fixture.mjs
 tests/acceptance/desktop/global-flow.test.mjs
 tests/acceptance/desktop/home-deletion.test.mjs
+tests/acceptance/desktop/inbox-area.test.mjs
 tests/acceptance/desktop/project-home.test.mjs
+tests/acceptance/desktop/queued-instructions.test.mjs
 tests/acceptance/desktop/report.test.mjs
 tests/acceptance/desktop/room-link.test.mjs
 tests/acceptance/desktop/source.test.mjs
@@ -441,6 +453,8 @@ tests/acceptance/work/buzz.test.mjs
 tests/acceptance/work/issues-lifecycle.test.mjs
 tests/acceptance/work/plane-mobile.mjs
 tests/acceptance/work/plane.test.mjs
+tests/acceptance/work/return-room.test.mjs
+tests/acceptance/work/solo-recovery.test.mjs
 tests/acceptance/work/work.test.mjs
 tests/e2e/fixture.ts
 tests/e2e/ux-rules.spec.ts

@@ -27,8 +27,16 @@ import {
 import { replaceLink } from './links'
 import './global.css'
 
-type Approval = { id: string; projectId?: string; label: string; expiresAt: string }
-type Challenge = Approval & { approvalStatus: string; approvalId: string }
+type RequestItem = { id: string; projectId?: string; label: string; expiresAt: string }
+type Approval = RequestItem & { action: string }
+const injection = 'auth.2fa.inject'
+type Challenge = RequestItem & {
+  approvalStatus: string
+  approvalId: string
+  projectId: string
+  anchorId: string
+  areaId: string | null
+}
 type Drive = { id: string; name: string; url: string; modifiedTime?: string }
 type Appointment = { id: string; title: string; start: string; end: string; url?: string }
 type App = {
@@ -65,10 +73,7 @@ export function useInbox() {
     'anchor:updated'
   ] as const
   const approvals = useResource<Approval[]>(writable ? root + '/approvals' : undefined, [...auth])
-  const challenges = useResource<(Challenge & { anchorId: string })[]>(
-    writable ? root + '/challenges' : undefined,
-    [...auth]
-  )
+  const challenges = useResource<Challenge[]>(writable ? root + '/challenges' : undefined, [...auth])
   const reload = useCallback(() => {
     approvals.reload()
     challenges.reload()
@@ -78,11 +83,18 @@ export function useInbox() {
   const [busy, setBusy] = useState(new Set<string>())
   const [resolved, setResolved] = useState(new Set<string>())
   const active = new Set(projects.map((project) => project.id))
-  const visible = (row: Approval) =>
+  const visible = (row: RequestItem) =>
     (!row.projectId || active.has(row.projectId)) && !resolved.has(row.id)
   const codes = challenges.data?.filter((c) => visible(c) && c.approvalStatus === 'approved')
-  const approved = new Set(codes?.map((c) => c.approvalId))
-  const pending = approvals.data?.filter((a) => visible(a) && !approved.has(a.id))
+  const byApproval = new Map(challenges.data?.map((c) => [c.approvalId, c]))
+  const pending = approvals.data?.filter((a) => {
+    if (!visible(a)) return false
+    const challenge = byApproval.get(a.id)
+    if (challenge) return challenge.projectId === a.projectId && challenge.approvalStatus === 'pending'
+    // A successful challenge read supersedes stale device approvals. Keep
+    // the row visible during an outage, without guessing a destination.
+    return a.action !== injection || !challenges.data
+  })
   const count = (pending?.length ?? 0) + (codes?.length ?? 0)
   async function submit(id: string, action: () => Promise<unknown>) {
     setBusy((ids) => new Set(ids).add(id))
@@ -112,7 +124,7 @@ export function useInbox() {
     const timer = setTimeout(reload, Math.max(1000, Math.min(...expires) - Date.now() + 100))
     return () => clearTimeout(timer)
   }, [approvals.data, challenges.data])
-  return { approvals, challenges, pending, codes, count, reload, submit, busy }
+  return { approvals, challenges, byApproval, pending, codes, count, reload, submit, busy }
 }
 type Queue = ReturnType<typeof useInbox>
 export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
@@ -136,13 +148,17 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     },
     [route.section, h.workspace.id]
   )
-  const work: WorkViewProps & { onFocusChange: typeof onFocusChange } = {
+  const work: WorkViewProps & {
+    onFocusChange: typeof onFocusChange
+    onSubjectProjectChange: typeof h.setSubjectProject
+  } = {
     client: h.client,
     workspaceId: h.workspace.id,
     userId: h.user.id,
     currentProjectId: h.projectId || undefined,
     focusId: route.id,
     onFocusChange,
+    onSubjectProjectChange: h.setSubjectProject,
     onOpen: (...args) => {
       if (live.current) h.open(...args)
     },
@@ -236,7 +252,7 @@ function StageHeader({
   )
 }
 function Inbox({ queue }: { queue: Queue }) {
-  const { projects, client, root, run, projectId: p, focus } = useHost()
+  const { projects, client, root, run, projectId: p, focus, notify } = useHost()
   const { approvals, challenges, reload, busy, submit } = queue
   const [filtered, set] = useState(false)
   useEffect(() => {
@@ -245,20 +261,59 @@ function Inbox({ queue }: { queue: Queue }) {
     return () => window.removeEventListener('focus', reload)
   }, [reload])
   const names = new Map(projects.map((project) => [project.id, project.name]))
-  const match = (v: Approval) => !filtered || !p || p === v.projectId
+  const match = (v: RequestItem) => !filtered || !p || p === v.projectId
   const pending = queue.pending?.filter(match)
   const codes = queue.codes?.filter(match)
   const error = approvals.error || challenges.error
-  function target({ projectId, id }: Approval) {
+  const opening = useRef<AbortController | undefined>(undefined)
+  useLayoutEffect(() => () => opening.current?.abort(), [])
+  async function reveal(target: Challenge, link: HTMLButtonElement) {
+    // The card may have been archived or the request resolved in another
+    // window since this list rendered. Check before changing either desk.
+    opening.current?.abort()
+    const controller = new AbortController()
+    opening.current = controller
+    const { signal } = controller
+    try {
+      const rows = await client.request<Challenge[]>(root + '/challenges', { signal })
+      if (signal.aborted || !link.isConnected) return
+      const current = rows.find((row) => row.id === target.id)
+      if (
+        !current?.areaId ||
+        current.projectId !== target.projectId ||
+        current.approvalId !== target.approvalId ||
+        current.anchorId !== target.anchorId ||
+        current.areaId !== target.areaId
+      ) {
+        reload()
+        notify('이 요청의 세션을 더 이상 열 수 없습니다.')
+        return
+      }
+      focus(current.projectId, current.anchorId, current.areaId)
+    } catch (e) {
+      if (!signal.aborted && link.isConnected) notify(failure(e))
+    }
+  }
+  function target(row: Approval | Challenge) {
+    const { projectId } = row
     if (!projectId) return '워크스페이스'
-    const challenge = challenges.data?.find((c) => c.approvalId === id || c.id === id)
+    const name = names.get(projectId)
+    if ('action' in row && row.action !== injection)
+      return (
+        <button type="button" onClick={() => focus(projectId)}>
+          {name} · 보드 열기
+        </button>
+      )
+    const challenge = 'anchorId' in row ? row : queue.byApproval.get(row.id)
+    if (!challenge || !Id.safeParse(challenge.areaId).success) return name
     return (
-      <button type="button" onClick={() => focus(projectId, challenge?.anchorId)}>
-        {names.get(projectId)} · {challenge ? '세션 보기' : '보드 열기'}
+      <button type="button" onClick={(e) => void reveal(challenge, e.currentTarget)}>
+        {name} · 세션 보기
       </button>
     )
   }
   function decide(id: string, decision: string) {
+    opening.current?.abort()
     run(
       () => submit(id, () => client.request(root + '/approvals/' + id, post({ decision }))),
       decision === 'approve' ? '승인했습니다.' : '거절했습니다.'
@@ -291,7 +346,7 @@ function Inbox({ queue }: { queue: Queue }) {
             </button>
             <button
               className="d-primary"
-              disabled={busy.has(a.id)}
+              disabled={busy.has(a.id) || (a.action === injection && !queue.byApproval.has(a.id))}
               onClick={() => decide(a.id, 'approve')}
             >
               승인
@@ -306,6 +361,7 @@ function Inbox({ queue }: { queue: Queue }) {
             onSubmit={(e) => {
               e.preventDefault()
               if (busy.has(c.id)) return
+              opening.current?.abort()
               const input = e.currentTarget.querySelector('input')!
               const init = post({ code: input.value })
               input.value = ''

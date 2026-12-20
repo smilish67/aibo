@@ -53,6 +53,11 @@ test('Workspace with zero projects can converse, create a workspace room and sta
   assert.equal(p.name, '작업 기록')
   assert.equal(p.id, out.links[0].projectId)
   await expect(page.locator('.d-desk:visible')).toHaveAttribute('data-project', p.id)
+  const messages = page.locator('.d-message:not(.d-mine)')
+  await expect(messages).toHaveCount(2)
+  await expect(messages.locator('[data-result=project]')).toHaveCount(1)
+  await messages.locator('[data-result=channel]').click()
+  await expect(page.locator('.bz-title strong')).toContainText('출발')
 })
 test('Delayed results offer a way back instead of replacing a new task. Links are scoped to one real object', async (t) => {
   const env = await desktop(t)
@@ -194,4 +199,38 @@ test('First conversation restores a lost response, retries the same request ID a
   assert.equal(ids[2], ids[3])
   await expect(composer).toHaveValue('다음에 할 부탁')
   assert.equal((await api(ws + '/channels')).length, 2)
+})
+
+test('A lost first project reply still belongs to the workspace. Retry never creates a second project or replaces a later draft', async (t) => {
+  const env = await desktop(t, undefined, { empty: true })
+  const { page, ws, api, button, project } = env
+  const { composer, turns } = conversation(env)
+  const ids = []
+  const gate = Promise.withResolvers()
+  await page.route('**/workspaces/*/instructions', async (route) => {
+    ids.push(route.request().postDataJSON().id)
+    if (ids.length > 1) return route.continue()
+    const res = await route.fetch()
+    assert.equal(res.status(), 200)
+    await gate.promise
+    await route.abort('failed')
+  })
+  const prompt = '“인터뷰 기록” 프로젝트 만들어 줘'
+  await composer.fill(prompt)
+  await composer.press('Enter')
+  try {
+    await expect(page.locator('.d-desk:visible')).toHaveCount(1)
+    await composer.fill('이어 쓸 글')
+  } finally {
+    gate.resolve()
+  }
+  await button('다시 보내기').click()
+  await expect(turns.locator('[data-result=project]')).toHaveCount(1)
+  await expect(composer).toHaveValue('이어 쓸 글')
+  assert.equal(ids.length, 2)
+  assert.equal(ids[0], ids[1])
+  assert.equal((await api(ws + '/projects')).length, 1)
+  await project('별도 원고', 'NEXT')
+  await expect(composer).toHaveValue('')
+  await expect(turns).toHaveCount(0)
 })

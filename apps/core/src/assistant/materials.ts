@@ -44,21 +44,25 @@ export async function selectedMaterials(
     if (card.projectId !== p || card.cardType !== 'material') continue
     const id = attachment.safeParse(card.payload.attachmentId)
     if (!id.success) continue
-    selected.push(sql`(CAST(${index} AS INTEGER),${card.id},${id.data})`)
+    selected.push(
+      sql`(CAST(${index} AS INTEGER),${card.id},${id.data},CAST(${card.personal ? 1 : 0} AS INTEGER))`
+    )
     if (selected.length === 24) break
   }
   if (!selected.length) return result
 
   const rows = await ctx.db.rows<ProjectFile & { slot: number; payload_json: string }>(sql`
-    WITH selected(slot,card_id,file_id) AS (VALUES ${sql.join(selected, sql`,`)})
+    WITH selected(slot,card_id,file_id,personal) AS (VALUES ${sql.join(selected, sql`,`)})
     SELECT s.slot,b.payload_json,f.id,f.filename,f.storage_path,f.size_bytes
     FROM selected s
-    JOIN board_cards b ON b.id=s.card_id AND b.card_type='material' AND b.removed_at IS NULL AND b.personal=0
+    JOIN board_cards b ON b.id=s.card_id AND b.card_type='material' AND b.removed_at IS NULL AND b.personal=s.personal
     JOIN projects p ON p.id=b.project_id AND p.archived_at IS NULL
     JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=${a.user.id}
     JOIN attachments f ON f.id=s.file_id AND f.workspace_id=p.workspace_id AND f.project_id=p.id
     WHERE p.id=${p} AND p.workspace_id=${a.workspaceId} AND m.role='owner'
-      AND f.message_id IS NULL AND f.mime_type='text/plain' AND f.storage_path='project-' || f.id`)
+      AND f.message_id IS NULL AND f.mime_type='text/plain'
+      AND ((b.personal=0 AND f.storage_path='project-' || f.id)
+        OR (b.personal=1 AND b.created_by=m.user_id AND f.created_by=m.user_id AND f.storage_path='companion-' || f.id))`)
   for (const row of rows) {
     if (sensitiveName.test(row.filename.normalize('NFKC').trim())) continue
     if (JSON.parse(row.payload_json)?.attachmentId !== row.id) continue

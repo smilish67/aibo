@@ -197,6 +197,47 @@ async function read(tx: Query, a: Actor, c: Channel, id: string) {
  VALUES(${a.user.id},${c.id},${last.id},(SELECT count(*) FROM messages WHERE channel_id=${c.id} AND author_id<>${a.user.id} AND deleted_at IS NULL AND created_at>${last.created_at}))
  ON CONFLICT(user_id,channel_id) DO UPDATE SET last_read_message_id=excluded.last_read_message_id,unread_count=excluded.unread_count,updated_at=${now()} RETURNING ${cursorFields}`)
 }
+// Both direct promotion and a spoken request use the same transactional link.
+// The caller has locked the channel, rechecked its grant and loaded this message.
+export async function promoteMessage(
+  tx: Query,
+  a: Actor,
+  c: Channel,
+  row: Awaited<ReturnType<typeof message>>,
+  projectId?: string
+) {
+  const id = row.id
+  if (row.linkedIssue) {
+    if (row.linkedIssue.status === 'trashed') fail(409, 'linked_issue_trashed')
+    if (row.linkedIssue.status !== 'active' || !row.linkedIssueId) fail(404, 'not_found')
+    if (projectId && projectId !== row.linkedIssue.projectId) fail(400, 'project_mismatch')
+    // Serialize with a simultaneous move to Trash, independently of
+    // which version of the shared issue reader is installed.
+    if (
+      !(await tx.one(sql`SELECT 1 FROM issues WHERE id=${row.linkedIssueId}
+        AND project_id=${row.linkedIssue.projectId} AND trash_id IS NULL
+        ${tx.dialect === 'pg' ? sql`FOR UPDATE` : sql.empty()}`))
+    )
+      fail(409, 'linked_issue_unavailable')
+    return { ...(await issue(tx, a, row.linkedIssueId)), linkedIssue: row.linkedIssue }
+  }
+  const p = c.projectId ?? projectId ?? fail(400, 'project_required')
+  if (projectId && projectId !== p) fail(400, 'project_mismatch')
+  const firstLine = Array.from(row.contentMd.split('\n')[0]).slice(0, 100).join('')
+  const data =
+    c.kind === 'public'
+      ? {
+          title: firstLine,
+          descriptionMd: firstLine === row.contentMd ? '' : row.contentMd
+        }
+      : { title: '비공개 대화 후속 작업' }
+  const created = await createIssue(tx, a, p, data)
+  await tx.rows(sql`UPDATE messages SET linked_issue_id=${created.id} WHERE id=${id}`)
+  const [link] = await issueLinks(tx, a, c.id, [id])
+  if (!link) fail(404, 'not_found')
+  return { ...created, linkedIssue: link.linkedIssue }
+}
+
 export function messages(ctx: Context) {
   installIssueLinks(ctx)
   const { app, db } = ctx
@@ -341,35 +382,7 @@ export function messages(ctx: Context) {
           const row = await message(tx, a, id, c.id)
           if (action === 'promote') {
             const d = z.strictObject({ projectId: Id.optional() }).parse(req.body ?? {})
-            if (row.linkedIssue) {
-              if (row.linkedIssue.status === 'trashed') fail(409, 'linked_issue_trashed')
-              if (row.linkedIssue.status !== 'active' || !row.linkedIssueId) fail(404, 'not_found')
-              if (d.projectId && d.projectId !== row.linkedIssue.projectId) fail(400, 'project_mismatch')
-              // Serialize with a simultaneous move to Trash, independently of
-              // which version of the shared issue reader is installed.
-              if (
-                !(await tx.one(sql`SELECT 1 FROM issues WHERE id=${row.linkedIssueId}
-                AND project_id=${row.linkedIssue.projectId} AND trash_id IS NULL
-                ${tx.dialect === 'pg' ? sql`FOR UPDATE` : sql.empty()}`))
-              )
-                fail(409, 'linked_issue_unavailable')
-              return { ...(await issue(tx, a, row.linkedIssueId)), linkedIssue: row.linkedIssue }
-            }
-            const p = c.projectId ?? d.projectId ?? fail(400, 'project_required')
-            if (d.projectId && d.projectId !== p) fail(400, 'project_mismatch')
-            const firstLine = Array.from(row.contentMd.split('\n')[0]).slice(0, 100).join('')
-            const data =
-              c.kind === 'public'
-                ? {
-                    title: firstLine,
-                    descriptionMd: firstLine === row.contentMd ? '' : row.contentMd
-                  }
-                : { title: '비공개 대화 후속 작업' }
-            const created = await createIssue(tx, a, p, data)
-            await tx.rows(sql`UPDATE messages SET linked_issue_id=${created.id} WHERE id=${id}`)
-            const [link] = await issueLinks(tx, a, c.id, [id])
-            if (!link) fail(404, 'not_found')
-            return { ...created, linkedIssue: link.linkedIssue }
+            return promoteMessage(tx, a, c, row, d.projectId)
           }
           if (action === 'reactions') {
             const { emoji } = z.strictObject({ emoji: z.string().trim().min(1).max(32) }).parse(req.body)

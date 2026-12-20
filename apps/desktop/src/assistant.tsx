@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { scopeKey, useAreas } from './areas'
+import { useCompanionFiles } from './companion-files'
 import { usePC, brainLabel } from './machine'
 import { useGaze } from './guidance'
-import type { AssistantLink, Emotion } from '@aibo/protocol'
+import { currentSubject } from './subject'
+import type { AssistantLink, AssistantSubject, Emotion } from '@aibo/protocol'
 import {
   Portrait,
   ReplyReceipts,
@@ -32,11 +34,12 @@ type Line = {
   mine?: boolean
   anchorId?: string
   error?: boolean
-  retry?: { id: string; text: string; ids: string[] }
+  retry?: { id: string; project: string; text: string; ids: string[]; subject?: AssistantSubject }
+  recovery?: { reason: string; online: boolean; retry: () => void; dismiss: () => void }
   links?: AssistantLink[]
 }
 export function useConversation(
-  { client }: ShellProps,
+  { client, network, projectId }: ShellProps,
   notify: (s: string) => void,
   selected: (project: string) => string,
   begin: (id: string) => void,
@@ -44,6 +47,13 @@ export function useConversation(
 ) {
   const [lines, set] = useState<Record<string, Line[]>>({})
   const [pending, mark] = useState<Record<string, number>>({})
+  // Workspace-only turns must keep their original route when retried. Show them
+  // above the first project's main conversation without copying them to its model.
+  const [first, setFirst] = useState(projectId)
+  useEffect(() => {
+    setFirst((prior) => (projectId ? (prior ?? projectId) : null))
+  }, [projectId])
+  const failed = useSyncExternalStore(client.watch, () => client.failed)
   // A reply can precede its HTTP acknowledgement. Match opposite transports once,
   // preserving identical replies to independent requests in the same project.
   const recent = useRef(new ReplyReceipts())
@@ -90,21 +100,40 @@ export function useConversation(
       }),
     [client]
   )
-  async function ask(project: string, text: string, ids: string[] = [], retryId?: string) {
+  async function ask(
+    project: string,
+    text: string,
+    ids: string[] = [],
+    retryId?: string,
+    subject?: AssistantSubject
+  ) {
     if (/^\s*\d{6}\s*$/.test(text)) {
       notify('인증번호는 받은 편지함에서 입력하세요.')
       return true
     }
     const requestId = retryId ?? crypto.randomUUID()
-    begin(requestId)
     const area = project ? selected(project) : 'main',
       p = scopeKey(project, area)
+    const recovery = retryId && failed.find((item) => item.id === retryId)
+    if (recovery && (recovery.projectId !== project || (recovery.areaId ?? 'main') !== area))
+      return false
+    begin(requestId)
     const adjust = (n: number) => mark((prev) => ({ ...prev, [p]: (prev[p] || 0) + n }))
     adjust(1)
-    if (retryId) removeFailure(p, retryId)
-    else append(p, { id: crypto.randomUUID(), mine: true, text: instructionLabel(text) })
+    if (!retryId || (recovery && !lines[p]?.some((line) => line.id === retryId)))
+      append(p, { id: requestId, mine: true, text: instructionLabel(text) })
+    else if (!recovery) removeFailure(p, retryId)
     try {
-      const r = await client.instruct(project, text, ids, area === 'main' ? undefined : area, requestId)
+      const r = recovery
+        ? await client.retryFailed(requestId)
+        : await client.instruct(
+            project,
+            text,
+            ids,
+            area === 'main' ? undefined : area,
+            requestId,
+            subject
+          )
       if (r.queued) notify('연결되면 자동으로 전송합니다.')
       else {
         reply(p, r.text, 'http', r.anchorId, r.links, r.id)
@@ -114,18 +143,58 @@ export function useConversation(
     } catch (e) {
       // A socket echo is already an acknowledgement even if HTTP was lost.
       if (recent.current.has(p, requestId)) return true
+      if (recovery) return false // The local record remains available for another explicit attempt.
       append(p, {
         id: crypto.randomUUID(),
         error: true,
         text: failure(e),
-        retry: { id: requestId, text, ids }
+        retry: { id: requestId, project, text, ids, subject }
       })
       return false
     } finally {
       adjust(-1)
     }
   }
-  return { lines, ask, pending }
+  // Annotate the original question, or restore it if this tab reloaded before the rejection.
+  // Keep recovery independent of both the live draft and the online retry-by-text path.
+  const conversation = { ...lines }
+  for (const { id, projectId, areaId, prompt, blockIds, status } of failed.toReversed()) {
+    const p = scopeKey(projectId, areaId ?? 'main')
+    const history = conversation[p] ?? []
+    const reason =
+      status === 409
+        ? '기존 요청과 충돌했어요. 처리 결과를 확인하세요.'
+        : status === 403
+          ? '이 프로젝트에 요청할 권한을 확인하세요.'
+          : '전송하지 못했어요. 연결과 프로젝트를 확인하세요.'
+    const item: Line = {
+      id: 'failed/' + id,
+      text: instructionLabel(prompt),
+      error: true,
+      recovery: {
+        reason,
+        online: network === 'online',
+        retry: () => void ask(projectId, prompt, blockIds, id),
+        dismiss: () => {
+          client.dismissFailed(id)
+          set((all) => ({ ...all, [p]: (all[p] ?? []).filter((l) => l.id !== id) }))
+        }
+      }
+    }
+    conversation[p] = history.some((l) => l.id === id)
+      ? history.map((l) => (l.id === id ? item : l))
+      : [item, ...history]
+  }
+  if (first && conversation['']?.length) {
+    conversation[first] = [...conversation[''], ...(conversation[first] ?? [])].slice(-200)
+  }
+  return {
+    lines: conversation,
+    first,
+    ask,
+    pending:
+      first && pending[''] ? { ...pending, [first]: (pending[first] ?? 0) + pending[''] } : pending
+  }
 }
 
 export function Assistant({
@@ -135,6 +204,7 @@ export function Assistant({
   refs,
   visit,
   settings,
+  first,
   pending
 }: {
   section?: Section
@@ -143,6 +213,7 @@ export function Assistant({
   refs: RefChip[]
   visit: (link: AssistantLink) => void
   settings?: Extract<AssistantLink, { kind: 'settings' }>
+  first: string | null
   pending: boolean
 }) {
   const {
@@ -165,8 +236,10 @@ export function Assistant({
     if (localReview) pc.open(settings.page)
     else go('studio')
   }, [settings])
-  const { current, selected } = useAreas()
-  const slot = p ? scopeKey(p, selected(p)) : ''
+  const { list, selected } = useAreas()
+  const area = p ? selected(p) : 'main'
+  const areaName = p && area !== 'main' ? list(p).find((item) => item.id === area)?.name : undefined
+  const slot = p ? scopeKey(p, area) : ''
   const prefs = pc.status?.settings
   const brain = prefs?.brain
   const [fallbackVisible, show] = useState(true)
@@ -195,6 +268,18 @@ export function Assistant({
     write((prev) => ({ ...prev, [slot]: value }))
   }
   const input = useRef<HTMLTextAreaElement>(null)
+  const files = useCompanionFiles(slot, refs, input)
+  // A rejected workspace request can restore a draft *after* the first
+  // project opens. Consume it once, without overwriting later edits or
+  // letting a second project inherit the text on the next switch.
+  const opening = drafts['']
+  useEffect(() => {
+    if (!first || !opening) return
+    write((prev) => {
+      if (prev[''] !== opening) return prev
+      return { ...prev, [first]: prev[first] ?? opening, '': '' }
+    })
+  }, [first, opening])
   const history = useRef<HTMLDivElement>(null)
   const name = character?.manifest.displayName || '아이보'
   const audio = useSpeech(workspace.id)
@@ -305,18 +390,26 @@ export function Assistant({
   }
   function submit(previous?: Line['retry']) {
     const body = previous?.text ?? text.trim()
-    if (!body || disabled) return
+    if (!body || disabled || (!previous && files.pending)) return
     const ids = previous?.ids ?? refs.map((r) => r.id)
+    const subject = previous
+      ? previous.subject
+      : p && !ids.length
+        ? currentSubject(body, section)
+        : undefined
     const retry =
       previous ??
       lines.findLast(
-        (l) => l.retry?.text === body && JSON.stringify(l.retry.ids) === JSON.stringify(ids)
+        (l) =>
+          l.retry?.text === body &&
+          JSON.stringify(l.retry.subject) === JSON.stringify(subject) &&
+          JSON.stringify(l.retry.ids) === JSON.stringify(ids)
       )?.retry
     const keepDraft = !!previous && !!text && text.trim() !== body
     const version = (submissions.current.get(slot) ?? 0) + 1
     submissions.current.set(slot, version)
     if (!keepDraft) edit('')
-    void ask(p || '', body, ids, retry?.id).then((ok) => {
+    void ask(retry?.project ?? p ?? '', body, ids, retry?.id, subject).then((ok) => {
       if (ok || keepDraft || submissions.current.get(slot) !== version) return
       // An older failed send must not replace a newer draft, even across work areas.
       write((prev) => (prev[slot] ? prev : { ...prev, [slot]: instructionLabel(body) }))
@@ -324,6 +417,7 @@ export function Assistant({
   }
   return (
     <aside
+      {...files.panel}
       className="d-assistant"
       data-activity={activity}
       data-expanded={expanded}
@@ -384,8 +478,8 @@ export function Assistant({
         함께 보는 화면{' '}
         <b className="d-truncate">
           {p
-            ? projects.find((x) => x.id === p)?.name +
-              (current.id === 'main' ? '' : ' · ' + current.name) +
+            ? (projects.find((x) => x.id === p)?.name ?? '프로젝트') +
+              (areaName ? ' · ' + areaName : '') +
               ' · '
             : ''}
           {sight}
@@ -397,6 +491,21 @@ export function Assistant({
           <div key={l.id} className={'d-message' + (l.mine ? ' d-mine' : '')}>
             <small>{l.mine ? '나' : l.error ? '전송 실패' : name}</small>
             <div className="d-spoken">{l.text}</div>
+            {l.recovery && (
+              <>
+                <div>{l.recovery.reason}</div>
+                <button
+                  type="button"
+                  disabled={pending || disabled || !l.recovery.online}
+                  onClick={l.recovery.retry}
+                >
+                  다시 보내기
+                </button>
+                <button type="button" disabled={pending} onClick={l.recovery.dismiss}>
+                  닫기
+                </button>
+              </>
+            )}
             {l.retry && (
               <button type="button" disabled={pending || disabled} onClick={() => submit(l.retry)}>
                 다시 보내기
@@ -441,9 +550,10 @@ export function Assistant({
           재생 정지
         </button>
       )}
-      {refs.length > 0 && (
-        <div className="d-context">
-          <small>참조된 보드 오브젝트 · {refs.length}</small>
+      {(refs.length > 0 || files.pending) && (
+        <div className="d-context" aria-live="polite">
+          {files.rows}
+          {refs.length > 0 && <small>참조된 보드 오브젝트 · {refs.length}</small>}
           {refs.map((r) => (
             <span key={r.id}>
               <button onClick={() => focus(p!, r.id)} className="d-truncate">
@@ -487,6 +597,7 @@ export function Assistant({
           }}
         />
         <div className="d-row">
+          {files.button}
           {
             <button
               title={!micReady ? '음성 설정' : voice === 'listening' ? '녹음 종료' : '음성 입력'}
@@ -499,7 +610,7 @@ export function Assistant({
           <small>Shift + Enter 줄바꿈</small>
           <button
             className="d-end d-primary"
-            disabled={!text.trim() || disabled}
+            disabled={!text.trim() || disabled || files.pending}
             title="질문 전송"
             onClick={() => submit()}
           >

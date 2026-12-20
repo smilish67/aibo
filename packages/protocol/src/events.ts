@@ -59,6 +59,19 @@ export const Challenge = z.strictObject({
   expiresAt: z.iso.datetime(),
   label: z.string().max(200)
 })
+// A foreground reference is only an opaque object ID. It never supplies
+// text, evidence or authority. Core must resolve it again as the actor.
+export const AssistantSubject = z.union([
+  z.strictObject({ kind: z.enum(['issue', 'document', 'report']), id: Id }),
+  z.strictObject({
+    kind: z.enum(['thread', 'channel']),
+    id: Id,
+    // Restricts stale instructions after a membership or visibility change.
+    joinedAt: z.iso.datetime().nullable()
+  })
+])
+export type AssistantSubject = z.infer<typeof AssistantSubject>
+
 // An assistant receipt may point to existing Aibo objects or first-party views.
 // No URL, shell string, provider instruction or arbitrary callback crosses this boundary.
 const caption = z.string().min(1).max(320)

@@ -438,6 +438,7 @@ export function Conversation({
           <button
             className="bz-title"
             data-aibo-room={room.id}
+            data-aibo-joined={room.kind === 'public' ? undefined : (room.joinedAt ?? undefined)}
             title="대화 정보"
             onClick={() => options(room)}
           >
@@ -533,7 +534,13 @@ export function Conversation({
         />
       </section>
       {parent && (
-        <aside ref={inspector} className="aw-detail aw-thread bz-pane" aria-label="스레드">
+        <aside
+          ref={inspector}
+          className="aw-detail aw-thread bz-pane"
+          data-aibo-thread={source.data?.id === parent ? parent : undefined}
+          data-aibo-joined={room.kind === 'public' ? undefined : (room.joinedAt ?? undefined)}
+          aria-label="스레드"
+        >
           <header className="bz-header">
             <strong>스레드</strong>
             <span className="bz-subject">{room.name}</span>

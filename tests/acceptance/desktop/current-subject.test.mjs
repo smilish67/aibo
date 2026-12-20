@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { expect } from 'playwright/test'
+import { desktop } from './fixture.mjs'
+
+function askFrom({ field, root, response }) {
+  const chat = field('아이보에게 질문')
+  return async (s, action = () => chat.press('Enter')) => {
+    await chat.fill(s)
+    const r = await response(root + '/instructions', action)
+    return { answer: await r.json(), sent: r.request().postDataJSON() }
+  }
+}
+
+test('Ask from the open issue using its visible identity, then ask again after closing it', async (t) => {
+  const env = await desktop(t)
+  const { page, api, root, button } = env
+  const say = askFrom(env)
+  const first = await say('교정 확인 이슈를 등록해줘')
+  const id = first.answer.links[0].id
+  const detail = page.locator('.pl-detail:visible')
+  await expect(detail).toHaveAttribute('data-aibo-issue', id)
+  const before = await api(root + '/issues')
+  const original = await detail.elementHandle()
+  const action = await say('이거 완료로 바꿔 줘')
+  assert.deepEqual(action.sent.subject, { kind: 'issue', id })
+  assert.equal(action.answer.links[0].id, id)
+  assert.notEqual((await api(root + '/issues'))[0].stateId, before[0].stateId)
+  await expect(detail).toHaveAttribute('data-aibo-issue', id)
+  await expect(detail).toHaveAttribute('data-aibo-guide', '')
+  assert.ok(await original.evaluate((node) => node.isConnected))
+  await button('상세 닫기').click()
+  await expect(detail).toHaveCount(0)
+  const later = await say('이거 진행 중으로 바꿔 줘')
+  assert.equal(later.sent.subject, undefined)
+  assert.notEqual((await api(root + '/issues'))[0].stateId, before[0].stateId)
+})
+
+test('A single thread to an issue and back, without exposing private text', async (t) => {
+  const env = await desktop(t)
+  const { field, page, root, api } = env
+  const say = askFrom(env)
+  const room = (await say('채널하나 생성해봐')).answer.links[0]
+  await expect(page.locator('.bz-title')).toHaveAttribute('data-aibo-room', room.id)
+  const input = field('메시지')
+  await input.fill('비공개 원문을 따로 옮기지 않고 연결할 수 있나요?')
+  await input.press('Enter')
+  const msg = page.locator('.aw-message[data-delivery=sent]').first()
+  await expect(msg).toBeVisible()
+  const check = await say('이 채널에서 질문이 몇 개야?')
+  assert.equal(check.sent.subject.kind, 'channel')
+  assert.equal(check.sent.subject.id, room.id)
+  assert.match(check.answer.text, /질문 1개/)
+  await msg.hover()
+  await msg.getByRole('button', { name: '답글', exact: true }).first().click()
+  const thread = page.locator('.aw-thread[data-aibo-thread]')
+  await expect(thread).toBeVisible()
+  const id = await thread.getAttribute('data-aibo-thread')
+  const created = await say('이 스레드를 이슈로 만들어 줘')
+  assert.equal(created.sent.subject.kind, 'thread')
+  assert.equal(created.sent.subject.id, id)
+  assert.equal(created.answer.links[0].kind, 'issue')
+  await expect(page.locator('.pl-detail')).toHaveAttribute('data-aibo-issue', created.answer.links[0].id)
+  const rows = await api(root + '/issues')
+  assert.equal(rows.length, 1)
+  assert.doesNotMatch(JSON.stringify([check, created, rows]), /비공개 원문/)
+  await page.locator('.d-message [data-result=thread]').last().click()
+  await expect(thread).toHaveAttribute('data-aibo-thread', id)
+})
+
+test('Read the saved document behind the current page, create a report and follow its heading', async (t) => {
+  const env = await desktop(t)
+  const { api, root, page } = env
+  const say = askFrom(env)
+  const doc = await api(root + '/documents', { title: '검수 원칙', initialText: '연결된 문단부터 읽기' })
+  await api(root + '/documents', { title: '다른 원고', initialText: '다른 원고에만 나오는 문장' })
+  await say('“검수 원칙” 문서 열어 줘')
+  await expect(page.locator('.dp-shell:visible')).toHaveAttribute('data-active-document', doc.id)
+  const r = await say('이 문서를 보고서로 정리해 줘')
+  assert.deepEqual(r.sent.subject, { kind: 'document', id: doc.id })
+  assert.equal(r.answer.links[0].kind, 'report')
+  await page.locator('.d-message [data-result=report]').last().click()
+  const report = page.locator('article[data-aibo-report]:visible')
+  await expect(report).toContainText('연결된 문단부터 읽기')
+  await expect(report).not.toContainText('다른 원고에만 나오는 문장')
+  const jump = await say('첫 번째 항목 보여 줘')
+  assert.deepEqual(jump.sent.subject, { kind: 'report', id: r.answer.links[0].id })
+  assert.equal(jump.answer.links[0].heading, '검수 원칙')
+})
+
+async function askVisible(env, prompt, expectedRoot) {
+  const { field, page } = env
+  const chat = field('아이보에게 질문')
+  await chat.fill(prompt)
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/instructions')
+    ),
+    chat.press('Enter')
+  ])
+  assert.equal(response.status(), 200, new URL(response.url()).pathname)
+  assert.equal(new URL(response.url()).pathname, expectedRoot + '/instructions')
+  return {
+    answer: await response.json(),
+    sent: response.request().postDataJSON(),
+    area: new URL(response.url()).searchParams.get('area')
+  }
+}
+
+test('Global issue follows its owning project while the starting desk, draft and editor stay in place', async (t) => {
+  const env = await desktop(t)
+  const { api, page, field, root, project, ws, button, active } = env
+  await button('작업공간 추가').click()
+  await field('작업공간 이름').fill('교열')
+  const area = await (
+    await env.response(root + '/areas', () =>
+      env.dialog.getByRole('button', { name: '추가', exact: true }).click()
+    )
+  ).json()
+  await expect(active).toHaveAttribute('data-area', area.id)
+  const issue = await api(root + '/issues', { title: '첫 교정지 확인' })
+  const other = await project('편집실', 'EDIT')
+  const otherRoot = ws + '/projects/' + other
+  const untouched = await api(otherRoot + '/issues', { title: issue.title })
+  const chat = field('아이보에게 질문')
+  await chat.fill('편집실 초안')
+  await page
+    .getByTestId('right-amadeus-panel')
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: '편집실 원문.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('외부 초안')
+    })
+  const chip = button('편집실 원문.txt 참조 해제')
+  await expect(chip).toBeVisible()
+  await page.getByTestId('nav-issues').click()
+  const detail = page.locator('.pl-detail:visible')
+  await page.locator('.aw-open').filter({ hasText: issue.issueKey }).click()
+  await expect(detail).toHaveAttribute('data-aibo-issue', issue.id)
+  const original = await detail.elementHandle()
+  await expect(chip).toHaveCount(0)
+  await expect(chat).toHaveValue('')
+  const action = await askVisible(env, '이거 완료로 바꿔 줘', root)
+  assert.equal(action.area, area.id)
+  assert.deepEqual(action.sent.blockIds, [])
+  await expect(page.locator('.d-sight')).toContainText('교열')
+  assert.deepEqual(action.sent.subject, { kind: 'issue', id: issue.id })
+  assert.notEqual((await api(root + '/issues'))[0].stateId, issue.stateId)
+  assert.equal((await api(otherRoot + '/issues'))[0].stateId, untouched.stateId)
+  await expect(page.locator('.d-sight')).toContainText('기록실')
+  await expect(detail).toHaveAttribute('data-aibo-guide', '')
+  assert.ok(await original.evaluate((node) => node.isConnected))
+  await chat.fill('기록실에 남은 초안')
+  await button('상세 닫기').click()
+  await expect(chat).toHaveValue('편집실 초안')
+  await expect(chip).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(active).toHaveAttribute('data-project', other)
+  await expect(chat).toHaveValue('편집실 초안')
+})
+
+test('Global channel and thread follow the room project, then return to the original draft', async (t) => {
+  const env = await desktop(t)
+  const { api, page, field, root, project, ws, id, active } = env
+  const room = await api(ws + '/channels', { name: '교정 협의', projectId: id })
+  const msg = await api(ws + '/channels/' + room.id + '/messages', {
+    contentMd: '이 부분을 고쳐 볼까요?'
+  })
+  const other = await project('편집실', 'EDIT')
+  const chat = field('아이보에게 질문')
+  await chat.fill('원래 초안')
+  await page.getByTestId('nav-channels').click()
+  await page.locator('.bz-room').filter({ hasText: room.name }).click()
+  await expect(page.locator('.bz-title')).toHaveAttribute('data-aibo-room', room.id)
+  const result = await askVisible(env, '이 채널에서 질문이 몇 개야?', root)
+  assert.equal(result.sent.subject.id, room.id)
+  assert.match(result.answer.text, /질문 1개/)
+  await expect(page.locator('.d-sight')).toContainText('기록실')
+  const row = page.locator('.aw-message[data-delivery=sent]').first()
+  await row.hover()
+  await row.getByRole('button', { name: '답글', exact: true }).first().click()
+  await expect(page.locator('.aw-thread')).toHaveAttribute('data-aibo-thread', msg.id)
+  const linked = await askVisible(env, '이 스레드를 이슈로 만들어 줘', root)
+  assert.equal(linked.sent.subject.id, msg.id)
+  const [created] = await api(root + '/issues')
+  assert.equal((await api(ws + '/projects/' + other + '/issues')).length, 0)
+  await expect(page.locator('.pl-detail')).toHaveAttribute('data-aibo-issue', created.id)
+  await expect(page.locator('.d-sight')).toContainText('기록실')
+  await env.button('편집실 프로젝트로 돌아가기').click()
+  await expect(active).toHaveAttribute('data-project', other)
+  await expect(chat).toHaveValue('원래 초안')
+})

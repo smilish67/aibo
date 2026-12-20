@@ -62,6 +62,14 @@ function card(row: Row): BoardCard {
     ...(row.personal ? { personal: true } : {})
   })
 }
+export async function personalMaterial(tx: Query, actor: Actor, projectId: string, id: string) {
+  const row = await tx.one<Row & { removed_at: string | null }>(
+    sql`SELECT * FROM board_cards WHERE id=${id} AND project_id=${projectId}
+      AND created_by=${actor.user.id} AND personal=1 AND card_type='material'`
+  )
+  if (row?.removed_at != null) fail(409, 'idempotency_conflict')
+  return row && card(row)
+}
 type Bounds = Pick<Row, 'x' | 'y' | 'width' | 'height'>
 async function occupied(tx: Query, actor: Actor, project: string) {
   return tx.rows<Bounds>(sql`SELECT b.x,b.y,b.width,b.height FROM board_cards b
@@ -356,7 +364,9 @@ export function installBoard(ctx: Context) {
       AND NOT EXISTS(SELECT 1 FROM project_documents d WHERE d.card_id=b.id AND d.archived_at IS NOT NULL)`
     )
     if (!existing || item.cardType !== existing.card_type) fail(404, 'unknown_card')
+    // Moving a personal upload must preserve the attachment bound to its request ID.
     const immutable =
+      (!!existing.personal && item.cardType === 'material' && !!card(existing).payload.attachmentId) ||
       ['anchor', 'live_ref', 'artifact'].includes(item.cardType) ||
       !!(await db.one(sql`SELECT card_id FROM project_documents WHERE card_id=${id}`))
     if (!immutable) await validate(ctx, actor, projectId, item.cardType, item.payload)

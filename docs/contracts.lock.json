@@ -20,7 +20,7 @@
   "packages/protocol/package.json": "bfa918c709dc43f483b1f08f67ccde2d21a5d00e78032f8bc62b90ff4b1cb1a1",
   "packages/protocol/src/desktop.ts": "115dc6748f318a0396db030d7248460f32ecfc17dc1768f7896cc634633ef80b",
   "packages/protocol/src/domain.ts": "8bc0a343a2fd7eb38ccc86b60171b2d5332d18debe0b48a8fb4ca0a32a7b81cd",
-  "packages/protocol/src/events.ts": "79a1558839389b47501706c0728a82cf78fe08f8869572380798148972867f32",
+  "packages/protocol/src/events.ts": "dd8f6330472365e0a6ce9aa8c318acb5a8c04caa80d6c50b2e667f7b8087a236",
   "packages/protocol/src/index.ts": "9fd98d2ceb7440da24cd47ecfe6fbea88a532bf963f9d252c1628ae4d5adc35d",
   "packages/protocol/src/wire.ts": "a73965596b9463313f6488f2558db26b0d36aa3fed35b7091944158dd6a147ae",
   "packages/protocol/test/protocol.test.ts": "b7ad9f36d91ae3dec2bdb47f35e2d8f4e7986f87debfa3cac4f824cfce3ec95c"

@@ -102,6 +102,33 @@ test('No second export of a personal report through selection, implicit lookup o
   assert.doesNotMatch(JSON.stringify(calls.at(-1)), /비공개발췌/)
 })
 
+test('Opting in shared excerpts never opts in a personal result, its derivatives or currently open report', async (t) => {
+  const previous = process.env.AIBO_MODEL_FILE_CONTEXT
+  process.env.AIBO_MODEL_FILE_CONTEXT = '1'
+  t.after(() => {
+    if (previous === undefined) delete process.env.AIBO_MODEL_FILE_CONTEXT
+    else process.env.AIBO_MODEL_FILE_CONTEXT = previous
+  })
+  const { note, ask, calls, board, post, p } = await setup(t, () => null)
+  const c = await note('사용자 자료', '개인원고의표식')
+  await ask('이 자료를 비교해 줘', [c.id])
+  const personal = (await board()).find((item) => item.personal)!
+  assert.ok(personal)
+  const before = calls.length
+  await ask('보드의 자료 비교 내용을 말로만 알려 줘')
+  await ask('선택한 자료를 요약해 줘', [personal.id])
+  await ask('요약본 아티팩트를 만들어 줘', [personal.id])
+  await post('/instructions', {
+    id: randomUUID(),
+    projectId: p,
+    prompt: '이 보고서 요약해 줘',
+    subject: { kind: 'report', id: personal.id }
+  })
+  assert.equal(calls.length, before)
+  await ask('우리 다시 이야기하자')
+  assert.doesNotMatch(JSON.stringify(calls.at(-1)), /개인원고의표식/)
+})
+
 test('Short clarifications stay conversational and unsolicited long Markdown becomes an inert personal report', async (t) => {
   const { board, ask } = await setup(t, (q) =>
     q.purpose === 'report' ? '어떤 자료를 비교할까요?' : article + '\n이슈 만들기: 임의 변경'

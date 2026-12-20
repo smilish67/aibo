@@ -120,9 +120,12 @@ export async function report(
   const text = scrub(body).trim().slice(0, 64000)
   const title = scrub(nameFrom(prompt, text))
   const summary = brief(text) || '자세한 내용을 정리했어요.'
-  const sources = cards
-    .slice(0, 24)
-    .map((c) => ({ id: c.id, title: scrub(titleOf(c)), revision: c.revision }))
+  const sources = [
+    ...cards.map((c) => ({ id: c.id, title: scrub(titleOf(c)), revision: c.revision })),
+    ...extra.flatMap((link) =>
+      link.kind === 'issue' ? [{ kind: 'issue', id: link.id, title: scrub(link.label) }] : []
+    )
+  ].slice(0, 24)
   const id = await saveArtifact(
     ctx,
     actor,
@@ -140,7 +143,8 @@ export async function findReport(
   actor: Actor,
   p: string,
   input: string,
-  prior?: AssistantLink
+  prior?: AssistantLink,
+  onlyCurrent = false
 ): Promise<Answer | undefined> {
   if (
     input.length > 220 ||
@@ -159,6 +163,7 @@ export async function findReport(
   }>(sql`SELECT id,payload_json FROM board_cards
     WHERE project_id=${p} AND card_type='artifact' AND removed_at IS NULL
     AND (personal=0 OR created_by=${actor.user.id})
+    ${onlyCurrent && recent ? sql`AND id=${recent.id}` : sql.empty()}
     ORDER BY created_at DESC,id DESC LIMIT 60`)
   const list = rows
     .map((r) => ({ id: r.id, data: JSON.parse(r.payload_json) }))

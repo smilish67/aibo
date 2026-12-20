@@ -6,7 +6,7 @@ import { lockProject } from '../desk/access.ts'
 import { announceCard, insertCard } from '../desk/board.ts'
 import { membership } from '../security/identity.ts'
 import { projectIssues, type Answer } from './grounding.ts'
-import { scrub, type Inference } from './model.ts'
+import { modelMayRead, scrub, type Inference } from './model.ts'
 
 const requested =
   /(?:만들어|만들기|생성해|제작해|저장해|정리해|작성해|올려|남겨|붙여|뽑아|구성해)\s*(?:줘|주세요|줄래|둬|봐|줘요)?[.!?]?\s*$/u
@@ -145,7 +145,7 @@ export async function produce(
       const issues = await projectIssues(ctx, projectId, input)
       if (issues) refs.push(issues.text)
     }
-    if (!body && (!excerpts || process.env.AIBO_MODEL_FILE_CONTEXT === '1')) {
+    if (!body && modelMayRead(cards, excerpts)) {
       body =
         (await model(actor, {
           prompt: input,

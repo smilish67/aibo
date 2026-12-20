@@ -8,7 +8,7 @@ import {
   type ReactNode
 } from 'react'
 import { RequestError, type ShellProps } from '@aibo/client'
-import type { ServerEvent, WorkViewProps, BoardCard } from '@aibo/protocol'
+import type { ServerEvent, WorkViewProps, BoardCard, AssistantSubject } from '@aibo/protocol'
 import { X, RefreshCw } from 'lucide-react'
 
 // Packaging hint only. Core authorization and Electron permissions stay authoritative.
@@ -37,6 +37,7 @@ export type Spotlight = Extract<ServerEvent, { type: 'aibo:spotlight' | 'anchor:
 export type RefChip = { id: string; title: string }
 export type Host = ShellProps & {
   setActiveChannel: (id?: string) => void
+  setSubjectProject: (id?: string) => void
   writable: boolean
   root: string
   notify: (s: string, undo?: () => void) => void
@@ -44,9 +45,16 @@ export type Host = ShellProps & {
   go: (s: Section, id?: string, channelId?: string) => void
   open: NonNullable<WorkViewProps['onOpen']>
   insert: (p: string, type: 'material' | 'live_ref', payload: BoardCard['payload']) => Promise<BoardCard>
-  focus: (p: string, id?: string) => void
-  ask: (p: string, text: string, ids?: string[], retryId?: string) => Promise<boolean>
+  focus: (p: string, id?: string, areaId?: string) => void
+  ask: (
+    p: string,
+    text: string,
+    ids?: string[],
+    retryId?: string,
+    subject?: AssistantSubject
+  ) => Promise<boolean>
   chooseRefs: (p: string, refs: RefChip[]) => void
+  forgetRefs: (p: string, area: string, removed: Set<string>) => void
 }
 export const Context = createContext<Host | null>(null)
 export const useHost = () => useContext(Context)!

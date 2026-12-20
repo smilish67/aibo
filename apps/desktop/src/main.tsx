@@ -91,10 +91,16 @@ function useNotice() {
 function Shell(props: ShellProps) {
   const { workspace, projectId: p, selectProject, projects, client } = props
   const root = workspacePath(workspace.id)
-  const areas = useProjectAreas(props)
+  const [route, navigate] = useState<Route>()
+  const [subjectProject, setSubjectProject] = useState<string>()
+  // Global views can show another project's issue or room. The assistant follows
+  // that item, while Escape still returns to the originating desk and its draft.
+  const speakingIn =
+    route?.section === 'issues' || route?.section === 'channels' ? (subjectProject ?? p) : p
+  const areas = useProjectAreas(props, speakingIn)
   const scoped = (project: string) => scopeKey(project, areas.selected(project))
   const currentSlot = p ? scoped(p) : ''
-  const [route, navigate] = useState<Route>()
+  const conversationSlot = speakingIn ? scoped(speakingIn) : ''
   const [homeVisits, bumpVisit] = useState<Record<string, number>>({})
   const [target, direct] = useState<Spotlight>()
   const [waiting, waitForProject] = useState<Spotlight>()
@@ -120,6 +126,13 @@ function Shell(props: ShellProps) {
   const [replyNotice, show] = useNotice()
   const [background, queue] = useState<string>()
   const [refs, remember] = useState<Record<string, RefChip[]>>({})
+  const forgetRefs = useCallback((project: string, area: string, removed: Set<string>) => {
+    const key = scopeKey(project, area)
+    remember((all) => {
+      if (!all[key]?.some((r) => removed.has(r.id))) return all
+      return { ...all, [key]: all[key].filter((r) => !removed.has(r.id)) }
+    })
+  }, [])
   const [sights, update] = useState<Record<string, string>>({})
   const key = useRef(0)
   const writable = workspace.role !== 'guest'
@@ -209,10 +222,15 @@ function Shell(props: ShellProps) {
     // before opening *any* target, including global issues and threads.
     if (!requested && event.type === 'aibo:spotlight') {
       if (event.requestId && !attention.first(event.requestId)) return
-      if (event.areaId && (event.projectId !== p || areas.selected(event.projectId) !== event.areaId)) {
+      if (
+        event.areaId &&
+        (event.projectId !== speakingIn || areas.selected(event.projectId) !== event.areaId)
+      ) {
         const project = projects.find((row) => row.id === event.projectId)
         const area = areas.list(event.projectId).find((row) => row.id === event.areaId)
-        const name = [event.projectId !== p && project?.name, area?.name].filter(Boolean).join(' · ')
+        const name = [event.projectId !== speakingIn && project?.name, area?.name]
+          .filter(Boolean)
+          .join(' · ')
         show({
           text: (name || '다른') + ' 작업공간에 답변이 도착했습니다.',
           label: '작업공간 열기',
@@ -241,6 +259,22 @@ function Shell(props: ShellProps) {
     }
     if (event.areaId) areas.choose(event.projectId, event.areaId)
     if (event.type === 'aibo:spotlight' && (event.tabId === 'issues' || event.tabId === 'channels')) {
+      // Reopening the detail remounts Plane's editors and loses their selection.
+      // An acknowledgement for the visible item only needs to point at it.
+      if (
+        event.projectId === speakingIn &&
+        route?.section === 'issues' &&
+        event.tabId === 'issues' &&
+        event.blockId
+      ) {
+        const detail = document.querySelector<HTMLElement>(
+          '.d-global .pl-detail[data-aibo-issue="' + CSS.escape(event.blockId) + '"]'
+        )
+        if (detail?.getClientRects().length) {
+          guideTo(detail)
+          return
+        }
+      }
       const channelId = event.tabId === 'channels' && !event.blockId ? event.channelId : undefined
       if (requested && event.areaId) {
         selectProject(event.projectId)
@@ -263,8 +297,9 @@ function Shell(props: ShellProps) {
     }, 4000)
     return () => clearTimeout(timeout)
   }, [waiting, projects])
-  function focus(projectId: string, blockId?: string) {
-    spot({ type: 'aibo:spotlight', projectId, blockId, tabId: 'board', durationMs: 2500 })
+  function focus(projectId: string, blockId?: string, areaId?: string) {
+    if (areaId && !areas.list(projectId).some((area) => area.id === areaId)) areas.reload()
+    spot({ type: 'aibo:spotlight', projectId, areaId, blockId, tabId: 'board', durationMs: 2500 }, true)
   }
   const open: NonNullable<WorkViewProps['onOpen']> = (kind, id, project) => {
     if (kind === 'board') {
@@ -324,6 +359,7 @@ function Shell(props: ShellProps) {
   const host: Host = {
     ...props,
     setActiveChannel,
+    setSubjectProject,
     root,
     notify,
     writable,
@@ -332,6 +368,7 @@ function Shell(props: ShellProps) {
     open,
     focus,
     ask: chat.ask,
+    forgetRefs,
     chooseRefs: (id, list) => remember((all) => ({ ...all, [scoped(id)]: list })),
     insert: (id, cardType, payload) =>
       client.request<BoardCard>(projectPath(workspace.id, id) + '/board', post({ cardType, payload }))
@@ -353,15 +390,18 @@ function Shell(props: ShellProps) {
             }}
             spot={spot}
             assistant={
-              <Assistant
-                section={route?.section}
-                sight={sight}
-                refs={p ? (refs[currentSlot] ?? []) : []}
-                visit={visit}
-                settings={settings}
-                lines={chat.lines[currentSlot] ?? []}
-                pending={!!chat.pending[currentSlot]}
-              />
+              <Context.Provider value={speakingIn === p ? host : { ...host, projectId: speakingIn }}>
+                <Assistant
+                  section={route?.section}
+                  sight={sight}
+                  refs={speakingIn ? (refs[conversationSlot] ?? []) : []}
+                  visit={visit}
+                  settings={settings}
+                  first={chat.first}
+                  lines={chat.lines[conversationSlot] ?? []}
+                  pending={!!chat.pending[conversationSlot]}
+                />
+              </Context.Provider>
             }
           >
             {areas.visited.map(({ p: id, area }) => {

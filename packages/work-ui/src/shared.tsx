@@ -1,7 +1,10 @@
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { Folder, X } from 'lucide-react'
 import type { WorkViewProps, AiboClient, Project } from '@aibo/protocol'
-export type Props = WorkViewProps & { onFocusChange?: (id?: string) => void }
+export type Props = WorkViewProps & {
+  onFocusChange?: (id?: string) => void
+  onSubjectProjectChange?: (projectId?: string) => void
+}
 export type Person = { id: string; name: string }
 export const base = (p: Props) => '/api/workspaces/' + p.workspaceId
 export const root = (p: Props) => 'aibo-work' + (p.compact ? ' aw-compact' : '')

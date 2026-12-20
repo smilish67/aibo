@@ -113,9 +113,12 @@ export function intent(input: string): Intent | undefined {
   if (pair && source.split(pair[1]).length !== 2) return
   const [resource, word] = pair ?? (['channel', /#\S+/u] as const)
   const [left, right] = source.split(word)
+  // A location is not a title. Leave these lookups with board grounding, which
+  // can match material and document titles as well as ordinary notes.
+  if (!writing && !quote && !hash && /^(?:보드|홈)(?:에서|에 있는)\s*/u.test(left)) return
   const before = simple(left)
   const after = simple((right ?? '').replace(/^(?:[은는을를도만]|으로|로|에서|에|중에|중|:|：)\s*/u, ''))
-  if (writing && !command && before && after) return
+  if (!command && before && after && (writing || (!quote && !hash))) return
   const direct = command?.[2] ?? (before || after)
   let name = (quote?.[1] ?? hash ?? direct).trim()
   if (!quote && !hash && !command)

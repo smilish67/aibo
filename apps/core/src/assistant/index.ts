@@ -5,6 +5,7 @@ import {
   spotlightDuration,
   type BoardCard,
   type AssistantLink,
+  AssistantSubject,
   InstructionResult
 } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
@@ -15,7 +16,7 @@ import { createAnchor } from '../desk/tabs.ts'
 import { digest, membership } from '../security/identity.ts'
 import { embedded } from '../desktop/host.ts'
 import { message, replyToMention } from '../work/messages.ts'
-import { inference, scrub, type Inference, type Dialogue } from './model.ts'
+import { inference, modelMayRead, scrub, type Inference, type Dialogue } from './model.ts'
 import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
 import { personal } from './personal.ts'
 import {
@@ -27,6 +28,7 @@ import {
   contentForModel
 } from './reports.ts'
 import { command } from './commands.ts'
+import { resolveSubject } from './subject.ts'
 import { workAction } from './actions.ts'
 import { browse, browserRequest } from '../browser/index.ts'
 import { selectedMaterials } from './materials.ts'
@@ -42,7 +44,8 @@ const request = z.strictObject({
   id: Id,
   projectId: Id,
   prompt,
-  blockIds: z.array(Id).max(256).default([])
+  blockIds: z.array(Id).max(256).default([]),
+  subject: AssistantSubject.optional()
 })
 type Input = z.infer<typeof request>
 export type AssistantTools = {
@@ -158,13 +161,22 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       const web = p && !blockIds.length ? browserRequest(text) : undefined
       await record('user', web ? '브라우저에서 웹 주소 확인 요청' : text)
       async function resolve(): Promise<Answer> {
+        const context =
+          p && data.subject && !blockIds.length && !web
+            ? await resolveSubject(ctx, a, p, sessionId, text, data.subject)
+            : undefined
+        if (context && 'answer' in context) {
+          await record('tool', '함께 보는 항목을 확인')
+          return context.answer
+        }
         const prior = last.get(sid)
         const nearby = prior && Date.now() - prior.at < 900000 ? prior.link : undefined
-        if (p && !web) {
+        if (!context && p && !web) {
           const found = await findReport(ctx, a, p, text, nearby)
           if (found) return found
         }
         const native =
+          !context &&
           !web &&
           (await command(
             ctx,
@@ -195,7 +207,10 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
               '아이보에서 프로젝트나 채널을 만들 수 있어요. 대화 모델은 아이보 설정에서 연결할 수 있어요.'
           }
         }
-        if (blockIds.length) {
+        if (context) {
+          cards = [context.card]
+          excerpts = !!context.card.personal
+        } else if (blockIds.length) {
           const originals = await select(ctx, a, p, blockIds)
           cards = await selectedMaterials(ctx, a, p, originals)
           // Personal results can contain excerpts from local attachments even when
@@ -207,7 +222,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           return browse(ctx, a, p, sessionId, web)
         }
         const note = memo(text)
-        if (note && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
+        if (note && !context && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
         const goal = (
           text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/)?.[1] ??
           text.match(
@@ -328,7 +343,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
               : undefined
           return body ? report(ctx, a, p, sessionId, text, body, cards, 'selection') : fallback
         }
-        if (excerpts && process.env.AIBO_MODEL_FILE_CONTEXT !== '1') return local()
+        if (!modelMayRead(cards, excerpts)) return local()
         const references = cards
           .slice(0, 24)
           .map((c) => (structured ? contentForModel(c) : summary(c).slice(0, 1200)))
@@ -438,6 +453,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       if (actor.role === 'guest') fail(403, 'forbidden')
       const input = request.parse(req.body)
       if (input.projectId !== projectId) fail(400, 'wrong_project')
+      if (input.subject && input.blockIds.length) fail(400, 'conflicting_subject')
       return deliver(actor, input)
     })
     ctx.hooks.canvas = async (a, event) => {

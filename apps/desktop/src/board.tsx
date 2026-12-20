@@ -275,11 +275,6 @@ function Canvas(props: Props & { tools: ReactNode }) {
       mode: page ? 'page' : 'edgeless',
       readOnly: !writable,
       emit: (e) => live.current.emit(e),
-      onSelectionPruned: (list) =>
-        chooseRefs(
-          p,
-          list.map((c) => ({ id: c.id, title: isDrive(c) ? 'Google Drive 문서' : titleOf(c) }))
-        ),
       onRemove: (list) => live.current.remove(list),
       onChange: (list) => live.current.moved(list),
       onOpen: (c) => {

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  * See the LICENSE file for details.
  * Adapted by Aibo contributors on 2026-12-18. Scoped peek modes, Core autosave and subscription, merged activity and comment history.
- * 2026-12-20 Aibo contributors: share pending edits and recover failed comments and file links.
+ * 2026-12-20 Aibo contributors: share pending edits and recover failed comments and file links. Track the open issue’s project for the assistant.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/view.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/header.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/title-input.tsx
@@ -11,7 +11,7 @@
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-detail/subscription.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-detail/issue-activity/root.tsx
  */
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   Bell,
   BellRing,
@@ -744,6 +744,12 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
   const url = path + '/issues/' + id
   const data = useData<Row>(client, url, version + retry)
   const row = c.row ?? data.data
+  const owner = row?.id === id ? row.projectId : undefined
+  const { onSubjectProjectChange } = p
+  useLayoutEffect(() => {
+    onSubjectProjectChange?.(owner)
+    return () => onSubjectProjectChange?.(undefined)
+  }, [owner, onSubjectProjectChange])
   const disabled = !canWrite || !!row?.archivedAt
   const position = rows.findIndex((x) => x.id === id)
   const lib = row && library(row.projectId)
@@ -779,6 +785,7 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
         tabIndex={-1}
         ref={ref}
         className="aw-detail pl-detail"
+        data-aibo-issue={row?.id === id ? id : undefined}
         aria-label="이슈 상세"
         data-mode={full ? 'page' : mode}
       >

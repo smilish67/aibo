@@ -1,8 +1,15 @@
+import type { BoardCard } from '@aibo/protocol'
 import { embedded } from '../desktop/host.ts'
 import { localAnswer } from '../desktop/index.ts'
 import type { Actor, Context } from '../contract.ts'
 import { sql } from '../../db/connect.ts'
 import { z } from 'zod'
+
+// The operator can opt shared project excerpts in. A personal handoff or
+// derivative never inherits that choice, including on a later read.
+export function modelMayRead(cards: BoardCard[], excerpts: boolean) {
+  return !cards.some((c) => c.personal) && (!excerpts || process.env.AIBO_MODEL_FILE_CONTEXT === '1')
+}
 
 const response = z.object({
   choices: z
