@@ -252,6 +252,7 @@ deploy/source-files.txt
 deploy/voice-mounted.yml
 docs/AIBO-HANDOVER-SPEC.md
 docs/UX-RULES.md
+docs/brand/aibo.svg
 docs/contracts.lock.json
 docs/field.md
 docs/interfaces.md

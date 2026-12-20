@@ -1,27 +1,68 @@
-# Aibo · 아이보
+<p align="center">
+  <img src="docs/brand/aibo.svg" width="100%" alt="Aibo — 노을이 지는 작업실, 모니터에 나란히 열린 대화와 원고">
+</p>
 
-아이보는 캐릭터와 대화하면서 문서, 이슈, 채널과 에이전트 세션을 함께 쓰는 개인 작업실입니다. 아마데우스는 이 PC에 설치할 수 있는 기본 캐릭터입니다. [데스크톱 사용법](docs/ux/desktop-pc.md)에서 프로젝트 홈과 작업공간을 설정하고, 캐릭터와 각 세션의 에이전트를 고르는 방법을 설명합니다.
+<h1 align="center">아이보와 함께 쓰는 작업실</h1>
 
-이 브랜치의 기준은 [핸드오버 명세](docs/AIBO-HANDOVER-SPEC.md), [우선 적용할 UX 규칙](docs/UX-RULES.md), [오픈소스 적용 범위](docs/ux/upstream.md)입니다. [사용 경험 가이드](docs/ux/experience.md)에 작업 흐름과 검수 방법을 정리했습니다. [기존 버전 검증](docs/verification.md)과 [운영 설정](docs/operations.md), [휴대폰 검증](docs/field.md)은 범위를 따로 표시합니다.
+<p align="center">
+  좋아하는 캐릭터에게 일을 맡기고, 함께 보던 자료에서 다시 시작하세요.
+</p>
 
-**처음 쓰신다면** [아이보와 대화해 일을 맡기고 결과를 다시 여는 법](docs/ux/companion.md)을 확인하세요. [문서 작성부터 채널 메시지를 이슈로 만들고 원문으로 돌아오기까지](docs/ux/workflow.md)를 따라 해 보세요. [현재 동작과 검증 범위](docs/ux/verification.md)에서 각 화면의 지원 범위와 남은 차이를 확인할 수 있습니다.
+<p align="center">
+  <a href="docs/ux/desktop-pc.md">데스크톱 시작하기</a>　·　
+  <a href="docs/ux/companion.md">아이보에게 말 걸기</a>　·　
+  <a href="https://github.com/users/smilish67/projects/7/views/2">진행 보드</a>　·　
+  <a href="https://github.com/smilish67/aibo/milestones">마일스톤</a>　·　
+  <a href="https://github.com/smilish67/aibo/issues">남은 일</a>
+</p>
 
-> 모바일은 실기기 검증 후보입니다. 5G 휴대폰에서 T4.3을 확인하기 전까지 [별도 브랜치](https://github.com/smilish67/aibo/tree/smilish67/aibo-ux-field/apps/mobile)에 둡니다. 데스크톱 브랜치에서 후보 빌드를 함께 열 수 있습니다.
+## “우리 어디까지 했지?”
 
-## Windows에서 먼저 써 보기
+> [다음 버전에서 검증 중인 경험](https://github.com/smilish67/aibo/milestone/3)입니다. 세션 이어가기와 스레드 요약은 검사를 마친 뒤 이 브랜치에 반영합니다.
 
-`Aibo-Local-1.0.0-win32-x64.zip` 전체를 새 폴더에 풀고 **Aibo.exe**를 엽니다. 처음에는 로컬 계정을 만들고 왼쪽 **프로젝트** 옆의 `+`를 누릅니다. 이메일 주소는 이 PC에서 로그인할 때 씁니다. 기존 서버의 비밀번호를 재사용할 필요가 없습니다.
+어제는 원고를 검토하다가 창을 닫았습니다. 오늘은 파일 이름도, 어느 탭에서 이야기했는지도 가물가물합니다.
 
-| 실행한 판 | 연결과 자료 | 마지막 창을 닫으면 |
+아이보에게 물어보세요. 지금 작업공간에서 마지막으로 맡긴 일과 검토 결과를 찾아 줍니다. 보고서를 열면 어떤 원고를 읽었는지, 무엇이 남았는지 확인할 수 있습니다.
+
+> **나**　이어서 검토해 줘.
+
+아이보가 원본을 다시 읽습니다. 대화에는 짧게 답하고, 자세한 내용과 근거는 같은 세션에 새 Markdown 보고서로 남깁니다. 그동안 다른 글을 쓰고 있었다면, 다 쓴 뒤 **결과 보기**를 누르세요. 쓰던 곳에서 커서를 빼앗지 않습니다.
+
+### 한 번 맡겨 보기
+
+| 지금 보고 있는 것 | 이렇게 말해 보세요 | 어디에 남나요? |
 | --- | --- | --- |
-| `Aibo-Local-…` | 전용 서버를 자동으로 켜고 `127.0.0.1:4317`에서 사용합니다. `%APPDATA%\AiboLocalReview`에 저장합니다. | 전용 서버도 종료됩니다. 다음 실행에서 자료를 다시 엽니다. |
-| `Aibo-1.0.0-…` 또는 브라우저 | 별도로 실행한 Core에 연결합니다. 기본 포트는 `4310`입니다. | Core는 계속 실행됩니다. |
+| 캐릭터에게 건넨 원고 | 이 자료 검토를 맡아 줘 | 홈에서 다시 열 수 있는 개인 보고서와 검토 세션 |
+| 채널의 대화 한 줄 | 이거 이슈로 만들어 줘 | 원래 대화로 돌아갈 수 있는 프로젝트 이슈 |
+| 이슈의 상세 화면 | 이 이슈 검토를 맡아 줘 | 기한, 댓글, 관련 이슈를 근거로 정리한 다음 단계 |
+| 채널의 스레드 | @아이보 이 스레드 질문과 남은 일 정리해 줘 | 함께 읽던 스레드의 답글 |
 
-이름만 입력하면 아이보가 전용 폴더와 이슈 키를 준비합니다. `Ctrl+T`로 웹·터미널을 열고 `Ctrl+,`에서 대화 모델과 새 터미널에 쓸 에이전트를 설정합니다. 이 PC에 AGY가 있으면 기본 대화 모델은 Gemini Neon (High)입니다. 공개 ZIP에는 캐릭터와 Live2D 런타임, 음성 모델, 에이전트 로그인 정보가 없습니다. Google 연동과 원격 VM은 별도 서버용입니다. [빌드 방법과 서명 정보](apps/desktop/native/README.md)를 확인하세요.
+[첫 문서를 쓰고 채널에서 이슈를 만드는 과정](docs/ux/workflow.md)에서 직접 따라 해 볼 수 있습니다.
 
-## 별도 서버에서 처음 열기
+## 같은 프로젝트, 각자의 책상
 
-Docker Compose v2가 있는 호스트에서 이 저장소 루트로 이동합니다.
+**프로젝트 홈과 문서**는 함께 씁니다. 원고 한 편을 페이지에서 쭉 읽거나, 같은 문서를 캔버스로 열어 자료를 펼쳐 놓을 수 있습니다. [홈과 문서 살펴보기](docs/ux/project-home.md)
+
+**작업공간**마다 폴더나 Git 워크트리, 탭, 세션을 따로 둡니다. 자료 조사에 쓴 웹 탭을 그대로 두고 개발 작업공간의 터미널로 옮겨 가세요. 한 세션에서 연 탭은 같은 색으로 표시되고 함께 닫을 수 있습니다.
+
+**캐릭터**는 대화하고 결과를 안내하는 동료입니다. 아마데우스는 연결할 수 있는 첫 캐릭터입니다. 대화를 맡는 모델인 **브레인**과 터미널마다 쓸 에이전트는 따로 고릅니다. **아르카디아**가 제안한 작업 규칙은 근거를 읽고 직접 저장한 뒤부터 적용됩니다.
+
+## 시작하기
+
+### Windows에서 내 PC로
+
+[Windows x64 로컬판 빌드 안내](apps/desktop/native/README.md#self-contained-windows-local-review-edition)에서 서명되지 않은 테스트용 ZIP을 만드는 방법을 확인하세요. 이미 `Aibo-Local-1.0.0-win32-x64.zip`이 있다면 **전체를 새 폴더에 풀고 `Aibo.exe`**를 엽니다.
+
+1. 이 PC에서 쓸 계정을 만들고 **프로젝트** 옆 `+`를 누릅니다. 이름만 정하면 전용 폴더와 이슈 키가 준비됩니다. 기존 폴더나 Git 저장소도 연결할 수 있습니다.
+2. <kbd>Ctrl</kbd> + <kbd>,</kbd>로 설정을 엽니다. AGY가 감지되면 기본 대화 모델은 Gemini Neon (High)입니다. 일반 대화에는 연결된 모델이 필요합니다.
+3. <kbd>Ctrl</kbd> + <kbd>T</kbd>로 웹이나 터미널을 엽니다. 작업 세션에 연결하거나 사용할 에이전트를 직접 선택할 수 있습니다.
+
+로컬판은 전용 서버를 `127.0.0.1:4317`에서 자동으로 실행합니다. 자료는 `%APPDATA%\AiboLocalReview`에 남고 마지막 창을 닫으면 서버도 종료됩니다. [이전 버전에서 옮기기와 캐릭터 설정](docs/ux/desktop-pc.md)
+
+<details>
+<summary><strong>별도 서버로 운영하기</strong> · Google 연동, 원격 VM, 상시 실행</summary>
+
+Docker Compose v2가 있는 호스트에서 저장소 루트로 이동한 뒤 실행합니다.
 
 ```sh
 docker compose up -d --build --wait
@@ -29,37 +70,47 @@ docker compose ps
 curl -f http://127.0.0.1:4310/health
 ```
 
-1. [아이보 열기](http://127.0.0.1:4310/)에서 **처음이신가요? 계정 만들기**를 선택합니다. 첫 계정이 이 서버에서 브라우저 워커와 호스트 터미널을 연결할 운영자입니다. 다른 기기에 접근을 열기 전에 본인 계정을 먼저 만드세요.
-2. **프로젝트 만들기**에서 이름을 입력합니다. 이슈 키는 자동으로 정해집니다. 특정 접두어를 쓰려면 **고급 옵션**에서 바꿀 수 있습니다. 예를 들어 `DR`을 지정하면 첫 이슈 번호는 `DR-1`입니다. 프로젝트를 바꾸면 그 프로젝트의 보드와 탭이 다시 열립니다.
-3. 아마데우스가 외부에 설치되어 있다면 **캐릭터제작소 → 연결 가능한 폴더 → 아마데우스 ＋ → 활성 캐릭터로 지정**을 선택합니다. 목소리와 표정은 제작소에서 시험할 수 있습니다. 기본 설치에는 모델, 음성 가중치, Cubism 런타임이 포함되지 않습니다.
-4. 오른쪽 패널에 `이슈 만들기: 첫 장면의 자막 길이 확인`을 입력합니다. 이슈를 연 다음 `DR-1을 진행 중으로 바꿔 줘`를 보내면 상태가 바뀝니다. `메모: 인물 호칭은 표기 원칙에 맞춘다`로 자료를 남기고, 보드에서 두 자료를 드래그해 **아마데우스에 묻기**를 선택해 보세요.
+[아이보 열기](http://127.0.0.1:4310/)에서 **처음이신가요? 계정 만들기**를 선택하세요. 첫 계정에 호스트 터미널과 브라우저 워커를 연결할 운영 권한이 주어집니다. 다른 기기의 접근을 허용하기 전에 본인 계정을 먼저 만드세요.
 
-## 화면을 옮겨 다니는 방법
+이 구성에서는 브라우저를 닫아도 서버가 계속 실행됩니다. `docker compose stop`으로 멈추고 `docker compose start --wait`로 다시 시작합니다. 음성, 예약 점검, 아르카디아도 서버와 함께 멈춥니다. [서버 운영 안내](docs/operations.md)
 
-| 하고 싶은 일 | 위치와 동작 |
-| --- | --- |
-| 다른 프로젝트에서 이어 하기 | 왼쪽 프로젝트 트리에서 전환합니다. 별도 창은 앱에서 Ctrl/Cmd+N을 누릅니다. |
-| 여러 프로젝트의 일을 한 번에 찾기 | 통합 검색은 Ctrl/Cmd+K로 엽니다. 왼쪽 이슈·채널에서 프로젝트 범위를 좁힙니다. Esc로 이전 작업 화면에 복귀합니다. |
-| 대화를 할 일로 연결하기 | 채널 메시지 메뉴에서 이슈를 만들거나 보드에 참조합니다. `@아이보 남은 이슈 알려 줘`에 대한 답은 해당 스레드에 붙습니다. |
-| 자료 검토를 맡기기 | `DR-1 이슈를 맡아 줘`로 검토 세션을 만듭니다. 담당 세션이 연 탭은 같은 색으로 표시되며 완료 후 묶어서 닫을 수 있습니다. 파일 비교는 파일 뷰어의 **변경점 보기**에서 엽니다. |
-| 반복 작업을 등록하기 | 아이보가 보드에 남긴 산출물 카드에서 결과를 엽니다. 실행 권한과 도구 설정을 갖춘 카드에는 **전역 앱 승격**이 표시됩니다. |
-| 다음 대화에도 적용할 규칙 정하기 | 아르카디아의 아침 질문에서 근거를 확인합니다. **규칙으로 저장**을 눌러야 해당 규칙이 적용됩니다. |
+</details>
 
-보드·이슈·세션 명령은 Core가 처리합니다. 일반 대화와 자유로운 요약에는 별도 대화 모델이 필요합니다. 음성 인식과 낭독에 쓰는 모델은 별도로 연결합니다. Google, 오르카, 웹 워커도 각각 연결한 범위 안에서만 동작합니다.
+<details>
+<summary><strong>소스에서 실행하고 검증하기</strong> · Node.js 22.17 이상</summary>
 
-## 실행 중인 서버 관리
+저장소 루트 또는 소스 ZIP의 `aibo` 폴더에서 실행합니다. `DATABASE_URL`을 지정하지 않으면 개발 서버는 SQLite를 사용합니다.
 
 ```sh
-docker compose stop
-docker compose start --wait
+npm ci
+npm run verify
+npm run build -w @aibo/canvas-bridge -w @aibo/desktop
+npm run dev
 ```
 
-서버를 정지하면 해당 서버의 음성, 예약 점검과 아르카디아도 멈춥니다. 위 명령은 Compose로 실행한 서버에만 적용됩니다.
+전체 빌드와 모바일 UX 검사는 고정된 모바일 검수본과 Chromium을 사용합니다. ZIP이나 얕은 복제본에서도 다음 순서로 준비할 수 있습니다.
 
-## 개발과 출처
+```sh
+npm run prepare:field
+npx playwright install chromium --only-shell
+npm run build
+npm run test:ux
+```
 
-Node.js 22.17 이상에서 `npm ci`, `npm run verify`, `npm run build`를 순서대로 실행합니다. `npm run dev`는 `DATABASE_URL`이 없으면 SQLite를 사용합니다. [패키지 경계](docs/interfaces.md)와 [고정 계약](docs/contracts.lock.json)은 `npm run contracts`로 검사합니다. 전체 재현 절차는 [검증표](docs/verification.md)에 있습니다.
+검수본은 `tests/field-candidate`에만 풀립니다. `npm run contracts`가 [패키지 경계](docs/interfaces.md)와 [고정 계약](docs/contracts.lock.json)을 확인합니다. [전체 검증 절차](docs/verification.md)
 
-앱의 소스 다운로드 ZIP은 Git 이력과 사용자 데이터를 포함하지 않습니다. 압축을 풀고 `aibo`에서 `npm ci`, `npm run verify`, `npm run build -w @aibo/canvas-bridge -w @aibo/desktop`을 실행하면 데스크톱을 다시 빌드할 수 있습니다. ZIP 또는 얕은 복제본에서도 전체 `npm run build`의 모바일 UX 검사까지 재현하려면 먼저 `npm run prepare:field`로 고정된 모바일 검수본을 받아 두고 `npx playwright install chromium --only-shell`로 브라우저를 설치하세요. 검수본은 `tests/field-candidate`에만 풀리며 배포 이미지에 포함되지 않습니다.
+</details>
 
-이 브랜치의 통합판은 [GNU AGPL-3.0-only](LICENSE)로 공개합니다. 이전 버전에 적용된 MIT 허가와 원본별 고지를 보존합니다. 사용한 부분과 변경 범위는 [출처와 저작권 안내](NOTICE.md)에서 확인할 수 있습니다. Live2D와 음성 리소스는 사용 권한이 있는 파일을 런타임에만 장착합니다.
+## 만들고 있는 것
+
+[제품 로드맵](https://github.com/users/smilish67/projects/7)에서 마일스톤별 티켓을 열면 완료 조건과 검증한 버전을 볼 수 있습니다. 실제 기기나 계정이 필요한 항목은 [실환경 검증](https://github.com/users/smilish67/projects/7/views/3)에 모았습니다.
+
+[화면별 지원 범위](docs/ux/verification.md)에는 아직 구현하지 않은 동작도 적어 두었습니다. [모바일 후보](https://github.com/smilish67/aibo/tree/smilish67/aibo-ux-field/apps/mobile)는 [5G 실기기 검증](docs/field.md)을 마칠 때까지 별도 브랜치에서 관리합니다.
+
+기여하실 때는 [제품 명세](docs/AIBO-HANDOVER-SPEC.md), [UX 규칙](docs/UX-RULES.md), [사용 경험과 검수 기준](docs/ux/experience.md)을 함께 읽어 주세요.
+
+---
+
+이 통합판은 [GNU AGPL-3.0-only](LICENSE)로 공개합니다. 이전 MIT 허가와 원본별 고지는 [NOTICE](NOTICE.md)에 보존합니다. [오픈소스 적용 범위](docs/ux/upstream.md)에서 각 프로젝트를 어떻게 활용했는지 확인할 수 있습니다.
+
+캐릭터 모델, Live2D Cubism 런타임, 음성 가중치와 개인 로그인 정보는 배포본에 포함되지 않습니다. 사용 권한이 있는 리소스를 실행 환경에서 따로 연결하세요.
