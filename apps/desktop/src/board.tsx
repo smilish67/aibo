@@ -5,7 +5,7 @@ import type { BoardCard, CanvasToAiboEvent } from '@aibo/protocol'
 import { FileText, LayoutGrid, NotebookPen, Upload } from 'lucide-react'
 import { Status, titleOf, updated, useEvents, useHost, type Spotlight } from './shared'
 import { matchesManifest, useCatalog } from './artifact'
-import { Documents } from './documents/workspace'
+import { Documents, flushDocuments } from './documents/workspace'
 import { scopePath } from './areas'
 import type { DocumentTarget } from './links'
 
@@ -35,6 +35,7 @@ export function Board({
   return (
     <Documents
       path={props.path}
+      areaId={props.areaId}
       p={props.p}
       active={props.active}
       homeActivation={props.homeActivation}
@@ -49,8 +50,79 @@ export function Board({
   )
 }
 function Canvas(props: Props & { tools: ReactNode }) {
-  const { client, writable, notify, run, ask, insert, chooseRefs } = useHost()
-  const { cards, p, areaId, path, active, reload, highlight, spot } = props
+  const { client, writable, notify, run, ask, insert, chooseRefs, user } = useHost()
+  const { p, areaId, path, active, reload, highlight, spot } = props
+  const [removed, hide] = useState(() => new Map<string, number>())
+  const cards = useMemo(
+    () =>
+      removed.size
+        ? props.cards.filter((c) => !removed.has(c.id) || (c.revision ?? 0) > removed.get(c.id)!)
+        : props.cards,
+    [props.cards, removed]
+  )
+  useEffect(() => {
+    hide((prev) => {
+      if (!prev.size) return prev
+      const next = new Map(prev)
+      for (const [id, revision] of prev)
+        if (!props.cards.some((c) => c.id === id && (c.revision ?? 0) <= revision)) next.delete(id)
+      return next.size === prev.size ? prev : next
+    })
+  }, [props.cards])
+  type Version = { id: string; revision: number }
+  const moving = useRef(new Map<string, Promise<BoardCard>>())
+  function remove(list: BoardCard[]) {
+    if (!writable || !list.length || list.some((c) => c.revision == null || removed.has(c.id))) return
+    const url = scopePath(path + '/board/trash', areaId)
+    hide((prev) => new Map([...prev, ...list.map((c) => [c.id, c.revision!] as const)]))
+    const reveal = () =>
+      hide((prev) => {
+        const next = new Map(prev)
+        for (const c of list) next.delete(c.id)
+        return next
+      })
+    run(async () => {
+      try {
+        if (!(await flushDocuments(user.id, p, list))) {
+          reveal()
+          notify('저장하지 못한 문서가 있어 삭제하지 않았습니다.')
+          return
+        }
+        const items = await Promise.all(
+          list.map(async (c) => {
+            const moved = await moving.current.get(c.id)
+            return { id: c.id, revision: moved?.revision ?? c.revision! }
+          })
+        )
+        const undo = await client.request<Version[]>(url, post({ items }))
+        const label =
+          list.length === 1
+            ? list[0].payload.documentId
+              ? '문서를 휴지통으로 옮겼습니다.'
+              : list[0].cardType === 'anchor'
+                ? '홈에서만 삭제했습니다. 세션은 유지됩니다.'
+                : list[0].cardType === 'live_ref'
+                  ? '홈에서 링크만 삭제했습니다.'
+                  : '홈에서 삭제했습니다.'
+            : '홈에서 ' + list.length + '개를 삭제했습니다.'
+        notify(label, () =>
+          run(async () => {
+            try {
+              await client.request(url, post({ items: undo, restore: true }))
+              reveal()
+            } finally {
+              reload()
+            }
+          }, '복원했습니다.')
+        )
+      } catch (e) {
+        reveal()
+        throw e
+      } finally {
+        reload()
+      }
+    })
+  }
   const root = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null)
   const [handle, set] = useState<Handle>()
@@ -143,7 +215,8 @@ function Canvas(props: Props & { tools: ReactNode }) {
     } else {
       if (client.state !== 'online') return notify('연결을 복구한 후 승격하세요.')
       try {
-        client.send({ ...event, areaId })
+        // The project default is implicit in the three-hook bridge.
+        client.send(areaId === 'main' ? event : { ...event, areaId })
         notify('전역 앱 승격을 요청했습니다.')
       } catch {
         notify('연결을 복구한 후 승격하세요.')
@@ -157,26 +230,37 @@ function Canvas(props: Props & { tools: ReactNode }) {
     })
     run(async () => {
       try {
-        for (const c of changed) {
-          const before = cards.find((v) => v.id === c.id)!
-          await client.request(
-            scopePath(path + '/board/' + c.id, areaId),
-            updated('PUT', {
-              ...before,
-              payload: isDrive(before) ? { refType: 'drive' } : before.payload,
-              x: c.x,
-              y: c.y,
-              revision: c.revision
-            })
-          )
-        }
+        await Promise.all(
+          changed.map(async (c) => {
+            const before = cards.find((v) => v.id === c.id)!
+            const write = async (previous?: BoardCard) =>
+              client.request<BoardCard>(
+                scopePath(path + '/board/' + c.id, areaId),
+                updated('PUT', {
+                  ...before,
+                  payload: isDrive(before) ? { refType: 'drive' } : before.payload,
+                  x: c.x,
+                  y: c.y,
+                  revision: previous?.revision ?? c.revision
+                })
+              )
+            const prev = moving.current.get(c.id)
+            const next = prev ? prev.then(write) : write()
+            moving.current.set(c.id, next)
+            try {
+              await next
+            } finally {
+              if (moving.current.get(c.id) === next) moving.current.delete(c.id)
+            }
+          })
+        )
       } finally {
         reload()
       }
     })
   }
-  const live = useRef({ props, emit, moved, rendered })
-  live.current = { props, emit, moved, rendered }
+  const live = useRef({ props, emit, moved, rendered, remove })
+  live.current = { props, emit, moved, rendered, remove }
   useEffect(() => {
     let disposed = false,
       board: Handle | undefined
@@ -191,12 +275,19 @@ function Canvas(props: Props & { tools: ReactNode }) {
       mode: page ? 'page' : 'edgeless',
       readOnly: !writable,
       emit: (e) => live.current.emit(e),
+      onSelectionPruned: (list) =>
+        chooseRefs(
+          p,
+          list.map((c) => ({ id: c.id, title: isDrive(c) ? 'Google Drive 문서' : titleOf(c) }))
+        ),
+      onRemove: (list) => live.current.remove(list),
       onChange: (list) => live.current.moved(list),
       onOpen: (c) => {
         if (isDrive(c) && !c.payload.url)
           return notify('받은 편지함에서 Google 계정을 다시 연결하거나 문서 접근 권한을 확인하세요.')
         live.current.props.open(c)
       },
+      onGuide: (detail) => window.dispatchEvent(new CustomEvent('aibo:look', { detail })),
       onHighlight: (id) => live.current.props.onHighlight(id),
       onCloseTabs: (id) => live.current.props.closeOwned(id)
     }).then(

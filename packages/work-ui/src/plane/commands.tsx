@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  * See the LICENSE file for details.
  * Adapted by Aibo contributors on 2026-12-18. Scope the sequence handler to the mounted workspace, preserve IME input and search Core.
+ * 2026-12-20 Aibo contributors: make first-project creation reachable by keyboard.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/power-k/core/shortcut-handler.ts
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/power-k/ui/pages/context-based/work-item/commands.ts
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Overlay, useData } from '../shared.tsx'
 import { Alert, usePlane } from './context.tsx'
@@ -16,7 +17,9 @@ export function useShortcuts() {
   const c = usePlane()
   const sequence = useRef(0)
   const cursor = useRef(0)
-  useEffect(() => {
+  // The scope remounts after project creation. Install C before the first
+  // frame and read the latest pending selection even on consecutive keys.
+  useLayoutEffect(() => {
     const resetSequence = () => {
       sequence.current = 0
     }
@@ -117,9 +120,10 @@ export function useShortcuts() {
         return
       }
       if (pair && key !== 'i') return
-      if ((key === 'c' || (pair && key === 'i')) && c.project && c.canWrite) {
+      if ((key === 'c' || (pair && key === 'i')) && c.canWrite) {
         handled()
-        if (!c.handoff.current || c.handoff.current()) c.edit({ project: c.project })
+        if (!c.project) c.setManage('newProject')
+        else if (!c.handoff.current || c.handoff.current()) c.edit({ project: c.project })
         return
       }
       if (key === 'v' && !c.locked && !c.intake) {
@@ -249,14 +253,15 @@ export function Commands() {
           }
         })
     if (!c.editor && !c.manage && !c.trashProject && !c.saveView && !c.picker) {
-      if (c.canWrite && c.project)
+      if (c.canWrite)
         actions.push({
-          label: '새 이슈',
+          label: c.project ? '새 이슈' : '새 프로젝트',
           shortcut: 'N I · C',
           run: () => {
             close()
             if (c.handoff.current && !c.handoff.current()) return
-            c.edit({ project: c.project })
+            if (c.project) c.edit({ project: c.project })
+            else c.setManage('newProject')
           }
         })
       if (row && c.canWrite && !row.archivedAt) {

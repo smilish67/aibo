@@ -120,7 +120,7 @@ export async function promote(
     const source = await tx.one<{ payload_json: string }>(sql`SELECT c.payload_json FROM board_cards c
  JOIN projects p ON p.id=c.project_id
  JOIN workspace_members m ON m.workspace_id=p.workspace_id
- WHERE c.id=${blockId} AND c.project_id=${projectId} AND c.card_type='artifact'
+ WHERE c.id=${blockId} AND c.project_id=${projectId} AND c.card_type='artifact' AND c.personal=0 AND c.removed_at IS NULL
  AND p.workspace_id=${workspaceId} AND p.archived_at IS NULL AND m.user_id=${user.id} AND m.role<>'guest'
  ${tx.dialect === 'pg' ? sql`FOR SHARE` : sql``}`)
     if (!source) fail(404, 'artifact_not_found')

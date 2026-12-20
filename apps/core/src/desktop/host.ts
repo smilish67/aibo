@@ -75,6 +75,14 @@ export function run(
     })
   })
 }
+async function executable(file: string) {
+  try {
+    await access(file, constants.X_OK)
+    return (await stat(file)).isFile()
+  } catch {
+    return false
+  }
+}
 async function native(tool: Tool) {
   // Do not scan the active project or honor relative PATH entries.
   const dirs = [
@@ -96,8 +104,7 @@ async function native(tool: Tool) {
     if (!isAbsolute(dir)) continue
     const path = join(dir, tool + (windows ? '.exe' : ''))
     try {
-      await access(path, constants.X_OK)
-      if ((await stat(path)).isFile()) return await realpath(path)
+      if (await executable(path)) return await realpath(path)
     } catch {
       /* absent here */
     }
@@ -152,9 +159,21 @@ export function binaries(host: string) {
       return map
     })()
     cache.set(host, current)
-    current.catch(() => cache.delete(host))
+    current.catch(() => {
+      if (cache.get(host) === current) cache.delete(host)
+    })
   }
   return current
+}
+// A rescan may discover new tools. Between scans, drop removed executables
+// without silently switching a saved choice to another binary on PATH.
+async function installed(host: string, files: Map<Tool, string>, tool: Tool) {
+  const file = files.get(tool)
+  if (file && host === 'local' && !(await executable(file))) {
+    files.delete(tool)
+    return undefined
+  }
+  return file
 }
 export async function machines(refresh = false): Promise<Machine[]> {
   if (refresh) cache.clear()
@@ -181,13 +200,14 @@ export async function machines(refresh = false): Promise<Machine[]> {
                 ? 'macOS'
                 : 'Linux'
             : id.slice(4) + ' (WSL)'
-        return { id, name, agents: providers.filter((p) => files.has(p)), git: files.has('git') }
+        const paths = await Promise.all(providers.map((p) => installed(id, files, p)))
+        return { id, name, agents: providers.filter((_, i) => paths[i]), git: files.has('git') }
       })
     )
   ).filter((x): x is Machine => x !== null)
 }
 export async function launch(host: string, tool: Tool, args: string[], cwd: string): Promise<Launch> {
-  const file = (await binaries(host)).get(tool)
+  const file = await installed(host, await binaries(host), tool)
   if (!file) fail(422, 'missing_tool')
   return host === 'local' ? { file, args, cwd: resolve(cwd) } : linux(host, cwd, [file, ...args])
 }

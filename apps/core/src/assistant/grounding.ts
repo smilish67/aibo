@@ -1,9 +1,15 @@
 import { sql } from '../../db/connect.ts'
-import type { BoardCard } from '@aibo/protocol'
+import type { AssistantLink, BoardCard } from '@aibo/protocol'
 import type { Context } from '../contract.ts'
 
-export type Target = { tabId: string; blockId?: string }
-export type Answer = { text: string; anchorId?: string; target?: Target }
+export type Target = { tabId: string; blockId?: string; channelId?: string }
+export type Answer = {
+  text: string
+  anchorId?: string
+  target?: Target
+  links?: AssistantLink[]
+  reveal?: boolean
+}
 export function summary(card: BoardCard) {
   const { title, text, summary, status, url } = card.payload
   return (
@@ -42,6 +48,11 @@ export async function projectIssues(
           r.issue_key + ' · ' + r.title + ' — ' + r.name + (r.due_date ? ' (' + r.due_date + ')' : '')
       )
       .join('\n'),
+    links: rows.map((r) => ({
+      kind: 'issue',
+      id: r.id,
+      label: (r.issue_key + ' · ' + r.title).slice(0, 240)
+    })),
     target: { tabId: 'issues', blockId: rows[0].id }
   }
 }
@@ -67,5 +78,16 @@ export function quoted(cards: BoardCard[], prompt: string): Answer {
     ...grounding
   ]
   if (cards.length > 12) lines.push('나머지 ' + (cards.length - 12) + '건은 보드에서 볼 수 있어요.')
-  return { text: lines.join('\n'), target: { tabId: 'board', blockId: target.id } }
+  return {
+    text: lines.join('\n'),
+    links: cards
+      .slice(0, 12)
+      .map((c) => ({
+        kind: 'board',
+        id: c.id,
+        projectId: c.projectId,
+        label: String(c.payload.title || '자료').slice(0, 240)
+      })),
+    target: { tabId: 'board', blockId: target.id }
+  }
 }

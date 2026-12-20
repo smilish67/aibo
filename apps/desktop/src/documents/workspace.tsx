@@ -17,10 +17,11 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import { post } from '@aibo/client'
+import { post, RequestError } from '@aibo/client'
 import type { BoardCard } from '@aibo/protocol'
 import type { DocumentMode } from '@aibo/canvas-bridge'
 import { Status, updated, useEvents, useHost, useResource, type Spotlight } from '../shared'
+import { scopePath } from '../areas'
 import type { DocumentTarget } from '../links'
 import { date, useDocumentPreferences, useProjectHome } from './preferences'
 import { type DocumentSync, type PageSummary, type PageData, type ReferenceLocation } from './sync'
@@ -29,6 +30,7 @@ import './style.css'
 
 type Props = {
   path: string
+  areaId: string
   p: string
   cards: BoardCard[]
   active: boolean
@@ -52,10 +54,20 @@ const filters = { all: '전체', starred: '즐겨찾기', templates: '템플릿'
 
 // The shell can keep several areas of one project mounted. A suspended
 // editor owns its draft until it can safely hand the document to another area.
-const owners = new Map<string, () => Promise<boolean>>()
+type Owner = { handoff: () => Promise<boolean>; editor: () => DocumentSync | undefined }
+const owners = new Map<string, Owner>()
+export async function flushDocuments(user: string, project: string, cards: BoardCard[]) {
+  for (const c of cards) {
+    if (c.payload.documentId !== c.id) continue
+    const editor = owners.get(JSON.stringify([user, project, c.id]))?.editor()
+    if (editor?.dirty && !(await editor.flush())) return false
+  }
+  return true
+}
 
 export function Documents({
   path,
+  areaId,
   p,
   cards,
   active,
@@ -92,6 +104,13 @@ export function Documents({
       ? base + '?' + new URLSearchParams({ archived: filter === 'trash' ? '1' : '0', q: text })
       : undefined
   )
+  const binUrl = scopePath(path + '/board/trash', areaId)
+  const bin = useResource<{ id: string; title: string; revision: number; removedAt: string }[]>(
+    visible && drawer && filter === 'trash' ? binUrl : undefined
+  )
+  const removed = bin.data?.filter((item) =>
+    item.title.toLocaleLowerCase().includes(text.toLocaleLowerCase())
+  )
   const result = text || filter === 'trash' ? list : entries
   const templates = entries.data?.filter((item) => item.template) ?? []
   const favorite = (id: string) => settings.starred.includes(id)
@@ -111,23 +130,31 @@ export function Documents({
   const ownerKey = (id: string) => JSON.stringify([user.id, p, id])
   const navigation = useRef(0)
   const selectedId = selection?.id
+  const resume = useRef<Selection | undefined>(undefined)
+  const mode = useRef<DocumentMode | undefined>(undefined)
+  const [changing, setChanging] = useState<string>()
+  const changingRef = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
     if (!selectedId) return
-    const key = ownerKey(selectedId)
-    const handoff = async () => {
+    const id = selectedId
+    const key = ownerKey(id)
+    const owner: Owner = { handoff, editor: () => current.current }
+    async function handoff() {
       if (active) return false
       const sync = current.current
       if (sync?.dirty && !(await sync.flush())) return false
-      if (owners.get(key) !== handoff || current.current?.dirty) return false
+      if (owners.get(key) !== owner || current.current?.dirty) return false
+      // Reload the latest revision in this area's last view when it regains focus.
+      if (!hidden) resume.current = { id, mode: mode.current }
       select(undefined)
       title(undefined)
       return true
     }
-    owners.set(key, handoff)
+    owners.set(key, owner)
     return () => {
-      if (owners.get(key) === handoff) owners.delete(key)
+      if (owners.get(key) === owner) owners.delete(key)
     }
-  }, [user.id, p, selectedId, active, title])
+  }, [user.id, p, selectedId, active, hidden, title])
   function chooseHome(id?: string) {
     if (!setHome(id)) notify('홈 설정을 저장하지 못했습니다. 브라우저의 저장 공간을 확인하세요.')
     else notify(id ? '이 기기에서 프로젝트를 열면 이 문서로 시작합니다.' : '프로젝트 홈을 해제했습니다.')
@@ -135,6 +162,7 @@ export function Documents({
   const requery = () => {
     entries.reload()
     list.reload()
+    bin.reload()
   }
   useEvents((e) => {
     if (!visible || !('projectId' in e) || e.projectId !== p) return
@@ -197,7 +225,7 @@ export function Documents({
     run(async () => {
       if (!(await acquire())) return
       try {
-        const handoff = id !== selectedId && owners.get(ownerKey(id))
+        const handoff = id !== selectedId && owners.get(ownerKey(id))?.handoff
         if (handoff && !(await handoff())) {
           notify('다른 작업공간에 열려 있는 문서의 저장 상태를 확인하세요.')
           return
@@ -236,10 +264,13 @@ export function Documents({
     else if (settings.mode === 'ask') drop(true)
     else create({ mode: settings.mode })
   }
-  function dismiss() {
+  function clearSelection() {
     navigation.current++
     select(undefined)
     title(undefined)
+  }
+  function dismiss() {
+    clearSelection()
     requery()
     reload()
   }
@@ -263,6 +294,8 @@ export function Documents({
     entered.current = token
     const reset = previousHome.current && !home
     if (home || entering) previousHome.current = home
+    const previous = resume.current
+    resume.current = undefined
     // Preference and card updates refresh controls only. Explicit destinations
     // win over home, including an offline spotlight that needs the materials.
     if (spot && spot !== lastSpot.current) {
@@ -274,6 +307,8 @@ export function Documents({
     } else if (entering && !spot && !current.current?.dirty) {
       if (homePage) open(homePage.id)
       else if (home || reset) materials()
+    } else if (previous && !selection && choices.some((c) => c.id === previous.id)) {
+      open(previous.id, previous.mode)
     }
   }, [active, homeActivation, target, spot, home])
   useEffect(() => {
@@ -305,14 +340,74 @@ export function Documents({
       </button>
     )
   }
-  function restore(id: string, revision: number) {
-    run(async () => {
-      await client.request(base + '/' + id, updated('PUT', { revision, archived: false }))
-      if (current.current?.path === base + '/' + id) void current.current.pull()
+  function changeTrash(id: string, revision: number, archived: boolean, name: string) {
+    if (!writable) return
+    if (changingRef.current || (archived && busyRef.current)) {
+      notify('문서 작업이 끝나면 다시 시도하세요.')
+      return
+    }
+    changingRef.current = id
+    setChanging(id)
+    const path = base + '/' + id
+    const sync = owners.get(ownerKey(id))?.editor()
+    const refresh = () => {
+      const owner = owners.get(ownerKey(id))?.editor()
+      if (owner?.path === path) void owner.pull()
       requery()
       reload()
-      notify('보드에 문서를 복원했습니다.')
+    }
+    run(async () => {
+      try {
+        // The list can lag behind typing, including in a suspended area.
+        // Never archive a draft that failed to save or a newer unseen revision.
+        if (archived && sync?.path === path) {
+          if (!(await sync.flush())) {
+            notify('저장하지 못한 내용이 있습니다. 문서를 저장한 뒤 다시 시도하세요.')
+            return
+          }
+          if (current.current === sync && selection?.id === id && !hidden) revision = sync.revision
+        }
+        const saved = await client.request<{ revision: number }>(
+          path,
+          updated('PUT', { revision, archived })
+        )
+        if (archived) {
+          if (current.current?.path === path && !current.current.dirty) clearSelection()
+          const label = name.length > 20 ? Array.from(name).slice(0, 19).join('') + '…' : name
+          notify('‘' + label + '’ 문서를 휴지통으로 옮겼습니다.', () => restore(id, saved.revision))
+        } else notify('보드에 문서를 복원했습니다.')
+        refresh()
+      } catch (error) {
+        // A failed network write must not replace the editor with a failed
+        // board reload. Conflicts and revoked access require new server data.
+        if (error instanceof RequestError && [401, 403, 404, 409].includes(error.status)) refresh()
+        throw error
+      } finally {
+        changingRef.current = undefined
+        setChanging(undefined)
+      }
     })
+  }
+  function archive(item: Pick<PageSummary, 'id' | 'revision' | 'title'>) {
+    changeTrash(item.id, item.revision, true, item.title || '제목 없음')
+  }
+  function restoreCard(id: string, revision: number) {
+    if (!writable || changingRef.current) return
+    changingRef.current = id
+    setChanging(id)
+    run(async () => {
+      try {
+        await client.request(binUrl, post({ items: [{ id, revision }], restore: true }))
+      } finally {
+        changingRef.current = undefined
+        setChanging(undefined)
+        requery()
+        reload()
+      }
+    }, '홈에 복원했습니다.')
+  }
+  function restore(id: string, revision: number) {
+    changeTrash(id, revision, false, '')
   }
   const homeButton = homePage && (
     <button
@@ -455,7 +550,7 @@ export function Documents({
           <div className="dp-entries">
             {!shown ? (
               <Status {...result} />
-            ) : !shown.length ? (
+            ) : !shown.length && !(filter === 'trash' && (!removed || removed.length)) ? (
               <p>
                 {text
                   ? '검색한 내용이 없습니다.'
@@ -463,37 +558,99 @@ export function Documents({
                     ? '새 문서에서 글을 쓰거나 캔버스를 펼쳐 보세요.'
                     : filter === 'templates'
                       ? '문서 메뉴에서 템플릿으로 지정할 수 있습니다.'
-                      : filters[filter] + '에 문서가 없습니다.'}
+                      : filter === 'trash'
+                        ? '휴지통이 비어 있습니다.'
+                        : filters[filter] + '에 문서가 없습니다.'}
               </p>
             ) : (
               shown.map((item) => (
-                <div className="dp-entry" key={item.id}>
+                <div className="dp-entry" key={item.id} aria-busy={changing === item.id}>
                   <button
+                    title={item.title || '제목 없음'}
                     aria-current={!board && selection.id === item.id}
                     onClick={() => open(item.id, item.mode)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key !== 'Delete' ||
+                        e.repeat ||
+                        e.nativeEvent.isComposing ||
+                        !writable ||
+                        item.archivedAt
+                      )
+                        return
+                      e.preventDefault()
+                      archive(item)
+                    }}
                   >
-                    {item.id === home ? (
-                      <House aria-label="프로젝트 홈" />
-                    ) : item.mode === 'edgeless' ? (
-                      <Network />
-                    ) : (
-                      <FileText />
-                    )}
+                    {item.mode === 'edgeless' ? <Network /> : <FileText />}
                     <span className="d-truncate">
                       <strong className="d-truncate">{item.title || '제목 없음'}</strong>
                       <small className="d-truncate">{item.excerpt || date(item.updatedAt)}</small>
                     </span>
                   </button>
-                  {item.archivedAt
-                    ? writable && (
-                        <button title="복원" onClick={() => restore(item.id, item.revision)}>
-                          <ArchiveRestore />
-                        </button>
-                      )
-                    : starButton(item)}
+                  {!item.archivedAt && (
+                    <>
+                      <button
+                        title={item.id === home ? '프로젝트 홈 해제' : '프로젝트 홈으로 지정'}
+                        aria-label={
+                          (item.title || '제목 없음') + (item.id === home ? ' 홈 해제' : ' 홈으로 지정')
+                        }
+                        aria-pressed={item.id === home}
+                        className="dp-set-home"
+                        onClick={() => chooseHome(item.id === home ? undefined : item.id)}
+                      >
+                        <House fill={item.id === home ? 'currentColor' : 'none'} />
+                      </button>
+                      {starButton(item)}
+                    </>
+                  )}
+                  {writable &&
+                    (item.archivedAt ? (
+                      <button
+                        title="복원"
+                        disabled={!!changing}
+                        onClick={() => restore(item.id, item.revision)}
+                      >
+                        <ArchiveRestore />
+                      </button>
+                    ) : (
+                      <button
+                        className="dp-trash"
+                        title="휴지통으로 이동"
+                        aria-label={(item.title || '제목 없음') + ' 휴지통으로 이동'}
+                        disabled={busy || !!changing}
+                        onClick={() => archive(item)}
+                      >
+                        <Trash2 />
+                      </button>
+                    ))}
                 </div>
               ))
             )}
+            {filter === 'trash' &&
+              (!removed ? (
+                <Status {...bin} />
+              ) : (
+                removed.map((item) => (
+                  <div className="dp-entry" key={item.id} aria-busy={changing === item.id}>
+                    <span className="d-truncate">
+                      <strong className="d-truncate">{item.title}</strong>
+                      <small>홈 · {date(item.removedAt)}</small>
+                    </span>
+                    {writable && (
+                      <button
+                        className="d-end"
+                        title="복원"
+                        aria-label={item.title + ' 홈에 복원'}
+                        disabled={!!changing}
+                        onClick={() => restoreCard(item.id, item.revision)}
+                      >
+                        <ArchiveRestore />
+                      </button>
+                    )}
+                  </div>
+                ))
+              ))}
           </div>
         </aside>
       )}
@@ -532,6 +689,11 @@ export function Documents({
                 create,
                 produce,
                 dismiss,
+                archive,
+                changing: changing === selection.id,
+                rememberMode: (value: DocumentMode) => {
+                  mode.current = value
+                },
                 restore,
                 reload: () => {
                   reload()

@@ -38,6 +38,44 @@ async function update<T>(job: Promise<T | undefined>, conflict: string) {
   }
 }
 
+export async function createProject(
+  { db, security, dataRoot }: Pick<Context, 'db' | 'security' | 'dataRoot'>,
+  actor: Actor,
+  input: unknown,
+  id: string = randomUUID()
+) {
+  const workspaceId = actor.workspaceId
+  const { name, keyPrefix, description, area } = projectInput
+    .extend({
+      keyPrefix: Project.shape.keyPrefix.optional(),
+      area: firstArea.optional()
+    })
+    .parse(input)
+  const created = await db.transaction(async (tx) => {
+    const base = keyPrefix ?? prefixFor(name)
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const prefix =
+        attempt === 0
+          ? base
+          : attempt < 10
+            ? base + (attempt + 1)
+            : base.slice(0, 4) + randomUUID().slice(0, 6).toUpperCase()
+      const row =
+        await tx.one<Project>(sql`INSERT INTO projects(id,workspace_id,name,key_prefix,description)
+          VALUES(${id},${workspaceId},${name},${prefix},${description})
+          ON CONFLICT DO NOTHING RETURNING ${projectFields}`)
+      if (row) {
+        await prepareFirst(tx, dataRoot, actor, row.id, area)
+        return row
+      }
+      if (keyPrefix) break
+    }
+    return fail(409, 'key_taken')
+  })
+  await security.publish({ workspaceId }, { type: 'project:changed', projectId: created.id })
+  return created
+}
+
 export function workspaces(
   { app, db, security, dataRoot }: Context,
   disconnect: (workspaceId: string, userId?: string) => void
@@ -115,35 +153,7 @@ export function workspaces(
   app.post(projects, async (req) => {
     const { workspaceId } = key.parse(req.params)
     const actor = await security.actor(req, workspaceId, true)
-    const { name, keyPrefix, description, area } = projectInput
-      .extend({
-        keyPrefix: Project.shape.keyPrefix.optional(),
-        area: firstArea.optional()
-      })
-      .parse(req.body)
-    const created = await db.transaction(async (tx) => {
-      const base = keyPrefix ?? prefixFor(name)
-      for (let attempt = 0; attempt < 32; attempt++) {
-        const prefix =
-          attempt === 0
-            ? base
-            : attempt < 10
-              ? base + (attempt + 1)
-              : base.slice(0, 4) + randomUUID().slice(0, 6).toUpperCase()
-        const row =
-          await tx.one<Project>(sql`INSERT INTO projects(id,workspace_id,name,key_prefix,description)
-          VALUES(${randomUUID()},${workspaceId},${name},${prefix},${description})
-          ON CONFLICT DO NOTHING RETURNING ${projectFields}`)
-        if (row) {
-          await prepareFirst(tx, dataRoot, actor, row.id, area)
-          return row
-        }
-        if (keyPrefix) break
-      }
-      return fail(409, 'key_taken')
-    })
-    await security.publish({ workspaceId }, { type: 'project:changed', projectId: created.id })
-    return created
+    return createProject({ db, security, dataRoot }, actor, req.body)
   })
   app.get(detail, async (req) => {
     const { workspaceId, projectId } = projectKey.parse(req.params)

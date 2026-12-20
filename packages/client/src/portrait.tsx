@@ -1,19 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { install as installStaticShaders } from '@pixi/unsafe-eval'
-import type { CharacterManifest, VoiceFrame } from '@aibo/protocol'
+import type { CharacterManifest } from '@aibo/protocol'
 import { workspacePath } from './transport.ts'
 import { AnimationClock } from './animation-clock.ts'
+import { createPortraitMotion, type PortraitInput, type Rig } from './portrait-motion.ts'
 
-type Core = {
-  getParameterIndex: (name: string) => number
-  setParameterValueByIndex: (index: number, value: number) => void
-  _model?: { parameters: { ids: string[] } }
-}
-type Model = {
+type Model = Rig & {
   internalModel: {
     width: number
     height: number
-    coreModel: Core
     on: (event: string, f: () => void) => void
     off: (event: string, f: () => void) => void
   }
@@ -21,8 +16,6 @@ type Model = {
   position: { set: (x: number, y: number) => void }
   scale: { set: (n: number) => void }
   update: (ms: number) => void
-  motion: (group: string) => Promise<boolean>
-  expression: (name: string) => Promise<boolean>
   destroy: (options: unknown) => void
 }
 interface Runtime {
@@ -59,14 +52,11 @@ async function loadRuntime(workspace: string, host: WindowRuntime) {
   return host.PIXI
 }
 
-export interface PortraitProps {
+export interface PortraitProps extends PortraitInput {
   workspaceId: string
   character?: Character | null
-  frame?: VoiceFrame | null
-  emotion?: VoiceFrame['emotion']
   className?: string
   crop?: 'full' | 'bust'
-  studioPreview?: boolean
   onReady?: () => void
   onStats?: (metrics: { frames: number; fps: number; mouth: number; emotion: string }) => void
 }
@@ -83,6 +73,8 @@ export function Portrait(props: PortraitProps) {
     // preview and the assistant must never bind resources from each other's GL
     // contexts. Keep the primary stage direct and give the preview a blank realm.
     const host = props.studioPreview ? preview.current?.contentWindow : window
+    setError(false)
+    setReady(false)
     if (!host || !m) return
     const element = props.studioPreview ? host.document.createElement('canvas') : canvas.current
     if (!element) return
@@ -98,8 +90,12 @@ export function Portrait(props: PortraitProps) {
       root + m.live2d.modelJsonPath.slice(prefix.length).split('/').map(encodeURIComponent).join('/')
     let cancelled = false
     let dispose = () => {}
-    setError(false)
-    setReady(false)
+    const fail = () => {
+      if (cancelled) return
+      setError(true)
+      dispose()
+      dispose = () => {}
+    }
     const mount = async () => {
       const loading =
         runtimes.get(host) ??
@@ -120,6 +116,7 @@ export function Portrait(props: PortraitProps) {
         model.destroy(destroy)
         return
       }
+      dispose = () => model.destroy(destroy)
       const app = new PIXI.Application({
         view: element,
         width: 2,
@@ -133,33 +130,25 @@ export function Portrait(props: PortraitProps) {
         powerPreference: 'high-performance'
       })
       app.stage.addChild(model)
+      dispose = () => app.destroy(false, destroy)
       const inner = model.internalModel
-      const core = inner.coreModel
-      const indexes = new Map(core._model?.parameters.ids.map((name, i) => [name, i]))
-      const put = (name: string, value: number) => {
-        const index = indexes.get(name)
-        if (index !== undefined) core.setParameterValueByIndex(index, value)
-      }
+      const motion = createPortraitMotion(model)
       model.anchor.set(0.5, 0)
+      let crop = latest.current.crop
       const fit = () => {
+        crop = latest.current.crop
         const rect = element.getBoundingClientRect()
         const w = Math.max(1, Math.floor(rect.width)),
           h = Math.max(1, Math.floor(rect.height))
         app.renderer.resize(w, h)
-        const factor = props.crop === 'bust' ? 0.54 : 0.96
+        const factor = crop === 'bust' ? 0.54 : 0.96
         const scale = Math.min(w / (inner.width * 0.74), h / (inner.height * factor))
         model.scale.set(scale)
         model.position.set(w / 2, Math.max(0, h - inner.height * scale))
       }
       const observer = new ResizeObserver(fit)
-      observer.observe(element)
-      fit()
       let raf = 0,
-        clock = 0,
-        mouth = 0,
-        look = 0,
-        aim = 0,
-        emotion = '',
+        elapsed = 0,
         count = 0,
         record = 0,
         started = -1,
@@ -171,66 +160,34 @@ export function Portrait(props: PortraitProps) {
         record = 0
         slow = 0
       }
-      document.addEventListener('visibilitychange', visibility)
-      let gestureStart = 0
       const reduced = matchMedia('(prefers-reduced-motion: reduce)')
       const move = (e: PointerEvent) => {
         const rect = element.getBoundingClientRect()
-        aim = Math.min(1, Math.max(-1, ((e.clientX - rect.left) / rect.width) * 2 - 1))
+        if (!rect.width || !rect.height) return
+        motion.point({
+          x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          y: ((e.clientY - rect.top) / rect.height) * 2 - 1
+        })
       }
-      const leave = () => {
-        aim = 0
-      }
-      element.addEventListener('pointermove', move)
-      element.addEventListener('pointerleave', leave)
+      const leave = () => motion.point()
       const pose = () => {
-        const manifest = latest.current.character?.manifest ?? m
-        const current = latest.current.frame?.emotion ?? latest.current.emotion ?? 'neutral'
-        const mapping = manifest.emotionMap[current] ?? manifest.emotionMap.neutral
-        const expression = mapping.expression
-        if (emotion !== current) {
-          emotion = current
-          gestureStart = clock
-          if (!indexes.has(expression) && expression !== 'neutral')
-            void model.expression(expression).catch(() => {})
-          void model.motion(mapping.motion).catch(() => {})
-        }
-        for (const state of Object.values(manifest.emotionMap))
-          if (state && indexes.has(state.expression))
-            put(state.expression, state.expression === expression ? 0.76 : 0)
-        const interval = clock % 4.6
-        const open = 1 - Math.max(0, 1 - Math.abs(interval - 3.8) / 0.11)
-        const t = clock - gestureStart
-        const gesture = Math.sin(t * 8) * Math.exp(-t * 2)
-        const strength = reduced.matches ? 0 : 1
-        const x =
-          look * 12 +
-          strength * (Math.sin(clock * 0.7) * 2.4 + (mapping.motion === 'Shake' ? gesture * 14 : 0))
-        const y =
-          strength *
-          (Math.sin(clock * 1.3) * 1.8 + (['Nod', 'Bow'].includes(mapping.motion) ? -gesture * 19 : 0))
-        put('ParamAngleX', x)
-        put('ParamAngleY', y)
-        put('ParamAngleZ', Math.sin(clock * 0.53) * 2.6 * strength)
-        put('ParamBreath', 0.5 + 0.35 * Math.sin(clock * 1.83) * strength)
-        put('ParamEyeBallX', look * 0.55)
-        put('ParamEyeLOpen', open)
-        put('ParamEyeROpen', open)
-        put('ParamMouthForm', emotion === 'happy' ? 0.88 : emotion === 'apologetic' ? -0.3 : 0.06)
-        put(manifest.live2d.lipSyncParam, mouth)
+        const input = latest.current
+        motion.apply(elapsed, input, input.character?.manifest ?? m, reduced.matches)
       }
-      inner.on('beforeModelUpdate', pose)
       function draw(now: number) {
         if (cancelled) return
         raf = requestAnimationFrame(draw)
         if (document.hidden) return
-        const dt = cadence.tick(now)
-        if (!dt) return
-        clock += dt / 1000
-        look += (aim - look) * (1 - Math.exp(-dt / 110))
-        mouth += (Math.min(1, (latest.current.frame?.rms ?? 0) * 2.5) - mouth) * (1 - Math.exp(-dt / 40))
-        model.update(dt)
-        app.render()
+        elapsed = cadence.tick(now)
+        if (!elapsed) return
+        try {
+          if (crop !== latest.current.crop) fit()
+          model.update(elapsed)
+          app.render()
+        } catch {
+          fail()
+          return
+        }
         count++
         if (started < 0) started = now
         else record++
@@ -249,8 +206,8 @@ export function Portrait(props: PortraitProps) {
           latest.current.onStats?.({
             frames: count,
             fps,
-            mouth,
-            emotion
+            mouth: motion.mouth,
+            emotion: motion.emotion
           })
           started = now
           record = 0
@@ -262,20 +219,26 @@ export function Portrait(props: PortraitProps) {
         observer.disconnect()
         element.removeEventListener('pointermove', move)
         element.removeEventListener('pointerleave', leave)
+        element.removeEventListener('pointercancel', leave)
         inner.off('beforeModelUpdate', pose)
         app.destroy(false, destroy)
       }
+      fit()
+      observer.observe(element)
+      document.addEventListener('visibilitychange', visibility)
+      element.addEventListener('pointermove', move)
+      element.addEventListener('pointerleave', leave)
+      element.addEventListener('pointercancel', leave)
+      inner.on('beforeModelUpdate', pose)
       raf = requestAnimationFrame(draw)
     }
-    void mount().catch(() => {
-      if (!cancelled) setError(true)
-    })
+    void mount().catch(fail)
     return () => {
       cancelled = true
       dispose()
       if (props.studioPreview) element.remove()
     }
-  }, [props.workspaceId, m?.handle, m?.live2d.modelJsonPath, props.crop, props.studioPreview])
+  }, [props.workspaceId, m?.handle, m?.live2d.modelJsonPath, props.studioPreview])
   return (
     <div
       className={props.className}

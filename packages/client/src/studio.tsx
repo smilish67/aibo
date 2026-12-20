@@ -38,11 +38,15 @@ export function useActiveCharacter(client: AiboClient, workspaceId: string) {
     }
     set(null)
     void read()
+    // Local activation can succeed over HTTP while the socket reconnects.
+    const readers = session(client, workspaceId).readers
+    readers.add(read)
     const unsubscribe = client.subscribe((evt) => {
       if (evt.type === 'character:active' || evt.type === 'ws:ready') void read()
     })
     return () => {
       disposed = true
+      readers.delete(read)
       unsubscribe()
     }
   }, [client, workspaceId])
@@ -57,13 +61,21 @@ type Props = {
   pickModelFolder?: () => Promise<FolderSelection | null>
 }
 type LocalModel = { file: string; name: string; textures: number; expressions: number; motions: number }
-type Proposal = Pick<CharacterManifest, 'displayName' | 'personaPrompt' | 'emotionMap'> & {
+type Proposal = Pick<CharacterManifest, 'displayName' | 'personaPrompt'> & {
+  emotionMap: CharacterManifest['emotionMap'] | null
   speechStyle: string
   sample: string
 }
 type Profile = { manifest: CharacterManifest; line: string }
-type Draft = Profile & { base: CharacterManifest; brief: string; before?: Profile; creating?: boolean }
-type Session = { selected?: string; drafts: Map<string, Draft> }
+type Draft = Profile & {
+  base: CharacterManifest
+  brief: string
+  before?: Profile
+  creating?: boolean
+  maps?: Map<string, CharacterManifest['emotionMap']>
+  keptMap?: boolean
+}
+type Session = { selected?: string; drafts: Map<string, Draft>; readers: Set<() => void> }
 // Preserve work when returning from a project. Never put instructions in browser storage.
 const sessions = new WeakMap<AiboClient, Map<string, Session>>()
 const clients = new WeakMap<AiboClient, number>()
@@ -71,7 +83,10 @@ let clientIndex = 0
 function session(client: AiboClient, workspace: string) {
   const spaces = sessions.get(client) ?? new Map<string, Session>()
   sessions.set(client, spaces)
-  const state = spaces.get(workspace) ?? { drafts: new Map<string, Draft>() }
+  const state = spaces.get(workspace) ?? {
+    drafts: new Map<string, Draft>(),
+    readers: new Set<() => void>()
+  }
   spaces.set(workspace, state)
   return state
 }
@@ -83,7 +98,7 @@ function separate(text: string) {
 
 function message(e: unknown) {
   const errors: Record<string, string> = {
-    mount_exists: '같은 폴더가 이미 있습니다. 다른 폴더 이름으로 패키지를 준비하세요.',
+    mount_exists: '이미 설치된 모델이나 패키지입니다. 목록을 새로고침한 뒤 기존 항목을 선택하세요.',
     already_registered: '등록된 폴더입니다. 목록을 새로고침하세요.',
     unknown_binding: '모델에 없는 표정이나 모션입니다. 목록에서 다시 선택하거나 초안을 다시 요청하세요.',
     invalid_studio_draft: '초안 형식이 맞지 않습니다. 입력을 유지했으니 다시 요청해 보세요.',
@@ -101,6 +116,11 @@ function message(e: unknown) {
     too_many_references: '모델에 연결된 파일이 너무 많습니다.',
     insufficient_storage: '아이보 설치 폴더의 여유 공간을 확인하세요.',
     unsafe_mount: '모델을 복사할 수 없습니다. 링크가 없는 실제 폴더를 선택하세요.',
+    operator_only: '이 PC의 최초 계정에서만 사용할 수 있습니다.',
+    forbidden: '워크스페이스 접근 권한을 확인한 뒤 다시 시도하세요.',
+    asset_missing: '모델이 참조하는 파일이 없습니다. 패키지의 파일 이름과 폴더를 확인하세요.',
+    invalid_asset: '모델 파일이 비어 있거나 크기 제한을 넘습니다.',
+    character_not_found: '등록된 캐릭터를 찾지 못했습니다. 목록을 새로고침하세요.',
     owner_only: '워크스페이스 소유자만 변경할 수 있습니다.',
     conflict: '다른 곳에서 설정을 변경했습니다. 새 캐릭터로 저장하거나 편집을 되돌리고 다시 시작하세요.'
   }
@@ -123,7 +143,7 @@ export function CharacterStudio(props: Props) {
 function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pickModelFolder }: Props) {
   const api = workspacePath(workspaceId) + '/characters'
   const [memory] = useState<Session>(() =>
-    canEdit ? session(client, workspaceId) : { drafts: new Map() }
+    canEdit ? session(client, workspaceId) : { drafts: new Map(), readers: new Set<() => void>() }
   )
   const [rows, setRows] = useState<Character[]>([])
   const [mounts, setMounts] = useState<Mount[]>([])
@@ -131,8 +151,14 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
   const [hostError, setHostError] = useState('')
   const [selected, select] = useState(memory.selected)
   const [drafts, setDrafts] = useState(memory.drafts)
-  const [health, setHealth] = useState<Health>({ ready: false, voices: [] })
-  const [inspection, inspect] = useState<{ id: string; catalog?: Catalog; error?: string }>()
+  const [health, setHealth] = useState<Health>()
+  const [healthFailed, setHealthFailed] = useState(false)
+  const [inspection, inspect] = useState<{
+    path: string
+    catalog?: Catalog
+    error?: string
+    unsupported?: boolean
+  }>()
   const [revision, refresh] = useState(0)
   const [replay, redraw] = useState(0)
   const [emotion, setEmotion] = useState<Emotion>('neutral')
@@ -147,36 +173,67 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
   const current = rows.find((c) => c.id === selected) ?? rows.find((c) => c.active) ?? rows[0]
   const id = current?.id
   const draft = drafts.get(id)
-  const m = draft?.manifest ?? current?.manifest
   const dirty = !!draft && draft.base !== draft.manifest
+  const m = dirty ? draft.manifest : current?.manifest
   const creating = draft?.creating
   const line = draft?.line ?? ''
   const brief = draft?.brief ?? ''
   const [persona, style] = separate(m?.personaPrompt ?? '')
   const handlePath = api + '/' + m?.handle
-  const catalog = inspection?.id === id ? inspection?.catalog : undefined
+  const check = inspection?.path === handlePath ? inspection : undefined
+  const catalog = check?.catalog
+  const invalid = new Set(mounts.filter((mount) => !mount.valid).map((mount) => mount.handle))
+  const model = rows.find((row) => row.manifest.handle === m?.handle)
+  const pair = m && (m.emotionMap[emotion] ?? m.emotionMap.neutral)
+  const speaker = useRef<HTMLSelectElement>(null)
+  const stage = useRef<HTMLElement>(null)
+  const [sampleState, setSampleState] = useState('')
+  const sampleId = useRef(0)
+  function stopSample() {
+    sampleId.current++
+    setSampleState('')
+    speech.stop()
+  }
   const disabled = !canEdit || !!busy
   const valid = !!m && CharacterManifest.safeParse(m).success
   const known = !!catalog && !!m && compatible(m.emotionMap, catalog)
-  const editable = valid && (!catalog || known || m.emotionMap === current.manifest.emotionMap)
+  // Older packs may bind parameters outside the generator's name allowlist.
+  // Keep the original mapping usable after inspection, never accept a new unknown name.
+  const editable =
+    valid && (known || check?.unsupported || (catalog && m.emotionMap === current.manifest.emotionMap))
   const canCreate = valid && known && !rows.some((c) => c.manifest.displayName === m.displayName.trim())
   const [reading, setReading] = useState(false)
   const count = useRef(0)
-  useEffect(() => {
-    let current = true
-    const refresh = () =>
-      void client.request<Health>(workspacePath(workspaceId) + '/voice/health').then(
-        (v) => {
-          if (current) setHealth(v)
-        },
-        () => {}
-      )
-    window.addEventListener('aibo-voices-changed', refresh)
-    return () => {
-      current = false
-      window.removeEventListener('aibo-voices-changed', refresh)
+  const voiceRevision = useRef(0)
+  const readVoices = useCallback(async () => {
+    const token = ++voiceRevision.current
+    setReading(true)
+    try {
+      const value = await client.request<Health>(workspacePath(workspaceId) + '/voice/health')
+      if (token !== voiceRevision.current) return
+      setHealth(value)
+      setHealthFailed(false)
+    } catch {
+      if (token !== voiceRevision.current) return
+      setHealth(undefined)
+      setHealthFailed(true)
+    } finally {
+      if (token === voiceRevision.current) setReading(false)
     }
   }, [client, workspaceId])
+  useEffect(() => {
+    const focus = (event: Event) => {
+      event.preventDefault()
+      speaker.current?.focus()
+    }
+    window.addEventListener('aibo-voices-changed', readVoices)
+    window.addEventListener('aibo-select-voice', focus)
+    return () => {
+      voiceRevision.current++
+      window.removeEventListener('aibo-voices-changed', readVoices)
+      window.removeEventListener('aibo-select-voice', focus)
+    }
+  }, [readVoices])
   const update = useCallback(async () => {
     const token = ++count.current
     const latest = () => token === count.current
@@ -200,26 +257,21 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
           }
         })
     }
-    void client
-      .request<Health>(workspacePath(workspaceId) + '/voice/health')
-      .then((value) => {
-        if (latest()) setHealth(value)
-      })
-      .catch(() => {
-        if (latest()) setHealth({ ready: false, voices: [] })
-      })
+    void readVoices()
     try {
       const list = await client.request<Character[]>(api)
       if (latest()) {
         setRows(list)
-        select((old) => (list.some((c) => c.id === old) ? old : list[0]?.id))
+        select((old) =>
+          list.some((c) => c.id === old) ? old : (list.find((c) => c.active) ?? list[0])?.id
+        )
       }
     } catch {
       if (latest()) warn('캐릭터 목록을 불러오지 못했습니다. 다시 새로고침하세요.')
     } finally {
       if (latest()) setLoading(false)
     }
-  }, [api, workspaceId, client, canEdit])
+  }, [api, readVoices, client, canEdit])
   useEffect(() => {
     void update()
     const off = client.subscribe((e) => {
@@ -236,14 +288,16 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     void client
       .request<Catalog>(handlePath + '/studio')
       .then((catalog) => {
-        if (!gone) inspect({ id, catalog })
+        if (!gone) inspect({ path: handlePath, catalog })
       })
       .catch((e) => {
         if (!gone)
           inspect({
-            id,
+            path: handlePath,
+            unsupported:
+              e instanceof RequestError && e.status === 404 && e.code !== 'character_not_found',
             error:
-              e instanceof RequestError && e.status === 404
+              e instanceof RequestError && e.status === 404 && e.code !== 'character_not_found'
                 ? '이 서버에서는 모델 검사를 사용할 수 없습니다.'
                 : message(e)
           })
@@ -252,17 +306,24 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
       gone = true
     }
   }, [client, canEdit, handlePath, id, revision])
-  function remember(next?: Draft) {
+  function remember(next?: Draft, target = id) {
     // A slow response from a closed editor must not overwrite a later visit.
     if (!chooser.current || memory.drafts !== drafts) return
     const cache = new Map(memory.drafts)
-    if (next) cache.set(id, next)
-    else cache.delete(id)
+    cache.delete(id)
+    if (next) cache.set(target, next)
     memory.drafts = cache
     setDrafts(cache)
   }
   function patch(change: Partial<Draft>) {
-    remember({ base: current.manifest, manifest: m, line, brief, ...draft, ...change })
+    remember({
+      ...draft,
+      base: dirty ? draft.base : current.manifest,
+      manifest: m,
+      line,
+      brief,
+      ...change
+    })
     if (heading.current) memory.selected = id
     notify('')
     warn('')
@@ -271,7 +332,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     patch({ manifest: { ...m, ...change } })
   }
   function preview(key: Emotion, again = false) {
-    speech.stop()
+    stopSample()
     setEmotion(key)
     if (again) redraw((v) => v + 1)
   }
@@ -287,7 +348,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     setBusy(label)
     notify('')
     warn('')
-    speech.stop()
+    stopSample()
     try {
       await fn()
     } catch (e) {
@@ -297,6 +358,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     }
   }
   function accept(saved: Character) {
+    if (saved.active) for (const read of memory.readers) read()
     ++count.current
     setRows((old) => [
       saved,
@@ -340,17 +402,39 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
       }
     })
   }
+  function changeModel(handle: string) {
+    const next = rows.find((row) => row.manifest.handle === handle)?.manifest
+    if (!creating || !next) return
+    const maps = new Map(draft.maps)
+    maps.set(m.handle, m.emotionMap)
+    patch({
+      maps,
+      manifest: {
+        ...m,
+        handle,
+        live2d: next.live2d,
+        emotionMap: maps.get(handle) ?? next.emotionMap
+      },
+      before: undefined,
+      keptMap: false
+    })
+    preview('neutral')
+  }
   function generate() {
     void run('초안을 작성하고 있습니다', async () => {
-      const proposal = await client.request<Proposal>(handlePath + '/studio/draft', post({ brief }))
+      const proposal = await client.request<Proposal>(
+        handlePath + '/studio/draft',
+        post({ brief, allowTextOnly: true })
+      )
       const { displayName, personaPrompt, speechStyle, sample, emotionMap } = proposal
       patch({
         manifest: {
           ...m,
           displayName,
           personaPrompt: personaPrompt + styleMarker + speechStyle,
-          emotionMap
+          emotionMap: emotionMap ?? m.emotionMap
         },
+        keptMap: !emotionMap,
         line: sample,
         before: { manifest: m, line }
       })
@@ -366,7 +450,10 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
           handlePath + '/studio/create',
           post({ displayName, voice, personaPrompt, emotionMap: complete(emotionMap) })
         )
-        remember()
+        remember({ base: created.manifest, manifest: created.manifest, line, brief: '' }, created.id)
+        // The server just revalidated and linked this model. Keep the
+        // activation control usable while the new handle is inspected.
+        inspect({ path: api + '/' + created.manifest.handle, catalog })
         accept(created)
         notify('새 캐릭터로 저장했습니다. 원래 캐릭터는 그대로입니다.')
         return
@@ -378,7 +465,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         if (JSON.stringify(latest.find((c) => c.id === id)?.manifest) !== JSON.stringify(draft.base))
           throw new RequestError(409, 'conflict')
         saved = await client.request<Character>(handlePath, { method: 'PUT', body: JSON.stringify(m) })
-        remember()
+        remember({ base: saved.manifest, manifest: saved.manifest, line, brief: '' })
         accept(saved)
         notify('설정을 저장했습니다.')
       }
@@ -390,23 +477,34 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
   }
   function sample() {
     if (speech.playing) {
-      speech.stop()
+      stopSample()
       return
     }
     warn('')
-    void speech
-      .speak({ handle: m.handle, text: line, emotion, voice: m.voice })
-      .catch(() => warn('음성 서비스와 화자를 확인하세요. 표정은 계속 미리 볼 수 있습니다.'))
+    const token = ++sampleId.current
+    setSampleState('')
+    void speech.speak({ handle: m.handle, text: line, emotion, voice: m.voice }).then(
+      () => {
+        if (sampleId.current === token) setSampleState('재생이 끝났습니다.')
+      },
+      () => {
+        if (sampleId.current === token) {
+          setSampleState('재생하지 못했습니다. 화자 목록과 음성 연결을 확인하고 다시 들어 보세요.')
+          void readVoices()
+        }
+      }
+    )
   }
   const available = mounts.filter((a) => !rows.some((r) => r.manifest.handle === a.handle))
-  const installed = !!m && health.voices.includes(m.voice.voiceId)
+  const installed = !!m && health?.voices.includes(m.voice.voiceId)
   const reload = () => {
     warn('')
     notify('')
-    setReading(true)
+    stopSample()
+    inspect(undefined)
     refresh((v) => v + 1)
     redraw((v) => v + 1)
-    void update().finally(() => setReading(false))
+    void update()
   }
   return (
     <section className="aibo-studio" aria-label="캐릭터 제작소">
@@ -469,6 +567,10 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         {rows.map((c) => (
           <button key={c.id} aria-pressed={id === c.id} disabled={!!busy} onClick={() => pick(c)}>
             {c.manifest.displayName}
+            {rows.some((r) => r.id !== c.id && r.manifest.displayName === c.manifest.displayName) && (
+              <small>{c.manifest.handle}</small>
+            )}
+            {invalid.has(c.manifest.handle) && <small>파일 확인</small>}
             {c.active && (
               <small>
                 <Check size={12} />
@@ -482,7 +584,13 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
           <button
             disabled={disabled}
             onClick={() => {
-              patch({ creating: true, manifest: { ...m, displayName: '', personaPrompt: '' }, line: '' })
+              patch({
+                creating: true,
+                before: undefined,
+                keptMap: false,
+                manifest: { ...m, displayName: '', personaPrompt: '' },
+                line: ''
+              })
               preview('neutral')
               requestAnimationFrame(() => description.current?.focus())
             }}
@@ -560,15 +668,16 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         </div>
       )}
       {!canEdit && <p>워크스페이스 소유자가 설정을 변경할 수 있습니다.</p>}
-      {current && m ? (
+      {canEdit && voiceSetup}
+      {current && m && (
         <div className="studio-editor">
-          <aside>
+          <aside ref={stage}>
             <Portrait
-              key={id + '-' + replay}
+              key={m.handle + '-' + replay}
               workspaceId={workspaceId}
               className="studio-preview"
               studioPreview
-              character={{ ...current, manifest: m }}
+              character={{ ...(model ?? current), manifest: m }}
               frame={
                 speech.frame ?? {
                   type: 'voice:frame',
@@ -587,6 +696,14 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 ? speech.caption || line
                 : (m.displayName || '이름 미정') + ' · ' + emotions[emotion]}
             </p>
+            {catalog && (
+              <p>
+                표정 {pair.expression} · 모션 {pair.motion}
+                {(!catalog.expressions.includes(pair.expression) ||
+                  !catalog.motions.includes(pair.motion)) &&
+                  ' · 모델에 없는 이름은 재생을 확인할 수 없습니다.'}
+              </p>
+            )}
             <div className="studio-emotes">
               {Emotion.options.map((key) => (
                 <button
@@ -607,14 +724,32 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 )}
               </div>
             )}
-            {inspection?.id === id && inspection?.error && <p role="alert">{inspection.error}</p>}
+            {check?.error && <p role="alert">{check.error}</p>}
           </aside>
           <div className="studio-fields">
             {creating && (
-              <p className="studio-creating">
-                {current.manifest.displayName} 모델로 새 캐릭터를 만듭니다. 새 이름을 입력하거나
-                에이전트에게 초안을 요청하세요.
-              </p>
+              <div className="studio-creating">
+                {rows.length > 1 ? (
+                  <label>
+                    새 캐릭터의 모델
+                    <select
+                      aria-label="새 캐릭터의 모델"
+                      value={m.handle}
+                      disabled={disabled}
+                      onChange={(e) => changeModel(e.target.value)}
+                    >
+                      {rows.map(({ id, manifest }) => (
+                        <option key={id} value={manifest.handle} disabled={invalid.has(manifest.handle)}>
+                          {manifest.displayName} · {manifest.handle}
+                        </option>
+                      ))}
+                    </select>
+                    이름과 목소리는 유지됩니다. 표정과 모션은 모델마다 따로 편집할 수 있습니다.
+                  </label>
+                ) : (
+                  <p>{current.manifest.displayName} 모델로 새 캐릭터를 만듭니다.</p>
+                )}
+              </div>
             )}
             {canEdit && (
               <fieldset disabled={disabled} className="studio-agent">
@@ -642,7 +777,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   {draft?.before && (
                     <button
                       onClick={() => {
-                        patch({ ...draft.before!, before: undefined })
+                        patch({ ...draft.before!, before: undefined, keptMap: false })
                         preview('neutral', true)
                       }}
                     >
@@ -651,9 +786,11 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   )}
                 </div>
                 <p>
-                  {draft?.before
-                    ? '초안을 검토하세요. 이름과 말투, 감정 설정을 고치거나 새 캐릭터로 저장할 수 있습니다.'
-                    : '입력한 요청과 표정·모션 이름을 연결된 에이전트에 보냅니다. 저장 전까지 현재 캐릭터는 유지됩니다.'}
+                  {draft?.keptMap
+                    ? '제안한 표정이나 모션이 이 모델에 없어 기존 감정 설정을 유지했습니다. 아래에서 직접 고를 수 있습니다.'
+                    : draft?.before
+                      ? '초안을 검토하세요. 이름과 말투, 감정 설정을 고치거나 새 캐릭터로 저장할 수 있습니다.'
+                      : '입력한 요청과 표정·모션 이름을 연결된 에이전트에 보냅니다. 저장 전까지 현재 캐릭터는 유지됩니다.'}
                 </p>
               </fieldset>
             )}
@@ -692,27 +829,18 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   }
                 />
               </label>
-              <label>
-                샘플 문장
-                <input
-                  value={line}
-                  placeholder="미리 듣고 싶은 문장을 입력하세요"
-                  maxLength={512}
-                  onChange={(e) => {
-                    speech.stop()
-                    patch({ line: e.target.value })
-                  }}
-                />
-              </label>
-              {canEdit && <p>샘플 문장은 미리보기에만 사용합니다.</p>}
             </fieldset>
             <Bindings
-              key={id}
+              key={m.handle}
               manifest={m}
               catalog={catalog}
               disabled={disabled}
               emotion={emotion}
-              preview={preview}
+              preview={(key, replay, reveal) => {
+                preview(key, replay)
+                if (reveal && stage.current && getComputedStyle(stage.current).position !== 'sticky')
+                  stage.current.scrollIntoView({ block: 'nearest' })
+              }}
               edit={(emotionMap) => edit({ emotionMap })}
             />
             <fieldset disabled={disabled}>
@@ -721,19 +849,24 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 목소리
               </legend>
               <p>
-                {!health.ready
-                  ? '음성 서비스가 준비되지 않았습니다. 음성 없이도 대화와 표정 설정을 사용할 수 있습니다.'
-                  : !installed
-                    ? '설정한 화자가 설치 목록에 없습니다. 사용 가능한 화자를 선택하세요.'
-                    : '설치된 화자를 사용합니다.'}
+                {healthFailed
+                  ? '화자 목록을 읽지 못했습니다. 연결을 확인하고 다시 불러오세요.'
+                  : !health
+                    ? '화자를 확인하고 있습니다.'
+                    : !health.ready
+                      ? '음성 서비스가 준비되지 않았습니다. 음성 없이도 대화와 표정 설정을 사용할 수 있습니다.'
+                      : !health.voices.length
+                        ? '선택할 수 있는 화자가 없습니다. 음성 모델을 준비하고 목록을 새로고침하세요.'
+                        : !installed
+                          ? '설정한 화자가 설치 목록에 없습니다. 사용 가능한 화자를 선택하세요.'
+                          : '설치된 화자를 사용합니다.'}
               </p>
-              {canEdit && voiceSetup}
               {canEdit && (
                 <button
                   disabled={reading}
                   onClick={() => {
-                    setReading(true)
-                    void update().finally(() => setReading(false))
+                    stopSample()
+                    void readVoices()
                   }}
                 >
                   <RefreshCw size={14} />
@@ -743,9 +876,11 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               <label>
                 화자
                 <select
+                  ref={speaker}
+                  aria-label="화자"
                   value={m.voice.voiceId}
                   onChange={(e) => {
-                    speech.stop()
+                    stopSample()
                     const voiceId = e.target.value
                     const provider = voiceId.startsWith('Windows · ')
                       ? 'windows'
@@ -760,7 +895,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   {!installed && (
                     <option value={m.voice.voiceId}>{m.voice.voiceId} · 패키지 설정</option>
                   )}
-                  {health.voices.map((name) => (
+                  {health?.voices.map((name) => (
                     <option key={name} value={name}>
                       {name}
                     </option>
@@ -781,19 +916,40 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                     step={key === 'speed' ? 0.05 : 1}
                     value={m.voice[key]}
                     onChange={(e) => {
-                      speech.stop()
+                      stopSample()
                       edit({ voice: { ...m.voice, [key]: Number(e.target.value) } })
                     }}
                   />
                 </label>
               ))}
+              <label>
+                샘플 문장
+                <input
+                  value={line}
+                  placeholder="미리 듣고 싶은 문장을 입력하세요"
+                  maxLength={512}
+                  onChange={(e) => {
+                    stopSample()
+                    patch({ line: e.target.value })
+                  }}
+                />
+              </label>
+              {canEdit && <p>샘플 문장은 미리보기에만 사용합니다.</p>}
               <button
-                disabled={!speech.playing && (!line.trim() || !health.ready || !installed)}
+                disabled={!speech.playing && (!line.trim() || !health?.ready || !installed || reading)}
                 onClick={sample}
               >
                 {speech.playing ? <Square size={14} /> : <Play size={14} />}
                 {speech.playing ? '멈추기' : '들어보기'}
               </button>
+              <p role="status">
+                {speech.playing
+                  ? speech.frame
+                    ? '재생 중 · ' + speech.caption
+                    : '음성을 준비하고 있습니다…'
+                  : sampleState ||
+                    (installed && !line.trim() ? '샘플 문장을 입력하면 들어볼 수 있습니다.' : '')}
+              </p>
             </fieldset>
             {canEdit && (
               <footer>
@@ -857,8 +1013,6 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
             )}
           </div>
         </div>
-      ) : (
-        canEdit && !loading && voiceSetup
       )}
     </section>
   )

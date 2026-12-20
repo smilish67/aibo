@@ -57,10 +57,14 @@ export async function record(
   })
 }
 
+// Keep append-only history intact, but exclude retired projects at the common
+// source for the UI, the nightly index and live conversation context.
 export function notes(tx: Query, scope: Scope, projectId?: string) {
   return tx.rows<Note>(sql`SELECT id,content_md AS "contentMd",project_id AS "projectId",
  source_transcript_id AS "sourceTranscriptId",status,created_at AS "createdAt"
  FROM arcadia_notes WHERE ${scoped(scope)} ${projectId ? sql`AND project_id=${projectId}` : sql``}
+ AND (project_id IS NULL OR EXISTS (SELECT 1 FROM projects p
+ WHERE p.id=arcadia_notes.project_id AND p.workspace_id=arcadia_notes.workspace_id AND p.archived_at IS NULL))
  ORDER BY created_at,id`)
 }
 
@@ -81,7 +85,8 @@ function summary(name: string | undefined, count: number) {
 
 // Old summaries contain UUIDs and a project may have been renamed. Use a scoped
 // evidence ID for display, never the label or project ID embedded in prose.
-async function formatQuestions(tx: Query, scope: Scope, rows: Question[]) {
+async function visibleQuestions(tx: Query, scope: Scope, rows: Question[]) {
+  const visible: Question[] = []
   for (let i = 0; i < rows.length; i += 400) {
     const batch = rows.slice(i, i + 400)
     const ids = batch.map((q) => sql`${q.evidenceTranscriptIds[0]}`)
@@ -93,18 +98,18 @@ async function formatQuestions(tx: Query, scope: Scope, rows: Question[]) {
     )
     const names = new Map(projects.map((p) => [p.source, p.name]))
     for (const q of batch) {
+      const name = names.get(q.evidenceTranscriptIds[0])
+      if (!name) continue
       const count = /같은 요청을 (\d+)회 확인했어요\.$/.exec(q.patternSummary)?.[1]
-      q.patternSummary = summary(
-        names.get(q.evidenceTranscriptIds[0]),
-        Number(count ?? q.evidenceTranscriptIds.length)
-      )
+      q.patternSummary = summary(name, Number(count ?? q.evidenceTranscriptIds.length))
+      visible.push(q)
     }
   }
-  return rows
+  return visible
 }
 
 export async function questions(tx: Query, scope: Scope) {
-  return formatQuestions(tx, scope, await questionHistory(tx, scope))
+  return visibleQuestions(tx, scope, await questionHistory(tx, scope))
 }
 
 async function approvedPatterns(tx: Query, parent: string, scope: Scope, history: Question[]) {
@@ -141,7 +146,8 @@ export async function decide(ctx: Context, actor: Actor, id: string, decision: '
     await lock(tx, scope, true)
     const history = await questionHistory(tx, scope)
     const question = history.find((q) => q.id === id)
-    if (!question) fail(404, 'question_not_found')
+    if (!question || !(await visibleQuestions(tx, scope, [question])).length)
+      fail(404, 'question_not_found')
     if (question.status !== 'pending') fail(409, 'question_resolved')
     question.status = decision === 'accept' ? 'accepted' : 'dismissed'
     const parent = await home(ctx.dataRoot, scope)
@@ -152,7 +158,7 @@ export async function decide(ctx: Context, actor: Actor, id: string, decision: '
  WHERE ${scoped(scope)} AND id=${id} AND status='pending' RETURNING id`)
     if (!row) fail(409, 'question_resolved')
     await saveIndex(parent, approvedIndex(history, active))
-    return (await formatQuestions(tx, scope, [question]))[0]
+    return question
   })
 }
 

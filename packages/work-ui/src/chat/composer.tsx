@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted composition, shortcut order, send guards, conflict controls and explicit invitations to an Aibo textarea and a single assistant.
+ * 2026-12-20: Allow choosing channel sharing before typing a direct reply.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageComposer.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/useOutsideMentions.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -590,7 +591,6 @@ export function Composer({
           <input
             type="checkbox"
             checked={!!draft.share}
-            disabled={!text && !draft.files.length}
             onChange={(e) => change({ share: e.target.checked })}
           />
           채널에도 보내기

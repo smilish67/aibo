@@ -1,68 +1,126 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { scopeKey, useAreas } from './areas'
-import { usePC, agentLabel, modelLabel } from './machine'
-import type { Emotion } from '@aibo/protocol'
+import { usePC, brainLabel } from './machine'
+import { useGaze } from './guidance'
+import type { AssistantLink, Emotion } from '@aibo/protocol'
 import {
   Portrait,
+  ReplyReceipts,
   enableAudio,
   instructionLabel,
   transcribe,
   useSpeech,
   type ShellProps
 } from '@aibo/client'
-import { ArrowUp, Eye, Image, Mic, Sparkles, Square, Volume2, X } from 'lucide-react'
+import {
+  ArrowUp,
+  ArrowUpRight,
+  Eye,
+  Image,
+  History,
+  Mic,
+  Sparkles,
+  Square,
+  Volume2,
+  X
+} from 'lucide-react'
 import { failure, localReview, useHost, type Section, type RefChip } from './shared'
 
-type Line = { id: string; text: string; mine?: boolean; anchorId?: string; error?: boolean }
+type Line = {
+  id: string
+  text: string
+  mine?: boolean
+  anchorId?: string
+  error?: boolean
+  retry?: { id: string; text: string; ids: string[] }
+  links?: AssistantLink[]
+}
 export function useConversation(
   { client }: ShellProps,
   notify: (s: string) => void,
-  selected: (project: string) => string
+  selected: (project: string) => string,
+  begin: (id: string) => void,
+  follow: (id: string, link: AssistantLink) => void
 ) {
   const [lines, set] = useState<Record<string, Line[]>>({})
   const [pending, mark] = useState<Record<string, number>>({})
   // A reply can precede its HTTP acknowledgement. Match opposite transports once,
   // preserving identical replies to independent requests in the same project.
-  const recent = useRef<{ key: string; source: string; at: number }[]>([])
+  const recent = useRef(new ReplyReceipts())
   function append(p: string, item: Line) {
     set((all) => ({ ...all, [p]: [...(all[p] || []).slice(-199), item] }))
   }
-  function reply(p: string, text: string, source: string, anchorId?: string) {
-    const key = JSON.stringify([p, anchorId, text]),
-      at = Date.now()
-    const list = (recent.current = recent.current.filter((r) => at - r.at < 60000))
-    const i = list.findIndex((r) => r.key === key && r.source !== source)
-    if (i >= 0) {
-      list.splice(i, 1)
+  function removeFailure(p: string, id: string) {
+    set((all) => ({ ...all, [p]: (all[p] ?? []).filter((l) => l.retry?.id !== id) }))
+  }
+  function reply(
+    p: string,
+    text: string,
+    source: 'http' | 'ws',
+    anchorId?: string,
+    links?: AssistantLink[],
+    requestId?: string
+  ) {
+    const { line, duplicate } = recent.current.receive(p, source, { requestId, text, anchorId })
+    if (duplicate) {
+      if (links?.length)
+        set((all) => ({
+          ...all,
+          [p]: (all[p] ?? []).map((item) =>
+            item.id === line && !item.links?.length ? { ...item, links } : item
+          )
+        }))
       return
     }
-    list.push({ key, source, at })
-    append(p, { text, anchorId, id: crypto.randomUUID() })
+    if (requestId) removeFailure(p, requestId)
+    append(p, { text, anchorId, links, id: line })
   }
   useEffect(
     () =>
       client.subscribe((e) => {
         if (e.type === 'aibo:reply')
-          reply(scopeKey(e.projectId, e.areaId ?? 'main'), e.text, 'ws', e.anchorId)
+          reply(
+            scopeKey(e.projectId, e.areaId ?? 'main'),
+            e.text,
+            'ws',
+            e.anchorId,
+            e.links,
+            e.requestId
+          )
       }),
     [client]
   )
-  async function ask(project: string, text: string, ids: string[] = []) {
+  async function ask(project: string, text: string, ids: string[] = [], retryId?: string) {
     if (/^\s*\d{6}\s*$/.test(text)) {
       notify('인증번호는 받은 편지함에서 입력하세요.')
-      return
+      return true
     }
-    const area = selected(project),
+    const requestId = retryId ?? crypto.randomUUID()
+    begin(requestId)
+    const area = project ? selected(project) : 'main',
       p = scopeKey(project, area)
     const adjust = (n: number) => mark((prev) => ({ ...prev, [p]: (prev[p] || 0) + n }))
     adjust(1)
-    append(p, { id: crypto.randomUUID(), mine: true, text: instructionLabel(text) })
+    if (retryId) removeFailure(p, retryId)
+    else append(p, { id: crypto.randomUUID(), mine: true, text: instructionLabel(text) })
     try {
-      const r = await client.instruct(project, text, ids, area === 'main' ? undefined : area)
+      const r = await client.instruct(project, text, ids, area === 'main' ? undefined : area, requestId)
       if (r.queued) notify('연결되면 자동으로 전송합니다.')
-      else reply(p, r.text, 'http', r.anchorId)
+      else {
+        reply(p, r.text, 'http', r.anchorId, r.links, r.id)
+        if (r.reveal && r.links?.[0]) follow(requestId, r.links[0])
+      }
+      return true
     } catch (e) {
-      append(p, { id: crypto.randomUUID(), error: true, text: failure(e) })
+      // A socket echo is already an acknowledgement even if HTTP was lost.
+      if (recent.current.has(p, requestId)) return true
+      append(p, {
+        id: crypto.randomUUID(),
+        error: true,
+        text: failure(e),
+        retry: { id: requestId, text, ids }
+      })
+      return false
     } finally {
       adjust(-1)
     }
@@ -75,12 +133,16 @@ export function Assistant({
   sight,
   lines,
   refs,
+  visit,
+  settings,
   pending
 }: {
   section?: Section
   sight: string
   lines: Line[]
   refs: RefChip[]
+  visit: (link: AssistantLink) => void
+  settings?: Extract<AssistantLink, { kind: 'settings' }>
   pending: boolean
 }) {
   const {
@@ -96,6 +158,13 @@ export function Assistant({
     go
   } = useHost()
   const pc = usePC()
+  const lookAt = useGaze()
+  const [expanded, expand] = useState(false)
+  useEffect(() => {
+    if (!settings) return
+    if (localReview) pc.open(settings.page)
+    else go('studio')
+  }, [settings])
   const { current, selected } = useAreas()
   const slot = p ? scopeKey(p, selected(p)) : ''
   const prefs = pc.status?.settings
@@ -120,9 +189,10 @@ export function Assistant({
     else show(!visible)
   }
   const [drafts, write] = useState<Record<string, string>>({})
-  const text = slot ? drafts[slot] || '' : ''
+  const text = drafts[slot] || ''
+  const submissions = useRef(new Map<string, number>())
   const edit = (value: string) => {
-    if (slot) write((prev) => ({ ...prev, [slot]: value }))
+    write((prev) => ({ ...prev, [slot]: value }))
   }
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useRef<HTMLDivElement>(null)
@@ -130,22 +200,35 @@ export function Assistant({
   const audio = useSpeech(workspace.id)
   const recorder = useRef<MediaRecorder | null>(null)
   const [voice, mode] = useState<'listening' | 'waiting' | 'off'>('off')
-  const disabled = !p || !writable
-  const prompt = !p
-    ? '먼저 프로젝트를 선택하세요.'
-    : !writable
-      ? '게스트는 대화를 요청할 수 없습니다.'
-      : refs.length
-        ? '선택한 자료로 어떤 일을 할까요?'
+  const disabled = !writable
+  const prompt = !writable
+    ? '게스트는 대화를 요청할 수 없습니다.'
+    : refs.length
+      ? '이 자료에서 무엇을 살펴볼까요?'
+      : !p
+        ? '무슨 일을 시작할까요?'
         : section === 'channels'
-          ? '대화를 맡기려면 메시지 메뉴에서 ‘아이보에게 위임’을 선택하세요.'
+          ? '이 대화에서 함께 볼 내용을 알려 주세요.'
           : section === 'issues'
-            ? '이슈를 열고 ‘아이보에게 위임’을 누르면 그 일을 맡길 수 있어요.'
-            : section
-              ? '프로젝트에 관해 궁금한 점을 물어보세요.'
-              : sight === '보드'
-                ? '보드의 자료를 선택하거나 바로 질문하세요.'
-                : '지금 작업 중인 프로젝트에 관해 물어보세요.'
+            ? '어떤 일을 맡길까요?'
+            : '무엇부터 같이 할까요?'
+  const activity =
+    voice === 'listening'
+      ? 'listening'
+      : audio.playing
+        ? 'speaking'
+        : lookAt
+          ? 'guiding'
+          : pending || voice === 'waiting'
+            ? 'thinking'
+            : emotion === 'happy'
+              ? 'reporting'
+              : 'idle'
+  const stage = visible && !!character && !expanded
+  const conversation = stage && last ? [last] : lines
+  useEffect(() => {
+    expand(false)
+  }, [slot])
   const session = useRef(0)
   useEffect(() => {
     mode('off')
@@ -163,7 +246,7 @@ export function Assistant({
   }, [slot, character?.id])
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight
-  }, [slot, lines.length, lines.at(-1)?.id, pending])
+  }, [slot, lines.length, lines.at(-1)?.id, pending, expanded])
   const fallback = () => {
     notify('음성을 사용할 수 없어 텍스트로 전환했습니다.')
     mode('off')
@@ -220,18 +303,31 @@ export function Assistant({
       if (version === session.current) fallback()
     }
   }
-  function submit() {
-    if (!p || !text.trim() || disabled) return
-    void ask(
-      p,
-      text.trim(),
-      refs.map((r) => r.id)
-    )
-    edit('')
+  function submit(previous?: Line['retry']) {
+    const body = previous?.text ?? text.trim()
+    if (!body || disabled) return
+    const ids = previous?.ids ?? refs.map((r) => r.id)
+    const retry =
+      previous ??
+      lines.findLast(
+        (l) => l.retry?.text === body && JSON.stringify(l.retry.ids) === JSON.stringify(ids)
+      )?.retry
+    const keepDraft = !!previous && !!text && text.trim() !== body
+    const version = (submissions.current.get(slot) ?? 0) + 1
+    submissions.current.set(slot, version)
+    if (!keepDraft) edit('')
+    void ask(p || '', body, ids, retry?.id).then((ok) => {
+      if (ok || keepDraft || submissions.current.get(slot) !== version) return
+      // An older failed send must not replace a newer draft, even across work areas.
+      write((prev) => (prev[slot] ? prev : { ...prev, [slot]: instructionLabel(body) }))
+    })
   }
   return (
     <aside
       className="d-assistant"
+      data-activity={activity}
+      data-expanded={expanded}
+      data-companion={stage}
       style={{ '--pc-portrait': (prefs?.portraitHeight ?? 340) + 'px' } as CSSProperties}
       aria-label="아이보 비서"
       data-testid="right-amadeus-panel"
@@ -242,13 +338,24 @@ export function Assistant({
         {localReview ? (
           <button className="pc-model d-truncate" title="아이보의 브레인 설정" onClick={() => pc.open()}>
             {brain && brain.agent !== 'off'
-              ? [agentLabel(brain.agent), modelLabel(brain.model)].filter(Boolean).join(' · ')
+              ? brainLabel(pc.status)
               : pc.pending
                 ? '연결 확인 중…'
                 : '브레인 설정'}
           </button>
         ) : (
           <small>내 아이보</small>
+        )}
+        {visible && character && lines.length > 0 && (
+          <button
+            className="d-transcript"
+            aria-label={expanded ? '대화 접기' : '대화 기록 보기'}
+            title={expanded ? '대화 접기' : '대화 기록 보기'}
+            aria-pressed={expanded}
+            onClick={() => expand(!expanded)}
+          >
+            <History />
+          </button>
         )}
         <button title="포트레이트 전환" aria-pressed={visible} className="d-end" onClick={toggle}>
           <Image />
@@ -261,6 +368,8 @@ export function Assistant({
             character={character}
             crop={prefs?.portraitCrop ?? 'bust'}
             frame={audio.frame}
+            lookAt={lookAt}
+            activity={activity}
             emotion={pending ? 'thinking' : voice === 'listening' ? 'alert' : emotion}
             className="d-portrait"
           />
@@ -284,10 +393,30 @@ export function Assistant({
       </div>
       <div className="d-discussion" role="log" ref={history}>
         {!lines.length && <div className="d-empty">{prompt}</div>}
-        {lines.map((l) => (
+        {conversation.map((l) => (
           <div key={l.id} className={'d-message' + (l.mine ? ' d-mine' : '')}>
             <small>{l.mine ? '나' : l.error ? '전송 실패' : name}</small>
-            {l.text}
+            <div className="d-spoken">{l.text}</div>
+            {l.retry && (
+              <button type="button" disabled={pending || disabled} onClick={() => submit(l.retry)}>
+                다시 보내기
+              </button>
+            )}
+            {!!l.links?.length && (
+              <div className="d-assistant-results">
+                {l.links.map((link, index) => (
+                  <button
+                    key={index}
+                    title={link.label}
+                    data-result={link.kind}
+                    onClick={() => visit(link)}
+                  >
+                    <span className="d-truncate">{link.label}</span>
+                    <ArrowUpRight aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
             {!l.mine && !l.error && (
               <div className="d-row">
                 {l.anchorId && p && <button onClick={() => focus(p, l.anchorId)}>세션 보기</button>}
@@ -304,7 +433,7 @@ export function Assistant({
             )}
           </div>
         ))}
-        {pending && <small>답변을 기다리는 중…</small>}
+        {pending && <small role="status">확인하고 있어요…</small>}
       </div>
       {audio.playing && (
         <button onClick={audio.stop}>
@@ -372,7 +501,7 @@ export function Assistant({
             className="d-end d-primary"
             disabled={!text.trim() || disabled}
             title="질문 전송"
-            onClick={submit}
+            onClick={() => submit()}
           >
             <ArrowUp />
           </button>

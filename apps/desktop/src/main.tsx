@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { WorkspaceGate, workspacePath, projectPath, post, type ShellProps } from '@aibo/client'
-import type { BoardCard, FolderSelection, WorkViewProps } from '@aibo/protocol'
+import { guideTo, useAttention, whenVisible, type ReportTarget } from './guidance'
+import type { AssistantLink, BoardCard, FolderSelection, WorkViewProps } from '@aibo/protocol'
 import {
   ArrowLeft,
   AudioLines,
@@ -43,11 +44,10 @@ import {
 } from './shared'
 import { clampRightSidebarPanelWidth } from './orca'
 import { Assistant, useConversation } from './assistant'
-import { replaceLink } from './links'
+import { channelFragment, consumeLink, replaceLink, type DocumentTarget } from './links'
 import { Desk } from './desk'
 import { getProjectHome } from './documents/preferences'
 import { Global, useInbox } from './global'
-import { consumeLink, type DocumentTarget } from './links'
 import './style.css'
 import './machine.css'
 import { Machine, DesktopWelcome, FolderPicker, HostSelect, usePC } from './machine'
@@ -95,10 +95,23 @@ function Shell(props: ShellProps) {
   const scoped = (project: string) => scopeKey(project, areas.selected(project))
   const currentSlot = p ? scoped(p) : ''
   const [route, navigate] = useState<Route>()
-  const [homeVisits, visit] = useState<Record<string, number>>({})
+  const [homeVisits, bumpVisit] = useState<Record<string, number>>({})
   const [target, direct] = useState<Spotlight>()
   const [waiting, waitForProject] = useState<Spotlight>()
   const [documentTarget, openDocument] = useState<DocumentTarget>()
+  const [reportTarget, openReport] = useState<ReportTarget>()
+  const [settings, openSettings] = useState<Extract<AssistantLink, { kind: 'settings' }>>()
+  const attention = useAttention()
+  useEffect(() => {
+    if (route?.section !== 'channels' && route?.section !== 'issues') return
+    const selector = route.channelId
+      ? '[data-aibo-room="' + CSS.escape(route.channelId) + '"]'
+      : route.section === 'issues' && route.id
+        ? '.aw-detail.pl-detail'
+        : undefined
+    if (!selector) return
+    return whenVisible(() => document.querySelector<HTMLElement>(selector), guideTo)
+  }, [route])
   const activeChannel = useRef<string | undefined>(undefined)
   const setActiveChannel = useCallback((id?: string) => {
     activeChannel.current = id
@@ -127,19 +140,50 @@ function Shell(props: ShellProps) {
       (e) => notify(failure(e))
     )
   }
-  const go = (section: Section, id?: string, returnTo = route?.returnTo ?? p ?? undefined) => {
+  const go = (
+    section: Section,
+    id?: string,
+    channelId?: string,
+    {
+      returnTo = route?.returnTo ?? p ?? undefined,
+      workspaceWide
+    }: Pick<Route, 'returnTo' | 'workspaceWide'> = {}
+  ) => {
     waitForProject(undefined)
     if (id && (section === 'issues' || section === 'channels'))
       replaceLink(workspace.id, { kind: section === 'issues' ? 'issue' : 'thread', id })
+    else if (section === 'channels' && channelId)
+      replaceLink(workspace.id, { kind: 'channel', id: channelId, workspaceWide })
     else replaceLink()
-    navigate({ section, id, key: ++key.current, returnTo })
+    navigate({ section, id, channelId, workspaceWide, key: ++key.current, returnTo })
     direct(undefined)
   }
+  function openFragment() {
+    const link = channelFragment(new URL(location.href))
+    if (!link) return false
+    if (link.kind === 'invalid') {
+      replaceLink()
+      notify('이 링크를 열 수 없습니다. 워크스페이스와 접근 권한을 확인하세요.')
+    } else if (link.workspace !== workspace.id) {
+      // A same-document hash can refer to a workspace just joined in
+      // another window. Let WorkspaceGate fetch the latest memberships.
+      replaceLink(link.workspace, link)
+      location.reload()
+    } else go('channels', undefined, link.id)
+    return true
+  }
   useEffect(() => {
+    window.addEventListener('hashchange', openFragment)
+    return () => window.removeEventListener('hashchange', openFragment)
+  })
+  useEffect(() => {
+    if (openFragment()) return
     const link = consumeLink(workspace.id)
     if (!link) return
     if (link.kind === 'issue' || link.kind === 'thread') {
       go(link.kind === 'issue' ? 'issues' : 'channels', link.id)
+    } else if (link.kind === 'channel') {
+      go('channels', undefined, link.id, { workspaceWide: link.workspaceWide })
     } else if (link.kind === 'document' && projects.some((project) => project.id === link.projectId)) {
       selectProject(link.projectId)
       openDocument(link)
@@ -164,6 +208,7 @@ function Shell(props: ShellProps) {
     // A reply can arrive after the user switches desks. Offer navigation
     // before opening *any* target, including global issues and threads.
     if (!requested && event.type === 'aibo:spotlight') {
+      if (event.requestId && !attention.first(event.requestId)) return
       if (event.areaId && (event.projectId !== p || areas.selected(event.projectId) !== event.areaId)) {
         const project = projects.find((row) => row.id === event.projectId)
         const area = areas.list(event.projectId).find((row) => row.id === event.areaId)
@@ -175,10 +220,15 @@ function Shell(props: ShellProps) {
         })
         return
       }
+      if (event.requestId && !attention.follows(event.requestId)) {
+        show({ text: '결과가 준비됐어요.', label: '결과 보기', action: () => spot(event, true) })
+        return
+      }
       // Channel mentions belong to the conversation, independent of a desk.
       if (
         !event.areaId &&
         event.tabId === 'channels' &&
+        event.blockId &&
         (route?.section !== 'channels' || !event.channelId || activeChannel.current !== event.channelId)
       ) {
         show({
@@ -191,10 +241,11 @@ function Shell(props: ShellProps) {
     }
     if (event.areaId) areas.choose(event.projectId, event.areaId)
     if (event.type === 'aibo:spotlight' && (event.tabId === 'issues' || event.tabId === 'channels')) {
+      const channelId = event.tabId === 'channels' && !event.blockId ? event.channelId : undefined
       if (requested && event.areaId) {
         selectProject(event.projectId)
-        go(event.tabId, event.blockId, event.projectId)
-      } else go(event.tabId, event.blockId)
+        go(event.tabId, event.blockId, channelId, { returnTo: event.projectId })
+      } else go(event.tabId, event.blockId, channelId)
       return
     }
     back(event.projectId)
@@ -220,7 +271,56 @@ function Shell(props: ShellProps) {
       if (project || p) focus(project || p!, id)
     } else go(kind === 'thread' ? 'channels' : 'issues', id)
   }
-  const chat = useConversation(props, notify, areas.selected)
+  function visit(link: AssistantLink) {
+    switch (link.kind) {
+      case 'channel':
+        go('channels', undefined, link.id)
+        break
+      case 'thread':
+        go('channels', link.id)
+        break
+      case 'issue':
+        go('issues', link.id)
+        break
+      case 'section':
+        go(link.section)
+        break
+      case 'settings':
+        openSettings({ ...link })
+        break
+      case 'board':
+        focus(link.projectId, link.id)
+        break
+      case 'report':
+        back(link.projectId)
+        openReport({ ...link })
+        break
+      case 'document':
+        back(link.projectId)
+        openDocument({ ...link, mode: link.mode ?? 'page' })
+        break
+      case 'project': {
+        if (!projects.some((item) => item.id === link.projectId)) {
+          run(async () => {
+            await props.refresh()
+            selectProject(link.projectId)
+            navigate(undefined)
+          })
+        } else back(link.projectId)
+        break
+      }
+      case 'area':
+        areas.choose(link.projectId, link.areaId)
+        areas.reload()
+        back(link.projectId)
+        break
+    }
+  }
+  const chat = useConversation(props, notify, areas.selected, attention.begin, (id, link) => {
+    if (!attention.first(id)) return
+    if (attention.follows(id)) visit(link)
+    else show({ text: '결과가 준비됐어요.', label: '결과 보기', action: () => visit(link) })
+  })
   const host: Host = {
     ...props,
     setActiveChannel,
@@ -249,7 +349,7 @@ function Shell(props: ShellProps) {
               back(id)
               if (!getProjectHome(props.user.id, id)) return
               const slot = scoped(id)
-              visit((all) => ({ ...all, [slot]: (all[slot] ?? 0) + 1 }))
+              bumpVisit((all) => ({ ...all, [slot]: (all[slot] ?? 0) + 1 }))
             }}
             spot={spot}
             assistant={
@@ -257,8 +357,10 @@ function Shell(props: ShellProps) {
                 section={route?.section}
                 sight={sight}
                 refs={p ? (refs[currentSlot] ?? []) : []}
-                lines={p ? (chat.lines[currentSlot] ?? []) : []}
-                pending={!!p && !!chat.pending[currentSlot]}
+                visit={visit}
+                settings={settings}
+                lines={chat.lines[currentSlot] ?? []}
+                pending={!!chat.pending[currentSlot]}
               />
             }
           >
@@ -279,6 +381,7 @@ function Shell(props: ShellProps) {
                       ? target
                       : undefined
                   }
+                  reportTarget={selected && reportTarget?.projectId === id ? reportTarget : undefined}
                   documentTarget={
                     selected && documentTarget?.projectId === id ? documentTarget : undefined
                   }
@@ -813,4 +916,7 @@ function Welcome() {
     </div>
   )
 }
+// Resolve a pasted path before WorkspaceGate chooses the initial workspace.
+const initialLink = channelFragment(new URL(location.href))
+if (initialLink?.kind === 'channel') replaceLink(initialLink.workspace, initialLink)
 createRoot(document.getElementById('root')!).render(<WorkspaceGate shell={Shell} />)

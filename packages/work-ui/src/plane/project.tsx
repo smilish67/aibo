@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  * See the LICENSE file for details.
  * Adapted by Aibo contributors on 2026-12-18. Project identifier controls, native feature switches, atomic intake review and timezone-aware snoozing.
+ * 2026-12-20 Aibo contributors: allow Core to allocate an identifier for name-only creation.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/projects/create/root.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/project/create/common-attributes.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/project/form.tsx
@@ -174,20 +175,22 @@ function ProjectForm({ create }: { create: boolean }) {
       .replace(/^[0-9]+/, '')
       .slice(0, 10)
   const duplicate = c.catalog.projects.some((p) => p.id !== project?.id && identifier === p.keyPrefix)
+  const automatic = create && (!identifier || (shouldAutoSyncIdentifier && duplicate))
+  const invalid = !automatic && (!identifier || duplicate)
   const [busy, setBusy] = useState(false)
   return (
     <form
       className="aw-pad"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!identifier || duplicate || busy) return
+        if (invalid || !name.trim() || busy) return
         setBusy(true)
         void c
           .run(async () => {
             const result = await write<Project>(
               c.client,
               c.path + '/projects' + (project ? '/' + project.id : ''),
-              { name, keyPrefix: identifier },
+              { name, keyPrefix: automatic ? undefined : identifier },
               create ? 'POST' : 'PATCH'
             )
             c.setManage(undefined)
@@ -214,22 +217,26 @@ function ProjectForm({ create }: { create: boolean }) {
       <label>
         식별자
         <input
-          required
+          required={!create}
           pattern="[A-Z][A-Z0-9]{0,9}"
-          value={identifier}
+          placeholder={create ? '자동 생성' : undefined}
+          value={automatic ? '' : identifier}
           onChange={(e) => {
             setShouldAutoSyncIdentifier(false)
             change(sanitize(e.target.value))
           }}
-          aria-invalid={duplicate}
+          aria-invalid={invalid}
         />
       </label>
-      {duplicate ? (
+      {duplicate && !automatic ? (
         <small role="alert">이미 사용 중인 식별자입니다.</small>
       ) : (
-        <small>영문으로 시작하는 영문 대문자와 숫자 조합, 최대 10자</small>
+        <small>
+          {create && '비워 두면 자동으로 생성됩니다. '}영문으로 시작하는 영문 대문자와 숫자 조합, 최대
+          10자
+        </small>
       )}
-      <button className="aw-primary" disabled={busy || !identifier || duplicate || !name.trim()}>
+      <button className="aw-primary" disabled={busy || invalid || !name.trim()}>
         {create ? '프로젝트 생성' : '변경사항 저장'}
       </button>
     </form>

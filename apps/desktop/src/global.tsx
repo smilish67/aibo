@@ -57,7 +57,7 @@ type Note = {
 const date = (s: string) =>
   s.length === 10 ? s : new Date(s).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
 export function useInbox() {
-  const { root, writable } = useHost()
+  const { root, writable, projects } = useHost()
   const auth = [
     'auth:approval_required',
     'auth:2fa_required',
@@ -65,15 +65,45 @@ export function useInbox() {
     'anchor:updated'
   ] as const
   const approvals = useResource<Approval[]>(writable ? root + '/approvals' : undefined, [...auth])
-  const challenges = useResource<Challenge[]>(writable ? root + '/challenges' : undefined, [...auth])
-  const reload = () => {
+  const challenges = useResource<(Challenge & { anchorId: string })[]>(
+    writable ? root + '/challenges' : undefined,
+    [...auth]
+  )
+  const reload = useCallback(() => {
     approvals.reload()
     challenges.reload()
+  }, [approvals.reload, challenges.reload])
+  // The badge and the list must agree even when only one request has returned.
+  // An unapproved challenge is represented by its approval, never another row.
+  const [busy, setBusy] = useState(new Set<string>())
+  const [resolved, setResolved] = useState(new Set<string>())
+  const active = new Set(projects.map((project) => project.id))
+  const visible = (row: Approval) =>
+    (!row.projectId || active.has(row.projectId)) && !resolved.has(row.id)
+  const codes = challenges.data?.filter((c) => visible(c) && c.approvalStatus === 'approved')
+  const approved = new Set(codes?.map((c) => c.approvalId))
+  const pending = approvals.data?.filter((a) => visible(a) && !approved.has(a.id))
+  const count = (pending?.length ?? 0) + (codes?.length ?? 0)
+  async function submit(id: string, action: () => Promise<unknown>) {
+    setBusy((ids) => new Set(ids).add(id))
+    try {
+      await action()
+      setResolved((ids) => new Set(ids).add(id))
+    } finally {
+      setBusy((ids) => {
+        const next = new Set(ids)
+        next.delete(id)
+        return next
+      })
+      reload()
+    }
   }
-  const count = new Set([
-    ...(approvals.data || []).map((a) => a.id),
-    ...(challenges.data || []).map((c) => c.approvalId)
-  ]).size
+  useEffect(() => {
+    // Hold successful decisions through a slow refresh, including a return
+    // from the board. Drop them once the authoritative list catches up.
+    const remaining = new Set([...(approvals.data ?? []), ...(challenges.data ?? [])].map((v) => v.id))
+    setResolved((ids) => (ids.size ? new Set([...ids].filter((id) => remaining.has(id))) : ids))
+  }, [approvals.data, challenges.data])
   useEffect(() => {
     const expires = [...(approvals.data || []), ...(challenges.data || [])].map((v) =>
       Date.parse(v.expiresAt)
@@ -82,7 +112,7 @@ export function useInbox() {
     const timer = setTimeout(reload, Math.max(1000, Math.min(...expires) - Date.now() + 100))
     return () => clearTimeout(timer)
   }, [approvals.data, challenges.data])
-  return { approvals, challenges, count, reload }
+  return { approvals, challenges, pending, codes, count, reload, submit, busy }
 }
 type Queue = ReturnType<typeof useInbox>
 export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
@@ -139,7 +169,20 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     case 'issues':
       return <IssuesView {...work} />
     case 'channels':
-      return <ChannelsView {...work} onChannelChange={h.setActiveChannel} />
+      return (
+        <ChannelsView
+          {...work}
+          initialChannelId={route.channelId}
+          workspaceWide={route.workspaceWide}
+          onChannelChange={h.setActiveChannel}
+          onChannelLink={(id, workspaceWide) => {
+            if (!live.current) return
+            if (id && Id.safeParse(id).success)
+              replaceLink(h.workspace.id, { kind: 'channel', id, workspaceWide })
+            else replaceLink()
+          }}
+        />
+      )
     case 'studio':
       return (
         <CharacterStudio
@@ -193,24 +236,31 @@ function StageHeader({
   )
 }
 function Inbox({ queue }: { queue: Queue }) {
-  const { projects, client, root, run, projectId: p } = useHost()
-  const { approvals, challenges, reload } = queue
+  const { projects, client, root, run, projectId: p, focus } = useHost()
+  const { approvals, challenges, reload, busy, submit } = queue
   const [filtered, set] = useState(false)
+  useEffect(() => {
+    reload()
+    window.addEventListener('focus', reload)
+    return () => window.removeEventListener('focus', reload)
+  }, [reload])
   const names = new Map(projects.map((project) => [project.id, project.name]))
-  const match = (v: Approval) =>
-    (!v.projectId || names.has(v.projectId)) && (!filtered || p === v.projectId)
-  const scope = (v: Approval) => (v.projectId ? names.get(v.projectId) : '워크스페이스')
-  const pending = approvals.data?.filter(match)
-  const codes = challenges.data?.filter((c) => match(c) && c.approvalStatus === 'approved')
+  const match = (v: Approval) => !filtered || !p || p === v.projectId
+  const pending = queue.pending?.filter(match)
+  const codes = queue.codes?.filter(match)
+  const error = approvals.error || challenges.error
+  function target({ projectId, id }: Approval) {
+    if (!projectId) return '워크스페이스'
+    const challenge = challenges.data?.find((c) => c.approvalId === id || c.id === id)
+    return (
+      <button type="button" onClick={() => focus(projectId, challenge?.anchorId)}>
+        {names.get(projectId)} · {challenge ? '세션 보기' : '보드 열기'}
+      </button>
+    )
+  }
   function decide(id: string, decision: string) {
     run(
-      async () => {
-        try {
-          await client.request(root + '/approvals/' + id, post({ decision }))
-        } finally {
-          reload()
-        }
-      },
+      () => submit(id, () => client.request(root + '/approvals/' + id, post({ decision }))),
       decision === 'approve' ? '승인했습니다.' : '거절했습니다.'
     )
   }
@@ -218,75 +268,78 @@ function Inbox({ queue }: { queue: Queue }) {
     <div className="d-scroll">
       <div className="d-page d-overview">
         <StageHeader title="승인 및 인증" filtered={filtered} set={set} reload={reload} />
-        {!pending || !codes ? (
-          <Status error={approvals.error || challenges.error} reload={reload} />
-        ) : (
-          <>
-            {!pending.length && !codes.length && (
-              <p className="d-row">
-                <CircleCheck />
-                처리할 요청이 없습니다.
-              </p>
-            )}
-            {pending.map((a) => (
-              <div className="d-card d-row d-request" key={a.id}>
-                <ShieldCheck />
-                <div>
-                  <b>{a.label}</b>
-                  <small>
-                    {scope(a)} · {date(a.expiresAt)}까지
-                  </small>
-                </div>
-                <button className="d-end" onClick={() => decide(a.id, 'reject')}>
-                  거절
-                </button>
-                <button className="d-primary" onClick={() => decide(a.id, 'approve')}>
-                  승인
-                </button>
-              </div>
-            ))}
-            {codes.map((c) => (
-              <form
-                key={c.id}
-                className="d-card d-stack d-request"
-                autoComplete="off"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  const input = e.currentTarget.querySelector('input')!
-                  const init = post({ code: input.value })
-                  input.value = ''
-                  run(async () => {
-                    try {
-                      await client.request('/api/auth/2fa/' + encodeURIComponent(c.id), init)
-                    } finally {
-                      reload()
-                    }
-                  }, '인증번호를 전달했습니다.')
-                }}
-              >
-                <div>
-                  <b>{c.label}</b>
-                  <small>
-                    {scope(c)} · {date(c.expiresAt)}까지 · 이 기기에서 한 번만 입력할 수 있습니다.
-                  </small>
-                </div>
-                <div className="d-row">
-                  <input
-                    aria-label="인증번호"
-                    inputMode="numeric"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    type="password"
-                    required
-                    autoComplete="off"
-                    placeholder="인증번호 6자리"
-                  />
-                  <button className="d-primary">인증</button>
-                </div>
-              </form>
-            ))}
-          </>
+        {(!pending || !codes) && <Status error={error} reload={reload} />}
+        {pending && codes && !pending.length && !codes.length && (
+          <p className="d-row">
+            <CircleCheck />
+            {filtered && queue.count
+              ? '이 프로젝트에는 요청이 없습니다. 필터를 해제하면 다른 요청을 볼 수 있습니다.'
+              : '처리할 요청이 없습니다.'}
+          </p>
         )}
+        {pending?.map((a) => (
+          <div className="d-card d-row d-request" key={a.id}>
+            <ShieldCheck />
+            <div>
+              <b>{a.label}</b>
+              <small>
+                {target(a)} · {date(a.expiresAt)}까지
+              </small>
+            </div>
+            <button className="d-end" disabled={busy.has(a.id)} onClick={() => decide(a.id, 'reject')}>
+              거절
+            </button>
+            <button
+              className="d-primary"
+              disabled={busy.has(a.id)}
+              onClick={() => decide(a.id, 'approve')}
+            >
+              승인
+            </button>
+          </div>
+        ))}
+        {codes?.map((c) => (
+          <form
+            key={c.id}
+            className="d-card d-stack d-request"
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (busy.has(c.id)) return
+              const input = e.currentTarget.querySelector('input')!
+              const init = post({ code: input.value })
+              input.value = ''
+              run(
+                () =>
+                  submit(c.id, () => client.request('/api/auth/2fa/' + encodeURIComponent(c.id), init)),
+                '인증번호를 전달했습니다.'
+              )
+            }}
+          >
+            <div>
+              <b>{c.label}</b>
+              <small>
+                {target(c)} · {date(c.expiresAt)}까지 · 이 기기에서 한 번만 입력할 수 있습니다.
+              </small>
+            </div>
+            <div className="d-row">
+              <input
+                disabled={busy.has(c.id)}
+                aria-label="인증번호"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                type="password"
+                required
+                autoComplete="off"
+                placeholder="인증번호 6자리"
+              />
+              <button disabled={busy.has(c.id)} className="d-primary">
+                인증
+              </button>
+            </div>
+          </form>
+        ))}
         {!filtered &&
           (localReview ? (
             <small>Google 캘린더와 Drive는 별도 서버에 연결해 사용하세요.</small>
@@ -455,38 +508,51 @@ function MorningQuestion({
 }) {
   const { client, root, run, notify } = useHost()
   const [saving, setSaving] = useState(false)
+  const [resolved, setResolved] = useState(false)
+  const [changed, setChanged] = useState(false)
   function decide(decision: 'accept' | 'dismiss') {
     setSaving(true)
     run(async () => {
       try {
         const path = root + '/arcadia/questions/' + encodeURIComponent(question.id)
         await client.request(path, post({ decision }))
+        setResolved(true)
         notify(decision === 'accept' ? '규칙으로 저장했습니다.' : '질문을 넘겼습니다.')
       } catch (error) {
-        if (error instanceof RequestError && error.code === 'evidence_changed')
-          notify('근거가 달라져 규칙을 저장할 수 없습니다.')
-        else throw error
+        if (error instanceof RequestError && error.code === 'evidence_changed') {
+          setChanged(true)
+        } else if (error instanceof RequestError && error.code === 'question_resolved') {
+          setResolved(true)
+          notify('이미 처리한 질문입니다.')
+        } else throw error
       } finally {
         setSaving(false)
         reload()
       }
     })
   }
+  if (resolved) return null
   return (
     <article className="d-card d-stack d-request">
       <div className="d-row">
         <b>{project}</b>
-        <span className="d-state">승인 대기</span>
+        <span className="d-state">{changed ? '근거 변경' : '승인 대기'}</span>
         <small className="d-end">{question.shownDate}</small>
       </div>
       <div className="d-proposal">{question.proposedRuleMd}</div>
       <div className="d-row">
-        <p>{evidence.length > 1 && '같은 요청이 반복됐습니다. '}앞으로 이 규칙을 적용할까요?</p>
+        {changed ? (
+          <p role="alert">
+            근거가 달라져 저장할 수 없습니다. 최근 기록을 확인하고 이 질문을 넘겨 주세요.
+          </p>
+        ) : (
+          <p>{evidence.length > 1 && '같은 요청이 반복됐습니다. '}앞으로 이 규칙을 적용할까요?</p>
+        )}
         <div className="d-row d-end">
           <button disabled={saving} onClick={() => decide('dismiss')}>
             넘기기
           </button>
-          <button disabled={saving} className="d-primary" onClick={() => decide('accept')}>
+          <button disabled={saving || changed} className="d-primary" onClick={() => decide('accept')}>
             규칙으로 저장
           </button>
         </div>
@@ -514,9 +580,34 @@ function Arcadia() {
     void refresh()
   }, [refresh])
   const path = root + '/arcadia'
-  const q = useResource<Question[]>(path + '/questions', ['arcadia:question'])
-  const n = useResource<Note[]>(path + '/notes', ['arcadia:question'])
-  const index = useResource<{ contentMd: string }>(path + '/index', ['arcadia:question'])
+  const events = ['arcadia:question', 'project:changed'] as const
+  const q = useResource<Question[]>(path + '/questions', [...events])
+  const n = useResource<Note[]>(path + '/notes', [...events, 'aibo:reply'])
+  const index = useResource<{ contentMd: string }>(path + '/index', [...events, 'aibo:reply'])
+  // Core announces new questions, but another device's vote has no event.
+  // Check pending decisions on return and while visible. Rebuild the index
+  // only when the set of accepted rules changes, not on every check.
+  const accepted = q.data
+    ?.filter((row) => row.status === 'accepted')
+    .map((row) => row.id)
+    .join(',')
+  const previous = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (accepted === undefined) return
+    if (previous.current !== undefined && previous.current !== accepted) index.reload()
+    previous.current = accepted
+  }, [accepted, index.reload])
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden) q.reload()
+    }
+    const timer = q.data?.some((row) => row.status === 'pending') ? setTimeout(check, 15000) : undefined
+    window.addEventListener('focus', check)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [q.data, q.reload])
   const [filtered, set] = useState(false)
   const scope = filtered ? projectId : null
   const names = new Map(projects.map((p) => [p.id, p.name]))
@@ -715,7 +806,7 @@ function Apps() {
   const [filtered, set] = useState(false)
   const query = filtered && projectId ? '?projectId=' + encodeURIComponent(projectId) : ''
   const [revision, bump] = useState(0)
-  const apps = useResource<App[]>(root + '/apps' + query, ['app:changed'])
+  const apps = useResource<App[]>(root + '/apps' + query, ['app:changed', 'project:changed'])
   return (
     <div className="d-scroll">
       <div className="d-page d-overview">
@@ -768,19 +859,32 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
   const { root, writable, run, client } = useHost()
   const path = root + '/apps/' + encodeURIComponent(app.id)
   const kv = useResource<Record<string, unknown>>(path + '/kv', ['app:changed'])
-  const [result, show] = useState<AppResult>()
+  type Result = AppResult & { done?: number; total?: number }
+  const [result, show] = useState<Result>()
+  const [error, report] = useState('')
   const [busy, setBusy] = useState(false)
+  const metric = app.manifest.mobileSheet.widgets.find((w) => w.type === 'progress')?.key
+  const empty =
+    metric === 'progress_ratio'
+      ? '집계할 이슈가 없습니다.'
+      : metric === 'deadline_ratio'
+        ? '마감일이 있는 미해결 이슈가 없습니다.'
+        : undefined
   const enabled = writable && app.enabled && !busy
-  const schedule = app.manifest.schedule === '*/5 * * * *' ? '5분마다' : app.manifest.schedule
+  const schedule = app.manifest.schedule.replace(/^\*\/(\d+) \* \* \* \*$/, '$1분마다')
   function execute(tool: string) {
     setBusy(true)
     show(undefined)
+    report('')
     run(async () => {
       try {
-        show(await client.request<AppResult>(path + '/tools/' + encodeURIComponent(tool), post()))
+        show(await client.request<Result>(path + '/tools/' + encodeURIComponent(tool), post()))
+      } catch (e) {
+        report(failure(e))
+      } finally {
+        // A response can be lost after Core commits. Refresh even on failure.
         kv.reload()
         refresh()
-      } finally {
         setBusy(false)
       }
     })
@@ -797,9 +901,11 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
         {app.lastRunAt ? (
           <>
             <span>최근 실행 · {date(app.lastRunAt)}</span>
-            <b className={app.lastStatus === 'over_limit' ? 'd-warning' : undefined}>
-              {appStatus(app.lastStatus)}
-            </b>
+            {!(empty && app.lastStatus === 'no_data') && (
+              <b className={app.lastStatus === 'over_limit' ? 'd-warning' : undefined}>
+                {appStatus(app.lastStatus)}
+              </b>
+            )}
           </>
         ) : (
           <span>{app.enabled ? '첫 예약 실행 대기 중' : '실행 기록 없음'}</span>
@@ -823,7 +929,9 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
                 {w.label} ·{' '}
                 {w.key === 'spend_ratio'
                   ? '오늘 정산 자료를 기다리고 있습니다.'
-                  : '값을 확인할 수 없습니다.'}
+                  : empty && !app.lastRunAt
+                    ? '아직 확인하지 않았습니다.'
+                    : empty || '값을 확인할 수 없습니다.'}
               </p>
             )
           if (w.type === 'progress')
@@ -850,9 +958,14 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
           )
         })
       )}
-      {result && (
+      {error && <p role="alert">실행 결과를 확인하지 못했습니다. {error}</p>}
+      {result && !(empty && result.status === 'no_data') && (
         <pre role="status">
           직접 실행 결과 · {result.status ? appStatus(result.status) : '실행 완료'}
+          {typeof result.done === 'number' &&
+            typeof result.total === 'number' &&
+            result.total > 0 &&
+            ` · ${result.total}건 중 ${result.done}건 ${metric === 'deadline_ratio' ? '기한 내' : '완료'}`}
           {typeof result.totalUsd === 'number' && ` · 사용액 ${result.totalUsd}달러`}
           {typeof result.daily_limit_usd === 'number' && ` · 한도 ${result.daily_limit_usd}달러`}
         </pre>

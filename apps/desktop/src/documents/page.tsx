@@ -58,6 +58,9 @@ type Props = Binding & {
   create: (input: CreateOptions) => void
   dismiss: () => void
   restore: (id: string, revision: number) => void
+  archive: (item: { id: string; revision: number; title: string }) => void
+  changing: boolean
+  rememberMode: (mode: DocumentMode) => void
   reload: () => void
   preferences: PreferenceActions
   home?: string
@@ -80,7 +83,6 @@ const panes = {
   clipboard: '텍스트 복사'
 }
 type Pane = keyof typeof panes
-type Ack = { revision: number }
 export function Page(props: Props) {
   const {
     active,
@@ -116,6 +118,7 @@ export function Page(props: Props) {
   const revoked = state?.phase === 'revoked'
   const display = state?.title || '제목 없음'
   const canWrite = !readOnly && !archived && !revoked
+  useLayoutEffect(() => props.rememberMode(mode), [mode])
   const links =
     state?.references.map((id) => choices.find((item) => item.id === id)).filter(Boolean) ?? []
   const isTemplate = state?.template
@@ -245,7 +248,7 @@ export function Page(props: Props) {
       }
     })
   }
-  function mutate(data: { mode?: DocumentMode; template?: boolean; archived?: boolean }) {
+  function mutate(data: { mode?: DocumentMode; template?: boolean }) {
     if (!canWrite || busy) return
     const sync = current.current
     if (!sync) return
@@ -254,18 +257,7 @@ export function Page(props: Props) {
     run(async () => {
       try {
         if (!(await sync.flush())) return
-        const saved = await client.request<Ack>(
-          details,
-          updated('PUT', { revision: sync.revision, ...data })
-        )
-        if (data.archived) {
-          if (current.current === sync) {
-            if (sync.dirty) await sync.pull()
-            else props.dismiss()
-          }
-          notify('문서를 휴지통으로 옮겼습니다.', () => props.restore(id, saved.revision))
-          return
-        }
+        await client.request(details, updated('PUT', { revision: sync.revision, ...data }))
         if (data.mode) prefer(data.mode)
         if (data.template === false && settings.template === id) change({ template: undefined })
         await sync.pull()
@@ -354,7 +346,7 @@ export function Page(props: Props) {
   )
   const phase = state?.phase
   return (
-    <section className="dp-page" data-mode={mode} aria-label="문서 편집기">
+    <section className="dp-page" inert={props.changing} data-mode={mode} aria-label="문서 편집기">
       <header className="dp-header">
         <button aria-label="보드로 돌아가기" title="프로젝트 자료로 돌아가기" onClick={goBack}>
           <ArrowLeft />
@@ -562,7 +554,10 @@ export function Page(props: Props) {
                   <button
                     disabled={busy}
                     className="d-warning"
-                    onClick={() => mutate({ archived: true })}
+                    onClick={() => {
+                      toggle(undefined)
+                      props.archive({ id, revision: state.revision, title: display })
+                    }}
                   >
                     <Trash2 />
                     휴지통으로 이동

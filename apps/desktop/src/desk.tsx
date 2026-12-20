@@ -41,6 +41,7 @@ import { LocalWeb } from './local-web'
 import { LocalTerminal } from './local-terminal'
 import { useAreas, scopePath } from './areas'
 import { usePC, AgentPicker, agentLabel, modelLabel, defaultSession } from './machine'
+import { guideTo, whenVisible, type ReportTarget } from './guidance'
 import type { DocumentTarget } from './links'
 import { Browser, Viewer, Terminal, type TabDraft } from './surfaces'
 
@@ -65,6 +66,7 @@ type Props = {
   homeVisits: number
   target?: Spotlight
   documentTarget?: DocumentTarget
+  reportTarget?: ReportTarget
   setSight: (title: string) => void
 }
 
@@ -199,7 +201,20 @@ function useTabs(path: string, areaId: string) {
   }
 }
 
-export function Desk({ active, project, areaId, homeVisits, target, setSight, documentTarget }: Props) {
+// The shell passes the same initial document link to each selected area.
+// Consume that navigation once per window, before it can replace another area's tab.
+const handledLinks = new WeakSet<DocumentTarget | ReportTarget>()
+
+export function Desk({
+  active,
+  project,
+  areaId,
+  homeVisits,
+  target,
+  setSight,
+  documentTarget,
+  reportTarget
+}: Props) {
   const { client, writable, notify, run, open, workspace } = useHost()
   const p = project.id,
     path = projectPath(workspace.id, p)
@@ -233,14 +248,43 @@ export function Desk({ active, project, areaId, homeVisits, target, setSight, do
     tabs.select(id)
   }
   const [documentTitle, setDocumentTitle] = useState<string>()
-  const handled = useRef<DocumentTarget | undefined>(undefined)
   useEffect(() => {
-    if (!active || !space || !documentTarget || handled.current === documentTarget) return
-    handled.current = documentTarget
+    if (!active || !space || !documentTarget || handledLinks.has(documentTarget)) return
+    handledLinks.add(documentTarget)
     tabs.select(space.tabs[0].id)
     openDocument(documentTarget)
   }, [documentTarget, active, space])
+  useEffect(() => {
+    if (!active || !space || !reportTarget || handledLinks.has(reportTarget)) return
+    const c = cards.data?.find((c) => c.id === reportTarget.id && c.cardType === 'artifact')
+    if (!c) {
+      const timeout = setTimeout(() => {
+        handledLinks.add(reportTarget)
+        notify('이 결과를 찾을 수 없습니다. 홈의 휴지통과 접근 권한을 확인하세요.')
+      }, 2200)
+      return () => clearTimeout(timeout)
+    }
+    handledLinks.add(reportTarget)
+    preview(c)
+  }, [active, space, reportTarget, cards.data])
   const focused = space?.tabs.find((t) => t.id === space.activeTabId)
+  useEffect(() => {
+    if (!active || !focused?.resourceId || focused.kind !== 'file') return
+    const id = focused.resourceId
+    const selector =
+      '.d-desk:not([hidden]) .d-surface:not([hidden]) article[data-report="' + CSS.escape(id) + '"]'
+    return whenVisible(
+      () => document.querySelector<HTMLElement>(selector),
+      (el) => {
+        guideTo(el)
+        if (reportTarget?.id === id && reportTarget.heading) {
+          el.dispatchEvent(
+            new CustomEvent('aibo:report-heading', { detail: { heading: reportTarget.heading } })
+          )
+        }
+      }
+    )
+  }, [focused?.id, active, reportTarget])
   const owner = (id?: string) => anchors.data?.find((a) => a.id === id)
   const chosen = owner(dialog)
   const control = owner(focused?.anchorId)

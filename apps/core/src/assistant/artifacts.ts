@@ -149,6 +149,7 @@ export async function produce(
       body =
         (await model(actor, {
           prompt: input,
+          purpose: 'artifact',
           references: refs.slice(0, 24).map((r) => scrub(r).slice(0, 1200)),
           fallback: '',
           history: [],
@@ -169,10 +170,42 @@ export async function produce(
     const text = scrub(body).slice(0, 64000)
     payload = { title: title.trim(), text, summary: text.trim().slice(0, 360), artifactType: kind }
   }
+  const id = await saveArtifact(
+    ctx,
+    actor,
+    projectId,
+    sessionId,
+    payload,
+    cards.some((c) => c.personal) || excerpts
+  )
+  const tail =
+    payload.artifactType === 'tool' ? ' 내용을 확인하고 전역 앱으로 승격하면 예약 실행이 시작돼요.' : ''
+  return {
+    text: '“' + payload.title + '”을 보드에 저장했어요.' + tail,
+    links: [
+      {
+        kind: payload.artifactType === 'document' ? 'report' : 'board',
+        id,
+        projectId,
+        label: payload.title
+      }
+    ],
+    target: { tabId: 'board', blockId: id }
+  }
+}
+
+export async function saveArtifact(
+  ctx: Context,
+  actor: Actor,
+  projectId: string,
+  sessionId: string,
+  payload: Output,
+  personal = false
+) {
   await ctx.security.guard(actor, {
     tier: 1,
     action: 'board.add',
-    label: '작업 결과를 프로젝트에 저장',
+    label: personal ? '나만 보는 결과 저장' : '작업 결과를 프로젝트에 저장',
     projectId
   })
   const id = 'out-' + sessionId
@@ -180,20 +213,21 @@ export async function produce(
     await lockProject(tx, projectId)
     await membership(tx, actor, actor.workspaceId, true, projectId)
     const prior = await tx.one(
-      sql`SELECT id,created_by,card_type FROM board_cards WHERE project_id=${projectId} AND id=${id}`
+      sql`SELECT id,created_by,card_type,removed_at,personal FROM board_cards WHERE project_id=${projectId} AND id=${id}`
     )
     if (prior) {
-      if (prior.created_by !== actor.user.id || prior.card_type !== 'artifact')
+      if (
+        prior.created_by !== actor.user.id ||
+        prior.card_type !== 'artifact' ||
+        prior.removed_at ||
+        !!prior.personal !== personal
+      )
         fail(409, 'idempotency_conflict')
       return
     }
-    return insertCard(tx, actor, projectId, { id, cardType: 'artifact', payload })
+    return insertCard(tx, actor, projectId, { id, cardType: 'artifact', payload, personal })
   })
   if (card) await announceCard(ctx, actor, card)
-  const tail =
-    payload.artifactType === 'tool' ? ' 내용을 확인하고 전역 앱으로 승격하면 예약 실행이 시작돼요.' : ''
-  return {
-    text: '“' + payload.title + '”을 보드에 저장했어요.' + tail,
-    target: { tabId: 'board', blockId: id }
-  }
+
+  return id
 }

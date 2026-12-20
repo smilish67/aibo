@@ -256,3 +256,41 @@ section:not([data-close]) [data-action='close'] {
     transition: none;
   }
 }
+
+section:not([data-remove]) [data-action='remove'] {
+  display: none;
+}
+header [data-action='remove'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: -4px -5px -4px auto;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: #adb5c9;
+  border-radius: 6px;
+  cursor: pointer;
+}
+header small + [data-action='remove'] {
+  margin-left: 0;
+}
+header [data-action='remove']:is(:hover, :focus-visible) {
+  color: #ffaba3;
+  background: #9f453c33;
+}
+@media (hover: hover) and (pointer: fine) {
+  article:not(:hover, :focus-within, [data-selected]) [data-action='remove'] {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+article[data-report] strong {
+  cursor: pointer;
+}
+article[data-report] strong:hover {
+  text-decoration: underline;
+}

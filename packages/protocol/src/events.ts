@@ -22,6 +22,7 @@ export const CanvasToAiboEvent = z.discriminatedUnion('type', [
 export type CanvasToAiboEvent = z.infer<typeof CanvasToAiboEvent>
 export const Spotlight = z.strictObject({
   type: z.literal('aibo:spotlight'),
+  requestId: Id.optional(),
   areaId: Id.optional(),
   channelId: Id.optional(),
   ...target,
@@ -58,6 +59,52 @@ export const Challenge = z.strictObject({
   expiresAt: z.iso.datetime(),
   label: z.string().max(200)
 })
+// An assistant receipt may point to existing Aibo objects or first-party views.
+// No URL, shell string, provider instruction or arbitrary callback crosses this boundary.
+const caption = z.string().min(1).max(320)
+export const AssistantLink = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('channel'), id: Id, label: caption }),
+  z.strictObject({ kind: z.literal('thread'), id: Id, label: caption }),
+  z.strictObject({ kind: z.literal('issue'), id: Id, label: caption }),
+  z.strictObject({ kind: z.literal('board'), projectId: Id, id: Id.optional(), label: caption }),
+  z.strictObject({
+    kind: z.literal('document'),
+    projectId: Id,
+    id: Id,
+    label: caption,
+    mode: z.enum(['page', 'edgeless']).optional()
+  }),
+  z.strictObject({
+    kind: z.literal('report'),
+    projectId: Id,
+    id: Id,
+    label: caption,
+    heading: caption.optional()
+  }),
+  z.strictObject({ kind: z.literal('project'), projectId: Id, label: caption }),
+  z.strictObject({ kind: z.literal('area'), projectId: Id, areaId: Id, label: caption }),
+  z.strictObject({
+    kind: z.literal('section'),
+    section: z.enum(['search', 'inbox', 'issues', 'channels', 'arcadia', 'apps', 'studio']),
+    label: caption
+  }),
+  z.strictObject({
+    kind: z.literal('settings'),
+    page: z.enum(['brain', 'agents', 'appearance', 'voice']),
+    label: caption
+  })
+])
+export type AssistantLink = z.infer<typeof AssistantLink>
+export const AssistantLinks = z.array(AssistantLink).max(16)
+export const InstructionResult = z.object({
+  id: Id,
+  text: z.string(),
+  anchorId: Id.optional(),
+  links: AssistantLinks.optional(),
+  reveal: z.boolean().optional()
+})
+export type InstructionResult = z.infer<typeof InstructionResult>
+
 export const ServerEvent = z.discriminatedUnion('type', [
   ...AiboToCanvasEvent.options,
   VoiceFrame,
@@ -82,6 +129,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('aibo:reply'),
     ...target,
+    requestId: Id.optional(),
+    links: AssistantLinks.optional(),
     areaId: Id.optional(),
     anchorId: Id.optional(),
     text: z.string()

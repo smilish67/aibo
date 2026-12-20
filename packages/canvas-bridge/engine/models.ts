@@ -20,6 +20,7 @@ type CardProps = GfxCompatibleProps & {
   cardId: string
   content: string
   revision: number
+  personal: boolean
   width: number
   height: number
 }
@@ -32,6 +33,7 @@ export abstract class CardModel extends GfxBlockElementModel<CardProps> {
       projectId: this.store.id,
       cardType: this.kind,
       payload: JSON.parse(content),
+      ...(this.props.personal && { personal: true as const }),
       x: this.x,
       y: this.y,
       ...(width && { width }),
@@ -72,6 +74,7 @@ export const extensions = [
           width: 0,
           height: 0,
           revision: -1,
+          personal: false,
           index: 'a0',
           xywh: '[0,0,280,176]'
         }),
@@ -105,6 +108,7 @@ export function reconcile(store: Store, cards: BoardCard[]) {
       cardId: card.id,
       content: JSON.stringify(card.payload),
       revision: card.revision ?? -1,
+      personal: !!card.personal,
       width: card.width ?? 0,
       height: card.height ?? 0,
       index: 'a0' + String(i).padStart(8, '0') + '1',

@@ -1,4 +1,11 @@
-import { backoffMs, ClientEvent, Id, ServerEvent, type AiboClient } from '@aibo/protocol'
+import {
+  backoffMs,
+  ClientEvent,
+  Id,
+  ServerEvent,
+  type AiboClient,
+  type InstructionResult
+} from '@aibo/protocol'
 
 export class RequestError extends Error {
   constructor(
@@ -346,17 +353,33 @@ export class WorkspaceClient implements AiboClient {
     }, delay)
   }
   // Only explicit assistant instructions are queued, never API calls, approvals, or codes.
-  async instruct(projectId: string, prompt: string, blockIds: string[] = [], areaId?: string) {
+  async instruct(
+    projectId: string,
+    prompt: string,
+    blockIds: string[] = [],
+    areaId?: string,
+    requestId: string = crypto.randomUUID()
+  ) {
     const signal = this.#session.signal
     if (signal.aborted || this.state === 'expired') throw new RequestError(409, 'cannot_queue')
     if (typeof prompt !== 'string' || !Array.isArray(blockIds))
       throw new RequestError(400, 'invalid_instruction')
     const item = {
-      id: crypto.randomUUID(),
+      id: requestId,
       projectId,
       ...(areaId && areaId !== 'main' ? { areaId } : {}),
       prompt: prompt.trim(),
       blockIds: [...blockIds]
+    }
+    if (projectId === '') {
+      if (blockIds.length || areaId || !valid({ ...item, projectId: 'workspace' }))
+        throw new RequestError(400, 'invalid_instruction')
+      await this.#profile(signal)
+      signal.throwIfAborted()
+      return this.request<InstructionResult & { queued?: false }>(
+        workspacePath(this.workspaceId) + '/instructions',
+        { ...post({ id: item.id, prompt: item.prompt }), signal }
+      )
     }
     if (!valid(item)) throw new RequestError(400, 'invalid_instruction')
     const immediate = this.state === 'online' && !this.queued
@@ -397,7 +420,7 @@ export class WorkspaceClient implements AiboClient {
   }
   #deliver({ id, projectId, areaId, prompt, blockIds }: Instruction, signal: AbortSignal) {
     signal.throwIfAborted()
-    return this.request<{ id: string; text: string; anchorId?: string; queued?: false }>(
+    return this.request<InstructionResult & { queued?: false }>(
       projectPath(this.workspaceId, projectId) +
         '/instructions' +
         (areaId ? '?area=' + encodeURIComponent(areaId) : ''),

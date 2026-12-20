@@ -12,7 +12,10 @@ import { inspectStudio, linkCharacter, missingRuntime, type Inspection } from '.
 
 const path = '/api/workspaces/:workspaceId/characters/:handle/studio'
 const params = z.object({ workspaceId: Id, handle: Handle })
-const request = z.strictObject({ brief: z.string().trim().min(1).max(1600) })
+const request = z.strictObject({
+  brief: z.string().trim().min(1).max(1600),
+  allowTextOnly: z.boolean().optional()
+})
 const map = CharacterManifest.shape.emotionMap.required()
 const draft = z.strictObject({
   displayName: z.string().trim().min(1).max(80),
@@ -34,11 +37,10 @@ function options({ catalog }: Inspection) {
     motions: catalog.motions.length ? catalog.motions : catalog.bindings.motions
   }
 }
-function validate(value: z.infer<typeof map>, choices: ReturnType<typeof options>) {
-  for (const state of Object.values(value)) {
-    if (!choices.expressions.includes(state.expression) || !choices.motions.includes(state.motion))
-      fail(422, 'unknown_binding')
-  }
+function compatible(value: z.infer<typeof map>, choices: ReturnType<typeof options>) {
+  return Object.values(value).every(
+    (state) => choices.expressions.includes(state.expression) && choices.motions.includes(state.motion)
+  )
 }
 function parseAnswer(text: string) {
   if (text.length > 16000) fail(422, 'invalid_studio_draft')
@@ -74,7 +76,7 @@ export async function installStudio(
   })
   app.post(path + '/draft', async (req) => {
     const { actor, check } = await inspect(req, true)
-    const { brief } = request.parse(req.body)
+    const { brief, allowTextOnly } = request.parse(req.body)
     const choices = options(check)
     if (!choices.expressions.length || !choices.motions.length) fail(422, 'unknown_binding')
     await ctx.security.guard(actor, { action: 'character.draft', tier: 1, label: '캐릭터 초안 요청' })
@@ -95,16 +97,24 @@ export async function installStudio(
     const answer = await generate(actor, prompt).catch(() => null)
     if (!answer) fail(503, 'studio_unavailable')
     const result = parseAnswer(answer)
-    validate(result.emotionMap, choices)
+    if (!compatible(result.emotionMap, choices)) {
+      // Only return the individually validated text fields to editors that
+      // explicitly support partial proposals. Never guess a missing clip.
+      if (allowTextOnly) return { ...result, emotionMap: null }
+      fail(422, 'unknown_binding')
+    }
     return result
   })
   app.post(path + '/create', async (req) => {
     const { actor, source, check } = await inspect(req, true)
     const input = creation.parse(req.body)
-    validate(input.emotionMap, {
-      expressions: [...check.catalog.expressions, ...check.catalog.bindings.expressions],
-      motions: [...check.catalog.motions, ...check.catalog.bindings.motions]
-    })
+    if (
+      !compatible(input.emotionMap, {
+        expressions: [...check.catalog.expressions, ...check.catalog.bindings.expressions],
+        motions: [...check.catalog.motions, ...check.catalog.bindings.motions]
+      })
+    )
+      fail(422, 'unknown_binding')
     await ctx.security.guard(actor, {
       action: 'character.create',
       tier: 1,

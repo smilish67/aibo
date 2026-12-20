@@ -21,6 +21,7 @@ type Row = {
   id: string
   project_id: string
   created_by: string
+  personal: number
   card_type: BoardCard['cardType']
   payload_json: string
   x: number
@@ -57,23 +58,61 @@ function card(row: Row): BoardCard {
     y: row.y,
     width: row.width ?? undefined,
     height: row.height ?? undefined,
-    revision: row.revision
+    revision: row.revision,
+    ...(row.personal ? { personal: true } : {})
   })
+}
+type Bounds = Pick<Row, 'x' | 'y' | 'width' | 'height'>
+async function occupied(tx: Query, actor: Actor, project: string) {
+  return tx.rows<Bounds>(sql`SELECT b.x,b.y,b.width,b.height FROM board_cards b
+    LEFT JOIN project_documents d ON b.id=d.card_id
+    WHERE b.project_id=${project} AND b.removed_at IS NULL AND d.archived_at IS NULL
+    AND ${visibleCard(actor)} ORDER BY b.y,b.x`)
+}
+// Find the first open row in each column. Skip even very tall cards in one
+// step. Archived cards leave no holes and user-chosen positions are preserved.
+function vacant(rows: Bounds[], size: Partial<Bounds>) {
+  const w = size.width ?? 300,
+    h = size.height ?? 176
+  const options = [32, 362, 692].map((x) => {
+    let y = 36
+    for (const r of rows) {
+      if (r.y >= y + h) break
+      if (r.x >= x + w || r.x + (r.width ?? 300) <= x) continue
+      const edge = r.y + (r.height ?? 176)
+      if (edge > y) y = 36 + Math.ceil((edge - 36) / 224) * 224
+    }
+    return { x, y }
+  })
+  return options.sort((a, b) => a.y - b.y || a.x - b.x)[0]
+}
+// Run before unarchiving. If a new card now occupies the old origin, restore
+// to free space in this same transaction. Never move another user's card.
+export async function makeRoom(tx: Query, actor: Actor, project: string, id: string) {
+  const prev = await tx.one<Bounds>(
+    sql`SELECT x,y,width,height FROM board_cards WHERE id=${id} AND project_id=${project}`
+  )
+  if (!prev) return
+  const taken = await occupied(tx, actor, project)
+  if (!taken.some((r) => Math.abs(r.x - prev.x) < 10 && Math.abs(r.y - prev.y) < 10)) return
+  const next = vacant(taken, prev)
+  await tx.rows(
+    sql`UPDATE board_cards SET x=${next.x},y=${next.y} WHERE id=${id} AND project_id=${project}`
+  )
 }
 export async function insertCard(
   tx: Query,
   actor: Actor,
   projectId: string,
-  data: Omit<z.infer<typeof input>, 'cardType'> & { cardType: BoardCard['cardType'] }
+  data: Omit<z.infer<typeof input>, 'cardType'> & { cardType: BoardCard['cardType']; personal?: boolean }
 ) {
-  const index = Number(
-    (await tx.one(sql`SELECT count(*) AS n FROM board_cards WHERE project_id=${projectId}`))?.n ?? 0
-  )
-  const x = data.x ?? 32 + (index % 3) * 330,
-    y = data.y ?? 36 + Math.floor(index / 3) * 224
+  const position =
+    data.x == null || data.y == null ? vacant(await occupied(tx, actor, projectId), data) : data
+  const x = data.x ?? position.x!,
+    y = data.y ?? position.y!
   const result = await tx.one<Row>(sql`INSERT INTO board_cards
-    (id,project_id,card_type,payload_json,x,y,width,height,created_by)
-    VALUES(${data.id ?? randomUUID()},${projectId},${data.cardType},${JSON.stringify(storedPayload(data.cardType, data.payload))},${x},${y},${data.width ?? null},${data.height ?? null},${actor.user.id})
+    (id,project_id,card_type,payload_json,x,y,width,height,created_by,personal)
+    VALUES(${data.id ?? randomUUID()},${projectId},${data.cardType},${JSON.stringify(storedPayload(data.cardType, data.payload))},${x},${y},${data.width ?? null},${data.height ?? null},${actor.user.id},${data.personal ? 1 : 0})
     ON CONFLICT(id) DO NOTHING RETURNING *`)
   if (!result) fail(409, 'duplicate_card')
   return card(result)
@@ -133,7 +172,9 @@ async function validate(
 // and other internal reads never contact Drive or receive even a legacy title.
 // Reuse the same visibility rule for reads and edits. An anchor contains
 // a private goal and belongs to exactly one user's working folder.
-const visibleCard = (actor: Actor) => sql`(b.card_type <> 'anchor' OR EXISTS(
+export const visibleCard = (
+  actor: Actor
+) => sql`(b.personal=0 OR b.created_by=${actor.user.id}) AND (b.card_type <> 'anchor' OR EXISTS(
   SELECT 1 FROM session_anchors s WHERE s.id=b.id AND s.project_id=b.project_id
   AND s.area_id=${actor.areaId ?? 'main'} AND s.user_id=${actor.user.id}))`
 export async function board(
@@ -144,7 +185,7 @@ export async function board(
 ): Promise<BoardCard[]> {
   const stored = await ctx.db.rows<Row>(
     sql`SELECT b.* FROM board_cards b LEFT JOIN project_documents d ON b.id=d.card_id
-      WHERE b.project_id=${p} AND d.archived_at IS NULL
+      WHERE b.project_id=${p} AND b.removed_at IS NULL AND d.archived_at IS NULL
       AND ${visibleCard(actor)}
       ORDER BY b.created_at,b.id`
   )
@@ -257,7 +298,7 @@ export async function announceCard(ctx: Context, actor: Actor, c: BoardCard) {
     return
   }
   await ctx.security.publish(
-    c.cardType === 'anchor' ? audience(actor) : { workspaceId: actor.workspaceId },
+    c.personal || c.cardType === 'anchor' ? audience(actor) : { workspaceId: actor.workspaceId },
     {
       type: 'aibo:insert_card',
       ...(c.cardType === 'anchor' ? { areaId: actor.areaId ?? 'main' } : {}),
@@ -296,7 +337,7 @@ export function installBoard(ctx: Context) {
       ) {
         const payload = tx.dialect === 'pg' ? sql`payload_json::json` : sql`payload_json`
         const row = await tx.one<Row>(sql`SELECT * FROM board_cards WHERE project_id=${projectId}
-          AND card_type='live_ref' AND (${payload} ->> 'refType')=${data.payload.refType}
+          AND removed_at IS NULL AND personal=0 AND card_type='live_ref' AND (${payload} ->> 'refType')=${data.payload.refType}
           AND (${payload} ->> 'refId')=${data.payload.refId} ORDER BY created_at,id LIMIT 1`)
         if (row) return { value: card(row), fresh: false }
       }
@@ -311,7 +352,8 @@ export function installBoard(ctx: Context) {
     const item = BoardCard.required({ revision: true }).parse(req.body)
     if (item.id !== id || item.projectId !== projectId) fail(400, 'wrong_card')
     const existing = await db.one<Row>(
-      sql`SELECT b.* FROM board_cards b WHERE b.project_id=${projectId} AND b.id=${id} AND ${visibleCard(actor)}`
+      sql`SELECT b.* FROM board_cards b WHERE b.project_id=${projectId} AND b.id=${id} AND b.removed_at IS NULL AND ${visibleCard(actor)}
+      AND NOT EXISTS(SELECT 1 FROM project_documents d WHERE d.card_id=b.id AND d.archived_at IS NOT NULL)`
     )
     if (!existing || item.cardType !== existing.card_type) fail(404, 'unknown_card')
     const immutable =
@@ -322,14 +364,15 @@ export function installBoard(ctx: Context) {
     const result =
       await db.one<Row>(sql`UPDATE board_cards SET x=${item.x},y=${item.y},width=${item.width ?? null},height=${item.height ?? null},
       payload_json=${JSON.stringify(payload)},revision=revision+1,updated_at=${new Date().toISOString()}
-      WHERE project_id=${projectId} AND id=${id} AND revision=${item.revision} RETURNING *`)
+      WHERE project_id=${projectId} AND id=${id} AND removed_at IS NULL AND revision=${item.revision} RETURNING *`)
     if (!result) fail(409, 'stale_card')
-    const personal = item.cardType === 'anchor'
+    const anchor = item.cardType === 'anchor'
+    const personal = anchor || !!existing.personal
     await ctx.security.publish(personal ? audience(actor) : { workspaceId }, {
       type: 'board:changed',
       projectId,
       blockId: id,
-      ...(personal ? { areaId: actor.areaId ?? 'main' } : {})
+      ...(anchor ? { areaId: actor.areaId ?? 'main' } : {})
     })
     if (item.cardType === 'live_ref' && payload.refType === 'drive')
       return { ...card(result), payload: unavailableDrive() }

@@ -125,7 +125,8 @@ export const BoardCard = z.object({
   y: z.number(),
   width: z.number().positive().optional(),
   height: z.number().positive().optional(),
-  revision: z.int().nonnegative().optional()
+  revision: z.int().nonnegative().optional(),
+  personal: z.literal(true).optional()
 })
 export type BoardCard = z.infer<typeof BoardCard>
 export const Emotion = z.enum(['neutral', 'thinking', 'alert', 'happy', 'apologetic'])

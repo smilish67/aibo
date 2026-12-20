@@ -158,12 +158,18 @@ function address(value: string) {
 
 type Props = { tab: Tab; patch: (data: Partial<Tab>) => void; active: boolean; p: string }
 
+// Desk.restore reinserts the exact closed Tab object. Its identity belongs to
+// one user's project area in this window, even if other tabs have the same ID.
+// Let the Undo snapshot own the lifetime of the edit. Never serialize it.
+const addressEdits = new WeakMap<Tab, { text: string; start: number; end: number }>()
+
 export function LocalWeb({ tab, patch, active, p }: Props) {
   const { notify, run, writable, insert } = useHost()
   const api = window.aiboWeb
   const [id] = useState(() => crypto.randomUUID())
   const [page, setPage] = useState<Page>()
-  const [draft, edit] = useState<string>()
+  const [draft, edit] = useState(() => addressEdits.get(tab)?.text)
+  const submitted = useRef<string | undefined>(undefined)
   const [invalid, reject] = useState(false)
   const [pinning, setPinning] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -171,18 +177,39 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
   const started = useRef(false)
   const current = page?.url ?? tab.url ?? ''
   const ready = !!page && !page.error && !page.loading
-  const currentShown = ready && (draft === undefined || draft === current)
+  const editing = draft !== undefined
+  const currentShown = ready && (!editing || draft === current)
   const command = (action: Command) => api?.command(id, action)
+  useLayoutEffect(() => {
+    const field = input.current!
+    if (!editing) {
+      addressEdits.delete(tab)
+      return
+    }
+    // The input is still attached during layout cleanup, even on Ctrl+W.
+    return () => {
+      addressEdits.set(tab, {
+        text: field.value,
+        start: field.selectionStart ?? field.value.length,
+        end: field.selectionEnd ?? field.value.length
+      })
+    }
+  }, [tab, editing])
+
   function select() {
     input.current?.focus()
     input.current?.select()
   }
-  function navigate(value: string) {
-    const url = address(value)
+  function submit() {
+    const url = address(draft ?? current)
     reject(!url)
     if (!url) return select()
-    edit(url)
+    submitted.current = url
     api?.navigate(id, url)
+  }
+  function reload(hard = false) {
+    if (page?.error) api?.navigate(id, current)
+    else if (page) command(hard ? 'hardReload' : 'reload')
   }
   function shortcut(event: Shortcut) {
     const key = event.key.toLowerCase()
@@ -190,10 +217,8 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
     else if (event.altKey && key === 'arrowright') command('forward')
     else if (event.altKey || (!(event.ctrlKey || event.metaKey) && key !== 'f5')) return false
     else if (key === 'l') select()
-    else if (key === 'r' || key === 'f5') {
-      if (page?.error) navigate(current)
-      else if (page) command(event.shiftKey ? 'hardReload' : 'reload')
-    } else return false
+    else if (key === 'r' || key === 'f5') reload(event.shiftKey)
+    else return false
     return true
   }
 
@@ -201,6 +226,7 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
   const receive = useRef<(m: Message) => void>(() => {})
   receive.current = (m) => {
     if (m.type === 'rejected') {
+      submitted.current = undefined
       reject(true)
       if (active) select()
       return
@@ -211,7 +237,11 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
       return
     }
     setPage(m)
-    edit((value) => (value === m.url ? undefined : value))
+    // A retry, redirect or late response must not consume a newer edit.
+    if (submitted.current === m.url) {
+      submitted.current = undefined
+      edit(undefined)
+    }
     if (m.loading || m.error) return
     // Query strings and fragments can contain sign-in responses. Keep them
     // within the live tab instead of automatically syncing them to Core.
@@ -231,8 +261,16 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
   useEffect(() => {
     if (!active || started.current) return
     started.current = true
-    if (tab.url) navigate(tab.url)
-    else select()
+    if (tab.url) {
+      const url = address(tab.url)
+      if (url) api?.navigate(id, url)
+      else reject(true)
+    }
+    const restored = addressEdits.get(tab)
+    if (restored) {
+      input.current?.focus()
+      input.current?.setSelectionRange(restored.start, restored.end)
+    } else if (!tab.url) select()
   }, [active, tab.url])
   useLayoutEffect(() => {
     if (api && active && ready && slot.current) return track(slot.current, (rect) => api.place(id, rect))
@@ -253,7 +291,7 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
     return () => window.removeEventListener('keydown', key)
   })
 
-  const reload = page?.loading ? '중지' : page?.error ? '다시 시도' : '새로고침'
+  const reloadLabel = page?.loading ? '중지' : page?.error ? '다시 시도' : '새로고침'
   const pin = '보드에 링크 카드로 저장'
   const copy = '주소 복사'
   return (
@@ -262,7 +300,7 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
         className="d-row d-toolbar"
         onSubmit={(event) => {
           event.preventDefault()
-          navigate(draft ?? current)
+          submit()
         }}
       >
         <button
@@ -285,10 +323,10 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
         </button>
         <button
           type="button"
-          title={reload}
-          aria-label={reload}
+          title={reloadLabel}
+          aria-label={reloadLabel}
           disabled={!page}
-          onClick={() => (page?.error ? navigate(current) : command(page?.loading ? 'stop' : 'reload'))}
+          onClick={() => (page?.loading ? command('stop') : reload())}
         >
           {page?.loading ? <X /> : <RefreshCw />}
         </button>
@@ -303,6 +341,7 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
           value={draft ?? current}
           onFocus={(event) => event.target.select()}
           onChange={(event) => {
+            submitted.current = undefined
             edit(event.target.value)
             reject(false)
           }}
@@ -310,6 +349,7 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
             if (event.nativeEvent.isComposing) return
             if (event.key === 'Escape') {
               event.preventDefault()
+              submitted.current = undefined
               edit(undefined)
               reject(false)
               if (draft === undefined && ready) command('focus')
@@ -329,9 +369,10 @@ export function LocalWeb({ tab, patch, active, p }: Props) {
               await navigator.clipboard.writeText(current)
               notify('주소를 복사했습니다.')
             } catch {
-              edit(undefined)
-              requestAnimationFrame(select)
-              notify('선택한 주소를 직접 복사하세요.')
+              if (input.current?.value === current && input.current.checkVisibility()) {
+                select()
+                notify('선택한 주소를 직접 복사하세요.')
+              } else notify('주소를 복사할 수 없습니다.')
             }
           }}
         >

@@ -1,4 +1,5 @@
 import type { Module } from '../contract.ts'
+import { installTrash } from './trash.ts'
 import { installAreas } from './areas.ts'
 import { installTabs } from './tabs.ts'
 import { installBoard } from './board.ts'
@@ -9,6 +10,7 @@ export const installDesk: Module = async (ctx) => {
   installAreas(ctx)
   installTabs(ctx)
   installBoard(ctx)
+  installTrash(ctx)
   installFiles(ctx)
   installDocuments(ctx)
 }

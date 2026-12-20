@@ -25,7 +25,14 @@ export const labels = {
   studio: '캐릭터제작소'
 }
 export type Section = keyof typeof labels
-export type Route = { section: Section; id?: string; key: number; returnTo?: string }
+export type Route = {
+  section: Section
+  id?: string
+  channelId?: string
+  workspaceWide?: boolean
+  key: number
+  returnTo?: string
+}
 export type Spotlight = Extract<ServerEvent, { type: 'aibo:spotlight' | 'anchor:takeover' }>
 export type RefChip = { id: string; title: string }
 export type Host = ShellProps & {
@@ -34,11 +41,11 @@ export type Host = ShellProps & {
   root: string
   notify: (s: string, undo?: () => void) => void
   run: (f: () => Promise<unknown>, success?: string) => void
-  go: (s: Section, id?: string) => void
+  go: (s: Section, id?: string, channelId?: string) => void
   open: NonNullable<WorkViewProps['onOpen']>
   insert: (p: string, type: 'material' | 'live_ref', payload: BoardCard['payload']) => Promise<BoardCard>
   focus: (p: string, id?: string) => void
-  ask: (p: string, text: string, ids?: string[]) => Promise<void>
+  ask: (p: string, text: string, ids?: string[], retryId?: string) => Promise<boolean>
   chooseRefs: (p: string, refs: RefChip[]) => void
 }
 export const Context = createContext<Host | null>(null)
@@ -73,6 +80,7 @@ export function failure(e: unknown) {
       area_name_taken: '이 프로젝트에서 이미 사용 중인 작업공간 이름입니다.',
       worktree_failed:
         '워크트리를 만들지 못했습니다. 기준 저장소의 첫 커밋과 새 브랜치 이름을 확인하세요.',
+      unavailable_model: '선택한 모델이 설치된 에이전트의 목록에 없습니다. 모델을 다시 선택하세요.',
       host_unavailable: '설치 위치와 에이전트를 다시 확인하세요.',
       missing_tool: '선택한 실행 위치에 에이전트가 없습니다.',
       folder_missing: '폴더가 이동되었거나 열 수 없습니다.',

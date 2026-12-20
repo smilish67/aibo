@@ -12,9 +12,10 @@ export async function catalog(host: string, signal?: AbortSignal): Promise<Model
   const raw = await run(await launch(host, 'agy', ['models'], tmpdir()), 22000, signal)
   const choices = new Map<string, string>()
   for (const line of raw.split(/\r?\n/)) {
-    const [key, name] = line.split('\t')
-    if (name && AgentChoice.shape.model.safeParse(key).success)
-      choices.set(key, name.trim().slice(0, 128))
+    const fields = line.split('\t')
+    if (fields.length !== 2) continue
+    const [key, name] = fields.map((value) => value.trim())
+    if (name && AgentChoice.shape.model.safeParse(key).success) choices.set(key, name.slice(0, 128))
   }
   return [...choices].map(([id, name]) => ({ id, name }))
 }

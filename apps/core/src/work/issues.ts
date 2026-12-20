@@ -198,9 +198,10 @@ export function issues(ctx: Context) {
   })
   app.patch(path, async (req) => {
     const a = await actor(ctx, req)
-    const { expected, ...patch } = input
+    const { expected, attachmentChange, ...patch } = input
       .partial()
       .extend({
+        attachmentChange: z.strictObject({ id: Id, action: z.enum(['add', 'remove']) }).optional(),
         archived: z.boolean().optional(),
         expected: z
           .strictObject({
@@ -215,6 +216,15 @@ export function issues(ctx: Context) {
     const row = await db.transaction(async (tx) => {
       await lockIssueProject(tx, a, params(req).issueId)
       const prev = await issue(tx, a, params(req).issueId, true)
+      // A file upload can outlive another editor's changes. Merge the one
+      // link under the issue lock, keeping the existing file checks below.
+      if (attachmentChange) {
+        if (patch.attachmentIds) fail(400, 'ambiguous_attachments')
+        const ids = new Set(prev.attachments.map((file) => file.id))
+        if (attachmentChange.action === 'add') ids.add(attachmentChange.id)
+        else ids.delete(attachmentChange.id)
+        patch.attachmentIds = attributes.attachmentIds.parse([...ids])
+      }
       // Compare the edited fields under the same lock as the update. A
       // parallel priority or label edit need not invalidate a title change.
       if (expected)
@@ -295,15 +305,24 @@ export function issues(ctx: Context) {
   })
   app.post(path + '/comments', async (req) => {
     const a = await actor(ctx, req)
-    const { bodyMd } = z.strictObject({ bodyMd: bodyText }).parse(req.body)
+    const { bodyMd, clientCommentId } = z
+      .strictObject({ bodyMd: bodyText, clientCommentId: z.uuid().optional() })
+      .parse(req.body)
     const { row, comment } = await db.transaction(async (tx) => {
       await lockIssueProject(tx, a, params(req).issueId)
       const row = await issue(tx, a, params(req).issueId, true)
       if (row.archivedAt) fail(409, 'issue_archived')
+      const id = clientCommentId ?? randomUUID()
       const comment = await tx.one(
-        sql`INSERT INTO issue_comments(id,issue_id,author_id,author_type,body_md) VALUES(${randomUUID()},${row.id},${a.user.id},'user',${bodyMd}) RETURNING ${commentFields}`
+        sql`INSERT INTO issue_comments(id,issue_id,author_id,author_type,body_md) VALUES(${id},${row.id},${a.user.id},'user',${bodyMd}) ON CONFLICT(id) DO NOTHING RETURNING ${commentFields}`
       )
-      return { row, comment }
+      if (comment) return { row, comment }
+      // A lost response must not duplicate the post or replay a different
+      // user's content. The issue and membership checks still run on retry.
+      const previous = await tx.one(
+        sql`SELECT ${commentFields} FROM issue_comments WHERE id=${id} AND issue_id=${row.id} AND author_id=${a.user.id} AND author_type='user' AND body_md=${bodyMd}`
+      )
+      return { row, comment: previous ?? fail(409, 'comment_conflict') }
     })
     await changed(ctx, a, row)
     return comment

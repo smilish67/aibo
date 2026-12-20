@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Mapped timeline boundaries, empty states, pin errors and thread composition to Aibo feeds and pane placement.
+ * 2026-12-20: Gate invitations on available recipients and suppress writing on denied history.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ChannelTimeline.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ThreadPanel.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/pins-panel.tsx
@@ -63,7 +64,12 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
   const { room, w, members, p } = chat
   const { options } = useBuzz()
   const Icon = roomIcon(room)
-  const joined = members.some((x) => x.userId === p.userId)
+  const joined = !!room.joinedAt
+  const canInvite =
+    room.createdBy === p.userId &&
+    room.canWrite &&
+    members.length > 0 &&
+    w.people.some((x) => !members.some((member) => member.userId === x.id))
   const dm = room.kind.endsWith('dm')
   return (
     <div className="bz-begin">
@@ -103,7 +109,7 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
               채널 참여
             </button>
           )}
-          {room.createdBy === p.userId && room.canWrite && (
+          {canInvite && (
             <button onClick={() => options(room)}>
               <Users />
               멤버 초대
@@ -150,7 +156,10 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
             {feed.error ? (
               <>
                 <div className="bz-state" role="alert">
-                  메시지를 불러오지 못했습니다.<button onClick={feed.reload}>다시 시도</button>
+                  {feed.error === 'denied'
+                    ? '메시지를 볼 권한이 없습니다.'
+                    : '메시지를 불러오지 못했습니다.'}
+                  <button onClick={feed.reload}>다시 시도</button>
                 </div>
                 {feed.error === 'offline' &&
                   feed.rows
@@ -238,6 +247,7 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
         />
       </div>
       {mode === 'main' &&
+        feed.error !== 'denied' &&
         (room.canWrite ? (
           <Composer chat={chat} feed={feed} target={target} consume={() => setTarget(undefined)} />
         ) : (
@@ -425,7 +435,12 @@ export function Conversation({
           <button className="bz-mobile" aria-label="대화 목록 열기" onClick={navigate}>
             <Menu />
           </button>
-          <button className="bz-title" title="대화 정보" onClick={() => options(room)}>
+          <button
+            className="bz-title"
+            data-aibo-room={room.id}
+            title="대화 정보"
+            onClick={() => options(room)}
+          >
             <Icon />
             <strong>{room.name}</strong>
             <ChevronDown />

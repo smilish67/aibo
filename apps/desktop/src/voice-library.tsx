@@ -24,16 +24,23 @@ export function VoiceLibrary() {
   const [job, work] = useState('')
   const [message, report] = useState('')
   const [rev, refresh] = useState(0)
+  const [loadError, loadFailed] = useState('')
+  const [voiceError, voicesFailed] = useState(false)
   const url = root + '/desktop/voices'
   useEffect(() => {
     const ctrl = new AbortController()
     const { signal } = ctrl
+    loadFailed('')
+    voicesFailed(false)
     const load = async () => {
       const value = await client.request<Status>(url, { signal })
       if (!signal.aborted) show(value)
     }
     void load().catch((e) => {
-      if (!signal.aborted) report(failure(e))
+      if (signal.aborted) return
+      show(undefined)
+      details(undefined)
+      loadFailed(failure(e))
     })
     void client.request<{ voices: string[] }>(root + '/voice/health', { signal }).then(
       (v) => {
@@ -45,7 +52,9 @@ export function VoiceLibrary() {
           )
       },
       () => {
-        if (!signal.aborted) list([])
+        if (signal.aborted) return
+        list(undefined)
+        voicesFailed(true)
       }
     )
     return () => ctrl.abort()
@@ -69,17 +78,23 @@ export function VoiceLibrary() {
   }
   function setup() {
     void run('Piper 엔진을 내려받고 있습니다…', async () => {
-      show(await client.request<Status>(url + '/setup', post()))
+      const status = await client.request<Status>(url + '/setup', post())
+      show(status)
+      if (!status.ready) return 'Piper를 시작할 수 없습니다. 설치 목록을 새로고침하세요.'
       changed()
+      if (scan?.found.length) return 'Piper를 설치했습니다. 확인한 모델을 설치하세요.'
       return 'Piper를 설치했습니다. 음성 파일이 있는 폴더를 선택하세요.'
     })
   }
   async function pick() {
     const directory = await window.aiboPC?.pickDirectory('voice')
     if (!directory) return ''
+    details(undefined)
     const data = await client.request<Omit<Found, 'directory'>>(url + '/inspect', post(directory))
     details({ ...data, directory })
-    return data.found.length ? '' : '이 폴더에 호환되는 음성 모델이 없습니다.'
+    return data.found.length
+      ? ''
+      : '이 폴더에서 호환되는 모델을 찾지 못했습니다. .onnx와 .onnx.json 파일을 확인하세요.'
   }
   function install(directory: FolderSelection, name: string) {
     void run('음성 모델을 복사하고 확인하는 중…', async () => {
@@ -96,7 +111,7 @@ export function VoiceLibrary() {
     })
   }
   return (
-    <div className="pc-voices">
+    <div className="pc-voices" style={{ overflowWrap: 'anywhere' }}>
       <div className="d-row">
         <h3>설치된 음성</h3>
         <button
@@ -105,6 +120,7 @@ export function VoiceLibrary() {
           title="설치 목록 새로고침"
           disabled={!!job}
           onClick={() => {
+            report('')
             refresh((n) => n + 1)
             changed()
           }}
@@ -127,71 +143,78 @@ export function VoiceLibrary() {
           <small>Piper · {model.id}</small>
         </div>
       ))}
-      {(!voices || !state) && !message && <small>이 PC의 음성을 찾고 있습니다…</small>}
+      {loadError && <small role="alert">{loadError}</small>}
+      {voiceError && (
+        <small role="alert">Windows 화자를 확인하지 못했습니다. 목록을 새로고침하세요.</small>
+      )}
+      {(!voices || !state) && !loadError && !voiceError && <small>이 PC의 음성을 찾고 있습니다…</small>}
       {state && voices && !state.installed.length && !voices.length && (
         <small>이 PC에 설치된 음성이 없습니다.</small>
       )}
-      <details open={!!scan || !!state?.installing || !!job || undefined}>
-        <summary>내 음성 모델 가져오기</summary>
-        <div className="d-stack">
-          <small>
-            사용 권한이 있는 Piper 모델의 .onnx 파일과 같은 이름의 .onnx.json 설정 파일을 한 폴더에
-            준비하세요. 설치한 모델은 이 PC에서만 사용합니다.
-          </small>
-          {!state?.ready && state && !state.python && (
-            <p>Windows용 Python 3.10~3.13(64비트)을 기본 경로에 설치한 뒤 목록을 새로고침하세요.</p>
-          )}
-          {state && !state.ready && state.python && (
-            <>
-              <small>
-                Python {state.python}을 찾았습니다. PyPI에서 약 70MB를 받아 아이보 전용 폴더에
-                설치합니다.
-              </small>
-              <button type="button" disabled={!!job || state.installing} onClick={setup}>
-                <Download />
-                {state.installing ? 'Piper 설치 중…' : 'Piper 엔진 설치'}
-              </button>
-            </>
-          )}
-          {state?.ready && (
-            <button
-              disabled={!!job || !window.aiboPC}
-              type="button"
-              onClick={() => void run('모델 확인 중…', pick)}
-            >
-              <FolderOpen />
-              모델 폴더 선택
-            </button>
-          )}
-          {scan && (
-            <>
-              <small title={scan.directory.path} className="d-truncate">
-                {scan.directory.path}
-              </small>
-              {scan.found.map((model) => (
-                <div className="pc-voice" key={model.file}>
-                  <span>
-                    {model.file}
-                    <small>{describe(model)}</small>
-                  </span>
-                  <button
-                    type="button"
-                    disabled={!!job}
-                    onClick={() => install(scan.directory, model.file)}
-                  >
-                    설치
-                  </button>
-                </div>
-              ))}
-              {!!scan.skipped && (
+      {state && (
+        <details open={!!scan || !!state.installing || !!job || undefined}>
+          <summary>내 음성 모델 가져오기</summary>
+          <div className="d-stack">
+            <small>
+              사용 권한이 있는 Piper 모델의 .onnx 파일과 같은 이름의 .onnx.json 설정 파일을 한 폴더에
+              준비하세요. 설치한 모델은 이 PC에서만 사용합니다.
+            </small>
+            {!state.ready && !state.python && (
+              <p>Windows용 Python 3.10~3.13(64비트)을 기본 경로에 설치한 뒤 목록을 새로고침하세요.</p>
+            )}
+            {!state.ready && state.python && (
+              <>
                 <small>
-                  지원하지 않는 형식이거나 설정을 읽을 수 없는 파일 {scan.skipped}개를 제외했습니다.
+                  Python {state.python}을 찾았습니다. PyPI에서 약 70MB를 받아 아이보 전용 폴더에
+                  설치합니다.
                 </small>
-              )}
-            </>
-          )}
-        </div>
-      </details>
+                <button type="button" disabled={!!job || state.installing} onClick={setup}>
+                  <Download />
+                  {state.installing ? 'Piper 설치 중…' : 'Piper 엔진 설치'}
+                </button>
+              </>
+            )}
+            {window.aiboPC && (
+              <button disabled={!!job} type="button" onClick={() => void run('모델 확인 중…', pick)}>
+                <FolderOpen />
+                모델 폴더 선택
+              </button>
+            )}
+            {scan && (
+              <>
+                <small title={scan.directory.path} className="d-truncate">
+                  {scan.directory.path}
+                </small>
+                {!!scan.found.length && !state.ready && (
+                  <small>
+                    파일과 설정을 확인했습니다. 모델을 설치하고 재생하려면 Piper 엔진이 필요합니다.
+                  </small>
+                )}
+                {scan.found.map((model) => (
+                  <div className="pc-voice" key={model.file}>
+                    <span>
+                      {model.file}
+                      <small>{describe(model)}</small>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!!job || !state.ready}
+                      onClick={() => install(scan.directory, model.file)}
+                    >
+                      설치
+                    </button>
+                  </div>
+                ))}
+                {!!scan.skipped && (
+                  <small>
+                    지원하지 않는 형식이거나 설정을 읽을 수 없는 파일 {scan.skipped}개를 제외했습니다.
+                  </small>
+                )}
+              </>
+            )}
+          </div>
+        </details>
+      )}
       {(job || message) && <small role="status">{job || message}</small>}
     </div>
   )

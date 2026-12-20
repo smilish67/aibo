@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RequestError, post } from '@aibo/client'
 import { WebLink } from '@aibo/work-ui'
+import { Report } from './report'
 import type { BoardCard, Tab } from '@aibo/protocol'
 import {
   ArrowRight,
@@ -251,18 +252,21 @@ export function Viewer({
   drafts
 }: Surface & { card?: BoardCard; refresh: () => void; drafts: Map<string, TabDraft> }) {
   const { client, run, writable } = useHost()
-  const attachment = string(card?.payload.attachmentId)
+  const report = card?.cardType === 'artifact' && card.payload.artifactType === 'document'
+  const attachment = report ? '' : string(card?.payload.attachmentId)
   const url = attachment ? path + '/files/' + encodeURIComponent(attachment) : undefined
   const [media, set] = useState<{
     src?: string
     kind: 'image' | 'video' | 'audio' | 'text' | 'binary'
     text?: string
+    markdown?: boolean
   }>()
   const [failed, fail] = useState(false)
   const [original, compare] = useState<{ name: string; text: string }>()
   const baseline = useRef<HTMLInputElement>(null)
   const [retry, load] = useState(0)
   const [edit, write] = useState<TabDraft | undefined>(() => drafts.get(tab.id))
+  const [readMode, setReadMode] = useState<boolean>()
   useEffect(() => {
     if (edit) drafts.set(tab.id, edit)
     return () => {
@@ -302,10 +306,10 @@ export function Viewer({
       if (
         blob.size <= 1500000 &&
         (/^(text\/|application\/(json|xml))/.test(mime) ||
-          /\.(md|txt|csv|srt|vtt|json|tsx?|jsx?|css|py|html)$/i.test(tab.title))
+          /\.(md|markdown|txt|csv|srt|vtt|json|tsx?|jsx?|css|py|html)$/i.test(tab.title))
       ) {
         const text = await blob.text()
-        if (!dead) set({ kind: 'text', text })
+        if (!dead) set({ kind: 'text', text, markdown: mime === 'text/markdown' })
       } else set({ kind: 'binary' })
     }
     void preview().catch(() => {
@@ -319,13 +323,49 @@ export function Viewer({
   }, [url, retry])
   if (!card) return <div className="d-empty">자료가 없거나 접근할 수 없습니다.</div>
   const d = card.payload
-  const saved =
-    media?.text ??
-    (d.manifest ? JSON.stringify(d.manifest, null, 2) : string(d.text) || string(d.summary))
+  const saved = report
+    ? string(d.text)
+    : (media?.text ??
+      (d.manifest ? JSON.stringify(d.manifest, null, 2) : string(d.text) || string(d.summary)))
   const body = edit?.text ?? saved
   const before =
     original?.text ?? edit?.base ?? (typeof d.previousText === 'string' ? d.previousText : saved)
   const editable = writable && !url && card.cardType === 'material'
+  const textMaterial =
+    card.cardType === 'material' &&
+    !d.manifest &&
+    (url ? media?.kind === 'text' : typeof d.text === 'string')
+  const markdownFile =
+    media?.markdown ||
+    /\.(md|markdown)$/i.test(tab.title) ||
+    d.format === 'markdown' ||
+    d.mimeType === 'text/markdown'
+  // Keep ordinary notes in their editor. Preview the current draft without saving it.
+  const markdown =
+    textMaterial &&
+    (markdownFile ||
+      (!url && /^ {0,3}(?:#{1,6}\s|[-*+]\s|\d+\.\s|>\s|`{3}|~{3}|\|.+\|)|\*\*|\]\(/m.test(body)))
+  const showReport = report || (markdown && (!editable || (readMode ?? (markdownFile && !edit))))
+  const changesButton = (!url || media?.kind === 'text') && (
+    <button aria-pressed={!!tab.viewChanges} onClick={() => patch({ viewChanges: !tab.viewChanges })}>
+      <FileDiff />
+      변경점 보기
+    </button>
+  )
+  if (!tab.viewChanges && showReport) {
+    return (
+      <Report
+        result={report ? card : undefined}
+        id={card.id}
+        title={tab.title}
+        source={body}
+        download={url}
+      >
+        {editable && <button onClick={() => setReadMode(false)}>편집</button>}
+        {changesButton}
+      </Report>
+    )
+  }
   return (
     <section className="d-view">
       <div className="d-row d-toolbar">
@@ -337,15 +377,10 @@ export function Viewer({
             다운로드
           </a>
         )}
-        {(!url || media?.kind === 'text') && (
-          <button
-            aria-pressed={!!tab.viewChanges}
-            onClick={() => patch({ viewChanges: !tab.viewChanges })}
-          >
-            <FileDiff />
-            변경점 보기
-          </button>
+        {editable && !tab.viewChanges && markdown && (
+          <button onClick={() => setReadMode(true)}>미리보기</button>
         )}
+        {changesButton}
         {editable && (
           <button
             disabled={!edit}

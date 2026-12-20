@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Extended the device preference store for account/workspace JSON preferences, drafts and local focus deadlines.
+ * 2026-12-20: Respect an explicit share choice on an empty reply until content is cleared.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/device-preference.ts
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/focus/state.ts
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -215,7 +216,7 @@ export function useDraft(key: string) {
   }
   function change(patch: Partial<Draft>) {
     const next = { ...current.current, ...patch }
-    if ((!next.text && !next.files.length) || next.target) next.share = false
+    if ((!next.text && !next.files.length && !patch.share) || next.target) next.share = false
     editing.current = !!(next.text || next.files.length || next.target)
     persist(next)
   }

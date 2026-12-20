@@ -14,6 +14,7 @@ import { CharacterManifest, Emotion, Id } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
 import { fail, type Module } from '../contract.ts'
 import { Handle, asset, inspectMount, installZip } from './mount.ts'
+import { inspectStudio } from './studio-assets.ts'
 import { voiceStream } from './stream.ts'
 
 const base = '/api/workspaces/:workspaceId'
@@ -170,6 +171,7 @@ export const installCharacters: Module = async (ctx) => {
     const next = CharacterManifest.parse(req.body)
     if (next.handle !== handle || next.live2d.modelJsonPath !== current.manifest.live2d.modelJsonPath)
       fail(400, 'mount_immutable')
+    await inspectStudio(root, current.manifest).catch(() => fail(422, 'invalid_mount'))
     await ctx.security.guard(actor, { action: 'character.edit', tier: 1, label: '캐릭터 설정 변경' })
     return save(actor.workspaceId, next)
   })
@@ -178,7 +180,7 @@ export const installCharacters: Module = async (ctx) => {
     const { workspaceId } = actor
     const { handle } = z.object({ handle: Handle }).parse(req.params)
     const character = await find(workspaceId, handle)
-    await inspectMount(join(root, handle), handle).catch(() => fail(422, 'invalid_mount'))
+    await inspectStudio(root, character.manifest).catch(() => fail(422, 'invalid_mount'))
     await ctx.security.guard(actor, { action: 'character.activate', tier: 1, label: '활성 캐릭터 변경' })
     await db.transaction(async (tx) => {
       if (tx.dialect === 'pg')
@@ -201,7 +203,7 @@ export const installCharacters: Module = async (ctx) => {
     const { file, info, type } = await asset(join(root, handle), name, runtime)
     const etag = '"' + info.size + '-' + info.mtimeMs + '"'
     reply
-      .header('Cache-Control', 'private, max-age=3600')
+      .header('Cache-Control', 'private, no-cache')
       .header('ETag', etag)
       .header('X-Content-Type-Options', 'nosniff')
       .header('Cross-Origin-Resource-Policy', 'same-origin')
@@ -220,23 +222,39 @@ export const installCharacters: Module = async (ctx) => {
     const voiceIds: string[] = local
       ? [...local[0].map((v) => 'Windows · ' + v.name), ...local[1].voices]
       : []
-    let ready = false
+    let workerReady = false
+    let workerTtsReady = false
     const remote = await localVoice(ctx, actor)
     if (remote)
       try {
         const response = await worker(remote, '/health', { signal: AbortSignal.timeout(2500) })
         const info = z
-          .object({ ready: z.boolean(), voices: z.array(z.string()).default([]) })
+          .object({
+            ready: z.boolean(),
+            tts: z.object({ ready: z.boolean() }).optional(),
+            voices: z.array(z.string()).default([])
+          })
           .parse(await response.json())
-        ready = info.ready
-        voiceIds.push(...info.voices)
+        workerReady = info.ready
+        // The worker's aggregate status requires STT too. /speak only needs
+        // synthesis and accepts the IDs defined by SpeakVoiceOverride.
+        workerTtsReady = info.tts?.ready ?? info.ready
+        if (workerTtsReady)
+          for (const id of info.voices)
+            if (
+              /^[A-Za-z0-9][A-Za-z0-9_.: -]{0,127}$/.test(id) &&
+              id === id.trim() &&
+              !id.includes('..')
+            )
+              voiceIds.push(id)
       } catch {
         /* A disconnected optional worker does not disable installed local voices. */
       }
     return {
-      workerReady: ready,
-      ready: ready || (!!local && local[0].length + local[1].voices.length > 0),
-      voices: [...new Set(voiceIds)]
+      workerReady,
+      workerTtsReady,
+      ready: workerTtsReady || voiceIds.length > 0,
+      voices: [...new Set(voiceIds.filter((v) => v.length <= 200))]
     }
   })
   app.post(base + '/voice/speak', async (req, reply) => {

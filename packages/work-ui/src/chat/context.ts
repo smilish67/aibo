@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { Channel } from '@aibo/protocol'
 import type { Settings } from './preferences.ts'
 import type { useTransfers } from './transfers.ts'
 import type { Room } from '../feed.ts'
@@ -10,7 +11,7 @@ export type Workspace = Settings & {
   guest: boolean
   rooms: Room[]
   active?: Room
-  select: (room: Room, messageId?: string, firstUnread?: boolean) => void
+  select: (room: Channel, messageId?: string, firstUnread?: boolean) => void
   create: (kind?: string, group?: string) => void
   options: (room: Room) => void
   explore: (view: 'activity' | 'search', roomId?: string) => void

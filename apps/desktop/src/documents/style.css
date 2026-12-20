@@ -113,8 +113,17 @@
   margin-top: 2px;
   color: var(--muted);
 }
-.dp-entry button:last-child {
+.dp-entry button:not(:first-child) {
   padding: 5px;
+}
+.dp-entry[aria-busy='true'] {
+  opacity: 0.6;
+}
+.dp-entry .dp-trash:hover {
+  color: #f9a89e;
+}
+.dp-entry:not(:hover):not(:focus-within) .dp-set-home[aria-pressed='false'] {
+  opacity: 0;
 }
 .dp-entry button[aria-pressed='true'],
 .dp-header .dp-favorite[aria-pressed='true'] {

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bot, ChevronRight, FolderOpen, RefreshCw, Settings2, Terminal, X } from 'lucide-react'
+import { RequestError } from '@aibo/client'
 import type {
   AgentChoice,
   DesktopSettings,
@@ -32,6 +33,19 @@ const names = {
 export const agentLabel = (id: keyof typeof names) => names[id]
 export const modelLabel = (model?: string) =>
   model === 'gemini-4-neon-high' ? 'Gemini Neon (High)' : model
+export function brainLabel(status?: DesktopStatus, showHost = false) {
+  const brain = status?.settings.brain
+  if (!brain || brain.agent === 'off') return
+  const machine = status?.machines.find((h) => h.id === brain.host)
+  if (!machine?.agents.includes(brain.agent)) return agentLabel(brain.agent) + ' · 설치 확인 필요'
+  return [
+    agentLabel(brain.agent),
+    modelLabel(brain.model) || (showHost ? '기본 모델' : undefined),
+    showHost ? machine.name : undefined
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 type Tab = 'brain' | 'agents' | 'appearance' | 'voice'
 type Controller = {
   dialog?: ReactNode
@@ -82,6 +96,7 @@ export function Machine({ children }: { children: ReactNode }) {
       })
   }
   useEffect(() => {
+    set(undefined)
     load()
     return () => {
       index.current++
@@ -116,15 +131,28 @@ export function Machine({ children }: { children: ReactNode }) {
     refresh: () => load(true),
     open: (value = 'brain') => show(value),
     save: async (settings) => {
+      if (pending || !status) throw new RequestError(409, 'busy')
       const key = ++index.current
-      const result = await client.request<DesktopStatus>(
-        path,
-        updated('PUT', { settings, character: status?.character })
-      )
-      if (key !== index.current) return
-      set(result)
-      loading(false)
-      notify('이 PC에 설정을 저장했습니다.')
+      loading(true)
+      try {
+        const result = await client.request<DesktopStatus>(
+          path,
+          updated('PUT', { settings, character: status.character })
+        )
+        if (key !== index.current) return
+        set(result)
+        failed(undefined)
+        notify('이 PC에 설정을 저장했습니다.')
+      } catch (e) {
+        if (key === index.current && e instanceof RequestError && e.code === 'character_changed') {
+          notify(failure(e))
+          set(undefined)
+          load()
+        }
+        throw e
+      } finally {
+        if (key === index.current) loading(false)
+      }
     }
   }
   useEffect(() => {
@@ -171,39 +199,51 @@ type ChoiceProps = {
   brain?: boolean
   agentOnly?: boolean
   label?: string
+  choices?: Map<string, AgentChoice>
+  catalogs?: WeakMap<ExecutionMachine, Model[]>
 }
 type Model = { id: string; name: string }
-const catalog = new Map<string, Promise<Model[]>>()
-export function AgentPicker({ host, selected, change, brain, label, agentOnly }: ChoiceProps) {
+export function AgentPicker({
+  host,
+  selected,
+  change,
+  brain,
+  label,
+  agentOnly,
+  choices,
+  catalogs
+}: ChoiceProps) {
   const { client, root } = useHost()
   const { status } = usePC()
   const machine = status?.machines.find((m) => m.id === host)
   const agents = machine?.agents.filter((id) => !brain || id === 'agy' || id === 'codex') ?? []
-  const [items, update] = useState<Model[]>()
+  const localChoices = useRef(new Map<string, AgentChoice>())
+  const remembered = choices ?? localChoices.current
+  const localCatalogs = useRef(new WeakMap<ExecutionMachine, Model[]>())
+  const known = catalogs ?? localCatalogs.current
+  const [items, update] = useState<Model[] | null>()
   const [retry, load] = useState(0)
-  const [error, setError] = useState(false)
-  const agy = selected.agent === 'agy'
+  const agy = selected.agent === 'agy' && agents.includes('agy')
+  // An omitted brain model means Neon in Core, whereas a terminal inherits AGY's own default.
+  const model = selected.model ?? (brain && agy ? 'gemini-4-neon-high' : '')
+  const stale = !!model && machine && known.get(machine)?.some((item) => item.id === model) === false
   useEffect(() => {
     update(undefined)
-    setError(false)
-    if (!agy || !agents.includes('agy')) return
+    if (!agy || !machine) return
+    const controller = new AbortController()
     const path = root + '/desktop/models?host=' + encodeURIComponent(host)
-    let active = true
-    if (retry) catalog.delete(path)
-    if (!catalog.has(path)) catalog.set(path, client.request<Model[]>(path))
-    catalog.get(path)!.then(
+    client.request<Model[]>(path, { signal: controller.signal }).then(
       (list) => {
-        if (active) update(list)
+        if (controller.signal.aborted) return
+        if (list.length) known.set(machine, list)
+        update(list)
       },
       () => {
-        catalog.delete(path)
-        if (active) setError(true)
+        if (!controller.signal.aborted) update(null)
       }
     )
-    return () => {
-      active = false
-    }
-  }, [root, host, selected.agent, retry, machine?.agents.join()])
+    return () => controller.abort()
+  }, [client, root, host, agy, retry, machine, known])
   return (
     <div className="pc-pair">
       <label>
@@ -212,7 +252,13 @@ export function AgentPicker({ host, selected, change, brain, label, agentOnly }:
           value={selected.agent}
           onChange={(e) => {
             const agent = e.target.value as AgentChoice['agent']
-            change({ agent, model: agent === 'agy' ? 'gemini-4-neon-high' : undefined })
+            remembered.set(host + '/' + selected.agent, selected)
+            change(
+              remembered.get(host + '/' + agent) ?? {
+                agent,
+                model: agent === 'agy' ? 'gemini-4-neon-high' : undefined
+              }
+            )
           }}
         >
           {agentOnly ? (
@@ -236,17 +282,21 @@ export function AgentPicker({ host, selected, change, brain, label, agentOnly }:
           )}
         </select>
       </label>
-      {selected.agent !== 'shell' && (
+      {selected.agent !== 'shell' && agents.includes(selected.agent) && (
         <label>
           모델
           {agy ? (
             <select
-              value={selected.model ?? ''}
+              value={model}
+              ref={(el) => el?.setCustomValidity(stale ? '목록에서 사용할 모델을 선택하세요.' : '')}
               onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
             >
               {!brain && <option value="">AGY 기본값</option>}
-              {selected.model && !items?.some((i) => i.id === selected.model) && (
-                <option value={selected.model}>{modelLabel(selected.model)}</option>
+              {model && !items?.some((i) => i.id === model) && (
+                <option value={model} disabled={!!stale}>
+                  {modelLabel(model)}
+                  {stale ? ' · 목록에 없음' : ''}
+                </option>
               )}
               {items?.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -270,6 +320,7 @@ export function AgentPicker({ host, selected, change, brain, label, agentOnly }:
         <button
           type="button"
           className="pc-reload"
+          disabled={items === undefined}
           aria-label="모델 목록 다시 불러오기"
           title="모델 목록 다시 불러오기"
           onClick={() => load((i) => i + 1)}
@@ -277,9 +328,18 @@ export function AgentPicker({ host, selected, change, brain, label, agentOnly }:
           <RefreshCw size={15} />
         </button>
       )}
-      {error && (
-        <small role="status">모델을 불러오지 못했습니다. 해당 환경에서 AGY 로그인을 확인하세요.</small>
-      )}
+      {agy &&
+        (items === undefined ? (
+          <small role="status">모델을 확인하고 있습니다.</small>
+        ) : items === null ? (
+          <small role="status">모델을 불러오지 못했습니다. 해당 환경에서 AGY 로그인을 확인하세요.</small>
+        ) : !items.length ? (
+          <small role="status">모델 목록이 비어 있습니다. AGY 로그인을 확인한 뒤 다시 불러오세요.</small>
+        ) : stale ? (
+          <small role="status">
+            선택한 모델이 목록에 없습니다. 다른 모델을 선택하거나 목록을 다시 불러오세요.
+          </small>
+        ) : null)}
     </div>
   )
 }
@@ -297,15 +357,46 @@ function Settings({
 }) {
   const pc = usePC()
   const { character, go, client, root } = useHost()
-  const [draft, set] = useState(state.settings)
+  // Untouched defaults follow discovery. Explicit choices belong to this dialog and host.
+  const [edits, set] = useState<Partial<DesktopSettings>>({})
+  const draft = { ...state.settings, ...edits }
+  const brains = useRef(new Map<string, DesktopSettings['brain']>())
+  const sessions = useRef(new Map<string, AgentChoice>())
+  const brainModels = useRef(new Map<string, AgentChoice>())
+  const sessionModels = useRef(new Map<string, AgentChoice>())
+  // A successful rescan replaces the machine objects, retiring their model lists.
+  const catalogs = useRef(new WeakMap<ExecutionMachine, Model[]>())
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [voice, showVoice] = useState<string>()
   const patch = (data: Partial<DesktopSettings>) => set((s) => ({ ...s, ...data }))
   const brain = draft.brain
   const current = state.machines.find((m) => m.id === draft.preferredHost)
   const brainAgent = brain.agent === 'off' ? 'shell' : brain.agent
   const profile = character?.manifest.displayName ?? '아이보'
+  function checkChoice(tab: Tab, host: string, agent: AgentChoice['agent'], model?: string) {
+    const machine = state.machines.find((m) => m.id === host)
+    if (!machine || (agent !== 'shell' && !machine.agents.includes(agent))) {
+      select(tab)
+      throw new RequestError(422, machine ? 'missing_tool' : 'host_unavailable')
+    }
+    if (
+      agent === 'agy' &&
+      model &&
+      catalogs.current.get(machine)?.some((item) => item.id === model) === false
+    ) {
+      select(tab)
+      return false
+    }
+    return true
+  }
   return (
-    <div className="pc-settings">
+    <div className="pc-settings" inert={pc.pending}>
       <div className="pc-cats">
         {(Object.keys(tabs) as Tab[]).map((t) => (
           <button key={t} aria-pressed={page === t} onClick={() => select(t)}>
@@ -316,8 +407,14 @@ function Settings({
       <Entry
         label="저장"
         submit={async () => {
+          // The other settings page is unmounted, so native form validation cannot see it.
+          if (!checkChoice('brain', brain.host, brainAgent, brain.model ?? 'gemini-4-neon-high')) return
+          if (!checkChoice('agents', draft.preferredHost, draft.session.agent, draft.session.model))
+            return
           await pc.save(draft)
-          close()
+          if (draft.voicePort !== state.settings.voicePort)
+            window.dispatchEvent(new Event('aibo-voices-changed'))
+          if (mounted.current) close()
         }}
       >
         {page === 'brain' && (
@@ -327,10 +424,18 @@ function Settings({
               아이보와 대화할 때, 그리고 제작소에서 초안을 만들 때 사용할 모델입니다. 캐릭터별로
               저장됩니다.
             </p>
-            <HostSelect value={brain.host} change={(host) => patch({ brain: { agent: 'off', host } })} />
+            <HostSelect
+              value={brain.host}
+              change={(host) => {
+                brains.current.set(brain.host, brain)
+                patch({ brain: brains.current.get(host) ?? { agent: 'off', host } })
+              }}
+            />
             <AgentPicker
               host={brain.host}
               brain
+              choices={brainModels.current}
+              catalogs={catalogs.current}
               selected={{ agent: brainAgent, model: brain.model }}
               label="대화 에이전트"
               change={(choice) =>
@@ -358,19 +463,12 @@ function Settings({
           <>
             <div className="d-row">
               <h3>이 PC에서 찾은 에이전트</h3>
-              <button
-                type="button"
-                className="d-end"
-                disabled={pc.pending}
-                onClick={() => {
-                  catalog.clear()
-                  pc.refresh()
-                }}
-              >
+              <button type="button" className="d-end" disabled={pc.pending} onClick={pc.refresh}>
                 <RefreshCw />
                 {pc.pending ? '확인 중…' : '다시 찾기'}
               </button>
             </div>
+            {pc.error && <small role="alert">{pc.error}</small>}
             <div className="pc-agents">
               {state.machines.map((m) => (
                 <div key={m.id}>
@@ -385,17 +483,22 @@ function Settings({
             <p>새 작업공간과 에이전트 탭의 기본값입니다. 이미 열린 터미널은 그대로 유지됩니다.</p>
             <HostSelect
               value={draft.preferredHost}
-              change={(host) =>
+              change={(host) => {
+                sessions.current.set(draft.preferredHost, draft.session)
                 patch({
                   preferredHost: host,
-                  session: defaultSession(state.machines.find((m) => m.id === host))
+                  session:
+                    sessions.current.get(host) ??
+                    defaultSession(state.machines.find((m) => m.id === host))
                 })
-              }
+              }}
             />
             <AgentPicker
               host={draft.preferredHost}
               selected={draft.session}
-              change={(session) => patch({ session })}
+              choices={sessionModels.current}
+              catalogs={catalogs.current}
+              change={(session) => patch({ session, preferredHost: draft.preferredHost })}
               label="작업 에이전트"
             />
             {!current?.agents.length && (
@@ -464,7 +567,10 @@ function Settings({
                   max={65535}
                   placeholder="연결 안 함"
                   value={draft.voicePort ?? ''}
-                  onChange={(e) => patch({ voicePort: e.target.value ? Number(e.target.value) : null })}
+                  onChange={(e) => {
+                    showVoice(undefined)
+                    patch({ voicePort: e.target.value ? Number(e.target.value) : null })
+                  }}
                 />
               </label>
               <button
@@ -472,25 +578,38 @@ function Settings({
                 disabled={state.settings.voicePort !== draft.voicePort || !draft.voicePort}
                 onClick={async () => {
                   const health = await client
-                    .request<{ workerReady: boolean; voices: string[] }>(root + '/voice/health')
+                    .request<{ workerReady: boolean; workerTtsReady?: boolean; voices: string[] }>(
+                      root + '/voice/health'
+                    )
                     .catch(() => null)
+                  const voices = health?.voices.filter((v) => !/^(Windows|Piper) · /.test(v))
                   showVoice(
-                    health?.workerReady
-                      ? '연결됨 · ' +
-                          health.voices.filter((v) => !/^(Windows|Piper) · /.test(v)).join(', ')
-                      : '워커가 준비되지 않았습니다.'
+                    health?.workerReady || health?.workerTtsReady
+                      ? [
+                          health.workerReady ? '연결됨' : '음성 합성 가능 · 받아쓰기 준비 안 됨',
+                          voices?.length ? voices.join(', ') : '선택할 화자가 없습니다.'
+                        ].join(' · ')
+                      : '워커가 준비되지 않았습니다. 포트와 실행 상태를 확인하세요.'
                   )
+                  window.dispatchEvent(new Event('aibo-voices-changed'))
                 }}
               >
                 저장된 연결 확인
               </button>
               {voice && <small role="status">{voice}</small>}
             </details>
+            {draft.voicePort !== state.settings.voicePort && (
+              <small>포트를 저장하면 제작소에서 화자 목록을 다시 확인합니다.</small>
+            )}
             <button
               type="button"
+              disabled={draft.voicePort !== state.settings.voicePort}
               onClick={() => {
                 close()
-                go('studio')
+                requestAnimationFrame(() => {
+                  const focus = new Event('aibo-select-voice', { cancelable: true })
+                  if (window.dispatchEvent(focus)) go('studio')
+                })
               }}
             >
               캐릭터 제작소에서 목소리 선택
@@ -515,11 +634,7 @@ export function DesktopWelcome() {
         {pending
           ? '설치된 에이전트 확인 중…'
           : brain && brain.agent !== 'off'
-            ? [
-                agentLabel(brain.agent),
-                modelLabel(brain.model) || '기본 모델',
-                status?.machines.find((h) => h.id === brain.host)?.name
-              ].join(' · ')
+            ? brainLabel(status, true)
             : error || '아이보의 브레인 연결'}
       </span>
       <Settings2 />
@@ -529,14 +644,15 @@ export function DesktopWelcome() {
 export function VoiceSetup() {
   const pc = usePC()
   const { notify } = useHost()
-  if (!localReview) return null
+  if (!localReview || !pc.status) return null
+  const brain = pc.status.settings.brain
   return (
     <div className="pc-setup">
       <button type="button" onClick={() => pc.open('voice')}>
         음성 모델 관리
       </button>
       <button type="button" onClick={() => pc.open('brain')}>
-        브레인 선택
+        브레인 선택 · {agentLabel(brain.agent)}
       </button>
       {!!window.aiboPC && (
         <button
@@ -544,6 +660,9 @@ export function VoiceSetup() {
           onClick={() =>
             void window
               .aiboPC!.revealLibrary('characters')
+              .then((opened) => {
+                if (!opened) notify('캐릭터 폴더를 열지 못했습니다.')
+              })
               .catch(() => notify('캐릭터 폴더를 열지 못했습니다.'))
           }
         >

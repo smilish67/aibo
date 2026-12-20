@@ -44,7 +44,7 @@ async function core(data, site) {
   return app
 }
 
-export async function desktop(t, site) {
+export async function desktop(t, site, { empty = false } = {}) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
   let app, browser
   const errors = []
@@ -149,7 +149,7 @@ export async function desktop(t, site) {
     assert.equal(await active.getAttribute('data-project'), id)
     return id
   }
-  const id = await project('기록실', 'DOC')
+  const id = empty ? undefined : await project('기록실', 'DOC')
   const root = ws + '/projects/' + id
   async function note(name, body) {
     await button('메모').click()

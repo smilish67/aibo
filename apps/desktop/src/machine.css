@@ -302,3 +302,12 @@
 .pc-settings .pc-advanced small {
   margin-top: 6px;
 }
+
+@media (min-width: 701px) {
+  .d-assistant[data-expanded='true'] .d-portrait {
+    height: clamp(80px, 18vh, 160px);
+  }
+  .d-assistant[data-companion='true']:not(:has(.d-context)) .d-portrait {
+    height: min(var(--pc-portrait, 340px), max(92px, 56vh), max(80px, calc(100vh - 306px)));
+  }
+}

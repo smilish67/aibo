@@ -33,7 +33,7 @@ function description(state: Status) {
     case 'opening':
       return '터미널을 여는 중이에요.'
     case 'busy':
-      return '다른 창에서 실행 중이에요. 그 창에서 이 탭을 닫고 다시 시도하세요.'
+      return '다른 창에서 실행 중이에요. 그 창에서 프로세스를 종료한 뒤 다시 시도하세요.'
     case 'error':
       return '터미널을 열거나 연결을 유지할 수 없어요. 작업 폴더와 실행 프로그램을 확인하세요.'
     case 'stopped':
@@ -50,10 +50,16 @@ export function LocalTerminal(props: Props) {
   return <Pane key={JSON.stringify([props.p, props.areaId, props.tab.id])} {...props} />
 }
 
+// Undo reinserts the original tab. A late save of the new tab can still set
+// autoStart after Undo, but only its first mounted pane may use that launch.
+const mountedTabs = new WeakSet<Tab>()
+
 function Pane({ tab, p, areaId, active, autoStart }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const action = useRef<HTMLButtonElement>(null)
   const terminal = useRef<Terminal | null>(null)
+  const [restored] = useState(() => mountedTabs.has(tab))
+  const launch = autoStart && !restored
   const [run, setRun] = useState(0)
   const [status, setStatus] = useState<Status>({ type: 'idle' })
   // Destroy the in-memory scrollback on logout, including in other open windows.
@@ -68,14 +74,15 @@ function Pane({ tab, p, areaId, active, autoStart }: Props) {
 
   // A restored tab stays dormant. Visibility changes never own the PTY lifetime.
   useLayoutEffect(() => {
+    mountedTabs.add(tab)
     if (!active) {
       terminal.current?.blur()
       return
     }
-    if (!run && autoStart && bridge) start()
+    if (!run && launch && bridge) start()
     else if (action.current) action.current.focus({ preventScroll: true })
     else terminal.current?.focus()
-  }, [active, autoStart])
+  }, [active, launch])
 
   useLayoutEffect(() => {
     if (!attempt || !bridge) return

@@ -9,11 +9,8 @@ export class AnimationClock {
     this.last = undefined
   }
   tick(time: number) {
-    if (
-      this.due === undefined ||
-      time - this.due > this.interval * 3 ||
-      (this.last !== undefined && time < this.last)
-    ) {
+    if (this.last !== undefined && time < this.last) this.reset()
+    if (this.due === undefined || time - this.due > this.interval * 3) {
       this.due = time
     }
     if (time + 0.75 < this.due) return 0

@@ -129,6 +129,9 @@
   margin-top: 12px;
   color: #a9b6c8;
 }
+.aibo-studio > .pc-setup {
+  margin-bottom: 16px;
+}
 .aibo-studio .studio-editor {
   display: grid;
   grid-template-columns: minmax(270px, 0.9fr) minmax(316px, 1.1fr);
@@ -215,6 +218,9 @@
   gap: 6px;
   grid-template-columns: 76px repeat(2, minmax(0, 1fr));
   margin: 8px 0;
+}
+.aibo-studio .studio-map input[aria-invalid='true'] {
+  border-color: #ffb9a5;
 }
 .aibo-studio .studio-map button {
   padding-inline: 3px;

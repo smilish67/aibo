@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ChannelKind, Id, Label } from '@aibo/protocol'
+import { Id, Label } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql } from '../../db/connect.ts'
 import { type Module, fail } from '../contract.ts'
@@ -15,6 +15,7 @@ import {
   visible
 } from './common.ts'
 import { activity, channelState, rooms, writableChannel, invite, checkViewer } from './buzz.ts'
+import { channelInput, createChannel } from './channel-service.ts'
 import { catalog } from './catalog.ts'
 import { issues } from './issues.ts'
 import { messages } from './messages.ts'
@@ -38,36 +39,10 @@ export const installWork: Module = async (ctx) => {
       (await rooms(db, await actor(ctx, req), undefined, params(req).channelId))[0] ??
       fail(404, 'channel_not_found')
   )
-  const input = z.strictObject({
-    name: Label,
-    isSolo: z.boolean().default(false),
-    kind: ChannelKind.default('public'),
-    projectId: Id.nullish(),
-    topic: z.string().max(1000).default(''),
-    memberIds: z.array(Id).max(256).default([])
-  })
   app.post(base + '/channels', async (req) => {
-    const d = input.parse(req.body)
+    const d = channelInput.parse(req.body)
     const a = await actor(ctx, req, d.projectId ?? undefined)
-    const members = [...new Set([a.user.id, ...d.memberIds])]
-    if (d.isSolo && (d.kind !== 'private' || members.length !== 1 || !d.projectId))
-      fail(400, 'invalid_solo')
-    if ((d.kind === 'dm' && members.length !== 2) || (d.kind === 'group_dm' && members.length < 3))
-      fail(400, 'invalid_participants')
-    const id = randomUUID()
-    const c = await db.transaction(async (tx) => {
-      await checkMembers(tx, a, members)
-      await tx.rows(
-        sql`INSERT INTO channels(id,workspace_id,project_id,name,kind,topic,created_by,is_solo) VALUES(${id},${a.workspaceId},${d.projectId ?? null},${d.name},${d.kind},${d.topic},${a.user.id},${Number(d.isSolo)})`
-      )
-      for (const user of members)
-        await tx.rows(
-          sql`INSERT INTO channel_members(channel_id,user_id,role) VALUES(${id},${user},${user === a.user.id ? 'owner' : 'member'})`
-        )
-      return getChannel(tx, a, id)
-    })
-    await announce(ctx, a, { type: 'channel:changed', channelId: id })
-    return c
+    return createChannel(ctx, a, d)
   })
   app.patch(channel, async (req) => {
     const a = await actor(ctx, req)

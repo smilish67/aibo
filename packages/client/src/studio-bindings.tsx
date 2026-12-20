@@ -42,7 +42,7 @@ export function Bindings({
   manifest: CharacterManifest
   catalog?: Catalog
   emotion: Emotion
-  preview: (key: Emotion, replay?: boolean) => void
+  preview: (key: Emotion, replay?: boolean, reveal?: boolean) => void
   edit: (map: MotionMap) => void
   disabled: boolean
 }) {
@@ -90,7 +90,7 @@ export function Bindings({
       </div>
       {Emotion.options.map((key) => (
         <div className="studio-map" key={key}>
-          <button aria-pressed={emotion === key} onClick={() => preview(key, true)}>
+          <button aria-pressed={emotion === key} onClick={() => preview(key, true, true)}>
             <Play size={12} />
             {emotions[key]}
           </button>
@@ -98,6 +98,7 @@ export function Bindings({
             <input
               key={k}
               aria-label={emotions[key] + (k === 'motion' ? ' 모션' : ' 표정')}
+              aria-invalid={allowed ? !allowed[k].includes(map[key][k]) : undefined}
               list={id + k}
               maxLength={200}
               value={map[key][k]}

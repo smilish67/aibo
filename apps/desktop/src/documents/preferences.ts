@@ -1,5 +1,5 @@
 import type { DocumentMode } from '@aibo/canvas-bridge'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Id } from '@aibo/protocol'
 
 // One independent key so a stale star or template change in another area
@@ -66,11 +66,26 @@ export function getPreferences(scope: string): Preferences {
 export function useDocumentPreferences(scope: string) {
   const key = 'aibo:pages:' + scope
   const [settings, apply] = useState(() => getPreferences(key))
+  // Every mounted area edits the same set of project preferences. A stale
+  // list must not overwrite a star or default template from another area.
+  useEffect(() => {
+    function refresh(event: Event) {
+      if (event instanceof StorageEvent && event.key !== null && event.key !== key) return
+      apply(getPreferences(key))
+    }
+    window.addEventListener('storage', refresh)
+    window.addEventListener(key, refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+      window.removeEventListener(key, refresh)
+    }
+  }, [key])
   const change = (patch: Partial<Preferences>) => {
     const next = { ...settings, ...patch }
     apply(next)
     try {
       localStorage.setItem(key, JSON.stringify(next))
+      window.dispatchEvent(new Event(key))
     } catch {
       /* Keep in this window. */
     }

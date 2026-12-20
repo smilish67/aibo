@@ -53,7 +53,7 @@ export async function selectedMaterials(
     WITH selected(slot,card_id,file_id) AS (VALUES ${sql.join(selected, sql`,`)})
     SELECT s.slot,b.payload_json,f.id,f.filename,f.storage_path,f.size_bytes
     FROM selected s
-    JOIN board_cards b ON b.id=s.card_id AND b.card_type='material'
+    JOIN board_cards b ON b.id=s.card_id AND b.card_type='material' AND b.removed_at IS NULL AND b.personal=0
     JOIN projects p ON p.id=b.project_id AND p.archived_at IS NULL
     JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=${a.user.id}
     JOIN attachments f ON f.id=s.file_id AND f.workspace_id=p.workspace_id AND f.project_id=p.id

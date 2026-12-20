@@ -1390,6 +1390,25 @@
   & .pl-date span {
     white-space: nowrap;
   }
+  /* Show the active date segment while entering a date with the keyboard. */
+  & .pl-metadata .pl-date:has(input:focus-visible) {
+    max-width: 100%;
+    & > :is(svg, span) {
+      display: none;
+    }
+    & input[aria-label] {
+      position: static;
+      opacity: 1;
+      width: 134px;
+      max-width: 100%;
+      outline: none;
+    }
+    & input::-webkit-calendar-picker-indicator {
+      position: static;
+      width: 14px;
+      height: 14px;
+    }
+  }
   & .pl-sheet .pl-date,
   & .pl-metadata .pl-date {
     padding: 5px 6px;

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Bell, Check, Plus, UserMinus } from 'lucide-react'
+import type { Channel } from '@aibo/protocol'
+import { Bell, Check, Link, Plus, UserMinus } from 'lucide-react'
 import { Overlay, useData, write, stamp } from '../shared.tsx'
 import { roomMutation, type Room, type Chat } from '../feed.ts'
 import { useBuzz } from './context.ts'
@@ -12,6 +13,8 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
   const { p, w, select, prefs, update } = useBuzz()
   const [kind, choose] = useState(initial)
   const [busy, lock] = useState(false)
+  const [project, setProject] = useState(w.scope ?? w.current ?? '')
+  const waitingForProject = !!project && !w.projects.some((item) => item.id === project)
   const [people, set] = useState<string[]>([])
   const solo = kind === 'solo',
     dm = kind.endsWith('dm')
@@ -29,14 +32,18 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
       {w.notice}
       <form
         className="aw-pad aw-form"
+        aria-busy={busy}
+        inert={busy}
         onSubmit={(e) => {
           e.preventDefault()
-          const data = new FormData(e.currentTarget)
-          const projectId = String(data.get('projectId') || '') || null
+          if (busy || waitingForProject) return
+          const form = e.currentTarget
+          const data = new FormData(form)
+          const projectId = project || null
           lock(true)
           void w
             .run(async () => {
-              const r = await write<Room>(p.client, w.path + '/channels', {
+              const r = await write<Channel>(p.client, w.path + '/channels', {
                 name: String(data.get('name')).trim() || auto,
                 projectId,
                 topic: data.get('topic'),
@@ -44,6 +51,8 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
                 isSolo: solo,
                 memberIds: people
               })
+              // Closing the dialog and choosing another room supersedes this request.
+              if (!form.isConnected) return
               if (w.scope && w.scope !== projectId) w.setScope(undefined)
               if (group) update({ placement: { ...prefs.placement, [r.id]: group } })
               select(r)
@@ -71,7 +80,17 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
         </label>
         <label>
           프로젝트
-          <select name="projectId" required={solo} defaultValue={w.scope ?? w.current ?? ''}>
+          <select
+            name="projectId"
+            required={solo}
+            value={project}
+            onChange={(e) => setProject(e.target.value)}
+          >
+            {waitingForProject && (
+              <option value={project} disabled>
+                프로젝트 확인 중…
+              </option>
+            )}
             <option value="" disabled={solo}>
               {solo ? '프로젝트 선택' : '워크스페이스 공용'}
             </option>
@@ -84,7 +103,14 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
         </label>
         <label className="aw-wide">
           대화 이름
-          <input name="name" required={!dm && !solo} maxLength={200} placeholder={auto} data-autofocus />
+          <input
+            name="name"
+            required={!dm && !solo}
+            pattern=".*\S.*"
+            maxLength={200}
+            placeholder={auto}
+            data-autofocus
+          />
         </label>
         <label className="aw-wide">
           주제
@@ -130,7 +156,10 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
         <button
           className="aw-primary aw-wide"
           disabled={
-            busy || (dm && people.length < (kind === 'dm' ? 1 : 2)) || (solo && !w.projects.length)
+            busy ||
+            waitingForProject ||
+            (dm && people.length < (kind === 'dm' ? 1 : 2)) ||
+            (solo && !project)
           }
         >
           대화 만들기
@@ -144,10 +173,14 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
   const { p, w, notify, guest } = useBuzz()
   const path = w.path + '/channels/' + room.id
   const members = useData<Chat['members']>(p.client, path + '/members', w.version)
+  const candidates = w.people.filter((x) => !members.data?.some((m) => m.userId === x.id))
   const owner = !guest && room.createdBy === p.userId
   const manageable = owner && !room.kind.endsWith('dm') && !room.isSolo
   const [selection, pick] = useState('')
   const [busy, lock] = useState(false)
+  const [copy, setCopy] = useState<'copied' | 'manual'>()
+  const href =
+    location.origin + '/?' + new URLSearchParams({ workspace: p.workspaceId, channel: room.id })
   const action = (fn: () => Promise<unknown>, exit = false) => {
     lock(true)
     void w
@@ -165,6 +198,27 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
         <small>
           {kindOf(room)} · {stamp(room.createdAt)}
         </small>
+        {!p.compact && (
+          <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(href)
+                setCopy('copied')
+              } catch {
+                setCopy('manual')
+              }
+            }}
+          >
+            <Link />
+            {copy === 'copied' ? '대화 링크를 복사했습니다.' : '대화 링크 복사'}
+          </button>
+        )}
+        {copy === 'manual' && (
+          <label>
+            클립보드에 접근할 수 없습니다. 링크를 직접 복사하세요.
+            <input readOnly value={href} autoFocus onFocus={(e) => e.currentTarget.select()} />
+          </label>
+        )}
         {owner && room.canWrite ? (
           <form
             className="bz-fields"
@@ -257,19 +311,17 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
             ))}
           </div>
         )}
-        {manageable && room.canWrite && members.data && (
+        {manageable && room.canWrite && members.data && candidates.length > 0 && (
           <>
             {room.kind === 'private' && <small>멤버를 초대하면 이전 기록도 볼 수 있습니다.</small>}
             <div className="bz-filter">
               <select aria-label="초대할 멤버" value={selection} onChange={(e) => pick(e.target.value)}>
                 <option value="">멤버 선택</option>
-                {w.people
-                  .filter((x) => !members.data?.some((m) => m.userId === x.id))
-                  .map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
+                {candidates.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
               </select>
               <button
                 disabled={!selection || busy}

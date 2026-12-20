@@ -85,6 +85,17 @@ export const installDesktop: Module = async (ctx) => {
     if (!(await operator(db, actor))) fail(403, 'operator_only')
     return actor
   }
+  // A successful catalog is authoritative for this host. Keep manual IDs
+  // available when the CLI has no catalog. Cache the promise, so a delayed
+  // older response cannot overwrite a newer refresh.
+  const catalogs = new Map<string, { at: number; reading: ReturnType<typeof catalog> }>()
+  function models(host: string, refresh = false) {
+    const previous = catalogs.get(host)
+    if (!refresh && previous && Date.now() - previous.at < 60000) return previous.reading
+    const reading = catalog(host, lifetime.signal)
+    catalogs.set(host, { at: Date.now(), reading })
+    return reading
+  }
   async function info(a: Actor, hosts: Machine[]): Promise<DesktopStatus> {
     const { current, stored, name } = await settings(ctx, a, hosts)
     const runtime = await Promise.all(
@@ -100,6 +111,7 @@ export const installDesktop: Module = async (ctx) => {
   app.get(api, async (req) => {
     const a = await auth(req)
     const { refresh } = z.object({ refresh: z.literal('1').optional() }).parse(req.query)
+    if (refresh) catalogs.clear()
     return info(a, await machines(!!refresh))
   })
   app.get(api + '/voices', async (req) => {
@@ -128,7 +140,7 @@ export const installDesktop: Module = async (ctx) => {
     const { host } = z.object({ host: HostId }).parse(req.query)
     const hosts = await machines()
     if (!hosts.some((m) => m.id === host && m.agents.includes('agy'))) fail(422, 'missing_tool')
-    return catalog(host, lifetime.signal).catch(() => fail(503, 'catalog_unavailable'))
+    return models(host, true).catch(() => fail(503, 'catalog_unavailable'))
   })
   app.put(api, async (req) => {
     const a = await auth(req)
@@ -147,6 +159,19 @@ export const installDesktop: Module = async (ctx) => {
       fail(422, 'host_unavailable')
     if (session.agent !== 'shell' && !host.agents.includes(session.agent)) fail(422, 'missing_tool')
     if (next.voicePort === 4317 || next.voicePort === Number(process.env.PORT)) fail(422, 'invalid_port')
+    await Promise.all(
+      (
+        [
+          [brain.host, brain],
+          [host.id, session]
+        ] as const
+      ).map(async ([id, choice]) => {
+        if (choice.agent !== 'agy' || !choice.model) return
+        const list = await models(id).catch(() => null)
+        if (list?.length && !list.some((entry) => entry.id === choice.model))
+          fail(422, 'unavailable_model')
+      })
+    )
     const { stored, current, name } = await settings(ctx, a, hosts)
     if (name !== character) fail(409, 'character_changed')
     const value = agentSettings.parse({

@@ -89,6 +89,63 @@ export async function prepareFirst(
   await insert(tx, a, p, area)
   return area
 }
+export async function createArea(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  data: unknown,
+  id: string = randomUUID()
+) {
+  const { db, dataRoot } = ctx
+  const input = create.parse(data)
+  if ((input.directory && input.from) || (input.branch && !input.from)) fail(400, 'invalid_area')
+  const pc = await operator(db, a)
+  if (!pc && (input.from || input.directory || input.host)) fail(403, 'operator_only')
+  if (pc) await prepareFirst(db, dataRoot, a, p)
+  const source = input.from ? await getArea(db, a, p, input.from) : undefined
+  if (input.from && !source?.folder) fail(422, 'folder_missing')
+  const area: ProjectArea = {
+    id,
+    name: input.name,
+    host: 'local',
+    kind: 'managed',
+    folder: null,
+    branch: null
+  }
+  if (pc) {
+    area.folder = input.directory ? await selectedFolder(input.directory) : base(dataRoot, a, p, id)
+    area.host = await validateHost(source?.host ?? input.host ?? 'local', area.folder)
+    if (source) {
+      area.kind = 'worktree'
+      area.branch = input.branch || 'aibo/' + id.slice(0, 8)
+    } else if (input.directory) area.kind = 'folder'
+  }
+  // Reserve the name before touching Git. No user directory or branch is
+  // removed in a failure path. The database rolls back a failed checkout.
+  await db.transaction(async (tx) => {
+    await lockProject(tx, p)
+    if (input.name === plain.name || !(await insert(tx, a, p, area))) fail(409, 'area_name_taken')
+    if (!area.folder) return
+    if (source?.folder && area.branch) {
+      try {
+        await git(area.host, source.folder, ['check-ref-format', '--branch', area.branch])
+        await git(area.host, source.folder, ['rev-parse', '--verify', 'HEAD'])
+        const dest = await worktreeDestination(area.host, area.folder)
+        await git(area.host, source.folder, ['worktree', 'add', '-b', area.branch, '--', dest, 'HEAD'])
+      } catch {
+        fail(422, 'worktree_failed')
+      }
+    } else if (area.kind === 'managed') {
+      await mkdir(area.folder, { recursive: true, mode: 0o700 })
+    }
+  })
+  await ctx.security.publish(
+    { workspaceId: a.workspaceId, userId: a.user.id },
+    { type: 'project:changed', projectId: p }
+  )
+  return area
+}
+
 export function installAreas(ctx: Context) {
   const { app, db, dataRoot } = ctx
   app.get(root, async (req) => {
@@ -101,54 +158,7 @@ export function installAreas(ctx: Context) {
   })
   app.post(root, async (req) => {
     const { actor: a, projectId: p } = await access(ctx, req, '작업공간 만들기')
-    const input = create.parse(req.body)
-    if ((input.directory && input.from) || (input.branch && !input.from)) fail(400, 'invalid_area')
-    const pc = await operator(db, a)
-    if (!pc && (input.from || input.directory || input.host)) fail(403, 'operator_only')
-    if (pc) await prepareFirst(db, dataRoot, a, p)
-    const source = input.from ? await getArea(db, a, p, input.from) : undefined
-    if (input.from && !source?.folder) fail(422, 'folder_missing')
-    const id = randomUUID()
-    const area: ProjectArea = {
-      id,
-      name: input.name,
-      host: 'local',
-      kind: 'managed',
-      folder: null,
-      branch: null
-    }
-    if (pc) {
-      area.folder = input.directory ? await selectedFolder(input.directory) : base(dataRoot, a, p, id)
-      area.host = await validateHost(source?.host ?? input.host ?? 'local', area.folder)
-      if (source) {
-        area.kind = 'worktree'
-        area.branch = input.branch || 'aibo/' + id.slice(0, 8)
-      } else if (input.directory) area.kind = 'folder'
-    }
-    // Reserve the name before touching Git. No user directory or branch is
-    // removed in a failure path. The database rolls back a failed checkout.
-    await db.transaction(async (tx) => {
-      await lockProject(tx, p)
-      if (input.name === plain.name || !(await insert(tx, a, p, area))) fail(409, 'area_name_taken')
-      if (!area.folder) return
-      if (source?.folder && area.branch) {
-        try {
-          await git(area.host, source.folder, ['check-ref-format', '--branch', area.branch])
-          await git(area.host, source.folder, ['rev-parse', '--verify', 'HEAD'])
-          const dest = await worktreeDestination(area.host, area.folder)
-          await git(area.host, source.folder, ['worktree', 'add', '-b', area.branch, '--', dest, 'HEAD'])
-        } catch {
-          fail(422, 'worktree_failed')
-        }
-      } else if (area.kind === 'managed') {
-        await mkdir(area.folder, { recursive: true, mode: 0o700 })
-      }
-    })
-    await ctx.security.publish(
-      { workspaceId: a.workspaceId, userId: a.user.id },
-      { type: 'project:changed', projectId: p }
-    )
-    return area
+    return createArea(ctx, a, p, req.body)
   })
   app.get(root + '/:areaId/info', async (req) => {
     const { actor: a, projectId: p } = await access(ctx, req)

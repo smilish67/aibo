@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { Id, spotlightDuration, type BoardCard } from '@aibo/protocol'
+import {
+  Id,
+  spotlightDuration,
+  type BoardCard,
+  type AssistantLink,
+  InstructionResult
+} from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
 import { access, projectRoot, audience, lockProject, inArea } from '../desk/access.ts'
@@ -12,6 +18,15 @@ import { message, replyToMention } from '../work/messages.ts'
 import { inference, scrub, type Inference, type Dialogue } from './model.ts'
 import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
 import { personal } from './personal.ts'
+import {
+  findReport,
+  presentation,
+  substantial,
+  localReport,
+  report,
+  contentForModel
+} from './reports.ts'
+import { command } from './commands.ts'
 import { workAction } from './actions.ts'
 import { browse, browserRequest } from '../browser/index.ts'
 import { selectedMaterials } from './materials.ts'
@@ -83,6 +98,9 @@ async function writeMemo(
   if (result) await announceCard(ctx, a, result)
   return {
     text: '보드에 “' + payload.title + '” 자료를 남겼어요.',
+    links: [
+      { kind: 'board' as const, id, projectId: p, label: String(payload.title || '메모').slice(0, 240) }
+    ],
     target: { tabId: 'board', blockId: id }
   }
 }
@@ -91,10 +109,12 @@ async function select(ctx: Context, a: Actor, p: string, ids: string[]) {
   const entries = new Map(cards.map((c) => [c.id, c]))
   return ids.length ? [...new Set(ids)].map((id) => entries.get(id) ?? fail(404, 'unknown_card')) : cards
 }
-async function notify(ctx: Context, a: Actor, p: string, answer: Answer) {
+async function notify(ctx: Context, a: Actor, p: string, answer: Answer, requestId?: string) {
   const { text, anchorId, target } = answer
   await ctx.security.publish(audience(a), {
     type: 'aibo:reply',
+    requestId,
+    links: answer.links,
     projectId: p,
     ...(a.areaId ? { areaId: a.areaId } : {}),
     text,
@@ -103,6 +123,7 @@ async function notify(ctx: Context, a: Actor, p: string, answer: Answer) {
   if (target)
     await ctx.security.publish(audience(a), {
       type: 'aibo:spotlight',
+      ...(requestId ? { requestId } : {}),
       areaId: a.areaId ?? 'main',
       projectId: p,
       ...target,
@@ -116,21 +137,71 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
   return async (ctx) => {
     const model = engine ?? inference(ctx)
     const history = new Map<string, Dialogue['history']>()
+    const last = new Map<string, { link: AssistantLink; at: number }>()
     const cache = new Map<string, { hash: string; work: Promise<Answer>; expires: number }>()
     const pending = new Map<string, Promise<unknown>>()
-    async function answer(a: Actor, data: Input, sessionId: string): Promise<Answer> {
+    async function answer(
+      a: Actor,
+      data: Input,
+      sessionId: string,
+      foreground: boolean
+    ): Promise<Answer> {
       const { projectId: p, prompt: text, blockIds } = data
-      const sid = scope(a, p),
+      const sid = scope(a, p) + '/' + a.deviceId,
         topic = history.get(sid) ?? []
-      const originals = blockIds.length ? await select(ctx, a, p, blockIds) : []
-      const cards = blockIds.length ? await selectedMaterials(ctx, a, p, originals) : []
-      const excerpts = cards.some((card, i) => card !== originals[i])
+      let cards: BoardCard[] = []
+      let excerpts = false
       let rememberDialogue = false
+      let spokenContext: string | undefined
       const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
-        ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
-      const web = !cards.length ? browserRequest(text) : undefined
+        p && ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
+      const web = p && !blockIds.length ? browserRequest(text) : undefined
       await record('user', web ? '브라우저에서 웹 주소 확인 요청' : text)
       async function resolve(): Promise<Answer> {
+        const prior = last.get(sid)
+        const nearby = prior && Date.now() - prior.at < 900000 ? prior.link : undefined
+        if (p && !web) {
+          const found = await findReport(ctx, a, p, text, nearby)
+          if (found) return found
+        }
+        const native =
+          !web &&
+          (await command(
+            ctx,
+            a,
+            p || undefined,
+            sessionId,
+            text,
+            (project, value) =>
+              writeMemo(ctx, a, project, sessionId, { title: value.slice(0, 80), text: value }),
+            nearby
+          ))
+        if (native) {
+          await record('tool', '아이보에서 확인한 결과')
+          return native
+        }
+        if (!p) {
+          const result = await model(a, {
+            prompt: text,
+            references: [],
+            fallback: '',
+            context: '',
+            history: topic
+          })
+          rememberDialogue = !!result
+          return {
+            text:
+              result ||
+              '아이보에서 프로젝트나 채널을 만들 수 있어요. 대화 모델은 아이보 설정에서 연결할 수 있어요.'
+          }
+        }
+        if (blockIds.length) {
+          const originals = await select(ctx, a, p, blockIds)
+          cards = await selectedMaterials(ctx, a, p, originals)
+          // Personal results can contain excerpts from local attachments even when
+          // the user is selecting a report a second time.
+          excerpts = cards.some((card, i) => card !== originals[i] || !!card.personal)
+        }
         if (web) {
           await record('tool', '허용된 브라우저 주소와 세션 확인')
           return browse(ctx, a, p, sessionId, web)
@@ -165,7 +236,13 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
             target: { tabId: 'board', blockId: entry.id }
           }
         }
-        const output = await produce(ctx, a, p, sessionId, text, cards, model, excerpts)
+        const form = presentation(text)
+        const structured = form === 'report'
+        const output =
+          form === 'speech' ||
+          (structured && !text.includes('\n') && !/(?:저장|올려|붙여|아티팩트|도구|앱|자막)/u.test(text))
+            ? undefined
+            : await produce(ctx, a, p, sessionId, text, cards, model, excerpts)
         if (output) {
           if (output.target) await record('tool', '작업 결과를 보드에 저장')
           return output
@@ -191,8 +268,31 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           const read = await tools.read?.(a, p, text)
           if (read) return read
           const issue = await projectIssues(ctx, p, text)
-          if (issue) return issue
-          if (/(?:내|이|전체)?\s*보드|카드|자료\s*목록/.test(text)) {
+          if (issue) {
+            if (form !== 'speech' && issue.links?.length && (structured || issue.links.length >= 4)) {
+              const rows = issue.text.split('\n')
+              const lines = rows.map((s) => s.replace(/\|/gu, '\\|'))
+              return report(
+                ctx,
+                a,
+                p,
+                sessionId,
+                text,
+                '# 이슈 현황\n\n' +
+                  rows.length +
+                  '건의 이슈를 확인했어요.\n\n' +
+                  lines.map((l) => '- ' + l).join('\n'),
+                [],
+                'project',
+                issue.links
+              )
+            }
+            return issue
+          }
+          if (
+            /(?:내|이|전체)?\s*보드|카드|자료\s*목록/.test(text) ||
+            (structured && /(?:자료|메모|문서|노트|비교표)/u.test(text))
+          ) {
             const all = await select(ctx, a, p, [])
             const matches = all.filter(
               (c) =>
@@ -200,7 +300,9 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
                 c.payload.title.length > 1 &&
                 text.includes(c.payload.title)
             )
-            cards.push(...(matches.length ? matches : all))
+            const available = all.filter((c) => !c.personal && c.cardType !== 'anchor')
+            cards.push(...(matches.length ? matches : structured ? available : all))
+            excerpts ||= cards.some((c) => c.personal)
             if (!cards.length) return quoted([], text)
           }
         }
@@ -211,11 +313,25 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
                 ? '아이보의 브레인에서 답변을 받지 못했어요. 아이보 설정에서 대화 에이전트와 모델을 확인하고, 선택한 환경의 터미널에서 로그인 상태를 확인해 주세요.'
                 : '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
             }
-        // No file contents in prompts or history without an explicit owner opt-in.
-        if (excerpts && process.env.AIBO_MODEL_FILE_CONTEXT !== '1') return fallback
-        // Do not export channel or personal Drive contents through the answer adapter.
-        if (cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))) return fallback
-        const references = cards.slice(0, 24).map((c) => summary(c).slice(0, 1200))
+        // Only material the requester can read is eligible. Private channels,
+        // Drive and character-owned session goals never enter a report adapter.
+        if (
+          cards.some(
+            (c) => ['thread', 'drive'].includes(String(c.payload.refType)) || c.cardType === 'anchor'
+          )
+        )
+          return fallback
+        async function local() {
+          const body =
+            structured || (form === 'auto' && substantial(fallback.text) && cards.length > 1)
+              ? localReport(cards, text)
+              : undefined
+          return body ? report(ctx, a, p, sessionId, text, body, cards, 'selection') : fallback
+        }
+        if (excerpts && process.env.AIBO_MODEL_FILE_CONTEXT !== '1') return local()
+        const references = cards
+          .slice(0, 24)
+          .map((c) => (structured ? contentForModel(c) : summary(c).slice(0, 1200)))
         const rules = ((await ctx.hooks.context?.(a)) ?? '')
           .split('\n')
           .filter(
@@ -226,11 +342,22 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
           prompt: text,
           references,
           fallback: fallback.text,
+          ...(structured ? { purpose: 'report' as const } : {}),
           context: rules,
           history: topic
         })
-        if (!result) return fallback
+        if (!result) return local()
         rememberDialogue = !excerpts
+        const clarification =
+          result.trim().length < 175 &&
+          /(?:[?？]$|알려\s*주세요|확인할 수 없|보내\s*주세요|필요해요|검색하지 못)/u.test(result.trim())
+        if (
+          form !== 'speech' &&
+          (substantial(result) || (structured && !clarification && result.trim().length > 90))
+        ) {
+          spokenContext = result
+          return report(ctx, a, p, sessionId, text, result, cards, 'model')
+        }
         const target = cards.find(
           (c) =>
             typeof c.payload.title === 'string' &&
@@ -243,7 +370,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         }
       }
       const resolved = await resolve()
-      await membership(ctx.db, a, a.workspaceId, true, p)
+      await membership(ctx.db, a, a.workspaceId, true, p || undefined)
+      if (resolved.links?.length === 1 || resolved.links?.[0]?.kind === 'report') {
+        last.set(sid, { link: resolved.links[0], at: Date.now() })
+        prune(last, 200)
+      } else last.delete(sid)
       if (resolved.target)
         await record('tool', '참조 ' + resolved.target.tabId + ' ' + (resolved.target.blockId ?? ''))
       const restricted =
@@ -254,15 +385,15 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
       if (rememberDialogue && !restricted) {
         topic.push(
           { role: 'user', content: scrub(text) },
-          { role: 'assistant', content: scrub(resolved.text) }
+          { role: 'assistant', content: scrub(spokenContext ?? resolved.text).slice(0, 8000) }
         )
         history.set(sid, topic.slice(-10))
         prune(history, 200)
       }
-      await notify(ctx, a, p, resolved)
+      if (p) await notify(ctx, a, p, resolved, foreground ? data.id : undefined)
       return resolved
     }
-    async function dispatch(a: Actor, d: Input) {
+    async function dispatch(a: Actor, d: Input, foreground = false) {
       const sid = scope(a, d.projectId)
       const id = 'turn-' + digest(sid + '\\n' + d.id)
       const hash = digest(JSON.stringify(d))
@@ -271,7 +402,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         if (existing.hash !== hash) fail(409, 'idempotency_conflict')
         return existing.work
       }
-      const job = async () => answer(a, d, id)
+      const job = async () => answer(a, d, id, foreground)
       const work = (pending.get(sid) ?? Promise.resolve()).then(job, job)
       cache.set(id, { hash, work, expires: Date.now() + 900000 })
       prune(cache, 1000)
@@ -285,13 +416,29 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         if (pending.get(sid) === work) pending.delete(sid)
       }
     }
+    async function deliver(a: Actor, d: Input) {
+      const { text, anchorId, links, reveal } = await dispatch(a, d, true)
+      return InstructionResult.parse({
+        id: d.id,
+        text,
+        anchorId,
+        links,
+        reveal
+      })
+    }
+    ctx.app.post('/api/workspaces/:workspaceId/instructions', async (req) => {
+      const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
+      const a = await ctx.security.actor(req, workspaceId, true)
+      if (a.role === 'guest') fail(403, 'forbidden')
+      const data = request.pick({ id: true, prompt: true }).strict().parse(req.body)
+      return deliver(a, { ...data, projectId: '', blockIds: [] })
+    })
     ctx.app.post(projectRoot + '/instructions', async (req) => {
       const { actor, projectId } = await access(ctx, req)
       if (actor.role === 'guest') fail(403, 'forbidden')
       const input = request.parse(req.body)
       if (input.projectId !== projectId) fail(400, 'wrong_project')
-      const { text, anchorId } = await dispatch(actor, input)
-      return { id: input.id, text, anchorId }
+      return deliver(actor, input)
     })
     ctx.hooks.canvas = async (a, event) => {
       const p = event.projectId

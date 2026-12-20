@@ -31,7 +31,13 @@ const excerpt = (body: string) =>
 const guard = (ctx: Context, a: Actor, projectId: string, action: string, label: string) =>
   ctx.security.guard(a, { tier: 1, projectId, action, label })
 
-async function addIssue(ctx: Context, a: Actor, p: string, id: string, title: string): Promise<Answer> {
+export async function addIssue(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  id: string,
+  title: string
+): Promise<Answer> {
   await guard(ctx, a, p, 'issue.create', '이슈 만들기')
   const { row, added } = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
@@ -46,7 +52,8 @@ async function addIssue(ctx: Context, a: Actor, p: string, id: string, title: st
   if (added) await changed(ctx, a, row)
   return {
     text: row.issueKey + ' · ' + row.title + (added ? ' 이슈를 만들었어요.' : ' 이슈가 이미 있어요.'),
-    target: target(row)
+    target: target(row),
+    links: [{ kind: 'issue', id: row.id, label: row.issueKey + ' · ' + row.title.slice(0, 200) }]
   }
 }
 

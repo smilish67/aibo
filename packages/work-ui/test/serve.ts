@@ -12,7 +12,11 @@ export async function serveViews(app: FastifyInstance, props: Record<string, str
     logLevel: 'silent',
     build: {
       write: false,
-      rollupOptions: { input: fileURLToPath(new URL('./client.tsx', import.meta.url)) }
+      cssCodeSplit: false,
+      rollupOptions: {
+        input: fileURLToPath(new URL('./client.tsx', import.meta.url)),
+        output: { inlineDynamicImports: true }
+      }
     }
   })
   if (!('output' in output)) throw Error('Missing Vite output')
