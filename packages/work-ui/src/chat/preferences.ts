@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Extended the device preference store for account/workspace JSON preferences, drafts and local focus deadlines.
+ * 2026-12-20: Respect an explicit share choice on an empty reply until content is cleared.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/device-preference.ts
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/focus/state.ts
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -38,7 +39,7 @@ const defaults: Preferences = {
   modEnter: false,
   format: true,
   viewing: false,
-  thread: 'right',
+  thread: 'sheet',
   focusUntil: 0,
   groups: [],
   placement: {},
@@ -135,10 +136,12 @@ function usePreference(key: string) {
 export function useSettings(p: Props) {
   const key = scope(p)
   const raw = usePreference(key)
-  const prefs = useMemo(() => parse(raw, defaults), [raw])
+  const saved = useMemo(() => parse<Partial<Preferences>>(raw, {}), [raw])
+  const prefs = useMemo(() => ({ ...defaults, ...saved }), [saved])
   const update = (changes: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)) => {
-    const current = parse(read(key), defaults)
-    const patch = typeof changes === 'function' ? changes(current) : changes
+    // An unrelated edit must not turn the thread default into a saved choice.
+    const current = parse<Partial<Preferences>>(read(key), {})
+    const patch = typeof changes === 'function' ? changes({ ...defaults, ...current }) : changes
     save(key, JSON.stringify({ ...current, ...patch }))
   }
   useEffect(() => {
@@ -149,7 +152,13 @@ export function useSettings(p: Props) {
     )
     return () => clearTimeout(timer)
   }, [prefs.focusUntil])
-  return { prefs, update, unsaved: unsavedPreference.has(key), focusing: prefs.focusUntil > Date.now() }
+  return {
+    prefs,
+    update,
+    savedThread: saved.thread,
+    unsaved: unsavedPreference.has(key),
+    focusing: prefs.focusUntil > Date.now()
+  }
 }
 export const useHasDraft = (key: string) => !!usePreference(key)
 
@@ -207,7 +216,7 @@ export function useDraft(key: string) {
   }
   function change(patch: Partial<Draft>) {
     const next = { ...current.current, ...patch }
-    if ((!next.text && !next.files.length) || next.target) next.share = false
+    if ((!next.text && !next.files.length && !patch.share) || next.target) next.share = false
     editing.current = !!(next.text || next.files.length || next.target)
     persist(next)
   }

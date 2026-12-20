@@ -332,7 +332,7 @@ export function MessageItem({
                 )
               })}
               {m.authorId === p.userId && m.clientMsgId && feed.waiting.has(m.clientMsgId) && (
-                <small role="status">아마데우스 응답 대기 중…</small>
+                <small role="status">아이보 응답 대기 중…</small>
               )}
               {hasSummary && (
                 <button className="aw-reply" onClick={reply}>

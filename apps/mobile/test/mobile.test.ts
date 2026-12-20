@@ -26,7 +26,7 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
   delete process.env.GOOGLE_CLIENT_SECRET
   const temp = await mkdtemp(join(tmpdir(), 'aibo-mobile-'))
   t.after(() => rm(temp, { recursive: true, force: true }))
-  await mkdir(shots, { recursive: true })
+  if (process.env.AIBO_MOBILE_SHOTS === '1') await mkdir(shots, { recursive: true })
   let ctx!: Context
   let actor!: Actor
   const delivered: string[] = []
@@ -196,7 +196,8 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
   page.on('pageerror', () => errors++)
   const shot = async (name: string) => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390))
-    await page.screenshot({ path: join(shots, name + '.png'), animations: 'disabled' })
+    if (process.env.AIBO_MOBILE_SHOTS === '1')
+      await page.screenshot({ path: join(shots, name + '.png'), animations: 'disabled' })
   }
   const btn = (name: string) => page.getByRole('button', { name, exact: true })
   const tab = (name: string) =>
@@ -247,6 +248,7 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
   const root = '/api/workspaces/' + workspace.id
   await btn('프로젝트 및 계정').click()
   await page.getByLabel('프로젝트 이름').fill('스튜디오')
+  await page.getByText('고급 설정', { exact: true }).click()
   await page.getByLabel('이슈 키').fill('ST')
   await btn('프로젝트 만들기').click()
   await seen('스튜디오')
@@ -541,6 +543,22 @@ test('T4.3 · 모바일 PWA · 390px', { timeout: 120000 }, async (t) => {
     return route.fulfill({ json: { text: '보드에서 메모를 확인해 줘' } })
   })
   await btn('음성 재확인').click()
+  await btn('이어서 받아쓰기').waitFor()
+  const unsent = await field.inputValue()
+  assert.match(unsent, /수정/)
+  await btn('이어서 받아쓰기').click()
+  await btn('녹음 끝내기').waitFor()
+  await page.waitForTimeout(450)
+  await btn('녹음 끝내기').click()
+  await page.waitForFunction(() =>
+    document
+      .querySelector<HTMLTextAreaElement>('textarea[aria-label="아이보에게 메시지"]')
+      ?.value.endsWith('보드에서 메모를 확인해 줘')
+  )
+  assert.ok((await field.inputValue()).startsWith(unsent))
+  assert.equal(received, 4)
+  transcript = false
+  await field.fill('')
   await btn('음성 대화 시작').click()
   await btn('녹음 끝내기').waitFor()
   await page.waitForTimeout(450)

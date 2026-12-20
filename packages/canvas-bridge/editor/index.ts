@@ -61,11 +61,7 @@ export const mount: MountDocument = async (container, options) => {
     changes.complete()
   }
   try {
-    const { store, ...api } = openDocument(
-      options,
-      lifetime.signal,
-      (blob) => tools?.retry(blob) ?? Promise.resolve(false)
-    )
+    const { store, ...api } = openDocument(options, lifetime.signal, (blob) => tools?.retry(blob))
     const { extensions, ...links } = documentLinks(store, options, lifetime.signal)
     const { importFile, ...exports } = conversions(store, lifetime.signal)
     const theme = installTheme(container, root, lifetime.signal)

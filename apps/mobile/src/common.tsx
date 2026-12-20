@@ -16,6 +16,9 @@ export interface Mobile extends ShellProps {
   notify: (s: string) => void
   openBrief: () => void
   choose: () => void
+  preview: (id: string, project: string, heading?: string) => void
+  room: (id: string, project?: string) => void
+  section: (kind: 'issues' | 'channels' | 'inbox' | 'search' | 'apps') => void
   open: NonNullable<WorkViewProps['onOpen']>
   delegate: (text: string, p?: string) => Promise<void>
   edit: (draft: string, blocks?: string[]) => void
@@ -28,6 +31,8 @@ export function useMobile() {
 
 export function message(error: unknown) {
   if (error instanceof RequestError) {
+    if (error.code === 'session_gone') return '종료된 세션이에요. 세션을 새로고침하세요.'
+    if (error.status === 404) return '자료를 찾을 수 없거나 열람 권한이 없어요.'
     if (error.code === 'relay_unavailable') return '데스크톱에서 오르카를 연결한 뒤 다시 시도하세요.'
     if (error.code === 'cannot_queue')
       return '메시지를 대기열에 저장할 수 없어요. 연결 후 다시 보내세요.'

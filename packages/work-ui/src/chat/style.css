@@ -75,7 +75,6 @@
 .aibo-work.bz .bz-controls,
 .aibo-work.bz .bz-tools,
 .aibo-work.bz .bz-move,
-.aibo-work.bz .bz-emojis,
 .aibo-work.bz .bz-files,
 .aibo-work.bz .bz-files > div {
   display: flex;
@@ -735,6 +734,8 @@
 }
 .aibo-work.bz .bz-share {
   display: flex;
+  width: fit-content;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   font-size: 12px;
@@ -831,13 +832,6 @@
   flex: 1;
   border: 0;
 }
-.aibo-work.bz .bz-conversation[data-placement='sheet'] .aw-thread {
-  position: absolute;
-  inset: 20% 0 0;
-  z-index: 4;
-  border-top: 1px solid #434550;
-  box-shadow: 0 -20px 48px #0004;
-}
 .aibo-work.bz .aw-thread {
   flex-basis: clamp(340px, 40%, 520px);
   --gutter: 15px;
@@ -862,8 +856,7 @@
 .aibo-work.bz .bz-options svg {
   vertical-align: middle;
 }
-.aibo-work.bz .bz-options .bz-move,
-.aibo-work.bz .bz-emojis {
+.aibo-work.bz .bz-options .bz-move {
   flex-wrap: wrap;
   gap: 3px;
 }
@@ -911,10 +904,14 @@
 .aibo-work.bz .bz-popup button {
   min-height: 30px;
 }
+.aibo-work.bz .bz-emojis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+}
 .aibo-work.bz .bz-emojis button {
   font-size: 17px;
   padding: 3px;
-  width: 36px;
 }
 .aibo-work.bz .bz-toast {
   position: absolute;
@@ -939,11 +936,42 @@
     inset: 0;
     z-index: 3;
   }
+}
+/* Keep the channel header in view. Grow from the composer until history
+   needs its own scrollport. Below the drawer breakpoint use the full pane. */
+@container aibo-work (width > 710px) {
+  .aibo-work.bz .bz-conversation[data-placement='sheet'] .aw-conversation {
+    visibility: visible;
+    opacity: 0.6;
+  }
   .aibo-work.bz .bz-conversation[data-placement='sheet'] .aw-thread {
-    inset: 0;
+    position: absolute;
+    inset: auto 8px 8px;
+    z-index: 4;
+    max-height: calc(100% - 72px);
+    max-width: calc(var(--measure) + 16px);
+    margin-inline: auto;
+    border: 1px solid #434550;
+    border-radius: 16px;
+    box-shadow: 0 -8px 36px #0004;
+  }
+  .aibo-work.bz .bz-conversation[data-placement='sheet'] .aw-thread .bz-history {
+    flex-basis: auto;
+  }
+  .aibo-work.bz .bz-conversation[data-placement='sheet'] .aw-thread .aw-composer {
+    margin-bottom: 10px;
   }
 }
 @container aibo-work (max-width:710px) {
+  .aibo-work.bz .aw-thread .bz-timeline {
+    padding-block: 6px;
+  }
+  .aibo-work.bz .aw-thread .bz-state {
+    padding: 8px;
+  }
+  .aibo-work.bz .aw-thread .bz-divider {
+    margin-block: 6px;
+  }
   .aibo-work.bz .bz-sidebar[data-open='false'] {
     display: none;
   }
@@ -1024,6 +1052,7 @@
     flex-wrap: wrap;
   }
   .aibo-work.bz .bz-tools button:nth-child(n) {
+    min-width: 24px;
     margin: 0;
   }
   .aibo-work.bz .aw-composer {
@@ -1093,9 +1122,18 @@
   max-width: 100%;
   min-width: 0;
 }
-.aibo-work.bz .bz-share input[type='checkbox'] {
-  width: auto;
+/* The lazy document editor sets display:flex and flex:1 on global inputs. */
+.aibo-work.bz input:is([type='checkbox'], [type='radio']) {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
   margin: 0;
+}
+.aibo-work.bz .bz-popup input {
+  display: block;
+  flex: none;
 }
 .aibo-work.bz .bz-copy textarea {
   user-select: text;

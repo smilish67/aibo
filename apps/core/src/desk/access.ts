@@ -20,7 +20,24 @@ export async function access(ctx: Context, req: FastifyRequest, action?: DeskAct
     const operation = typeof action === 'string' ? { action: 'project.edit', label: action } : action
     await ctx.security.guard(actor, { tier: 1, ...operation, projectId })
   }
-  return { actor, projectId, workspaceId }
+  const { area } = z.object({ area: Id.optional() }).parse(req.query)
+  return { actor: await inArea(ctx, actor, projectId, area), projectId, workspaceId }
+}
+export async function inArea(
+  ctx: Context,
+  actor: Actor,
+  projectId: string,
+  area?: string
+): Promise<Actor> {
+  if (area && area !== 'main') {
+    if (
+      !(await ctx.db.one(sql`SELECT id FROM project_areas WHERE project_id=${projectId}
+      AND user_id=${actor.user.id} AND id=${area}`))
+    )
+      fail(404, 'area_not_found')
+    return { ...actor, areaId: area }
+  }
+  return actor
 }
 export const audience = (a: Actor) => ({ workspaceId: a.workspaceId, userId: a.user.id })
 export async function lockProject(tx: Query, p: string) {

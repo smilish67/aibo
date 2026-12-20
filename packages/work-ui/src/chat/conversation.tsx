@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Mapped timeline boundaries, empty states, pin errors and thread composition to Aibo feeds and pane placement.
+ * 2026-12-20: Gate invitations on available recipients and suppress writing on denied history.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ChannelTimeline.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ThreadPanel.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/pins-panel.tsx
@@ -63,7 +64,12 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
   const { room, w, members, p } = chat
   const { options } = useBuzz()
   const Icon = roomIcon(room)
-  const joined = members.some((x) => x.userId === p.userId)
+  const joined = !!room.joinedAt
+  const canInvite =
+    room.createdBy === p.userId &&
+    room.canWrite &&
+    members.length > 0 &&
+    w.people.some((x) => !members.some((member) => member.userId === x.id))
   const dm = room.kind.endsWith('dm')
   return (
     <div className="bz-begin">
@@ -74,7 +80,7 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
       <div>
         {kindOf(room)} ·{' '}
         {room.isSolo
-          ? '아마데우스와 나'
+          ? '아이보와 나'
           : dm
             ? members.map((x) => x.name).join(', ')
             : nameOf(w.people, room.createdBy) + ' 님이 개설'}{' '}
@@ -103,7 +109,7 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
               채널 참여
             </button>
           )}
-          {room.createdBy === p.userId && room.canWrite && (
+          {canInvite && (
             <button onClick={() => options(room)}>
               <Users />
               멤버 초대
@@ -150,7 +156,10 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
             {feed.error ? (
               <>
                 <div className="bz-state" role="alert">
-                  메시지를 불러오지 못했습니다.<button onClick={feed.reload}>다시 시도</button>
+                  {feed.error === 'denied'
+                    ? '메시지를 볼 권한이 없습니다.'
+                    : '메시지를 불러오지 못했습니다.'}
+                  <button onClick={feed.reload}>다시 시도</button>
                 </div>
                 {feed.error === 'offline' &&
                   feed.rows
@@ -238,6 +247,7 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
         />
       </div>
       {mode === 'main' &&
+        feed.error !== 'denied' &&
         (room.canWrite ? (
           <Composer chat={chat} feed={feed} target={target} consume={() => setTarget(undefined)} />
         ) : (
@@ -265,7 +275,7 @@ export function Conversation({
   changeFocus: (id?: string) => void
   selection: number
 }) {
-  const { p, w, prefs, update, session, options, explore, settings } = useBuzz()
+  const { p, w, prefs, savedThread, update, session, options, explore, settings } = useBuzz()
   const outbox = session.forRoom(room)
   const [mode, setMode] = useState<Mode>('main')
   const [search, find] = useState('')
@@ -274,6 +284,7 @@ export function Conversation({
   const [placement, place] = useState(prefs.thread)
   const [target, setTarget] = useState<string>()
   const main = useRef<HTMLElement>(null)
+  const inspector = useRef<HTMLElement>(null)
   const project =
     room.projectId ?? target ?? w.current ?? (w.projects.length === 1 ? w.projects[0].id : undefined)
   const path = w.path + '/channels/' + room.id
@@ -284,16 +295,33 @@ export function Conversation({
     changeFocus(m?.id ?? id)
     display(id, m)
   }
-  function display(id: string, m?: Row) {
-    if (!parent) place(prefs.thread)
+  function display(id: string, m?: Row, next = prefs.thread) {
+    if (parent !== id) place(next)
     open(id)
     highlight(m)
   }
+  const restoreComposer = useRef(false)
   function close() {
+    restoreComposer.current = true
     changeFocus()
     open(undefined)
     highlight(undefined)
-    requestAnimationFrame(() => main.current?.querySelector('textarea')?.focus({ preventScroll: true }))
+  }
+  // Restore focus as soon as React removes the thread and releases inert.
+  // A split-pane user may already be working elsewhere.
+  useLayoutEffect(() => {
+    if (parent || !restoreComposer.current) return
+    restoreComposer.current = false
+    if (covered || document.activeElement !== document.body) return
+    const pane = main.current
+    const target = pane?.querySelector('.aw-composer textarea') ?? pane?.querySelector('.bz-title')
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+  }, [parent, covered])
+  function moveThread(next: typeof placement) {
+    place(next)
+    inspector.current
+      ?.querySelector<HTMLTextAreaElement>('.aw-composer textarea')
+      ?.focus({ preventScroll: true })
   }
   function switchMode(next: Mode) {
     setMode(mode === next ? 'main' : next)
@@ -302,7 +330,10 @@ export function Conversation({
   const previousSelection = useRef(selection)
   useEffect(() => {
     if (focus && focus.channelId === room.id) {
-      display(focus.parentMessageId ?? focus.id, focus)
+      // A wide host link (board, spotlight or restored URL) needs the
+      // original timeline and its delivery controls alongside the reply.
+      const split = p.focusId === focus.id && !overlay && !savedThread
+      display(focus.parentMessageId ?? focus.id, focus, split ? 'right' : prefs.thread)
       setMode('main')
     } else if (selection !== previousSelection.current) {
       open(undefined)
@@ -404,7 +435,13 @@ export function Conversation({
           <button className="bz-mobile" aria-label="대화 목록 열기" onClick={navigate}>
             <Menu />
           </button>
-          <button className="bz-title" title="대화 정보" onClick={() => options(room)}>
+          <button
+            className="bz-title"
+            data-aibo-room={room.id}
+            data-aibo-joined={room.kind === 'public' ? undefined : (room.joinedAt ?? undefined)}
+            title="대화 정보"
+            onClick={() => options(room)}
+          >
             <Icon />
             <strong>{room.name}</strong>
             <ChevronDown />
@@ -497,7 +534,13 @@ export function Conversation({
         />
       </section>
       {parent && (
-        <aside className="aw-detail aw-thread bz-pane" aria-label="스레드">
+        <aside
+          ref={inspector}
+          className="aw-detail aw-thread bz-pane"
+          data-aibo-thread={source.data?.id === parent ? parent : undefined}
+          data-aibo-joined={room.kind === 'public' ? undefined : (room.joinedAt ?? undefined)}
+          aria-label="스레드"
+        >
           <header className="bz-header">
             <strong>스레드</strong>
             <span className="bz-subject">{room.name}</span>
@@ -505,7 +548,7 @@ export function Conversation({
               aria-label="대화 위에 열기"
               title="대화 위에 열기"
               aria-pressed={placement === 'sheet'}
-              onClick={() => place('sheet')}
+              onClick={() => moveThread('sheet')}
             >
               <PanelBottom />
             </button>
@@ -513,7 +556,7 @@ export function Conversation({
               aria-label="본문에서 열기"
               title="본문에서 열기"
               aria-pressed={placement === 'main'}
-              onClick={() => place('main')}
+              onClick={() => moveThread('main')}
             >
               <Maximize2 />
             </button>
@@ -521,7 +564,7 @@ export function Conversation({
               aria-label="오른쪽에 열기"
               title="오른쪽에 열기"
               aria-pressed={placement === 'right'}
-              onClick={() => place('right')}
+              onClick={() => moveThread('right')}
             >
               <PanelRight />
             </button>

@@ -148,8 +148,12 @@ export class DocumentSync {
   get title() {
     return this.#title
   }
+  get #locked() {
+    return this.readonlyView || this.#blocked || !!this.#current.archivedAt || this.#disposed
+  }
   #state(phase: SaveState['phase'], message?: string) {
     const { revision, updatedAt, template, backlinks, references } = this.#current
+    if (this.#current.archivedAt && phase !== 'revoked') phase = 'archived'
     if (phase === 'ready' && this.#insertions.size) phase = 'saving'
     if (!this.#disposed)
       this.listener({
@@ -206,14 +210,14 @@ export class DocumentSync {
     }
   }
   rename(title: string) {
-    if (this.readonlyView || this.#blocked || this.#disposed || this.#title === title) return
+    if (this.#locked || this.#title === title) return
     this.#title = title
     // Metadata-only edits must include all content already merged into Y.Doc.
     this.#content = this.editor.snapshot()
     this.#changed()
   }
   change(data: Uint8Array, plainText: string) {
-    if (this.readonlyView || this.#blocked || this.#disposed) return
+    if (this.#locked) return
     this.#content = { data, plainText }
     this.#changed()
   }
@@ -283,8 +287,15 @@ export class DocumentSync {
     if (this.#disposed || remote.revision < this.revision) return
     if (remote.archivedAt) {
       this.remember()
-      this.#current = remote
-      this.#blocked = true
+      // A later board change can restore this document. Keep accepting pulls
+      // while writes are disabled. Preserve the last applied snapshot and
+      // title as the merge base until that happens.
+      this.#current = {
+        ...this.#current,
+        revision: remote.revision,
+        updatedAt: remote.updatedAt,
+        archivedAt: remote.archivedAt
+      }
       this.#state('archived')
       return
     }
@@ -312,7 +323,7 @@ export class DocumentSync {
     })
   }
   async #save() {
-    if (this.readonlyView || this.#blocked || this.#disposed || this.#other !== undefined) return
+    if (this.#locked || this.#other !== undefined) return
     for (let attempt = 0; attempt < 4 && this.#dirty !== this.#ack; attempt++) {
       this.#state('saving')
       this.remember()
@@ -342,7 +353,7 @@ export class DocumentSync {
       } catch (err) {
         if (!(err instanceof RequestError) || err.code !== 'stale_document' || attempt === 3) throw err
         await this.#pull()
-        if (this.#other !== undefined || this.#blocked || this.#disposed) return
+        if (this.#other !== undefined || this.#locked) return
       }
     }
     this.#state(this.#dirty !== this.#ack ? 'pending' : 'ready')
@@ -362,10 +373,10 @@ export class DocumentSync {
       await Promise.all([...this.#insertions])
       await this.#serial(() => this.#save())
     }
-    return !this.dirty && !this.#blocked && included.every(Boolean)
+    return !this.dirty && !this.#blocked && !this.#current.archivedAt && included.every(Boolean)
   }
   trackAttachment(pending: Promise<void>) {
-    if (this.#disposed || this.#blocked || this.readonlyView) return
+    if (this.#locked) return
     this.#insertions.add(pending)
     if (this.#other === undefined) this.#state('saving')
     void pending.then(() => {
@@ -375,7 +386,7 @@ export class DocumentSync {
     })
   }
   async putBlob(key: string, blob: Blob) {
-    if (this.readonlyView || this.#blocked || this.#disposed) throw Error('read_only')
+    if (this.#locked) throw Error('read_only')
     const pending = this.#assets.get(key)
     if (pending) return pending
     const form = new FormData()

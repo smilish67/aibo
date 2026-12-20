@@ -1,6 +1,9 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted mention, mute and viewing checks to workspace-scoped Aibo socket events.
+ * 2026-12-20: Resolve direct room navigation against Core membership before showing a composer.
+ * 2026-12-20: Keep the previous grant across thread jumps and recheck invalidated links.
+ * 2026-12-20: Preserve foreground reply routing during a private membership check.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/notifications/messages.ts
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
@@ -18,32 +21,63 @@ import { CreateRoom, Preferences, RoomOptions } from './chat/dialogs.tsx'
 import { Activity } from './chat/activity.tsx'
 import { useDialogBounds } from './chat/surface.ts'
 import './chat/style.css'
-type ChannelProps = Props & { onFocusChange?: (id?: string) => void }
+type ChannelProps = Props & {
+  initialChannelId?: string
+  workspaceWide?: boolean
+  onChannelLink?: (id?: string, workspaceWide?: boolean) => void
+  onChannelChange?: (id?: string) => void
+}
 
 type Jump = { message?: string; version: number; firstUnread?: boolean; missing?: boolean }
 type FocusTarget = { id?: string; grant?: string; projectId?: string | null }
+type ChannelTarget = {
+  id: string
+  projectId?: string | null
+  grant?: string
+  previous?: string
+  threadOnly?: boolean
+}
 
-// Associate responses with a selection, not just a message ID. Opening the
-// same URL after a new invitation must not reuse the previous response.
-function useLinkedMessage(client: Props['client'], path: string, jump: Jump) {
-  const [result, resolve] = useState<{ jump: Jump; data?: Row; error?: 'missing' | 'offline' }>()
+// Refresh in place only within the same navigation and access check.
+function useLookup<T>(
+  client: Props['client'],
+  path: string | undefined,
+  version: number,
+  key: number | Jump
+) {
+  const [response, set] = useState<{
+    path: string
+    version: number
+    key: number | Jump
+    data?: T
+    error?: 'missing' | 'offline'
+  }>()
   useEffect(() => {
-    resolve(undefined)
-    if (!jump.message) return
+    if (!path) {
+      set(undefined)
+      return
+    }
     const request = new AbortController()
-    void client.request<Row>(path + '/messages/' + jump.message, { signal: request.signal }).then(
+    void client.request<T>(path, { signal: request.signal }).then(
       (data) => {
-        if (!request.signal.aborted) resolve({ jump, data })
+        if (!request.signal.aborted) set({ path, version, key, data })
       },
       (error) => {
         if (request.signal.aborted) return
-        const missing = [401, 403, 404].includes(error?.status)
-        resolve({ jump, error: missing ? 'missing' : 'offline' })
+        const denied = [401, 403, 404].includes(error?.status)
+        set({ path, version, key, error: denied ? 'missing' : 'offline' })
       }
     )
     return () => request.abort()
-  }, [client, path, jump])
-  return result?.jump === jump ? result : { data: undefined, error: undefined }
+  }, [client, path, version, key])
+  const current = response?.path === path && response?.key === key ? response : undefined
+  const pending = current?.version !== version
+  return {
+    pending,
+    rechecking: !!response?.data && response.path === path && response.key !== key,
+    data: current?.data,
+    error: pending ? undefined : current?.error
+  }
 }
 
 type Dialog =
@@ -53,7 +87,7 @@ type Dialog =
   | { type: 'settings' }
 type Notification = { label: string; roomId?: string; messageId?: string; undo?: () => Promise<unknown> }
 export function ChannelsView(p: ChannelProps) {
-  return <Channels key={JSON.stringify([p.workspaceId, p.userId])} {...p} />
+  return <Channels key={JSON.stringify([p.workspaceId, p.userId, p.initialChannelId])} {...p} />
 }
 function Channels(p: ChannelProps) {
   const work = useWork(p)
@@ -73,6 +107,10 @@ function Channels(p: ChannelProps) {
   const [sidebar, open] = useState(false)
   const session = useTransfers(p)
   const [id, choose] = useState<string>()
+  const [channel, link] = useState<ChannelTarget | 'missing' | undefined>(
+    p.initialChannelId && !p.focusId ? { id: p.initialChannelId } : undefined
+  )
+  const focusComposer = useRef(!!channel)
   const [jump, jumpTo] = useState<Jump>({
     message: p.focusId,
     version: 0
@@ -123,27 +161,85 @@ function Channels(p: ChannelProps) {
     document.addEventListener('keydown', route)
     return () => document.removeEventListener('keydown', route)
   }, [sidebar])
-  const focused = useLinkedMessage(p.client, w.path, jump)
+  const [access, checkAccess] = useState(0)
+  const [revision, checkMessage] = useState(0)
+  const focused = useLookup<Row>(
+    p.client,
+    jump.message ? w.path + '/messages/' + jump.message : undefined,
+    revision,
+    jump
+  )
   const focus = useMemo(
     () => (focused.data && jump.firstUnread ? { ...focused.data, firstUnread: true } : focused.data),
     [focused.data, jump.firstUnread]
   )
-  const { data, error } = useData<Room[]>(
+  const { data, error, pending, rechecking } = useLookup<Room[]>(
     p.client,
     w.path + '/channels' + (w.scope ? '?projectId=' + w.scope : ''),
-    w.version
+    w.version,
+    access
   )
-  const rooms = useMemo(() => data?.filter((r) => r.viewerId === p.userId) ?? [], [data, p.userId])
+  const rooms = useMemo(
+    () => data?.filter((r) => r.viewerId === p.userId && r.workspaceId === p.workspaceId) ?? [],
+    [data, p.userId, p.workspaceId]
+  )
   useLayoutEffect(() => {
     if (data && data.length === rooms.length) session.reconcile(p, rooms, w.scope)
   }, [data, rooms, session, w.scope])
-  const resolving = !!jump.message && !focused.data && !focused.error
-  const selected = id ?? session.lastRoom(rooms)
-  const room = resolving
-    ? undefined
-    : (rooms.find((r) => r.id === (focused.data?.channelId ?? selected)) ??
-      rooms.find((r) => !r.archivedAt && !prefs.hidden[r.id]) ??
-      rooms[0])
+  const remembered = !id || jump.message ? session.lastRoom(rooms) : undefined
+  const selected = id ?? remembered
+  const linked =
+    channel && channel !== 'missing'
+      ? rooms.find((r) => r.id === channel.id && (!channel.grant || channel.grant === grantKey(r)))
+      : undefined
+  const narrow =
+    channel &&
+    channel !== 'missing' &&
+    channel.projectId === undefined &&
+    !p.workspaceWide &&
+    linked?.projectId &&
+    linked.projectId === w.current &&
+    !w.scope
+  // A pending, failed or revoked message must never mount the default room,
+  // even for the render before the address is repaired.
+  const destination = focus && rooms.find((r) => r.id === focus.channelId && (!channel || r === linked))
+  const room = jump.message
+    ? destination
+    : narrow
+      ? undefined
+      : channel
+        ? linked
+        : (rooms.find((r) => r.id === selected) ??
+          rooms.find((r) => !r.archivedAt && !prefs.hidden[r.id]) ??
+          rooms[0])
+  useLayoutEffect(() => {
+    if (!focusComposer.current || !room || sidebar || dialog) return
+    focusComposer.current = false
+    const root = container.current
+    const active = document.activeElement
+    // A slow lookup must not take the caret back from the assistant or search.
+    if (
+      active !== document.body &&
+      active !== root?.closest('main') &&
+      !active?.closest('.bz-blank, .bz-sidebar[data-open="false"] .bz-room')
+    )
+      return
+    const target =
+      root?.querySelector<HTMLElement>('.aw-conversation .aw-composer textarea') ??
+      root?.querySelector<HTMLElement>('.bz-title')
+    target?.focus({ preventScroll: true })
+  }, [room, sidebar, dialog, channel])
+  // The reply guard sends an access notice before the spotlight. Keep only
+  // the foreground ID for routing while private content is unmounted. The
+  // thread still requires fresh message and membership lookups.
+  const foreground = useRef<{ id?: string; selection: number }>(undefined)
+  const covered = !!dialog || (overlay && sidebar)
+  useLayoutEffect(() => {
+    if (covered || !rechecking || foreground.current?.selection !== jump.version)
+      foreground.current = { id: covered ? undefined : room?.id, selection: jump.version }
+    p.onChannelChange?.(foreground.current?.id)
+    return () => p.onChannelChange?.(undefined)
+  }, [p.onChannelChange, covered, rechecking, room?.id, jump.version])
   function close() {
     show(undefined)
   }
@@ -160,15 +256,66 @@ function Channels(p: ChannelProps) {
     p.onFocusChange(id)
   }
   function changeFocus(id?: string) {
+    // A thread opened inside a linked room temporarily owns the address.
+    // Losing the grant or changing project must also drop its return target.
+    if (!room) link(undefined)
     jumpTo((prev) => ({ version: prev.version }))
     report(id)
+    // A direct thread URL has no parent channel URL to restore. Keep its
+    // verified grant for the composer without reintroducing a workspace query.
+    if (!id && linked && channel && channel !== 'missing' && !channel.threadOnly)
+      p.onChannelLink?.(linked.id, !w.scope)
+  }
+  function recover(previous: Room | undefined, source: 'thread' | 'channel') {
+    focusComposer.current = false
+    if (source === 'thread') {
+      report()
+      jumpTo({ version: jump.version + 1, missing: true })
+    }
+    if (previous && !previous.archivedAt && !prefs.hidden[previous.id]) {
+      choose(previous.id)
+      session.remember(previous)
+      link({ id: previous.id, projectId: previous.projectId, grant: grantKey(previous) })
+      if (source === 'channel')
+        notify({ label: '이전 대화로 돌아왔습니다. 방금 본 채널에 더 이상 접근할 수 없습니다.' })
+      p.onChannelLink?.(previous.id, !w.scope)
+    } else {
+      link('missing')
+      p.onChannelLink?.()
+    }
   }
   const previousScope = useRef(w.scope)
   useLayoutEffect(() => {
     const switched = previousScope.current !== w.scope
     previousScope.current = w.scope
     const active = activeFocus.current
-    if (switched && jump.missing) jumpTo({ version: jump.version })
+    if (switched && jump.missing) {
+      jumpTo({ version: jump.version })
+      link(undefined)
+      p.onChannelLink?.()
+      return
+    }
+    if (channel && !active.id) {
+      if (switched && (channel === 'missing' || (w.scope && channel.projectId !== w.scope))) {
+        link(undefined)
+        focusComposer.current = false
+        p.onChannelLink?.()
+      } else if (channel !== 'missing') {
+        if (switched) p.onChannelLink?.(channel.id, !w.scope)
+        if (linked && !channel.grant) {
+          link({ ...channel, projectId: linked.projectId, grant: grantKey(linked) })
+          if (narrow) w.setScope(linked.projectId!)
+        } else if (!linked && !pending && error !== 'offline') {
+          // Only a deliberate jump from a known room has a safe return
+          // address. Never substitute an arbitrary room for a direct link.
+          recover(
+            rooms.find((r) => grantKey(r) === channel.previous),
+            'channel'
+          )
+        }
+      }
+      return
+    }
     if (!active.id) return
     // A deliberate project switch supersedes an unresolved initial link.
     // Never infer the link's project from the fallback room.
@@ -176,43 +323,60 @@ function Channels(p: ChannelProps) {
       changeFocus()
       return
     }
-    if (focused.error === 'missing') {
-      report()
-      jumpTo({ version: jump.version, missing: true })
-      return
-    }
     // The host may update only the address, without reflecting a manual
     // thread selection in focusId. Validate that selection's grant too.
-    if (data && active.grant && !rooms.some((r) => grantKey(r) === active.grant)) {
-      changeFocus()
+    const revoked = active.grant && !rooms.some((r) => grantKey(r) === active.grant)
+    if (
+      !pending &&
+      error !== 'offline' &&
+      (focused.error === 'missing' || revoked || (focused.data && !room))
+    ) {
+      const previous =
+        channel && channel !== 'missing' && channel.previous
+          ? rooms.find((r) => grantKey(r) === channel.previous)
+          : rooms.find((r) => r.id === remembered)
+      // An established thread may leave exactly one available conversation.
+      // A rejected initial link has no such context and needs an explicit choice.
+      const only =
+        revoked &&
+        rooms.length === 1 &&
+        channel &&
+        channel !== 'missing' &&
+        !channel.previous &&
+        channel.id !== rooms[0].id
+      recover(previous ?? (only ? rooms[0] : undefined), 'thread')
       return
     }
-    if (data && focused.data) {
-      const target = rooms.find((r) => r.id === focused.data?.channelId)
-      if (!target) {
-        changeFocus()
-        return
-      }
-      activeFocus.current = { id: active.id, grant: grantKey(target), projectId: target.projectId }
+    if (room && focused.data && !active.grant) {
+      activeFocus.current = { id: active.id, grant: grantKey(room), projectId: room.projectId }
+      const previous = rooms.find((r) => r.id === remembered)
+      link({
+        id: room.id,
+        projectId: room.projectId,
+        grant: grantKey(room),
+        previous: previous && grantKey(previous),
+        threadOnly: true
+      })
     }
     if (switched && active.grant && !jump.message)
       jumpTo({ message: active.id, version: jump.version + 1 })
-  }, [data, rooms, w.scope, focused.data, focused.error, jump])
-  function select(next: Room, message?: string, firstUnread = false) {
-    report(message, next)
-    session.remember(next)
+  }, [data, rooms, w.scope, focused.data, focused.error, jump, channel, linked, pending, error])
+  function select(next: Pick<Room, 'id' | 'projectId'>, message?: string, firstUnread = false) {
+    const authorized = rooms.find((r) => r.id === next.id)
+    report(message, authorized)
+    link({
+      id: next.id,
+      projectId: next.projectId,
+      grant: authorized && grantKey(authorized),
+      previous: authorized && room && room.id !== next.id ? grantKey(room) : undefined
+    })
+    if (!message) p.onChannelLink?.(next.id, !w.scope)
+    focusComposer.current = !message && (sidebar || dialog?.type === 'create')
+    const remember = message ? room : authorized
+    if (remember) session.remember(remember)
     choose(next.id)
     jumpTo((prev) => ({ message, firstUnread, version: prev.version + 1 }))
     open(false)
-    if (sidebar && !message)
-      requestAnimationFrame(() => {
-        const root = container.current
-        const target = root?.querySelector<HTMLElement>(
-          '.aw-thread textarea, .aw-conversation:not([inert]) .aw-composer textarea'
-        )
-        const nextFocus = target ?? root?.querySelector<HTMLElement>('.bz-title')
-        nextFocus?.focus({ preventScroll: true })
-      })
   }
   function explore(view: 'activity' | 'search', id?: string) {
     show({ type: view, id })
@@ -227,16 +391,18 @@ function Channels(p: ChannelProps) {
       initial.current = false
       return
     }
+    link(undefined)
+    focusComposer.current = false
     jumpTo((prev) => ({ message: p.focusId, version: prev.version + 1 }))
   }, [p.focusId])
   useEffect(() => {
-    if (!data || resolving) return
-    // Retain the selected room as invitations arrive.
+    // While visiting a thread keep the return grant across refreshes and
+    // reloads. Closing the thread commits its room as the new selection.
     if (room) {
       choose(room.id)
-      session.remember(room)
+      if (!jump.message) session.remember(room)
     }
-  }, [data, resolving, focused.data])
+  }, [room, jump.message, session])
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => notify(undefined), 5500)
@@ -248,12 +414,25 @@ function Channels(p: ChannelProps) {
         if (['channel:message', 'channel:changed', 'auth:notice', 'ws:ready'].includes(e.type))
           w.reload()
         if (
+          jump.message &&
+          ((e.type === 'ws:ready' && focused.data) ||
+            (e.type === 'channel:changed' && e.messageId === jump.message))
+        )
+          checkMessage((v) => v + 1)
+        if (
           e.type === 'ws:ready' ||
           e.type === 'auth:notice' ||
           (e.type === 'channel:changed' && !e.messageId)
         )
           refreshMembers((v) => v + 1)
         if (e.type === 'auth:notice') {
+          // Core omits the revoked channel ID. Hide private content until
+          // membership is fresh, without interrupting unrelated public work.
+          if (!e.feedbackSurface && (room?.kind === 'private' || (!room && jump.message))) {
+            checkAccess((v) => v + 1)
+            const message = activeFocus.current.id
+            if (message) jumpTo((prev) => ({ ...prev, message }))
+          }
           notify(undefined)
           return
         }
@@ -286,7 +465,19 @@ function Channels(p: ChannelProps) {
             (mentioned ? ' · 나를 멘션했습니다.' : m.parentMessageId ? ' · 새 답글' : ' · 새 메시지')
         })
       }),
-    [p.client, w.reload, p.userId, rooms, room?.id, prefs, w.people, focusing, toast]
+    [
+      p.client,
+      w.reload,
+      p.userId,
+      rooms,
+      room,
+      prefs,
+      w.people,
+      focusing,
+      toast,
+      jump.message,
+      focused.data
+    ]
   )
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -357,7 +548,7 @@ function Channels(p: ChannelProps) {
       >
         {!dialog && w.notice}
         {settings.unsaved && <small role="alert">설정을 저장할 수 없어 이 창에만 적용합니다.</small>}
-        {jump.missing && (
+        {jump.missing && channel !== 'missing' && (
           <div className="aw-alert" role="alert">
             연결된 메시지를 찾을 수 없습니다.
             <button onClick={() => jumpTo({ version: jump.version })}>닫기</button>
@@ -385,9 +576,32 @@ function Channels(p: ChannelProps) {
             />
           ) : (
             <div className="bz-blank" inert={sidebar}>
-              {error ? (
-                <button onClick={w.reload}>대화 목록을 불러오지 못했습니다. 다시 시도</button>
-              ) : !data || resolving ? (
+              {channel === 'missing' ? (
+                <>
+                  <strong role="alert">
+                    {jump.missing
+                      ? '연결된 메시지를 찾을 수 없습니다.'
+                      : '채널을 찾을 수 없거나 접근 권한이 없습니다.'}
+                  </strong>
+                  <button
+                    onClick={() => {
+                      link(undefined)
+                      jumpTo({ version: jump.version })
+                    }}
+                  >
+                    다른 대화 보기
+                  </button>
+                </>
+              ) : error ? (
+                <>
+                  <strong role="alert">
+                    {error === 'missing'
+                      ? '대화 목록을 볼 권한이 없습니다.'
+                      : '대화 목록을 불러오지 못했습니다.'}
+                  </strong>
+                  <button onClick={w.reload}>다시 시도</button>
+                </>
+              ) : focused.error === 'offline' ? null : !data || jump.message || channel ? (
                 <small role="status">불러오는 중…</small>
               ) : (
                 <>
@@ -398,11 +612,11 @@ function Channels(p: ChannelProps) {
                       <Plus />새 대화
                     </button>
                   )}
-                  <button className="bz-mobile" onClick={() => open(true)}>
-                    대화 목록 열기
-                  </button>
                 </>
               )}
+              <button className="bz-mobile" onClick={() => open(true)}>
+                대화 목록 열기
+              </button>
             </div>
           )}
         </div>

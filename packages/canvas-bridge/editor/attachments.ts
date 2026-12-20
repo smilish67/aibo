@@ -15,7 +15,16 @@ export function registerAttachments(store: Store, owner: Owner) {
   owner.signal.addEventListener('abort', () => owners.delete(store), { once: true })
 }
 
+// The slash command normally replaces an empty paragraph on success. Once
+// retry returns the caret there, only transfers already in flight must spare
+// that paragraph. A later attachment starts with the new marker.
+const resumed = new WeakMap<BlockModel, symbol>()
+export function keepUploadParagraph(block: BlockModel) {
+  if (block.text?.length === 0) resumed.set(block, Symbol())
+}
+
 export function beginAttachment(store: Store, anchor?: BlockModel) {
+  const before = anchor && resumed.get(anchor)
   const owner = owners.get(store)
   const original = anchor && store.getParent(anchor)
   const index = anchor && original ? original.children.findIndex((b) => b.id === anchor.id) : -1
@@ -36,7 +45,11 @@ export function beginAttachment(store: Store, anchor?: BlockModel) {
       placement: 'before' | 'after'
     ) {
       const live = store.getBlock(target.id)?.model
-      if (live && store.getParent(live)) return store.addSiblingBlocks(live, props, placement)
+      if (live && store.getParent(live)) {
+        const ids = store.addSiblingBlocks(live, props, placement)
+        // As in the fallback below, skip the caller's empty-line deletion.
+        return live.text?.length === 0 && resumed.get(live) !== before ? [] : ids
+      }
       if (!owner || owner.signal.aborted || store.readonly) return []
       const parent = original && store.getBlock(original.id)?.model
       const survivor = parent ?? owner.fallback()

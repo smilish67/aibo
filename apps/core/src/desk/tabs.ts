@@ -21,20 +21,27 @@ const colors = ['#818cf8', '#22d3ee', '#fbbf24', '#34d399', '#a78bfa', '#fb7185'
 async function owned(tx: Query, a: Actor, p: string) {
   return (
     await tx.rows(
-      sql`${anchors} WHERE user_id=${a.user.id} AND project_id=${p} ORDER BY created_at DESC,id`
+      sql`${anchors} WHERE user_id=${a.user.id} AND project_id=${p} AND area_id=${a.areaId ?? 'main'} ORDER BY created_at DESC,id`
     )
   ).map(parse)
 }
 export async function anchor(tx: Query, a: Actor, p: string, id: string) {
-  const row = await tx.one(sql`${anchors} WHERE id=${id} AND user_id=${a.user.id} AND project_id=${p}`)
+  const row = await tx.one(
+    sql`${anchors} WHERE id=${id} AND user_id=${a.user.id} AND project_id=${p} AND area_id=${a.areaId ?? 'main'}`
+  )
   if (!row) fail(404, 'unknown_anchor')
   return parse(row)
 }
 export async function getTabs(tx: Query, a: Actor, p: string): Promise<TabSpace> {
-  const row = await tx.one(
-    sql`SELECT tabs_json,active_tab_id FROM project_tab_spaces WHERE project_id=${p} AND user_id=${a.user.id}`
-  )
-  if (!row)
+  const row =
+    a.areaId && a.areaId !== 'main'
+      ? await tx.one(
+          sql`SELECT tabs_json,active_tab_id FROM project_areas WHERE project_id=${p} AND user_id=${a.user.id} AND id=${a.areaId}`
+        )
+      : await tx.one(
+          sql`SELECT tabs_json,active_tab_id FROM project_tab_spaces WHERE project_id=${p} AND user_id=${a.user.id}`
+        )
+  if (!row?.tabs_json)
     return { projectId: p, tabs: [{ id: 'board', title: '보드', kind: 'board' }], activeTabId: 'board' }
   return TabSpace.parse({
     projectId: p,
@@ -55,6 +62,14 @@ export async function saveTabs(tx: Query, a: Actor, p: string, space: TabSpace) 
         sql`UPDATE session_anchors SET owned_tab_ids_json=${JSON.stringify(next)} WHERE id=${row.id}`
       )
   }
+  if (a.areaId && a.areaId !== 'main') {
+    if (
+      !(await tx.one(sql`UPDATE project_areas SET tabs_json=${JSON.stringify(space.tabs)},active_tab_id=${space.activeTabId}
+      WHERE project_id=${p} AND user_id=${a.user.id} AND id=${a.areaId} RETURNING id`))
+    )
+      fail(404, 'area_not_found')
+    return space
+  }
   await tx.rows(sql`INSERT INTO project_tab_spaces (id,project_id,user_id,tabs_json,active_tab_id)
     VALUES (${randomUUID()},${p},${a.user.id},${JSON.stringify(space.tabs)},${space.activeTabId})
     ON CONFLICT(project_id,user_id) DO UPDATE SET tabs_json=excluded.tabs_json,active_tab_id=excluded.active_tab_id,updated_at=${new Date().toISOString()}`)
@@ -72,8 +87,8 @@ export async function createAnchor(
     input.parse(fields)
     const accent = fields.colorAccent ?? colors[(await owned(tx, a, p)).length % colors.length]!
     const inserted =
-      await tx.one(sql`INSERT INTO session_anchors(id,project_id,user_id,title,goal_prompt,color_accent,status)
-      VALUES(${id},${p},${a.user.id},${fields.title},${fields.goalPrompt},${accent},'active') ON CONFLICT(id) DO NOTHING RETURNING id`)
+      await tx.one(sql`INSERT INTO session_anchors(id,project_id,user_id,title,goal_prompt,color_accent,status,area_id)
+      VALUES(${id},${p},${a.user.id},${fields.title},${fields.goalPrompt},${accent},'active',${a.areaId ?? 'main'}) ON CONFLICT(id) DO NOTHING RETURNING id`)
     const entry = await anchor(tx, a, p, id)
     if (!inserted) {
       if (entry.goalPrompt !== fields.goalPrompt) fail(409, 'idempotency_conflict')
@@ -111,11 +126,16 @@ export async function changeStatus(
     await tx.rows(sql`UPDATE session_anchors SET status=${status},closed_at=${closedAt} WHERE id=${id}`)
     return { ...prev, status, closedAt }
   })
-  await ctx.security.publish(audience(a), { type: 'anchor:updated', projectId: p, anchorId: id, status })
-  await ctx.security.publish(
-    { workspaceId: a.workspaceId },
-    { type: 'board:changed', projectId: p, blockId: id }
-  )
+  const owner = audience(a)
+  const areaId = a.areaId ?? 'main'
+  await ctx.security.publish(owner, {
+    type: 'anchor:updated',
+    projectId: p,
+    areaId,
+    anchorId: id,
+    status
+  })
+  await ctx.security.publish(owner, { type: 'board:changed', projectId: p, areaId, blockId: id })
   return result
 }
 export function installTabs(ctx: Context) {
@@ -170,6 +190,7 @@ export function installTabs(ctx: Context) {
     const row = await changeStatus(ctx, actor, projectId, anchorId, 'waiting_approval')
     await ctx.security.publish(audience(actor), {
       type: 'anchor:takeover',
+      areaId: actor.areaId ?? 'main',
       projectId,
       anchorId,
       tabId,

@@ -61,6 +61,9 @@ function Workspace(p: Props) {
 }
 function Issues({ args }: { args: Parameters<typeof useController> }) {
   const c = useController(...args)
+  const feedback = c.manage !== 'catalog' && !c.trashProject && <Created />
+  const detailId = c.selected && !c.moving.has(c.selected) ? c.selected : undefined
+  const inDetail = detailId && c.created?.id === detailId && !c.undo
   const Layout = { list: ListBoard, kanban: ListBoard, sheet: Sheet, gantt: Gantt, calendar: Calendar }[
     c.view.layout
   ]
@@ -90,7 +93,7 @@ function Issues({ args }: { args: Parameters<typeof useController> }) {
         <Keys />
         <div
           className="pl-stage"
-          inert={!!c.selected && (c.full || c.mode !== 'side-peek' || !!c.p.compact)}
+          inert={!!detailId && (c.full || c.mode !== 'side-peek' || !!c.p.compact)}
         >
           <Toolbar />
           {c.intake && c.lib ? (
@@ -113,9 +116,9 @@ function Issues({ args }: { args: Parameters<typeof useController> }) {
             <Layout />
           )}
         </div>
-        {c.selected && <Detail key={c.selected} id={c.selected} />}
+        {detailId && <Detail key={detailId} id={detailId} feedback={inDetail && feedback} />}
         <Alert />
-        {c.manage !== 'catalog' && !c.trashProject && <Created />}
+        {!inDetail && feedback}
         {c.manage && c.canWrite && (c.lib || c.manage === 'newProject') && <Manage />}
         {c.saveView && <SaveView />}
         {c.editor && c.canWrite && c.library(c.editor.project) && <IssueForm initial={c.editor} />}

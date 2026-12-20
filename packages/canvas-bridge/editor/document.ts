@@ -116,7 +116,7 @@ function plainText(store: Store) {
 export function openDocument(
   options: DocumentOptions,
   signal: AbortSignal,
-  retry: (blob: Blob) => Promise<boolean>
+  retry: (blob: Blob) => Promise<boolean> | undefined
 ) {
   const { id, readOnly, onError } = options
   const doc = boardDocument(id)
@@ -154,9 +154,12 @@ export function openDocument(
         await options.putBlob(key, blob)
         break
       } catch (error) {
-        if (!signal.aborted) onError?.(error)
-        if (signal.aborted || !(await retry(blob)))
-          throw new DOMException('파일 전송 취소', 'AbortError')
+        // The visible retry row already announces the failure. A second
+        // host notification would cover its buttons on a narrow screen.
+        signal.throwIfAborted()
+        const choice = retry(blob)
+        if (!choice) onError?.(error)
+        if (!choice || !(await choice)) throw new DOMException('파일 전송 취소', 'AbortError')
       }
     }
     signal.throwIfAborted()

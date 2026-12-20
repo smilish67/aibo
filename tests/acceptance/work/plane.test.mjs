@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
 import { desktop } from '../desktop/fixture.mjs'
+import { openProduct } from '../../e2e/fixture.ts'
 
 const screenshot = async (page, name) => {
   if (process.env.PLANE_SHOTS)
@@ -162,6 +163,10 @@ test('Plane · keyboard creation, draft recovery, autosave, peek focus, subscrip
   await file.waitFor()
   const result = await page.request.get(new URL(await file.getAttribute('href'), page.url()).href)
   assert.equal(await result.text(), '확인')
+  const [download] = await Promise.all([page.waitForEvent('download'), file.click()])
+  assert.equal(download.suggestedFilename(), '검토.txt')
+  assert.deepEqual(readFileSync(await download.path()), Buffer.from('확인'))
+  await download.delete()
   for (const [name, mode] of [
     ['중앙 창', 'modal'],
     ['전체 화면', 'full-screen'],
@@ -489,7 +494,7 @@ test('Plane · continuous creation, boundary titles and sub-issue expansion cap'
 
 test('Plane · authenticated peer sees shared view lock, guest has no edits, revocation closes access', async (t) => {
   const { open, create, api, button, field, page, ws, root } = await setup(t)
-  const row = await create('공유할 보기')
+  const row = await create('공유할 보기', { descriptionMd: '- [ ] 공유 전에 확인' })
   await api(
     root + '/issue-settings',
     { timezone: 'Asia/Seoul', views: 1, cycles: 1, modules: 1, intake: 1 },
@@ -571,6 +576,8 @@ test('Plane · authenticated peer sees shared view lock, guest has no edits, rev
       await peer.locator('.aw-open').click()
       await peer.locator('.pl-detail h3').waitFor()
       assert.equal(await peer.getByLabel('댓글', { exact: true }).count(), 0)
+      assert(await peer.getByRole('checkbox', { name: '공유 전에 확인' }).isDisabled())
+      assert.equal(await peer.locator('.pl-detail .pl-markdown, [title="설명 편집"]').count(), 0)
     }
     await api(ws + '/members/' + user.id, undefined, 'DELETE')
     await peer.locator('.aw-open').waitFor({ state: 'detached' })
@@ -1209,4 +1216,430 @@ test('Plane · project picker isolates trash and preserves a deleted archived is
   await press('Escape')
   await page.locator('.aw-open').getByText(current.title).waitFor()
   assert.equal(await page.locator('.aw-open').count(), 1)
+})
+
+test('Plane Markdown · author, read back and check a task without activating links or embeds', async (t) => {
+  const { page, open, button, press, field, root, response, patch, api, ws, detail, rows } =
+    await setup(t)
+  await page.setViewportSize({ width: 1366, height: 820 })
+  await open()
+  await press('c')
+  await field('제목').fill('기록 정리')
+  const body = field('설명')
+  const select = async (el, start, end) =>
+    el.evaluate((node, range) => node.setSelectionRange(...range, 'backward'), [start, end])
+  const selected = (el) =>
+    el.evaluate((node) => [
+      node.value.slice(node.selectionStart, node.selectionEnd),
+      node.selectionDirection,
+      node === document.activeElement
+    ])
+  await body.fill('일정\n원고\n별도')
+  await select(body, 0, 6)
+  await button('번호 매기기 목록').click()
+  assert.equal(await body.inputValue(), '1. 일정\n2. 원고\n별도')
+  await button('번호 매기기 목록').click()
+  assert.equal(await body.inputValue(), '일정\n원고\n별도')
+  assert.deepEqual(await selected(body), ['일정\n원고\n', 'backward', true])
+  await select(body, 0, 2)
+  await button('굵게').click()
+  assert.deepEqual(await selected(body), ['일정', 'backward', true])
+  await press('Control+b')
+  assert.equal(await body.inputValue(), '일정\n원고\n별도')
+  await body.fill('9. 첫 번째')
+  await body.press('Enter')
+  assert.equal(await body.inputValue(), '9. 첫 번째\n10. ')
+  await body.press('Enter')
+  assert.equal(await body.inputValue(), '9. 첫 번째\n')
+  await body.fill('- [x] 끝')
+  await body.press('Enter')
+  assert.equal(await body.inputValue(), '- [x] 끝\n- [ ] ')
+  await body.press('Enter')
+  assert.equal(await body.inputValue(), '- [x] 끝\n')
+  const source = [
+    '## 다음 일정',
+    '',
+    '첫 줄',
+    '둘째 줄 **굵게 _강조_** ~~삭제~~ `a_b`',
+    '',
+    '3. 파일',
+    '   - [ ] 한글 교정',
+    '   - [x] 영문 교정',
+    '4. 인쇄',
+    '',
+    '> **인용**과 [문서](https://example.invalid/doc?a=1&b=2)',
+    '',
+    '```js',
+    '- **그대로**',
+    '<script>내용</script>',
+    '```',
+    '',
+    '| 순서 | 설명 |',
+    '| ---: | --- |',
+    '| 1 | *수정* |',
+    '',
+    '\\*그대로\\* \\[주소](https://example.invalid) file_name_v2 A &amp; B',
+    '',
+    '![외부 **사진**](https://example.invalid/pixel.png)',
+    '',
+    '[위험](javascript:alert(1)) [데이터](data:text/html,bad) [계정](https://u:p@example.invalid/)',
+    '[상대](/api/auth/me) [빈 계정](https://@example.invalid/) <https://example.invalid>',
+    '',
+    '<img src="https://example.invalid/remote" onerror="throw Error()">'
+  ].join('\n')
+  await body.fill(source)
+  const row = await (await response(root + '/issues', () => body.press('Control+Enter'))).json()
+  assert.equal(row.descriptionMd, source)
+  await button('알림 닫기').click()
+  const read = detail.locator('.pl-main .pl-prose')
+  async function checkRead(el) {
+    await el.getByRole('heading', { level: 2, name: '다음 일정' }).waitFor()
+    assert.equal(await el.locator('ol').getAttribute('start'), '3')
+    assert.equal(await el.locator('ol > li > ul > li').count(), 2)
+    assert.equal(await el.locator('blockquote strong').textContent(), '인용')
+    assert.equal(await el.locator('pre code').textContent(), '- **그대로**\n<script>내용</script>')
+    assert.equal(await el.getByRole('columnheader').count(), 2)
+    assert.equal(await el.locator('td em').textContent(), '수정')
+    assert.equal(await el.locator('strong em').textContent(), '강조')
+    assert.equal(await el.locator('s').textContent(), '삭제')
+    assert.equal(await el.locator('p code').textContent(), 'a_b')
+    const text = await el.textContent()
+    for (const part of [
+      '첫 줄\n둘째 줄',
+      '*그대로* [주소](https://example.invalid) file_name_v2 A &amp; B',
+      '![외부 **사진**]',
+      '[위험](javascript:alert(1))',
+      '[데이터](data:text/html,bad)',
+      '[계정](https://u:p@example.invalid/)',
+      '<img src='
+    ])
+      assert(text.includes(part), part)
+    assert.equal(
+      await el.locator('img, script, video, audio, iframe, object, svg, style, embed').count(),
+      0
+    )
+    assert.equal(await el.locator('a').count(), 1)
+    const link = el.getByRole('link', { name: '문서' })
+    assert.equal(await link.getAttribute('href'), 'https://example.invalid/doc?a=1&b=2')
+    assert.equal(await link.getAttribute('rel'), 'noopener noreferrer')
+    assert.equal(await link.getAttribute('target'), '_blank')
+    assert(await el.getByRole('checkbox', { name: '영문 교정' }).isChecked())
+  }
+  await checkRead(read)
+  await screenshot(page, 'markdown-1366')
+  const link = read.getByRole('link')
+  // Intercept native navigation in the test document. Never open the actual address.
+  await link.evaluate((a) => {
+    a.addEventListener('click', (e) => {
+      if (!e.defaultPrevented) a.dataset.actions = String(Number(a.dataset.actions ?? 0) + 1)
+      e.preventDefault()
+    })
+  })
+  await link.click()
+  await link.press('Enter')
+  assert.equal(await link.getAttribute('data-actions'), '2')
+  assert.equal(await field('이슈 설명').count(), 0)
+  const task = read.getByRole('checkbox', { name: '한글 교정' })
+  assert.equal(await task.isChecked(), false)
+  const checked = source.replace('[ ] 한글', '[x] 한글')
+  const saved = await (await patch(row.id, () => task.press('Space'))).json()
+  assert.equal(saved.descriptionMd, checked)
+  assert.equal(await field('이슈 설명').count(), 0)
+  await read.locator('input:checked:enabled').first().waitFor()
+  await read.locator('h2').click()
+  const edit = field('이슈 설명')
+  assert.equal(await edit.inputValue(), checked)
+  await select(edit, 0, 7)
+  const update = await (
+    await patch(row.id, () =>
+      detail
+        .getByRole('group', { name: '이슈 설명 서식' })
+        .getByRole('button', { name: '소제목' })
+        .click()
+    )
+  ).json()
+  assert.equal(update.descriptionMd, checked.slice(3))
+  await edit.press('Escape')
+  await button('댓글').click()
+  const comment = field('댓글')
+  await comment.fill('할 일')
+  await comment.press('Control+a')
+  await button('할 일 목록').click()
+  assert.equal(await comment.inputValue(), '- [ ] 할 일')
+  await comment.dispatchEvent('compositionstart')
+  await comment.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true })
+  await comment.dispatchEvent('keydown', { key: 'b', ctrlKey: true, isComposing: true })
+  await comment.dispatchEvent('compositionend')
+  assert.equal(await comment.inputValue(), '- [ ] 할 일')
+  const path = ws + '/issues/' + row.id + '/comments'
+  assert.equal((await api(path)).length, 0)
+  await comment.fill('```\n- 원문')
+  await comment.press('Enter')
+  assert.equal(await comment.inputValue(), '```\n- 원문\n')
+  await comment.fill(source)
+  await button('변경 기록').click()
+  assert.equal(await comment.count(), 0)
+  await button('댓글').click()
+  assert.equal(await comment.inputValue(), source)
+  await response(path, () => comment.press('Control+Enter'))
+  const posted = detail.locator('.pl-history article .pl-prose')
+  await checkRead(posted)
+  assert.equal(await posted.locator('input:enabled').count(), 0)
+  assert.equal((await api(path))[0].bodyMd, source)
+  const historyOrder = () =>
+    detail
+      .locator('.pl-history > form, .pl-history > article')
+      .evaluateAll((items) => items.map((item) => item.tagName))
+  assert.deepEqual(await historyOrder(), ['ARTICLE', 'FORM'])
+  await button('오래된 순').click()
+  assert.deepEqual(await historyOrder(), ['FORM', 'ARTICLE'])
+  await button('상세 닫기').click()
+  await api(ws + '/issues/' + row.id, { archived: true }, 'PATCH')
+  await button('필터').click()
+  await field('보관함 필터').selectOption('only')
+  await press('Escape')
+  await rows.click()
+  await detail.getByText(/보관된 이슈/).waitFor()
+  await detail.getByRole('button', { name: '복원', exact: true }).waitFor()
+  assert(await task.isDisabled())
+  assert(await task.isChecked())
+  assert.equal(await detail.locator('.pl-markdown, [title="설명 편집"]').count(), 0)
+})
+
+test('Plane Markdown · touch creation and comment share one issue with desktop', async (t) => {
+  const { page, mobilePage: phone } = await openProduct(t)
+  const failures = []
+  phone.on('pageerror', (e) => failures.push(e.name))
+  const button = (name) => phone.getByRole('button', { name, exact: true })
+  const field = (name) => phone.getByLabel(name, { exact: true })
+  await button('업무').tap()
+  await button('이슈').tap()
+  await button('새 이슈').tap()
+  const title = '이동 중 메모'
+  await field('제목').fill(title)
+  const body = field('설명')
+  const wide = '가'.repeat(75)
+  await body.fill(
+    [
+      '검토',
+      '',
+      '- [ ] 전송 확인',
+      '',
+      '| 파일 | 설명 | 일정 | 작업 | 확인 | 담당자 |',
+      '|---|---|---|---|---|---|',
+      '| 1 | ' + wide + ' | 오늘 | 전달 | 진행 | 나 |',
+      '',
+      '~~~',
+      '<audio> ' + wide,
+      '~~~'
+    ].join('\n')
+  )
+  await body.evaluate((el) => el.setSelectionRange(0, 2))
+  await button('소제목').tap()
+  assert((await body.inputValue()).startsWith('## 검토\n'))
+  await button('이슈 생성').tap()
+  const detail = phone.locator('.pl-detail')
+  await detail.getByRole('heading', { name: '검토', exact: true }).waitFor()
+  await button('알림 닫기').tap()
+  const fits = async () => {
+    assert(
+      await detail.evaluate((el) =>
+        [
+          document.documentElement,
+          el,
+          ...el.querySelectorAll('.pl-detail-grid,.pl-prose,.pl-format')
+        ].every((node) => node.scrollWidth <= node.clientWidth + 1)
+      )
+    )
+  }
+  await fits()
+  for (const el of [detail.locator('pre'), detail.locator('.pl-table-scroll')]) {
+    assert(await el.evaluate((node) => node.scrollWidth > node.clientWidth))
+  }
+  await screenshot(phone, 'markdown-mobile-390')
+  await detail.getByTitle('설명 편집').focus()
+  await phone.keyboard.press('Tab')
+  const task = detail.getByRole('checkbox', { name: '전송 확인' })
+  for (const state of [':checked', ':not(:checked)']) {
+    assert(await task.evaluate((el) => document.activeElement === el))
+    await phone.keyboard.press('Space')
+    await detail.locator('.pl-task input:not([aria-disabled=true])' + state).waitFor()
+  }
+  assert(await task.evaluate((el) => document.activeElement === el))
+  const comment = field('댓글')
+  await comment.fill('확인했습니다')
+  await comment.evaluate((el) => el.select())
+  await button('굵게').tap()
+  assert.equal(await comment.inputValue(), '**확인했습니다**')
+  await fits()
+  await screenshot(phone, 'markdown-comment-390')
+  await phone.keyboard.press('Control+z')
+  assert.equal(await comment.inputValue(), '확인했습니다')
+  await phone.keyboard.press('Control+Shift+z')
+  assert.equal(await comment.inputValue(), '**확인했습니다**')
+  await button('댓글 등록').tap()
+  await detail.locator('article .pl-prose strong').getByText('확인했습니다').waitFor()
+  await phone.setViewportSize({ width: 320, height: 568 })
+  await fits()
+  await comment.fill('검토 완료')
+  await button('인용').tap()
+  assert.equal(await comment.inputValue(), '> 검토 완료')
+  await fits()
+  await screenshot(phone, 'markdown-comment-320')
+  await phone.keyboard.press('Control+z')
+  assert.equal(await comment.inputValue(), '검토 완료')
+  await phone.keyboard.press('Control+Shift+z')
+  assert.equal(await comment.inputValue(), '> 검토 완료')
+  await page.setViewportSize({ width: 1366, height: 820 })
+  await page.getByTestId('nav-issues').click()
+  await page.locator('.aw-open').filter({ hasText: title }).click()
+  await page.locator('.pl-detail table').waitFor()
+  await page.locator('.pl-history article .pl-prose strong').getByText('확인했습니다').waitFor()
+  assert.equal(await page.getByLabel('댓글', { exact: true }).inputValue(), '')
+  assert.deepEqual(failures, [])
+})
+
+test('Plane keyboard · formatting and list continuation share native typing history', async (t) => {
+  const { page, open, create, rows, press, field, button, detail, patch } = await setup(t)
+  await page.setViewportSize({ width: 1366, height: 820 })
+  const row = await create('입력 기록', { descriptionMd: '기존 설명' })
+  await open()
+  await rows.click()
+  const comment = field('댓글')
+  const type = (text) => page.keyboard.type(text)
+  const verifyKey = async (key, value) => {
+    await press(key)
+    assert.equal(await comment.inputValue(), value, key)
+    assert(await comment.evaluate((el) => document.activeElement === el))
+  }
+  await comment.focus()
+  await type('proof')
+  await press('Control+a')
+  await button('할 일 목록').click()
+  assert.equal(await comment.inputValue(), '- [ ] proof')
+  await verifyKey('Control+z', 'proof')
+  // Native typing can group a word or undo just the last keystroke.
+  await press('Control+z')
+  assert('proo'.startsWith(await comment.inputValue()))
+  await verifyKey('Control+Shift+z', 'proof')
+  await verifyKey('Control+y', '- [ ] proof')
+  await press('End')
+  await verifyKey('Enter', '- [ ] proof\n- [ ] ')
+  await type('n')
+  await verifyKey('Control+z', '- [ ] proof\n- [ ] ')
+  await verifyKey('Control+z', '- [ ] proof')
+  await verifyKey('Control+Shift+z', '- [ ] proof\n- [ ] ')
+  await verifyKey('Enter', '- [ ] proof\n')
+  await verifyKey('Control+z', '- [ ] proof\n- [ ] ')
+  await verifyKey('Control+Shift+z', '- [ ] proof\n')
+  await press('Control+a')
+  await type('draft')
+  await press('Control+a')
+  await verifyKey('Control+b', '**draft**')
+  await verifyKey('Control+z', 'draft')
+  await verifyKey('Control+Shift+z', '**draft**')
+  await press('Control+a')
+  const ime = await page.context().newCDPSession(page)
+  await ime.send('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 })
+  await comment.dispatchEvent('keydown', { key: 'b', ctrlKey: true, isComposing: true })
+  await comment.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true })
+  await ime.send('Input.insertText', { text: '한국어' })
+  await ime.detach()
+  assert.equal(await comment.inputValue(), '한국어')
+  await press('Control+a')
+  await verifyKey('Meta+i', '_한국어_')
+  await verifyKey('Meta+z', '한국어')
+  await verifyKey('Meta+Shift+z', '_한국어_')
+  await button('변경 기록').click()
+  await button('댓글').click()
+  assert.equal(await comment.inputValue(), '_한국어_')
+  await detail.getByTitle('설명 편집').click()
+  const body = field('이슈 설명')
+  await body.press('Control+a')
+  await press('Control+b')
+  await press('Control+z')
+  assert.equal(await body.inputValue(), '기존 설명')
+  const saved = await (await patch(row.id, () => press('Control+Shift+z'))).json()
+  assert.equal(saved.descriptionMd, '**기존 설명**')
+  const reverted = await (await patch(row.id, () => press('Control+z'))).json()
+  assert.equal(reverted.descriptionMd, '기존 설명')
+  await body.press('Escape')
+  await detail.getByText('기존 설명', { exact: true }).waitFor()
+})
+
+test('Plane keyboard · two Spaces on one task, delayed writes, focus movement and conflicts', async (t) => {
+  const { page, create, open, rows, detail, press, ws, api } = await setup(t)
+  await page.setViewportSize({ width: 1366, height: 820 })
+  const original = '- [ ] 원고 확인\n- [ ] 전달'
+  const row = await create('초점 유지', { descriptionMd: original })
+  const url = ws + '/issues/' + row.id
+  await open()
+  await rows.click()
+  const first = detail.getByRole('checkbox', { name: '원고 확인' })
+  const second = detail.getByRole('checkbox', { name: '전달' })
+  const focused = (el) => el.evaluate((node) => document.activeElement === node)
+  await first.waitFor()
+  await detail.getByTitle('설명 편집').focus()
+  await press('Tab')
+  assert(await focused(first))
+  let writes = 0
+  const firstSave = Promise.withResolvers()
+  const thirdSave = Promise.withResolvers()
+  await page.route('**' + url, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      writes++
+      if (writes === 1) await firstSave.promise
+      if (writes === 3) await thirdSave.promise
+      if (writes === 4) await api(url, { descriptionMd: original + '\n\n동료 변경' }, 'PATCH')
+    }
+    await route.continue()
+  })
+  const response = () =>
+    page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(url))
+  const pending = detail.locator('.pl-task input[aria-disabled=true]').first()
+  const checked = detail.locator('.pl-task input:checked:not([aria-disabled=true])')
+  const initial = response()
+  try {
+    await press('Space')
+    await pending.waitFor()
+    assert(await focused(first))
+    await press('Space')
+    assert.equal(await first.isChecked(), false)
+    await screenshot(page, 'task-pending-1366')
+  } finally {
+    firstSave.resolve()
+  }
+  assert.equal((await initial).status(), 200)
+  await checked.waitFor()
+  assert(await focused(first))
+  assert.equal(writes, 1)
+  const undo = response()
+  await press('Space')
+  assert.equal((await undo).status(), 200)
+  await pending.waitFor({ state: 'detached' })
+  await detail.locator('.pl-task input:checked').waitFor({ state: 'detached' })
+  assert.equal((await api(url)).descriptionMd, original)
+  assert(await focused(first))
+  assert.equal(writes, 2)
+  const later = response()
+  try {
+    await press('Space')
+    await pending.waitFor()
+    await press('Tab')
+    assert(await focused(second))
+  } finally {
+    thirdSave.resolve()
+  }
+  assert.equal((await later).status(), 200)
+  await checked.waitFor()
+  assert(await focused(second))
+  assert.equal(writes, 3)
+  const refused = response()
+  await press('Space')
+  assert.equal((await refused).status(), 409)
+  await detail.getByText('다른 변경이 먼저 저장됐습니다.').waitFor()
+  assert(await first.isDisabled())
+  assert(await second.isDisabled())
+  assert.equal((await api(url)).descriptionMd, original + '\n\n동료 변경')
+  assert.equal(writes, 4)
 })

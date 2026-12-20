@@ -46,7 +46,7 @@ export function appsModule(registry: Registry): Module {
       if (projectId) await ctx.security.actor(req, workspaceId, false, projectId)
       const cards = await db.rows<{ payload_json: string }>(sql`SELECT c.payload_json FROM board_cards c
         JOIN projects p ON p.id=c.project_id WHERE p.workspace_id=${workspaceId} AND p.archived_at IS NULL
-        AND c.card_type='artifact' ${projectId ? sql`AND c.project_id=${projectId}` : sql.empty()}`)
+        AND c.card_type='artifact' AND c.removed_at IS NULL AND c.personal=0 ${projectId ? sql`AND c.project_id=${projectId}` : sql.empty()}`)
       const result = new Map()
       for (const c of cards) {
         try {

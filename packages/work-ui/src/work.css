@@ -1,3 +1,29 @@
+.desktop .aw-address {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desktop .aw-address > button {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--aw-accent, var(--accent));
+  background: transparent;
+  white-space: normal;
+  text-align: start;
+}
+.desktop .aw-address > button > span[aria-live] {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-inline: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.desktop .aw-address > input {
+  width: min(100%, 254px);
+  min-width: 0;
+}
 .aibo-work {
   --aw-base: #16171a;
   --aw-panel: #1b1c20;

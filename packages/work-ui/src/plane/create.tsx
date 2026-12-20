@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  * See the LICENSE file for details.
  * Adapted by Aibo contributors on 2026-12-18. Controlled forms with Core payloads, device drafts, Korean notifications and native focus.
+ * 2026-12-20 Aibo contributors: guard title submission during IME composition.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/quick-add/root.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/quick-add/form/root.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/quick-add/form/list.tsx
@@ -321,7 +322,12 @@ export function IssueForm({ initial }: { initial: Editor }) {
           void submit()
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey)) {
+          if (e.key !== 'Enter') return
+          if (e.nativeEvent.isComposing || e.keyCode === 229) {
+            e.preventDefault()
+            return
+          }
+          if (e.metaKey || e.ctrlKey) {
             e.preventDefault()
             void submit()
           }

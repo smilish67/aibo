@@ -32,6 +32,12 @@ class CardView extends BlockComponent<CardModel> {
     const { anchorId, title, summary, ref, status, color } = details(card)
     const kind = card.cardType
     const [x, y, w, h] = this.model.deserializedXYWH
+    const report = kind === 'artifact' && card.payload.artifactType === 'document'
+    const removeLabel = card.payload.documentId
+      ? '문서 삭제'
+      : kind === 'anchor' || kind === 'live_ref'
+        ? '홈에서만 삭제'
+        : '홈에서 삭제'
     const waiting = field(card, 'status').startsWith('waiting_')
     const canClose = anchorId && field(card, 'status') === 'completed'
     const manifest = card.payload.manifest
@@ -47,6 +53,7 @@ class CardView extends BlockComponent<CardModel> {
     return html`<article
       data-card-id=${card.id}
       data-kind=${kind}
+      ?data-report=${report}
       data-anchor=${anchorId ?? nothing}
       style=${styleMap(vars)}
       tabindex="0"
@@ -66,8 +73,34 @@ class CardView extends BlockComponent<CardModel> {
         >
           <path d=${icons[kind]} />
         </svg>
-        <span>${kind === 'live_ref' ? ref : labels[kind]}</span>
+        <span
+          >${kind === 'live_ref' ? ref : report ? (card.personal ? '나만 보는 보고서' : '보고서') : labels[kind]}</span
+        >
         ${status ? html`<small class=${waiting ? 'waiting' : ''}>${status}</small>` : nothing}
+        ${
+          this.store.readonly
+            ? nothing
+            : html`<button
+                type="button"
+                title=${removeLabel}
+                aria-label=${removeLabel}
+                data-action="remove"
+              >
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M3 6h18m-13 0V3h8v3M5 6l1 15h12l1-15m-9 4v7m4-7v7" />
+                </svg>
+              </button>`
+        }
       </header>
       <strong title=${title}>${title}</strong>
       <p>${summary}</p>

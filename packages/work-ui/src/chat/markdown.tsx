@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
+import { WebLink } from '../web-link.tsx'
 
 // React escapes untrusted text. Never render raw HTML, fetch remote images, or
 // treat a message link as an application command.
@@ -23,9 +24,9 @@ function spans(text: string) {
       const url = new URL(link)
       if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password)
         return (
-          <a key={i} target="_blank" rel="noopener noreferrer" href={url.href}>
+          <WebLink key={i} href={url.href}>
             {item.startsWith('[') ? item.slice(1, split) : item}
-          </a>
+          </WebLink>
         )
     } catch {
       /* malformed URLs stay plain text */

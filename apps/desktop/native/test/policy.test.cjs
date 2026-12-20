@@ -3,7 +3,25 @@ const test = require('node:test')
 const { mkdtempSync, writeFileSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
-const { coreOrigin, desktop, preview, microphone } = require('../policy.cjs')
+const { coreOrigin, desktop, preview, microphone, canCopy } = require('../policy.cjs')
+
+test('only the focused shell can write a sanitized value, never read the clipboard', () => {
+  const origin = 'http://127.0.0.1:4317'
+  const href = origin + '/?workspace=w&issue=i'
+  const wc = { getURL: () => href, isDestroyed: () => false, isFocused: () => true }
+  const request = (permission, frame = {}, page = {}) =>
+    canCopy(origin, { ...wc, ...page }, permission, { isMainFrame: true, requestingUrl: href, ...frame })
+  const write = 'clipboard-sanitized-write'
+  assert.ok(request(write))
+  assert.ok(!request('clipboard-read'))
+  assert.ok(!request('clipboard-write'))
+  assert.ok(!request(write, { isMainFrame: false }))
+  assert.ok(!request(write, { embeddingOrigin: origin }))
+  assert.ok(!request(write, { requestingUrl: 'https://example.invalid/' }))
+  assert.ok(!request(write, {}, { isFocused: () => false }))
+  assert.ok(!request(write, {}, { getURL: () => origin + '/api/auth/me' }))
+  assert.ok(!request(write, {}, { isDestroyed: () => true }))
+})
 const { restore } = require('../orca.cjs')
 
 const origin = 'http://127.0.0.1:4310'

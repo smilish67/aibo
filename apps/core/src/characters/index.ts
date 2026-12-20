@@ -1,3 +1,8 @@
+import { systemVoices, systemSpeak, pcmVoiceResponse } from './system-voice.ts'
+import { piperSpeak, piperStatus } from '../desktop/piper.ts'
+import { localVoice } from '../desktop/index.ts'
+import { embedded, operator } from '../desktop/host.ts'
+import { picked, selectedFolder } from '../desk/areas.ts'
 import { randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, readdir } from 'node:fs/promises'
@@ -9,6 +14,7 @@ import { CharacterManifest, Emotion, Id } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
 import { fail, type Module } from '../contract.ts'
 import { Handle, asset, inspectMount, installZip } from './mount.ts'
+import { inspectStudio } from './studio-assets.ts'
 import { voiceStream } from './stream.ts'
 
 const base = '/api/workspaces/:workspaceId'
@@ -27,9 +33,10 @@ const unpack = (row: Stored) => ({
   manifest: CharacterManifest.parse(JSON.parse(row.manifest_json)),
   active: !!row.is_active
 })
-async function worker(endpoint: string, init: RequestInit = {}) {
-  if (!process.env.VOICE_URL) fail(503, 'voice_unavailable')
-  const res = await fetch(new URL(endpoint, process.env.VOICE_URL), {
+async function worker(url: string | undefined, endpoint: string, init: RequestInit = {}) {
+  if (!url) fail(503, 'voice_unavailable')
+  const res = await fetch(new URL(endpoint, url), {
+    redirect: 'error',
     signal: AbortSignal.timeout(180_000),
     ...init
   }).catch(() => fail(503, 'voice_unavailable'))
@@ -41,6 +48,9 @@ async function worker(endpoint: string, init: RequestInit = {}) {
 }
 export const installCharacters: Module = async (ctx) => {
   const { app, db } = ctx
+  const voiceLifetime = new AbortController()
+  let speaking = 0
+  app.addHook('preClose', async () => voiceLifetime.abort())
   const root = resolve(ctx.dataRoot, 'characters')
   await mkdir(root, { recursive: true })
   const access = async (req: FastifyRequest, admin = false) => {
@@ -76,7 +86,20 @@ export const installCharacters: Module = async (ctx) => {
     return unpack(row)
   }
   app.get(path, async (req) => {
-    const { workspaceId } = await access(req)
+    const actor = await access(req)
+    const { workspaceId } = actor
+    // An optional external pack supplies the first character on this PC.
+    // Never overwrite a chosen character, a custom persona or edits.
+    if (
+      (await operator(db, actor)) &&
+      !(await db.one(sql`SELECT id FROM characters WHERE workspace_id=${workspaceId} LIMIT 1`))
+    ) {
+      const m = await inspectMount(join(root, 'amadeus'), 'amadeus').catch(() => null)
+      if (m)
+        await db.rows(sql`INSERT INTO characters(id,workspace_id,name,handle,model_mount_path,tts_voice_id,tts_config_json,persona_prompt,emotion_map_json,manifest_json,is_active)
+        SELECT ${randomUUID()},${workspaceId},${m.displayName},${m.handle},${m.live2d.modelJsonPath},${m.voice.voiceId},${JSON.stringify(m.voice)},${m.personaPrompt},${JSON.stringify(m.emotionMap)},${JSON.stringify(m)},1
+        WHERE NOT EXISTS(SELECT id FROM characters WHERE workspace_id=${workspaceId}) ON CONFLICT DO NOTHING`)
+    }
     return (
       await db.rows<Stored>(
         sql`SELECT id,manifest_json,is_active FROM characters WHERE workspace_id=${workspaceId} ORDER BY is_active DESC,name`
@@ -98,6 +121,27 @@ export const installCharacters: Module = async (ctx) => {
     }
     return result
   })
+  if (embedded()) {
+    app.post(path + '/local/inspect', async (req) => {
+      const actor = await access(req, true)
+      await checkOperator(actor.user.id)
+      const directory = await selectedFolder(picked.parse(req.body))
+      const { scanModels } = await import('./local-model.ts')
+      return scanModels(directory)
+    })
+    app.post(path + '/local/import', async (req) => {
+      const actor = await access(req, true)
+      await checkOperator(actor.user.id)
+      const input = z
+        .strictObject({ directory: picked, file: z.string().min(1).max(255) })
+        .parse(req.body)
+      const directory = await selectedFolder(input.directory)
+      await ctx.security.guard(actor, { action: 'character.register', tier: 1, label: '캐릭터 등록' })
+      const { importModel } = await import('./local-model.ts')
+      const manifest = await importModel(root, directory, input.file)
+      return save(actor.workspaceId, manifest)
+    })
+  }
   app.post(path, async (req) => {
     const actor = await access(req, true)
     await ctx.security.guard(actor, { action: 'character.register', tier: 1, label: '캐릭터 등록' })
@@ -127,6 +171,7 @@ export const installCharacters: Module = async (ctx) => {
     const next = CharacterManifest.parse(req.body)
     if (next.handle !== handle || next.live2d.modelJsonPath !== current.manifest.live2d.modelJsonPath)
       fail(400, 'mount_immutable')
+    await inspectStudio(root, current.manifest).catch(() => fail(422, 'invalid_mount'))
     await ctx.security.guard(actor, { action: 'character.edit', tier: 1, label: '캐릭터 설정 변경' })
     return save(actor.workspaceId, next)
   })
@@ -135,7 +180,7 @@ export const installCharacters: Module = async (ctx) => {
     const { workspaceId } = actor
     const { handle } = z.object({ handle: Handle }).parse(req.params)
     const character = await find(workspaceId, handle)
-    await inspectMount(join(root, handle), handle).catch(() => fail(422, 'invalid_mount'))
+    await inspectStudio(root, character.manifest).catch(() => fail(422, 'invalid_mount'))
     await ctx.security.guard(actor, { action: 'character.activate', tier: 1, label: '활성 캐릭터 변경' })
     await db.transaction(async (tx) => {
       if (tx.dialect === 'pg')
@@ -158,7 +203,7 @@ export const installCharacters: Module = async (ctx) => {
     const { file, info, type } = await asset(join(root, handle), name, runtime)
     const etag = '"' + info.size + '-' + info.mtimeMs + '"'
     reply
-      .header('Cache-Control', 'private, max-age=3600')
+      .header('Cache-Control', 'private, no-cache')
       .header('ETag', etag)
       .header('X-Content-Type-Options', 'nosniff')
       .header('Cross-Origin-Resource-Policy', 'same-origin')
@@ -166,14 +211,50 @@ export const installCharacters: Module = async (ctx) => {
     return reply.type(type).send(createReadStream(file))
   })
   app.get(base + '/voice/health', async (req) => {
-    await access(req)
-    try {
-      const response = await worker('/health', { signal: AbortSignal.timeout(2500) })
-      return z
-        .object({ ready: z.boolean(), voices: z.array(z.string()).default([]) })
-        .parse(await response.json())
-    } catch {
-      return { ready: false, voices: [] }
+    const actor = await access(req)
+    const pc = await operator(db, actor)
+    const local = pc
+      ? await Promise.all([
+          systemVoices(voiceLifetime.signal).catch(() => []),
+          piperStatus(ctx.dataRoot)
+        ])
+      : undefined
+    const voiceIds: string[] = local
+      ? [...local[0].map((v) => 'Windows · ' + v.name), ...local[1].voices]
+      : []
+    let workerReady = false
+    let workerTtsReady = false
+    const remote = await localVoice(ctx, actor)
+    if (remote)
+      try {
+        const response = await worker(remote, '/health', { signal: AbortSignal.timeout(2500) })
+        const info = z
+          .object({
+            ready: z.boolean(),
+            tts: z.object({ ready: z.boolean() }).optional(),
+            voices: z.array(z.string()).default([])
+          })
+          .parse(await response.json())
+        workerReady = info.ready
+        // The worker's aggregate status requires STT too. /speak only needs
+        // synthesis and accepts the IDs defined by SpeakVoiceOverride.
+        workerTtsReady = info.tts?.ready ?? info.ready
+        if (workerTtsReady)
+          for (const id of info.voices)
+            if (
+              /^[A-Za-z0-9][A-Za-z0-9_.: -]{0,127}$/.test(id) &&
+              id === id.trim() &&
+              !id.includes('..')
+            )
+              voiceIds.push(id)
+      } catch {
+        /* A disconnected optional worker does not disable installed local voices. */
+      }
+    return {
+      workerReady,
+      workerTtsReady,
+      ready: workerTtsReady || voiceIds.length > 0,
+      voices: [...new Set(voiceIds.filter((v) => v.length <= 200))]
     }
   })
   app.post(base + '/voice/speak', async (req, reply) => {
@@ -183,19 +264,47 @@ export const installCharacters: Module = async (ctx) => {
     if (data.voice && actor.role !== 'owner') fail(403, 'owner_only')
     const controller = new AbortController()
     reply.raw.on('close', () => controller.abort())
-    const res = await worker('/speak', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...data, voice: data.voice ?? manifest.voice }),
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(180000)])
-    })
+    const signal = AbortSignal.any([
+      controller.signal,
+      voiceLifetime.signal,
+      AbortSignal.timeout(180000)
+    ])
+    const voice = data.voice ?? manifest.voice
+    const { text, sessionId, emotion } = data
+    const { voiceId, speed, pitch } = voice
+    let res: Response
+    if (voiceId.startsWith('Windows · ') || voiceId.startsWith('Piper · ')) {
+      if (!(await operator(db, actor))) fail(403, 'operator_only')
+      if (speaking >= 2) fail(429, 'voice_busy')
+      speaking++
+      try {
+        res = voiceId.startsWith('Windows · ')
+          ? await systemSpeak(
+              { name: voiceId.slice('Windows · '.length), text, sessionId, emotion, speed, pitch },
+              signal
+            )
+          : pcmVoiceResponse(await piperSpeak(ctx.dataRoot, voiceId, { text, speed, pitch }, signal), {
+              text,
+              sessionId,
+              emotion
+            })
+      } finally {
+        speaking--
+      }
+    } else
+      res = await worker(await localVoice(ctx, actor), '/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, voice }),
+        signal
+      })
     return reply
       .header('Cache-Control', 'no-store')
       .type('application/x-ndjson')
       .send(Readable.from(voiceStream(res, data.sessionId), { objectMode: false }))
   })
   app.post(base + '/voice/transcribe', async (req) => {
-    await access(req)
+    const actor = await access(req)
     const file = await req.file({ limits: { fileSize: 12 * 1024 * 1024 } })
     if (!file || !/^audio\/(webm|x-wav|wav|ogg|mp4|mpeg|flac)$/.test(file.mimetype))
       fail(400, 'invalid_audio')
@@ -205,7 +314,7 @@ export const installCharacters: Module = async (ctx) => {
       new Blob([Uint8Array.from(await file.toBuffer())], { type: file.mimetype }),
       'speech.' + file.mimetype.split('/')[1]
     )
-    const res = await worker('/transcribe', { method: 'POST', body: form })
+    const res = await worker(await localVoice(ctx, actor), '/transcribe', { method: 'POST', body: form })
     return z.object({ text: z.string().max(32768) }).parse(await res.json())
   })
 }

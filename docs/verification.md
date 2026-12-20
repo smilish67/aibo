@@ -49,7 +49,7 @@ Drive의 오래된 문서, 권한이 없는 사용자, 응답 지연 중 멤버 
 Linux의 Node.js 22.17 이상, npm, Git, Docker Compose v2, OpenSSL, Playwright Chromium headless shell을 준비합니다. Windows용 패키지와 데스크톱 호스트 시험은 [네이티브 안내](../apps/desktop/native/README.md)를 참조하세요.
 
 ```sh
-git fetch origin smilish67/aibo-f
+git fetch origin smilish67/aibo-ux-field
 npm ci
 npx playwright install --only-shell chromium
 npm run verify:release

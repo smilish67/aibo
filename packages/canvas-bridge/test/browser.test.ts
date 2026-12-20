@@ -44,7 +44,7 @@ test('T3.2 · BlockSuite board', async (t) => {
   assert.deepEqual(errors, [])
   assert.equal(await page.locator('article').count(), 5)
   const card = (id: string) => page.locator('[data-card-id="' + id + '"]')
-  const ask = page.getByRole('button', { name: /아마데우스에 묻기/ })
+  const ask = page.getByRole('button', { name: /아이보에게 묻기/ })
   const drag = async (x: number, y: number, x2: number, y2: number) => {
     await page.mouse.move(x, y)
     await page.mouse.down()

@@ -7,6 +7,7 @@ import { createAnchor } from '../desk/tabs.ts'
 import { changed, createIssue, issue } from '../work/issues.ts'
 import { getChannel, now, visible } from '../work/common.ts'
 import { states } from '../work/catalog.ts'
+import { recordChanges } from '../work/plane-details.ts'
 import { message } from '../work/messages.ts'
 import { scrub } from './model.ts'
 import type { Answer } from './grounding.ts'
@@ -23,6 +24,11 @@ const groups = new Map([
   ['완료', 'completed'],
   ['취소', 'cancelled']
 ])
+export const issueLink = (row: Issue) => ({
+  kind: 'issue' as const,
+  id: row.id,
+  label: row.issueKey + ' · ' + row.title.slice(0, 200)
+})
 const target = (row: Issue) => ({ tabId: 'issues', blockId: row.id })
 const excerpt = (body: string) =>
   Array.from(scrub(body.replace(/\s+/g, ' ').trim()))
@@ -31,7 +37,13 @@ const excerpt = (body: string) =>
 const guard = (ctx: Context, a: Actor, projectId: string, action: string, label: string) =>
   ctx.security.guard(a, { tier: 1, projectId, action, label })
 
-async function addIssue(ctx: Context, a: Actor, p: string, id: string, title: string): Promise<Answer> {
+export async function addIssue(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  id: string,
+  title: string
+): Promise<Answer> {
   await guard(ctx, a, p, 'issue.create', '이슈 만들기')
   const { row, added } = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
@@ -46,7 +58,8 @@ async function addIssue(ctx: Context, a: Actor, p: string, id: string, title: st
   if (added) await changed(ctx, a, row)
   return {
     text: row.issueKey + ' · ' + row.title + (added ? ' 이슈를 만들었어요.' : ' 이슈가 이미 있어요.'),
-    target: target(row)
+    target: target(row),
+    links: [issueLink(row)]
   }
 }
 
@@ -67,7 +80,9 @@ async function moveIssue(
     await tx.rows(
       sql`UPDATE issues SET state_id=${state.id},updated_at=${now()} WHERE id=${row.id} AND project_id=${p}`
     )
-    return { row: await issue(tx, a, row.id), name: state.name, updated: true }
+    const saved = await issue(tx, a, row.id)
+    await recordChanges(tx, a, saved, row)
+    return { row: saved, name: state.name, updated: true }
   })
   if (updated) await changed(ctx, a, row)
   return {
@@ -76,8 +91,24 @@ async function moveIssue(
       (updated
         ? ' 상태를 변경했어요. 지금은 “' + name + '”입니다.'
         : ' 상태는 이미 “' + name + '”입니다.'),
-    target: target(row)
+    target: target(row),
+    links: [issueLink(row)]
   }
+}
+
+export async function actOnIssue(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  id: string,
+  row: Issue,
+  instruction: string
+) {
+  const command = move.exec(instruction) ?? take.exec(instruction)
+  if (!command || command[1].toUpperCase() !== row.issueKey) return
+  return command[2]
+    ? moveIssue(ctx, a, p, row, groups.get(command[2].replace(/\s/g, ''))!)
+    : briefIssue(ctx, a, p, id, row)
 }
 
 async function briefIssue(ctx: Context, a: Actor, p: string, id: string, row: Issue): Promise<Answer> {
@@ -199,15 +230,13 @@ export async function workAction(
   if (source) return briefThread(ctx, a, p, id, z.uuid().parse(source))
   const title = create.exec(text)?.[1]
   if (title) return addIssue(ctx, a, p, id, Label.parse(title))
-  const status = move.exec(text),
-    key = (status?.[1] ?? take.exec(text)?.[1])?.toUpperCase()
+  const command = move.exec(text) ?? take.exec(text)
+  const key = command?.[1].toUpperCase()
   if (!key) return
   const found = await ctx.db.one<{ id: string }>(
     sql`SELECT id FROM active_issues WHERE project_id=${p} AND issue_key=${key}`
   )
   if (!found) return { text: key + ' 이슈를 이 프로젝트에서 찾지 못했어요.' }
   const row = await issue(ctx.db, a, found.id)
-  return status
-    ? moveIssue(ctx, a, p, row, groups.get(status[2].replace(/\s/g, ''))!)
-    : briefIssue(ctx, a, p, id, row)
+  return actOnIssue(ctx, a, p, id, row, text)
 }

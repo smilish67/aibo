@@ -193,6 +193,11 @@ export function useEditor(props: Binding) {
     if (active) void current.current?.pull()
     else void current.current?.flush()
   }, [active])
+  // A document opened from trash was mounted with a read-only store.
+  // After restoration, reload that store with the user's normal access.
+  useEffect(() => {
+    if (engine && readonly && writable && state?.phase === 'ready') retry((n) => n + 1)
+  }, [engine, readonly, writable, state?.phase])
   const blocked = state?.phase === 'revoked' || state?.phase === 'archived'
   const seen = useRef<ReferenceLocation | undefined>(undefined)
   const destination = props.options.location

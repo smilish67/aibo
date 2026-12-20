@@ -56,6 +56,10 @@ export function interactions(
       const card = m.card
       if (action === 'open' || (!action && store.readonly && m.kind === 'live_ref')) open(card)
       if (store.readonly) return
+      if (action === 'remove' && options.onRemove) {
+        remove([m])
+        return
+      }
       if (action === 'promote' && m.kind === 'artifact')
         emit({ type: 'canvas:promote_artifact', projectId, blockId: card.id })
       if (action === 'close' && m.kind === 'anchor' && field(card, 'status') === 'completed')
@@ -106,6 +110,18 @@ export function interactions(
       })
     })
   }
+  function remove(items: CardModel[]) {
+    if (store.readonly || !items.length || !options.onRemove) return
+    const discard = new Set(items.map((m) => m.id))
+    const all = children(store)
+    const index = all.findIndex((m) => discard.has(m.id))
+    const neighbor = all.slice(index + 1).find((m) => !discard.has(m.id)) ?? all[index - 1]
+    cancel()
+    select(current().filter((m) => !discard.has(m.id)))
+    highlight(null)
+    ;((neighbor && view(neighbor)) || viewport).focus({ preventScroll: true })
+    options.onRemove(items.map((m) => m.card))
+  }
   function choose(m: CardModel, shift: boolean) {
     if (!shift) select([m])
     else select(gfx.selection.has(m.id) ? current().filter((item) => item !== m) : [...current(), m])
@@ -136,6 +152,25 @@ export function interactions(
         event.stopPropagation()
         cancel()
         select([])
+        return
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        (event.target === viewport || event.target.matches('article')) &&
+        !store.readonly &&
+        options.onRemove &&
+        !drag &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.isComposing &&
+        (event.key === 'Delete' || event.key === 'Backspace')
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.repeat) return
+        const target = model(event.target)
+        remove(target && !gfx.selection.has(target.id) ? [target] : current())
         return
       }
       if (!(event.target instanceof HTMLElement) || !event.target.matches('article')) return
@@ -179,6 +214,7 @@ export function interactions(
       }
       viewport.setPointerCapture(event.pointerId)
       if (source) view(source)?.focus({ preventScroll: true })
+      else viewport.focus({ preventScroll: true })
     },
     listener
   )
@@ -223,7 +259,12 @@ export function interactions(
       if (!result) {
         if (source) {
           choose(source, shift)
-          if (!shift && source.kind === 'live_ref') open(source.card)
+          if (
+            !shift &&
+            (source.kind === 'live_ref' ||
+              (source.kind === 'artifact' && source.card.payload.artifactType === 'document'))
+          )
+            open(source.card)
         } else if (!shift) select([])
         return
       }

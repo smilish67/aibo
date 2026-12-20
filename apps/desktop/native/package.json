@@ -13,9 +13,13 @@
     "runtime": "install-electron",
     "test": "node --test test/*.test.cjs",
     "test:desktop": "bash test/desktop.sh",
+    "test:packaged": "bash test/desktop.sh --packaged",
     "make:win": "python3 make-win.py"
   },
   "devDependencies": {
     "electron": "45.8.2"
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
   }
 }

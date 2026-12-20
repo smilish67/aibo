@@ -112,6 +112,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   async function project(name, key) {
     await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
     await field('프로젝트 이름').fill(name)
+    await page.getByText('고급 옵션', { exact: true }).click()
     await field('이슈 키').fill(key)
     await button('만들기').click()
     await page.locator('.d-rail [aria-current=true]').getByText(name).waitFor()
@@ -314,6 +315,41 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     await page.bringToFront()
   }
   assert.deepEqual(await host.evaluate(() => globalThis.handoffs), [consent])
+  await title('이슈').click()
+  await button('새 이슈').click()
+  const issueTitle = '새 창에서 원고 확인'
+  await field('제목').fill(issueTitle)
+  await button('이슈 생성').click()
+  const share = page.locator('.pl-toast').getByRole('link', { name: '열기', exact: true })
+  const link = new URL(await share.getAttribute('href'), origin)
+  assert.ok(link.searchParams.has('issue'))
+  await page.evaluate((url) => {
+    window.open(url + '&next=external')
+    window.open(url + '#ignored')
+    window.open('/api/auth/me')
+  }, link.href)
+  const [linked] = await Promise.all([host.waitForEvent('window', { timeout: 8000 }), share.click()])
+  await linked
+    .getByRole('complementary', { name: '이슈 상세' })
+    .getByRole('heading', { name: issueTitle })
+    .waitFor({ timeout: 10000 })
+  assert.equal(linked.url(), link.href)
+  assert(await linked.evaluate(() => !window.opener && !window.require && !window.process))
+  assert.equal(host.windows().length, 2)
+  await linked.close()
+  await page.bringToFront()
+  // The original window still shows its own issue peek. Esc unwinds
+  // the peek first, then the workspace's global issues view.
+  const peek = page.getByRole('complementary', { name: '이슈 상세' })
+  await peek.getByRole('heading', { name: issueTitle }).waitFor()
+  await page.keyboard.press('Escape')
+  await peek.waitFor({ state: 'hidden' })
+  await page.locator('.pl-top').waitFor()
+  await page.keyboard.press('Escape')
+  await desk.waitFor()
+  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  assert.deepEqual(await host.evaluate(() => globalThis.handoffs), [consent])
+  t.diagnostic('Created issue opens in an isolated app window and preserves the original project')
   const primary = await host.browserWindow(page)
   const bounds = { x: 50, y: 60, width: 1280, height: 810 }
   await primary.evaluate((win, rect) => win.setBounds(rect), bounds)

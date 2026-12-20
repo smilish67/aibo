@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  * See the LICENSE file for details.
  * Adapted by Aibo contributors on 2026-12-18. Scoped peek modes, Core autosave and subscription, merged activity and comment history.
+ * 2026-12-20 Aibo contributors: share pending edits and recover failed comments and file links.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/view.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/header.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/title-input.tsx
@@ -30,7 +31,8 @@ import {
 } from 'lucide-react'
 import type { AiboClient } from '@aibo/protocol'
 import { person, stamp, useData, write } from '../shared.tsx'
-import { Pop, usePlane } from './context.tsx'
+import { WebLink } from '../web-link.tsx'
+import { Pop, usePlane, type Transfer } from './context.tsx'
 import { checkpoint, recover } from './recovery.ts'
 import { useTextSave } from './text-save.ts'
 import { BodyInput, Markdown } from './markdown.tsx'
@@ -183,12 +185,15 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
   const showCommentBox = !disabled && activeTabKey !== 'activity'
   const renderCommentCreationBox = (
     <form
-      className="pl-comment"
+      className="pl-comment-form"
       onSubmit={(e) => {
         e.preventDefault()
         if (saving || sending.has(fallback) || !text.trim()) return
         const done = run(async () => {
-          await write(client, url + '/comments', { bodyMd: text })
+          await write(client, url + '/comments', {
+            bodyMd: text,
+            clientCommentId: draft.revision === 'legacy' ? undefined : draft.revision
+          })
           const saved = latest()
           if (saved.revision === draft.revision && saved.text === text)
             store({ text: '', revision: 'empty' })
@@ -199,21 +204,24 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
         wait(request)
       }}
     >
-      <textarea
+      <BodyInput
+        comment
         value={text}
-        onChange={(e) => set(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing)
+        change={set}
+        keyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault()
             e.currentTarget.form?.requestSubmit()
+          }
         }}
-        maxLength={32768}
-        aria-label="댓글"
-        placeholder="댓글 작성"
-      />
+      >
+        <div className="pl-comment">
+          <button className="aw-primary" disabled={saving || !text.trim()}>
+            댓글 등록
+          </button>
+        </div>
+      </BodyInput>
       {volatile && <small role="alert">댓글을 이 창에서만 보존합니다.</small>}
-      <button className="aw-primary" disabled={saving || !text.trim()}>
-        댓글 등록
-      </button>
     </form>
   )
   return (
@@ -312,7 +320,19 @@ function InlineText({
   const content: ReactNode = title ? (
     <h3 className={p.focusId === row.id ? 'aw-focus' : ''}>{row.title}</h3>
   ) : (
-    <Markdown value={row.descriptionMd || '설명 없음'} />
+    <Markdown
+      value={row.descriptionMd || '설명 없음'}
+      taskPending={!disabled && saving}
+      changeTask={
+        disabled || draft || saving
+          ? undefined
+          : (next) => {
+              writer.begin(row.descriptionMd)
+              writer.change(next)
+              void writer.flush()
+            }
+      }
+    />
   )
   return (
     <div
@@ -343,8 +363,14 @@ function InlineText({
         <div
           ref={trigger}
           tabIndex={0}
-          onClick={begin}
+          onClick={(e) => {
+            if ((e.target as Element).closest('a, input')) return
+            const selection = window.getSelection()
+            if (!selection?.isCollapsed && selection?.containsNode(e.currentTarget, true)) return
+            begin()
+          }}
           onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || e.nativeEvent.isComposing) return
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault()
               begin()
@@ -394,10 +420,53 @@ function InlineText({
   )
 }
 function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
-  const { all, edit, index, children, patch, open, client, path, run } = usePlane()
-  const [uploading, busy] = useState(false)
+  const {
+    all,
+    edit,
+    index,
+    children,
+    patch,
+    open,
+    client,
+    path,
+    run,
+    reload,
+    catalog,
+    failure,
+    transfers,
+    setTransfer
+  } = usePlane()
+  const transfer = transfers.get(row.id)
   const fileRoot = path + '/projects/' + row.projectId + '/files'
-  const ids = row.attachments.map((f) => f.id)
+  async function link(id: string, action: 'add' | 'remove') {
+    await write(
+      client,
+      path + '/issues/' + row.id,
+      {
+        attachmentChange: { id, action },
+        expected: { deviceId: catalog.deviceId }
+      },
+      'PATCH'
+    )
+    reload()
+  }
+  async function attach({ file, id }: Transfer) {
+    setTransfer(row.id, { file, id })
+    try {
+      if (!id) {
+        const body = new FormData()
+        body.append('file', file)
+        const uploaded = await client.request<{ id: string }>(fileRoot, { method: 'POST', body })
+        id = uploaded.id
+      }
+      await link(id, 'add')
+      setTransfer(row.id)
+    } catch (e) {
+      const status = (e as { status?: number }).status
+      if (status === 401 || status === 403 || status === 404) failure(e)
+      setTransfer(row.id, { file, id, failed: true })
+    }
+  }
   const [url, set] = useState('')
   const parent = row.parentId ? index.get(row.parentId) : null
   const related = all.filter((x) => row.relatedIds.includes(x.id) || x.relatedIds.includes(row.id))
@@ -439,7 +508,7 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
         </div>
       ))}
       <div className="pl-line">
-        <strong>연결 {related.length + row.links.length + ids.length}</strong>
+        <strong>연결 {related.length + row.links.length + row.attachments.length}</strong>
         {!disabled && (
           <Pop label="연결 추가" trigger={<Plus />}>
             {(close) => (
@@ -486,38 +555,41 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
         {!disabled && (
           <label className="pl-upload">
             <Paperclip />
-            {uploading ? '업로드 중…' : '파일 첨부'}
+            {transfer && !transfer.failed ? '첨부 중…' : '파일 첨부'}
             <input
               type="file"
-              disabled={uploading}
+              disabled={!!transfer}
               aria-label="파일 첨부"
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 if (!file) return
                 e.target.value = ''
-                const body = new FormData()
-                body.append('file', file)
-                busy(true)
-                void run(async () => {
-                  const result = await client.request<{ id: string }>(fileRoot, { method: 'POST', body })
-                  await patch(row, { attachmentIds: [...ids, result.id] })
-                }).finally(() => busy(false))
+                void attach({ file })
               }}
             />
           </label>
         )}
       </div>
+      {!disabled && transfer?.failed && (
+        <div className="pl-recover" role="alert">
+          <p>
+            {transfer.file.name} ·{' '}
+            {transfer.id
+              ? '프로젝트에 업로드했지만 이슈에 연결하지 못했습니다.'
+              : '파일을 업로드하지 못했습니다.'}
+          </p>
+          <button onClick={() => void attach(transfer)}>첨부 다시 시도</button>
+          <button onClick={() => setTransfer(row.id)}>첨부 취소</button>
+        </div>
+      )}
       {row.attachments.map((file) => (
         <div key={file.id} className="pl-line">
           <Paperclip />
-          <a href={fileRoot + '/' + file.id} target="_blank" rel="noreferrer">
+          <a href={fileRoot + '/' + file.id} download={file.filename}>
             {file.filename}
           </a>
           {!disabled && (
-            <button
-              aria-label="첨부 연결 해제"
-              onClick={() => void patch(row, { attachmentIds: ids.filter((id) => id !== file.id) })}
-            >
+            <button aria-label="첨부 연결 해제" onClick={() => void run(() => link(file.id, 'remove'))}>
               <X />
             </button>
           )}
@@ -538,9 +610,7 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
       ))}
       {row.links.map((href) => (
         <div key={href} className="pl-line">
-          <a href={href} target="_blank" rel="noreferrer">
-            {href}
-          </a>
+          <WebLink href={href}>{href}</WebLink>
           {!disabled && (
             <button
               aria-label="링크 제거"
@@ -666,14 +736,14 @@ function Origin({ url }: { url: string }) {
     </button>
   )
 }
-export function Detail({ id }: { id: string }) {
+export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
   const c = usePlane()
   const { p, client, path, canWrite, full, mode, setMode, version, rows, open, close, library } = c
   const [retry, again] = useState(0)
   const [loading, setLoading] = useState(false)
   const url = path + '/issues/' + id
   const data = useData<Row>(client, url, version + retry)
-  const row = data.data ?? c.row
+  const row = c.row ?? data.data
   const disabled = !canWrite || !!row?.archivedAt
   const position = rows.findIndex((x) => x.id === id)
   const lib = row && library(row.projectId)
@@ -709,6 +779,7 @@ export function Detail({ id }: { id: string }) {
         tabIndex={-1}
         ref={ref}
         className="aw-detail pl-detail"
+        data-aibo-issue={row?.id === id ? id : undefined}
         aria-label="이슈 상세"
         data-mode={full ? 'page' : mode}
       >
@@ -836,6 +907,7 @@ export function Detail({ id }: { id: string }) {
             )}
           </div>
         )}
+        {feedback}
       </aside>
     </>
   )

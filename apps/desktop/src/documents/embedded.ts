@@ -96,7 +96,7 @@ export function linkedPage(options: Options) {
     note.hidden = true
     const content = document.createElement('div')
     content.className = 'dp-nested'
-    wrap.append(note, content)
+    wrap.append(content, note)
     element.append(wrap)
     let cache
     try {

@@ -68,6 +68,7 @@ export async function firstUse(address, credentials, handle) {
     await page.locator('.d-network.online').waitFor()
     await button('프로젝트 만들기', page.locator('.d-welcome')).click()
     await page.getByLabel('프로젝트 이름', { exact: true }).fill('자막 검수')
+    await page.getByText('고급 옵션', { exact: true }).click()
     await page.getByLabel('이슈 키', { exact: true }).fill('DR')
     await button('만들기', page.getByRole('dialog')).click()
     await page.getByRole('tab', { name: '보드', exact: true }).waitFor()

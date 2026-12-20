@@ -2,12 +2,12 @@ const { app, BrowserWindow, utilityProcess, dialog } = require('electron')
 const { join } = require('node:path')
 
 let child
+let signingKey
 let stopping = false
 let checking = false
 
 function prepare(check) {
   checking = check
-  app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('disable-background-networking')
   app.commandLine.appendSwitch('no-proxy-server')
   if (!check) {
@@ -31,7 +31,7 @@ function stop(code) {
   stopping = true
   if (code === 7 && !checking) {
     dialog.showErrorBox(
-      '아이보 로컬 검토판을 열 수 없습니다.',
+      '아이보를 열 수 없습니다.',
       '이 창에 필요한 서버가 중지되었거나 시작되지 않았습니다. 포트 4317이 비어 있는지, Windows 계정에서 저장 폴더에 쓸 수 있는지 확인한 뒤 다시 열어 주세요.'
     )
   }
@@ -51,7 +51,36 @@ function start(ses, profile, check) {
     // Keep a stable origin for localStorage. Checks never contend for the review port.
     const env = { HOST: '127.0.0.1', PORT: check ? '0' : '4317', DATA_ROOT: join(profile, 'core') }
     env.DATABASE_URL = 'sqlite:' + join(env.DATA_ROOT, 'aibo.sqlite')
-    for (const key of ['SystemRoot', 'WINDIR', 'TEMP', 'TMP']) {
+    // Agent inventory and sign-in use the operator's own installation.
+    // Do not inherit private endpoint, database, debugger or agent-hook env.
+    for (const key of [
+      'SystemRoot',
+      'WINDIR',
+      'TEMP',
+      'TMP',
+      'TMPDIR',
+      'HOME',
+      'USERPROFILE',
+      'APPDATA',
+      'LOCALAPPDATA',
+      'ProgramFiles',
+      'ProgramFiles(x86)',
+      'USER',
+      'USERNAME',
+      'LANG',
+      'LC_ALL',
+      'LOGNAME',
+      'SHELL',
+      'COMSPEC',
+      'PATH',
+      'PATHEXT',
+      'HOMEDRIVE',
+      'HOMEPATH',
+      'XDG_CONFIG_HOME',
+      'XDG_DATA_HOME',
+      'XDG_RUNTIME_DIR',
+      'DBUS_SESSION_BUS_ADDRESS'
+    ]) {
       if (process.env[key]) env[key] = process.env[key]
     }
     child = utilityProcess.fork(join(__dirname, 'core.cjs'), [], {
@@ -88,9 +117,16 @@ function start(ses, profile, check) {
         if (!own(details.url)) return callback({ cancel: true })
         callback({ requestHeaders: { ...details.requestHeaders, 'X-Aibo-Local': key } })
       })
+      signingKey = key
       resolve(origin)
     })
   })
 }
 
-module.exports = { prepare, start, stop }
+function signFolder(path) {
+  return require('node:crypto')
+    .createHmac('sha256', signingKey)
+    .update('folder\0' + path)
+    .digest('hex')
+}
+module.exports = { prepare, start, stop, signFolder }

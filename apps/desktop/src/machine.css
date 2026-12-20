@@ -1,0 +1,313 @@
+.pc-project,
+.pc-areas,
+.pc-area,
+.pc-pair,
+.pc-pair label,
+.pc-options,
+.pc-location,
+.pc-settings {
+  min-width: 0;
+}
+.pc-project {
+  flex-shrink: 0;
+}
+.pc-project > button,
+.pc-area > button:first-child {
+  width: 100%;
+  min-height: 32px;
+  justify-content: flex-start;
+  gap: 9px;
+}
+.pc-project > button {
+  font-weight: 570;
+  padding-inline: 10px;
+}
+.pc-project:has(.pc-areas) > button[aria-current='true'] {
+  background: transparent;
+  border-color: transparent;
+}
+.pc-project:has(.pc-areas) > button svg {
+  color: var(--accent);
+}
+.pc-areas {
+  margin: 3px 0 9px 17px;
+  padding-left: 8px;
+  border-left: 1px solid #303746;
+}
+.pc-areas > .d-row {
+  gap: 4px;
+  padding-left: 8px;
+}
+.pc-areas > .d-row > button {
+  padding: 3px 6px;
+}
+.pc-areas > .d-row small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.pc-area {
+  display: flex;
+  align-items: center;
+  margin: 1px 0;
+  border-radius: 6px;
+}
+.pc-area > button:first-child {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+}
+.pc-area span > small {
+  display: block;
+  font-size: 11px;
+}
+.pc-area:has([aria-current='true']) {
+  background: #252c40;
+}
+.pc-area > button[aria-current='true'] {
+  color: #e0e4ff;
+  background: transparent;
+  border-color: transparent;
+}
+.pc-area button + button {
+  padding: 4px 6px;
+  color: #95a0ba;
+}
+.pc-area:not(:focus-within, :hover, :has([aria-current='true'])) button + button {
+  opacity: 0;
+}
+.d-mini .pc-areas {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.d-mini .pc-area > button:first-child {
+  justify-content: center;
+  padding: 6px;
+}
+.d-rail .pc-preferences {
+  margin-top: auto;
+}
+.d-rail .pc-preferences + .d-invite {
+  margin-top: 0;
+}
+.pc-breadcrumb {
+  color: var(--muted);
+}
+.pc-advanced {
+  font-size: 12px;
+  color: #bfc8d9;
+}
+.pc-advanced summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.pc-advanced label {
+  margin-top: 14px;
+}
+.pc-advanced small {
+  display: block;
+  margin-top: 4px;
+}
+.pc-settings .d-stack,
+.pc-location,
+.pc-settings p {
+  font-size: 13px;
+}
+.pc-settings p,
+.pc-location small,
+.pc-settings .d-stack small {
+  color: #adb9cc;
+}
+.pc-settings h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.d-dialog:has(.pc-settings) {
+  width: min(540px, 92vw);
+}
+.pc-settings > .pc-cats {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.pc-cats,
+.pc-setup,
+.pc-detected {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pc-cats button {
+  font-size: 12px;
+}
+.pc-cats button[aria-pressed='true'] {
+  color: #e2e5ff;
+  background: #2c3350;
+  border-color: #465072;
+}
+.pc-settings .d-stack > button:not(.d-primary) {
+  padding-block: 6px;
+}
+.pc-pair {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.pc-pair label {
+  flex: 1 1 118px;
+}
+.pc-pair label + label {
+  flex: 1.45 1 156px;
+}
+.pc-pair .pc-reload {
+  height: 36px;
+}
+.pc-pair small {
+  width: 100%;
+}
+.pc-pair :is(select, input) {
+  width: 100%;
+  height: 36px;
+}
+.pc-agents {
+  display: grid;
+  gap: 6px;
+}
+.pc-agents > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 0.85fr) 2fr;
+  gap: 9px;
+  align-items: baseline;
+  font-size: 12px;
+}
+.pc-agents b {
+  font-weight: 500;
+}
+.pc-agents span {
+  color: #b8c6d9;
+}
+.pc-detected {
+  font-size: 12px;
+  max-width: 100%;
+  color: #c9d3e6;
+}
+.pc-detected svg:last-child {
+  color: var(--muted);
+}
+.pc-settings label > input[type='range'] {
+  padding: 0;
+}
+.pc-options {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.pc-options > button {
+  flex: 1 1 auto;
+  min-height: 36px;
+}
+.pc-location {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid #333946;
+  padding-top: 12px;
+}
+.pc-location b {
+  font-weight: 510;
+  font-size: 12px;
+}
+.pc-model {
+  max-width: 50%;
+  display: block;
+  padding: 3px 5px;
+  color: #a8b5cf;
+  font-size: 11px;
+}
+.d-assistant > .d-toolbar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.d-assistant > .d-toolbar .d-end {
+  flex: none;
+}
+@media (min-width: 701px) {
+  .d-assistant .d-portrait {
+    height: min(var(--pc-portrait, 340px), max(90px, 46vh), max(80px, calc(100vh - 326px)));
+    flex-shrink: 0;
+  }
+  .d-assistant:has(.d-context) .d-portrait {
+    max-height: 29vh;
+  }
+}
+@media (max-width: 700px) {
+  .pc-model,
+  .pc-breadcrumb,
+  .pc-breadcrumb + svg {
+    display: none;
+  }
+  .pc-cats {
+    gap: 2px;
+  }
+  .pc-cats button {
+    padding: 4px 6px;
+  }
+  .d-dialog > div:has(.pc-settings) {
+    padding: 14px;
+  }
+}
+
+.pc-voices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pc-voices details,
+.pc-settings .pc-advanced {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.pc-voices summary,
+.pc-settings summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: #d1d7ef;
+}
+.pc-voices details[open] summary,
+.pc-settings .pc-advanced[open] summary {
+  margin-bottom: 9px;
+}
+.pc-voice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.pc-voice > small {
+  flex-shrink: 0;
+}
+.pc-voice small {
+  display: block;
+}
+.pc-voice button {
+  flex: none;
+}
+.pc-settings .pc-advanced button {
+  margin-top: 7px;
+}
+.pc-settings .pc-advanced small {
+  margin-top: 6px;
+}
+
+@media (min-width: 701px) {
+  .d-assistant[data-expanded='true'] .d-portrait {
+    height: clamp(80px, 18vh, 160px);
+  }
+  .d-assistant[data-companion='true']:not(:has(.d-context)) .d-portrait {
+    height: min(var(--pc-portrait, 340px), max(92px, 56vh), max(80px, calc(100vh - 306px)));
+  }
+}

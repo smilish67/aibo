@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, symlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { buildField, fieldCleanup } from '../field.ts'
 import type { TestContext } from 'node:test'
 import { chromium } from 'playwright'
 import { connect } from '../../apps/core/db/connect.ts'
@@ -16,27 +15,11 @@ import { installCharacters } from '../../apps/core/src/characters/index.ts'
 import { installApps } from '../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../apps/core/src/arcadia/index.ts'
 
-// Until the physical 5G check passes, compile the same pinned candidate as
-// scripts/mobile-preview.sh. Build against the exact shared packages under test.
-const mobile = '820157a20219106429a7c50ea2d13dccc79724fe'
 async function webRoots(tmp: string) {
   const root = join(tmp, 'apps')
   await mkdir(root, { recursive: true })
   await symlink(resolve('apps/desktop'), join(root, 'desktop'), 'dir')
-  const field = join(tmp, 'apps/mobile')
-  if (existsSync('apps/mobile/src/main.tsx')) {
-    await symlink(resolve('apps/mobile'), field, 'dir')
-  } else if (existsSync('tests/field-candidate/apps/mobile/src/main.tsx')) {
-    await symlink(resolve('tests/field-candidate/apps/mobile'), field, 'dir')
-  } else {
-    const src = execFileSync('git', ['archive', mobile, 'apps/mobile'], { maxBuffer: 8 * 1024 * 1024 })
-    execFileSync('tar', ['-xf', '-', '-C', tmp], { input: src })
-  }
-  execFileSync(
-    process.execPath,
-    [resolve('node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'error'],
-    { cwd: field, stdio: 'inherit' }
-  )
+  await buildField(tmp)
   return root
 }
 
@@ -49,7 +32,7 @@ export async function openProduct(t: TestContext) {
   }
   await mkdir('.cache', { recursive: true })
   const temp = await mkdtemp(resolve('.cache/ux-'))
-  t.after(() => rm(temp, { recursive: true, force: true }))
+  const cleanup = fieldCleanup(t, temp)
   const root = await webRoots(temp)
   const db = await connect('sqlite::memory:')
   const app = await createApp(
@@ -66,10 +49,10 @@ export async function openProduct(t: TestContext) {
     ],
     join(temp, 'private')
   )
-  t.after(() => app.close())
+  cleanup.server = app
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
-  t.after(() => browser.close())
+  cleanup.browser = browser
   const newSurface = async (mobile: boolean) => {
     const context = await browser.newContext({
       locale: 'ko-KR',

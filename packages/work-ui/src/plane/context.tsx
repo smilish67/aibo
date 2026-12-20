@@ -11,7 +11,8 @@ import {
 } from 'react'
 import { Id } from '@aibo/protocol'
 import { useDraftBook } from './drafts.ts'
-import { base, useData, write, type Props } from '../shared.tsx'
+import { base, write, type Props } from '../shared.tsx'
+import { useIssueRows } from './rows.ts'
 import {
   defaults,
   options,
@@ -24,6 +25,7 @@ import {
   type View
 } from './model.ts'
 
+export type Transfer = { file: File; id?: string; failed?: boolean }
 type Prefs = {
   emptyGroups?: Partial<Record<Config['layout'], boolean>>
   config: Config
@@ -51,6 +53,16 @@ export function useController(
   })
   const [version, reloadRows] = useState(0)
   const [editor, edit] = useState<Editor>()
+  // Hold retries across peek navigation, never in browser storage.
+  const [transfers, setTransfers] = useState(new Map<string, Transfer>())
+  function setTransfer(issueId: string, value?: Transfer) {
+    setTransfers((current) => {
+      const next = new Map(current)
+      if (value) next.set(issueId, value)
+      else next.delete(issueId)
+      return next
+    })
+  }
   const [manage, setManage] = useState<'catalog' | 'settings' | 'project' | 'newProject'>()
   const [trashProject, setTrashProject] = useState<string>()
   const [lastTrash, rememberTrash] = useStored(storage + 'lastTrashProject', '')
@@ -82,7 +94,10 @@ export function useController(
   }
   const [created, setCreated] = useState<Row>()
   function toast(row?: Row) {
-    if (row) notify('')
+    if (row) {
+      notify('')
+      data.commit(row.id, row, true)
+    }
     setCreated(row)
   }
   const [palette, setPalette] = useState(false)
@@ -113,11 +128,11 @@ export function useController(
   const canWrite = catalog.role !== 'guest'
   const admin = catalog.role === 'owner'
   const reload = () => reloadRows((v) => v + 1)
-  const data = useData<Row[]>(client, path + '/issues' + (scope ? '?projectId=' + scope : ''), version)
+  const data = useIssueRows(client, path + '/issues' + (scope ? '?projectId=' + scope : ''), version)
   const all = useMemo(() => {
     const ids = new Set(catalog.libraries.map((l) => l.id))
-    return data.data?.filter((r) => ids.has(r.projectId)) ?? []
-  }, [data.data, catalog])
+    return data.data?.filter((r) => ids.has(r.projectId) && !moving.has(r.id)) ?? []
+  }, [data.data, catalog, moving])
   const index = useMemo(() => new Map(all.map((r) => [r.id, r])), [all])
   const children = useMemo(() => {
     const result = new Map<string, Row[]>()
@@ -168,7 +183,10 @@ export function useController(
     setFull(false)
     requestAnimationFrame(() => {
       const fallback = root.current?.querySelector<HTMLElement>('[data-issue="' + id + '"] .aw-open')
-      ;(lastFocus.current?.isConnected ? lastFocus.current : fallback)?.focus({ preventScroll: true })
+      const previous = lastFocus.current
+      ;(previous?.isConnected && previous !== document.body ? previous : fallback)?.focus({
+        preventScroll: true
+      })
     })
   }
   function open(id: string, asPage = false, source?: HTMLElement | null) {
@@ -241,8 +259,8 @@ export function useController(
       reload()
     }
   }
-  async function run(job: () => Promise<void>) {
-    setError('')
+  async function run(job: () => Promise<void>, clearError = true) {
+    if (clearError) setError('')
     try {
       await job()
       return true
@@ -305,26 +323,48 @@ export function useController(
       if (result.id !== id || !Id.safeParse(result.trashId).success)
         throw Error('invalid_trash_response')
       rememberTrash(projectId)
-      if (kind === 'issues' && activeId.current === id) close()
+      if (kind === 'issues') {
+        data.commit(id)
+        if (activeId.current === id) close()
+      }
       notify(
         (label.length > 34 ? label.slice(0, 34) + '…' : label) + ' 삭제됨',
         () => void restore(projectId, result.trashId)
       )
     })
   }
-  function removeIssue(r: Row) {
-    return remove(r.projectId, 'issues', r.id, r.issueKey)
+  async function removeIssue(r: Row) {
+    if (pending.current.has(r.id)) return
+    const focused = document.activeElement?.closest('[data-issue]')?.getAttribute('data-issue') === r.id
+    const ok = await remove(r.projectId, 'issues', r.id, r.issueKey)
+    if (!ok && focused)
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          root.current?.querySelector<HTMLElement>('[data-issue="' + r.id + '"] .aw-open')?.focus()
+      })
   }
   function patch(r: Row, changes: Patch) {
-    return run(async () => {
-      await write(client, path + '/issues/' + r.id, changes, 'PATCH')
-      if (changes.archived !== undefined)
-        notify(
-          changes.archived ? '보관했습니다.' : '복원했습니다.',
-          () => void patch(r, { archived: !changes.archived })
+    // A queued write starting must not dismiss an earlier write's error.
+    setError('')
+    return data.enqueue(r.id, changes, () =>
+      run(async () => {
+        const saved = await write<Row>(
+          client,
+          path + '/issues/' + r.id,
+          {
+            ...changes,
+            expected: { deviceId: catalog.deviceId }
+          },
+          'PATCH'
         )
-      reload()
-    })
+        data.commit(r.id, saved)
+        if (changes.archived !== undefined)
+          notify(
+            changes.archived ? '보관했습니다.' : '복원했습니다.',
+            () => void patch(r, { archived: !changes.archived })
+          )
+      }, false).finally(reload)
+    )
   }
   function copy(value: string) {
     void run(async () => {
@@ -368,6 +408,8 @@ export function useController(
     refresh,
     editor,
     edit,
+    transfers,
+    setTransfer,
     manage,
     setManage,
     trashProject,

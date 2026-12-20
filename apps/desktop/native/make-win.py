@@ -18,6 +18,8 @@ ARCHIVE = f'electron-v{VERSION}-win32-x64.zip'
 DIGEST = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
 APP = 'resources/app/'
 FILES = ('main.cjs', 'orca.cjs', 'policy.cjs', 'ORCA-LICENSE.txt')
+LOCAL = ('core.cjs', 'local.cjs', 'desktop.cjs', 'web.cjs', 'terminal.cjs')
+PRELOADS = ('desktop-preload.cjs', 'web-preload.cjs', 'terminal-preload.cjs')
 
 
 def sha256(path):
@@ -63,8 +65,9 @@ def add_local(add):
             dest = stage / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(src.read(path))
-        for name in (*FILES, 'stage.mjs', 'core.cjs', 'local.cjs', 'make-win.py', 'LOCAL-KO.txt'):
-            if 'aibo/apps/desktop/native/' + name not in src.namelist():
+        for name in (*FILES, *LOCAL, *PRELOADS, 'stage.mjs', 'make-win.py', 'LOCAL-KO.txt', 'package.json', 'package-lock.json'):
+            entry = 'aibo/apps/desktop/native/' + name
+            if entry not in src.namelist() or src.read(entry) != (HERE / name).read_bytes():
                 raise SystemExit('Index the native sources and rebuild the desktop.')
         subprocess.run(['npm', 'ci', '--omit=dev', '--omit=optional', '--ignore-scripts',
                         '--no-fund', '--no-audit', '--workspace=@aibo/core',
@@ -81,9 +84,35 @@ def add_local(add):
                 add(APP + file.relative_to(stage).as_posix(), file.read_bytes())
     for file in sorted(dist.rglob('*')):
         if file.is_file() and not file.is_symlink():
-            add(APP + file.relative_to(root).as_posix(), file.read_bytes())
-    for path in ('core.cjs', 'local.cjs'):
+            data = file.read_bytes()
+            # Only this private edition lacks a remote runtime. Its UI hint
+            # has no effect on the server policy or the window sandbox.
+            if file == dist / 'index.html':
+                if data.count(b'<html lang="ko">') != 1:
+                    raise SystemExit('Unexpected desktop entry. Check the local edition marker.')
+                data = data.replace(b'<html lang="ko">', b'<html lang="ko" data-aibo-edition="local">')
+            add(APP + file.relative_to(root).as_posix(), data)
+    for path in LOCAL:
         add(APP + path, (HERE / path).read_bytes())
+    # Electron sandboxed preload scripts cannot import arbitrary local files.
+    preload = b'\n'.join(b';(() => {\n'+(HERE / name).read_bytes()+b'\n})();' for name in PRELOADS)
+    add(APP + 'preload.cjs', preload)
+    # Install from the matching, locked tarball, with no postinstall scripts.
+    # Only the Windows x64 PTY runtime is shipped in the Windows application.
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp)
+        for name in ('package.json', 'package-lock.json'):
+            shutil.copyfile(HERE / name, stage / name)
+        subprocess.run(['npm','ci','--omit=dev','--ignore-scripts','--no-fund','--no-audit'],cwd=stage,check=True)
+        pty = stage / 'node_modules/node-pty'
+        for file in sorted(pty.rglob('*')):
+            rel = file.relative_to(pty).as_posix()
+            if not file.is_file() or file.is_symlink():
+                continue
+            if rel.startswith('lib/') and file.name.endswith('.js') and not file.name.endswith('.test.js') or \
+                    rel.startswith('prebuilds/win32-x64/') and file.suffix in ('.exe','.node','.dll') or \
+                    rel in ('package.json','LICENSE','LICENSE.txt','deps/winpty/LICENSE','ThirdPartyNotices.txt'):
+                add(APP + 'node_modules/node-pty/' + rel, file.read_bytes())
 
 
 def build(local):
@@ -119,7 +148,7 @@ def build(local):
                     APP + 'package.json', *(APP + path for path in FILES)}
         if local:
             required.update(APP + name for name in (
-                'core.cjs', 'local.cjs', 'apps/core/src/main.js', 'node_modules/@aibo/protocol/src/index.js',
+                *LOCAL, 'preload.cjs', 'node_modules/node-pty/prebuilds/win32-x64/conpty.node', 'apps/core/src/main.js', 'node_modules/@aibo/protocol/src/index.js',
                 'apps/desktop/dist/index.html', 'apps/desktop/dist/aibo-source.zip',
                 'apps/desktop/dist/notices.txt'))
         if not required.issubset(bundle.namelist()) or bundle.testzip() is not None:

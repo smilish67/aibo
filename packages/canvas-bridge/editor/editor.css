@@ -210,24 +210,27 @@
 }
 
 .aibo-document .aibo-uploads {
-  position: absolute;
-  z-index: 12;
-  bottom: 72px;
-  right: 12px;
-  max-width: calc(100% - 24px);
+  /* The editor can be embedded in a partially visible card. Keep failed
+     uploads near the toolbar and out of the content's hit targets. */
+  flex: none;
+  max-height: 35%;
+  overflow: auto;
 }
 .aibo-document .aibo-uploads > div {
   display: flex;
   align-items: center;
-  gap: 10px;
-  border-radius: 6px;
-  border: 1px solid var(--affine-border-color);
-  background: var(--affine-background-primary-color);
+  gap: 6px;
+  border-bottom: 1px solid var(--affine-border-color);
+  background: var(--affine-background-secondary-color);
   color: var(--affine-text-primary-color);
-  padding: 10px;
+  padding: 6px 8px;
 }
 .aibo-document .aibo-uploads span {
-  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .aibo-document .aibo-uploads button {
   flex: none;

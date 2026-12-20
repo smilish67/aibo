@@ -26,6 +26,7 @@ import {
   FileCode,
   FileText,
   History,
+  House,
   ImageDown,
   Printer,
   LayoutTemplate,
@@ -57,8 +58,13 @@ type Props = Binding & {
   create: (input: CreateOptions) => void
   dismiss: () => void
   restore: (id: string, revision: number) => void
+  archive: (item: { id: string; revision: number; title: string }) => void
+  changing: boolean
+  rememberMode: (mode: DocumentMode) => void
   reload: () => void
   preferences: PreferenceActions
+  home?: string
+  chooseHome: (id?: string) => void
 }
 const labels = {
   ready: '저장됨',
@@ -77,7 +83,6 @@ const panes = {
   clipboard: '텍스트 복사'
 }
 type Pane = keyof typeof panes
-type Ack = { revision: number }
 export function Page(props: Props) {
   const {
     active,
@@ -108,10 +113,12 @@ export function Page(props: Props) {
   const details = path + '/documents/' + id
   const versions = useResource<Version[]>(pane === 'history' ? details + '/versions' : undefined)
   const starred = settings.starred.includes(id)
+  const isHome = props.home === id
   const archived = state?.phase === 'archived'
   const revoked = state?.phase === 'revoked'
   const display = state?.title || '제목 없음'
   const canWrite = !readOnly && !archived && !revoked
+  useLayoutEffect(() => props.rememberMode(mode), [mode])
   const links =
     state?.references.map((id) => choices.find((item) => item.id === id)).filter(Boolean) ?? []
   const isTemplate = state?.template
@@ -241,7 +248,7 @@ export function Page(props: Props) {
       }
     })
   }
-  function mutate(data: { mode?: DocumentMode; template?: boolean; archived?: boolean }) {
+  function mutate(data: { mode?: DocumentMode; template?: boolean }) {
     if (!canWrite || busy) return
     const sync = current.current
     if (!sync) return
@@ -250,15 +257,7 @@ export function Page(props: Props) {
     run(async () => {
       try {
         if (!(await sync.flush())) return
-        const saved = await client.request<Ack>(
-          details,
-          updated('PUT', { revision: sync.revision, ...data })
-        )
-        if (data.archived) {
-          props.dismiss()
-          notify('문서를 휴지통으로 옮겼습니다.', () => props.restore(id, saved.revision))
-          return
-        }
+        await client.request(details, updated('PUT', { revision: sync.revision, ...data }))
         if (data.mode) prefer(data.mode)
         if (data.template === false && settings.template === id) change({ template: undefined })
         await sync.pull()
@@ -347,12 +346,17 @@ export function Page(props: Props) {
   )
   const phase = state?.phase
   return (
-    <section className="dp-page" data-mode={mode} aria-label="문서 편집기">
+    <section className="dp-page" inert={props.changing} data-mode={mode} aria-label="문서 편집기">
       <header className="dp-header">
-        <button aria-label="보드로 돌아가기" title="보드로 돌아가기" onClick={goBack}>
+        <button aria-label="보드로 돌아가기" title="프로젝트 자료로 돌아가기" onClick={goBack}>
           <ArrowLeft />
-          <span>보드</span>
+          <span>자료</span>
         </button>
+        {isHome && !archived && !revoked && (
+          <span className="dp-home" title="프로젝트 홈">
+            <House aria-label="프로젝트 홈" />
+          </span>
+        )}
         {tools}
         <span className="dp-space" />
         {!!engine && !revoked && !archived && (
@@ -463,15 +467,15 @@ export function Page(props: Props) {
               </button>
               {writable && !archived && (
                 <button
-                  title="이 문서를 아마데우스에게 묻기"
-                  aria-label="이 문서를 아마데우스에게 묻기"
+                  title="이 문서를 아이보에게 묻기"
+                  aria-label="이 문서를 아이보에게 묻기"
                   onClick={() => {
                     chooseRefs(p, [{ id, title: display }])
                     document.querySelector<HTMLTextAreaElement>('.d-assistant textarea')?.focus()
                   }}
                 >
                   <Sparkles />
-                  아마데우스에 묻기
+                  아이보에게 묻기
                 </button>
               )}
             </div>
@@ -513,6 +517,17 @@ export function Page(props: Props) {
                 <History />
                 버전 기록
               </button>
+              {(!archived || isHome) && (
+                <button
+                  onClick={() => {
+                    dismiss()
+                    props.chooseHome(isHome ? undefined : id)
+                  }}
+                >
+                  <House />
+                  {isHome ? '프로젝트 홈 해제' : '프로젝트 홈으로 지정'}
+                </button>
+              )}
               {writable && (
                 <button
                   onClick={() => {
@@ -539,7 +554,10 @@ export function Page(props: Props) {
                   <button
                     disabled={busy}
                     className="d-warning"
-                    onClick={() => mutate({ archived: true })}
+                    onClick={() => {
+                      toggle(undefined)
+                      props.archive({ id, revision: state.revision, title: display })
+                    }}
                   >
                     <Trash2 />
                     휴지통으로 이동

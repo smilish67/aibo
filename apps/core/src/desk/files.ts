@@ -1,17 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, lstat, mkdir, open, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { FastifyRequest } from 'fastify'
+import type { BoardCard } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql } from '../../db/connect.ts'
 import { fail, type Context } from '../contract.ts'
-import { access, projectKeys, projectRoot, lockProject } from './access.ts'
+import { digest } from '../security/identity.ts'
+import { access, projectKeys, projectRoot, lockProject, type DeskAction } from './access.ts'
+import { announceCard, insertCard, personalMaterial } from './board.ts'
 import { imageType } from '../work/attachments.ts'
+import { lockProject as lockWritableProject } from '../work/plane-trash.ts'
 
 const files = projectRoot + '/files'
 // Editor blob IDs are opaque keys. They never participate in a filesystem path.
 const blobKey = z.string().regex(/^[A-Za-z0-9._~+=:/-]{1,512}$/)
 const uploadLimit = 32 * 1024 * 1024
 const storage = (id: string) => 'project-' + id
+// Only project- paths are eligible for project cards, issue attachments and editor blobs.
+const personalStorage = (id: string) => 'companion-' + id
 function detect(data: Buffer, filename: string, partial = false): { mime: string; text?: string } {
   const image = imageType(data)
   if (image.startsWith('image/')) return { mime: image }
@@ -41,26 +48,32 @@ export type ProjectFile = {
   size_bytes: number | string // PostgreSQL returns bigint as text.
 }
 
-// Only the server-generated UUID determines the path. Pin the storage directory on
-// Linux so replacing it between validation and open cannot redirect a read.
+// Pin the storage directory on Linux so replacing it cannot redirect a read or write.
+async function fileDirectory(ctx: Context) {
+  const root = join(ctx.dataRoot, 'project-files')
+  if (!(await lstat(ctx.dataRoot)).isDirectory() || !(await lstat(root)).isDirectory())
+    fail(404, 'file_not_found')
+  const dir =
+    process.platform === 'linux'
+      ? await open(root, constants.O_DIRECTORY | constants.O_NOFOLLOW)
+      : undefined
+  return { dir, path: dir ? '/proc/self/fd/' + dir.fd : root }
+}
+
+// Callers authorize the scope. Only the server-generated UUID determines the path.
 async function readProjectFile(ctx: Context, row: ProjectFile, limit = uploadLimit) {
   const size = Number(row.size_bytes)
   if (
     !z.uuid().safeParse(row.id).success ||
-    row.storage_path !== storage(row.id) ||
+    (row.storage_path !== storage(row.id) && row.storage_path !== personalStorage(row.id)) ||
     !Number.isSafeInteger(size) ||
     size < 0 ||
     size > uploadLimit
   )
     return
-  const root = join(ctx.dataRoot, 'project-files')
-  if (!(await lstat(ctx.dataRoot)).isDirectory() || !(await lstat(root)).isDirectory()) return
-  const dir =
-    process.platform === 'linux'
-      ? await open(root, constants.O_DIRECTORY | constants.O_NOFOLLOW)
-      : undefined
+  const { dir, path: root } = await fileDirectory(ctx)
   try {
-    const path = join(dir ? '/proc/self/fd/' + dir.fd : root, storage(row.id))
+    const path = join(root, row.storage_path)
     const entry = await lstat(path)
     if (!entry.isFile() || entry.nlink !== 1) return
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -99,26 +112,118 @@ export async function projectText(ctx: Context, row: ProjectFile) {
   return { text, partial }
 }
 
+async function companionUpload(req: FastifyRequest) {
+  let file: { filename: string; bytes: Buffer } | undefined
+  // Consume the whole form so an extra file cannot silently turn into a partial success.
+  for await (const part of req.parts()) {
+    if (file || part.type !== 'file' || part.fieldname !== 'file') fail(400, 'file_required')
+    const filename = part.filename
+    if (!filename || /[\\/\x00-\x1f\x7f]/.test(filename) || Array.from(filename).length > 255)
+      fail(400, 'invalid_filename')
+    const bytes = await part.toBuffer()
+    if (part.file.truncated || bytes.length > uploadLimit) fail(413, 'file_too_large')
+    file = { filename, bytes }
+  }
+  return file ?? fail(400, 'file_required')
+}
+
+async function addCompanionFile(ctx: Context, req: FastifyRequest) {
+  const { workspaceId, projectId } = projectKeys.parse(req.params)
+  const initial = await ctx.security.actor(req, workspaceId, true, projectId)
+  const { requestId } = z
+    .strictObject({ requestId: z.uuid(), area: z.string().optional() })
+    .parse(req.query)
+  const { filename, bytes } = await companionUpload(req)
+  const { actor } = await access(ctx, req, '나만 보는 자료 추가')
+  if (initial.user.id !== actor.user.id) fail(403, 'forbidden')
+  const userId = actor.user.id
+  const cardId =
+    'companion-' + digest(JSON.stringify([workspaceId, projectId, userId, requestId.toLowerCase()]))
+  const id = randomUUID()
+  const mime = detect(bytes, filename).mime
+  await mkdir(join(ctx.dataRoot, 'project-files'), { recursive: true, mode: 0o700 })
+  const { dir, path: root } = await fileDirectory(ctx)
+  const path = join(root, personalStorage(id))
+  let created = false
+  let result: BoardCard
+  try {
+    result = await ctx.db.transaction(async (tx) => {
+      await lockWritableProject(tx, actor, projectId)
+      const prior = await personalMaterial(tx, actor, projectId, cardId)
+      if (prior) {
+        const key = z.uuid().safeParse(prior.payload.attachmentId)
+        if (!key.success) fail(409, 'idempotency_conflict')
+        const file =
+          await tx.one<ProjectFile>(sql`SELECT id,filename,storage_path,size_bytes FROM attachments
+          WHERE id=${key.data} AND project_id=${projectId} AND workspace_id=${workspaceId}
+          AND created_by=${userId} AND message_id IS NULL AND storage_path=${personalStorage(key.data)}`)
+        if (
+          !file ||
+          file.filename !== filename ||
+          Number(file.size_bytes) !== bytes.length ||
+          !(await readProjectFile(ctx, file).catch(() => undefined))?.equals(bytes)
+        )
+          fail(409, 'idempotency_conflict')
+        return prior
+      }
+      await tx.rows(sql`INSERT INTO attachments(id,workspace_id,project_id,filename,mime_type,size_bytes,storage_path,created_by)
+        VALUES(${id},${workspaceId},${projectId},${filename},${mime},${bytes.length},${personalStorage(id)},${userId})`)
+      const card = await insertCard(tx, actor, projectId, {
+        id: cardId,
+        cardType: 'material',
+        personal: true,
+        payload: { title: filename, attachmentId: id, mimeType: mime, sizeBytes: bytes.length }
+      })
+      // Only the winning transaction creates a file. Track ownership from open
+      // onwards so a partial write or failed commit also removes the new bytes.
+      const file = await open(path, 'wx', 0o600)
+      created = true
+      try {
+        await file.writeFile(bytes)
+      } finally {
+        await file.close()
+      }
+      return card
+    })
+  } catch (error) {
+    // A disconnect can lose the commit acknowledgement after both rows are durable.
+    // Never delete the winning upload on a retryable transport error.
+    if (created && !(await ctx.db.one(sql`SELECT id FROM attachments WHERE id=${id}`)))
+      await unlink(path)
+    throw error
+  } finally {
+    await dir?.close()
+  }
+  if (created) await announceCard(ctx, actor, result)
+  return result
+}
+
 export function installFiles(ctx: Context) {
   const { app, db } = ctx
   const root = join(ctx.dataRoot, 'project-files')
+  app.post(projectRoot + '/companion-files', async (req) => addCompanionFile(ctx, req))
   app.get(projectRoot + '/document-assets', async (req) => {
     const { projectId, workspaceId } = await access(ctx, req)
     const { key } = z.strictObject({ key: blobKey }).parse(req.query)
     const row =
       await db.one(sql`SELECT a.id FROM document_assets d JOIN attachments a ON d.attachment_id=a.id
       WHERE d.project_id=${projectId} AND a.project_id=${projectId} AND a.workspace_id=${workspaceId}
-        AND a.message_id IS NULL AND d.blob_key=${key}`)
+        AND a.message_id IS NULL AND a.storage_path='project-' || a.id AND d.blob_key=${key}`)
     return row ?? null
   })
   app.post(files, async (req) => {
-    const { actor, projectId, workspaceId } = await access(ctx, req, '프로젝트에 파일 추가')
+    // Keep both access checks. Route notices for editor blobs to the same
+    // surface as document edits so a late notice cannot replace a recovery hint.
+    const action: DeskAction = Object.hasOwn(req.query ?? {}, 'documentAsset')
+      ? { action: 'document.edit', label: '문서에 파일 추가' }
+      : '프로젝트에 파일 추가'
+    const { actor, projectId, workspaceId } = await access(ctx, req, action)
     const { documentAsset } = z.object({ documentAsset: blobKey.optional() }).parse(req.query)
     const part = await req.file()
     if (!part) fail(400, 'file_required')
     const bytes = await part.toBuffer()
     if (part.file.truncated) fail(413, 'file_too_large')
-    await access(ctx, req, '프로젝트에 파일 추가')
+    await access(ctx, req, action)
     const id = randomUUID()
     const filename =
       Array.from(part.filename.replace(/[\\/\u0000-\u001f\u007f]/g, '_'))
@@ -136,12 +241,14 @@ export function installFiles(ctx: Context) {
         if (documentAsset) {
           await lockProject(tx, projectId)
           const existing = await tx.one<{
-            id: string
+            id: string | null
             sha256: string
-          }>(sql`SELECT attachment_id AS id,sha256
-            FROM document_assets WHERE project_id=${projectId} AND blob_key=${documentAsset}`)
+          }>(sql`SELECT a.id,d.sha256 FROM document_assets d LEFT JOIN attachments a
+            ON d.attachment_id=a.id AND a.project_id=d.project_id AND a.workspace_id=${workspaceId}
+            AND a.message_id IS NULL AND a.storage_path='project-' || a.id
+            WHERE d.project_id=${projectId} AND d.blob_key=${documentAsset}`)
           if (existing) {
-            if (existing.sha256 !== hash) fail(409, 'document_asset_conflict')
+            if (!existing.id || existing.sha256 !== hash) fail(409, 'document_asset_conflict')
             return existing.id
           }
         }
@@ -166,10 +273,17 @@ export function installFiles(ctx: Context) {
     }
   })
   app.get(files + '/:id', async (req, reply) => {
-    const { workspaceId, projectId } = await access(ctx, req)
+    const { actor, workspaceId, projectId } = await access(ctx, req)
     const { id } = projectKeys.extend({ id: z.uuid() }).parse(req.params)
-    const row = await db.one<ProjectFile>(sql`SELECT id,filename,storage_path,size_bytes FROM attachments
-      WHERE id=${id} AND workspace_id=${workspaceId} AND project_id=${projectId} AND message_id IS NULL AND storage_path=${storage(id)}`)
+    const payload = db.dialect === 'pg' ? sql`b.payload_json::json` : sql`b.payload_json`
+    const row =
+      await db.one<ProjectFile>(sql`SELECT id,filename,storage_path,size_bytes FROM attachments f
+      WHERE id=${id} AND workspace_id=${workspaceId} AND project_id=${projectId} AND message_id IS NULL
+      AND (storage_path=${storage(id)} OR (storage_path=${personalStorage(id)}
+        AND f.created_by=${actor.user.id} AND EXISTS (
+          SELECT 1 FROM board_cards b WHERE b.project_id=f.project_id AND b.created_by=f.created_by
+          AND b.personal=1 AND b.card_type='material' AND b.removed_at IS NULL
+          AND (${payload} ->> 'attachmentId')=f.id)))`)
     if (!row) fail(404, 'file_not_found')
     const bytes = await readProjectFile(ctx, row).catch(() => undefined)
     if (!bytes) fail(404, 'file_not_found')

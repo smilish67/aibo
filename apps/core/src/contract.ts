@@ -3,7 +3,7 @@ import type { Database } from '../db/connect.ts'
 import type { CanvasToAiboEvent, Role, ServerEvent, Tier, User } from '@aibo/protocol'
 
 export type Principal = { user: User; deviceId: string }
-export type Actor = Principal & { workspaceId: string; role: Role }
+export type Actor = Principal & { workspaceId: string; role: Role; areaId?: string }
 export type Audience = { workspaceId: string; userId?: string; channelId?: string }
 export type GuardInput = {
   action: string

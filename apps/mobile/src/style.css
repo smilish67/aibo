@@ -541,6 +541,25 @@ body {
   background: #ffffff09;
   width: fit-content;
 }
+.history .failed-instruction {
+  overflow-wrap: anywhere;
+}
+.history .failed-instruction small {
+  display: block;
+  margin-bottom: 6px;
+}
+.history .outcome {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  color: var(--accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.history .outcome svg {
+  flex: none;
+}
 .history .me {
   margin-left: auto;
   background: #474e94;
@@ -1079,4 +1098,67 @@ progress {
 }
 .panel {
   max-height: calc(var(--visible-height, 100dvh) * 0.88);
+}
+
+.mobile-report {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  font-size: 15px;
+}
+.mobile-report :is(h1, h2, h3, h4) {
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  margin: 1.3em 0 0.4em;
+  scroll-margin-block: 0.6em;
+}
+.mobile-report h1 {
+  font-size: 1.35em;
+  margin-top: 0.2em;
+}
+.mobile-report h2 {
+  font-size: 1.2em;
+}
+.mobile-report [data-heading]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mobile-report :is(pre, table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.mobile-report pre {
+  white-space: pre-wrap;
+  padding: 0.7rem;
+  background: #0002;
+}
+.mobile-report table {
+  border-collapse: collapse;
+}
+.mobile-report :is(th, td) {
+  min-width: 6em;
+  text-align: start;
+  vertical-align: top;
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+}
+.mobile-report th {
+  color: var(--accent);
+}
+.mobile-report blockquote {
+  margin: 1em 0;
+  padding-inline-start: 0.8em;
+  border-inline-start: 2px solid var(--accent);
+  color: var(--muted);
+}
+.mobile-evidence {
+  margin-block: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.mobile-evidence button {
+  text-align: start;
+  overflow-wrap: anywhere;
 }

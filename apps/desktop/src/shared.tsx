@@ -8,8 +8,12 @@ import {
   type ReactNode
 } from 'react'
 import { RequestError, type ShellProps } from '@aibo/client'
-import type { ServerEvent, WorkViewProps, BoardCard } from '@aibo/protocol'
+import type { ServerEvent, WorkViewProps, BoardCard, AssistantSubject } from '@aibo/protocol'
 import { X, RefreshCw } from 'lucide-react'
+
+// Packaging hint only. Core authorization and Electron permissions stay authoritative.
+export const localReview =
+  typeof document !== 'undefined' && document.documentElement.dataset.aiboEdition === 'local'
 
 export const labels = {
   search: '통합 검색',
@@ -21,20 +25,35 @@ export const labels = {
   studio: '캐릭터제작소'
 }
 export type Section = keyof typeof labels
-export type Route = { section: Section; id?: string; key: number; returnTo?: string }
+export type Route = {
+  section: Section
+  id?: string
+  channelId?: string
+  workspaceWide?: boolean
+  key: number
+  returnTo?: string
+}
 export type Spotlight = Extract<ServerEvent, { type: 'aibo:spotlight' | 'anchor:takeover' }>
 export type RefChip = { id: string; title: string }
 export type Host = ShellProps & {
+  setActiveChannel: (id?: string) => void
   writable: boolean
   root: string
   notify: (s: string, undo?: () => void) => void
   run: (f: () => Promise<unknown>, success?: string) => void
-  go: (s: Section, id?: string) => void
+  go: (s: Section, id?: string, channelId?: string) => void
   open: NonNullable<WorkViewProps['onOpen']>
   insert: (p: string, type: 'material' | 'live_ref', payload: BoardCard['payload']) => Promise<BoardCard>
-  focus: (p: string, id?: string) => void
-  ask: (p: string, text: string, ids?: string[]) => Promise<void>
+  focus: (p: string, id?: string, areaId?: string) => void
+  ask: (
+    p: string,
+    text: string,
+    ids?: string[],
+    retryId?: string,
+    subject?: AssistantSubject
+  ) => Promise<boolean>
   chooseRefs: (p: string, refs: RefChip[]) => void
+  forgetRefs: (p: string, area: string, removed: Set<string>) => void
 }
 export const Context = createContext<Host | null>(null)
 export const useHost = () => useContext(Context)!
@@ -47,6 +66,11 @@ export const updated = (method: 'PUT' | 'PATCH', body: unknown) => ({
 export function failure(e: unknown) {
   if (e instanceof RequestError) {
     const known: Record<string, string> = {
+      python_unavailable: 'Windows용 Python 3.10~3.13(64비트)이 필요합니다.',
+      piper_missing: 'Piper 엔진과 음성 파일을 설치한 후 다시 선택하세요.',
+      piper_install_failed: 'Piper 설치에 실패했습니다. Python 설치와 PyPI 연결을 확인하세요.',
+      piper_invalid:
+        '지원하는 Piper 음성 모델인지 확인하세요. ONNX 파일과 같은 이름의 설정 파일이 필요합니다.',
       invalid_instruction: '인증번호를 제외한 질문을 입력하세요.',
       cannot_queue: '오프라인 대기열에 저장할 수 없습니다.',
       google_not_configured: '서버에 Google 연결 설정이 필요합니다.',
@@ -60,6 +84,18 @@ export function failure(e: unknown) {
       verification_needed: '인증을 마친 후 다시 시도하세요.',
       relay_unavailable: 'Orca 연결이 필요합니다. 서버에서 기기를 페어링하세요.',
       anchor_not_completed: '세션을 먼저 완료하세요.',
+      area_name_taken: '이 프로젝트에서 이미 사용 중인 작업공간 이름입니다.',
+      worktree_failed:
+        '워크트리를 만들지 못했습니다. 기준 저장소의 첫 커밋과 새 브랜치 이름을 확인하세요.',
+      unavailable_model: '선택한 모델이 설치된 에이전트의 목록에 없습니다. 모델을 다시 선택하세요.',
+      host_unavailable: '설치 위치와 에이전트를 다시 확인하세요.',
+      missing_tool: '선택한 실행 위치에 에이전트가 없습니다.',
+      folder_missing: '폴더가 이동되었거나 열 수 없습니다.',
+      operator_only: '이 PC의 최초 계정에서 설정할 수 있습니다.',
+      choose_folder: '작업 폴더를 다시 선택하세요.',
+      invalid_port: '아이보 서버와 다른 음성 포트를 사용하세요.',
+      character_changed: '활성 캐릭터가 바뀌었습니다. 설정을 다시 열어 주세요.',
+      key_taken: '이미 사용 중인 이슈 키입니다. 키를 비우면 자동으로 생성합니다.',
       duplicate_prefix: '다른 프로젝트 키를 선택하세요.'
     }
     return (

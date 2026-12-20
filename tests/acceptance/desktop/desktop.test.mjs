@@ -165,7 +165,7 @@ test('T3.2 · BlockSuite marquee → real assistant → WebSocket focus and dura
       observer.observe(el, { attributeFilter: ['data-spotlight'] })
     })
   )
-  const ask = active.getByRole('button', { name: /아마데우스에 묻기/ })
+  const ask = active.getByRole('button', { name: /아이보에게 묻기/ })
   const [spot, reply, ack] = await Promise.all([
     frame('aibo:spotlight'),
     frame('aibo:reply'),
@@ -238,21 +238,21 @@ test('T3.2 · issue spotlight, live state badge and deep link', async (t) => {
   assert.equal(await status.inputValue(), after.id)
 })
 
-test('T3.2 · @아마데우스 issue lookup replies inside the originating thread and updates a live reference', async (t) => {
+test('T3.2 · @아이보 issue lookup replies inside the originating thread and updates a live reference', async (t) => {
   const { page, active, root, ws, api, field, frame, title, button, response, id } = await desktop(t)
   const issue = await api(root + '/issues', { title: '월요일 대조표' })
   const room = await api(ws + '/channels', { kind: 'public', name: '검수', projectId: id })
   const path = ws + '/channels/' + room.id + '/messages'
   await title('채널').click()
   await field('메시지').fill('@아')
-  await page.getByRole('option', { name: '@아마데우스' }).click()
+  await page.getByRole('option', { name: '@아이보' }).click()
   await field('메시지').pressSequentially(issue.issueKey)
   const [spot, res] = await Promise.all([
     frame('aibo:spotlight'),
     response(path, () => button('보내기').click())
   ])
   const parent = await res.json()
-  assert(parent.contentMd.includes('@아마데우스 ' + issue.issueKey))
+  assert(parent.contentMd.includes('@아이보 ' + issue.issueKey))
   assert.equal(parent.authorType, 'user')
   const replies = await api(path + '?parentMessageId=' + parent.id)
   assert.equal(replies.length, 1)

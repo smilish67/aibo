@@ -15,6 +15,8 @@ async function boot() {
   )
     throw Error()
   const key = randomBytes(32).toString('hex')
+  // Generated here, never configured by a project or delivered to page JS.
+  process.env.AIBO_DESKTOP_TOKEN = key
   const init = channel('fastify.initialization')
   let app
   function guard({ fastify }) {

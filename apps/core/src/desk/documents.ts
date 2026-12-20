@@ -3,9 +3,9 @@ import type { FastifyRequest } from 'fastify'
 import { Id } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
-import { fail, type Context } from '../contract.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
 import { access, lockProject, projectKeys, projectRoot, type DeskAction } from './access.ts'
-import { announceCard, insertCard } from './board.ts'
+import { announceCard, insertCard, makeRoom } from './board.ts'
 import { maxSnapshot, snapshotValidator } from './snapshots.ts'
 
 const base = projectRoot + '/documents'
@@ -173,6 +173,94 @@ function dto(row: Document) {
   return { ...row, template: Boolean(row.template) }
 }
 
+export async function createDocument(
+  ctx: Context,
+  actor: Actor,
+  projectId: string,
+  input: unknown,
+  id: string = randomUUID()
+) {
+  const db = ctx.db
+  const data = creation.parse(input)
+  if ((data.fromRevision && !data.fromId) || (data.fromId && data.initialText !== undefined))
+    fail(400, 'invalid_document_source')
+  const result = await db.transaction(async (tx) => {
+    await lockProject(tx, projectId)
+    const source = data.fromId ? await load(tx, projectId, data.fromId) : undefined
+    const saved =
+      source && data.fromRevision ? await history(tx, source.id, data.fromRevision) : undefined
+    const origin = saved ?? source
+    const name = data.title ?? (origin ? (origin.title || '제목 없음').slice(0, 250) + ' 사본' : '')
+    const text = origin?.plainText ?? data.initialText ?? ''
+    const view = data.mode ?? origin?.mode ?? 'page'
+    const card = await insertCard(tx, actor, projectId, {
+      id,
+      cardType: 'material',
+      payload: material(id, name, text, 1, view)
+    })
+    await tx.rows(sql`INSERT INTO project_documents(card_id,title,default_mode,snapshot_b64,plain_text,edited_by)
+        VALUES(${id},${name},${view},${origin?.snapshot ?? null},${text},${actor.user.id})`)
+    if (source) {
+      const metadata = saved
+        ? { references: JSON.parse(saved.refs), locations: JSON.parse(saved.locations) }
+        : await outgoing(tx, projectId, source.id)
+      await index(tx, projectId, id, metadata.references, metadata.locations)
+    }
+    return { card, document: dto(await load(tx, projectId, id)) }
+  })
+  await announceCard(ctx, actor, result.card)
+  return result.document
+}
+
+async function updateDocument(
+  tx: Query,
+  actor: Actor,
+  projectId: string,
+  id: string,
+  data: z.infer<typeof edit>
+) {
+  const current = await load(tx, projectId, id)
+  if (current.revision !== data.revision) fail(409, 'stale_document', { revision: current.revision })
+  if (current.archivedAt && data.archived !== false) fail(409, 'archived_document')
+  const now = new Date().toISOString()
+  const next: Document = {
+    id,
+    title: data.title ?? current.title,
+    plainText: data.plainText ?? current.plainText,
+    mode: data.mode ?? current.mode,
+    snapshot: data.snapshot ?? current.snapshot,
+    revision: current.revision + 1,
+    editedBy: actor.user.id,
+    updatedAt: now,
+    template: data.template === undefined ? current.template : Number(data.template),
+    archivedAt: data.archived ? now : null
+  }
+  if (current.archivedAt && data.archived === false) await makeRoom(tx, actor, projectId, id)
+  await saveVersion(tx, projectId, current, !!data.archived)
+  await tx.rows(sql`UPDATE project_documents SET title=${next.title},default_mode=${next.mode},
+        snapshot_b64=${next.snapshot},plain_text=${next.plainText},revision=${next.revision},
+        is_template=${next.template},edited_by=${next.editedBy},updated_at=${now},archived_at=${next.archivedAt}
+        WHERE card_id=${id}`)
+  if (data.snapshot) await index(tx, projectId, id, data.references ?? [], data.locations)
+  const payload = material(id, next.title, next.plainText, next.revision, next.mode)
+  await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},revision=revision+1,
+        updated_at=${now} WHERE project_id=${projectId} AND id=${id}`)
+  return { revision: next.revision, updatedAt: now, archivedAt: next.archivedAt }
+}
+
+// Called with the project lock held, after checking both the card revision
+// and the document revision from the same row as the archive flag.
+export function archiveFromBoard(
+  tx: Query,
+  actor: Actor,
+  projectId: string,
+  id: string,
+  revision: number,
+  archived: boolean
+) {
+  return updateDocument(tx, actor, projectId, id, { revision, archived })
+}
+
 export function installDocuments(ctx: Context) {
   const { app, db } = ctx
   const inspect = snapshotValidator(app)
@@ -238,36 +326,7 @@ export function installDocuments(ctx: Context) {
       action: 'document.edit',
       label: '문서 만들기'
     })
-    const data = creation.parse(req.body)
-    if ((data.fromRevision && !data.fromId) || (data.fromId && data.initialText !== undefined))
-      fail(400, 'invalid_document_source')
-    const id = randomUUID()
-    const result = await db.transaction(async (tx) => {
-      await lockProject(tx, projectId)
-      const source = data.fromId ? await load(tx, projectId, data.fromId) : undefined
-      const saved =
-        source && data.fromRevision ? await history(tx, source.id, data.fromRevision) : undefined
-      const origin = saved ?? source
-      const name = data.title ?? (origin ? (origin.title || '제목 없음').slice(0, 250) + ' 사본' : '')
-      const text = origin?.plainText ?? data.initialText ?? ''
-      const view = data.mode ?? origin?.mode ?? 'page'
-      const card = await insertCard(tx, actor, projectId, {
-        id,
-        cardType: 'material',
-        payload: material(id, name, text, 1, view)
-      })
-      await tx.rows(sql`INSERT INTO project_documents(card_id,title,default_mode,snapshot_b64,plain_text,edited_by)
-        VALUES(${id},${name},${view},${origin?.snapshot ?? null},${text},${actor.user.id})`)
-      if (source) {
-        const metadata = saved
-          ? { references: JSON.parse(saved.refs), locations: JSON.parse(saved.locations) }
-          : await outgoing(tx, projectId, source.id)
-        await index(tx, projectId, id, metadata.references, metadata.locations)
-      }
-      return { card, document: dto(await load(tx, projectId, id)) }
-    })
-    await announceCard(ctx, actor, result.card)
-    return result.document
+    return createDocument(ctx, actor, projectId, req.body)
   })
 
   app.put(detail, { bodyLimit: maxSnapshot * 2 }, async (req) => {
@@ -303,32 +362,7 @@ export function installDocuments(ctx: Context) {
         ))
       )
         fail(404, 'project_not_found')
-      const current = await load(tx, projectId, id)
-      if (current.revision !== data.revision) fail(409, 'stale_document', { revision: current.revision })
-      if (current.archivedAt && data.archived !== false) fail(409, 'archived_document')
-      const now = new Date().toISOString()
-      const next: Document = {
-        id,
-        title: data.title ?? current.title,
-        plainText: data.plainText ?? current.plainText,
-        mode: data.mode ?? current.mode,
-        snapshot: data.snapshot ?? current.snapshot,
-        revision: current.revision + 1,
-        editedBy: actor.user.id,
-        updatedAt: now,
-        template: data.template === undefined ? current.template : Number(data.template),
-        archivedAt: data.archived ? now : null
-      }
-      await saveVersion(tx, projectId, current, !!data.archived)
-      await tx.rows(sql`UPDATE project_documents SET title=${next.title},default_mode=${next.mode},
-        snapshot_b64=${next.snapshot},plain_text=${next.plainText},revision=${next.revision},
-        is_template=${next.template},edited_by=${next.editedBy},updated_at=${now},archived_at=${next.archivedAt}
-        WHERE card_id=${id}`)
-      if (data.snapshot) await index(tx, projectId, id, data.references ?? [], data.locations)
-      const payload = material(id, next.title, next.plainText, next.revision, next.mode)
-      await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},revision=revision+1,
-        updated_at=${now} WHERE project_id=${projectId} AND id=${id}`)
-      return { revision: next.revision, updatedAt: now, archivedAt: next.archivedAt }
+      return updateDocument(tx, actor, projectId, id, data)
     })
     // Only a key is broadcast. Readers resolve the snapshot using their own current session.
     await ctx.security.publish({ workspaceId }, { type: 'board:changed', projectId, blockId: id })

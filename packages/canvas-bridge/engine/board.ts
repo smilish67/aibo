@@ -27,6 +27,8 @@ export const mount: typeof mountBoard = async (container, options) => {
   style.textContent = css
   const viewport = document.createElement('section')
   viewport.className = page ? 'page' : 'edgeless'
+  viewport.tabIndex = -1
+  viewport.toggleAttribute('data-remove', !readOnly && !!options.onRemove)
   viewport.ariaLabel = '프로젝트 보드'
   viewport.toggleAttribute('data-readonly', readOnly)
   viewport.toggleAttribute('data-open', !!options.onOpen)
@@ -70,7 +72,7 @@ export const mount: typeof mountBoard = async (container, options) => {
     }
     const count = gfx.selection.selectedIds.length
     ask.hidden = readOnly || !count
-    ask.textContent = '✦ 아마데우스에 묻기  ·  ' + count
+    ask.textContent = '✦ 아이보에게 묻기  ·  ' + count
   }
   function setCards(next: BoardCard[]) {
     if (disposed) return
@@ -79,7 +81,14 @@ export const mount: typeof mountBoard = async (container, options) => {
     reconcile(writer, list)
     layout()
     const retained = gfx.selection.selectedIds.filter((id) => store.hasBlock(id))
-    if (retained.length !== gfx.selection.selectedIds.length) gfx.selection.set({ elements: retained })
+    if (retained.length !== gfx.selection.selectedIds.length) {
+      gfx.selection.set({ elements: retained })
+      options.onSelectionPruned?.(
+        children(store)
+          .filter((m) => retained.includes(m.id))
+          .map((m) => m.card)
+      )
+    }
     void editor.updateComplete.then(() => {
       if (!disposed) paint()
     })
@@ -95,6 +104,8 @@ export const mount: typeof mountBoard = async (container, options) => {
       left: a.left - b.left + (a.width - b.width) / 2,
       top: a.top - b.top + (a.height - b.height) / 2
     })
+    const position = el.getBoundingClientRect()
+    options.onGuide?.({ x: position.left + position.width / 2, y: position.top + position.height / 2 })
     el.focus({ preventScroll: true })
     el.toggleAttribute('data-spotlight', true)
     timer = window.setTimeout(() => el.removeAttribute('data-spotlight'), spotlightDuration)

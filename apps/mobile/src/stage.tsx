@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   enableAudio,
+  instructionLabel,
   workspacePath,
   projectPath,
   post,
@@ -8,17 +9,36 @@ import {
   transcribe,
   useSpeech
 } from '@aibo/client'
+import { Outcome, type Destination } from './outcome'
 import { ArrowUp, AudioLines, ChevronUp, MessageCircle, Mic, Paperclip, Square, X } from 'lucide-react'
 import { useData, useMobile, usePull, message, safeLink } from './common'
 
-export type Draft = { text: string; blocks?: string[]; projectId: string | null }
-export type Reply = { text: string; anchorId?: string; projectId: string }
-export type Line = { from: 'me' | 'aibo'; text: string }
+type OpeningRequest = { id: string; prompt: string; body: string; reason: string }
+export type Draft = {
+  openingRequests?: OpeningRequest[]
+  text?: string
+  blocks?: string[]
+  file?: File
+  expanded?: boolean
+  focus?: boolean
+  busy?: boolean
+  error?: string
+}
+export type Reply = {
+  id?: string
+  requestId?: string
+  text: string
+  anchorId?: string
+  projectId: string
+  links?: readonly Destination[]
+}
+export type Line = { receipt?: string; from: 'me' | 'aibo'; text: string; links?: Reply['links'] }
 type Props = {
   lines: Line[]
-  line: (from: Line['from'], text: string) => void
-  draft?: Draft
-  clearDraft: () => void
+  line: (from: Line['from'], text: string, links?: Line['links']) => (() => void) | undefined
+  draft: Draft
+  update: (patch: Partial<Draft>) => void
+  begin: () => string
   hold: (project: string) => () => void
   receive: (r: Reply) => void
 }
@@ -46,45 +66,86 @@ function Orbit() {
   )
 }
 
-export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) {
+export function Stage({ lines, line, draft, update, begin, hold, receive }: Props) {
   const { workspace, projectId, character, choose, client, network, notify, openBrief } = useMobile()
   const health = useData<{ ready: boolean }>(workspacePath(workspace.id) + '/voice/health', [], 20000)
   const { playing, stop, speak, frame, caption } = useSpeech(workspace.id)
-  const [expanded, expand] = useState(false)
-  const [text, setText] = useState('')
-  const [file, attach] = useState<File>()
-  const [blocks, setBlocks] = useState<string[]>([])
+  const { text = '', blocks = [], file, expanded = false, error } = draft
+  const expand = (expanded: boolean) => update({ expanded })
+  const show = (error: string) => update({ error })
   const stage = useRef<HTMLDivElement>(null)
   // Opt-in field test. Only visible renderer samples, never sent to the server.
   const meter = useRef<HTMLOutputElement>(null)
   const samples = useRef<number[]>([])
   const diagnostics = new URLSearchParams(location.search).get('field') === '1'
-  const [busy, working] = useState(false)
+  const [listening, working] = useState(false)
+  const busy = listening || draft.busy
   const [recording, record] = useState(false)
   const [voiceFailure, fail] = useState(false)
-  const [error, show] = useState('')
   const recorder = useRef<MediaRecorder | null>(null)
   const controller = useRef(new AbortController())
   const field = useRef<HTMLTextAreaElement>(null)
   const history = useRef<HTMLDivElement>(null)
   const pull = usePull('up', openBrief)
   const guest = workspace.role === 'guest'
+  const failures = useSyncExternalStore(client.watch, () => client.failed).filter(
+    (item) => item.projectId === projectId && (!item.areaId || item.areaId === 'main')
+  )
+  const [retrying, retry] = useState<string>()
+  async function resend(id: string) {
+    if (retrying || !projectId) return
+    retry(id)
+    try {
+      const result = await client.retryFailed(id)
+      receive({ ...result, projectId })
+    } catch (e) {
+      notify(message(e))
+    } finally {
+      retry(undefined)
+    }
+  }
+  // The server may have created our first project before its reply was lost.
+  // Replay the exact workspace request, never a fresh project instruction.
+  const openings = draft.openingRequests ?? []
+  const problemCount = openings.length + failures.length
+  const without = (item: OpeningRequest) => openings.filter((r) => r.id !== item.id)
+  const resolveOpening = (item: OpeningRequest) =>
+    update({
+      openingRequests: without(item),
+      ...(!file && !blocks.length && text.trim() === item.prompt ? { text: '' } : {})
+    })
+  async function retryOpening(item: OpeningRequest) {
+    if (busy || retrying) return
+    retry(item.id)
+    update({ busy: true })
+    try {
+      const result = await client.instruct('', item.body, [], undefined, item.id)
+      if (result.queued) return
+      line('me', item.prompt)
+      receive({ ...result, projectId: projectId ?? '' })
+      resolveOpening(item)
+    } catch (e) {
+      update({
+        openingRequests: openings.map((r) => (r.id === item.id ? { ...r, reason: message(e) } : r))
+      })
+    } finally {
+      retry(undefined)
+      update({ busy: false })
+    }
+  }
   const canRecord = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
   const ready = health.data?.ready && network === 'online' && canRecord
   const fallback = !!health.error || (!ready && !!health.data) || network === 'offline' || voiceFailure
   const active = expanded || fallback
 
   useEffect(() => {
-    if (!draft) return
-    setText(draft.text)
-    setBlocks(draft.blocks ?? [])
-    expand(true)
-    clearDraft()
-    requestAnimationFrame(() => field.current?.focus())
-  }, [draft])
+    if (!draft.focus) return
+    update({ focus: false })
+    field.current?.focus()
+  }, [draft.focus])
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight
-  }, [lines, expanded])
+  }, [lines, expanded, problemCount])
   useEffect(
     () => () => {
       controller.current.abort()
@@ -126,10 +187,6 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
       if (recorder.current?.state === 'recording') recorder.current.stop()
       return
     }
-    if (!projectId) {
-      choose()
-      return
-    }
     show('')
     working(true)
     let stream: MediaStream | undefined
@@ -165,6 +222,19 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
             )
           ).trim()
           if (!spoken) throw Error()
+          if (controller.current.signal.aborted) return
+          if (text.trim() || file) {
+            const combined = text + (text && !/\s$/.test(text) ? ' ' : '') + spoken
+            if (combined.length > 32768) {
+              update({
+                expanded: true,
+                error: '입력 한도를 넘어 받아쓰기를 추가하지 못했어요. 문장을 줄여 주세요.'
+              })
+              return
+            }
+            update({ text: combined, expanded: true, focus: true, error: '' })
+            return
+          }
           await send(spoken, true)
         } catch {
           fail(true)
@@ -194,28 +264,29 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
   }, [recording])
   async function send(raw: string, voice = false) {
     const prompt = raw.trim()
-    if (!projectId) {
+    if (!projectId && file) {
       choose()
       return
     }
     if (!prompt && !file) return
     if (!voice) stop()
+    const prior = !file && !blocks.length && openings.find((item) => item.prompt === prompt)
+    if (prior) return retryOpening(prior)
     if (
       /(?:^|\D)\d{6}(?!\d)/.test(prompt) &&
       (/인증|코드|otp|2fa/i.test(prompt) || /^\d{6}$/.test(prompt))
     ) {
-      setText('')
+      update({ text: '' })
       show('인증 코드는 브리핑의 인증 요청에서만 입력하세요.')
       return
     }
-    const root = projectPath(workspace.id, projectId)
-    working(true)
-    show('')
+    const root = projectId ? projectPath(workspace.id, projectId) : ''
+    update({ busy: true, error: '' })
     const note = prompt.match(/^(?:메모|보드에 메모|노트)(?:\s*[:：]\s*|\s+)([\s\S]+)/)?.[1]
     const link = !/\s/.test(prompt) && safeLink(prompt)
     // Play the reply for this HTTP turn, not the next WS event (which could
     // belong to another device). Keep the stage mounted until playback ends.
-    const release = voice ? hold(projectId) : undefined
+    const release = voice ? hold(projectId ?? '') : undefined
     async function readAnswer(body: string) {
       if (!voice || !character || !ready || controller.current.signal.aborted) return
       try {
@@ -225,8 +296,10 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
         show('음성을 재생할 수 없어 텍스트로 전환했어요.')
       }
     }
+    let opening: Omit<OpeningRequest, 'reason'> | undefined
+    let undo: (() => void) | undefined
     try {
-      if (file || ((note || link) && client.state === 'online')) {
+      if (projectId && (file || ((note || link) && client.state === 'online'))) {
         let payload: Record<string, unknown>
         if (file) {
           const data = new FormData()
@@ -238,36 +311,48 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
           payload = { title: upload.filename, attachmentId: upload.id, summary: prompt || undefined }
         } else if (link) payload = { title: new URL(link).hostname, url: link }
         else payload = { title: '메모', text: note, summary: note!.slice(0, 240) }
-        await client.request(root + '/board', post({ cardType: 'material', payload }))
+        const saved = await client.request<{ id: string }>(
+          root + '/board',
+          post({ cardType: 'material', payload })
+        )
         line('me', file?.name ?? prompt)
-        line('aibo', '프로젝트 보드에 저장했어요.')
+        line('aibo', '프로젝트 보드에 저장했어요.', [
+          { kind: 'board', projectId, id: saved.id, label: '저장한 자료 보기' }
+        ])
         notify('보드에 저장했어요.')
         await readAnswer('프로젝트 보드에 저장했어요.')
       } else {
-        line('me', prompt)
+        undo = line('me', prompt)
+        const id = begin()
+        const body = note ? '메모: ' + note : prompt
+        if (!projectId) opening = { id, prompt, body }
         const result = await client.instruct(
-          projectId,
-          note ? '메모: ' + note : prompt,
-          note || link ? [] : blocks
+          projectId ?? '',
+          body,
+          note || link ? [] : blocks,
+          undefined,
+          id
         )
         if (result.queued) {
           line('aibo', '연결되면 자동으로 보낼게요.')
         } else {
-          receive({ ...result, projectId })
+          receive({ ...result, projectId: projectId ?? '' })
           await readAnswer(result.text)
         }
       }
-      // A delayed acknowledgement must not discard a new attachment or a new draft.
-      setText((current) => (current === text ? '' : current))
-      attach((current) => (current === file ? undefined : current))
-      setBlocks((current) => (current === blocks ? [] : current))
+      update({ text: '', file: undefined, blocks: undefined })
     } catch (e) {
-      show(message(e))
-      setText(prompt)
-      expand(true)
+      undo?.()
+      if (opening) {
+        update({
+          text: prompt,
+          expanded: true,
+          openingRequests: [...openings.slice(-39), { ...opening, reason: message(e) }]
+        })
+      } else update({ error: message(e), text: prompt, expanded: true })
     } finally {
       release?.()
-      working(false)
+      update({ busy: false })
     }
   }
   const last = lines.at(-1)
@@ -279,7 +364,7 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
     <div
       className="stage"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
           expand(false)
           field.current?.blur()
         }
@@ -325,6 +410,10 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
           <p className="caption" aria-live="polite">
             {caption.slice(-130)}
           </p>
+        ) : !expanded && !guest && problemCount ? (
+          <button className="caption" onClick={toggle}>
+            보내지 못한 요청 {problemCount}개 보기
+          </button>
         ) : !expanded && last?.from === 'aibo' ? (
           <button className="caption" onClick={toggle}>
             {last.text}
@@ -332,10 +421,6 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
         ) : null}
         {guest ? (
           <p className="quiet">게스트는 업무와 보드를 열람할 수 있어요.</p>
-        ) : !projectId ? (
-          <button className="primary" onClick={choose}>
-            프로젝트를 선택해 대화 시작
-          </button>
         ) : (
           <>
             {expanded && (
@@ -347,12 +432,69 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
                   </button>
                 </div>
                 <div className="history" ref={history} role="log">
-                  {!lines.length && (
-                    <p>지시를 입력하거나 사진, 링크 또는 ‘메모: 내용’을 보내 보드에 저장하세요.</p>
+                  {!lines.length && !problemCount && (
+                    <p>
+                      {projectId
+                        ? '지시를 입력하거나 사진, 링크 또는 ‘메모: 내용’을 보내 보드에 저장하세요.'
+                        : '프로젝트나 채널 만들기를 부탁해 보세요.'}
+                    </p>
                   )}
                   {lines.map((l, i) => (
                     <div key={i} className={l.from}>
-                      {l.text}
+                      <span>{l.text}</span>
+                      {Array.isArray(l.links) &&
+                        l.links.map((link, index) => <Outcome key={index} link={link} />)}
+                    </div>
+                  ))}
+                  {openings.map((item) => (
+                    <div className="failed-instruction" key={item.id}>
+                      <strong>워크스페이스 요청 결과를 확인할 수 없어요.</strong>
+                      <p>{instructionLabel(item.prompt)}</p>
+                      <small>{item.reason}</small>
+                      <button
+                        type="button"
+                        className="soft"
+                        onClick={() => void retryOpening(item)}
+                        disabled={network !== 'online' || !!retrying || !!busy}
+                      >
+                        {retrying === item.id ? '전송 중' : '다시 보내기'}
+                      </button>
+                      <button
+                        type="button"
+                        className="soft"
+                        onClick={() => resolveOpening(item)}
+                        disabled={!!retrying || !!busy}
+                      >
+                        목록에서 지우기
+                      </button>
+                    </div>
+                  ))}
+                  {failures.map((item) => (
+                    <div className="failed-instruction" key={item.id}>
+                      <strong>
+                        {item.status === 403
+                          ? '권한 확인 필요'
+                          : item.status === 409
+                            ? '기존 요청과 충돌했어요'
+                            : '전송하지 못했어요'}
+                      </strong>
+                      <p>{instructionLabel(item.prompt)}</p>
+                      <button
+                        type="button"
+                        className="soft"
+                        onClick={() => void resend(item.id)}
+                        disabled={network !== 'online' || !!retrying}
+                      >
+                        {retrying === item.id ? '전송 중' : '다시 보내기'}
+                      </button>
+                      <button
+                        type="button"
+                        className="soft"
+                        onClick={() => client.dismissFailed(item.id)}
+                        disabled={!!retrying}
+                      >
+                        목록에서 지우기
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -368,42 +510,59 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
                 }}
               >
                 {file && (
-                  <button type="button" className="file" onClick={() => attach(undefined)}>
+                  <button
+                    type="button"
+                    className="file"
+                    disabled={busy}
+                    onClick={() => update({ file: undefined })}
+                  >
                     {file.name}
                     <X />
                   </button>
                 )}
                 {blocks.length > 0 && (
-                  <button type="button" className="file" onClick={() => setBlocks([])}>
+                  <button
+                    type="button"
+                    className="file"
+                    disabled={busy}
+                    onClick={() => update({ blocks: undefined })}
+                  >
                     보드 참조 {blocks.length}개<X />
                   </button>
                 )}
                 <div className="row">
-                  <label className="round file-select">
-                    <Paperclip />
-                    <input
-                      type="file"
-                      aria-label="사진 또는 파일 첨부"
-                      disabled={busy}
-                      onChange={(e) => {
-                        attach(e.target.files?.[0])
-                        e.target.value = ''
-                        expand(true)
-                      }}
-                    />
-                  </label>
+                  {projectId && (
+                    <label className="round file-select">
+                      <Paperclip />
+                      <input
+                        type="file"
+                        aria-label="사진 또는 파일 첨부"
+                        disabled={busy}
+                        onChange={(e) => {
+                          update({ file: e.target.files?.[0] })
+                          e.target.value = ''
+                          expand(true)
+                        }}
+                      />
+                    </label>
+                  )}
                   <textarea
                     aria-label="아이보에게 메시지"
-                    placeholder="지시, 링크 또는 메모: 내용"
+                    placeholder={projectId ? '지시, 링크 또는 메모: 내용' : '아이보에게 메시지'}
                     rows={1}
                     maxLength={32768}
                     ref={field}
                     value={text}
                     disabled={busy}
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => update({ text: e.target.value })}
                     onFocus={() => expand(true)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      if (
+                        e.key === 'Enter' &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing &&
+                        e.keyCode !== 229
+                      ) {
                         e.preventDefault()
                         e.currentTarget.form?.requestSubmit()
                       }
@@ -435,11 +594,17 @@ export function Stage({ lines, line, draft, clearDraft, hold, receive }: Props) 
               {ready ? (
                 <button
                   className={'speak' + (recording ? ' hot' : '')}
-                  disabled={!playing && (busy || !!file || !!text)}
+                  disabled={!playing && !recording && !!busy}
                   onClick={mic}
                 >
                   {recording || playing ? <Square /> : <Mic />}
-                  {recording ? '녹음 끝내기' : playing ? '재생 중지' : '음성 대화 시작'}
+                  {recording
+                    ? '녹음 끝내기'
+                    : playing
+                      ? '재생 중지'
+                      : text.trim() || file
+                        ? '이어서 받아쓰기'
+                        : '음성 대화 시작'}
                 </button>
               ) : canRecord && network === 'online' ? (
                 <button

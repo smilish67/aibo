@@ -41,7 +41,8 @@ export function hub(ctx: Context) {
   }
   async function publish(target: Target, raw: ServerEvent) {
     const event = ServerEvent.parse(raw)
-    if (event.type.startsWith('auth:') && !target.userId) fail(403, 'missing_audience')
+    const privateCard = event.type === 'aibo:insert_card' && event.cardType === 'anchor'
+    if ((event.type.startsWith('auth:') || privateCard) && !target.userId) fail(403, 'missing_audience')
     if (event.type === 'auth:2fa_required' && !target.deviceId) fail(403, 'missing_device')
     if (
       event.type === 'channel:message' &&

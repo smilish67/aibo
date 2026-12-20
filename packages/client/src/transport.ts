@@ -1,4 +1,12 @@
-import { backoffMs, ClientEvent, Id, ServerEvent, type AiboClient } from '@aibo/protocol'
+import {
+  backoffMs,
+  ClientEvent,
+  Id,
+  ServerEvent,
+  type AiboClient,
+  AssistantSubject,
+  type InstructionResult
+} from '@aibo/protocol'
 
 export class RequestError extends Error {
   constructor(
@@ -36,8 +44,16 @@ export const workspacePath = (id: string) => '/api/workspaces/' + encodeURICompo
 export const projectPath = (w: string, p: string) =>
   workspacePath(w) + '/projects/' + encodeURIComponent(p)
 export const post = (payload: unknown = {}) => ({ method: 'POST', body: JSON.stringify(payload) })
-type Instruction = { id: string; projectId: string; prompt: string; blockIds: string[] }
+type Instruction = {
+  id: string
+  projectId: string
+  areaId?: string
+  prompt: string
+  blockIds: string[]
+  subject?: AssistantSubject
+}
 type Pending = Instruction & { sending?: true }
+type FailedInstruction = Instruction & { status: number }
 const limit = 100
 // Conservative offline filter only. Core remains responsible for access and approval.
 const credentials = [
@@ -68,13 +84,15 @@ function safeId(value: unknown): value is string {
   return (
     typeof value === 'string' &&
     Id.safeParse(value).success &&
-    (/^turn-[a-f0-9]{64}$/.test(value) || !sensitive(value))
+    // Fixed-format server references can contain six consecutive digits.
+    (/^(?:(?:out-)?turn|companion)-[a-f0-9]{64}$/.test(value) || !sensitive(value))
   )
 }
 function valid(item: Pending) {
   return (
     safeId(item.id) &&
     safeId(item.projectId) &&
+    (item.areaId === undefined || safeId(item.areaId)) &&
     typeof item.prompt === 'string' &&
     item.prompt.length <= 32768 &&
     !!item.prompt.trim() &&
@@ -82,13 +100,19 @@ function valid(item: Pending) {
     !/^\d{6}$/.test(item.prompt.trim()) &&
     Array.isArray(item.blockIds) &&
     item.blockIds.length <= 256 &&
-    item.blockIds.every(safeId)
+    item.blockIds.every(safeId) &&
+    (item.subject === undefined ||
+      (!item.blockIds.length &&
+        AssistantSubject.safeParse(item.subject).success &&
+        safeId(item.subject.id)))
   )
 }
 function queueable(item: Instruction) {
   return !sensitive(item.prompt) && !approval.some((pattern) => pattern.test(item.prompt))
 }
-function readQueue(raw: string | null): Pending[] {
+function readQueue(raw: string | null): Pending[]
+function readQueue(raw: string | null, failed: true): FailedInstruction[]
+function readQueue(raw: string | null, failed = false) {
   if (!raw) return []
   let data: unknown
   try {
@@ -97,13 +121,23 @@ function readQueue(raw: string | null): Pending[] {
     return []
   }
   if (!Array.isArray(data)) return []
-  const items = new Map<string, Pending>()
+  const items = new Map<string, Pending | FailedInstruction>()
+  const fields = [
+    'id',
+    'projectId',
+    'prompt',
+    'blockIds',
+    'areaId',
+    'subject',
+    failed ? 'status' : 'sending'
+  ]
   for (const item of data) {
-    if (items.size === limit) break
+    if (!failed && items.size === limit) break
     if (
       !item ||
       typeof item !== 'object' ||
-      Object.keys(item).some((k) => !['id', 'projectId', 'prompt', 'blockIds', 'sending'].includes(k)) ||
+      Object.keys(item).some((k) => !fields.includes(k)) ||
+      (failed && !Number.isInteger(item.status)) ||
       ('sending' in item && item.sending !== true) ||
       !valid(item) ||
       !queueable(item)
@@ -148,11 +182,18 @@ export class WorkspaceClient implements AiboClient {
   #state: NetState = 'connecting'
   #queued = 0
   #key: string
+  #failed: FailedInstruction[] = []
+  #retrying = new Set<string>()
   constructor(
     readonly workspaceId: string,
     readonly userId: string
   ) {
     this.#key = 'aibo:queue:' + encodeURIComponent(userId) + ':' + encodeURIComponent(workspaceId)
+    try {
+      this.#failed = readQueue(globalThis.sessionStorage?.getItem(this.#key + ':failed'), true)
+    } catch {
+      // Recovery still works in memory if tab storage is unavailable.
+    }
     try {
       this.#queued = readQueue(localStorage.getItem(this.#key)).length
     } catch {
@@ -164,6 +205,9 @@ export class WorkspaceClient implements AiboClient {
   }
   get queued() {
     return this.#queued
+  }
+  get failed(): readonly FailedInstruction[] {
+    return this.#failed
   }
   request = <T>(path: string, init?: RequestInit) =>
     request<T>(path, init).catch((e) => {
@@ -228,6 +272,19 @@ export class WorkspaceClient implements AiboClient {
       if (!validated.success) return
       this.#lastReply = Date.now()
       const event = validated.data
+      if (event.type === 'aibo:reply' && event.requestId && this.state === 'online') {
+        const matches = (item: Instruction) =>
+          item.id === event.requestId &&
+          item.projectId === event.projectId &&
+          (item.areaId ?? 'main') === (event.areaId ?? 'main')
+        if (this.#failed.some(matches)) this.dismissFailed(event.requestId)
+        // The socket can acknowledge a committed POST before its HTTP response is lost.
+        if (this.queued)
+          void this.#edit((items) => {
+            const index = items.findIndex(matches)
+            if (index !== -1) items.splice(index, 1)
+          }).catch(() => this.#storageFailure())
+      }
       if (event.type === 'ws:ready') {
         if (event.userId !== this.userId || event.workspaceId !== this.workspaceId) {
           this.stop()
@@ -310,6 +367,46 @@ export class WorkspaceClient implements AiboClient {
   #storageFailure() {
     this.#notice('대기열을 저장할 수 없습니다. 기기 저장 공간과 브라우저 권한을 확인하세요.')
   }
+  // Failed sends belong to this tab, separate from the shared automatic replay queue.
+  #saveFailed(items: FailedInstruction[]) {
+    this.#failed = items
+    try {
+      const key = this.#key + ':failed'
+      if (items.length) globalThis.sessionStorage?.setItem(key, JSON.stringify(items))
+      else globalThis.sessionStorage?.removeItem(key)
+    } catch {
+      this.#notice('전송 실패 기록을 저장하지 못했습니다. 새로고침 전에 확인하세요.')
+    }
+    for (const fn of this.#watch) fn()
+  }
+  dismissFailed(id: string) {
+    if (this.#failed.some((item) => item.id === id))
+      this.#saveFailed(this.#failed.filter((item) => item.id !== id))
+  }
+  // Explicit recovery is a single attempt, even if another send is queued or connectivity drops.
+  async retryFailed(id: string) {
+    const item = this.#failed.find((entry) => entry.id === id)
+    const signal = this.#session.signal
+    if (!item || this.#retrying.has(id) || signal.aborted || this.state !== 'online')
+      throw new RequestError(409, 'cannot_retry')
+    this.#retrying.add(id)
+    try {
+      await this.#profile(signal)
+      if (this.state !== 'online' || !this.#failed.includes(item))
+        throw new RequestError(0, 'cannot_retry')
+      const result = await this.#deliver(item, signal)
+      this.dismissFailed(id)
+      return result
+    } catch (error) {
+      if (!signal.aborted && this.#failed.includes(item)) {
+        const status = error instanceof RequestError ? error.status : 0
+        this.#saveFailed(this.#failed.map((entry) => (entry === item ? { ...entry, status } : entry)))
+      }
+      throw error
+    } finally {
+      this.#retrying.delete(id)
+    }
+  }
   // Always edit the latest snapshot. Never hold this short lock across an HTTP request.
   #edit<T = void>(change?: (items: Pending[]) => T) {
     return exclusive(this.#key, () => {
@@ -343,12 +440,36 @@ export class WorkspaceClient implements AiboClient {
     }, delay)
   }
   // Only explicit assistant instructions are queued, never API calls, approvals, or codes.
-  async instruct(projectId: string, prompt: string, blockIds: string[] = []) {
+  async instruct(
+    projectId: string,
+    prompt: string,
+    blockIds: string[] = [],
+    areaId?: string,
+    requestId: string = crypto.randomUUID(),
+    subject?: AssistantSubject
+  ) {
     const signal = this.#session.signal
     if (signal.aborted || this.state === 'expired') throw new RequestError(409, 'cannot_queue')
     if (typeof prompt !== 'string' || !Array.isArray(blockIds))
       throw new RequestError(400, 'invalid_instruction')
-    const item = { id: crypto.randomUUID(), projectId, prompt: prompt.trim(), blockIds: [...blockIds] }
+    const item = {
+      id: requestId,
+      projectId,
+      ...(areaId && areaId !== 'main' ? { areaId } : {}),
+      prompt: prompt.trim(),
+      blockIds: [...blockIds],
+      ...(subject ? { subject: AssistantSubject.parse(subject) } : {})
+    }
+    if (projectId === '') {
+      if (subject || blockIds.length || areaId || !valid({ ...item, projectId: 'workspace' }))
+        throw new RequestError(400, 'invalid_instruction')
+      await this.#profile(signal)
+      signal.throwIfAborted()
+      return this.request<InstructionResult & { queued?: false }>(
+        workspacePath(this.workspaceId) + '/instructions',
+        { ...post({ id: item.id, prompt: item.prompt }), signal }
+      )
+    }
     if (!valid(item)) throw new RequestError(400, 'invalid_instruction')
     const immediate = this.state === 'online' && !this.queued
     if (immediate) {
@@ -386,11 +507,13 @@ export class WorkspaceClient implements AiboClient {
       throw new RequestError(401, 'profile_changed')
     }
   }
-  #deliver({ id, projectId, prompt, blockIds }: Instruction, signal: AbortSignal) {
+  #deliver({ id, projectId, areaId, prompt, blockIds, subject }: Instruction, signal: AbortSignal) {
     signal.throwIfAborted()
-    return this.request<{ id: string; text: string; anchorId?: string; queued?: false }>(
-      projectPath(this.workspaceId, projectId) + '/instructions',
-      { ...post({ id, projectId, prompt, blockIds }), signal }
+    return this.request<InstructionResult & { queued?: false }>(
+      projectPath(this.workspaceId, projectId) +
+        '/instructions' +
+        (areaId ? '?area=' + encodeURIComponent(areaId) : ''),
+      { ...post({ id, projectId, prompt, blockIds, ...(subject ? { subject } : {}) }), signal }
     )
   }
   async #flush() {
@@ -434,24 +557,33 @@ export class WorkspaceClient implements AiboClient {
           } catch (error) {
             failure = error
           }
-          const keep = failure && (signal.aborted || transient(failure))
-          await this.#edit((items) => {
+          const rejected =
+            failure instanceof RequestError && failure.status !== 401 && !transient(failure)
+          const keep = failure && !rejected && (signal.aborted || transient(failure))
+          const pending = await this.#edit((items) => {
             const index = items.findIndex((entry) => entry.id === item.id)
-            if (index === -1) return
+            if (index === -1) return false // Already acknowledged over the socket.
             if (keep) delete items[index].sending
-            else items.splice(index, 1)
+            else {
+              items.splice(index, 1)
+              if (failure) {
+                const status = failure instanceof RequestError ? failure.status : 0
+                this.#saveFailed([...this.#failed, { ...item, status }])
+              }
+            }
+            return true
           })
           if (signal.aborted) return
-          if (keep) {
+          if (pending && keep) {
             this.#later()
             return
           }
           this.#resetRetry()
-          if (failure) {
+          if (pending && failure) {
             this.#notice(
               failure instanceof RequestError && failure.status === 409
                 ? '대기 중인 지시가 기존 요청과 충돌했습니다. 프로젝트에서 처리 결과를 확인하세요.'
-                : '대기 중인 지시를 보내지 못했습니다. 프로젝트와 접근 권한을 확인한 뒤 다시 입력하세요.'
+                : '대기 중인 지시를 보내지 못했습니다. 프로젝트와 접근 권한을 확인하세요.'
             )
           }
         }

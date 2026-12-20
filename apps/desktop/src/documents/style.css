@@ -113,8 +113,17 @@
   margin-top: 2px;
   color: var(--muted);
 }
-.dp-entry button:last-child {
+.dp-entry button:not(:first-child) {
   padding: 5px;
+}
+.dp-entry[aria-busy='true'] {
+  opacity: 0.6;
+}
+.dp-entry .dp-trash:hover {
+  color: #f9a89e;
+}
+.dp-entry:not(:hover):not(:focus-within) .dp-set-home[aria-pressed='false'] {
+  opacity: 0;
 }
 .dp-entry button[aria-pressed='true'],
 .dp-header .dp-favorite[aria-pressed='true'] {
@@ -235,6 +244,18 @@
 .dp-header button {
   white-space: nowrap;
 }
+.dp-home {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.dp-header .dp-home {
+  margin-inline: 4px;
+}
+.dp-main .d-board .d-toolbar:has(.dp-home) {
+  flex-wrap: wrap;
+}
 .dp-space {
   flex: 1;
 }
@@ -350,6 +371,9 @@
   .dp-saved {
     display: none;
   }
+  .dp-header > button:first-child span {
+    display: inline;
+  }
   .dp-header {
     padding-inline: 6px;
   }
@@ -364,6 +388,10 @@
   }
 }
 @container (max-width:490px) {
+  .dp-header > button:first-child span,
+  .d-toolbar .dp-home span {
+    display: none;
+  }
   .dp-title {
     padding-inline: 26px;
   }
@@ -452,6 +480,8 @@
 }
 
 [data-aibo-embedded] {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 180px;
   min-width: 0;
@@ -459,19 +489,23 @@
   isolation: isolate;
 }
 .dp-nested {
-  height: 100%;
+  flex: 1 1 0;
   min-height: 0;
   min-width: 0;
 }
 [data-aibo-embedded] > div[role='status'] {
-  position: absolute;
-  inset: 5px 8px auto auto;
-  z-index: 4;
+  /* The nested editor has its own toolbar and attachment retry controls.
+     Keep status in the card's layout instead of covering those targets. */
+  flex: 0 0 auto;
+  max-height: 33%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: end;
   font: 12px/1.6 system-ui;
-  padding: 3px 6px;
+  padding: 3px 8px;
   color: #c4cee4;
   background: #1d2434;
-  border-radius: 4px;
+  border-top: 1px solid #32394a;
 }
 [data-aibo-embedded] > div[role='status'] button {
   margin-left: 6px;

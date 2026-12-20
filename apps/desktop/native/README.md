@@ -20,6 +20,9 @@ The default origin is `http://127.0.0.1:4310`. For a private Tailscale deploymen
 - The persistent profile is `Aibo` under Electron's per-user application data directory, including `%APPDATA%\Aibo` on Windows. Windows share authentication. The last normally closed window saves its geometry.
 - Cmd/Ctrl+N and the renderer’s new-window button open independent sandboxed windows at the same desktop root. There is no preload, IPC bridge or Node integration. Only the trusted main document can request microphone audio.
 - Files remain in the renderer’s viewer. Web and VM previews use its sandboxed HTTP(S) frames and may be blocked by the destination’s framing policy. Arbitrary external popups and top-level links are blocked, including the browser tab’s external link.
+- External website addresses in conversations, issue text, related links, Calendar, Drive and the browser tab have a copy control in the native client. If clipboard access is denied, the address can be selected manually. Regular browsers open these links in a new tab.
+- Only the focused Aibo main frame may request a sanitized clipboard write. The host denies clipboard reads, background windows, previews and arbitrary frames. The startup check grants no permissions.
+- “열기” on a created issue starts another sandboxed Aibo window. Only the same Core home and validated workspace links for an issue, thread or document are eligible. The host rejects POST data, fragments, extra parameters and API responses. It discards opener access and renderer window options.
 - Google consent opens the fixed Core `/api/google/start` route in the system browser. Sign in to that Core account in the browser first. Start and callback must share the same device session. The host never copies credentials between profiles. Refresh the desktop after consent.
 
 ## Unsigned Windows x64 archive
@@ -51,11 +54,25 @@ unzip -q out/Aibo-Local-1.0.0-win32-x64.zip -d "$check"
 node test/local.mjs "$check"
 ```
 
+To exercise the same extracted application with a real Electron utility process, install the native dependencies in this directory and run the following on Linux with network namespaces and Xvfb. The test uses only its own loopback device, temporary home and display. It verifies a two-window session, an attachment download, release of port 4317, and a full restart with the same conversation, restored issue and document. This uses the Linux executable of the pinned Electron version. The Windows startup check appears below.
+
+```sh
+npm ci
+npm run runtime
+test ! -e out/unpacked
+unzip -q out/Aibo-Local-1.0.0-win32-x64.zip -d out/unpacked
+npm run test:packaged
+```
+
 The maker stages the Core, adapters and protocol from the desktop source ZIP. It installs the locked production dependencies for those workspaces in a temporary directory with scripts and optional binaries disabled. TypeScript emits ESM and rewrites relative extensions. The Arcadia reader imports the same compiled validator directly. SQL migrations, the snapshot worker, the built desktop and the source offer ship inside `resources/app`. See `apps/desktop/dist/source.html` there for the source ZIP, license and notices. The Orca adaptations below remain unchanged.
 
 Extract the entire unsigned local ZIP into a fresh, short path and launch `Aibo.exe`. Register a new local account using a unique password. This edition needs no additional runtime, downloads, GPU acceleration or services. Its single instance keeps the Chromium profile in `%APPDATA%\AiboLocalReview` and the private SQLite database in `core\aibo.sqlite` there. Local files stay in that profile when the extracted application is replaced. Closing the last window stops its own Core. Scheduled tasks run only while open.
 
-Only the local package manifest selects this mode. The utility process starts the real Core entry point with an allowlisted environment. Its private IPC response follows a successful bind and SQLite health check. Port 4317 on 127.0.0.1 stays fixed for origin-bound storage. If occupied, startup fails closed with exit 7. The shell restricts requests to its own HTTP and WS origin and supplies a fresh per-launch key to Core. Other localhost clients cannot use the UI or API with only a cookie. This assumes a trusted installation and Windows account. The local edition disables external frames, Google handoff, device permission grants and provider configuration. No model service, relay, browser worker, voice runtime or characters are supplied.
+The account panel displays the local data location and explains when the service exits. [Windows guide](../../../docs/ux/desktop-pc.md) covers host detection, character settings, project folders and import. The directory remains `AiboLocalReview` for compatibility.
+
+Only the local package manifest selects this mode. The utility process starts Core with a filtered environment and returns a private IPC response after the loopback bind and SQLite health check. The stable origin is 127.0.0.1 port 4317. A competing bind fails with exit 7. The UI session supplies a fresh key to Core for each launch. This assumes a trusted installation and Windows account. Browser tabs run in separate sandboxed WebContentsViews without that key or the shell preload. Remote VM and Google handoff controls remain in the server edition.
+
+Local desktop capabilities require the first account with owner rights. The native picker signs the selected folder. Terminal IPC resolves the persisted tab's agent and working folder via Core. Model queries and draft generation use the owner's installed agent and sign-in. The optional voice manager can install Piper into a private directory from pinned wheels when the owner asks. Character assets, SDKs, agent CLIs, model weights, user settings and credentials are excluded from the archive. The shell can request microphone input from the focused window for an explicitly configured loopback voice worker.
 
 ### Local checks
 

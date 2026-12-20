@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { post, projectPath } from '@aibo/client'
 import {
+  type AgentChoice,
   type BoardCard,
   type Project,
   type SessionAnchor,
@@ -25,6 +26,7 @@ import {
   Dialog,
   Status,
   failure,
+  localReview,
   string,
   titleOf,
   updated,
@@ -35,6 +37,11 @@ import {
   type Spotlight
 } from './shared'
 import { Board } from './board'
+import { LocalWeb } from './local-web'
+import { LocalTerminal } from './local-terminal'
+import { useAreas, scopePath } from './areas'
+import { usePC, AgentPicker, agentLabel, modelLabel, defaultSession } from './machine'
+import { guideTo, whenVisible, type ReportTarget } from './guidance'
 import type { DocumentTarget } from './links'
 import { Browser, Viewer, Terminal, type TabDraft } from './surfaces'
 
@@ -54,13 +61,20 @@ const status = {
 }
 type Props = {
   project: Project
+  areaId: string
   active: boolean
+  homeVisits: number
   target?: Spotlight
   documentTarget?: DocumentTarget
+  reportTarget?: ReportTarget
   setSight: (title: string) => void
 }
 
-function useTabs(path: string) {
+function useTabs(path: string, areaId: string) {
+  const endpoint = scopePath(path + '/tabs', areaId)
+  // Only a just-requested and successfully persisted terminal may start.
+  // Restoring layout or undoing a close never runs a command.
+  const [launch, setLaunch] = useState<Set<string>>(new Set())
   const { client, notify } = useHost()
   const [space, set] = useState<TabSpace>()
   const latest = useRef<TabSpace | undefined>(undefined)
@@ -70,6 +84,9 @@ function useTabs(path: string) {
   const [retry, reload] = useState(0)
   function apply(next: TabSpace) {
     latest.current = next
+    setLaunch((ids) =>
+      ids.size ? new Set([...ids].filter((id) => next.tabs.some((t) => t.id === id))) : ids
+    )
     history.current = pushRecentTabId(
       sanitizeRecentTabIds(
         history.current,
@@ -81,7 +98,7 @@ function useTabs(path: string) {
   }
   useEffect(() => {
     let alive = true
-    client.request<TabSpace>(path + '/tabs').then(
+    client.request<TabSpace>(endpoint).then(
       (next) => {
         if (alive) apply(next)
       },
@@ -92,8 +109,8 @@ function useTabs(path: string) {
     return () => {
       alive = false
     }
-  }, [path, retry])
-  function persist(next: TabSpace) {
+  }, [endpoint, retry])
+  function persist(next: TabSpace, start?: string) {
     if (next.tabs.length > 128) {
       notify('탭을 닫고 다시 시도하세요.')
       return
@@ -101,7 +118,9 @@ function useTabs(path: string) {
     apply(next)
     queue.current = queue.current.then(async () => {
       try {
-        await client.request(path + '/tabs', updated('PUT', next))
+        await client.request(endpoint, updated('PUT', next))
+        if (start && latest.current?.tabs.some((t) => t.id === start))
+          setLaunch((ids) => new Set([...ids, start]))
         fail(undefined)
       } catch (e) {
         fail(e)
@@ -122,7 +141,10 @@ function useTabs(path: string) {
       )
     if (match) return select(match.id)
     const id = crypto.randomUUID()
-    persist({ ...s, activeTabId: id, tabs: [...s.tabs, { ...tab, id }] })
+    persist(
+      { ...s, activeTabId: id, tabs: [...s.tabs, { ...tab, id }] },
+      tab.kind === 'terminal' && localReview ? id : undefined
+    )
   }
   function patch(id: string, data: Partial<Tab>) {
     const s = latest.current!
@@ -165,6 +187,7 @@ function useTabs(path: string) {
   }
   return {
     space,
+    launch,
     error,
     apply,
     select,
@@ -178,14 +201,41 @@ function useTabs(path: string) {
   }
 }
 
-export function Desk({ active, project, target, setSight, documentTarget }: Props) {
-  const { client, writable, notify, run, open, workspace } = useHost()
+// The shell passes the same initial document link to each selected area.
+// Consume that navigation once per window, before it can replace another area's tab.
+const handledLinks = new WeakSet<DocumentTarget | ReportTarget>()
+
+export function Desk({
+  active,
+  project,
+  areaId,
+  homeVisits,
+  target,
+  setSight,
+  documentTarget,
+  reportTarget
+}: Props) {
+  const { client, writable, notify, run, open, workspace, forgetRefs } = useHost()
   const p = project.id,
     path = projectPath(workspace.id, p)
-  const tabs = useTabs(path)
+  const scoped = (part: string) => scopePath(path + part, areaId)
+  const tabs = useTabs(path, areaId)
   const { space } = tabs
-  const anchors = useResource<SessionAnchor[]>(path + '/anchors')
-  const cards = useResource<BoardCard[]>(path + '/board')
+  const anchors = useResource<SessionAnchor[]>(scoped('/anchors'))
+  const cards = useResource<BoardCard[]>(scoped('/board'))
+  // A file dropped on the companion need not be selected on the canvas. Only
+  // prune IDs that disappeared between two successful reads of the same board.
+  // A stale response must not detach a new upload or clear a background draft.
+  const confirmed = useRef<{ project: string; area: string; ids: Set<string> } | undefined>(undefined)
+  useEffect(() => {
+    if (!cards.data) return
+    const before = confirmed.current
+    const ids = new Set(cards.data.map((c) => c.id))
+    confirmed.current = { project: p, area: areaId, ids }
+    if (before?.project !== p || before.area !== areaId) return
+    const gone = new Set([...before.ids].filter((id) => !ids.has(id)))
+    if (gone.size) forgetRefs(p, areaId, gone)
+  }, [cards.data, p, areaId, forgetRefs])
   const [dialog, popup] = useState<string>()
   const [tabHover, lightCard] = useState<string | null>(null),
     [cardHover, lightTab] = useState<string | null>(null)
@@ -193,15 +243,61 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
   const [spot, point] = useState<Spotlight>()
   const seen = useRef<Spotlight | undefined>(undefined)
   const [opened, openDocument] = useState<DocumentTarget>()
-  const [documentTitle, setDocumentTitle] = useState<string>()
-  const handled = useRef<DocumentTarget | undefined>(undefined)
+  // Explicit navigation goes to the project home. Returning from a global tool
+  // or switching between working folders preserves each workspace's current tab.
+  const [boardVisits, visitBoard] = useState(0)
+  const lastVisit = useRef(0)
   useEffect(() => {
-    if (!active || !space || !documentTarget || handled.current === documentTarget) return
-    handled.current = documentTarget
+    if (!active || !space || lastVisit.current === homeVisits) return
+    lastVisit.current = homeVisits
+    point(undefined)
+    tabs.select(space.tabs[0].id)
+  }, [active, space, homeVisits])
+  function selectTab(id: string) {
+    if (space?.tabs[0].id === id) {
+      point(undefined)
+      visitBoard((n) => n + 1)
+    }
+    tabs.select(id)
+  }
+  const [documentTitle, setDocumentTitle] = useState<string>()
+  useEffect(() => {
+    if (!active || !space || !documentTarget || handledLinks.has(documentTarget)) return
+    handledLinks.add(documentTarget)
     tabs.select(space.tabs[0].id)
     openDocument(documentTarget)
   }, [documentTarget, active, space])
+  useEffect(() => {
+    if (!active || !space || !reportTarget || handledLinks.has(reportTarget)) return
+    const c = cards.data?.find((c) => c.id === reportTarget.id && c.cardType === 'artifact')
+    if (!c) {
+      const timeout = setTimeout(() => {
+        handledLinks.add(reportTarget)
+        notify('이 결과를 찾을 수 없습니다. 홈의 휴지통과 접근 권한을 확인하세요.')
+      }, 2200)
+      return () => clearTimeout(timeout)
+    }
+    handledLinks.add(reportTarget)
+    preview(c)
+  }, [active, space, reportTarget, cards.data])
   const focused = space?.tabs.find((t) => t.id === space.activeTabId)
+  useEffect(() => {
+    if (!active || !focused?.resourceId || focused.kind !== 'file') return
+    const id = focused.resourceId
+    const selector =
+      '.d-desk:not([hidden]) .d-surface:not([hidden]) article[data-report="' + CSS.escape(id) + '"]'
+    return whenVisible(
+      () => document.querySelector<HTMLElement>(selector),
+      (el) => {
+        guideTo(el)
+        if (reportTarget?.id === id && reportTarget.heading) {
+          el.dispatchEvent(
+            new CustomEvent('aibo:report-heading', { detail: { heading: reportTarget.heading } })
+          )
+        }
+      }
+    )
+  }, [focused?.id, active, reportTarget])
   const owner = (id?: string) => anchors.data?.find((a) => a.id === id)
   const chosen = owner(dialog)
   const control = owner(focused?.anchorId)
@@ -229,6 +325,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
   }, [divided, control?.id, p])
   useEvents((e) => {
     if ('projectId' in e && e.projectId !== p) return
+    if ('areaId' in e && e.areaId && e.areaId !== areaId) return
     const threadChanged =
       (e.type === 'channel:changed' || e.type === 'channel:message') &&
       cards.data?.some(
@@ -287,7 +384,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
     else
       run(async () => {
         await tabs.wait()
-        const next = await client.request<TabSpace>(path + '/tabs')
+        const next = await client.request<TabSpace>(scoped('/tabs'))
         if (!next.tabs.some((t) => t.id === id)) return notify('대상 탭이 닫혔습니다.')
         tabs.apply(next)
         show()
@@ -341,10 +438,8 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
       if (key === 't') popup('plus')
       else if (key === 'w') close(space!.activeTabId)
       else if (key === 'tab')
-        tabs.select(
-          list[(list.indexOf(focused!) + (e.shiftKey ? -1 : 1) + list.length) % list.length].id
-        )
-      else if (/^[1-9]$/.test(key) && list[Number(key) - 1]) tabs.select(list[Number(key) - 1].id)
+        selectTab(list[(list.indexOf(focused!) + (e.shiftKey ? -1 : 1) + list.length) % list.length].id)
+      else if (/^[1-9]$/.test(key) && list[Number(key) - 1]) selectTab(list[Number(key) - 1].id)
       else return
       e.preventDefault()
     }
@@ -354,9 +449,13 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
   if (!space || !board || !focused)
     return active ? <Status error={tabs.error} reload={tabs.retry} /> : null
   const hide = () => popup(undefined)
-  function add(kind: 'web' | 'terminal' | 'vm', anchorId?: string) {
+  function add(kind: 'web' | 'terminal' | 'vm', anchorId?: string, launch?: AgentChoice) {
     hide()
-    tabs.add({ kind, title: kinds[kind][0], anchorId })
+    const title =
+      launch && launch.agent !== 'shell'
+        ? [agentLabel(launch.agent), modelLabel(launch.model)].filter(Boolean).join(' · ')
+        : kinds[kind][0]
+    tabs.add({ kind, title, anchorId, launch })
   }
   function preview(c: BoardCard, anchorId?: string) {
     const d = c.payload
@@ -399,7 +498,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
       try {
         await tabs.wait()
         const before = tabs.snapshot()
-        const next = await client.request<TabSpace>(path + '/anchors/' + id + '/close-tabs', post())
+        const next = await client.request<TabSpace>(scoped('/anchors/' + id + '/close-tabs'), post())
         if (before)
           offerUndo(
             before,
@@ -416,7 +515,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
   function finish(id: string) {
     run(async () => {
       await tabs.wait()
-      await client.request(path + '/anchors/' + id, updated('PATCH', { status: 'completed' }))
+      await client.request(scoped('/anchors/' + id), updated('PATCH', { status: 'completed' }))
       anchors.reload()
       cards.reload()
       take(undefined)
@@ -428,7 +527,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
       async () => {
         await tabs.wait()
         await client.request(
-          path + '/anchors/' + a.id + (release ? '/return' : '/takeover'),
+          scoped('/anchors/' + a.id + (release ? '/return' : '/takeover')),
           post(release ? {} : { tabId })
         )
         take(release ? undefined : tabId)
@@ -439,17 +538,8 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
     )
   }
   const owned = space.tabs.filter((t) => chosen && t.anchorId === chosen.id)
-  const options = (['web', 'terminal', 'vm'] as const).map((k) => {
-    const [name, Icon] = kinds[k]
-    return (
-      <button key={k} disabled={k === 'terminal' && !writable} onClick={() => add(k, chosen?.id)}>
-        <Icon />
-        {name}
-      </button>
-    )
-  })
   return (
-    <section className="d-desk" hidden={!active} inert={closing} data-project={p}>
+    <section className="d-desk" hidden={!active} inert={closing} data-project={p} data-area={areaId}>
       {active && (
         <div className="d-tabs d-row">
           <div
@@ -479,7 +569,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
                     role="tab"
                     aria-selected={focused.id === t.id}
                     title={t.title}
-                    onClick={() => tabs.select(t.id)}
+                    onClick={() => selectTab(t.id)}
                     onFocus={() => lightCard(t.anchorId || null)}
                     onBlur={() => lightCard(null)}
                     onKeyDown={(e) => {
@@ -487,7 +577,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
                       const list = space.tabs
                       const index =
                         (list.indexOf(t) + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length
-                      tabs.select(list[index].id)
+                      selectTab(list[index].id)
                       ;(
                         strip.current?.querySelectorAll('button[role=tab]')[index] as HTMLButtonElement
                       )?.focus()
@@ -559,6 +649,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
               {t.kind === 'board' ? (
                 cards.data ? (
                   <Board
+                    areaId={areaId}
                     cards={cards.data}
                     p={p}
                     path={path}
@@ -567,6 +658,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
                     open={preview}
                     highlight={tabHover || (divided ? control?.id : null) || null}
                     onHighlight={lightTab}
+                    homeActivation={boardVisits + homeVisits}
                     documentTarget={opened}
                     documentTitle={setDocumentTitle}
                     closeOwned={closeOwned}
@@ -585,6 +677,16 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
                   refresh={cards.reload}
                   drafts={drafts.current}
                 />
+              ) : t.kind === 'terminal' && localReview ? (
+                <LocalTerminal
+                  tab={t}
+                  p={p}
+                  areaId={areaId}
+                  active={active && shown}
+                  autoStart={tabs.launch.has(t.id)}
+                />
+              ) : t.kind === 'web' && localReview ? (
+                <LocalWeb tab={t} p={p} active={active && shown} patch={patch} />
               ) : t.kind === 'terminal' ? (
                 <Terminal
                   path={path}
@@ -595,6 +697,7 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
                 />
               ) : (
                 <Browser
+                  areaId={areaId}
                   tab={t}
                   p={p}
                   path={path}
@@ -641,40 +744,127 @@ export function Desk({ active, project, target, setSight, documentTarget }: Prop
               </>
             )}
             {(!chosen || chosen.status === 'active') && (
+              <NewTab key={dialog} chosen={chosen} anchors={anchors.data ?? []} add={add} />
+            )}
+            {chosen?.status === 'active' && cards.data?.some(assetTab) && (
               <>
-                <small>{chosen ? '세션 탭 열기' : '자유 탭'}</small>
-                <div className="d-row">{options}</div>
-                <small>파일 / 미디어 뷰어</small>
-                {cards.data
-                  ?.filter((c) => c.cardType === 'material' || c.cardType === 'artifact')
-                  .filter((c) => !c.payload.url)
-                  .map((c) => (
-                    <button key={c.id} onClick={() => preview(c, chosen?.id)}>
-                      <FileText />
-                      {titleOf(c)}
-                    </button>
-                  ))}
-                <button
-                  onClick={() => {
-                    tabs.select(board.id)
-                    hide()
-                  }}
-                >
-                  보드에서 자료 추가
-                </button>
+                <small>이 세션에서 열 자료</small>
+                {cards.data.filter(assetTab).map((c) => (
+                  <button key={c.id} onClick={() => preview(c, chosen.id)}>
+                    <FileText />
+                    {titleOf(c)}
+                  </button>
+                ))}
               </>
             )}
-            {!chosen &&
-              anchors.data?.map((a) => (
-                <button key={a.id} onClick={() => popup(a.id)}>
-                  <Sparkles style={{ color: a.colorAccent }} />
-                  {a.title}
-                  <small>{status[a.status]}</small>
-                </button>
-              ))}
           </div>
         </Dialog>
       )}
     </section>
+  )
+}
+
+function assetTab(c: BoardCard) {
+  return (
+    (c.cardType === 'material' || c.cardType === 'artifact') && !c.payload.url && !c.payload.documentId
+  )
+}
+function NewTab({
+  chosen,
+  anchors,
+  add
+}: {
+  chosen?: SessionAnchor
+  anchors: SessionAnchor[]
+  add: (kind: 'web' | 'terminal' | 'vm', anchorId?: string, launch?: AgentChoice) => void
+}) {
+  const { writable } = useHost()
+  const { current } = useAreas()
+  const { status, pending } = usePC()
+  const [id, set] = useState(chosen?.id ?? '')
+  const available = anchors.filter((a) => a.status === 'active')
+  const anchor = available.find((a) => a.id === id)
+  const machine = status?.machines.find((h) => h.id === current.host)
+  const [choice, pick] = useState<AgentChoice>()
+  const session =
+    choice ??
+    (current.host === status?.settings.preferredHost ? status.settings.session : defaultSession(machine))
+  const ready = session.agent !== 'shell' && machine?.agents.includes(session.agent)
+  const canRun = writable && (!localReview || !!current.folder)
+  return (
+    <div className="d-stack pc-new">
+      {!chosen && available.length > 0 && (
+        <label>
+          세션 앵커 (선택)
+          <select
+            value={anchor?.id ?? ''}
+            onChange={(e) => set(e.target.value)}
+            style={{ borderLeftColor: anchor?.colorAccent }}
+          >
+            <option value="">독립 탭</option>
+            {available.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="pc-options">
+        <button onClick={() => add('web', anchor?.id)}>
+          <Globe />웹 브라우저
+        </button>
+        <button
+          disabled={!canRun}
+          onClick={() => add('terminal', anchor?.id, localReview ? { agent: 'shell' } : undefined)}
+        >
+          <SquareTerminal />
+          터미널
+        </button>
+        {!localReview && (
+          <button onClick={() => add('vm', anchor?.id)}>
+            <Monitor />
+            원격 VM
+          </button>
+        )}
+      </div>
+      {localReview && writable && (
+        <>
+          <div className="pc-location">
+            <b>
+              {machine?.name ?? '이 PC'} · {current.name}
+            </b>
+            <small className="d-truncate" title={current.folder ?? ''}>
+              {current.folder ??
+                (pending ? '폴더 준비 중…' : '이 PC의 첫 계정에서 터미널을 사용할 수 있습니다.')}
+            </small>
+          </div>
+          {!!machine?.agents.length && (
+            <form
+              className="d-stack"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (canRun && ready) add('terminal', anchor?.id, session)
+              }}
+            >
+              <AgentPicker
+                host={current.host}
+                selected={session}
+                change={pick}
+                label="이 탭의 에이전트"
+                agentOnly
+              />
+              <button className="d-primary" disabled={!canRun || !ready} type="submit">
+                <SquareTerminal />
+                에이전트 터미널 열기
+              </button>
+            </form>
+          )}
+          {machine && !machine.agents.length && (
+            <small>설치 후 아이보 설정에서 에이전트를 다시 찾을 수 있습니다.</small>
+          )}
+        </>
+      )}
+    </div>
   )
 }

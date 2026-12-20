@@ -9,7 +9,9 @@
     'Pretendard',
     system-ui,
     sans-serif;
-  padding: clamp(16px, 3vw, 42px);
+  padding: clamp(14px, 2vw, 32px);
+  overflow-wrap: anywhere;
+  scroll-padding: 58px 0 18px;
   box-sizing: border-box;
   color-scheme: dark;
 }
@@ -17,28 +19,34 @@
   box-sizing: border-box;
 }
 .aibo-studio
-  :is(header, nav, footer, .studio-mounts, .studio-emotes, .studio-mounts span, small, [role='status']) {
+  :is(
+    header,
+    nav,
+    footer,
+    .studio-row,
+    .studio-mounts,
+    .studio-emotes,
+    .studio-mounts span,
+    small,
+    .studio-feedback span
+  ) {
   display: flex;
   align-items: center;
   gap: 9px;
   flex-wrap: wrap;
 }
-.aibo-studio :is(header, nav, .studio-editor, .studio-mounts, [role='status']) {
+.aibo-studio > * {
   max-width: 1060px;
   margin: auto;
 }
 .aibo-studio header {
   justify-content: space-between;
-  padding-bottom: 20px;
+  padding-bottom: 14px;
 }
 .aibo-studio h1 {
-  font-size: 23px;
+  font-size: 18px;
   letter-spacing: -0.04em;
   margin: 0;
-}
-.aibo-studio h2 {
-  font-size: 18px;
-  margin-top: 14px;
 }
 .aibo-studio :is(p, small, code) {
   color: #98a5ba;
@@ -51,6 +59,9 @@
   font-size: 11px;
 }
 .aibo-studio button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -86,14 +97,40 @@
   outline: 2px solid #a5b4fc;
   outline-offset: 2px;
 }
-.aibo-studio [role='status'] {
+.aibo-studio .studio-feedback {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #10131a;
   color: #b9c4fa;
   padding: 10px 0;
-  min-height: 28px;
+}
+.aibo-studio [role='alert'] {
+  color: #ffb9a5;
+}
+.aibo-studio .studio-guide {
+  padding: 10px 0 16px;
+  color: #b1bdd3;
+  font-size: 13px;
+}
+.aibo-studio summary {
+  cursor: pointer;
+}
+.aibo-studio .studio-guide p {
+  max-width: 62ch;
+  line-height: 1.7;
+  margin-top: 10px;
+}
+.aibo-studio .studio-guide[open] summary {
+  font-size: 15px;
+  font-weight: 600;
 }
 .aibo-studio .studio-mounts {
   margin-top: 12px;
   color: #a9b6c8;
+}
+.aibo-studio > .pc-setup {
+  margin-bottom: 16px;
 }
 .aibo-studio .studio-editor {
   display: grid;
@@ -103,13 +140,13 @@
 }
 .aibo-studio aside {
   position: sticky;
-  top: 0;
+  top: 44px;
   text-align: center;
 }
 .aibo-studio .studio-preview {
-  height: clamp(300px, 52dvh, 640px);
+  height: clamp(220px, 45dvh, 600px);
   background: radial-gradient(ellipse at 50% 48%, #303953, #151925 76%);
-  border-radius: 16px;
+  border-radius: 10px;
 }
 .aibo-studio .studio-emotes {
   justify-content: center;
@@ -121,8 +158,24 @@
   padding-inline: 8px;
 }
 .aibo-studio aside p {
-  margin-top: 13px;
-  min-height: 24px;
+  margin-top: 9px;
+}
+.aibo-studio blockquote {
+  margin: 14px 4px;
+  font-size: 14px;
+  max-height: 15dvh;
+  overflow: auto;
+}
+.aibo-studio .studio-compatibility {
+  margin-top: 16px;
+}
+.aibo-studio .studio-fields {
+  min-width: 0;
+}
+.aibo-studio legend svg {
+  margin-right: 7px;
+  vertical-align: -2px;
+  color: #a8afff;
 }
 .aibo-studio fieldset {
   padding: 0 0 22px;
@@ -143,7 +196,7 @@
   font-size: 12px;
   margin: 12px 0;
 }
-.aibo-studio :is(input:not([type='file']), textarea) {
+.aibo-studio :is(input:not([type='file']), textarea, select) {
   background: #171b24;
   border: 1px solid #303744;
   color: #e6eaff;
@@ -163,15 +216,25 @@
 .aibo-studio .studio-map {
   display: grid;
   gap: 6px;
-  grid-template-columns: 85px 1fr 1fr;
+  grid-template-columns: 76px repeat(2, minmax(0, 1fr));
   margin: 8px 0;
+}
+.aibo-studio .studio-map input[aria-invalid='true'] {
+  border-color: #ffb9a5;
+}
+.aibo-studio .studio-map button {
+  padding-inline: 3px;
+  font-size: 12px;
+}
+.aibo-studio .studio-captions {
+  font-size: 12px;
+  color: #adb8cc;
 }
 .aibo-studio footer {
   justify-content: flex-end;
 }
-.aibo-studio .studio-empty {
-  text-align: center;
-  padding: 10vh 16px;
+.aibo-studio footer p {
+  flex-basis: 100%;
 }
 @container studio (max-width:690px) {
   .aibo-studio .studio-editor {
@@ -179,8 +242,9 @@
   }
   .aibo-studio aside {
     position: relative;
+    top: 0;
   }
   .aibo-studio .studio-preview {
-    height: 40dvh;
+    height: 32dvh;
   }
 }

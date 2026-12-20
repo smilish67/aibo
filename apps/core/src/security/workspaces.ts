@@ -4,8 +4,19 @@ import { z } from 'zod'
 import { sql } from '../../db/connect.ts'
 import { fail, type Context, type Actor } from '../contract.ts'
 import { newWorkspace, workspaceInput } from './identity.ts'
+import { firstArea, prepareFirst } from '../desk/areas.ts'
 
 const projectInput = Project.pick({ name: true, keyPrefix: true, description: true }).strict()
+// An explicit prefix is honored. Automatic prefixes are allocated atomically
+// in the workspace, including for non-Latin names and concurrent creation.
+function prefixFor(name: string) {
+  const tokens =
+    name
+      .normalize('NFKD')
+      .toUpperCase()
+      .match(/[A-Z][A-Z0-9]*/g) ?? []
+  return (tokens.length > 1 ? tokens.map((v) => v[0]).join('') : (tokens[0] ?? 'P')).slice(0, 6)
+}
 const key = z.object({ workspaceId: Id })
 const projectKey = key.extend({ projectId: Id })
 const workspaceFields = sql`SELECT w.id,w.name,w.slug,m.role FROM workspaces w JOIN workspace_members m ON w.id=m.workspace_id`
@@ -27,8 +38,46 @@ async function update<T>(job: Promise<T | undefined>, conflict: string) {
   }
 }
 
+export async function createProject(
+  { db, security, dataRoot }: Pick<Context, 'db' | 'security' | 'dataRoot'>,
+  actor: Actor,
+  input: unknown,
+  id: string = randomUUID()
+) {
+  const workspaceId = actor.workspaceId
+  const { name, keyPrefix, description, area } = projectInput
+    .extend({
+      keyPrefix: Project.shape.keyPrefix.optional(),
+      area: firstArea.optional()
+    })
+    .parse(input)
+  const created = await db.transaction(async (tx) => {
+    const base = keyPrefix ?? prefixFor(name)
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const prefix =
+        attempt === 0
+          ? base
+          : attempt < 10
+            ? base + (attempt + 1)
+            : base.slice(0, 4) + randomUUID().slice(0, 6).toUpperCase()
+      const row =
+        await tx.one<Project>(sql`INSERT INTO projects(id,workspace_id,name,key_prefix,description)
+          VALUES(${id},${workspaceId},${name},${prefix},${description})
+          ON CONFLICT DO NOTHING RETURNING ${projectFields}`)
+      if (row) {
+        await prepareFirst(tx, dataRoot, actor, row.id, area)
+        return row
+      }
+      if (keyPrefix) break
+    }
+    return fail(409, 'key_taken')
+  })
+  await security.publish({ workspaceId }, { type: 'project:changed', projectId: created.id })
+  return created
+}
+
 export function workspaces(
-  { app, db, security }: Context,
+  { app, db, security, dataRoot }: Context,
   disconnect: (workspaceId: string, userId?: string) => void
 ) {
   app.get('/api/workspaces', async (req) => {
@@ -103,14 +152,8 @@ export function workspaces(
   })
   app.post(projects, async (req) => {
     const { workspaceId } = key.parse(req.params)
-    await security.actor(req, workspaceId, true)
-    const { name, keyPrefix, description } = projectInput.parse(req.body)
-    const created =
-      (await db.one<Project>(sql`INSERT INTO projects(id,workspace_id,name,key_prefix,description)
-      VALUES(${randomUUID()},${workspaceId},${name},${keyPrefix},${description})
-      ON CONFLICT DO NOTHING RETURNING ${projectFields}`)) ?? fail(409, 'key_taken')
-    await security.publish({ workspaceId }, { type: 'project:changed', projectId: created.id })
-    return created
+    const actor = await security.actor(req, workspaceId, true)
+    return createProject({ db, security, dataRoot }, actor, req.body)
   })
   app.get(detail, async (req) => {
     const { workspaceId, projectId } = projectKey.parse(req.params)

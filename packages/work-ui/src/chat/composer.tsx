@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted composition, shortcut order, send guards, conflict controls and explicit invitations to an Aibo textarea and a single assistant.
+ * 2026-12-20: Allow choosing channel sharing before typing a direct reply.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageComposer.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/useOutsideMentions.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -67,7 +68,7 @@ const commands = [
   ['pins', '고정 메시지'],
   ['members', '대화 정보'],
   ['attach', '파일 첨부'],
-  ['agent', '아마데우스 멘션'],
+  ['agent', '아이보 멘션'],
   ['settings', '대화 환경설정']
 ]
 const formats: [string, ReactNode, string, string, string?][] = [
@@ -109,7 +110,7 @@ export function Composer({
   const [selected, invite] = useState<string[]>([])
   const [includeAgent, allowAgent] = useState(false)
   const dm = room.kind.endsWith('dm')
-  const hasAgent = /(?:^|\s)@(?:아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(text)
+  const hasAgent = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(text)
   const outside = w.people.filter(
     (person) =>
       person.id !== p.userId &&
@@ -131,7 +132,7 @@ export function Composer({
     query = token?.[2].toLowerCase() ?? ''
   const choices: Choice[] = []
   if (trigger === '@') {
-    if (project) choices.push({ value: '@아마데우스', label: '@아마데우스', hint: '아이보' })
+    if (project) choices.push({ value: '@아이보', label: '@아이보', hint: '프로젝트 도우미' })
     for (const person of w.people) {
       const joined = members.some((m) => m.userId === person.id)
       if (!joined && room.kind !== 'public' && !query) continue
@@ -222,7 +223,7 @@ export function Composer({
       replace(start, caret, '')
       if (choice.value === 'attach') files.current?.click()
       else chat.onCommand(choice.value)
-    } else replace(start, caret, choice.value === 'agent' ? '@아마데우스 ' : choice.value + ' ')
+    } else replace(start, caret, choice.value === 'agent' ? '@아이보 ' : choice.value + ' ')
   }
   function format(before: string, after: string) {
     const el = input.current!
@@ -253,7 +254,7 @@ export function Composer({
   function submit() {
     if (blocked || composing.current || !editor.ready() || input.current?.closest('[inert]')) return
     const body = text.trim() || draft.files.map((f) => f.filename).join(', ')
-    const content = room.isSolo && !hasAgent ? '@아마데우스 ' + body : body
+    const content = room.isSolo && !hasAgent ? '@아이보 ' + body : body
     feed.send(
       content,
       draft.files,
@@ -420,7 +421,7 @@ export function Composer({
         {editor.temporary && <small>이 초안은 현재 창에서만 유지됩니다.</small>}
         {room.isSolo && (
           <small>
-            <Sparkles /> 아마데우스에게 보내기
+            <Sparkles /> 아이보에게 보내기
           </small>
         )}
         {draft.target && (
@@ -469,7 +470,7 @@ export function Composer({
               checked={includeAgent}
               onChange={(e) => allowAgent(e.target.checked)}
             />
-            이 메시지를 아마데우스에게 보내고 대화에 답글 받기
+            이 메시지를 아이보에게 보내고 대화에 답글 받기
           </label>
         )}
         {uploads.tray}
@@ -508,7 +509,7 @@ export function Composer({
           parent
             ? '스레드에 답장'
             : room.isSolo
-              ? '아마데우스에게 요청하기'
+              ? '아이보에게 요청하기'
               : (dm ? '' : '#') + room.name + '에 메시지 보내기'
         }
         onChange={(e) => {
@@ -590,7 +591,6 @@ export function Composer({
           <input
             type="checkbox"
             checked={!!draft.share}
-            disabled={!text && !draft.files.length}
             onChange={(e) => change({ share: e.target.checked })}
           />
           채널에도 보내기

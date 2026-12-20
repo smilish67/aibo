@@ -44,7 +44,7 @@ async function core(data, site) {
   return app
 }
 
-export async function desktop(t, site) {
+export async function desktop(t, site, { empty = false } = {}) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
   let app, browser
   const errors = []
@@ -140,6 +140,7 @@ export async function desktop(t, site) {
   async function project(name, key) {
     await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
     await field('프로젝트 이름').fill(name)
+    await page.getByText('고급 옵션', { exact: true }).click()
     await field('이슈 키').fill(key)
     const created = await response(ws + '/projects', () => button('만들기').click())
     const { id } = await created.json()
@@ -148,7 +149,7 @@ export async function desktop(t, site) {
     assert.equal(await active.getAttribute('data-project'), id)
     return id
   }
-  const id = await project('기록실', 'DOC')
+  const id = empty ? undefined : await project('기록실', 'DOC')
   const root = ws + '/projects/' + id
   async function note(name, body) {
     await button('메모').click()

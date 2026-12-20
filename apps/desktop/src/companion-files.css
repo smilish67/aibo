@@ -1,0 +1,45 @@
+.d-assistant[data-file-drop] {
+  position: relative;
+}
+.d-assistant[data-file-drop]::after {
+  content: attr(data-file-drop);
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 12px;
+  background: #181d29ed;
+  color: #e2e4ff;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+}
+.d-file-transfer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.d-file-transfer bdi {
+  flex: 1;
+}
+.d-file-transfer small[role='alert'] {
+  color: #ffb7af;
+}
+.d-file-transfer button {
+  padding: 5px;
+  flex-shrink: 0;
+}
+.d-assistant .d-context span button[aria-label] {
+  flex-shrink: 0;
+}
+.d-assistant .d-compose .d-row {
+  flex-wrap: nowrap;
+}
+.d-assistant .d-compose .d-row small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, screen, session, shell } = require('electron')
 const { join } = require('node:path')
 const { mkdirSync, mkdtempSync, rmSync } = require('node:fs')
-const { coreOrigin, desktop, preview, microphone } = require('./policy.cjs')
+const { coreOrigin, desktop, preview, microphone, canCopy } = require('./policy.cjs')
 const { restore, installLifecycle } = require('./orca.cjs')
 
 // Only the separately built review archive opts in. Never select it by URL or environment.
@@ -34,9 +34,9 @@ h1{font-size:22px}p{color:#b7bdcb;margin:0 0 24px}a{color:#90c4ff}
 </style>
 <main><h1>아이보에 연결할 수 없습니다</h1>
 <p>Aibo Core가 실행 중인지, 네트워크에 연결되어 있는지 확인하세요.</p>
-<a href="${home}">다시 시도</a></main></html>`)
+<a href="${home.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}">다시 시도</a></main></html>`)
 
-function openDesktop() {
+function openDesktop(start = origin + '/') {
   const home = origin + '/'
   const consent = origin + '/api/google/start'
   const file = join(profile, 'window.json')
@@ -49,7 +49,7 @@ function openDesktop() {
     title: 'Aibo',
     backgroundColor: '#0d0f13',
     webPreferences: {
-      ...(check ? { session: checkSession } : {}),
+      ...(check ? { session: checkSession } : local ? { preload: join(__dirname, 'preload.cjs') } : {}),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -85,6 +85,7 @@ function openDesktop() {
       .catch(() => finish(2))
     return
   }
+  if (local) require('./desktop.cjs').installPC(win, origin, profile)
   const trusted = () => desktop(wc.getURL(), origin)
   wc.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame) {
@@ -108,7 +109,9 @@ function openDesktop() {
   })
   wc.setWindowOpenHandler(({ url, postBody }) => {
     // Ignore all renderer window features and opener relationships.
-    if (trusted() && url === home && !postBody) openDesktop()
+    // Open the same sandboxed shell for a validated Aibo share link. Never
+    // load an API response or pass an arbitrary target to the OS browser.
+    if (trusted() && !postBody && !url.includes('#') && desktop(url, origin)) openDesktop(url)
     const source = origin + '/source.html'
     if (trusted() && url === source && !postBody) {
       if (local) {
@@ -142,7 +145,7 @@ function openDesktop() {
   let timeout
   function unavailable() {
     clearTimeout(timeout)
-    if (!wc.isDestroyed()) void wc.loadURL(retry(home)).catch(() => {})
+    if (!wc.isDestroyed()) void wc.loadURL(retry(start)).catch(() => {})
   }
   wc.on('did-start-navigation', (event) => {
     if (!event.isMainFrame || event.isSameDocument) return
@@ -158,7 +161,7 @@ function openDesktop() {
     if (desktop(url, origin) && status >= 400) unavailable()
   })
   // did-fail-load handles connection errors without logging URLs.
-  void wc.loadURL(home).catch(() => {})
+  void wc.loadURL(start).catch(() => {})
 }
 
 app.on('window-all-closed', () => app.quit())
@@ -174,10 +177,12 @@ app.whenReady().then(async () => {
   const ses = check ? checkSession : session.defaultSession
   ses.setPermissionCheckHandler(
     (wc, permission, requestingOrigin, details) =>
-      !local && !check && microphone(origin, wc, permission, details, requestingOrigin)
+      !check && microphone(origin, wc, permission, details, requestingOrigin)
   )
   ses.setPermissionRequestHandler((wc, permission, callback, details) =>
-    callback(!local && !check && microphone(origin, wc, permission, details))
+    callback(
+      !check && (canCopy(origin, wc, permission, details) || microphone(origin, wc, permission, details))
+    )
   )
   ses.setDevicePermissionHandler(() => false)
   if (local) {

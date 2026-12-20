@@ -31,7 +31,16 @@
 - [issues.ts](../../apps/core/src/work/issues.ts)는 기존 이슈 ID, 프로젝트별 채번, 상태 그룹, 댓글과 `issue:changed` 경로를 유지한다. 첫 담당자를 기존 `assigneeId`에도 기록한다. [plane-details.ts](../../apps/core/src/work/plane-details.ts)는 라벨과 담당자를 최대 400건씩 묶어 읽고 부모 순환, 잘못된 날짜와 타 프로젝트 참조를 거부한다. 이력에는 본문, URL, 첨부 내용과 제목의 과거 원문을 남기지 않는다.
 - [plane-projects.ts](../../apps/core/src/work/plane-projects.ts)는 기존 워크스페이스 안에 `issue-catalog`, 프로젝트 안에 `issue-settings`, `issue-views`, `issue-intake`를 추가한다. 로그인한 Aibo 사용자와 멤버십을 매 요청에서 확인한다. 게스트는 읽기 전용이다. 프로젝트 관리자 역할은 워크스페이스 소유자에 대응한다. 접수 검토와 설정 변경은 소유자에게 한정한다. 보기 갱신은 잠금 해제 상태와 작성자를 함께 검사한다.
 - 코디네이터가 제공한 `006_issue_tools.sql`과 제목 길이 255 계약을 사용한다. 개인 보기, 작성 중인 댓글과 이슈 초안, 펼침 상태, 미리보기와 현재 조건은 이 브라우저의 localStorage에 계정·워크스페이스·조회 범위별로 저장한다. 이슈 초안은 실제 대상 프로젝트를 키로 사용한다. 전체 워크스페이스와 해당 프로젝트 양쪽에서 같은 초안을 열 수 있다. 이전 버전에서 전체 범위에 저장한 초안도 현재 접근 가능한 프로젝트에 한해 표시한다. 저장 공간을 공유하는 기기에서 이 데이터는 암호화되지 않으며 다른 기기로 동기화되지 않는다.
-- 링크는 사용자 정보가 없는 HTTP(S) 주소로 제한한다. 관련 이슈는 단방향이다. 첨부는 기존 파일 업로드 후 같은 프로젝트의 파일만 연결한다. 비공개 채널 첨부는 제외한다. 업로드와 연결은 별도 요청이므로 연결 실패 시 파일은 프로젝트에 남을 수 있다. 본문은 굵게, 기울임, 취소선, 코드와 Ctrl/⌘ B·I를 지원한다. HTML을 주입하거나 외부 이미지를 불러오지 않는다. 전체 서식 편집기와 동시 편집은 포함하지 않는다.
+- 링크는 사용자 정보가 없는 HTTP(S) 주소로 제한한다. 관련 이슈는 단방향이다. 첨부는 기존 파일 업로드 후 같은 프로젝트의 파일만 연결한다. 비공개 채널 첨부는 제외한다. 업로드와 연결은 별도 요청이므로 연결 실패 시 파일은 프로젝트에 남을 수 있다. 본문과 댓글은 아래의 Markdown 범위를 지원한다.
+
+## PL13–17 본문과 댓글 편집
+
+2026-12-18 Aibo contributors가 위 표의 Plane 커뮤니티 버전과 대조했다. [생성 양식](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-modal/form.tsx#L389-L415)에서 제목 바로 아래에 본문을 쓰고 [상세](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-detail/main-content.tsx#L151-L188)에서 불러오기 실패 시 재시도한다. [이력](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-detail/issue-activity/root.tsx#L104-L143)과 [댓글 분기](https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-detail/issue-activity/activity-comment-root.tsx)처럼 변경 기록과 댓글을 나누고 정렬 순서에 따라 입력칸을 옮긴다. 이 배치와 읽기 전용 조건은 기존 이식본을 유지했다. 이번에 추가한 [편집기와 표시 코드](../../packages/work-ui/src/plane/markdown.tsx), [스타일](../../packages/work-ui/src/plane/style.css), [상세 저장 연결](../../packages/work-ui/src/plane/detail.tsx)은 Aibo에서 작성했다. 원본의 HTML 편집기 코드와 에셋은 가져오지 않았다. 동시 편집, 본문 버전 복원, 댓글 수정·답글, 외부 미리보기는 지원하지 않는다.
+
+- 본문과 댓글은 기존 `descriptionMd`와 `bodyMd`를 사용한다. 선택한 범위에 굵게·기울임·취소선·코드를 적용하거나 선택한 줄의 목록·인용을 전환한다. 본문에는 소제목 버튼도 있다. Ctrl/⌘ B·I, 검색 Ctrl/⌘ K와 저장·등록 Ctrl/⌘ Enter를 유지한다. 목록에서 Enter는 번호를 늘리거나 미완료 항목을 이어 쓴다. 빈 항목에서는 목록을 끝내고 Shift+Enter는 줄만 바꾼다.
+- 읽을 때 제목, 중첩 목록, 인용, 코드 블록, 표와 강조를 HTML 요소로 표시한다. 표와 긴 코드만 자체적으로 가로 스크롤한다. 권한이 있는 사용자가 본문 할 일을 누르면 해당 표시 한 글자만 바꿔 기존 충돌 검사와 저장 경로로 보낸다. 미저장 변경이 있거나 보관·게스트 상태이면 바꿀 수 없다. 게시된 댓글의 할 일은 읽기 전용이다.
+- 명시적으로 적은 사용자 정보 없는 HTTP(S) 링크만 기본 링크로 연다. 주소 자동 변환과 참조 링크 해석을 끄고 HTML, 이미지와 지원하지 않는 링크는 글자로 표시한다. 이슈 첨부는 기존 인증 경로에 파일 이름을 지정해 내려받는다. 기존 외부 연결은 그대로 둔다.
+- 잠금 파일에 있던 MIT 패키지 `mdast-util-from-markdown@2.1.0`, `mdast-util-gfm-table@2.0.1`, `mdast-util-gfm-task-list-item@2.0.1`, `mdast-util-gfm-strikethrough@2.0.1`, `micromark-extension-gfm-table@2.1.2`, `micromark-extension-gfm-task-list-item@2.1.0`, `micromark-extension-gfm-strikethrough@2.1.0`을 편집·표시할 때 동적으로 불러온다. `@types/mdast@4.0.4`는 타입 전용이다. 파서를 불러오지 못하면 원문 입력과 읽기를 유지한다. 직접 의존성 등록은 통합 담당자가 관리한다.
 
 ## 첫 독립 검수에서 발견된 결함과 수정
 
@@ -102,7 +111,7 @@
 | PL14 | 본문 로딩, 실패, 다시 시도를 분리한다. | 브라우저에서 본문 요청을 한 번 차단해 복구를 확인했다. |
 | PL15 | 구독 전환을 계정별로 저장하고 구독 필터에 반영한다. | 브라우저에서 구독과 해제를 거쳤다. 새 알림 전송 서비스는 없다. |
 | PL16 | 전체·변경 기록·댓글별로 이력을 나누고 허용된 경우에 댓글 입력을 표시한다. 작성 중인 댓글은 전체·프로젝트 보기에서 같은 이슈에 연결된다. | 브라우저에서 탭 전환, 상세 재진입 후 댓글 복원과 등록을 확인했다. |
-| PL17 | 최신순에는 입력칸을 위에, 오래된 순에는 아래에 둔다. | 브라우저에서 정렬을 전환했다. 두 위치의 DOM 순서는 코드 확인. |
+| PL17 | 최신순에는 입력칸을 위에, 오래된 순에는 아래에 둔다. | 브라우저에서 정렬을 전환하고 양쪽 순서에서 작성칸과 댓글의 DOM 순서를 검사했다. |
 | PL18 | Ctrl/⌘ K는 입력 중에도 명령 검색을 전환한다. 문자 명령은 편집·한글 조합 중 멈춘다. | 브라우저에서 Ctrl K와 기존 검색 결과 이동을 확인했다. macOS 실기기는 미검증. |
 | PL19 | N 다음 I 또는 C로 작성한다. Esc와 1.2초 제한이 시퀀스를 해제한다. | 브라우저에서 취소와 재시도를 확인했다. J/K 탐색과 V 전환도 유지했다. |
 | PL20 | 상세의 S와 P로 상태와 우선순위를 선택하면 닫힌다. | 브라우저에서 두 변경 후 상세에 반영됨을 확인했다. |
@@ -155,9 +164,9 @@ node --import tsx --test --test-concurrency=1 tests/acceptance/desktop/{desktop,
 
 스크린샷은 `/tmp/aibo-ux-1218/qa/plane/`에 두었다. `empty-1920.png`, `create-1920.png`, `single-1920.png`, `peek-1920.png`, `detail-1920.png`에서 빈 상태와 단일 이슈의 흐름을 볼 수 있다. `list-1366.png`, `kanban-1366.png`, `sheet-1366.png`는 좁은 데스크톱에서 우측 패널을 유지한다. `assignment-1620.png`, `calendar-1620.png`, `gantt-1620.png`, `intake-1620.png`는 배정, 일정과 접수 화면이다. `mobile-{create,detail,single,board}-390.png`는 390×844 터치 에뮬레이션이다. `mobile-{single,create,undo}-320.png`에서 320×568 단일 이슈, 작성과 초안 실행 취소를 확인할 수 있다. `draft-undo-1620.png`는 데스크톱의 초안 저장 결과다. `edit-conflict-1620.png`는 동시 편집 충돌, `mobile-guest-390.png`는 게스트 상세다. `trash-undo-1620.png`, `project-trash-1620.png`, `mobile-trash-undo-320.png`, `mobile-trash-320.png`에서 실행 취소와 프로젝트 휴지통을 확인할 수 있다.
 
-이 브랜치의 모바일 셸은 미리보기 스크립트와 같은 로컬 커밋 `820157a20219106429a7c50ea2d13dccc79724fe`에서 임시 디렉터리로 꺼내 현재 업무 UI와 빌드했다. 모바일은 탭과 속성 편집, 별도 게스트 로그인에서 읽기 전용 상세와 쓰기 거부를 검증했다. 칸반과 달력의 HTML 드래그는 데스크톱에서 검증했다. PostgreSQL, 모바일 실기기, 실제 클립보드, 원본 Plane과의 픽셀 비교, 전체 통합 브랜치는 검증하지 않았다. Vite는 큰 청크 경고를 출력했다.
+이 브랜치의 모바일 셸은 미리보기 스크립트와 같은 로컬 커밋 `ba8f51d245bc161eff77f730357f8e977254349e`에서 임시 디렉터리로 꺼내 현재 업무 UI와 빌드했다. 모바일은 탭과 속성 편집, 별도 게스트 로그인에서 읽기 전용 상세와 쓰기 거부를 검증했다. 칸반과 달력의 HTML 드래그는 데스크톱에서 검증했다. PostgreSQL, 모바일 실기기, 실제 클립보드, 원본 Plane과의 픽셀 비교, 전체 통합 브랜치는 검증하지 않았다. Vite는 큰 청크 경고를 출력했다.
 
-## UX-RULES 자체 점검
+## 이전 작업 트리의 UX-RULES 자체 점검
 
 | 번호 | 판정 | 근거 |
 |---|---|---|
@@ -168,3 +177,38 @@ node --import tsx --test --test-concurrency=1 tests/acceptance/desktop/{desktop,
 | 5 | X | 이 작업 트리에 `tests/e2e/ux-rules.spec.ts`가 없다. 변경 없이 전체 실행하고 독립 검수하는 단계는 통합 담당자에게 남아 있다. |
 
 이 점검은 담당 경로에 한정된다. 이전 통합 트리의 동결 검사는 독립 검수에서 통과했으나 수정본의 동결 검사와 독립 재검수는 남아 있다.
+
+## PL13–17 재검증과 §6 자체 점검
+
+2026-12-18 기준 `7b1f9482`에서 위 변경을 적용했다. `npm ci --prefer-offline --no-fund --no-audit` 후 `npm run verify`에서 동결 계약 22개, 타입 검사와 테스트 103건이 통과했다. `npm run build`에서 원본 UX 검사도 통과했다. Vite의 큰 청크와 Zod 주석 경고가 있었다. esbuild의 import 목록에서 편집기의 정적 런타임 의존성은 React, JSX 런타임과 lucide-react이며 파서 관련 7개는 동적 import임을 확인했다.
+
+```sh
+PLANE_SHOTS=/tmp/aibo-ux-1218/qa/pl8 node --import tsx --test --test-concurrency=1 --test-name-pattern='Plane Markdown|keyboard creation|authenticated peer|첫 댓글 저장|drain outstanding|a peer update between' tests/acceptance/work/plane.test.mjs tests/acceptance/desktop/deep-links.test.mjs
+```
+
+위 검사 7건이 통과했다. 임시 SQLite와 로컬 Core, 외부 요청을 막은 헤드리스 Chromium에서 단일 이슈를 작성한 뒤 선택 방향, 목록 이어쓰기와 해제, 코드 안 줄바꿈, 중첩 할 일 저장, 이력 정렬, 댓글 복구와 충돌 처리, 보관·게스트 제한을 검사했다. 첨부를 클릭해 실제 다운로드 이름과 바이트도 검증했다. 데스크톱 1366×820과 모바일 후보 `820157a2`의 390×844, 320×568 터치 에뮬레이션을 사용했다. 모바일에서 등록한 댓글을 같은 계정의 데스크톱에서 확인했다. `/tmp/aibo-ux-1218/qa/pl8`에 `markdown-1366.png`, `markdown-mobile-390.png`, `markdown-comment-390.png`, `markdown-comment-320.png`와 실행 기록을 보관했다. 한글 조합은 합성 이벤트로 검사했다. 링크의 클릭과 Enter는 문서 안에서 이동을 차단해 검사했다. 실제 외부 사이트, Electron 창 처리, 물리 키보드·휴대전화는 검증하지 않았다.
+
+| §6 | 판정 | 근거 |
+|---|---|---|
+| 1 | O | 이슈 본문과 댓글만 다루며 에이전트 객체 생성 UI를 추가하지 않았다. |
+| 2 | O | 검사용 문장과 주소는 테스트에만 있다. |
+| 3 | O | 같은 입력칸과 저장 경로를 사용한다. 추가 확인 단계가 없다. |
+| 4 | O | 할 일 상태는 이슈 안에만 표시한다. 캔버스와 셸을 변경하지 않았다. |
+| 5 | O | 동결한 `tests/e2e/ux-rules.spec.ts`를 변경 없이 전체 실행했다. |
+
+독립 검수와 패키지 메타데이터 통합은 코디네이터가 담당한다.
+
+## PL13–17 키보드 후속 검증
+
+2026-12-18 Aibo contributors가 `11eb4fa6`의 본문·댓글 편집기와 할 일 표시를 수정했다. 위의 Plane 커뮤니티 상세·이력 배치와 권한 조건을 유지했다. 두 수정은 Aibo의 기존 textarea와 저장 처리에 적용했고 추가로 가져온 코드나 의존성은 없다.
+
+- 서식 버튼, Ctrl/⌘ B·I, Enter로 목록을 이어 쓰거나 끝내는 동작을 브라우저의 입력 기록에 넣었다. 텍스트를 추가하거나 지운 뒤에도 서식과 일반 입력을 구분해 취소하고 다시 실행할 수 있다. 한글 조합 중에는 단축키 처리를 건너뛴다. Chromium에서 `execCommand('insertText')`를 사용한다. 이 API가 없는 환경에서는 기존 `setRangeText` 대체 경로로 입력할 수 있지만 서식 변경의 실행 취소는 보장하지 않는다.
+- 본문 할 일을 저장하는 동안 `aria-disabled`로 대기 상태를 표시하고 중복 변경을 막는다. 체크박스를 탭 순서에 유지하고 저장 완료 시 초점을 이동시키지 않는다. 같은 항목에서 다시 Space를 누르거나 저장 중 Tab으로 다음 항목에 이동할 수 있다. 게스트, 보관, 게시된 댓글과 충돌 복구 중에는 편집을 차단한다.
+
+격리된 로컬 Core와 SQLite에서 `npm ci --prefer-offline --no-fund --no-audit`, `npm run verify`(계약 22개, 타입 검사, 103/103), `npm run build`(동결 UX 1/1), 아래 헤드리스 Chromium 검사 8/8이 통과했다. 1366×820에서 일반 입력, 서식, 목록 이어쓰기·종료, 실행 취소와 재실행 뒤 자동 저장, 댓글 복구, 저장 중 연타와 초점 이동 및 충돌 응답 409를 확인했다. 390×844에서 같은 할 일의 두 번 전환과 댓글 서식 취소·재실행, 320×568에서 인용 취소·재실행을 확인했다. 모바일은 터치 에뮬레이션이며 한글 조합은 Chromium 입력 프로토콜과 합성 이벤트를 사용했다. Meta 조합은 Linux Chromium에서 검사했다. macOS·휴대전화 실기기와 실제 한글 입력기는 미검증이다.
+
+```sh
+PLANE_SHOTS=/tmp/aibo-ux-1218/qa/pl9 node --import tsx --test --test-concurrency=1 --test-name-pattern='Plane keyboard|Plane Markdown|keyboard creation|authenticated peer|drain outstanding|첫 댓글 저장' tests/acceptance/work/plane.test.mjs tests/acceptance/desktop/deep-links.test.mjs
+```
+
+§6 자체 판정은 ① O 에이전트 객체 생성 변경 없음, ② O 예시 프리셋 없음, ③ O 추가 단계 없음, ④ O 폐지된 UI 변경 없음, ⑤ O 원본 UX 전체 통과다. 실행 기록과 `task-pending-1366.png`, `markdown-mobile-390.png`, `markdown-comment-320.png`는 `/tmp/aibo-ux-1218/qa/pl9`에 있다.

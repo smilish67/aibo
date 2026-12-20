@@ -10,6 +10,17 @@ import {
 import { releaseTerminalCreateLock } from './orca/terminal-create-lock'
 import type { BridgeTerminalKeyId, TerminalInput } from './orca/bridge-terminal-key'
 
+// Kept only for the lifetime of the signed-in workspace. Never replay input.
+type Command = { input?: string; sending?: boolean; error?: string }
+export function useTerminalMemory() {
+  const sessions = useRef(new Map<string, string>())
+  const [commands, setCommands] = useState(new Map<string, Command>())
+  function update(url: string, patch: Command) {
+    setCommands((old) => new Map(old).set(url, { ...old.get(url), ...patch }))
+  }
+  return { sessions: sessions.current, commands, update }
+}
+type TerminalMemory = ReturnType<typeof useTerminalMemory>
 type Session = { id: string; title: string }
 type Output = { text: string; cursor: string; reset?: boolean }
 
@@ -28,14 +39,13 @@ function renderText(raw: string) {
     .join('\n')
     .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
 }
-function Console({ url }: { url: string }) {
+function Console({ url, memory }: { url: string; memory: TerminalMemory }) {
   const { client, network, workspace, guarded } = useMobile()
-  const [error, show] = useState('')
+  const { input = '', sending = false, error } = memory.commands.get(url) ?? {}
+  const edit = (input: string) => memory.update(url, { input })
   const [readError, report] = useState('')
   const [text, setText] = useState('')
   const [ready, connected] = useState(false)
-  const [input, edit] = useState('')
-  const [sending, setSending] = useState(false)
   const box = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
   const locked = useRef(false)
@@ -82,6 +92,10 @@ function Console({ url }: { url: string }) {
         report('')
       } catch (e) {
         if (!controller.signal.aborted) {
+          if ([401, 403, 404].includes((e as { status?: number })?.status ?? 0)) {
+            setText('')
+            edit('')
+          }
           report(message(e))
           connected(false)
         }
@@ -102,6 +116,7 @@ function Console({ url }: { url: string }) {
   async function send(body: TerminalInput) {
     if (
       !writable ||
+      sending ||
       locked.current ||
       !active.current ||
       client.state !== 'online' ||
@@ -110,19 +125,18 @@ function Console({ url }: { url: string }) {
     )
       return false
     locked.current = true
-    setSending(true)
-    show('')
+    memory.update(url, { sending: true, error: '' })
     try {
       const sent = await guarded(url + '/input', body)
       if ('text' in body) edit('')
       follow.current = true
       return sent
     } catch (e) {
-      show(message(e))
+      memory.update(url, { error: message(e) })
       return false
     } finally {
       locked.current = false
-      setSending(false)
+      memory.update(url, { sending: false })
     }
   }
   const sender = createTerminalAccessoryRepeatSender<TerminalInput>(
@@ -186,7 +200,7 @@ function Console({ url }: { url: string }) {
             autoComplete="off"
             onSubmit={(e) => {
               e.preventDefault()
-              void send({ text: input, enter: true })
+              if (input.trim()) void send({ text: input, enter: true })
             }}
           >
             <span>❯</span>
@@ -198,6 +212,7 @@ function Console({ url }: { url: string }) {
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="none"
+              maxLength={4096}
               value={input}
               disabled={!writable}
               readOnly={sending}
@@ -220,7 +235,11 @@ function Console({ url }: { url: string }) {
                 }
               }}
             />
-            <button className="round send" aria-label="명령 전송" disabled={!writable || sending}>
+            <button
+              className="round send"
+              aria-label="명령 전송"
+              disabled={!writable || sending || !input.trim()}
+            >
               <CornerDownLeft />
             </button>
           </form>
@@ -230,15 +249,28 @@ function Console({ url }: { url: string }) {
   )
 }
 
-export function Terminal({ id }: { id: string }) {
+export function Terminal({ id, memory }: { id: string; memory: TerminalMemory }) {
   const { client, workspace, network } = useMobile()
   const root = projectPath(workspace.id, id) + '/terminal/sessions'
-  const sessions = useData<Session[]>(root)
-  const [picked, select] = useState('')
+  const sessions = useData<Session[]>(workspace.role === 'owner' ? root : null)
+  const [picked, setPicked] = useState(memory.sessions.get(root) ?? '')
+  function select(next: string) {
+    memory.sessions.set(root, next)
+    setPicked(next)
+  }
   const [error, show] = useState('')
   const [creating, setCreating] = useState(false)
   const creatingTerminalRef = useRef<string | null>(null)
-  const selected = sessions.data?.find((s) => s.id === picked) ?? sessions.data?.[0]
+  const selected = picked ? sessions.data?.find((s) => s.id === picked) : sessions.data?.[0]
+  useEffect(() => {
+    if (!picked && selected) select(selected.id)
+  }, [selected, picked])
+  if (workspace.role !== 'owner')
+    return (
+      <p className="quiet" role="alert">
+        연결된 소유자만 터미널을 사용할 권한이 있어요.
+      </p>
+    )
   async function create() {
     if (creatingTerminalRef.current) return
     const lock = (creatingTerminalRef.current = crypto.randomUUID())
@@ -258,13 +290,18 @@ export function Terminal({ id }: { id: string }) {
     <section className="terminal stack fill">
       <div className="row">
         <TerminalSquare />
-        {selected ? (
+        {sessions.data?.length ? (
           <select
             className="grow"
-            value={selected.id}
+            value={selected?.id ?? ''}
             aria-label="원격 세션"
             onChange={(e) => select(e.target.value)}
           >
+            {!selected && (
+              <option disabled value="">
+                원격 세션 선택
+              </option>
+            )}
             {sessions.data?.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.title}
@@ -277,24 +314,26 @@ export function Terminal({ id }: { id: string }) {
         <button className="round" aria-label="세션 새로고침" onClick={sessions.refresh}>
           <RefreshCw />
         </button>
-        {workspace.role !== 'guest' && (
-          <button
-            className="round"
-            aria-label="새 세션"
-            onClick={create}
-            disabled={creating || network !== 'online'}
-          >
-            <Plus />
-          </button>
-        )}
+        <button
+          className="round"
+          aria-label="새 세션"
+          onClick={create}
+          disabled={creating || network !== 'online' || !sessions.data}
+        >
+          <Plus />
+        </button>
       </div>
       {error && <p role="alert">{error}</p>}
       {!sessions.data ? (
         <Failed {...sessions} />
       ) : !selected ? (
-        <p className="quiet">연결할 원격 세션이 없어요.</p>
+        <p className="quiet">
+          {sessions.data.length
+            ? '기존 세션이 종료됐어요. 다른 세션을 선택하세요.'
+            : '연결할 원격 세션이 없어요.'}
+        </p>
       ) : (
-        <Console key={selected.id} url={root + '/' + encodeURIComponent(selected.id)} />
+        <Console key={selected.id} memory={memory} url={root + '/' + encodeURIComponent(selected.id)} />
       )}
     </section>
   )
