@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AgentChoice } from '@aibo/protocol'
+import { AgentChoice, type BrainChoice } from '@aibo/protocol'
 import { cleanEnv, launch, run, type Launch } from './host.ts'
 
 export const defaultModel = 'gemini-4-neon-high'
@@ -20,10 +20,19 @@ export async function catalog(host: string, signal?: AbortSignal): Promise<Model
   return [...choices].map(([id, name]) => ({ id, name }))
 }
 
+export type ConnectionState =
+  'ready' | 'unavailable' | 'missing_tool' | 'unsupported_model' | 'login_required' | 'timeout'
+
+class BrainError extends Error {
+  constructor(readonly status: Exclude<ConnectionState, 'ready'>) {
+    super('agent_unavailable')
+  }
+}
+
 // The companion uses one answer-only ACP exchange per turn in an empty folder.
 // Never grant tool, file, permission or terminal requests. Agent terminals are
 // a separate interactive surface whose launch is explicitly requested.
-async function acp(cmd: Launch, model: string, input: string, cwd: string, signal: AbortSignal) {
+async function acp(cmd: Launch, model: string, input: string | null, cwd: string, signal: AbortSignal) {
   return new Promise<string>((complete, reject) => {
     const child = spawn(cmd.file, cmd.args, {
       cwd: cmd.cwd,
@@ -35,8 +44,9 @@ async function acp(cmd: Launch, model: string, input: string, cwd: string, signa
     let sessionId = '',
       answer = '',
       total = 0,
-      settled = false
-    function end(ok = false) {
+      settled = false,
+      pending = 0
+    function end(ok = false, error: Exclude<ConnectionState, 'ready'> = 'unavailable') {
       if (settled) return
       settled = true
       signal.removeEventListener('abort', abort)
@@ -45,8 +55,8 @@ async function acp(cmd: Launch, model: string, input: string, cwd: string, signa
       const killer = setTimeout(() => child.kill(), 1500)
       killer.unref()
       child.once('exit', () => clearTimeout(killer))
-      if (ok && answer.trim()) complete(answer.trim().slice(0, 16000))
-      else reject(new Error('agent_unavailable'))
+      if (ok && (input === null || answer.trim())) complete(answer.trim().slice(0, 16000))
+      else reject(new BrainError(error))
     }
     const abort = () => end()
     signal.addEventListener('abort', abort, { once: true })
@@ -61,8 +71,10 @@ async function acp(cmd: Launch, model: string, input: string, cwd: string, signa
       if (!settled) child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...data }) + '\n')
     }
     function request(id: number, method: string, params: object) {
+      pending = id
       write({ id, method, params })
     }
+    const openSession = () => request(2, 'session/new', { cwd, mcpServers: [] })
     lines.on('line', (line) => {
       if (settled) return
       try {
@@ -74,7 +86,7 @@ async function acp(cmd: Launch, model: string, input: string, cwd: string, signa
             else write({ id, error: { code: -32601, message: 'Capability unavailable' } })
             return
           }
-          if (method === 'session/update' && params?.sessionId === sessionId) {
+          if (pending === 5 && method === 'session/update' && params?.sessionId === sessionId) {
             const u = params.update
             if (
               u.sessionUpdate === 'agent_message_chunk' &&
@@ -87,22 +99,29 @@ async function acp(cmd: Launch, model: string, input: string, cwd: string, signa
           }
           return
         }
-        if (error) return end()
-        if (id === 1) request(2, 'session/new', { cwd, mcpServers: [] })
-        else if (id === 2) {
+        // Only advance the handshake for the reply we actually requested.
+        // A diagnostic must never reach session/prompt, even on a stray reply.
+        if (id !== pending) return end()
+        if (error) return end(false, error.code === -32000 ? 'login_required' : 'unavailable')
+        if (!result || typeof result !== 'object') return end()
+        if (id === 1) {
+          if (result.protocolVersion !== 1) return end()
+          if (result.agentCapabilities?.auth?.status) request(6, 'auth/status', {})
+          else openSession()
+        } else if (id === 6) {
+          if (result.state === 'unauthenticated') return end(false, 'login_required')
+          openSession()
+        } else if (id === 2) {
           sessionId = result.sessionId
-          if (
-            !sessionId ||
-            !result.models?.availableModels?.some(
-              (m: ModelItem & { modelId: string }) => m.modelId === model
-            )
-          )
-            return end()
+          const available = result.models?.availableModels
+          if (typeof sessionId !== 'string' || !sessionId || !Array.isArray(available)) return end()
+          if (!available.some((m) => m?.modelId === model)) return end(false, 'unsupported_model')
           request(3, 'session/set_model', { sessionId, modelId: model })
         } else if (id === 3) request(4, 'session/set_mode', { sessionId, modeId: 'plan' })
-        else if (id === 4)
+        else if (id === 4) {
+          if (input === null) return end(true)
           request(5, 'session/prompt', { sessionId, prompt: [{ type: 'text', text: input }] })
-        else if (id === 5) end(result.stopReason === 'end_turn')
+        } else if (id === 5) end(result.stopReason === 'end_turn')
       } catch {
         end()
       }
@@ -152,23 +171,94 @@ async function codex(cmd: Launch, input: string, signal: AbortSignal) {
   })
 }
 
-export async function askBrain(host: string, brain: AgentChoice, input: string, signal?: AbortSignal) {
+async function withDirectory<T>(task: (dir: string) => Promise<T>) {
   const cwd = await mkdtemp(join(tmpdir(), 'aibo-brain-'))
+  try {
+    return await task(cwd)
+  } finally {
+    await rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
+  }
+}
+
+async function agy(
+  host: string,
+  model: string | undefined,
+  input: string | null,
+  cwd: string,
+  signal: AbortSignal
+) {
+  const cmd = await launch(
+    host,
+    'agy',
+    ['acp', '--stdio', '--sandbox', '--include-default-customizations=false', '--disable-telemetry'],
+    cwd
+  )
+  const dir =
+    host === 'local'
+      ? cwd
+      : await run({ ...cmd, args: [...cmd.args.slice(0, 5), '/bin/pwd'] }, 10000, signal)
+  signal.throwIfAborted()
+  return acp(cmd, model ?? defaultModel, input, dir, signal)
+}
+
+// Login status has no model or prompt arguments. Discard all account information.
+function codexLogin(cmd: Launch, signal: AbortSignal) {
+  return new Promise<ConnectionState>((resolve) => {
+    const child = spawn(cmd.file, cmd.args, {
+      cwd: cmd.cwd,
+      env: cleanEnv(),
+      windowsHide: true,
+      signal,
+      stdio: ['ignore', 'ignore', 'pipe']
+    })
+    let tail = ''
+    child.stderr.setEncoding('utf8').on('data', (s: string) => {
+      tail = (tail + s).slice(-512)
+    })
+    child.once('error', () => resolve('unavailable'))
+    child.once('close', (code) =>
+      resolve(
+        code === 0
+          ? 'ready'
+          : code === 1 && /^not logged in\s*$/im.test(tail)
+            ? 'login_required'
+            : 'unavailable'
+      )
+    )
+  })
+}
+
+export async function checkBrain(brain: BrainChoice, signal: AbortSignal): Promise<ConnectionState> {
+  const deadline = AbortSignal.timeout(25000)
+  const abort = AbortSignal.any([signal, deadline])
+  try {
+    const status = await withDirectory<ConnectionState>(async (cwd) => {
+      abort.throwIfAborted()
+      if (brain.agent === 'agy') {
+        await agy(brain.host, brain.model, null, cwd, abort)
+        return 'ready'
+      }
+      if (brain.agent !== 'codex') return 'missing_tool'
+      const cmd = await launch(brain.host, 'codex', ['login', 'status'], cwd)
+      abort.throwIfAborted()
+      return codexLogin(cmd, abort)
+    })
+    abort.throwIfAborted()
+    return status
+  } catch (error) {
+    if (deadline.aborted || (error instanceof Error && error.message === 'timed_out')) return 'timeout'
+    if (error instanceof BrainError) return error.status
+    if ((error as { code?: string })?.code === 'missing_tool') return 'missing_tool'
+    return 'unavailable'
+  }
+}
+
+export async function askBrain(host: string, brain: AgentChoice, input: string, signal?: AbortSignal) {
   const deadline = AbortSignal.timeout(90000)
   const abort = signal ? AbortSignal.any([signal, deadline]) : deadline
-  try {
+  return withDirectory(async (cwd) => {
     abort.throwIfAborted()
-    if (brain.agent === 'agy') {
-      const cmd = await launch(
-        host,
-        'agy',
-        ['acp', '--stdio', '--sandbox', '--include-default-customizations=false', '--disable-telemetry'],
-        cwd
-      )
-      const dir =
-        host === 'local' ? cwd : await run({ ...cmd, args: [...cmd.args.slice(0, 5), '/bin/pwd'] })
-      return await acp(cmd, brain.model ?? defaultModel, input, dir, abort)
-    }
+    if (brain.agent === 'agy') return agy(host, brain.model, input, cwd, abort)
     if (brain.agent === 'codex') {
       const args = [
         'exec',
@@ -184,7 +274,5 @@ export async function askBrain(host: string, brain: AgentChoice, input: string, 
       return await codex(await launch(host, 'codex', args, cwd), input, abort)
     }
     throw new Error('unsupported_agent')
-  } finally {
-    await rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
-  }
+  })
 }

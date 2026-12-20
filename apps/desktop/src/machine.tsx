@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bot, ChevronRight, FolderOpen, RefreshCw, Settings2, Terminal, X } from 'lucide-react'
-import { RequestError } from '@aibo/client'
-import type {
+import { post, RequestError } from '@aibo/client'
+import {
   AgentChoice,
-  DesktopSettings,
-  DesktopStatus,
-  ExecutionMachine,
-  FolderSelection
+  type DesktopSettings,
+  type DesktopStatus,
+  type ExecutionMachine,
+  type FolderSelection
 } from '@aibo/protocol'
 import { VoiceLibrary } from './voice-library'
 import { Dialog, Entry, failure, localReview, updated, useHost } from './shared'
@@ -203,6 +203,61 @@ type ChoiceProps = {
   catalogs?: WeakMap<ExecutionMachine, Model[]>
 }
 type Model = { id: string; name: string }
+
+function BrainCheck({ host, agent, model }: { host: string; agent: 'agy' | 'codex'; model: string }) {
+  const { client, root } = useHost()
+  const messages = {
+    ready:
+      agent === 'agy'
+        ? 'AGY 연결과 모델 선택을 확인했습니다. 답변은 요청하지 않았습니다.'
+        : 'Codex CLI 로그인을 확인했습니다. 모델은 확인하지 않았습니다.',
+    login_required: `선택한 실행 위치에서 ${names[agent]} CLI에 로그인한 뒤 다시 확인하세요.`,
+    unavailable: `${names[agent]}에 연결할 수 없습니다. 실행 위치와 네트워크를 확인하세요.`,
+    failed: '확인 결과를 받지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.',
+    unsupported_model: '이 모델을 선택할 수 없습니다. 모델 ID를 확인하거나 목록을 다시 불러오세요.',
+    timeout: '확인 시간이 초과됐습니다. 잠시 후 다시 확인하세요.',
+    missing_tool: `선택한 실행 위치에 ${names[agent]} CLI를 설치한 뒤 ‘에이전트와 터미널’에서 다시 찾으세요.`,
+    busy: '다른 요청을 처리하고 있습니다. 잠시 후 다시 확인하세요.'
+  }
+  type Result = keyof typeof messages
+  const [result, setResult] = useState<Result | 'pending'>()
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => () => active.current?.abort(), [])
+  async function check() {
+    if (active.current) return
+    const controller = new AbortController()
+    active.current = controller
+    setResult('pending')
+    const timeout = AbortSignal.timeout(30000)
+    try {
+      const { status } = await client.request<{ status: Result }>(root + '/desktop/brain/check', {
+        ...post({ host, agent, model: agent === 'agy' ? model : undefined }),
+        signal: AbortSignal.any([controller.signal, timeout])
+      })
+      if (!controller.signal.aborted)
+        setResult(typeof status === 'string' && Object.hasOwn(messages, status) ? status : 'failed')
+    } catch {
+      if (!controller.signal.aborted) setResult(timeout.aborted ? 'timeout' : 'failed')
+    } finally {
+      active.current = null
+    }
+  }
+  return (
+    <div className="pc-brain-check">
+      <button type="button" aria-disabled={result === 'pending'} onClick={check}>
+        {result === 'pending' ? '확인 중…' : result ? '다시 확인' : '연결 확인'}
+      </button>
+      <small role="status">
+        {result && result !== 'pending'
+          ? messages[result]
+          : agent === 'agy'
+            ? '저장하거나 질문을 보내지 않고 AGY 연결과 모델 선택만 확인합니다.'
+            : '저장하지 않고 Codex CLI 로그인만 확인합니다. 모델은 확인하지 않습니다.'}
+      </small>
+    </div>
+  )
+}
+
 export function AgentPicker({
   host,
   selected,
@@ -226,7 +281,10 @@ export function AgentPicker({
   const agy = selected.agent === 'agy' && agents.includes('agy')
   // An omitted brain model means Neon in Core, whereas a terminal inherits AGY's own default.
   const model = selected.model ?? (brain && agy ? 'gemini-4-neon-high' : '')
-  const stale = !!model && machine && known.get(machine)?.some((item) => item.id === model) === false
+  const stale =
+    agy && !!model && machine && known.get(machine)?.some((item) => item.id === model) === false
+  const manual = brain && agy && items !== undefined && !items?.length && machine && !known.has(machine)
+  const invalid = brain && agy && !AgentChoice.shape.model.safeParse(model).success
   useEffect(() => {
     update(undefined)
     if (!agy || !machine) return
@@ -285,7 +343,7 @@ export function AgentPicker({
       {selected.agent !== 'shell' && agents.includes(selected.agent) && (
         <label>
           모델
-          {agy ? (
+          {agy && !manual ? (
             <select
               value={model}
               ref={(el) => el?.setCustomValidity(stale ? '목록에서 사용할 모델을 선택하세요.' : '')}
@@ -309,7 +367,7 @@ export function AgentPicker({
               pattern="[A-Za-z0-9][a-zA-Z0-9._:\/\-]{0,119}"
               title="영문 또는 숫자로 시작하는 모델 ID를 입력하세요."
               maxLength={120}
-              placeholder="에이전트 기본값"
+              placeholder={manual ? 'Gemini Neon (High)' : '에이전트 기본값'}
               value={selected.model ?? ''}
               onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
             />
@@ -331,6 +389,15 @@ export function AgentPicker({
       {agy &&
         (items === undefined ? (
           <small role="status">모델을 확인하고 있습니다.</small>
+        ) : invalid ? (
+          <small role="status">
+            영문 또는 숫자로 시작하는 모델 ID를 입력하세요. 기호는 . _ : / - 만 사용할 수 있습니다.
+          </small>
+        ) : manual ? (
+          <small role="status">
+            {items === null ? '모델을 불러오지 못했습니다.' : '모델 목록이 비어 있습니다.'} 모델 ID를
+            직접 입력하거나 목록을 다시 불러오세요.
+          </small>
         ) : items === null ? (
           <small role="status">모델을 불러오지 못했습니다. 해당 환경에서 AGY 로그인을 확인하세요.</small>
         ) : !items.length ? (
@@ -340,6 +407,18 @@ export function AgentPicker({
             선택한 모델이 목록에 없습니다. 다른 모델을 선택하거나 목록을 다시 불러오세요.
           </small>
         ) : null)}
+      {brain &&
+        (selected.agent === 'agy' || selected.agent === 'codex') &&
+        agents.includes(selected.agent) &&
+        !stale &&
+        !invalid && (
+          <BrainCheck
+            key={JSON.stringify([root, host, selected.agent, selected.model, retry])}
+            host={host}
+            agent={selected.agent}
+            model={model}
+          />
+        )}
     </div>
   )
 }
@@ -385,6 +464,10 @@ function Settings({
       select(tab)
       throw new RequestError(422, machine ? 'missing_tool' : 'host_unavailable')
     }
+    if (tab === 'brain' && !AgentChoice.shape.model.safeParse(model).success) {
+      select(tab)
+      return false
+    }
     if (
       agent === 'agy' &&
       model &&
@@ -420,10 +503,7 @@ function Settings({
         {page === 'brain' && (
           <>
             <h3>{profile}의 브레인</h3>
-            <p>
-              아이보와 대화할 때, 그리고 제작소에서 초안을 만들 때 사용할 모델입니다. 캐릭터별로
-              저장됩니다.
-            </p>
+            <p>대화와 제작소 초안에 쓸 모델을 캐릭터별로 저장합니다.</p>
             <HostSelect
               value={brain.host}
               change={(host) => {
@@ -578,18 +658,25 @@ function Settings({
                 disabled={state.settings.voicePort !== draft.voicePort || !draft.voicePort}
                 onClick={async () => {
                   const health = await client
-                    .request<{ workerReady: boolean; workerTtsReady?: boolean; voices: string[] }>(
-                      root + '/voice/health'
-                    )
+                    .request<{
+                      workerReady: boolean
+                      workerSttReady?: boolean
+                      workerTtsReady?: boolean
+                      voices: string[]
+                    }>(root + '/voice/health')
                     .catch(() => null)
                   const voices = health?.voices.filter((v) => !/^(Windows|Piper) · /.test(v))
+                  const dictation = health?.workerSttReady ?? health?.workerReady
+                  const playback = health?.workerTtsReady ?? health?.workerReady
                   showVoice(
-                    health?.workerReady || health?.workerTtsReady
+                    playback
                       ? [
-                          health.workerReady ? '연결됨' : '음성 합성 가능 · 받아쓰기 준비 안 됨',
+                          dictation ? '연결됨' : '음성 합성 가능 · 받아쓰기 준비 안 됨',
                           voices?.length ? voices.join(', ') : '선택할 화자가 없습니다.'
                         ].join(' · ')
-                      : '워커가 준비되지 않았습니다. 포트와 실행 상태를 확인하세요.'
+                      : dictation
+                        ? '받아쓰기 가능 · 음성 합성 준비 안 됨'
+                        : '워커가 준비되지 않았습니다. 포트와 실행 상태를 확인하세요.'
                   )
                   window.dispatchEvent(new Event('aibo-voices-changed'))
                 }}

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import type { FastifyReply } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import * as google from '../../../../packages/adapters/src/google/index.ts'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
@@ -65,7 +65,36 @@ function vault(config: google.Config) {
   return { seal, open }
 }
 
-type Agenda = { period: 'today' | 'tomorrow' | 'week' | 'nextWeek'; at: number }
+// A first visit needs a connect action in the inbox, not an expiry alert on every device.
+class NotLinked extends google.Reauthorize {}
+const returnToInbox = '/#google-inbox'
+const returnToBriefing = '/mobile/#google-briefing'
+const browser = (req: FastifyRequest) => req.headers.accept?.includes('text/html')
+
+function consentError(reply: FastifyReply, status: number, mobile = false) {
+  // Only fixed, same-origin links. Do not reflect codes, state or provider messages.
+  const message =
+    status === 400
+      ? '연결 요청이 만료되었거나 로그인한 기기가 다릅니다.'
+      : status === 503
+        ? 'Google에 연결할 수 없습니다. 잠시 후 다시 시도하세요.'
+        : 'Google 계정을 연결하지 못했습니다.'
+  return reply
+    .code(status)
+    .header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+    .type('text/html; charset=utf-8')
+    .send(
+      '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<title>Google 계정 연결</title><main><h1>' +
+        message +
+        '</h1>' +
+        `<p><a href="/api/google/start${mobile ? '?from=mobile' : ''}">다시 연결</a></p>` +
+        `<a href="${mobile ? returnToBriefing : '/'}">아이보로 돌아가기</a></main></html>`
+    )
+}
+
+const periods = z.enum(['today', 'tomorrow', 'week', 'nextWeek'])
+type Agenda = { period: z.infer<typeof periods>; at: number }
 type Query = 'today' | 'week' | 'drive' | Agenda | { fileIds: string[] }
 type Reading =
   | { kind: 'calendar'; timeZone: string; items: Awaited<ReturnType<typeof google.calendar>> }
@@ -82,12 +111,24 @@ const appointment = z.object({
   id: z.string().min(1),
   status: z.string().optional(),
   summary: z.string().nullish(),
+  htmlLink: z.string().nullish(),
   start: point,
   end: point
 })
 
-// The public Calendar adapter only reads the current day/week. Pin the
-// assistant's window across OAuth retries and the Sunday-to-Monday handoff.
+function eventLink(value?: string | null) {
+  if (!value || !URL.canParse(value)) return
+  const url = new URL(value)
+  if (
+    url.protocol === 'https:' &&
+    (url.hostname === 'google.com' || url.hostname.endsWith('.google.com')) &&
+    !url.username &&
+    !url.password
+  )
+    return url.href
+}
+
+// Pin both inbox and assistant windows across OAuth retries and the Sunday-to-Monday handoff.
 async function agenda(access: string, { period, at }: Agenda, timeZone: string) {
   const unit = period === 'week' || period === 'nextWeek' ? 'week' : 'today'
   const current = google.calendarRange(unit, timeZone, at)
@@ -104,9 +145,9 @@ async function agenda(access: string, { period, at }: Agenda, timeZone: string) 
     singleEvents: 'true',
     orderBy: 'startTime',
     maxResults: '2500',
-    fields: 'nextPageToken,items(id,summary,start,end,status)'
+    fields: 'nextPageToken,items(id,summary,start,end,htmlLink,status)'
   })
-  const items: { title: string; start: string; end: string }[] = []
+  const items: Awaited<ReturnType<typeof google.calendar>> = []
   const signal = AbortSignal.timeout(10000)
   for (let page = 0; page < 20; page++) {
     const response = await fetch(
@@ -123,16 +164,16 @@ async function agenda(access: string, { period, at }: Agenda, timeZone: string) 
     for (const entry of result.items ?? []) {
       const parsed = appointment.safeParse(entry)
       if (!parsed.success || parsed.data.status === 'cancelled') continue
-      const { summary, start, end } = parsed.data
-      const title = summary?.trim() || '제목 없음'
+      const { id, summary, start, end, htmlLink } = parsed.data
+      const event = { id, title: summary?.trim() || '제목 없음', url: eventLink(htmlLink) }
       if ('date' in start && 'date' in end) {
         // Google all-day dates are local, with an exclusive end date.
         if (start.date < until && end.date > from && start.date < end.date)
-          items.push({ title, start: start.date, end: end.date })
+          items.push({ ...event, start: start.date, end: end.date })
       } else if ('dateTime' in start && 'dateTime' in end) {
         const a = new Date(start.dateTime).toISOString()
         const b = new Date(end.dateTime).toISOString()
-        if (a < window.timeMax && b > window.timeMin && a < b) items.push({ title, start: a, end: b })
+        if (a < window.timeMax && b > window.timeMin && a < b) items.push({ ...event, start: a, end: b })
       }
     }
     if (!result.nextPageToken) return { kind: 'agenda' as const, timeZone, from, until, items }
@@ -163,12 +204,15 @@ export function installGoogle(ctx: Context) {
   const config = configuration()
   const crypto = config && vault(config)
   const refreshes = new Map<string, Promise<google.Tokens>>()
+  // Relinking invalidates outstanding reads for every surface, including
+  // assistant replies and live Drive cards. Keep no completed Google data here.
+  const activeReads = new Map<string, { pending: number }>()
   const boardReads = new Map<string, Map<string, Promise<Reading>>>()
   async function load(userId: string) {
     const connection = await db.one<{ token_ciphertext: string }>(
       sql`SELECT token_ciphertext FROM google_connections WHERE user_id=${userId}`
     )
-    if (!connection || !crypto) throw new google.Reauthorize()
+    if (!connection || !crypto) throw new NotLinked()
     const ciphertext = connection.token_ciphertext
     const tokens: google.Tokens = JSON.parse(crypto.open(ciphertext, 'tokens:' + userId))
     return { tokens, ciphertext }
@@ -188,13 +232,16 @@ export function installGoogle(ctx: Context) {
   function renew(userId: string, stale: string) {
     const active = refreshes.get(userId)
     if (active) return active
-    const job = refresh(userId, stale).finally(() => refreshes.delete(userId))
+    const job = refresh(userId, stale).finally(() => {
+      if (refreshes.get(userId) === job) refreshes.delete(userId)
+    })
     refreshes.set(userId, job)
     return job
   }
 
   async function degrade(userId: string, err: unknown): Promise<Extract<Reading, { kind: 'error' }>> {
     if (!(err instanceof google.Reauthorize)) return { kind: 'error', code: 'google_unavailable' }
+    if (err instanceof NotLinked) return { kind: 'error', code: 'google_reauth' }
     const spaces = await db.rows<{ workspace_id: string }>(
       sql`SELECT workspace_id FROM workspace_members WHERE user_id=${userId}`
     )
@@ -210,13 +257,33 @@ export function installGoogle(ctx: Context) {
     return reply.code(503).send({ code: 'google_not_configured' })
   }
 
+  // The OS browser can start without the desktop's Aibo session. Route through
+  // its own login, never forward a session cookie or resume a code across devices.
+  async function consentUser(req: FastifyRequest) {
+    try {
+      return await security.principal(req)
+    } catch (error) {
+      if (browser(req) && (error as { code?: string }).code === 'unauthenticated') return
+      throw error
+    }
+  }
+
   app.get('/api/google/start', { exposeHeadRoute: false }, async (req, reply) => {
-    const { user, deviceId } = await security.principal(req)
+    const mobile = (req.query as { from?: unknown }).from === 'mobile'
+    const principal = await consentUser(req)
+    if (!principal || ((!config || !crypto) && browser(req)))
+      return reply.redirect(mobile ? returnToBriefing : returnToInbox)
     if (!config || !crypto) return disabled(reply)
+    const { user, deviceId } = principal
     const state = nonce(),
       verifier = nonce(),
       hash = digest(state)
-    const sealed = crypto.seal(verifier, 'state:' + hash + ':' + user.id + ':' + deviceId)
+    // Keep the originating surface alongside the server-held verifier. The
+    // verifier itself is base64url and cannot contain the colon separator.
+    const sealed = crypto.seal(
+      mobile ? 'mobile:' + verifier : verifier,
+      'state:' + hash + ':' + user.id + ':' + deviceId
+    )
     await db.transaction(async (tx) => {
       await tx.rows(sql`DELETE FROM oauth_states WHERE expires_at<=${now()}`)
       await tx.rows(sql`INSERT INTO oauth_states(state_hash,user_id,device_id,verifier,expires_at)
@@ -225,30 +292,47 @@ export function installGoogle(ctx: Context) {
     return reply.redirect(google.authorize(config, state, verifier))
   })
   app.get('/api/google/callback', { exposeHeadRoute: false }, async (req, reply) => {
-    const { user, deviceId } = await security.principal(req)
+    const principal = await consentUser(req)
+    if (!principal || ((!config || !crypto) && browser(req))) return reply.redirect(returnToInbox)
     if (!config || !crypto) return disabled(reply)
-    const params = z
+    const { user, deviceId } = principal
+    const input = z
       .object({
         state: z.string().length(43),
         code: z.string().min(1).max(8192).optional(),
         error: z.string().optional()
       })
-      .parse(req.query)
+      .safeParse(req.query)
+    if (!input.success) {
+      if (browser(req)) return consentError(reply, 400)
+      throw input.error
+    }
+    const params = input.data
     const hash = digest(params.state)
     const row = await db.one<{ verifier: string }>(sql`DELETE FROM oauth_states WHERE state_hash=${hash}
       AND user_id=${user.id} AND device_id=${deviceId} AND expires_at>${now()} RETURNING verifier`)
-    if (!row) fail(400, 'invalid_state')
+    if (!row) {
+      if (browser(req)) return consentError(reply, 400)
+      fail(400, 'invalid_state')
+    }
+    let mobile = false
     try {
+      const ticket = crypto.open(row.verifier, 'state:' + hash + ':' + user.id + ':' + deviceId)
+      mobile = ticket.startsWith('mobile:')
       if (!params.code || params.error) throw new google.Reauthorize()
-      const verifier = crypto.open(row.verifier, 'state:' + hash + ':' + user.id + ':' + deviceId)
+      const verifier = mobile ? ticket.slice('mobile:'.length) : ticket
       const tokens = await google.exchange(config, { code: params.code, verifier })
       const sealed = crypto.seal(JSON.stringify(tokens), 'tokens:' + user.id)
       await db.rows(sql`INSERT INTO google_connections(user_id,token_ciphertext) VALUES(${user.id},${sealed})
         ON CONFLICT(user_id) DO UPDATE SET token_ciphertext=excluded.token_ciphertext,updated_at=${now()}`)
       boardReads.delete(user.id)
-      return reply.redirect('/')
+      activeReads.delete(user.id)
+      refreshes.delete(user.id)
+      return reply.redirect(browser(req) ? (mobile ? returnToBriefing : returnToInbox) : '/')
     } catch (err) {
-      return respond(reply, await degrade(user.id, err))
+      const failure = await degrade(user.id, err)
+      if (browser(req)) return consentError(reply, failure.code === 'google_reauth' ? 409 : 503, mobile)
+      return respond(reply, failure)
     }
   })
   async function read(
@@ -257,7 +341,13 @@ export function installGoogle(ctx: Context) {
   ): Promise<Reading> {
     if (!config) return { kind: 'error', code: 'google_not_configured' }
     const { timeZone } = config
+    const group = activeReads.get(userId) ?? { pending: 0 }
+    activeReads.set(userId, group)
+    group.pending++
+    const current = () => activeReads.get(userId) === group
+    const expired: Reading = { kind: 'error', code: 'google_unavailable' }
     const job = async (access: string): Promise<Reading> => {
+      if (!current()) return expired
       if (typeof query === 'object') {
         if ('period' in query) return agenda(access, query, timeZone)
         return { kind: 'drive', items: await google.driveFiles(access, query.fileIds, query.signal) }
@@ -268,16 +358,24 @@ export function installGoogle(ctx: Context) {
     }
     try {
       const { tokens } = await load(userId)
-      if (tokens.expires <= Date.now() + 60000)
-        return await job((await renew(userId, tokens.access)).access)
-      try {
-        return await job(tokens.access)
-      } catch (err) {
-        if (!(err instanceof google.Reauthorize)) throw err
-        return await job((await renew(userId, tokens.access)).access)
+      if (!current()) return expired
+      let result: Reading
+      if (tokens.expires <= Date.now() + 60000) {
+        result = await job((await renew(userId, tokens.access)).access)
+      } else {
+        try {
+          result = await job(tokens.access)
+        } catch (err) {
+          if (!current()) return expired
+          if (!(err instanceof google.Reauthorize)) throw err
+          result = await job((await renew(userId, tokens.access)).access)
+        }
       }
+      return current() ? result : expired
     } catch (err) {
-      return degrade(userId, err)
+      return current() ? await degrade(userId, err) : expired
+    } finally {
+      if (--group.pending === 0 && current()) activeReads.delete(userId)
     }
   }
   readers.set(ctx, (userId, query) => {
@@ -308,15 +406,33 @@ export function installGoogle(ctx: Context) {
     boardReads.set(userId, pending)
     return job
   })
+  async function inbox(
+    req: FastifyRequest,
+    query: Agenda | 'drive' | 'today' | 'week'
+  ): Promise<Reading> {
+    const {
+      user: { id: userId },
+      deviceId
+    } = await security.principal(req)
+    // A different tab may have replaced the session cookie while this inbox was open.
+    const expected = req.headers['x-aibo-device']
+    if (expected !== undefined && expected !== deviceId) fail(401, 'unauthenticated')
+    return read(userId, query)
+  }
+  app.get('/api/google/agenda', async (req, reply) => {
+    const { period } = z.strictObject({ period: periods }).parse(req.query)
+    const result = await inbox(req, { period, at: Date.now() })
+    if (result.kind !== 'agenda') return respond(reply, result)
+    const { timeZone, from, until, items } = result
+    return { timeZone, from, until, items }
+  })
   app.get('/api/google/calendar', async (req, reply) => {
-    const { user } = await security.principal(req)
     const { range } = z
       .strictObject({ range: z.enum(['today', 'week']).default('today') })
       .parse(req.query)
-    return respond(reply, await read(user.id, range))
+    return respond(reply, await inbox(req, range))
   })
   app.get('/api/google/drive', async (req, reply) => {
-    const { user } = await security.principal(req)
-    return respond(reply, await read(user.id, 'drive'))
+    return respond(reply, await inbox(req, 'drive'))
   })
 }

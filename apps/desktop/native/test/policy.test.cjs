@@ -79,6 +79,9 @@ test('only canonical share targets on the home page retain native shell permissi
   for (const query of [
     'workspace=team&issue=1',
     'workspace=team&thread=row',
+    'workspace=team&channel=a%3Ab_2.3-4',
+    'workspace=team&channel=' + 'a'.repeat(128) + '&channelScope=all',
+    'workspace=team&document=a&project=p&mode=page',
     'workspace=team&project=p&document=a&mode=edgeless'
   ])
     assert(desktop(home + '?' + query, origin))
@@ -93,6 +96,65 @@ test('only canonical share targets on the home page retain native shell permissi
   ])
     assert(!desktop(home + '?' + query, origin))
   assert(!desktop(home + 'source.html', origin))
+})
+
+test('channel links cannot smuggle another route or change the trusted origin', () => {
+  const channel = '?workspace=w&channel=c'
+  for (const invalid of [
+    '?channel=c',
+    '?workspace=w&channelScope=all',
+    '?workspace=w&issue=i&channelScope=all',
+    '?workspace=w&thread=t&channelScope=all',
+    '?workspace=w&project=p&document=d&mode=page&channelScope=all',
+    '?workspace=w&channel=',
+    '?workspace=w&channel=..',
+    '?workspace=w&channel=a%2Fb',
+    '?workspace=w&channel=' + 'x'.repeat(129),
+    '?workspace=_w&channel=c',
+    '?workspace=w&channel=c%23next',
+    channel + '&channelScope=',
+    channel + '&channelScope=project',
+    channel + '&channelScope=all&channelScope=all',
+    channel + '&workspace=w',
+    channel + '&%63hannel=c',
+    channel + '&issue=i',
+    channel + '&project=p',
+    channel + '&next=external',
+    channel + '#',
+    channel + '#/w/other/channel/second',
+    '?workspace=w&issue=i#&channel=c',
+    '#/w/w/channel/c',
+    '#board' + channel,
+    '?' + channel,
+    channel + '&',
+    channel + '&&channelScope=all',
+    'api/../' + channel,
+    'api/auth/me' + channel
+  ])
+    assert.equal(desktop(home + invalid, origin), false, invalid)
+  assert(!desktop(tail + '/' + channel, origin))
+  assert(!desktop(origin + '@example.invalid/' + channel, origin))
+  assert(desktop(tail + '/' + channel, tail))
+})
+
+test('channel permissions recheck both the shell and the requesting frame after navigation', () => {
+  const local = 'http://127.0.0.1:4317'
+  const link = local + '/?workspace=w&channel=c'
+  const wide = link + '&channelScope=all'
+  const invalid = wide + '&channel=c'
+  function permissions(url, requestingUrl) {
+    const contents = { getURL: () => url, isDestroyed: () => false, isFocused: () => true }
+    const frame = { requestingUrl, isMainFrame: true, securityOrigin: local }
+    return [
+      microphone(local, contents, 'media', { ...frame, mediaType: 'audio' }, local),
+      microphone(local, contents, 'media', { ...frame, mediaTypes: ['audio'] }),
+      canCopy(local, contents, 'clipboard-sanitized-write', frame)
+    ]
+  }
+  assert.deepEqual(permissions(link, link), [true, true, true])
+  assert.deepEqual(permissions(invalid, wide), [false, false, false])
+  assert.deepEqual(permissions(wide, invalid), [false, false, false])
+  assert.deepEqual(permissions(wide, wide), [true, true, true])
 })
 
 test('both permission handlers require the live desktop main frame and audio alone', () => {

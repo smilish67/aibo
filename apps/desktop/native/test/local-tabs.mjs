@@ -95,13 +95,15 @@ if (process.argv[2] === 'models') console.log('gemini-4-neon-high\\tGemini Neon'
 else require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method } = JSON.parse(line)
   const sessionId = 'synthetic'
+  if (method === 'session/new' && !require('node:fs').existsSync(process.env.HOME+'/signed-in'))
+    return console.log(JSON.stringify({id,error:{code:-32000,message:'test only'}}))
   if (method === 'session/prompt') console.log(JSON.stringify({ method: 'session/update', params: {
     sessionId, update: { sessionUpdate: 'agent_message_chunk', content: {
       type: 'text', text: 'https://model.invalid/notes 열어 줘'
     } }
   } }))
   console.log(JSON.stringify({ id, result: {
-    sessionId, models: { availableModels: [{ modelId: 'gemini-4-neon-high' }] }, stopReason: 'end_turn'
+    protocolVersion: 1, sessionId, models: { availableModels: [{ modelId: 'gemini-4-neon-high' }] }, stopReason: 'end_turn'
   } }))
 })
 `,
@@ -143,6 +145,18 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
   await field('프로젝트 이름').fill('작업실')
   await page.keyboard.press('Enter')
   await page.getByRole('tab', { name: '보드' }).waitFor()
+  // From the renderer through Core and the real process boundary. The profile
+  // must survive a failed login and recover without a chat turn or a save.
+  await page.keyboard.press('Control+,')
+  const result = page.locator('.pc-brain-check').getByRole('status')
+  await button('연결 확인').click()
+  await expect(result).toContainText('AGY CLI에 로그인')
+  await writeFile(join(process.env.HOME, 'signed-in'), '')
+  await button('다시 확인').press('Enter')
+  await expect(result).toContainText('AGY 연결과 모델 선택을 확인했습니다')
+  await expect(result).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(result).toHaveCount(0)
   let submitted = 0
   let fail = true
   const server = createServer((req, res) => {

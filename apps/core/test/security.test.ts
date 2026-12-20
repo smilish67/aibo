@@ -425,6 +425,9 @@ test('missing Google configuration degrades only Google', async (t) => {
   assert.deepEqual(await f.api('/google/drive', a.cookie, 'GET', undefined, 503), {
     code: 'google_not_configured'
   })
+  assert.deepEqual(await f.api('/google/agenda?period=today', a.cookie, 'GET', undefined, 503), {
+    code: 'google_not_configured'
+  })
   await f.api('/auth/me', a.cookie)
 })
 
@@ -705,6 +708,57 @@ test('workspace members share project notes but never receive another person’s
   )
 })
 
+test('Google browser handoff returns to the inbox without leaking or replaying the callback', async (t) => {
+  const { f, a, google } = await agendaFixture(t, '2026-03-07T20:00:00Z', 'Asia/Seoul')
+  const visit = (suffix: string, cookie = '') =>
+    f.ctx.app.inject({ url: '/api/google/' + suffix, headers: { cookie, accept: 'text/html' } })
+  for (const suffix of ['start?next=https://invalid.example', 'callback?code=private']) {
+    const response = await visit(suffix)
+    assert.equal(response.statusCode, 302)
+    assert.equal(response.headers.location, '/#google-inbox')
+    assert.equal(response.headers['referrer-policy'], 'no-referrer')
+    assert.equal(response.headers['cache-control'], 'no-store')
+  }
+  await f.api('/google/start', '', 'GET', undefined, 401)
+  const start = await visit('start', a.cookie)
+  const state = new URL(start.headers.location as string).searchParams.get('state')!
+  const callback = 'callback?code=private&state=' + state
+  const other = await f.login(a.login)
+  const mismatched = await visit(callback, other.cookie)
+  assert.equal(mismatched.statusCode, 400)
+  assert.match(mismatched.body, /href="\/api\/google\/start"/)
+  assert.ok(!mismatched.body.includes(state) && !mismatched.body.includes('private'))
+  const result = await visit(callback, a.cookie)
+  assert.equal(result.statusCode, 302)
+  assert.equal(result.headers.location, '/#google-inbox')
+  assert.equal((await visit(callback, a.cookie)).statusCode, 400)
+  const invalid = await visit('callback?state=private', a.cookie)
+  assert.equal(invalid.statusCode, 400)
+  assert.match(invalid.body, /다시 연결/)
+  assert.equal(google.exchanges, 2)
+
+  // The original entry surface is bound to the authorization attempt.
+  // A callback parameter cannot send a user anywhere else.
+  const mobile = 'start?from=mobile'
+  const mobileReturn = '/mobile/#google-briefing'
+  assert.equal((await visit(mobile)).headers.location, mobileReturn)
+  for (const outcome of ['error=access_denied', 'code=private']) {
+    const request = await visit(mobile, a.cookie)
+    const key = new URL(request.headers.location as string).searchParams.get('state')!
+    const response = await visit(
+      'callback?' + outcome + '&state=' + key + '&from=desktop&next=https://invalid.example',
+      a.cookie
+    )
+    if (outcome.startsWith('error')) {
+      assert.equal(response.statusCode, 409)
+      assert.match(response.body, /href="\/api\/google\/start\?from=mobile"/)
+      assert.ok(response.body.includes(mobileReturn))
+      assert.ok(!response.body.includes(key) && !response.body.includes('invalid.example'))
+    } else assert.equal(response.headers.location, mobileReturn)
+  }
+  assert.equal(google.exchanges, 3)
+})
+
 async function agendaFixture(t: TestContext, at: string, timeZone: string) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(at) })
   const env = process.env
@@ -728,7 +782,7 @@ async function agendaFixture(t: TestContext, at: string, timeZone: string) {
   const calls: URLSearchParams[] = []
   const google = {
     exchanges: 0,
-    events: (_params: URLSearchParams): Response => Response.json({ items: [] })
+    events: (_params: URLSearchParams): Response | Promise<Response> => Response.json({ items: [] })
   }
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
@@ -755,6 +809,114 @@ async function agendaFixture(t: TestContext, at: string, timeZone: string) {
   assert.equal(callback.status, 302)
   return { ask, google, calls, f, a }
 }
+
+test('Hosted agenda uses local windows, completes pagination and isolates sessions and relinks', async (t) => {
+  const { ask, google, calls, f, a } = await agendaFixture(t, '2026-03-07T20:00:00Z', 'America/New_York')
+  const path = '/google/agenda?period='
+  const tomorrow = path + 'tomorrow'
+  await f.api(tomorrow, '', 'GET', undefined, 401)
+  await f.api(path + 'month', a.cookie, 'GET', undefined, 400)
+  await f.api(tomorrow + '&at=0', a.cookie, 'GET', undefined, 400)
+  const peer = await f.account()
+  await f.api(tomorrow, peer.cookie, 'GET', undefined, 409)
+  for (const url of [tomorrow, '/google/drive', '/google/calendar?range=today']) {
+    const stale = await f.ctx.app.inject({
+      method: 'GET',
+      url: '/api' + url,
+      headers: { cookie: a.cookie, 'x-aibo-device': peer.actor.deviceId }
+    })
+    assert.equal(stale.statusCode, 401)
+  }
+  assert.equal(calls.length, 0)
+  for (const [period, start, end] of [
+    ['today', '2026-03-07', '2026-03-08'],
+    ['tomorrow', '2026-03-08', '2026-03-09'],
+    ['week', '2026-03-02', '2026-03-09'],
+    ['nextWeek', '2026-03-09', '2026-03-16']
+  ]) {
+    assert.deepEqual(await f.api(path + period, a.cookie), {
+      timeZone: 'America/New_York',
+      from: start,
+      until: end,
+      items: []
+    })
+  }
+  const holiday = {
+    id: 'day',
+    summary: '휴가',
+    start: { date: '2026-03-07' },
+    end: { date: '2026-03-09' },
+    htmlLink: 'https://calendar.google.com.example.invalid/'
+  }
+  const meeting = {
+    id: 'event',
+    summary: '회의',
+    htmlLink: 'https://calendar.google.com/event',
+    start: { dateTime: '2026-03-08T01:45:00-05:00' },
+    end: { dateTime: '2026-03-08T03:15:00-04:00' }
+  }
+  google.events = (q) =>
+    q.has('pageToken')
+      ? Response.json({ items: [meeting] })
+      : Response.json({
+          items: [
+            holiday,
+            { ...holiday, end: { date: '2026-03-08' } },
+            { ...meeting, status: 'cancelled' },
+            {
+              ...meeting,
+              start: { dateTime: '2026-03-09T04:00:00Z' },
+              end: { dateTime: '2026-03-09T05:00:00Z' }
+            }
+          ],
+          nextPageToken: 'more'
+        })
+  const result = await f.api(tomorrow, a.cookie)
+  assert.deepEqual(result.items, [
+    { id: 'day', title: '휴가', start: '2026-03-07', end: '2026-03-09' },
+    {
+      id: 'event',
+      title: '회의',
+      start: '2026-03-08T06:45:00.000Z',
+      end: '2026-03-08T07:15:00.000Z',
+      url: meeting.htmlLink
+    }
+  ])
+  assert.equal(calls.at(-1)?.get('pageToken'), 'more')
+  assert.equal(calls.at(-1)?.get('timeMin'), '2026-03-08T05:00:00.000Z')
+  assert.equal(calls.at(-1)?.get('timeMax'), '2026-03-09T04:00:00.000Z')
+
+  // A valid new OAuth grant can finish while the old calendar request is in flight.
+  let begin!: () => void
+  let release!: (response: Response) => void
+  const started = new Promise<void>((resolve) => {
+    begin = resolve
+  })
+  const paused = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  let requests = 0
+  google.events = () => {
+    if (++requests === 2) begin()
+    return paused.then((response) => response.clone())
+  }
+  const pending = f.request(tomorrow, a.cookie)
+  const spoken = ask('내일 일정')
+  await started
+  const start = await f.request('/google/start', a.cookie)
+  const state = new URL(start.headers.get('location')!).searchParams.get('state')
+  const linked = await f.request('/google/callback?code=fixture&state=' + state, a.cookie)
+  release(Response.json({ items: [holiday] }))
+  assert.equal(linked.status, 302)
+  const late = await pending
+  assert.equal(late.status, 503)
+  assert.deepEqual(await late.json(), { code: 'google_unavailable' })
+  const staleAnswer = await spoken
+  assert.doesNotMatch(staleAnswer.text, /휴가/)
+  assert.match(staleAnswer.text, /잠시 뒤 다시/)
+  google.events = () => Response.json({ items: [meeting] })
+  assert.deepEqual((await f.api(tomorrow, a.cookie)).items, [result.items[1]])
+})
 
 test('Sunday night: tomorrow, next week and the next start cross a local year boundary', async (t) => {
   const { ask, google, calls, f, a } = await agendaFixture(t, '2023-12-31T14:59:00Z', 'Asia/Seoul')

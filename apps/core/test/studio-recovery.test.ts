@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -107,6 +109,7 @@ test('only usable synthesis voices are offered, with independent transcription a
   const service = Fastify({ logger: false })
   let redirect = true,
     tts = true,
+    stt = false,
     followed = false
   service.get('/elsewhere', async () => {
     followed = true
@@ -118,7 +121,7 @@ test('only usable synthesis voices are offered, with independent transcription a
       : {
           ready: false,
           tts: { ready: tts },
-          stt: { ready: false },
+          stt: { ready: stt },
           voices: ['reader', 'reader', 'Piper · unavailable', 'Windows · unavailable', '', '../invalid']
         }
   )
@@ -138,6 +141,55 @@ test('only usable synthesis voices are offered, with independent transcription a
   assert.equal(status.ready, true)
   assert.equal(status.workerReady, false)
   assert.deepEqual(status.voices, ['reader'])
+  assert.equal(status.workerSttReady, false)
   tts = false
   assert.deepEqual((await health()).voices, [])
+  stt = true
+  const speechOnly = await health()
+  assert.equal(speechOnly.workerSttReady, true)
+  assert.equal(speechOnly.workerReady, false)
+  assert.equal(speechOnly.workerTtsReady, false)
+  assert.equal(speechOnly.ready, false)
+  assert.deepEqual(speechOnly.voices, [])
+})
+
+test('cancelling dictation closes the upstream worker request too', async (t) => {
+  const server = createServer()
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  assert(address && typeof address !== 'string')
+  const previous = process.env.VOICE_URL
+  process.env.VOICE_URL = 'http://127.0.0.1:' + address.port
+  t.after(async () => {
+    if (previous === undefined) delete process.env.VOICE_URL
+    else process.env.VOICE_URL = previous
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  })
+  const { app, base } = await fixture(t, [installCharacters])
+  const origin = await app.listen({ host: '127.0.0.1', port: 0 })
+  const request = new AbortController()
+  const body = new FormData()
+  body.append('file', new Blob(['test'], { type: 'audio/wav' }), 'test.wav')
+  const signal = AbortSignal.timeout(5000)
+  const incoming = once(server, 'request', { signal })
+  const posted = fetch(origin + base + '/voice/transcribe', {
+    method: 'POST',
+    body,
+    signal: request.signal
+  })
+  try {
+    const [req, res] = await incoming
+    assert.equal(req.url, '/transcribe')
+    req.resume()
+    const disconnected = once(res, 'close', { signal })
+    request.abort()
+    await assert.rejects(posted, { name: 'AbortError' })
+    await disconnected
+    assert.equal(res.writableEnded, false)
+  } finally {
+    request.abort()
+    await posted.catch(() => {})
+  }
 })

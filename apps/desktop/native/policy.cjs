@@ -15,16 +15,22 @@ function coreOrigin(value = loopback) {
 // attachment, blob or a preview as an application document.
 function desktop(url, origin) {
   const base = origin + '/'
-  const target = url?.split('#', 1)[0]
-  if (target === base) return true
-  if (!target?.startsWith(base + '?')) return false
+  // Only the board anchor is inert. A fragment can itself be a channel link.
+  if (url === base || url === base + '#board') return true
+  if (typeof url !== 'string' || !url.startsWith(base + '?') || url.includes('#')) return false
   // The renderer can replace the history entry with an internal share URL.
   // Keep the same-origin shell eligible for microphone and window controls
   // without admitting other routes or OAuth callback parameters.
-  const query = new URLSearchParams(target.slice(base.length + 1))
-  const kind = ['issue', 'thread', 'document'].filter((name) => query.has(name))
+  const search = url.slice(base.length)
+  if (search.startsWith('?&') || search.includes('&&') || search.endsWith('&')) return false
+  const query = new URLSearchParams(search)
+  const kind = ['issue', 'thread', 'channel', 'document'].filter((name) => query.has(name))
   if (kind.length !== 1) return false
   const required = ['workspace', kind[0]]
+  if (kind[0] === 'channel' && query.has('channelScope')) {
+    if (query.get('channelScope') !== 'all') return false
+    required.push('channelScope')
+  }
   if (kind[0] === 'document') {
     if (!['page', 'edgeless'].includes(query.get('mode'))) return false
     required.push('project', 'mode')

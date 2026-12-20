@@ -44,7 +44,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   const launchHost = () =>
     _electron.launch({
       executablePath: electron,
-      args: ['--ozone-platform=x11', '--use-fake-device-for-media-stream', '.'],
+      args: ['--ozone-platform=x11', '--disable-gpu', '--use-fake-device-for-media-stream', '.'],
       chromiumSandbox: true,
       timeout: 15000
     })
@@ -99,14 +99,13 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     }),
     'NotAllowedError'
   )
-  assert.equal(
-    await page.evaluate(async () => {
+  const audioTracks = () =>
+    page.evaluate(async () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       stream.getTracks().forEach((track) => track.stop())
       return stream.getAudioTracks().length
-    }),
-    1
-  )
+    })
+  assert.equal(await audioTracks(), 1)
   t.diagnostic('Core offline → retry → authenticated Core with WebSocket and synthetic microphone')
 
   async function project(name, key) {
@@ -351,6 +350,48 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   assert.deepEqual(await host.evaluate(() => globalThis.handoffs), [consent])
   t.diagnostic('Created issue opens in an isolated app window and preserves the original project')
   const primary = await host.browserWindow(page)
+  await primary.evaluate((win) => win.setContentSize(600, 400))
+  await page.waitForFunction(() => innerWidth === 600 && innerHeight === 400)
+  await page.getByTestId('nav-channels').press('Enter')
+  await button('새 대화').click()
+  await field('대화 이름').fill('설계 검토')
+  await field('대화 이름').press('Enter')
+  const composer = field('메시지')
+  await composer.fill('전송 전 원고')
+  const rooms = await read('/api/workspaces/' + workspace.id + '/channels')
+  assert.equal(rooms.length, 1)
+  const address = origin + '/?workspace=' + workspace.id + '&channel=' + rooms[0].id
+  const wide = address + '&channelScope=all'
+  assert.equal(page.url(), wide)
+  const replace = (url) => page.evaluate((url) => history.replaceState(history.state, '', url), url)
+  await replace(wide + '#/w/other/channel/c')
+  await assert.rejects(audioTracks(), /NotAllowedError/)
+  await replace(wide)
+  assert.equal(await audioTracks(), 1)
+  // Only the disposable Xvfb display's clipboard is available here.
+  await page.evaluate(() => navigator.clipboard.writeText(location.href))
+  assert.equal(await host.evaluate(({ clipboard }) => clipboard.readText()), page.url())
+  await button('대화 목록 열기').click()
+  await button('전체 워크스페이스').press('Enter')
+  await page.waitForURL(address)
+  await page.keyboard.press('Escape')
+  await composer.waitFor()
+  const [fresh] = await Promise.all([
+    host.waitForEvent('window', { timeout: 8000 }),
+    page.keyboard.press('Control+n')
+  ])
+  await fresh.locator('.d-network.online').waitFor()
+  assert.equal(fresh.url(), origin + '/')
+  assert(await fresh.evaluate(() => !window.opener && !window.require && !window.process))
+  await fresh.close()
+  await page.bringToFront()
+  assert.equal(page.url(), address)
+  assert.equal(await composer.inputValue(), '전송 전 원고')
+  await page.keyboard.press('Escape')
+  await desk.waitFor()
+  assert.equal(page.url(), origin + '/')
+  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  t.diagnostic('600 × 400 · channel scope, audio denial and retry, clipboard, Ctrl+N, draft and Escape')
   const bounds = { x: 50, y: 60, width: 1280, height: 810 }
   await primary.evaluate((win, rect) => win.setBounds(rect), bounds)
   assert.deepEqual(await primary.evaluate((win) => win.getNormalBounds()), bounds)

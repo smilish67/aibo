@@ -788,6 +788,12 @@
 .d-compose:focus-within {
   border-color: #898cfc;
 }
+.d-voice-status {
+  padding: 3px 7px;
+  color: #c5cbff;
+  font-size: 12px;
+  line-height: 1.4;
+}
 .d-compose textarea {
   background: transparent;
   border: none;

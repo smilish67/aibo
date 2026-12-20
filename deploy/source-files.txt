@@ -448,6 +448,7 @@ tests/acceptance/desktop/source.test.mjs
 tests/acceptance/desktop/studio-local.test.mjs
 tests/acceptance/desktop/studio.test.mjs
 tests/acceptance/desktop/terminal-drafts.test.mjs
+tests/acceptance/desktop/voice-recovery.test.mjs
 tests/acceptance/memory/arcadia.test.mjs
 tests/acceptance/memory/fixture.mjs
 tests/acceptance/memory/limits.test.mjs
@@ -465,6 +466,7 @@ tests/acceptance/work/work.test.mjs
 tests/e2e/fixture.ts
 tests/e2e/ux-rules.spec.ts
 tests/field.ts
+tests/stage/brain.mjs
 tests/stage/field.mjs
 tests/stage/headscale.yaml
 tests/stage/hosted.mjs

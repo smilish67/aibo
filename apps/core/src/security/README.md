@@ -26,13 +26,14 @@ Paths below include `/api`. Successful JSON requests return 200. Collections are
 | POST `/api/workspaces/:workspaceId/approvals/:id` | `{decision:'approve'|'reject'}` returns `{id,status}`. Unavailable decisions return 409. |
 | GET `/api/workspaces/:workspaceId/challenges` | Active entries with `id,challengeId,projectId,anchorId,approvalId,approvalStatus,label,expiresAt`. |
 | POST `/api/auth/2fa/:challengeId` | JSON with just `code` as a string of six literal ASCII digits. Returns `{ok:true}`. Missing approval gives 409. Expired, wrong-device and consumed callbacks give 410. |
-| GET `/api/google/start`, GET `/api/google/callback` | Navigate to start. Redirects to Google, then back to `/` on success. S256 PKCE and one-use, user/device-bound state with a ten-minute expiry. |
+| GET `/api/google/start`, GET `/api/google/callback` | Navigate to start. A browser returns to the inbox. Request `?from=mobile` at start to return to the mobile briefing. The server binds that choice to the original request. API clients receive `/` on success. S256 PKCE and one-use, user/device-bound state with a ten-minute expiry. |
+| GET `/api/google/agenda?period=today\|tomorrow\|week\|nextWeek` | Returns `{timeZone,from,until,items}` for the selected period. `until` is exclusive. |
 | GET `/api/google/calendar?range=today\|week` | Primary calendar entries `{id,title,start,end,url?}` for the local day or current Monday–Sunday week. All-day entries retain date-only values and exclusive ends. |
 | GET `/api/google/drive` | Up to 20 recently modified non-trashed files with `{id,name,url,modifiedTime?}`. |
 
 PATCH accepts a nonempty subset of the corresponding creation fields. Workspace and project DELETE require Tier 2. Request deletion, approve the returned ID, then retry DELETE with `{approvalId}` to receive `{ok:true}`. An append-only note can prevent a cascading delete and cause `409 delete_blocked`.
 
-Google reads request only Calendar event and Drive metadata read scopes. Refreshes are shared per user. Missing configuration yields `503 google_not_configured`, a temporary outage `503 google_unavailable`, and missing or invalid authorization `409 google_reauth` plus a user-scoped `google:reauth` event. Local services remain usable.
+Google reads request only Calendar event and Drive metadata read scopes. Refreshes are shared per user. Missing configuration yields `503 google_not_configured`, a temporary outage `503 google_unavailable`, and missing or invalid authorization `409 google_reauth`. An expired grant also triggers a user-scoped `google:reauth` event. Inbox and briefing clients send `X-Aibo-Device` for Calendar, agenda and Drive reads. Core rejects a mismatched session and drops outstanding reads after a relink. Local services remain usable.
 
 ## Events and action guards
 

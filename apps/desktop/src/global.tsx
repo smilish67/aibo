@@ -66,6 +66,9 @@ const date = (s: string) =>
   s.length === 10 ? s : new Date(s).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
 export function useInbox() {
   const { root, writable, projects } = useHost()
+  const [reauth, setReauth] = useState(false)
+  const [loginChanged, setLoginChanged] = useState(false)
+  const invalidateLogin = useCallback(() => setLoginChanged(true), [])
   const auth = [
     'auth:approval_required',
     'auth:2fa_required',
@@ -124,7 +127,21 @@ export function useInbox() {
     const timer = setTimeout(reload, Math.max(1000, Math.min(...expires) - Date.now() + 100))
     return () => clearTimeout(timer)
   }, [approvals.data, challenges.data])
-  return { approvals, challenges, byApproval, pending, codes, count, reload, submit, busy }
+  return {
+    approvals,
+    challenges,
+    byApproval,
+    pending,
+    codes,
+    count,
+    reload,
+    submit,
+    busy,
+    reauth: reauth && !loginChanged,
+    loginChanged,
+    invalidateLogin,
+    setReauth
+  }
 }
 type Queue = ReturnType<typeof useInbox>
 export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
@@ -399,27 +416,131 @@ function Inbox({ queue }: { queue: Queue }) {
         {!filtered &&
           (localReview ? (
             <small>Google 캘린더와 Drive는 별도 서버에 연결해 사용하세요.</small>
+          ) : queue.loginChanged ? (
+            <div className="d-row">
+              <p role="status">로그인 상태가 변경되었습니다. 이전 계정의 일정과 문서를 숨겼습니다.</p>
+              <button onClick={() => location.reload()}>
+                <RefreshCw /> 페이지 새로고침
+              </button>
+            </div>
           ) : (
-            <Google />
+            <Google setReauth={queue.setReauth} invalidateLogin={queue.invalidateLogin} />
           ))}
       </div>
     </div>
   )
 }
-function Google() {
-  const { projectId: p, writable, insert, run, focus } = useHost()
-  const [week, change] = useState(false)
-  const events = useResource<Appointment[]>('/api/google/calendar?range=' + (week ? 'week' : 'today'))
-  const files = useResource<Drive[]>('/api/google/drive')
-  const connect = [events.error, files.error].some(
-    (e) => e instanceof RequestError && e.code === 'google_reauth'
+const periods = { today: '오늘', tomorrow: '내일', week: '이번 주', nextWeek: '다음 주' }
+type Period = keyof typeof periods
+type Agenda = { timeZone: string; from: string; until: string; items: Appointment[] }
+
+// Date-only values are civil days. Only instants belong on the server's clock.
+const civil = new Intl.DateTimeFormat('ko-KR', { timeZone: 'UTC', dateStyle: 'long' })
+function days(start: string, until: string) {
+  const first = civil.format(Date.parse(start))
+  const last = civil.format(Date.parse(until) - 1)
+  return first === last ? first : first + ' – ' + last
+}
+
+function CalendarEvents({ timeZone, from, until, items }: Agenda) {
+  const day = new Intl.DateTimeFormat('ko-KR', { timeZone, dateStyle: 'long' })
+  const clock = new Intl.DateTimeFormat('ko-KR', { timeZone, timeStyle: 'short' })
+  function when({ start, end }: Appointment) {
+    if (start.length === 10) return days(start, end) + ' 종일'
+    const a = Date.parse(start)
+    const b = Date.parse(end)
+    const last = day.format(a) === day.format(b) ? '' : day.format(b) + ' '
+    return day.format(a) + ' ' + clock.format(a) + ' – ' + last + clock.format(b)
+  }
+  return (
+    <>
+      <small tabIndex={-1} data-aibo-google="">
+        {days(from, until)} · {timeZone}
+      </small>
+      {!items.length && <p>예정된 일정이 없습니다.</p>}
+      {items.map((event) => (
+        <div className="d-card" key={event.id}>
+          {webUrl(event.url) ? <WebLink href={webUrl(event.url)}>{event.title}</WebLink> : event.title}
+          <small>{when(event)}</small>
+        </div>
+      ))}
+    </>
   )
-  if (
-    events.error instanceof RequestError &&
-    files.error instanceof RequestError &&
-    events.error.code === files.error.code &&
-    (connect || events.error.code === 'google_not_configured')
-  ) {
+}
+
+// Clear the previous response before paint, including A → B → A and same-path
+// retries. A late response must never repopulate a different account or period.
+function useGoogleRead<T>(path: string, revision: number) {
+  const { client, deviceId, network } = useHost()
+  const [result, set] = useState<{ data?: T; error?: unknown }>({})
+  useLayoutEffect(() => {
+    set({})
+    if (network !== 'online') return
+    const controller = new AbortController()
+    const { signal } = controller
+    client.request<T>(path, { signal, headers: { 'X-Aibo-Device': deviceId } }).then(
+      (data) => {
+        if (!signal.aborted) set({ data })
+      },
+      (error) => {
+        if (!signal.aborted) set({ error })
+      }
+    )
+    return () => controller.abort()
+  }, [client, deviceId, network, path, revision])
+  return result
+}
+
+function Google({
+  setReauth,
+  invalidateLogin
+}: {
+  setReauth: (expired: boolean) => void
+  invalidateLogin: () => void
+}) {
+  const { projectId: p, writable, insert, run, focus, client, network } = useHost()
+  const [period, change] = useState<Period>('today')
+  const [revision, bump] = useState(0)
+  const [denied, setDenied] = useState(false)
+  const reload = useCallback(() => {
+    setDenied(false)
+    bump((n) => n + 1)
+  }, [])
+  useEffect(() => {
+    setDenied(false)
+    const unsubscribe = client.subscribe((event) => {
+      if (event.type === 'google:reauth') setDenied(true)
+    })
+    window.addEventListener('focus', reload)
+    window.addEventListener('pageshow', reload)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('focus', reload)
+      window.removeEventListener('pageshow', reload)
+    }
+  }, [client, network, reload])
+  const events = useGoogleRead<Agenda>('/api/google/agenda?period=' + period, revision)
+  const files = useGoogleRead<Drive[]>('/api/google/drive', revision)
+  // The app's login can change while a provider consent banner is visible.
+  // Invalidate both reads and the shell banner until the bound device reloads.
+  const changed = [events.error, files.error].some((e) => e instanceof RequestError && e.status === 401)
+  useLayoutEffect(() => {
+    if (changed) invalidateLogin()
+  }, [changed, invalidateLogin])
+  const connect =
+    denied ||
+    [events.error, files.error].some(
+      (e) => e instanceof RequestError && e.status === 409 && e.code === 'google_reauth'
+    )
+  const unconfigured = [events.error, files.error].every(
+    (e) => e instanceof RequestError && e.code === 'google_not_configured'
+  )
+  useEffect(() => {
+    if (!connect && events.data && files.data) setReauth(false)
+  }, [connect, events.data, files.data, setReauth])
+  if (network !== 'online') return <p role="status">연결되면 Google 일정을 다시 불러옵니다.</p>
+  if (changed) return null
+  if (connect || unconfigured) {
     return (
       <section>
         <h3 className="d-row">
@@ -427,16 +548,15 @@ function Google() {
           Google 캘린더 및 Drive
         </h3>
         <div className="d-row">
-          <p>{failure(events.error)}</p>
+          <p>
+            {connect ? 'Google 계정을 연결해 일정과 최근 문서를 확인하세요.' : failure(events.error)}
+          </p>
           {connect ? (
-            <a href="/api/google/start">Google 계정 연결</a>
+            <a href="/api/google/start" data-aibo-google="">
+              Google 계정 연결
+            </a>
           ) : (
-            <button
-              onClick={() => {
-                events.reload()
-                files.reload()
-              }}
-            >
+            <button data-aibo-google="" onClick={reload}>
               <RefreshCw />
               다시 시도
             </button>
@@ -450,38 +570,24 @@ function Google() {
       <div className="d-row">
         <CalendarDays />
         <h3>Google 캘린더</h3>
-        <span className="d-end" />
-        <button aria-pressed={!week} onClick={() => change(false)}>
-          오늘
-        </button>
-        <button aria-pressed={week} onClick={() => change(true)}>
-          이번 주
-        </button>
+        <div className="d-row d-end" role="group" aria-label="일정 기간">
+          {(Object.keys(periods) as Period[]).map((key) => (
+            <button key={key} aria-pressed={key === period} onClick={() => change(key)}>
+              {periods[key]}
+            </button>
+          ))}
+        </div>
       </div>
-      {connect && <a href="/api/google/start">Google 계정 연결</a>}
-      {!events.data ? (
-        <Status {...events} />
-      ) : !events.data.length ? (
-        <p>예정된 일정이 없습니다.</p>
-      ) : (
-        events.data.map((a) => (
-          <div className="d-card" key={a.id}>
-            {webUrl(a.url) ? <WebLink href={webUrl(a.url)}>{a.title}</WebLink> : a.title}
-            <small>
-              {date(a.start)} – {date(a.end)}
-            </small>
-          </div>
-        ))
-      )}
+      {events.data ? <CalendarEvents {...events.data} /> : <Status {...events} reload={reload} />}
       <div className="d-row">
         <File />
         <h3>최근 Drive 문서</h3>
-        <button className="d-end" title="Drive 새로고침" onClick={files.reload}>
+        <button className="d-end" title="Drive 새로고침" onClick={reload}>
           <RefreshCw />
         </button>
       </div>
       {!files.data ? (
-        <Status {...files} />
+        <Status {...files} reload={reload} />
       ) : !files.data.length ? (
         <p>최근 문서가 없습니다.</p>
       ) : (

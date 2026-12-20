@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
-import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import type { DesktopStatus } from '@aibo/protocol'
 import { sql } from '../db/connect.ts'
 import { fixture } from './fixture.ts'
@@ -109,5 +110,183 @@ printf ' gemini-4-neon-high  \\t Gemini Neon (High) \\r\\nblank\\t  \\nextra\\tN
     assert.equal((await put(blank.settings, first.character)).statusCode, 200)
     actor.role = 'member'
     assert.equal((await app.inject({ url: list })).statusCode, 403)
+  }
+)
+
+test(
+  'connection check uses the draft in isolation, never prompts, forgets errors and preserves saved choices',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const previous = process.env
+    const home = previous.HOME
+    const data = await mkdtemp(join(tmpdir(), 'aibo-brain-check-'))
+    previous.HOME = data
+    process.env = {
+      HOME: data,
+      PATH: data,
+      TMPDIR: data,
+      AIBO_DESKTOP_TOKEN: randomBytes(32).toString('hex')
+    }
+    const { app, base, ctx, actor } = await fixture(t, [installDesktop], data)
+    t.after(async () => {
+      process.env = previous
+      if (home === undefined) delete process.env.HOME
+      else process.env.HOME = home
+      await rm(data, { recursive: true, force: true })
+    })
+    const path = (name: string) => join(data, name)
+    const mode = (s: string) => writeFile(path('behavior'), s)
+    const url = base + '/desktop'
+    const agy = { agent: 'agy', host: 'local' }
+    const codex = { agent: 'codex', host: 'local' }
+    const post = (payload: object) => app.inject({ method: 'POST', url: url + '/brain/check', payload })
+    async function probe(payload: object, status: string) {
+      const res = await post(payload)
+      assert.equal(res.statusCode, 200)
+      assert.equal(res.headers['cache-control'], 'no-store')
+      assert.deepEqual(res.json(), { status })
+    }
+    await writeFile(
+      path('agy'),
+      '#!' +
+        process.execPath +
+        '\n' +
+        String.raw`
+const fs = require('node:fs')
+const home = process.env.HOME
+const mode = fs.readFileSync(home + '/behavior','utf8')
+const trace = name => fs.appendFileSync(home + '/trace',name + '\n')
+if(process.env.AIBO_DESKTOP_TOKEN || process.argv[2]!=='acp' || !process.argv.includes('--sandbox')) process.exit(1)
+const sessionId='local-session'
+require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+  const {id,method,params,result}=JSON.parse(line)
+  const send=o=>console.log(JSON.stringify({jsonrpc:'2.0',...o}))
+  const ok=result=>send({id,result})
+  if(!method){
+    if(id!==901 || result?.outcome?.outcome!=='cancelled') process.exit(2)
+    trace('refused')
+    return
+  }
+  trace(method)
+  if(method==='initialize'){
+    if(mode==='malformed') return console.log('bad response')
+    if(mode==='wrong-id') return send({id:4,result:{}})
+    return ok({protocolVersion:1,agentCapabilities: mode==='auth' ? {auth:{status:true}} : {}})
+  }
+  if(method==='auth/status') return ok({state:'unauthenticated'})
+  if(method==='session/new'){
+    if(params.cwd!==process.cwd() || params.mcpServers.length || fs.readdirSync(process.cwd()).length)process.exit(3)
+    if(mode==='slow'){
+      fs.writeFileSync(home+'/started','')
+      const timer=setInterval(()=>{
+        if(!fs.existsSync(home+'/release'))return
+        clearInterval(timer)
+        ok({sessionId,models:{availableModels:[{modelId:'gemini-4-neon-high'}]}})
+      },15)
+      return
+    }
+    if(mode==='login')return send({id,error:{code:-32000,message:'SENSITIVE'}})
+    if(mode==='crash')return send({id,error:{code:-32603,message:'SENSITIVE'}})
+    return ok({sessionId,models:{availableModels:[{modelId:'gemini-4-neon-high'},{modelId:'other'}]}})
+  }
+  if(params.sessionId!==sessionId)process.exit(4)
+  if(method==='session/set_model'){
+    trace('selected '+params.modelId)
+    if(mode==='reject')return send({id,error:{code:-32602,message:'SENSITIVE'}})
+    return ok({})
+  }
+  if(method==='session/set_mode' && params.modeId==='plan'){
+    send({id:901,method:'session/request_permission',params:{sessionId}})
+    return ok({})
+  }
+  if(method==='session/prompt'){
+    send({method:'session/update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'연결이 돌아왔어요.'}}}})
+    return ok({stopReason:'end_turn'})
+  }
+  process.exit(5)
+})
+`,
+      { mode: 0o700 }
+    )
+    await writeFile(
+      path('codex'),
+      `#!/bin/sh
+[ "$#" = 2 ] && [ "$1" = login ] && [ "$2" = status ] && [ -z "$AIBO_DESKTOP_TOKEN" ] || exit 3
+read -r mode < "$HOME/behavior"
+if [ "$mode" = login ]; then echo "Not logged in" >&2; exit 1; fi
+if [ "$mode" = crash ]; then echo "SENSITIVE" >&2; exit 1; fi
+echo "Logged in (SENSITIVE)" >&2
+`,
+      { mode: 0o700 }
+    )
+    const read = async () => (await app.inject({ url: url + '?refresh=1' })).json()
+    const initial = await read()
+    assert.equal(initial.settings.brain.model, defaultModel)
+    const saved = { ...initial.settings, session: { agent: 'shell' } }
+    assert.equal(
+      (
+        await app.inject({
+          method: 'PUT',
+          url,
+          payload: { settings: saved, character: initial.character }
+        })
+      ).statusCode,
+      200
+    )
+    for (const bad of [
+      { ...agy, agent: 'off' },
+      { ...agy, model: '--flag' },
+      { ...agy, host: '/tmp' },
+      { ...agy, prompt: 'ignored' }
+    ]) {
+      assert.equal((await post(bad)).statusCode, 400)
+    }
+    actor.role = 'member'
+    assert.equal((await post(agy)).statusCode, 403)
+    actor.role = 'owner'
+    await probe({ ...agy, host: 'wsl:unknown' }, 'missing_tool')
+    await mode('auth')
+    await probe(agy, 'login_required')
+    assert.equal(await readFile(path('trace'), 'utf8'), 'initialize\nauth/status\n')
+    await mode('login')
+    await probe(agy, 'login_required')
+    await probe(codex, 'login_required')
+    await mode('crash')
+    await probe(codex, 'unavailable')
+    await probe(agy, 'unavailable')
+    for (const bad of ['wrong-id', 'malformed', 'reject']) {
+      await mode(bad)
+      await probe(agy, 'unavailable')
+    }
+    await mode('slow')
+    const first = post(agy).then((reply) => reply.json())
+    try {
+      const deadline = Date.now() + 5000
+      while ((await readFile(path('started')).catch(() => null)) === null) {
+        assert.ok(Date.now() < deadline, 'The simulated agent never started')
+        await delay(15)
+      }
+      await probe(codex, 'busy')
+      assert.deepEqual((await read()).settings, saved)
+    } finally {
+      await writeFile(path('release'), '')
+    }
+    assert.deepEqual(await first, { status: 'ready' })
+    await mode('ok')
+    await probe({ ...agy, model: 'absent' }, 'unsupported_model')
+    await probe({ ...agy, model: 'other' }, 'ready')
+    await probe(agy, 'ready')
+    await probe(codex, 'ready')
+    const trace = await readFile(path('trace'), 'utf8')
+    assert.match(trace, /selected other/)
+    assert.match(trace, /selected gemini-4-neon-high/)
+    assert.match(trace, /refused/)
+    assert.doesNotMatch(trace, /session\/prompt/)
+    const after = await read()
+    assert.deepEqual(after.settings, saved)
+    assert.equal(await localAnswer(ctx, actor, '아까의 대화를 이어 줘'), '연결이 돌아왔어요.')
+    await unlink(path('agy'))
+    await probe(agy, 'missing_tool')
+    assert.deepEqual((await read()).settings, saved)
   }
 )

@@ -52,7 +52,7 @@
 [Windows x64 로컬판 빌드 안내](apps/desktop/native/README.md#self-contained-windows-local-review-edition)에서 서명되지 않은 테스트용 ZIP을 만드는 방법을 확인하세요. 이미 `Aibo-Local-1.0.0-win32-x64.zip`이 있다면 **전체를 새 폴더에 풀고 `Aibo.exe`**를 엽니다.
 
 1. 이 PC에서 쓸 계정을 만들고 **프로젝트** 옆 `+`를 누릅니다. 이름만 정하면 전용 폴더와 이슈 키가 준비됩니다. 기존 폴더나 Git 저장소도 연결할 수 있습니다.
-2. <kbd>Ctrl</kbd> + <kbd>,</kbd>로 설정을 엽니다. AGY가 감지되면 기본 대화 모델은 Gemini Neon (High)입니다. 일반 대화에는 연결된 모델이 필요합니다.
+2. <kbd>Ctrl</kbd> + <kbd>,</kbd>로 설정을 엽니다. AGY가 감지되면 Gemini Neon (High)을 제안합니다. **연결 확인**으로 질문을 보내기 전에 대화 모델을 점검할 수 있습니다.
 3. <kbd>Ctrl</kbd> + <kbd>T</kbd>로 웹이나 터미널을 엽니다. 작업 세션에 연결하거나 사용할 에이전트를 직접 선택할 수 있습니다.
 
 로컬판은 전용 서버를 `127.0.0.1:4317`에서 자동으로 실행합니다. 자료는 `%APPDATA%\AiboLocalReview`에 남고 마지막 창을 닫으면 서버도 종료됩니다. [이전 버전에서 옮기기와 캐릭터 설정](docs/ux/desktop-pc.md)

@@ -8,7 +8,7 @@ import { createReadStream } from 'node:fs'
 import { mkdir, readdir } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { Readable } from 'node:stream'
-import type { FastifyRequest } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { CharacterManifest, Emotion, Id } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
@@ -51,6 +51,12 @@ export const installCharacters: Module = async (ctx) => {
   const voiceLifetime = new AbortController()
   let speaking = 0
   app.addHook('preClose', async () => voiceLifetime.abort())
+  function voiceSignal(reply: FastifyReply) {
+    const client = new AbortController()
+    if (reply.raw.destroyed) client.abort()
+    else reply.raw.once('close', () => client.abort())
+    return AbortSignal.any([client.signal, voiceLifetime.signal, AbortSignal.timeout(180_000)])
+  }
   const root = resolve(ctx.dataRoot, 'characters')
   await mkdir(root, { recursive: true })
   const access = async (req: FastifyRequest, admin = false) => {
@@ -223,6 +229,7 @@ export const installCharacters: Module = async (ctx) => {
       ? [...local[0].map((v) => 'Windows · ' + v.name), ...local[1].voices]
       : []
     let workerReady = false
+    let workerSttReady = false
     let workerTtsReady = false
     const remote = await localVoice(ctx, actor)
     if (remote)
@@ -231,13 +238,15 @@ export const installCharacters: Module = async (ctx) => {
         const info = z
           .object({
             ready: z.boolean(),
+            stt: z.object({ ready: z.boolean() }).optional(),
             tts: z.object({ ready: z.boolean() }).optional(),
             voices: z.array(z.string()).default([])
           })
           .parse(await response.json())
         workerReady = info.ready
-        // The worker's aggregate status requires STT too. /speak only needs
-        // synthesis and accepts the IDs defined by SpeakVoiceOverride.
+        // Aggregate readiness needs both backends. A user can dictate without
+        // installing a voice, or use a local voice without transcription.
+        workerSttReady = info.stt?.ready ?? info.ready
         workerTtsReady = info.tts?.ready ?? info.ready
         if (workerTtsReady)
           for (const id of info.voices)
@@ -252,6 +261,7 @@ export const installCharacters: Module = async (ctx) => {
       }
     return {
       workerReady,
+      workerSttReady,
       workerTtsReady,
       ready: workerTtsReady || voiceIds.length > 0,
       voices: [...new Set(voiceIds.filter((v) => v.length <= 200))]
@@ -262,13 +272,7 @@ export const installCharacters: Module = async (ctx) => {
     const data = speech.parse(req.body)
     const { manifest } = await find(actor.workspaceId, data.handle)
     if (data.voice && actor.role !== 'owner') fail(403, 'owner_only')
-    const controller = new AbortController()
-    reply.raw.on('close', () => controller.abort())
-    const signal = AbortSignal.any([
-      controller.signal,
-      voiceLifetime.signal,
-      AbortSignal.timeout(180000)
-    ])
+    const signal = voiceSignal(reply)
     const voice = data.voice ?? manifest.voice
     const { text, sessionId, emotion } = data
     const { voiceId, speed, pitch } = voice
@@ -303,7 +307,8 @@ export const installCharacters: Module = async (ctx) => {
       .type('application/x-ndjson')
       .send(Readable.from(voiceStream(res, data.sessionId), { objectMode: false }))
   })
-  app.post(base + '/voice/transcribe', async (req) => {
+  app.post(base + '/voice/transcribe', async (req, reply) => {
+    const signal = voiceSignal(reply)
     const actor = await access(req)
     const file = await req.file({ limits: { fileSize: 12 * 1024 * 1024 } })
     if (!file || !/^audio\/(webm|x-wav|wav|ogg|mp4|mpeg|flac)$/.test(file.mimetype))
@@ -314,7 +319,11 @@ export const installCharacters: Module = async (ctx) => {
       new Blob([Uint8Array.from(await file.toBuffer())], { type: file.mimetype }),
       'speech.' + file.mimetype.split('/')[1]
     )
-    const res = await worker(await localVoice(ctx, actor), '/transcribe', { method: 'POST', body: form })
+    const res = await worker(await localVoice(ctx, actor), '/transcribe', {
+      method: 'POST',
+      body: form,
+      signal
+    })
     return z.object({ text: z.string().max(32768) }).parse(await res.json())
   })
 }

@@ -2,14 +2,14 @@ import { join } from 'node:path'
 import { access as readable } from 'node:fs/promises'
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { DesktopSettings, Id, type DesktopStatus } from '@aibo/protocol'
+import { BrainChoice, DesktopSettings, Id, type DesktopStatus } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
 import { getTabs } from '../desk/tabs.ts'
 import { getArea, picked, selectedFolder } from '../desk/areas.ts'
 import { importPiper, installEngine, piperStatus, scanPiper } from './piper.ts'
 import { embedded, HostId, machines, operator, terminal, type Machine } from './host.ts'
-import { askBrain, catalog, defaultModel } from './brain.ts'
+import { askBrain, catalog, checkBrain, defaultModel } from './brain.ts'
 
 const api = '/api/workspaces/:workspaceId/desktop'
 const agentSettings = z.strictObject({
@@ -134,6 +134,27 @@ export const installDesktop: Module = async (ctx) => {
       .strictObject({ directory: picked, name: z.string().max(110) })
       .parse(req.body)
     return importPiper(ctx.dataRoot, await selectedFolder(directory), name, lifetime.signal)
+  })
+  const checkChoice = BrainChoice.extend({ host: HostId, agent: z.enum(['agy', 'codex']) })
+  let checking = false
+  app.post(api + '/brain/check', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    await auth(req)
+    const brain = checkChoice.parse(req.body)
+    if (checking) return { status: 'busy' }
+    checking = true
+    const cancelled = new AbortController()
+    const cancel = () => cancelled.abort()
+    reply.raw.once('close', cancel)
+    try {
+      const agent = (await machines()).find((h) => h.id === brain.host)
+      if (!agent?.agents.includes(brain.agent)) return { status: 'missing_tool' }
+      const status = await checkBrain(brain, AbortSignal.any([lifetime.signal, cancelled.signal]))
+      return { status }
+    } finally {
+      reply.raw.off('close', cancel)
+      checking = false
+    }
   })
   app.get(api + '/models', async (req) => {
     await auth(req)

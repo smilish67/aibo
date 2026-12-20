@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties
+} from 'react'
 import { scopeKey, useAreas } from './areas'
 import { maxRefs, useCompanionFiles } from './companion-files'
 import { usePC, brainLabel } from './machine'
@@ -225,6 +232,68 @@ export function createDraftStore() {
   }
 }
 
+// Permission prompts cannot be aborted. Even a stream returned after cancellation
+// belongs to this attempt and must be released without starting a recorder.
+async function recordVoice(signal: AbortSignal, started: (stop: () => void) => void) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  try {
+    signal.throwIfAborted()
+    const recorder = new MediaRecorder(stream)
+    const chunks: Blob[] = []
+    let timer: number | undefined
+    let finished = false
+    const listeners = new AbortController()
+    const options = { signal: listeners.signal }
+    try {
+      return await new Promise<Blob>((resolve, reject) => {
+        const interrupt = () => reject(Error('recording_interrupted'))
+        const finish = () => {
+          if (finished) return
+          if (recorder.state !== 'recording') return interrupt()
+          finished = true
+          recorder.stop()
+        }
+        signal.addEventListener('abort', interrupt, options)
+        for (const track of stream.getTracks()) {
+          track.addEventListener('mute', interrupt, options)
+          track.addEventListener('ended', interrupt, options)
+        }
+        recorder.ondataavailable = (e) => chunks.push(e.data)
+        recorder.onerror = recorder.onpause = interrupt
+        recorder.onstop = () => {
+          // A lost microphone can still supply a valid partial clip. Only the
+          // user's explicit stop or the time limit may submit audio.
+          if (
+            !finished ||
+            !stream.active ||
+            stream.getTracks().some((t) => t.muted || t.readyState === 'ended')
+          )
+            return interrupt()
+          resolve(new Blob(chunks, { type: recorder.mimeType }))
+        }
+        recorder.start()
+        timer = window.setTimeout(finish, 60000)
+        started(finish)
+      })
+    } finally {
+      clearTimeout(timer)
+      listeners.abort()
+      recorder.ondataavailable = recorder.onerror = recorder.onpause = recorder.onstop = null
+      if (recorder.state !== 'inactive') recorder.stop()
+    }
+  } finally {
+    stream.getTracks().forEach((track) => track.stop())
+  }
+}
+
+const voiceStatus = {
+  off: '',
+  checking: '음성 서버 연결 확인 중…',
+  permission: '마이크 권한 확인 중…',
+  listening: '듣고 있어요. 한 번 더 누르면 받아씁니다.',
+  waiting: '받아쓰는 중…'
+}
+
 export function Assistant({
   section,
   sight,
@@ -245,6 +314,8 @@ export function Assistant({
   pending: boolean
 }) {
   const {
+    client,
+    root,
     workspace,
     character,
     projectId: p,
@@ -272,8 +343,8 @@ export function Assistant({
   const brain = prefs?.brain
   const [fallbackVisible, show] = useState(true)
   const visible = prefs?.portraitVisible ?? fallbackVisible
-  const micReady = !localReview || !!prefs?.voicePort
-  const voiceReady = micReady || /^(Windows|Piper) · /.test(character?.manifest.voice.voiceId ?? '')
+  const serverConfigured = !localReview || !!prefs?.voicePort
+  const canPlay = serverConfigured || /^(Windows|Piper) · /.test(character?.manifest.voice.voiceId ?? '')
   const [emotion, express] = useState<Emotion>('neutral')
   const last = lines.at(-1)
   useEffect(() => {
@@ -319,8 +390,9 @@ export function Assistant({
   const history = useRef<HTMLDivElement>(null)
   const name = character?.manifest.displayName || '아이보'
   const audio = useSpeech(workspace.id)
-  const recorder = useRef<MediaRecorder | null>(null)
-  const [voice, mode] = useState<'listening' | 'waiting' | 'off'>('off')
+  const capture = useRef<{ controller: AbortController; stop?: () => void } | null>(null)
+  const [voice, mode] = useState<keyof typeof voiceStatus>('off')
+  const [voiceError, warn] = useState('')
   const disabled = !writable
   const prompt = !writable
     ? '게스트는 대화를 요청할 수 없습니다.'
@@ -340,7 +412,7 @@ export function Assistant({
         ? 'speaking'
         : lookAt
           ? 'guiding'
-          : pending || voice === 'waiting'
+          : pending || voice !== 'off'
             ? 'thinking'
             : emotion === 'happy'
               ? 'reporting'
@@ -350,78 +422,121 @@ export function Assistant({
   useEffect(() => {
     expand(false)
   }, [slot])
-  const session = useRef(0)
-  useEffect(() => {
-    mode('off')
-    audio.stop()
-    return () => {
-      session.current++
-      const r = recorder.current
-      recorder.current = null
-      if (r) {
-        r.onstop = null
-        if (r.state !== 'inactive') r.stop()
-        r.stream.getTracks().forEach((t) => t.stop())
-      }
+  useLayoutEffect(() => audio.stop, [slot, workspace.id, character?.id, audio.stop])
+  // An OS permission prompt can resolve long after the window was hidden.
+  // Invalidate this attempt at the transition, even if the window is restored immediately.
+  useLayoutEffect(() => {
+    const suspend = () => {
+      audio.stop()
+      if (!capture.current) return
+      capture.current.controller.abort()
+      capture.current = null
+      mode('off')
+      warn('받아쓰기를 중단했어요. 다시 시작하려면 마이크를 누르세요.')
     }
-  }, [slot, character?.id])
+    const onVisibility = () => {
+      if (document.hidden) suspend()
+    }
+    const privateInput = (event: FocusEvent) => {
+      if (event.target instanceof HTMLInputElement && event.target.type === 'password') suspend()
+    }
+    const unwatch = client.watch(() => {
+      if (client.state !== 'online') suspend()
+    })
+    document.addEventListener('focusin', privateInput)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', suspend)
+    window.addEventListener('offline', suspend)
+    return () => {
+      unwatch()
+      document.removeEventListener('focusin', privateInput)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', suspend)
+      window.removeEventListener('offline', suspend)
+    }
+  }, [client, audio.stop])
+  // Draft identity also changes on send, undo and retyping the same text.
+  useLayoutEffect(() => {
+    mode('off')
+    warn('')
+    return () => {
+      capture.current?.controller.abort()
+      capture.current = null
+    }
+  }, [slot, workspace.id, character?.id, prefs?.voicePort, writable, draft])
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight
   }, [slot, lines.length, lines.at(-1)?.id, pending, expanded])
-  const fallback = () => {
-    notify('음성을 사용할 수 없어 텍스트로 전환했습니다.')
-    mode('off')
-    input.current?.focus()
-  }
   function speak(text: string) {
     if (!character) {
       go('studio')
       return
     }
-    void audio.speak({ handle: character.manifest.handle, text, emotion: 'neutral' }).catch(fallback)
+    warn('')
+    void audio.speak({ handle: character.manifest.handle, text, emotion: 'neutral' }).catch(() => {
+      // useSpeech suppresses aborted playback. A playback error must never
+      // reset dictation or move focus away from a newer draft.
+      if (!capture.current && snapshot()[slot] === draft)
+        warn('재생할 수 없어요. 목소리 설정과 연결을 확인하세요.')
+    })
   }
   async function mic() {
-    if (voice === 'listening') {
-      recorder.current?.stop()
+    if (capture.current) {
+      if (voice === 'listening') capture.current.stop?.()
+      else {
+        capture.current.controller.abort()
+        capture.current = null
+        mode('off')
+        input.current?.focus()
+      }
       return
     }
-    const version = ++session.current
-    mode('waiting')
-    let stream: MediaStream | undefined
+    const controller = new AbortController()
+    const { signal } = controller
+    capture.current = { controller }
+    audio.stop()
+    // Unlock playback in the user gesture. Dictation only needs the offline decoder.
+    void enableAudio().catch(() => {})
+    warn('')
+    mode('checking')
+    const reconnect = localReview
+      ? '아이보 설정에서 음성 서버 연결과 포트를 확인하세요.'
+      : '음성 서버 연결을 확인한 뒤 다시 시도하세요.'
+    let guidance = reconnect
     try {
-      audio.stop()
-      await enableAudio()
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      if (version !== session.current) {
-        stream.getTracks().forEach((t) => t.stop())
-        return
-      }
-      const r = (recorder.current = new MediaRecorder(stream))
-      const chunks: Blob[] = []
-      r.ondataavailable = (e) => chunks.push(e.data)
-      r.onstop = async () => {
-        r.stream.getTracks().forEach((t) => t.stop())
-        recorder.current = null
-        mode('waiting')
-        try {
-          const result = await transcribe(workspace.id, new Blob(chunks, { type: r.mimeType }))
-          if (version === session.current) {
-            edit([input.current?.value, result].filter(Boolean).join(' '))
-            mode('off')
-            input.current?.focus()
-          }
-        } catch {
-          if (version === session.current) fallback()
+      const health = await client.request<{ workerReady: boolean; workerSttReady?: boolean }>(
+        root + '/voice/health',
+        {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(6000)])
         }
-      }
-      r.start()
-      mode('listening')
-      window.setTimeout(() => {
-        if (r.state === 'recording') r.stop()
-      }, 60000)
+      )
+      signal.throwIfAborted()
+      if ((health.workerSttReady ?? health.workerReady) !== true) throw Error('stt_unavailable')
+      guidance = '마이크 연결과 녹음 권한을 확인한 뒤 다시 시도하세요.'
+      mode('permission')
+      const recording = await recordVoice(signal, (stop) => {
+        capture.current = { controller, stop }
+        mode('listening')
+      })
+      signal.throwIfAborted()
+      mode('waiting')
+      guidance = reconnect
+      const result = (await transcribe(workspace.id, recording, signal)).trim()
+      if (signal.aborted || snapshot()[slot] !== draft || !input.current) return
+      const next = [text, result].filter(Boolean).join(' ')
+      if (!result) warn('말소리를 인식하지 못했어요. 다시 말씀해 주세요.')
+      else if (next.length > input.current.maxLength) warn('입력할 수 있는 글자 수를 초과했어요.')
+      else edit(next)
+      input.current?.focus()
     } catch {
-      stream?.getTracks().forEach((t) => t.stop())
-      if (version === session.current) fallback()
+      if (signal.aborted || snapshot()[slot] !== draft) return
+      warn(guidance)
+      input.current?.focus()
+    } finally {
+      if (!signal.aborted) {
+        capture.current = null
+        mode('off')
+      }
     }
   }
   function submit(previous?: Line['retry']) {
@@ -593,7 +708,8 @@ export function Assistant({
                   <button
                     className="d-end"
                     title="답변 듣기"
-                    onClick={() => (voiceReady ? speak(l.text) : pc.open('voice'))}
+                    disabled={voice !== 'off'}
+                    onClick={() => (canPlay ? speak(l.text) : pc.open('voice'))}
                   >
                     <Volume2 />
                   </button>
@@ -635,6 +751,11 @@ export function Assistant({
         </div>
       )}
       <div className="d-compose">
+        {(voiceError || voiceStatus[voice]) && (
+          <div className="d-voice-status" role="status">
+            {voiceError || voiceStatus[voice]}
+          </div>
+        )}
         <textarea
           ref={input}
           aria-label="아이보에게 질문"
@@ -643,13 +764,7 @@ export function Assistant({
           disabled={disabled}
           value={text}
           onChange={(e) => edit(e.target.value)}
-          placeholder={
-            voice === 'listening'
-              ? '듣고 있어요…'
-              : voice === 'waiting'
-                ? '음성 처리 중…'
-                : name + '에게 질문하기'
-          }
+          placeholder={name + '에게 질문하기'}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
@@ -659,15 +774,21 @@ export function Assistant({
         />
         <div className="d-row">
           {files.button}
-          {
-            <button
-              title={!micReady ? '음성 설정' : voice === 'listening' ? '녹음 종료' : '음성 입력'}
-              disabled={disabled || voice === 'waiting'}
-              onClick={micReady ? mic : () => pc.open('voice')}
-            >
-              {voice === 'listening' ? <Square /> : <Mic />}
-            </button>
-          }
+          <button
+            title={
+              !serverConfigured
+                ? '음성 설정'
+                : voice === 'listening'
+                  ? '녹음 종료'
+                  : voice === 'off'
+                    ? '음성 입력'
+                    : '음성 입력 취소'
+            }
+            disabled={disabled}
+            onClick={serverConfigured ? mic : () => pc.open('voice')}
+          >
+            {voice === 'off' ? <Mic /> : voice === 'listening' ? <Square /> : <X />}
+          </button>
           <small>Shift + Enter 줄바꿈</small>
           <button
             className="d-end d-primary"

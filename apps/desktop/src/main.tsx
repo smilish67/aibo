@@ -179,6 +179,11 @@ function Shell(props: ShellProps) {
     direct(undefined)
   }
   function openFragment() {
+    if (!localReview && !location.search && location.hash === '#google-inbox') {
+      history.replaceState(history.state, '', location.pathname)
+      go('inbox', 'google')
+      return true
+    }
     const link = channelFragment(new URL(location.href))
     if (!link) return false
     if (link.kind === 'invalid') {
@@ -500,7 +505,6 @@ function Layout({
   const [size, change] = useState(356)
   const mini = collapsed || width < 1100
   const right = clampRightSidebarPanelWidth(size, width, mini ? 50 : 232)
-  const [reauth, banner] = useState(false)
   const [activity, setActivity] = useState<{ label: string }>()
   useEffect(() => {
     setActivity(undefined)
@@ -521,7 +525,7 @@ function Layout({
         spot(e)
         break
       case 'google:reauth':
-        banner(true)
+        inbox.setReauth(true)
         break
       case 'auth:2fa_required':
       case 'auth:approval_required':
@@ -567,6 +571,16 @@ function Layout({
     const el = stage.current!
     if (route) {
       if (route.section !== 'search') el.focus({ preventScroll: true })
+      if (route.section === 'inbox' && route.id === 'google') {
+        return whenVisible(
+          () => el.querySelector<HTMLElement>('[data-aibo-google]'),
+          (target) => {
+            if (document.activeElement !== el) return
+            target.focus({ preventScroll: true })
+            target.scrollIntoView({ block: 'center' })
+          }
+        )
+      }
     } else if (previous.current?.isConnected && !previous.current.closest('[hidden]'))
       previous.current.focus({ preventScroll: true })
   }, [route])
@@ -629,7 +643,7 @@ function Layout({
           </button>
         )}
         <strong className="d-brand">
-          <AudioLines /> Aibo
+          <AudioLines /> 아이보
         </strong>
         <ChevronRight />
         <button className="d-truncate" onClick={() => setModal('account')}>
@@ -649,7 +663,7 @@ function Layout({
         <span className="d-activity d-truncate" role="status" title={activity?.label}>
           {activity?.label}
         </span>
-        {reauth && !localReview && (
+        {inbox.reauth && !localReview && (
           <a className="d-warning" href="/api/google/start">
             Google 다시 연결
           </a>
