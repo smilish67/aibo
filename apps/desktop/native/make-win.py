@@ -225,7 +225,7 @@ def build(local):
                     APP + 'package.json', *(APP + path for path in FILES)}
         if local:
             required.update(APP + name for name in (
-                *LOCAL, 'preload.cjs', 'node_modules/node-pty/prebuilds/win32-x64/conpty.node', 'apps/core/src/main.js', 'node_modules/@aibo/protocol/src/index.js',
+                *LOCAL, 'preload.cjs', 'node_modules/node-pty/prebuilds/win32-x64/conpty.node', 'apps/core/src/main.js', 'apps/core/skills/aibo/SKILL.md', 'node_modules/@aibo/protocol/src/index.js',
                 'node_modules/@aibo/words/src/all.js',
                 'apps/desktop/dist/index.html', 'apps/desktop/dist/aibo-source.zip',
                 'apps/desktop/dist/notices.txt', 'apps/mobile/dist/index.html', 'apps/mobile/dist/sw.js',

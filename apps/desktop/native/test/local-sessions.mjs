@@ -131,7 +131,7 @@ async function errand(t, bundle) {
     const [s] = await (await fetch('/api/workspaces/' + w.id + '/sessions')).json()
     return s
   })
-  await ask(['show_session', { id }])
+  await ask(['open', { thing: id }])
   await expect(page.locator('.d-local-terminal:visible .xterm-rows')).toContainText('실패하는 시험을')
   await page.getByRole('tab', { name: '보드' }).click()
 

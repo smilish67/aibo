@@ -70,7 +70,7 @@ async function journey(t) {
     await expect(page.locator('.st-figure')).toBeVisible()
   })
   await t.test('a question is answered there', async () => {
-    await ask(['permit', 'git push --force origin main'], ['quiet', ['wait', 1500]])
+    await ask(['permit', 'git push --force origin main'], ['wait', 1500])
     await expect(page.locator('.st-ask')).toBeVisible()
     await cover(true)
     she = await out()

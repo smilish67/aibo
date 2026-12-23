@@ -32,12 +32,8 @@ async function canvas(t) {
   const card = (text) => page.locator('article[data-card-id]').filter({ hasText: text })
 
   await ask([
-    'create',
-    {
-      resource: 'document',
-      name: '요금 비교',
-      content: '**가**가 싸요.\n\n| 곳 | 값 |\n| - | - |\n| 가 | 1 |'
-    }
+    'write_document',
+    { title: '요금 비교', text: '**가**가 싸요.\n\n| 곳 | 값 |\n| - | - |\n| 가 | 1 |' }
   ])
   await expect(card('요금 비교').locator('table')).toContainText('가')
   t.diagnostic('A page written by Aibo is on the canvas, formatted')

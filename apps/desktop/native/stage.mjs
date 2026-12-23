@@ -1,5 +1,5 @@
 // Run only at build time against a disposable npm install. The utility process
-// needs plain ESM, including its worker threads, without a host-platform loader.
+// needs plain ESM, also in its worker threads, without a host-platform loader.
 import { readFileSync, writeFileSync, renameSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -24,17 +24,6 @@ for (const folder of ['apps/core', 'packages/protocol', 'packages/adapters', 'pa
     rmSync(file)
   }
 }
-
-// Replace the Arcadia worker's explicit TS loader with its compiled import.
-const reader = join(root, 'apps/core/src/arcadia/reader.mjs')
-const worker = readFileSync(reader, 'utf8')
-const loader = "import { tsImport } from 'tsx/esm/api'"
-const load = "const { verifyBatch } = await tsImport('./patterns.ts', import.meta.url)"
-assert(worker.includes(loader) && worker.includes(load))
-writeFileSync(
-  reader,
-  worker.replace(loader, "import { verifyBatch } from './patterns.js'").replace(load, '')
-)
 
 // Zip extraction on Windows must not depend on workspace junctions.
 for (const name of ['protocol', 'words']) {

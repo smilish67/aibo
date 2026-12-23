@@ -12,22 +12,32 @@ import electron from 'electron'
 import { instruction } from './instruction.mjs'
 
 const origin = 'http://127.0.0.1:4310'
-const update = '검토 세션을 열게요.'
+const update = '검토할 자료를 열게요.'
 
-// Only the model endpoint is synthetic. Require both tool observations on
-// the follow-up request, without inspecting or recording user text.
-async function startModel(t) {
-  const calls = [
-    ['speak', { text: update }],
-    ['work', { action: 'start', title: '자료 검토' }]
-  ].map(([name, args]) => ({
+/** A page of the web on this computer, which is all the network there is. */
+async function serve(t, html) {
+  const server = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    res.end(html)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return 'http://127.0.0.1:' + server.address().port + '/'
+}
+
+// Only the model endpoint is synthetic. It has the server look at a page its own browser may open,
+// which leaves a session on the canvas, and needs the result of that before it answers. What the
+// person said is neither inspected nor recorded.
+async function startModel(t, page) {
+  const call = {
     id: randomUUID(),
     type: 'function',
-    function: { name, arguments: JSON.stringify(args) }
-  }))
+    function: { name: 'open', arguments: JSON.stringify({ thing: page }) }
+  }
   const responses = [
-    { message: { content: null, tool_calls: calls }, finish_reason: 'tool_calls' },
-    { message: { content: '검토할 자료를 선택해 주세요.' }, finish_reason: 'stop' }
+    { message: { content: update, tool_calls: [call] }, finish_reason: 'tool_calls' },
+    { message: { content: '검토할 곳을 알려 주세요.' }, finish_reason: 'stop' }
   ]
   const observations = []
   const server = createServer(async (req, res) => {
@@ -36,9 +46,8 @@ async function startModel(t) {
       const chunks = []
       for await (const chunk of req) chunks.push(chunk)
       if (choice?.finish_reason === 'stop') {
-        const { messages } = JSON.parse(Buffer.concat(chunks))
-        for (const m of messages.slice(-2))
-          observations.push([m.tool_call_id, JSON.parse(m.content).observation.status])
+        const { tool_call_id, content } = JSON.parse(Buffer.concat(chunks)).messages.at(-1)
+        observations.push([tool_call_id, JSON.parse(content).status])
       }
       if (!choice) throw Error()
       res.setHeader('content-type', 'application/json')
@@ -53,16 +62,13 @@ async function startModel(t) {
   t.after(() => server.close())
   return {
     url: 'http://127.0.0.1:' + server.address().port,
-    done: () =>
-      assert.deepEqual(observations, [
-        [calls[0].id, 'playing'],
-        [calls[1].id, 'result']
-      ])
+    done: () => assert.deepEqual(observations, [[call.id, 'displayed']])
   }
 }
 
 async function startCore(t) {
-  const model = await startModel(t)
+  const materials = await serve(t, '<title>자료</title><p>검토할 자료</p>')
+  const model = await startModel(t, materials)
   const core = spawn(process.execPath, ['--import', 'tsx', 'apps/core/src/main.ts'], {
     cwd: '../../..',
     stdio: 'ignore',
@@ -70,6 +76,7 @@ async function startCore(t) {
       ...process.env,
       AIBO_MODEL_URL: model.url,
       AIBO_MODEL: 'desktop-fixture',
+      AIBO_BROWSER_ORIGINS: new URL(materials).origin,
       DATABASE_URL: 'sqlite:' + join(process.env.HOME, 'core.sqlite'),
       DATA_ROOT: join(process.env.HOME, 'data')
     }
@@ -181,14 +188,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   }
   await project('기록실', 'DOC')
   await addTab('웹 브라우저')
-  const preview = createServer((_req, res) => {
-    res.setHeader('Content-Type', 'text/html')
-    res.end('<p>Preview</p>')
-  })
-  preview.listen(0, '127.0.0.1')
-  await once(preview, 'listening')
-  t.after(() => preview.close())
-  const local = 'http://127.0.0.1:' + preview.address().port + '/'
+  const local = await serve(t, '<p>Preview</p>')
   await field('웹 주소').fill(local)
   await field('웹 주소').press('Enter')
   const frame = desk.frameLocator('iframe')
@@ -267,21 +267,19 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     return path === '/instructions' ? instruction(res) : res.json()
   }
   const chat = field('아이보에게 질문')
-  await chat.fill('자료 검토 작업을 시작해 줘')
-  const { progress, result: reply } = await submit('/instructions', () => chat.press('Enter'))
+  await chat.fill('검토할 자료 좀 보여 줘')
+  const { progress } = await submit('/instructions', () => chat.press('Enter'))
   model.done()
-  assert.deepEqual(
-    progress.map((frame) => frame.type),
-    ['speak']
-  )
-  assert.equal(progress[0].text, update)
-  assert.match(reply.text, /“자료 검토” 세션을 열었어요/)
-  await page.getByTestId('right-amadeus-panel').getByText(update, { exact: true }).waitFor()
+  // She says what she is about to do before she does it.
+  assert.equal(progress.find((frame) => frame.type === 'speak')?.text, update)
   const anchors = await read(root + '/anchors')
   assert.equal(anchors.length, 1)
   const [anchor] = anchors
-  assert.equal(anchor.id, reply.anchorId)
-  assert.equal(anchor.title, '자료 검토')
+  const [pageId] = anchor.ownedTabIds
+  assert.equal(anchor.ownedTabIds.length, 1)
+  // The page is in front of the person, and its session stands on the canvas.
+  await page.getByRole('tab', { name: '127.0.0.1', exact: true, selected: true }).waitFor()
+  await tab('보드').click()
   assert.match(anchor.colorAccent, /^#[a-f0-9]{6}$/i)
   const rgb = anchor.colorAccent
     .slice(1)
@@ -317,7 +315,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   const path = '/anchors/' + anchor.id
   const waiting = await submit(path + '/takeover', () => button('제어권 인수').click())
   assert.equal(waiting.status, 'waiting_approval')
-  assert.deepEqual(waiting.ownedTabIds, [webId, noteId])
+  assert.deepEqual(waiting.ownedTabIds, [pageId, webId, noteId])
   await button('제어권 반환').waitFor()
   await card.getByText('승인 대기').waitFor()
   assert.equal(await field('노트 편집').inputValue(), '검토할 내용')

@@ -219,7 +219,7 @@ async function journey(t) {
     await bar.getByRole('tab').first().click()
     const known = (await bar.getByRole('tab').count()) - 1
     const asked = ask(['look_at_page', { url: shop + 'cart' }], ['wait', 300])
-    await expect(card).toContainText('shop.example, 제가 대신 써도 될까요?')
+    await expect(card).toContainText(new URL(shop).host + ', 제가 대신 써도 될까요?')
     await shoot('may')
     await answer('늘 괜찮아요')
     await asked
@@ -254,7 +254,7 @@ async function journey(t) {
 
   await t.test('it goes on without a window in sight, and stops with the tab', async () => {
     const url = at('127.0.0.1') + '/away'
-    await ask(['open_url', { url }])
+    await ask(['open', { thing: url }])
     await expect(tab('연습장').last()).toHaveAttribute('aria-selected', 'true')
     await ask(['look_at_page', {}])
     const [seen] = await spoken()
