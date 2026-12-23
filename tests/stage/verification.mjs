@@ -11,6 +11,9 @@ export async function startVerification(docker, cid) {
         if (valid && this.value === '') fetch('/cleared', {method:'POST'})
       })
     })</script>`
+  // Asks for a login and for no code, so that opening it sends nothing to a device.
+  const login = `<!doctype html><meta charset="utf-8"><title>아이보 로그인 시험</title>
+    <label>실습 전용 비밀번호<input type="password"></label>`
   docker(
     'exec',
     '-d',
@@ -26,6 +29,9 @@ export async function startVerification(docker, cid) {
       else if(req.url==='/check') {
         res.setHeader('content-type','text/html;charset=utf-8')
         res.end(${JSON.stringify(html)})
+      } else if(req.url==='/login') {
+        res.setHeader('content-type','text/html;charset=utf-8')
+        res.end(${JSON.stringify(login)})
       } else res.writeHead(404).end()
     }).listen(4594,'127.0.0.1')
   `

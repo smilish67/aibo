@@ -4,15 +4,15 @@ import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { ServerEvent } from '@aibo/protocol'
 import { voiceRecord } from '../../apps/core/src/characters/stream.ts'
-import { checkPlanner, syntheticSelection } from './planner-fixture.ts'
+import { checkStageModel, syntheticSelection } from './stage-model.ts'
 
 assert.equal(process.env.AIBO_ISOLATED_LAB, '1', 'Use a disposable Core with an empty database')
 const origin = new URL(process.env.AIBO_TEST_ORIGIN!)
 assert.match(origin.hostname, /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/)
 const handle = process.env.TEST_CHARACTER ?? 'amadeus'
 let cookie = ''
-async function call(path: string, payload?: object) {
-  const headers = new Headers({ origin: origin.origin, cookie })
+async function call(path: string, payload?: object, accept = '*/*') {
+  const headers = new Headers({ origin: origin.origin, cookie, accept })
   const body = payload instanceof FormData ? payload : payload ? JSON.stringify(payload) : undefined
   if (typeof body === 'string') headers.set('content-type', 'application/json')
   const res = await fetch(new URL(path, origin), {
@@ -113,27 +113,24 @@ try {
     cardType: 'material',
     payload: { title: '회의 일정', text: '회의는 오후 세 시입니다.' }
   })
-  checkPlanner((await json(base + '/assistant/read-access')).provider, 'selection')
+  checkStageModel((await json(base + '/assistant/read-access')).provider, 'selection')
   const id = randomUUID()
-  const response = await json(route + '/instructions', {
-    id,
-    prompt: text,
-    projectId: p,
-    blockIds: [note.id]
-  })
+  const turn = await call(
+    route + '/instructions',
+    { id, prompt: text, projectId: p, blockIds: [note.id] },
+    'application/x-ndjson'
+  )
+  const frames = (await turn.text())
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+  const response = frames.at(-1).result
   assert.equal(response.id, id)
   assert.ok(response.text === syntheticSelection, 'Expected the synthetic card reply from Core')
-  assert.ok(
-    response.links?.some(
-      (link: { kind: string; id?: string }) => link.kind === 'board' && link.id === note.id
-    )
-  )
+  assert.ok(frames.some((f) => f.type === 'show' && f.link.kind === 'board' && f.link.id === note.id))
   await speak(response.text, 'happy')
-  assert.ok(
-    events.some((e) => e.type === 'aibo:spotlight' && e.requestId === id && e.blockId === note.id)
-  )
   console.log(
-    'Private Tailscale round trip passed. Verified session, STT, synthetic reply playback and selected card spotlight.'
+    'Private Tailscale round trip passed. Verified session, STT, synthetic reply playback and the selected card shown.'
   )
 } finally {
   ws.terminate()
