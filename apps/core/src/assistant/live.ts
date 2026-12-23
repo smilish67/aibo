@@ -856,10 +856,10 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       if (p && run.touched.length) {
         const now = await glance(ctx, a, p).catch(() => entry.glance)
         for (const link of run.touched) {
-          if (!('id' in link) || !link.id) continue
-          const line = now.get(link.id)
-          if (line) entry.glance.set(link.id, line)
-          else entry.glance.delete(link.id)
+          const key = link.kind + ':' + ('id' in link ? link.id : '')
+          const line = now.get(key)
+          if (line) entry.glance.set(key, line)
+          else entry.glance.delete(key)
         }
       }
       return { answer, link: run.last, spoken, trail: work.trail() }

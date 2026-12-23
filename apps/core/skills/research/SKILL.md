@@ -1,6 +1,6 @@
 ---
 name: research
-description: Finding out something on which a decision hangs: comparing options, looking into a market, a technology or a question with several sides.
+description: 'Finding out something on which a decision hangs: comparing options, looking into a market, a technology or a question with several sides.'
 ---
 
 # Research that settles something

@@ -1,6 +1,6 @@
 ---
 name: operate
-description: Working inside a website or a Windows program with your own hands: filling in, clicking through, booking, changing settings, reading what only a signed-in page shows. Read it before a task with more than a few steps there. Not for reading public pages, and not for files or commands.
+description: 'Working inside a website or a Windows program with your own hands: filling in, clicking through, booking, changing settings, reading what only a signed-in page shows. Read it before a task with more than a few steps there. Not for reading public pages, and not for files or commands.'
 metadata:
   tools: look_at_page use_page look_at_app use_app hand_over
 ---

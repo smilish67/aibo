@@ -27,7 +27,10 @@ const filesUnder = async (folder: string) =>
 test('every skill that is shipped is in order', async () => {
   const skills = await loadSkills()
   assert.ok(skills.size)
-  const { tools } = catalogue(skills)
+  const { tools, list } = catalogue(skills)
+  // A skill also explains what the arguments of a tool are for.
+  const given = JSON.stringify(list.map(({ inputSchema }) => inputSchema))
+  const known = (word: string) => tools.has(word) || agents.has(word) || given.includes(`"${word}":`)
   for (const skill of skills.values()) {
     for (const name of skill.tools) assert.ok(tools.has(name), `${skill.name} names no tool: ${name}`)
     const own = join(shelf, skill.name)
@@ -43,7 +46,7 @@ test('every skill that is shipped is in order', async () => {
       }
       if (!file.endsWith('.md')) continue
       for (const [, word] of (await readFile(file, 'utf8')).matchAll(/`([a-z]+(?:_[a-z]+)+)\b[^`\n]*`/g))
-        assert.ok(tools.has(word) || agents.has(word), `${skill.name}/${path} names no tool: ${word}`)
+        assert.ok(known(word), `${skill.name}/${path} names no tool: ${word}`)
     }
   }
   assert.equal(skillIndex(skills).split('\n').length, skills.size)

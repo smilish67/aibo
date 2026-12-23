@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Handing longer development work to coding agents in sessions of their own, steering them and checking what comes back. Read it before you start a session or split work over several. Not for what you finish yourself in a few minutes.
+description: 'Handing longer development work to coding agents in sessions of their own, steering them and checking what comes back. Read it before you start a session or split work over several. Not for what you finish yourself in a few minutes.'
 metadata:
   tools: start_session look_at_session tell_session end_session
 ---

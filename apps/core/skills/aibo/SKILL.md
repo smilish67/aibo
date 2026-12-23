@@ -1,6 +1,6 @@
 ---
 name: aibo
-description: Carrying a whole piece of work through this app, and knowing the app itself. Read it before you turn an idea, notes or a document into a plan and issues, set up or reorganise a project, bring a plan up to date, give an overview, or explain what the app can do and where. Not for one issue, one lookup or small talk.
+description: 'Carrying a whole piece of work through this app, and knowing the app itself. Read it before you turn an idea, notes or a document into a plan and issues, set up or reorganise a project, bring a plan up to date, give an overview, or explain what the app can do and where. Not for one issue, one lookup or small talk.'
 metadata:
   tools: set_up put_on_canvas arrange_canvas put_away
 ---
