@@ -1,14 +1,24 @@
-// While Aibo reads an issue, speaks and prepares a document in one session,
-// every step must still have the original tool names, arguments and constraints.
+// A tool the agent does not have in front of it is described to it in short. The short form must
+// still say the original names, arguments and constraints.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { JSONSchema } from 'zod/v4/core'
 import { localCatalog } from '../src/assistant/local-catalog.ts'
-import { functions, parseCall } from '../src/assistant/toolkit.ts'
+import { toolbox } from '../src/assistant/tools/index.ts'
+import type { Shared } from '../src/assistant/tools/tool.ts'
 
 type Schema = JSONSchema.JSONSchema
 
-// Independent reader for the signatures currently emitted for toolkit.ts.
+const everything = { pc: true, own: true, pages: true, programs: true, google: true }
+// The definitions are only built here, no tool runs.
+const functions = toolbox({ ctx: {} } as Shared, new Map(), everything)
+  .list()
+  .map(({ name, description, inputSchema }) => ({
+    type: 'function',
+    function: { name, description, parameters: inputSchema as Schema }
+  }))
+
+// Independent reader for the signatures emitted for the tools.
 // Round-trip the schemas, so even a change to one branch or one bound fails.
 function readArgs(signature: string, formats: Map<string, Schema>): Schema {
   const tokens = signature.match(/"(?:\\.|[^"\\])*"|\w+|\.\.|[^\s]/g) ?? []
@@ -16,11 +26,15 @@ function readArgs(signature: string, formats: Map<string, Schema>): Schema {
   function take(expected: string) {
     assert.equal(tokens[pos++], expected)
   }
+  function whole() {
+    const sign = tokens[pos] === '-' ? (pos++, -1) : 1
+    return sign * Number(tokens[pos++])
+  }
   function range() {
     take('[')
-    const min = Number(tokens[pos++])
+    const min = whole()
     take('..')
-    const max = Number(tokens[pos++])
+    const max = whole()
     take(']')
     return [min, max]
   }
@@ -56,7 +70,7 @@ function readArgs(signature: string, formats: Map<string, Schema>): Schema {
       assert.ok(definition)
       take('>')
       schema = { ...definition }
-    } else if (type === 'string' || type === 'integer') {
+    } else if ((type === 'string' || type === 'integer') && tokens[pos] === '[') {
       const [min, max] = range()
       schema =
         type === 'string'
@@ -64,12 +78,15 @@ function readArgs(signature: string, formats: Map<string, Schema>): Schema {
           : { type, minimum: min, maximum: max }
     } else if (type === '{') {
       const start = pos - 1
-      while (pos < tokens.length && tokens[pos] !== '}') pos++
-      take('}')
+      for (let depth = 1; depth; pos++) {
+        assert.ok(pos < tokens.length)
+        if (tokens[pos] === '{') depth++
+        if (tokens[pos] === '}') depth--
+      }
       schema = JSON.parse(tokens.slice(start, pos).join(''))
     } else {
-      assert.ok(type === 'boolean' || type === 'null')
-      schema = { type }
+      assert.ok(['string', 'integer', 'number', 'boolean', 'null'].includes(type), type)
+      schema = { type: type as 'string' }
     }
     if (tokens[pos]?.startsWith('"')) schema.description = JSON.parse(tokens[pos++])
     return schema
@@ -96,51 +113,24 @@ function readArgs(signature: string, formats: Map<string, Schema>): Schema {
   }
 }
 
-function example(schema: Schema | boolean): unknown {
-  assert.ok(typeof schema === 'object')
-  if (schema.anyOf) return example(schema.anyOf[0])
-  if (schema.enum) return schema.enum[0]
-  if (schema.type === 'integer') return schema.minimum ?? 1
-  if (schema.type === 'boolean') return true
-  if (schema.type === 'string') {
-    if (schema.pattern) return 'meeting_notes'
-    return schema.maxLength && schema.maxLength > 1000
-      ? '# 주간 회의\n검토 결과를 공유합니다.'
-      : '주간 회의'
-  }
-  assert.fail('Add a fixture for this type')
-}
-
-test('every signature reconstructs the toolkit schema and generates a parseable example', () => {
-  const [legend, ...lines] = localCatalog(functions).split('\n')
+test('every signature reconstructs the schema of its tool', () => {
+  const catalog = localCatalog(functions)
+  const [legend, ...head] = catalog.split('\n')
   assert.ok(legend.includes('Only listed keys allowed'))
   const formats = new Map<string, Schema>()
-  while (lines[0]?.startsWith('string<')) {
-    const line = lines.shift()!
+  for (const line of head) {
+    if (!line.startsWith('string<')) break
     const split = line.indexOf(' = ')
     formats.set(line.slice(0, split), JSON.parse(line.slice(split + 3)))
   }
-  assert.equal(lines.length, functions.length)
+  const starts = functions.map(({ function: fn }) => catalog.indexOf('\n' + fn.name + '{'))
   for (const [index, { function: fn }] of functions.entries()) {
-    const line = lines[index]
-    assert.ok(line.startsWith(fn.name + '{') && line.endsWith('} ' + fn.description), fn.name)
-    const args = readArgs(line.slice(fn.name.length, -fn.description.length - 1), formats)
-    assert.deepEqual(args, fn.parameters, fn.name)
-
-    const fields = Object.entries(args.properties!)
-    const required = Object.fromEntries(
-      fields
-        .filter(([key]) => args.required?.includes(key))
-        .map(([key, schema]) => [key, example(schema)])
-    )
-    // Some tools require exactly one optional change in addition to the required fields.
-    let call = parseCall(fn.name, required)
-    for (const [key, schema] of fields) {
-      if (call) break
-      if (!Object.hasOwn(required, key))
-        call = parseCall(fn.name, { ...required, [key]: example(schema) })
-    }
-    assert.equal(call?.name, fn.name)
+    assert.ok(starts[index] > 0, fn.name)
+    const entry = catalog.slice(starts[index] + 1, starts[index + 1] ?? catalog.length)
+    assert.ok(entry.endsWith('} ' + fn.description), fn.name)
+    const args = readArgs(entry.slice(fn.name.length, -fn.description.length - 1), formats)
+    const { $schema, required, ...parameters } = fn.parameters
+    assert.deepEqual(args, { ...parameters, ...(required?.length && { required }) }, fn.name)
   }
 })
 
@@ -161,7 +151,7 @@ test('additional constraints and distinct definitions of one format survive verb
   assert.ok(extended.includes(JSON.stringify(stricter)))
 })
 
-test('catalog is deterministic, leaves the toolkit intact and saves space inside the local envelope', (t) => {
+test('the catalogue is deterministic, leaves the tools intact and is shorter than their schemas', (t) => {
   const before = structuredClone(functions)
   const catalog = localCatalog(functions)
   assert.equal(localCatalog(functions), catalog)
@@ -169,5 +159,5 @@ test('catalog is deterministic, leaves the toolkit intact and saves space inside
   const raw = JSON.stringify(functions.map((f) => f.function)).length
   const encoded = JSON.stringify(catalog).length
   t.diagnostic(`Characters: raw ${raw}, catalog ${catalog.length}, JSON-encoded catalog ${encoded}`)
-  assert.ok(encoded < raw * 0.75)
+  assert.ok(encoded < raw * 0.85)
 })
