@@ -15,10 +15,32 @@ import { installApps } from '../../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
 import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
 import { installBrowser } from '../../../apps/core/src/browser/index.ts'
+import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
 
 // This file runs in a dedicated node --test process. Leave all external services disconnected.
 for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'GOOGLE_CLIENT_ID', 'AIBO_MODEL_URL', 'AIBO_MODEL_KEY'])
   delete process.env[key]
+
+/**
+ * Plays the model behind Aibo. Each time it is asked, the next turn is its answer: words, calls of
+ * Aibo's tools, or a function that gets what it was asked and returns one of them.
+ * @param {(import('../../../apps/core/test/stand-in-endpoint.ts').Answer | Function)[]} turns
+ */
+async function model(t, turns) {
+  let unexpected = 0
+  const { asked } = await standIn(t, {
+    async answer(request) {
+      const next = turns.shift()
+      if (!next) unexpected++
+      return typeof next === 'function' ? next(request) : (next ?? { text: '' })
+    }
+  })
+  t.after(() => {
+    assert.equal(unexpected, 0, 'The model was asked more often than expected')
+    assert.equal(turns.length, 0, 'Turns that were never asked for')
+  })
+  return asked
+}
 
 async function core(data, site, companion) {
   if (site) {
@@ -26,6 +48,7 @@ async function core(data, site, companion) {
     process.env.AIBO_BROWSER_ORIGINS = site
   }
   const db = await connect('sqlite:' + join(data, 'core.sqlite'))
+  let ctx
   const app = await createApp(
     db,
     [
@@ -37,11 +60,14 @@ async function core(data, site, companion) {
       installApps,
       installArcadia,
       ...(site ? [installBrowser] : []),
-      companion ?? installAssistant
+      companion ?? installAssistant,
+      async (context) => {
+        ctx = context
+      }
     ],
     data
   )
-  return app
+  return { app, ctx }
 }
 
 // The stage only shows the current line. A file that reads the whole
@@ -53,9 +79,10 @@ export async function showHistory(page) {
   if ((await history.getAttribute('aria-pressed')) !== 'true') await history.click()
 }
 
-export async function desktop(t, site, { empty = false, companion } = {}) {
+export async function desktop(t, site, { empty = false, companion, aibo } = {}) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
-  let app, browser
+  let app, browser, ctx
+  const asked = aibo && (await model(t, aibo))
   const errors = []
   t.after(async () => {
     try {
@@ -69,7 +96,7 @@ export async function desktop(t, site, { empty = false, companion } = {}) {
     }
     assert.deepEqual(errors, [])
   })
-  app = await core(data, site, companion)
+  ;({ app, ctx } = await core(data, site, companion))
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   browser = await chromium.launchPersistentContext(join(data, 'profile'), {
     headless: true,
@@ -239,7 +266,9 @@ export async function desktop(t, site, { empty = false, companion } = {}) {
     frame,
     id,
     ws,
-    root
+    root,
+    ctx,
+    asked
   }
 }
 
