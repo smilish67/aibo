@@ -177,7 +177,7 @@ test('a server opens an allowed site in its own browser and hands a login to its
   ])
   assert.deepEqual([elsewhere.status, query.status, secret.status], ['refused', 'refused', 'refused'])
   assert.doesNotMatch(query.message + secret.message, /avoidthis|private/)
-  assert.deepEqual(site.paths, [])
+  assert.equal(site.paths.length, 0)
   assert.deepEqual(await api(project + '/anchors'), [])
 
   const [first, repeated] = await open([site.origin + '/docs', site.origin + '/docs'], 'inspect')
