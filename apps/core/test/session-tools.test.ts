@@ -11,6 +11,7 @@ import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import type { WorkSession } from '../src/desktop/work-sessions.ts'
 import { installWork } from '../src/work/index.ts'
+import { asking } from './asking.ts'
 import { fakeAgent } from './fake-agy.ts'
 import { live } from './live.ts'
 
@@ -173,6 +174,31 @@ test(
       // Codex left by hand. Where its conversation is was never found, so it is gone from the list.
       await state(id, { alive: false, exitCode: 0 })
       assert.deepEqual(await list(), [])
+    })
+
+    await t.test('a session is shown by its id, in the project it belongs to', async () => {
+      const [{ id: session }] = answers(
+        await ask(['start_session', { title: '보여 줄 일', task: '해 줘', agent: 'claude' }])
+      ).map((one) => one.data)
+      await state(session, { state: 'working', app: 'claude-code' })
+      const { frames, said } = await asking({ origin, project, owner, base, p })([
+        ['open', { thing: session }]
+      ])
+      assert.equal(said[0].status, 'displayed')
+      assert.deepEqual(
+        frames.filter((f) => f.type === 'tab').map((f) => f.tabId),
+        [session]
+      )
+      const other = await owner.api(base + '/projects', 'POST', { name: '정원', keyPrefix: 'GD' })
+      const elsewhere = await asking({
+        origin,
+        project: base + '/projects/' + other.id,
+        owner,
+        base,
+        p: other.id
+      })([['open', { thing: session }]])
+      assert.match(elsewhere.said[0].message, /another project/)
+      await owner.api(base + '/sessions/' + session + '/end', 'POST', {})
     })
 
     await t.test('what the app cut off is told next time, what the person ended is not', async () => {

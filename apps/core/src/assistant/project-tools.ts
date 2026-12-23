@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { Color, Label, type AssistantLink } from '@aibo/protocol'
+import { Color, Label, type AssistantLink, type Channel } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
@@ -51,13 +51,149 @@ export type ProjectCall = {
   [K in keyof typeof projectTools]: { name: K; args: z.output<(typeof projectTools)[K]['args']> }
 }[keyof typeof projectTools]
 
-const same = (a: string, b: string) =>
+export const same = (a: string, b: string) =>
   a.normalize('NFKC').trim().toLowerCase() === b.normalize('NFKC').trim().toLowerCase()
-class Refused extends Error {}
+export class Refused extends Error {}
 const refuse = (why: string): never => {
   throw new Refused(why)
 }
 type Row = Record<'id' | 'name', string> & Record<string, string | null>
+export type Group = z.output<(typeof projectTools)['change_groups']['args']>['groups'][number]
+
+/** Makes, changes or removes one cycle, module or label, and says how that is taken back. */
+export async function changeGroup(ctx: Context, a: Actor, p: string, wish: Group) {
+  const { db } = ctx
+  const table = sql.identifier(kinds[wish.kind])
+  const name = wish.rename ?? wish.name
+  if (scrub(name) !== name) refuse('This looks like it holds a secret. Not saved.')
+  const rows = await db.rows<Row>(sql`SELECT * FROM ${table} WHERE project_id=${p} ORDER BY name,id`)
+  const row = rows.find((r) => same(r.name, wish.name))
+  if (wish.remove) {
+    if (!row) refuse('There are: ' + (rows.map((r) => r.name).join(', ') || 'none'))
+    const { trashId } = await trashCatalog(ctx, a, p, kinds[wish.kind], row!.id)
+    return { did: 'removed' as const, back: () => restoreTrash(ctx, a, p, trashId) }
+  }
+  if (wish.kind === 'label' && rows.some((r) => r.id !== row?.id && same(r.name, name)))
+    refuse('There is a label with this name already.')
+  const values: Record<string, string | null> =
+    wish.kind === 'cycle'
+      ? {
+          name,
+          start_date: wish.start === undefined ? (row?.start_date ?? null) : wish.start,
+          end_date: wish.end === undefined ? (row?.end_date ?? null) : wish.end,
+          status: row?.status ?? 'planned'
+        }
+      : wish.kind === 'module'
+        ? { name, description: wish.description ?? row?.description ?? '' }
+        : { name, color: wish.color ?? row?.color ?? '#888cff' }
+  if (values.start_date && values.end_date && values.start_date > values.end_date)
+    refuse('It would end before it starts.')
+  const columns = Object.entries(values)
+  const put = (id: string, values: [string, string | null][]) =>
+    db.rows(
+      sql`UPDATE ${table} SET ${sql.join(
+        values.map(([name, value]) => sql`${sql.identifier(name)}=${value}`),
+        sql`,`
+      )} WHERE id=${id} AND project_id=${p}`
+    )
+  if (row) {
+    const changed = columns.filter(([name, value]) => (row[name] ?? null) !== value)
+    if (!changed.length) return { did: 'same' as const }
+    await put(row.id, changed)
+    const { id } = row
+    const back = async () => {
+      const now = await db.one<Row>(sql`SELECT * FROM ${table} WHERE id=${id} AND project_id=${p}`)
+      const own = changed.filter(([name, value]) => now && (now[name] ?? null) === value)
+      if (own.length)
+        await put(
+          id,
+          own.map(([name]) => [name, row[name] ?? null])
+        )
+      if (own.length < changed.length) fail(409, 'edit_conflict')
+    }
+    return { did: 'changed' as const, back }
+  }
+  const id = randomUUID()
+  await db.rows(
+    sql`INSERT INTO ${table}(id,project_id,${sql.join(
+      columns.map(([name]) => sql.identifier(name)),
+      sql`,`
+    )}) VALUES(${id},${p},${sql.join(
+      columns.map(([, value]) => sql`${value}`),
+      sql`,`
+    )})`
+  )
+  const back = async () => {
+    const used =
+      wish.kind === 'label'
+        ? sql`SELECT 1 FROM issue_labels WHERE label_id=${id}`
+        : sql`SELECT 1 FROM active_issues WHERE ${sql.identifier(wish.kind + '_id')}=${id}`
+    const now = await db.one<Row>(sql`SELECT * FROM ${table} WHERE id=${id} AND project_id=${p}`)
+    // Somebody changed it or put it to use meanwhile.
+    const touched = now && columns.some(([name, value]) => (now[name] ?? null) !== value)
+    if (touched || (await db.one(used))) fail(409, 'edit_conflict')
+    await trashCatalog(ctx, a, p, kinds[wish.kind], id)
+  }
+  return { did: 'made' as const, back }
+}
+
+export async function renameRoom(
+  ctx: Context,
+  a: Actor,
+  room: Channel,
+  to: string,
+  undoable: (change: Change) => void
+): Promise<AssistantLink> {
+  if (room.createdBy !== a.user.id) refuse('Only who made this channel can rename it.')
+  const call = async (name: string, from?: string) => {
+    await ctx.security.guard(a, {
+      tier: 1,
+      action: 'channel.edit',
+      projectId: room.projectId ?? undefined,
+      label: tr('Rename a channel')
+    })
+    await ctx.db.transaction(async (tx) => {
+      const current = await getChannel(tx, a, room.id, true)
+      if (current.createdBy !== a.user.id) fail(403, 'not_channel_owner')
+      if (from !== undefined && current.name !== from) fail(409, 'edit_conflict')
+      await tx.rows(sql`UPDATE channels SET name=${name} WHERE id=${room.id} AND archived_at IS NULL`)
+    })
+    await announce(ctx, a, { type: 'channel:changed', channelId: room.id })
+  }
+  await call(to)
+  undoable({ what: tr('Channel'), ids: [room.id], verb: tr('renamed'), back: () => call(room.name, to) })
+  return { kind: 'channel', id: room.id, label: '#' + to }
+}
+
+export async function renameProject(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  to: string,
+  undoable: (change: Change) => void
+): Promise<AssistantLink> {
+  const before = await ctx.db.one<{ name: string }>(
+    sql`SELECT name FROM projects WHERE id=${p} AND workspace_id=${a.workspaceId}`
+  )
+  if (!before) return refuse('No project is open.')
+  const call = async (name: string, from?: string) => {
+    await ctx.security.guard(a, {
+      tier: 1,
+      action: 'project.edit',
+      projectId: p,
+      label: tr('Rename the project')
+    })
+    const done = await ctx.db.one(
+      sql`UPDATE projects SET name=${name} WHERE id=${p} AND workspace_id=${a.workspaceId}
+        ${from === undefined ? sql.empty() : sql`AND name=${from}`} RETURNING id`
+    )
+    if (!done) fail(409, 'edit_conflict')
+    await catalogChanged(ctx, a, p)
+  }
+  await call(to)
+  undoable({ what: tr('Project'), ids: [p], verb: tr('renamed'), back: () => call(before.name, to) })
+  return { kind: 'project', projectId: p, label: to }
+}
 
 export async function useProject(
   ctx: Context,
@@ -89,85 +225,11 @@ export async function useProject(
     const backs: (() => Promise<unknown>)[] = []
     const done: { kind: string; name: string; did?: string; refused?: string }[] = []
     for (const wish of groups) {
-      const table = sql.identifier(kinds[wish.kind])
       const entry = { kind: wish.kind, name: wish.rename ?? wish.name }
       try {
-        if (scrub(entry.name) !== entry.name) refuse('This looks like it holds a secret. Not saved.')
-        const rows = await db.rows<Row>(
-          sql`SELECT * FROM ${table} WHERE project_id=${p} ORDER BY name,id`
-        )
-        const row = rows.find((r) => same(r.name, wish.name))
-        if (wish.remove) {
-          if (!row) refuse('There are: ' + (rows.map((r) => r.name).join(', ') || 'none'))
-          const { trashId } = await trashCatalog(ctx, a, p, kinds[wish.kind], row!.id)
-          backs.push(() => restoreTrash(ctx, a, p, trashId))
-          done.push({ ...entry, did: 'removed' })
-          continue
-        }
-        if (wish.kind === 'label' && rows.some((r) => r.id !== row?.id && same(r.name, entry.name)))
-          refuse('There is a label with this name already.')
-        const values: Record<string, string | null> =
-          wish.kind === 'cycle'
-            ? {
-                name: entry.name,
-                start_date: wish.start === undefined ? (row?.start_date ?? null) : wish.start,
-                end_date: wish.end === undefined ? (row?.end_date ?? null) : wish.end,
-                status: row?.status ?? 'planned'
-              }
-            : wish.kind === 'module'
-              ? { name: entry.name, description: wish.description ?? row?.description ?? '' }
-              : { name: entry.name, color: wish.color ?? row?.color ?? '#888cff' }
-        if (values.start_date && values.end_date && values.start_date > values.end_date)
-          refuse('It would end before it starts.')
-        const columns = Object.entries(values)
-        const put = (id: string, values: [string, string | null][]) =>
-          db.rows(
-            sql`UPDATE ${table} SET ${sql.join(
-              values.map(([name, value]) => sql`${sql.identifier(name)}=${value}`),
-              sql`,`
-            )} WHERE id=${id} AND project_id=${p}`
-          )
-        if (row) {
-          const changed = columns.filter(([name, value]) => (row[name] ?? null) !== value)
-          if (!changed.length) {
-            done.push({ ...entry, did: 'nothing, it is like that' })
-            continue
-          }
-          await put(row.id, changed)
-          const { id } = row
-          backs.push(async () => {
-            const now = await db.one<Row>(sql`SELECT * FROM ${table} WHERE id=${id} AND project_id=${p}`)
-            const own = changed.filter(([name, value]) => now && (now[name] ?? null) === value)
-            if (own.length)
-              await put(
-                id,
-                own.map(([name]) => [name, row[name] ?? null])
-              )
-            if (own.length < changed.length) fail(409, 'edit_conflict')
-          })
-          done.push({ ...entry, did: 'changed' })
-        } else {
-          const id = randomUUID()
-          await db.rows(
-            sql`INSERT INTO ${table}(id,project_id,${sql.join(
-              columns.map(([name]) => sql.identifier(name)),
-              sql`,`
-            )}) VALUES(${id},${p},${sql.join(
-              columns.map(([, value]) => sql`${value}`),
-              sql`,`
-            )})`
-          )
-          backs.push(async () => {
-            const used =
-              wish.kind === 'label'
-                ? sql`SELECT 1 FROM issue_labels WHERE label_id=${id}`
-                : sql`SELECT 1 FROM active_issues WHERE ${sql.identifier(wish.kind + '_id')}=${id}`
-            // Somebody put it to use meanwhile.
-            if (await db.one(used)) fail(409, 'edit_conflict')
-            await trashCatalog(ctx, a, p, kinds[wish.kind], id)
-          })
-          done.push({ ...entry, did: 'made' })
-        }
+        const { did, back } = await changeGroup(ctx, a, p, wish)
+        if (back) backs.push(back)
+        done.push({ ...entry, did: did === 'same' ? 'nothing, it is like that' : did })
       } catch (error) {
         if (!(error instanceof Refused)) throw error
         done.push({ ...entry, refused: error.message })
@@ -191,74 +253,28 @@ export async function useProject(
 
   async function rename({ kind, name = '', to }: Extract<ProjectCall, { name: 'rename' }>['args']) {
     if (scrub(to) !== to) refuse('This looks like it holds a secret. Not saved.')
-    const done = (what: string, id: string, back: () => Promise<unknown>, link: AssistantLink) => {
-      undoable({ what, ids: [id], verb: tr('renamed'), back })
-      return { observation: { status: 'result' as const, message: 'Renamed.' }, links: [link] }
-    }
+    const renamed = (link: AssistantLink) => ({
+      observation: { status: 'result' as const, message: 'Renamed.' },
+      links: [link]
+    })
     if (kind === 'document') {
       const row = await sharedDocument(db, a, p, { title: name }, true)
       if (!row) return refuse('There is no one document with this title here.')
       await retitleDocument(ctx, a, p, row.id, to)
-      return done(tr('Document'), row.id, () => retitleDocument(ctx, a, p, row.id, row.title, to), {
-        kind: 'document',
-        projectId: p,
-        id: row.id,
-        label: to
+      undoable({
+        what: tr('Document'),
+        ids: [row.id],
+        verb: tr('renamed'),
+        back: () => retitleDocument(ctx, a, p, row.id, row.title, to)
       })
+      return renamed({ kind: 'document', projectId: p, id: row.id, label: to })
     }
     if (kind === 'channel') {
       const rooms = [...(await listAssistantChannels(db, a, p)), ...(await listAssistantChannels(db, a))]
       const found = rooms.filter((room) => same(room.name, name.replace(/^#/, '')))
       if (found.length !== 1) refuse('Channels here: ' + rooms.map((room) => room.name).join(', '))
-      const [room] = found
-      if (room.createdBy !== a.user.id) refuse('Only who made this channel can rename it.')
-      const call = async (name: string, from?: string) => {
-        await ctx.security.guard(a, {
-          tier: 1,
-          action: 'channel.edit',
-          projectId: p,
-          label: tr('Rename a channel')
-        })
-        await db.transaction(async (tx) => {
-          const current = await getChannel(tx, a, room.id, true)
-          if (current.createdBy !== a.user.id) fail(403, 'not_channel_owner')
-          if (from !== undefined && current.name !== from) fail(409, 'edit_conflict')
-          await tx.rows(
-            sql`UPDATE channels SET name=${name} WHERE id=${room.id} AND archived_at IS NULL`
-          )
-        })
-        await announce(ctx, a, { type: 'channel:changed', channelId: room.id })
-      }
-      await call(to)
-      return done(tr('Channel'), room.id, () => call(room.name, to), {
-        kind: 'channel',
-        id: room.id,
-        label: '#' + to
-      })
+      return renamed(await renameRoom(ctx, a, found[0], to, undoable))
     }
-    const before = await db.one<{ name: string }>(
-      sql`SELECT name FROM projects WHERE id=${p} AND workspace_id=${a.workspaceId}`
-    )
-    if (!before) return refuse('No project is open.')
-    const call = async (name: string, from?: string) => {
-      await ctx.security.guard(a, {
-        tier: 1,
-        action: 'project.edit',
-        projectId: p,
-        label: tr('Rename the project')
-      })
-      const done = await db.one(
-        sql`UPDATE projects SET name=${name} WHERE id=${p} AND workspace_id=${a.workspaceId}
-          ${from === undefined ? sql.empty() : sql`AND name=${from}`} RETURNING id`
-      )
-      if (!done) fail(409, 'edit_conflict')
-      await catalogChanged(ctx, a, p)
-    }
-    await call(to)
-    return done(tr('Project'), p, () => call(before.name, to), {
-      kind: 'project',
-      projectId: p,
-      label: to
-    })
+    return renamed(await renameProject(ctx, a, p, to, undoable))
   }
 }

@@ -1,6 +1,14 @@
 import { z } from 'zod'
-import { word } from '@aibo/words'
-import { refused, tool, type Shared } from './tool.ts'
+import type { AssistantLink } from '@aibo/protocol'
+import { tr, word } from '@aibo/words'
+import { sql } from '../../../db/connect.ts'
+import { getTabs } from '../../desk/tabs.ts'
+import { workSessions } from '../../desktop/work-sessions.ts'
+import { filesNamed } from '../app-files.ts'
+import type { Observation } from '../brain-tools.ts'
+import type { Running } from '../turn.ts'
+import { candidates, linkTo, thingsBy, type Thing } from './things.ts'
+import { refused, reveal, tool, type Shared } from './tool.ts'
 
 /** The parts of the app a person can go to. */
 export const places = [
@@ -18,18 +26,175 @@ export const places = [
   'character_settings',
   'agent_settings'
 ] as const
+type Place = (typeof places)[number]
 
-export const showTools = (_shared: Shared) => ({
-  open: tool({
-    always: true,
-    doing: word('Opening it'),
-    about: ({ thing }) => (thing && URL.canParse(thing) ? new URL(thing).hostname : thing),
-    description:
-      'Put something in front of the user because they want to see it, never for your own reading. thing: named as in read, or a web address, a session, another project. place: a part of the app. Give one of the two.',
-    args: z.strictObject({
-      thing: z.string().trim().min(1).max(4096).optional(),
-      place: z.enum(places).optional()
-    }),
-    run: async () => refused('Not built yet.')
-  })
-})
+const scheme = /^https?:\/\//i
+/** Somebody typed it without the scheme: a host with a top level name, an address or this computer. */
+const bare = /^(localhost|(\d{1,3}\.){3}\d{1,3}|([\p{L}\p{N}-]+\.)+\p{L}{2,})(:\d{1,5})?([/?#]\S*)?$/iu
+
+const shown: Observation = { status: 'displayed', message: 'It is in front of the user.' }
+const noProject = () => refused('Open or create a project first.')
+
+function open(run: Running, link: AssistantLink) {
+  run.last = link
+  run.met.push(link)
+  reveal(run, link)
+  return shown
+}
+function openTab(run: Running, tabId: string, more: { session?: true; startShell?: true } = {}) {
+  run.input.emit?.({ type: 'tab', tabId, ...more })
+  return shown
+}
+
+export const showTools = ({ ctx }: Shared) => {
+  async function place(run: Running, name: Place): Promise<Observation> {
+    const { p } = run
+    const settings = {
+      settings: ['brain', tr('Aibo settings')],
+      voice_settings: ['voice', tr('Voice settings')],
+      character_settings: ['appearance', tr('Character on screen')],
+      agent_settings: ['agents', tr('Session agents')]
+    } as const
+    const sections = {
+      issues: tr('Issue'),
+      channels: tr('Channel'),
+      inbox: tr('Inbox'),
+      search: tr('Search everything'),
+      arcadia: tr('Arcadia'),
+      apps: tr('Apps'),
+      studio: tr('Character studio§title')
+    }
+    if (name === 'terminal') return terminal(run)
+    if (name === 'canvas')
+      return p ? open(run, { kind: 'board', projectId: p, label: tr('Project home') }) : noProject()
+    if (name in settings) {
+      const [page, label] = settings[name as keyof typeof settings]
+      return open(run, { kind: 'settings', page, label })
+    }
+    const section = name as keyof typeof sections
+    if (!p && ['issues', 'channels', 'search'].includes(section)) return noProject()
+    return open(run, { kind: 'section', section, label: sections[section] })
+  }
+
+  async function terminal(run: Running): Promise<Observation> {
+    const { a, p, input } = run
+    if (!p) return noProject()
+    const result = await input.tools?.terminal?.(a, p, { action: 'open' }, input.signal)
+    if (!result) return refused("The terminal can't be reached here.")
+    const { answer, refused: not, facts } = result
+    if (not || !answer.target) {
+      const { tabs } = await getTabs(ctx.db, a, p)
+      const terminals = tabs.filter((tab) => tab.kind === 'terminal')
+      return refused(
+        answer.text +
+          (terminals.length > 1
+            ? ' Open one by its id: ' + terminals.map((t) => `“${t.title}” (${t.id})`).join(', ')
+            : '')
+      )
+    }
+    const { created, source } = facts as { created?: boolean; source?: string }
+    // A shell that was just made on this PC still has to be started.
+    return openTab(run, answer.target.tabId, created && source === 'local' ? { startShell: true } : {})
+  }
+
+  async function session(run: Running, id: string): Promise<Observation | undefined> {
+    const { a, p } = run
+    const work = workSessions(ctx)
+    const found = (await work?.list(a, undefined, true))?.find((one) => one.id === id)
+    if (found) {
+      if (found.projectId !== p) return refused('That session is in another project.')
+      return openTab(run, id, { session: true })
+    }
+    if (!p) return
+    const { tabs } = await getTabs(ctx.db, a, p)
+    if (tabs.some((tab) => tab.id === id && tab.kind === 'terminal')) return openTab(run, id)
+  }
+
+  async function page(run: Running, address: string): Promise<Observation> {
+    const { a, p, input, work } = run
+    if (!p) return refused('A browser tab needs an open project.')
+    const { openPage, pagesOf } = await import('../../browser/index.ts')
+    const answer = await openPage(ctx, a, p, address)
+    work.page(address)
+    if (!answer.target) return refused(answer.text)
+    const { tabId } = answer.target
+    const tab = (await pagesOf(ctx, a, p)).find(({ id }) => id === tabId)
+    // Asked for on a phone, it only appears among the tabs of the PC.
+    if (tab) input.emit?.({ type: 'tab', tabId, quiet: true, url: tab.url, title: tab.title })
+    return openTab(run, tabId)
+  }
+
+  /** A file of the folder gets a tab. An upload is shown where it lies. */
+  async function file(run: Running, { file }: Extract<Thing, { kind: 'file' }>) {
+    const { a, p } = run
+    if (file.own) {
+      const { openFile } = await import('../../browser/index.ts')
+      const answer = await openFile(ctx, a, p, file.ref)
+      return answer.target ? openTab(run, answer.target.tabId) : refused(answer.text)
+    }
+    const placed = p
+      ? (await filesNamed(ctx, a, p, file.name)).find((one) => one.file.ref === file.ref)
+      : undefined
+    const label = file.name.slice(0, 240)
+    if (placed?.card) return open(run, { kind: 'board', projectId: p, id: placed.card.id, label })
+    if (file.message)
+      return open(run, { kind: 'thread', id: file.message, label: '#' + file.channel!.name })
+    const [issue] = placed?.issues ?? []
+    if (issue) return open(run, { kind: 'issue', id: issue.id, label: issue.key })
+    return refused(
+      file.name + ' is not on the canvas, at an issue or in a channel. read gives you what it says.'
+    )
+  }
+
+  /** What find names by id but the search by name does not take as one. */
+  async function byId(run: Running, id: string): Promise<AssistantLink | undefined> {
+    const { a, p } = run
+    const project = await ctx.db.one<{ name: string }>(
+      sql`SELECT name FROM projects WHERE id=${id} AND workspace_id=${a.workspaceId}
+        AND archived_at IS NULL`
+    )
+    if (project) return { kind: 'project', projectId: id, label: project.name }
+    const area = await ctx.db.one<{ name: string }>(
+      sql`SELECT name FROM project_areas WHERE id=${id} AND project_id=${p} AND user_id=${a.user.id}`
+    )
+    if (area) return { kind: 'area', projectId: p, areaId: id, label: area.name }
+  }
+
+  async function thing(run: Running, ref: string): Promise<Observation> {
+    if (scheme.test(ref)) return page(run, ref)
+    const running = await session(run, ref)
+    if (running) return running
+    const { things, exact } = await thingsBy(ctx, run, ref)
+    if (!exact && bare.test(ref))
+      return page(run, (/^(localhost|127\.)/i.test(ref) ? 'http://' : 'https://') + ref)
+    if (things.length > 1) {
+      const all = candidates(things)
+      return refused('Several things fit. Open one by its id: ' + all.join('; '), all)
+    }
+    const [found] = things
+    if (found?.kind === 'file') return file(run, found)
+    const link = found ? linkTo(found, run.p) : await byId(run, ref)
+    if (link) return open(run, link)
+    return refused(
+      `Nothing here is called “${ref}”. find looks through issues, documents, views, messages, files, channels and projects; give the name or id it shows, or a web address.`
+    )
+  }
+
+  return {
+    open: tool({
+      always: true,
+      doing: word('Opening it'),
+      about: ({ thing }) => (thing && URL.canParse(thing) ? new URL(thing).hostname : thing),
+      description:
+        'Put something in front of the user because they want to see it, never for your own reading. thing: named as in read, or a web address, a session, another project. place: a part of the app. Give one of the two.',
+      args: z.strictObject({
+        thing: z.string().trim().min(1).max(4096).optional(),
+        place: z.enum(places).optional()
+      }),
+      async run(run, args) {
+        if (!args.thing === !args.place) return refused('Give exactly one of thing and place.')
+        return args.place ? place(run, args.place) : thing(run, args.thing!)
+      }
+    })
+  }
+}
