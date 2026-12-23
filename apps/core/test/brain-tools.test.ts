@@ -508,26 +508,6 @@ test(
   }
 )
 
-test('Only a typed nomination can offer the current human turn. No trigger word, synthetic rule or repeated tool can supply evidence.', async (t) => {
-  const { ask, base, owner, replies, choose } = await setup(t, true)
-  const list = () => owner.api(base + '/arcadia/notes')
-  const phrase = '작업실에서는 근거를 먼저 알려 주는 게 편해.'
-  const call = action('remember', { topic: 'evidence_order' })
-  replies.push({ content: null, tool_calls: [call, action('remember', { topic: 'another_topic' })] })
-  await ask(phrase)
-  const first = await list()
-  assert.equal(first.length, 1)
-  assert.equal(first[0].contentMd, phrase)
-  replies.push({ content: '알겠어요.' })
-  await ask('항상 가격은 25달러')
-  choose('remember', { topic: 'evidence_order', text: 'invented' })
-  await ask('자료 다음 줄에는 결론이 좋아.')
-  choose('remember', { topic: 'evidence_order' })
-  await ask('회의 암호: neutral-test-phrase')
-  assert.deepEqual(await list(), first)
-  assert.equal((await owner.api(base + '/arcadia/index')).contentMd, '')
-})
-
 test('A member receives a read-only personal report and no promise of draft editing or sharing', async (t) => {
   const { base, project, p, w, db, owner, calls, choose, replies, ask } = await setup(t)
   const api = owner.api

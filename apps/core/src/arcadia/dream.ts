@@ -22,7 +22,7 @@ export type Night = {
   /** What Aibo has skills for, by name. */
   skills?: Map<string, string>
   /** Asks a model that knows nothing but the question. Nothing comes back if it had no answer. */
-  think: (prompt: string) => Promise<string | null>
+  think: (prompt: string) => Promise<string | undefined>
   /** The person wants it now, so the day that is not over counts as well. */
   includeToday?: boolean
 }
@@ -423,7 +423,8 @@ async function wonder(memory: Vault, nights: Dream[], against: Proposal[]): Prom
   const ripe = (await memory.list()).find(
     (m) => m.guess && followed(m) && !asked.some((n) => filename(n.title) === m.title)
   )
-  const { note, project, seen } = other ?? {
+  const { note, project, seen, before } = other ?? {
+    before: undefined,
     note: ripe,
     project: ripe?.projectId ? { id: ripe.projectId, name: ripe.project ?? '' } : undefined,
     seen: ripe?.seen
@@ -440,6 +441,7 @@ async function wonder(memory: Vault, nights: Dream[], against: Proposal[]): Prom
     }),
     ...(project ? { project: project.name, projectId: project.id } : {}),
     seen,
+    ...(before ? { was: before.body } : {}),
     status: 'pending'
   }
 }

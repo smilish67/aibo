@@ -5,8 +5,7 @@ import { AgentChoice, type BrainChoice } from '@aibo/protocol'
 import { z } from 'zod'
 import { createAgentSession, type AgentOptions, type Engine } from './session.ts'
 import { codexModels } from './codex.ts'
-import { connection } from './connection.ts'
-import { embedded, launch, run } from '../desktop/host.ts'
+import { launch, run } from '../desktop/host.ts'
 
 export const defaultModel = 'gemini-4-neon-high'
 export type ModelItem = { id: string; name: string }
@@ -38,15 +37,6 @@ export const engineOf = (data: string, { agent, host, model }: BrainChoice): Eng
   agent === 'off'
     ? undefined
     : { agent, host, data, model: model ?? (agent === 'agy' ? defaultModel : '') }
-
-/** Who is Aibo: on a PC what its owner chose, on a server the model that is set for it. */
-export async function companionEngine(
-  data: string,
-  chosenOnPc: () => Promise<Engine | undefined>
-): Promise<Engine | undefined> {
-  if (embedded()) return chosenOnPc()
-  if (connection()) return { agent: 'endpoint', host: '', model: '', data }
-}
 
 /** A conversation in an empty folder, for one question. It can do nothing but answer. */
 async function alone<T>(

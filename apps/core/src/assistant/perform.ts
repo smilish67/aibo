@@ -21,7 +21,6 @@ type Input = Omit<Turn, 'writeMemo'> & {
   signal: AbortSignal
   emit?: Emit
   feedback: Feedback
-  record: (tool: string) => Promise<unknown>
   choose: Planner
   saveMemo: (id: string, p: string, body: string) => Promise<Answer>
 }
@@ -231,7 +230,6 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
               'Separate agent reviewing. The user will receive the result directly. Continue other independent actions or finish this turn. Do not claim completion.'
           }
       seen.set(signature, { observation })
-      await input.record(call.name)
       return observation
     }
     // Bind edits to the exact prose and version requested before a source
@@ -377,7 +375,6 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
       last = undefined
       results = undefined
     }
-    await input.record(call.name)
     const detail = sources.evidence
     const share = !displayOnly(call) && call.name !== 'show' && call.name !== 'navigate'
     const observation: Observation = {
@@ -401,7 +398,6 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
         'update',
         'present',
         'promote',
-        'remember',
         'preference',
         'work',
         'web',

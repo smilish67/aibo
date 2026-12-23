@@ -40,7 +40,6 @@ export const zh: Words = {
     '选择“始终”会被记住，可在模型设置中更改。',
   '(archived)': '（已归档）',
   '[hidden]': '[已隐藏]',
-  '[private details left out]': '[敏感内容已略去]',
   "{agentLabel} · check that it's installed": '{agentLabel} · 需要确认安装',
   '{companionName} and me': '我和 {companionName}',
   '{count} {count/document links/documents link} here': '指向此处的文档 {count}',
@@ -250,7 +249,6 @@ export const zh: Words = {
   'Aibo on your phone, too': '在手机上也有 Aibo',
   'Aibo replies in the thread': 'Aibo 在讨论串中回复',
   'Aibo settings': 'Aibo 设置',
-  'Aibo tool · {name}': 'Aibo 工具 · {name}',
   Alert: '提醒',
   Align: '对齐',
   'Align bottom': '底端对齐',
@@ -291,7 +289,6 @@ export const zh: Words = {
   'An app was updated.': '应用已更新。',
   "An archived issue can't be changed. Take it out of the archive first.":
     '已归档的事项无法更改，请先取消归档。',
-  'an earlier project': '之前的项目',
   'An original changed after the review. You can look at the earlier result again.':
     '审阅后原文已更改，可以再次查看之前的结果。',
   'and {note} more': '等另外 {note} 处',
@@ -500,7 +497,6 @@ export const zh: Words = {
   'Change character settings': '更改角色设置',
   'Change cycles, modules and labels': '更改周期、模块和标签',
   'Change due date': '调整截止日期',
-  'Change how the wiki may be read': '更改知识库读取设置',
   'Change issue': '更改事项',
   'Change priority': '更改优先级',
   'Change row order': '更改行顺序',
@@ -569,7 +565,6 @@ export const zh: Words = {
   'Check the name of the file or its number in the list.': '请确认文件名或列表中的编号。',
   'Check the name, the moods and the length of the personality.':
     '请检查名字、各情绪设置和性格描述的长度。',
-  'Check the review': '查看审阅结果',
   'Check the room, whether it may be read, and the name of the document.':
     '请检查已连接的文档室、读取许可和文档名称。',
   'Check the saved connection': '检查已保存的连接',
@@ -672,7 +667,6 @@ export const zh: Words = {
   'Close tabs to the right': '关闭右侧标签页',
   'Close the hint about notifications': '关闭通知提示',
   'Close the library': '关闭资料栏',
-  'Close the morning question': '关闭早间提问',
   'Close the notice of {label}': '关闭 {label} 的通知',
   'Close the tab of a finished session': '关闭已完成会话的标签页',
   'Close the window': '关闭窗口',
@@ -1443,8 +1437,6 @@ export const zh: Words = {
   'Keep my title': '保留我的标题',
   'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.':
     '列表中只保留 Solo，并暂停其他对话的通知。搜索和未读记录不受影响。',
-  "Kept as something to remember. If it comes up again, I'll ask whether to make it a rule.":
-    '已作为候选记忆保留。如果再次出现，会询问是否保存为规则。',
   Keys: '按键',
   Kind: '种类',
   'Kind of activity': '动态类型',
@@ -1552,7 +1544,6 @@ export const zh: Words = {
   'Looked again at the changed original.': '已重新查看更改后的原文。',
   "Looked at {note}{count} {count/message/messages}: {count2} {count2/question/questions}, {files} {files/attachment/attachments}.{note2} The text isn't copied, only linked.":
     '在{note}{count} 条消息中确认了 {count2} 个问题和 {files} 个附件。{note2}没有另外复制对话正文，只关联了原文。',
-  'Looked at the chosen material and answered.': '已查看所选资料并作答。',
   'Looked at the Orca work areas of this PC.': '已查看此电脑的 Orca 工作空间。',
   'Looked at the page “{title}” in the browser.': '已在浏览器中查看页面“{title}”。',
   Looking: '正在查看',
@@ -1969,7 +1960,6 @@ export const zh: Words = {
   "Orca didn't confirm the result. Look at the list of sessions before opening it again.":
     '没能从 Orca 确认结果，再次打开前请查看会话列表。',
   'Orca has to be connected. Pair the device on the server.': '需要连接 Orca，请在服务器上配对设备。',
-  'Orca: {label}': 'Orca：{label}',
   Order: '顺序',
   'Order of the frames': '画框顺序',
   'Order on the page': '在页面中的顺序',
@@ -2081,7 +2071,6 @@ export const zh: Words = {
   'Process and sources': '过程与依据',
   Progress: '进度',
   Project: '项目',
-  'project “{name}”': '项目“{name}”',
   'Project {projectId}': '项目 {projectId}',
   'Project board': '项目白板',
   'Project for issues and handed-over work': '事项与委托的目标项目',
@@ -2159,7 +2148,6 @@ export const zh: Words = {
   Red: '红色',
   Redo: '重做',
   'Refer to it on the board': '在白板中引用',
-  'Reference {tabId} {note}': '引用 {tabId} {note}',
   Refresh: '刷新',
   'Refresh Drive': '刷新云端硬盘',
   'Refresh requests': '刷新提交',
@@ -2209,7 +2197,6 @@ export const zh: Words = {
   Replies: '回复列表',
   Reply: '回复',
   'Reply (T)': '回复 (T)',
-  'Reply in the channel thread': '在频道讨论串中回复',
   'Reply in the thread': '在讨论串中回复',
   'Reply in this thread': '在讨论串中回复',
   'Reply in thread': '回复讨论串',
@@ -2731,7 +2718,6 @@ export const zh: Words = {
   'The result is ready.': '结果已准备好。',
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     '运行命令前的检查机制没有工作，所以停下了。',
-  'The same request came up {count} times in {project}.': '在{project}中 {count} 次出现同样的请求。',
   'The server has no address for a browser worker. You can open the web yourself in the + menu of the tabs.':
     '服务器未登记浏览器工作器地址。可以在标签页的 + 菜单中直接打开网页。',
   'The server needs to be set up for Google.': '服务器需要设置 Google 连接。',
@@ -2873,7 +2859,6 @@ export const zh: Words = {
   "This server can't check models.": '此服务器无法使用模型检查。',
   'This session has ended.': '该会话已结束。',
   'this spot': '此处',
-  "This talk wasn't kept as something to remember.": '此对话没有保留为候选记忆。',
   'This text is only kept in this window. Reloading loses it.': '此内容仅保留在当前窗口，刷新后会消失。',
   'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
     '这件事超出了我一次能做的步骤，所以停下了。请分成小一点的部分告诉我。',

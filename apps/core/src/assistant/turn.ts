@@ -31,7 +31,6 @@ export type LiveInput = {
   emit?: Emit
   feedback: Feedback
   ask: Ask
-  record: (tool: string) => Promise<unknown>
   /** Saved conversation from before this process started. */
   recall: () => Promise<Dialogue['history']>
   /** Questions to this person that nobody has answered, whichever project they came up in. */

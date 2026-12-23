@@ -4,11 +4,11 @@ import { z } from 'zod'
 import { hidden } from './hidden.ts'
 import { sql } from '../../db/connect.ts'
 import { localDay } from '../apps/clock.ts'
-import { localProvider } from '../desktop/index.ts'
+import { askAibo, engineFor } from '../agents/aibo.ts'
 import type { Actor, Context } from '../contract.ts'
 import { digest } from '../security/identity.ts'
 import { connection } from '../agents/connection.ts'
-import { completion, modelKey, projectRules, scrub, type Dialogue } from './model.ts'
+import { completion, modelKey, scrub, type Dialogue } from './model.ts'
 import { localCatalog } from './local-catalog.ts'
 import { functions, parseCall, type Call, type Decision } from './toolkit.ts'
 import { StaleReview } from './materials.ts'
@@ -224,7 +224,7 @@ export function planner(ctx: Context): Planner {
     }
     signal.addEventListener('abort', stop, { once: true })
     try {
-      const invoke = url ? undefined : await localProvider(ctx, actor)
+      const invoke = url ? undefined : await engineFor(ctx, actor)
       signal.throwIfAborted()
       if (!url && !invoke) return
       const character = await ctx.db.one<{ id: string; name: string; persona_prompt: string }>(
@@ -234,7 +234,6 @@ export function planner(ctx: Context): Planner {
         `You are ${character?.name || 'Aibo'}.`,
         'The following description of the character and the confirmed preferences only guide how you talk.',
         character?.persona_prompt,
-        d.projectId ? await projectRules(ctx, actor, d.projectId) : '',
         d.style,
         policy
       ]
@@ -290,7 +289,7 @@ export function planner(ctx: Context): Planner {
               remaining: stepLimit - steps
             })
           ].join('\n')
-          const raw = await invoke(envelope, signal)
+          const raw = (await askAibo(ctx, actor, envelope, { signal })) ?? ''
           signal.throwIfAborted()
           const result = raw ? readLocalDecision(raw, turn) : null
           if (!result) {

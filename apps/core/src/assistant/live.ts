@@ -10,11 +10,13 @@ import { localDay, localTime } from '../apps/clock.ts'
 import { deeds } from '../arcadia/deeds.ts'
 import { noted } from '../arcadia/journal.ts'
 import { brief, followed, inFront } from '../arcadia/note.ts'
+import { moveIn } from '../arcadia/older.ts'
 import { memoryOf } from '../arcadia/vault.ts'
 import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { citeSources, createDocument, mapsOf } from '../desk/documents.ts'
 import { viewsOf } from '../desk/views.ts'
+import { engineFor } from '../agents/aibo.ts'
 import { addresses } from '../agents/lines.ts'
 import {
   createAgentSession,
@@ -23,10 +25,8 @@ import {
   type AgentStep,
   type Engine
 } from '../agents/session.ts'
-import { companionEngine } from '../agents/choice.ts'
 import { irreversible } from '../agents/gate.ts'
 import { embedded } from '../desktop/host.ts'
-import { localProvider } from '../desktop/index.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
 import { callPages, inLanguage } from '../language.ts'
 import { googleHere } from '../security/google.ts'
@@ -36,7 +36,7 @@ import { glance } from './glance.ts'
 import type { Answer } from './grounding.ts'
 import { hands, handsAt, type Touch } from './hands.ts'
 import { handedOver, type Handed } from './materials.ts'
-import { projectRules, scrub } from './model.ts'
+import { scrub } from './model.ts'
 import { activeSession } from './perform.ts'
 import { onScreen, readFiles } from './reading.ts'
 import { substantial } from './reports.ts'
@@ -117,12 +117,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     )
   }
   async function enter(a: Actor, p: string, scope: string) {
-    const engine = await companionEngine(ctx.dataRoot, async () => {
-      const chosen = await localProvider(ctx, a)
-      if (!chosen) return
-      const { agent, host, model, data } = chosen
-      return { agent, host, model, data }
-    })
+    const engine = await engineFor(ctx, a)
     if (!engine) return
     const [who, voice, place] = await Promise.all([
       character(a),
@@ -259,7 +254,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   }
   async function perform(run: Running, name: string, input: unknown): Promise<Observation> {
     const { a, p } = run
-    const { signal, id: request, record } = run.input
+    const { signal, id: request } = run.input
     const spec = tools.get(name)
     if (!spec) return refuse('There is no such tool.')
     const parsed = spec.args.safeParse(input)
@@ -283,7 +278,6 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         return refuse('The app could not do this (' + code + ').')
       })
     over?.(observation.status === 'refused')
-    await record(name)
     return observation
   }
   const reader = (run: Running) => ({
@@ -494,6 +488,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     const memory = memoryOf(ctx, a)
     try {
       const first = !entry.told
+      if (first) await moveIn(ctx, a)
       if (first && p && !entry.pages.length)
         entry.pages = await ctx.db.rows<{ id: string; title: string }>(
           sql`SELECT d.card_id AS id,d.title FROM project_documents d JOIN board_cards b ON b.id=d.card_id
@@ -508,10 +503,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       const standing = (await memory.standing(p || undefined)).filter((m) => !m.skill)
       const known = new Map(standing.map((m) => [m.title, brief(m)]))
       if (first) {
-        const [approved, saved] = await Promise.all([
-          p ? projectRules(ctx, a, p) : '',
-          input.history.length ? input.history : input.recall()
-        ])
+        const saved = input.history.length ? input.history : await input.recall()
         const project = p
           ? await ctx.db.one<{ name: string }>(sql`SELECT name FROM projects WHERE id=${p}`)
           : undefined
@@ -519,9 +511,6 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         parts.push(
           [`Project: ${project?.name ?? 'none opened yet'}`, ...entry.glance.values()].join('\n')
         )
-        if (approved)
-          parts.push(`Rules the user set:
-${approved}`)
         if (standing.length)
           parts.push(`What you remember (more with recall):
 ${inFront(standing)}`)

@@ -8,7 +8,6 @@ import { randomUUID } from 'node:crypto'
 import { runScheduledApps } from '../src/apps/runtime.ts'
 import { localDay } from '../src/apps/clock.ts'
 import { installDesk } from '../src/desk/index.ts'
-import { installArcadia } from '../src/arcadia/index.ts'
 import type { AppManifest } from '@aibo/protocol'
 import { fixture } from './fixture.ts'
 import type { GuardInput } from '../src/contract.ts'
@@ -16,7 +15,7 @@ import type { GuardInput } from '../src/contract.ts'
 const doc = readFileSync(new URL('../../../docs/AIBO-HANDOVER-SPEC.md', import.meta.url), 'utf8')
 const manifest = JSON.parse(doc.split('## 7. ')[1].split('```')[1])
 
-test('Core startup triggers both background jobs in the configured local minute', async (t) => {
+test('Core startup runs what is due in the configured local minute', async (t) => {
   const previous = process.env.AIBO_TIMEZONE
   process.env.AIBO_TIMEZONE = 'America/New_York'
   t.after(() => {
@@ -25,25 +24,14 @@ test('Core startup triggers both background jobs in the configured local minute'
   })
   const at = new Date('2036-01-01T08:00:12Z')
   t.mock.timers.enable({ apis: ['Date'], now: at })
-  const { app, ctx, db, p, u, actor, base } = await fixture(t, [installApps, installArcadia])
+  const { app, ctx, db, p, u, actor, base } = await fixture(t, [installApps])
   await db.rows(sql`INSERT INTO board_cards(id,project_id,card_type,payload_json,x,y,created_by)
     VALUES('watchdog',${p},'artifact',${JSON.stringify({ manifest })},0,0,${u})`)
   await ctx.hooks.promote!(actor, p, 'watchdog')
-  for (const session of ['first', 'second'])
-    await ctx.hooks.transcript!(actor, session, {
-      role: 'user',
-      projectId: p,
-      bindCandidate: (offer: import('../src/arcadia/files.ts').Nominate) => offer('summary'),
-      text: '항상 문장을 짧게 써 줘'
-    })
   await app.ready()
   const [job] = (await app.inject(base + '/apps')).json()
   assert.equal(job.lastRunAt, at.toISOString())
   assert.equal(job.lastStatus, 'no_data')
-  const [question] = (await app.inject(base + '/arcadia/questions')).json()
-  assert.equal(question.shownDate, '2036-01-01')
-  assert.equal(question.status, 'pending')
-  assert.equal(await ctx.hooks.context!(actor), '')
 })
 
 async function setup(t: TestContext) {

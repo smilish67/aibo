@@ -11,9 +11,8 @@ import { assistant } from './assistant/index.ts'
 import { installRelay } from './relay/server.ts'
 import { installBrowser } from './browser/index.ts'
 import { installStudio } from './characters/studio.ts'
-import { inference } from './assistant/model.ts'
-import { embedded } from './desktop/host.ts'
-import { installDesktop, localAnswer } from './desktop/index.ts'
+import { installDesktop } from './desktop/index.ts'
+import { askAibo } from './agents/aibo.ts'
 import { installShell } from './shell.ts'
 
 const db = await connect()
@@ -22,14 +21,7 @@ const app = await createApp(db, [
   installDesktop,
   installWork,
   installCharacters,
-  async (ctx) => {
-    const reply = inference(ctx)
-    await installStudio(ctx, (actor, prompt) =>
-      embedded()
-        ? localAnswer(ctx, actor, prompt)
-        : reply(actor, { prompt, context: '', references: [], history: [], fallback: '' })
-    )
-  },
+  (ctx) => installStudio(ctx, (actor, prompt) => askAibo(ctx, actor, prompt)),
   installDesk,
   installApps,
   installArcadia,

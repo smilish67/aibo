@@ -40,7 +40,6 @@ export const ja: Words = {
     '「今後も」を選ぶと記憶します。モデル設定で変えられます。',
   '(archived)': '(保管済み)',
   '[hidden]': '[非表示]',
-  '[private details left out]': '[機密のため省略]',
   "{agentLabel} · check that it's installed": '{agentLabel} · インストールの確認が必要',
   '{companionName} and me': '自分と{companionName}',
   '{count} {count/document links/documents link} here': 'ここにリンクする文書 {count}',
@@ -257,7 +256,6 @@ export const ja: Words = {
   'Aibo on your phone, too': 'スマホでもAiboと',
   'Aibo replies in the thread': 'Aiboがスレッドに返信',
   'Aibo settings': 'Aiboの設定',
-  'Aibo tool · {name}': 'Aiboのツール · {name}',
   Alert: 'お知らせ',
   Align: '整列',
   'Align bottom': '下揃え',
@@ -298,7 +296,6 @@ export const ja: Words = {
   'An app was updated.': 'アプリが更新されました。',
   "An archived issue can't be changed. Take it out of the archive first.":
     '保管した課題は変更できません。先に保管を解除してください。',
-  'an earlier project': '以前のプロジェクト',
   'An original changed after the review. You can look at the earlier result again.':
     '検討のあとに原文が変わりました。前の結果をもう一度確認できます。',
   'and {note} more': 'ほか{note}か所',
@@ -516,7 +513,6 @@ export const ja: Words = {
   'Change character settings': 'キャラクターの設定を変更',
   'Change cycles, modules and labels': 'サイクル・モジュール・ラベルを変更',
   'Change due date': '期限を調整',
-  'Change how the wiki may be read': 'ウィキの読み取り設定を変更',
   'Change issue': '課題を変更',
   'Change priority': '優先度を変更',
   'Change row order': '行の並び順を変更',
@@ -589,7 +585,6 @@ export const ja: Words = {
   'Check the name of the file or its number in the list.': 'ファイル名か一覧の番号を確認してください。',
   'Check the name, the moods and the length of the personality.':
     '名前、感情ごとの設定、性格の長さを確認してください。',
-  'Check the review': '検討結果を確認',
   'Check the room, whether it may be read, and the name of the document.':
     'つないだ文書室、閲覧の許可、文書名を確認してください。',
   'Check the saved connection': '保存した接続を確認',
@@ -698,7 +693,6 @@ export const ja: Words = {
   'Close tabs to the right': '右側のタブを閉じる',
   'Close the hint about notifications': '通知の案内を閉じる',
   'Close the library': '資料を閉じる',
-  'Close the morning question': '朝の質問を閉じる',
   'Close the notice of {label}': '{label}の通知を閉じる',
   'Close the tab of a finished session': '終わったセッションのタブを閉じる',
   'Close the window': 'ウィンドウを閉じる',
@@ -1500,8 +1494,6 @@ export const ja: Words = {
   'Keep my title': '自分のタイトルを残す',
   'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.':
     '一覧にSoloだけを残し、ほかの会話の通知をしばらく止めます。検索と未読の記録はそのままです。',
-  "Kept as something to remember. If it comes up again, I'll ask whether to make it a rule.":
-    '記憶の候補として残しました。繰り返されたら、ルールとして保存するか聞きます。',
   Keys: 'キー',
   Kind: '種類',
   'Kind of activity': 'アクティビティの種類',
@@ -1611,7 +1603,6 @@ export const ja: Words = {
   'Looked again at the changed original.': '変わった原文をもう一度確認しました。',
   "Looked at {note}{count} {count/message/messages}: {count2} {count2/question/questions}, {files} {files/attachment/attachments}.{note2} The text isn't copied, only linked.":
     '{note}メッセージ{count}件で質問{count2}件と添付{files}件を確認しました。{note2}会話の本文はコピーせず、元をつなげました。',
-  'Looked at the chosen material and answered.': '選んだ資料を確認して答えました。',
   'Looked at the Orca work areas of this PC.': 'このPCのオルカの作業場所を確認しました。',
   'Looked at the page “{title}” in the browser.': 'ブラウザーで「{title}」のページを確認しました。',
   Looking: '見ています',
@@ -2037,7 +2028,6 @@ export const ja: Words = {
     'オルカで結果を確認できませんでした。もう一度開く前にセッション一覧を確認してください。',
   'Orca has to be connected. Pair the device on the server.':
     'Orcaとの接続が必要です。サーバーで端末をペアリングしてください。',
-  'Orca: {label}': 'オルカ: {label}',
   Order: '並び順',
   'Order of the frames': 'フレームの順番',
   'Order on the page': 'ページでの順番',
@@ -2151,7 +2141,6 @@ export const ja: Words = {
   'Process and sources': '過程と根拠',
   Progress: '進み具合',
   Project: 'プロジェクト',
-  'project “{name}”': 'プロジェクト「{name}」',
   'Project {projectId}': 'プロジェクト {projectId}',
   'Project board': 'プロジェクトのボード',
   'Project for issues and handed-over work': '課題と委任先のプロジェクト',
@@ -2230,7 +2219,6 @@ export const ja: Words = {
   Red: '赤',
   Redo: 'やり直す',
   'Refer to it on the board': 'ボードで参照',
-  'Reference {tabId} {note}': '参照 {tabId} {note}',
   Refresh: '更新',
   'Refresh Drive': 'Driveを更新',
   'Refresh requests': '受付を更新',
@@ -2281,7 +2269,6 @@ export const ja: Words = {
   Replies: '返信の一覧',
   Reply: '返信',
   'Reply (T)': '返信 (T)',
-  'Reply in the channel thread': 'チャンネルのスレッドに返信',
   'Reply in the thread': 'スレッドに返信する',
   'Reply in this thread': 'スレッドに返信',
   'Reply in thread': 'スレッドに返信',
@@ -2819,7 +2806,6 @@ export const ja: Words = {
   'The result is ready.': '結果の準備ができました。',
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     'コマンドを実行する前に確認する仕組みが動かないため、止めました。',
-  'The same request came up {count} times in {project}.': '{project}で同じ依頼を{count}回確認しました。',
   'The server has no address for a browser worker. You can open the web yourself in the + menu of the tabs.':
     'サーバーにブラウザーワーカー用のアドレスが登録されていません。タブの+メニューからウェブを直接開けます。',
   'The server needs to be set up for Google.': 'サーバーにGoogle接続の設定が必要です。',
@@ -2978,7 +2964,6 @@ export const ja: Words = {
   "This server can't check models.": 'このサーバーではモデルの検査を使えません。',
   'This session has ended.': 'もう終わったセッションです。',
   'this spot': 'この場所',
-  "This talk wasn't kept as something to remember.": 'この会話は記憶の候補に残しませんでした。',
   'This text is only kept in this window. Reloading loses it.':
     'この文章はこのウィンドウにだけ残ります。再読み込みすると消えます。',
   'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':

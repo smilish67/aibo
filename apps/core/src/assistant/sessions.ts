@@ -8,7 +8,7 @@ import { anchor, createAnchor } from '../desk/tabs.ts'
 import type { Answer } from './grounding.ts'
 import { runDelegation } from './delegation.ts'
 import { selectedMaterials, checkMaterials } from './materials.ts'
-import { modelMayRead, projectRules, scrub, type Inference } from './model.ts'
+import { modelMayRead, scrub, type Inference } from './model.ts'
 import { contentForModel, localReview, report } from './reports.ts'
 
 type Task =
@@ -270,7 +270,7 @@ export async function runSession(
   const goal = scrub(entry.goalPrompt)
   const prompt = task.kind === 'start' ? goal : goal + '\n' + task.instruction
   const permitted = await modelMayRead(cards, excerpts, readAccess)
-  const context = permitted ? await projectRules(ctx, a, p) : ''
+  const context = ''
   await checkMaterials(ctx, a, p, cards)
   const result = permitted
     ? (

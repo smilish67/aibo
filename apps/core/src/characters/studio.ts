@@ -55,7 +55,7 @@ function parseAnswer(text: string) {
 
 export async function installStudio(
   ctx: Context,
-  generate: (actor: Actor, prompt: string) => Promise<string | null>
+  generate: (actor: Actor, prompt: string) => Promise<string | undefined>
 ) {
   const { app, db } = ctx
   const root = resolve(ctx.dataRoot, 'characters')
@@ -97,7 +97,7 @@ export async function installStudio(
         motions: choices.motions.slice(0, 64)
       })
     ].join('\n')
-    const answer = await generate(actor, prompt).catch(() => null)
+    const answer = await generate(actor, prompt).catch(() => undefined)
     if (!answer) fail(503, 'studio_unavailable')
     const result = parseAnswer(answer)
     if (!compatible(result.emotionMap, choices)) {

@@ -6,7 +6,7 @@ import { tr, word } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, membership } from '../security/identity.ts'
-import { localProvider } from '../desktop/index.ts'
+import { engineFor } from '../agents/aibo.ts'
 import { connection } from '../agents/connection.ts'
 import { scrub, modelKey } from './model.ts'
 import { preferencePath, profileDevice, readPreference, replacePreference } from './preferences.ts'
@@ -83,17 +83,14 @@ export function installReadAccess(ctx: Context) {
           display(remote.model || tr('Default model')),
         key: digest(JSON.stringify([remote.url.href, remote.model]))
       }
-    if (remote) {
-      const pc = await localProvider(ctx, a)
-      if (pc)
-        return {
-          provider: display(
-            [pc.agent === 'agy' ? 'AGY' : 'Codex', pc.model || tr('Default model'), pc.host].join(' · ')
-          ),
-          key: modelKey(pc)
-        }
+    const pc = await engineFor(ctx, a)
+    if (!pc) return { provider: null, key: '' }
+    return {
+      provider: display(
+        [pc.agent === 'agy' ? 'AGY' : 'Codex', pc.model || tr('Default model'), pc.host].join(' · ')
+      ),
+      key: modelKey(pc)
     }
-    return { provider: null, key: '' }
   }
   async function state(a: Actor, change?: z.output<typeof update>) {
     if (a.role === 'guest') fail(403, 'forbidden')

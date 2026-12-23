@@ -21,7 +21,7 @@ import { discussion, discussionEvidence, verifyDiscussion } from './subject.ts'
 import { selectedMaterials, checkMaterials, StaleReview } from './materials.ts'
 import { findReport, contentForModel, report, localReport, substantial } from './reports.ts'
 import { runSession } from './sessions.ts'
-import { modelMayRead, projectRules, scrub, type Inference } from './model.ts'
+import { modelMayRead, scrub, type Inference } from './model.ts'
 import { quoted, type Answer } from './grounding.ts'
 import { absoluteDay, type Call, type Arguments } from './toolkit.ts'
 
@@ -33,7 +33,6 @@ export type Turn = {
   /** The caller tells the user what a list says, so it is not saved as a report. */
   told?: boolean
   capture?: Capture
-  nominate?: (topic: string) => Promise<boolean>
   subject?: AssistantSubject
   blockIds: string[]
   addresses?: string[]
@@ -228,7 +227,7 @@ async function review(
   // A single-action adapter has no continuation callback. It can still
   // produce the explicitly requested standalone report.
   const permitted = await modelMayRead(cards, excerpts, input.reading)
-  const context = permitted ? await projectRules(ctx, a, p) : ''
+  const context = ''
   await checkMaterials(ctx, a, p, cards)
   if (!permitted) {
     const summary = structured ? localReport(cards) : undefined
@@ -289,15 +288,6 @@ export async function runTool(
     return done(result)
   }
   if (call.name === 'navigate') return done(view(p, call.args.view, last))
-  if (call.name === 'remember') {
-    if (await input.nominate?.(call.args.topic))
-      return done({
-        text: tr(
-          "Kept as something to remember. If it comes up again, I'll ask whether to make it a rule."
-        )
-      })
-    return { answer: { text: tr("This talk wasn't kept as something to remember.") }, refused: true }
-  }
   if (call.name === 'preference') return done(await proposeStyle(ctx, a, p, id, call.args.style))
   if (call.name === 'show') {
     const link =

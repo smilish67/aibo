@@ -248,25 +248,9 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
           ? stored.page
           : undefined
         : prior?.page
-      const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
-        p && ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
       await activeSession(ctx, a, p)
       if (blockIds.length) await select(ctx, a, p, blockIds)
       const { masked, addresses } = addressesIn(text)
-      let nominate: ((topic: string) => Promise<boolean>) | undefined
-      const bindCandidate = (offer: NonNullable<typeof nominate>) => {
-        nominate = offer
-      }
-      if (p)
-        await ctx.hooks.transcript?.(a, sessionId, {
-          // Nobody's words. They must not teach Aibo anything about the person.
-          role: data.news ? 'tool' : 'user',
-          text: scrub(masked),
-          projectId: p,
-          ...(!data.news && !data.delegation && !blockIds.length && !addresses.length
-            ? { bindCandidate }
-            : {})
-        })
       let resolved: Answer
       let restricted = true
       let display: ScopeProof | undefined
@@ -294,7 +278,6 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             feedback: playback,
             ask,
             reading,
-            record: (name) => record('tool', tr('Aibo tool · {name}', { name })),
             recall: () => earlierTurns(ctx, a, p),
             asked: () => looking.asking(a.user.id, a.workspaceId)
           })) &&
@@ -325,7 +308,6 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             reading
           )
           link = resolved.links?.[0]
-          await record('tool', tr('Check the review'))
         } else {
           const outcome = await perform(ctx, a, p, sessionId, {
             text: masked,
@@ -345,8 +327,6 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             feedback: playback,
             choose,
             reading,
-            nominate: async (topic) => control.current() && !!nominate && (await nominate(topic)),
-            record: (name) => record('tool', tr('Aibo tool · {name}', { name })),
             saveMemo: (id, project, value) =>
               writeMemo(ctx, a, project, id, { title: value.slice(0, 80), text: value })
           })
@@ -381,19 +361,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
       // Streaming clients opt into live guidance. Other API consumers still
       // receive one scoped spotlight per request and decide which to follow.
       if (emit && !control.current()) resolved = { ...resolved, target: undefined, reveal: false }
-      if (resolved.target)
-        await record(
-          'tool',
-          tr('Reference {tabId} {note}', {
-            tabId: resolved.target.tabId,
-            note: resolved.target.blockId ?? ''
-          })
-        )
       if (!own) restricted ||= !!resolved.anchorId
-      await record(
-        'assistant',
-        restricted ? tr('Looked at the chosen material and answered.') : resolved.text
-      )
       if (!restricted && control.current()) {
         topic.push(...(data.news ? [] : [{ role: 'user' as const, content: scrub(text) }]), {
           role: 'assistant',
@@ -713,12 +681,6 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
           durationMs: spotlightDuration
         }
       )
-      await ctx.hooks.transcript?.(a, source.id, {
-        role: 'tool',
-        text: tr('Reply in the channel thread'),
-        projectId: p,
-        sourceId
-      })
     }
   }
 }

@@ -202,13 +202,6 @@ export async function callTool(
   })
   if (!result) return
   if (tool.tier === 1) await changed(ctx, actor.workspaceId, id)
-  // Only trusted tool names and status cross the transcript boundary. No RPC bodies or spend data.
-  if (actor.role !== 'guest')
-    await ctx.hooks.transcript?.(actor, id, {
-      role: 'tool',
-      projectId: app.project_id,
-      text: name + ' ' + result.status
-    })
   return result
 }
 

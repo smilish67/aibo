@@ -6,9 +6,8 @@ import { localDay, localTime } from '../apps/clock.ts'
 import type { Actor, Context } from '../contract.ts'
 import { readSnapshot } from '../desk/snapshots.ts'
 import { embedded } from '../desktop/host.ts'
-import { scopeOf } from './memory.ts'
 import { noted, type Mark } from './journal.ts'
-import { vault } from './vault.ts'
+import { memoryOf } from './vault.ts'
 
 // People seldom say what they like. They show it: they delete a page, shorten a heading, keep the
 // one with the table. Core remembers how Aibo left a thing and compares. What the person did goes
@@ -192,13 +191,20 @@ async function find(ctx: Context, a: Actor, id: string, since = ''): Promise<Thi
 
 const queues = new Map<string, Promise<unknown>>()
 export function deeds(ctx: Context, a: Actor) {
-  const memory = vault(ctx.dataRoot, scopeOf(a))
+  const memory = memoryOf(ctx, a)
   const folder = join(memory.root, '..', 'made')
   const file = (id: string) => join(folder, id + '.json')
+  /** What others changed says nothing about this person, and nobody writes down whose change it was. So
+   * on a server only somebody who works by themself is learned from in this way. */
+  async function alone() {
+    if (embedded()) return true
+    const others = await ctx.db.one(sql`SELECT 1 AS yes FROM workspace_members
+      WHERE workspace_id=${a.workspaceId} AND user_id<>${a.user.id} AND role<>'guest' LIMIT 1`)
+    return !others
+  }
   function inTurn<T>(job: () => Promise<T>): Promise<T | undefined> {
-    if (!embedded()) return Promise.resolve(undefined)
     const next = (queues.get(folder) ?? Promise.resolve())
-      .then(job)
+      .then(async () => ((await alone()) ? job() : undefined))
       .catch(() => void ctx.app.log.warn({ worker: 'arcadia' }, 'A deed was not noted'))
     queues.set(folder, next)
     return next as Promise<T | undefined>

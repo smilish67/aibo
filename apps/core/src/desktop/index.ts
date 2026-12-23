@@ -14,82 +14,12 @@ import { installPhone } from './phone.ts'
 import { installWorkSessions, workSessions } from './work-sessions.ts'
 import { servers } from './servers.ts'
 import { access as projectAccess, projectRoot } from '../desk/access.ts'
-import { AgentName, askBrain, catalog, checkBrain, defaultModel, engineOf } from '../agents/choice.ts'
+import { AgentName, catalog, checkBrain, engineOf } from '../agents/choice.ts'
+import { lifeOf } from '../life.ts'
+import { agentSettings, load, settings } from './settings.ts'
 
 const api = '/api/workspaces/:workspaceId/desktop'
-const agentSettings = z.strictObject({
-  common: DesktopSettings,
-  profiles: z.record(z.string(), DesktopSettings.shape.brain).default({})
-})
-async function load(ctx: Context, a: Actor) {
-  const row = await ctx.db.one<{ value_json: string }>(
-    sql`SELECT value_json FROM desktop_preferences WHERE workspace_id=${a.workspaceId} AND user_id=${a.user.id}`
-  )
-  return row ? agentSettings.parse(JSON.parse(row.value_json)) : undefined
-}
-async function active(ctx: Context, a: Actor) {
-  const row = await ctx.db.one<{ handle: string }>(
-    sql`SELECT handle FROM characters WHERE workspace_id=${a.workspaceId} AND is_active=1`
-  )
-  return row?.handle ?? 'amadeus'
-}
-// AGY where it is, otherwise Codex with whatever model it takes by itself.
-function defaults(hosts: Machine[]): DesktopSettings {
-  const withAgy = hosts.find((m) => m.agents.includes('agy'))
-  const home = withAgy ?? hosts.find((m) => m.agents.includes('codex'))
-  const agent = withAgy ? 'agy' : home ? 'codex' : undefined
-  const model = withAgy ? defaultModel : undefined
-  return DesktopSettings.parse({
-    brain: { agent: agent ?? 'off', host: home?.id ?? 'local', model },
-    preferredHost: home?.id ?? 'local',
-    session: agent ? { agent, model } : { agent: 'shell' }
-  })
-}
-async function settings(ctx: Context, a: Actor, hosts?: Machine[]) {
-  const stored = await load(ctx, a)
-  const name = await active(ctx, a)
-  const common = stored?.common ?? defaults(hosts ?? (await machines()))
-  const brain = stored && Object.hasOwn(stored.profiles, name) ? stored.profiles[name] : common.brain
-  return { current: { ...common, brain }, stored, name }
-}
-/** Which agents can work in a folder of that machine, and the one the person usually takes. */
-export async function agentsFor(ctx: Context, a: Actor, host: string) {
-  const hosts = await machines()
-  const agents = hosts.find((m) => m.id === host)?.agents ?? []
-  const { session } = (await settings(ctx, a, hosts)).current
-  const usual =
-    session.agent !== 'shell' && agents.includes(session.agent)
-      ? { agent: session.agent, model: session.model }
-      : agents.includes('agy')
-        ? { agent: 'agy' as const, model: defaultModel }
-        : agents[0] && { agent: agents[0], model: undefined }
-  return { agents, usual }
-}
-const activeRequests = new WeakMap<Context, AbortController>()
-export async function localProvider(ctx: Context, a: Actor) {
-  if (!(await operator(ctx.db, a))) return
-  const {
-    current: { brain }
-  } = await settings(ctx, a)
-  const engine = engineOf(ctx.dataRoot, brain)
-  if (!engine) return
-  const signal = activeRequests.get(ctx)?.signal
-  return Object.assign(
-    (prompt: string, cancel?: AbortSignal, most?: number) =>
-      askBrain(
-        engine,
-        prompt,
-        signal && cancel ? AbortSignal.any([signal, cancel]) : (signal ?? cancel),
-        most
-      ),
-    { ...engine, signal }
-  )
-}
-/** `most` is how many milliseconds the answer may take. */
-export async function localAnswer(ctx: Context, a: Actor, prompt: string, most?: number) {
-  const invoke = await localProvider(ctx, a)
-  return invoke ? invoke(prompt, undefined, most) : null
-}
+
 export async function localVoice(ctx: Context, a: Actor) {
   if (!embedded()) return process.env.VOICE_URL
   if (!(await operator(ctx.db, a))) return
@@ -99,15 +29,7 @@ export async function localVoice(ctx: Context, a: Actor) {
 export const installDesktop: Module = async (ctx) => {
   if (!embedded()) return
   const { app, db } = ctx
-  const lifetime = new AbortController()
-  activeRequests.set(ctx, lifetime)
-  app.addHook('preClose', async () => {
-    lifetime.abort()
-  })
-  app.addHook('onClose', async () => {
-    lifetime.abort()
-    activeRequests.delete(ctx)
-  })
+  const life = lifeOf(ctx)!
   async function auth(req: FastifyRequest) {
     const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
     const actor = await ctx.security.actor(req, workspaceId, true)
@@ -122,7 +44,7 @@ export const installDesktop: Module = async (ctx) => {
     const key = agent + ' ' + host
     const previous = catalogs.get(key)
     if (!refresh && previous && Date.now() - previous.at < 60000) return previous.reading
-    const reading = catalog({ agent, host, data: ctx.dataRoot }, lifetime.signal)
+    const reading = catalog({ agent, host, data: ctx.dataRoot }, life)
     catalogs.set(key, { at: Date.now(), reading })
     return reading
   }
@@ -151,7 +73,7 @@ export const installDesktop: Module = async (ctx) => {
   app.post(api + '/voices/setup', async (req) => {
     await auth(req)
     z.strictObject({}).parse(req.body)
-    await installEngine(ctx.dataRoot, lifetime.signal)
+    await installEngine(ctx.dataRoot, life)
     return piperStatus(ctx.dataRoot)
   })
   app.post(api + '/voices/inspect', async (req) => {
@@ -163,7 +85,7 @@ export const installDesktop: Module = async (ctx) => {
     const { directory, name } = z
       .strictObject({ directory: picked, name: z.string().max(110) })
       .parse(req.body)
-    return importPiper(ctx.dataRoot, await selectedFolder(directory), name, lifetime.signal)
+    return importPiper(ctx.dataRoot, await selectedFolder(directory), name, life)
   })
   const checkChoice = BrainChoice.extend({ host: HostId, agent: AgentName })
   let checking = false
@@ -181,7 +103,7 @@ export const installDesktop: Module = async (ctx) => {
       if (!agent?.agents.includes(brain.agent)) return { status: 'missing_tool' }
       const status = await checkBrain(
         engineOf(ctx.dataRoot, brain)!,
-        AbortSignal.any([lifetime.signal, cancelled.signal])
+        AbortSignal.any([life, cancelled.signal])
       )
       return { status }
     } finally {

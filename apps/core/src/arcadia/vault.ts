@@ -16,7 +16,6 @@ import { z } from 'zod'
 import { everyWay, tr, word } from '@aibo/words'
 import { holdsSecret } from '../secrets.ts'
 import type { Actor, Context } from '../contract.ts'
-import type { Scope } from './files.ts'
 import { entriesIn, entriesOf, said, strength, type Entry } from './journal.ts'
 import { decode, encode, filename, followed, linksIn, type Memory, type NoteInput } from './note.ts'
 import { Dream, type Change } from './report.ts'
@@ -57,6 +56,8 @@ async function load(path: string) {
   }
 }
 
+/** Everybody has a memory of their own in every workspace. */
+export type Scope = { workspaceId: string; userId: string }
 export type Home = { id: string; name: string }
 /** What is known about a memory besides its words. */
 export type Backing = {
@@ -197,6 +198,10 @@ export function vault(dataRoot: string, scope: Scope) {
     return rows.filter((d): d is Dream => !!d)
   }
   const progressFile = join(root, '..', 'read.json')
+  const keepDream = (dream: Dream) =>
+    replace(at('dreams', dream.date + '.json'), JSON.stringify(dream, null, 1))
+  /** Set once the rules of an earlier version came in. */
+  const moved = join(root, '..', 'moved')
   async function progress(): Promise<Progress> {
     try {
       return JSON.parse(await readFile(progressFile, 'utf8'))
@@ -269,12 +274,23 @@ export function vault(dataRoot: string, scope: Scope) {
           if (m !== wanted && bare(m.body) === bare(wanted.body)) await retire(m.title, true)
         return gone
       }),
-    /** Whether anything was ever kept here. */
-    used: () =>
-      ready().then(async () => {
-        for (const folder of ['notes', 'past', 'dreams'] as const)
-          if ((await readdir(at(folder)).catch(() => [])).length) return true
-        return false
+    /** Whether anybody has ever used it. Looking does not begin one. */
+    begun: () => existsSync(root),
+    moved: () => existsSync(moved),
+    /** Rules the person had confirmed before there was this memory. They come in once, and what the
+     * person has changed or thrown away since stays that way. */
+    moveIn: (rules: { body: string; project?: Home }[]) =>
+      exclusive(async () => {
+        const names = (await readdir(at('past'))).filter((n) => n.endsWith('.md'))
+        const past = await Promise.all(names.map((name) => load(at('past', name))))
+        const known = [...(await all()), ...past.map((page) => decode('', page?.text ?? '', ''))]
+        for (const { body, project } of rules) {
+          const title = filename(body.slice(0, 60))
+          if (known.some((m) => bare(m.body) === bare(body)) || (await named(title))) continue
+          const note = { title, kind: 'preference' as const, body, everywhere: !project }
+          await put(note, project, { confirmed: true })
+        }
+        await writeFile(moved, '', { mode: 0o600 })
       }),
     /** Undo for a removed note. The archived copy is moved back. */
     restore: (name: string) =>
@@ -386,8 +402,32 @@ export function vault(dataRoot: string, scope: Scope) {
         )
       }),
     dreams,
-    saveDream: (dream: Dream) =>
-      exclusive(() => replace(at('dreams', dream.date + '.json'), JSON.stringify(dream, null, 1)))
+    saveDream: (dream: Dream) => exclusive(() => keepDream(dream)),
+    /** What the person says to the question of a morning. It counts once, and it is about the words that
+     * were shown: whatever they wrote under this title since is newer. */
+    answer: (date: string, yes: boolean) =>
+      exclusive(async () => {
+        const night = (await dreams()).find((d) => d.date === date)
+        const question = night?.question
+        if (!night || question?.status !== 'pending') return false
+        const { note, project = '', projectId, seen, was } = question
+        const known = await named(note.title)
+        const says = (body?: string) => body !== undefined && bare(known?.body ?? '') === bare(body)
+        if (!yes) {
+          if (known?.guess && says(note.body)) await retire(note.title, true)
+        } else if (known && !known.guess && known.confirmed && !says(note.body) && !says(was))
+          return false
+        else
+          await put(note, projectId ? { id: projectId, name: project } : undefined, {
+            confirmed: true,
+            seen
+          })
+        await keepDream({
+          ...night,
+          question: { ...question, status: yes ? 'accepted' : 'dismissed' }
+        })
+        return true
+      })
   }
 }
 export type Vault = ReturnType<typeof vault>

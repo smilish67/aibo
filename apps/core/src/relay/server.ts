@@ -224,12 +224,6 @@ export async function installRelay(ctx: Context): Promise<AssistantTools & Termi
       approvalId: input.approvalId
     })
     const result = await rpc(c, job, Done)
-    if ('text' in input)
-      await ctx.hooks.transcript?.(actor, id, {
-        role: 'tool',
-        projectId,
-        text: tr('Orca: {label}', { label: label(input) })
-      })
     return result
   })
   app.delete(sessions + '/:id', async (req) => {

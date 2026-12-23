@@ -1,72 +1,99 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
-import { localDay, timeZone } from '../apps/clock.ts'
+import { askAibo } from '../agents/aibo.ts'
+import { UsageLimit } from '../agents/way.ts'
+import { localDay, localTime } from '../apps/clock.ts'
 import { embedded, operator } from '../desktop/host.ts'
-import { localAnswer } from '../desktop/index.ts'
-import { UsageLimit } from '../agents/session.ts'
 import { loadSkills } from '../assistant/skills.ts'
 import { deeds } from './deeds.ts'
 import { dream } from './dream.ts'
 import { strength } from './journal.ts'
-import { questions, scopeOf } from './memory.ts'
-import { enough, filename } from './note.ts'
+import { enough } from './note.ts'
+import { moveIn } from './older.ts'
 import type { Dream } from './report.ts'
-import { vault } from './vault.ts'
+import { memoryOf } from './vault.ts'
 
 const base = '/api/workspaces/:workspaceId/arcadia/vault'
 const title = z.string().trim().min(1).max(80)
+const minute = 60_000
 /** Reading some days takes a model minutes, and nobody is waiting for it. */
-const patience = 10 * 60_000
-const hour = (now: Date) =>
-  Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: timeZone(), hour: '2-digit', hourCycle: 'h23' }).format(
-      now
-    )
-  )
+const patience = 10 * minute
+/** Longer than any night takes. After that somebody else may do it. */
+const longest = 90 * minute
 
-// The memory of the person at this PC. It is a folder of Markdown files, so
-// everything here can also be read and changed with any other editor.
+// The memory of everybody who works with Aibo. It is a folder of Markdown files, so on a PC everything
+// here can also be read and changed with any other editor.
 export function installNights(ctx: Context) {
-  if (!embedded()) return
   const { app, db } = ctx
   const running = new Map<string, Promise<Dream | undefined>>()
   const tried = new Map<string, number>()
   /** Until when a model has nothing left to give. */
   let resting = 0
-  const memory = (a: Actor) => vault(ctx.dataRoot, scopeOf(a))
+  // Where several Cores share one database, each night is done by one of them. On a PC there is only
+  // one, which goes on by itself after it was closed in the middle.
+  const me = embedded() ? 'pc' : randomUUID()
+  const memory = (a: Actor) => memoryOf(ctx, a)
+  const nameOf = (a: Actor) => ['arcadia', a.workspaceId, a.user.id].join('/')
 
+  /** On a PC there is one memory, that of its owner. */
   async function auth(req: Parameters<Context['security']['actor']>[0]) {
     const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
     const a = await ctx.security.actor(req, workspaceId, true)
-    if (!(await operator(db, a))) fail(404, 'not_found')
+    if (embedded() && !(await operator(db, a))) fail(404, 'not_found')
     return a
   }
+  async function claim(a: Actor) {
+    const now = Date.now()
+    return db.one(sql`INSERT INTO worker_leases(name,holder,expires_at)
+      VALUES(${nameOf(a)},${me},${new Date(now + longest).toISOString()})
+      ON CONFLICT(name) DO UPDATE SET holder=excluded.holder,expires_at=excluded.expires_at
+      WHERE worker_leases.expires_at<=${new Date(now).toISOString()} OR worker_leases.holder=${me}
+      RETURNING name`)
+  }
+  const giveBack = (a: Actor) =>
+    db.rows(sql`DELETE FROM worker_leases WHERE name=${nameOf(a)} AND holder=${me}`)
+  const busy = async (a: Actor) =>
+    !!(await db.one(sql`SELECT 1 AS yes FROM worker_leases WHERE name=${nameOf(a)}
+      AND expires_at>${new Date().toISOString()}`))
+
+  async function tidyUp(a: Actor, includeToday: boolean) {
+    const projects = await db.rows<{ id: string; name: string }>(
+      sql`SELECT id,name FROM projects WHERE workspace_id=${a.workspaceId} AND archived_at IS NULL`
+    )
+    await deeds(ctx, a).collect()
+    const skills = [...(await loadSkills()).values()].map(
+      ({ name, description }) => [name, description.split('. ')[0]] as const
+    )
+    return dream(memory(a), {
+      today: localDay(new Date()),
+      projects,
+      skills: new Map(skills),
+      think: (prompt) => askAibo(ctx, a, prompt, { most: patience }),
+      includeToday
+    })
+  }
   function sleep(a: Actor, includeToday: boolean) {
-    const key = a.workspaceId + '/' + a.user.id
+    const key = nameOf(a)
     const now = running.get(key)
     if (now) return now
     const job = (async () => {
-      const projects = await db.rows<{ id: string; name: string }>(
-        sql`SELECT id,name FROM projects WHERE workspace_id=${a.workspaceId} AND archived_at IS NULL`
-      )
-      await deeds(ctx, a).collect()
-      const skills = [...(await loadSkills()).values()].map(
-        ({ name, description }) => [name, description.split('. ')[0]] as const
-      )
-      return dream(memory(a), {
-        today: localDay(new Date()),
-        projects,
-        skills: new Map(skills),
-        think: (prompt) => localAnswer(ctx, a, prompt, patience),
-        includeToday
-      })
+      if (!(await claim(a))) return
+      try {
+        return await tidyUp(a, includeToday)
+      } finally {
+        await giveBack(a)
+      }
     })().finally(() => {
       running.delete(key)
       void ctx.security
-        .publish(scopeOf(a), { type: 'arcadia:question', questionId: 'dream-' + localDay(new Date()) })
+        .publish(
+          { workspaceId: a.workspaceId, userId: a.user.id },
+          { type: 'arcadia:question', questionId: 'dream-' + localDay(new Date()) }
+        )
         .catch(() => {})
     })
     running.set(key, job)
@@ -79,76 +106,79 @@ export function installNights(ctx: Context) {
       app.log.warn({ worker: 'arcadia' }, 'Dreaming did not finish')
       return false
     }
-    resting = +(error.until ?? Date.now() + 60 * 60_000)
+    resting = +(error.until ?? Date.now() + 60 * minute)
     return true
   }
 
   // At three in the morning, or as soon as the PC is on after that.
   async function night() {
     const now = new Date()
-    if (hour(now) < 3 || +now < resting) return
+    if (localTime(now) < '03:00' || +now < resting) return
     const today = localDay(now)
-    const user = await db.one<{ id: string; email: string; name: string }>(
-      sql`SELECT id,email,name FROM users ORDER BY created_at,id LIMIT 1`
+    const people = await db.rows<{ workspaceId: string; role: Actor['role'] } & Actor['user']>(
+      sql`SELECT m.workspace_id AS "workspaceId",m.role,u.id,u.email,u.name FROM workspace_members m
+        JOIN users u ON u.id=m.user_id WHERE m.role<>'guest' ORDER BY u.created_at,u.id,m.workspace_id`
     )
-    if (!user) return
-    const rooms = await db.rows<{ workspace_id: string }>(
-      sql`SELECT workspace_id FROM workspace_members WHERE user_id=${user.id} AND role='owner'`
-    )
-    for (const { workspace_id } of rooms) {
-      const a = { user, workspaceId: workspace_id, role: 'owner' } as unknown as Actor
-      const key = workspace_id + '/' + today
-      if ((tried.get(key) ?? 0) >= 3) continue
+    for (const { workspaceId, role, ...user } of people) {
+      const a = { user, workspaceId, role } as Actor
+      const key = nameOf(a) + '/' + today
       const notes = memory(a)
+      if (!notes.begun() || (tried.get(key) ?? 0) >= 3) continue
+      if (embedded() && !(await operator(db, a))) continue
       if ((await notes.dreams()).at(-1)?.date === today) continue
       if (!(await notes.pages('', today)).unread.length) continue
       const limited = await sleep(a, false).then(() => false, failed)
-      if (!limited) tried.set(key, (tried.get(key) ?? 0) + 1)
+      // One allowance is for everybody.
+      if (limited) return
+      tried.set(key, (tried.get(key) ?? 0) + 1)
     }
   }
   let timer: NodeJS.Timeout | undefined
+  let turn: Promise<void> | undefined
+  const look = () => {
+    turn ??= night()
+      .catch(() => {})
+      .finally(() => (turn = undefined))
+  }
   app.addHook('onReady', async () => {
+    localDay(new Date()) // A time zone that does not exist is noticed at the start.
+    timer = setInterval(look, 10 * minute).unref()
     // Leave the first minutes to the person who has just opened the app.
-    timer = setInterval(() => void night().catch(() => {}), 10 * 60_000).unref()
-    setTimeout(() => void night().catch(() => {}), 3 * 60_000).unref()
+    setTimeout(look, 3 * minute).unref()
   })
   app.addHook('preClose', async () => clearInterval(timer))
-
-  /** Rules accepted in the previous version belong to the same memory. */
-  async function adopt(a: Actor) {
-    const notes = memory(a)
-    if (await notes.used()) return
-    const kept = (await questions(db, scopeOf(a))).filter((q) => q.status === 'accepted')
-    for (const q of kept)
-      await notes.save(
-        {
-          title: q.proposedRuleMd.slice(0, 60),
-          kind: 'preference',
-          body: q.proposedRuleMd,
-          everywhere: true
-        },
-        undefined,
-        { confirmed: true }
-      )
-  }
 
   app.get(base, async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     const a = await auth(req)
-    await adopt(a)
+    await moveIn(ctx, a)
     const notes = memory(a)
-    const [memories, dreams, days] = await Promise.all([notes.list(), notes.dreams(), notes.days()])
+    const [memories, dreams, days, dreaming] = await Promise.all([
+      notes.list(),
+      notes.dreams(),
+      notes.days(),
+      busy(a)
+    ])
     return {
-      // How often a guess was seen, and how often it takes until Aibo goes by it.
-      memories: memories.map((m) => (m.guess ? { ...m, times: strength(m.seen), enough } : m)),
-      dreams: dreams.reverse().slice(0, 14),
+      // In how many different things it showed. A guess counts from `enough` on.
+      memories: memories.map((m) => ({
+        ...m,
+        times: strength(m.seen),
+        ...(m.guess ? { enough } : {})
+      })),
+      // The whole page of before is only there to be put back.
+      dreams: dreams
+        .reverse()
+        .slice(0, 14)
+        .map((d) => ({ ...d, changes: d.changes.map(({ was: _, ...change }) => change) })),
       days: days.reverse().slice(0, 60),
-      dreaming: running.has(a.workspaceId + '/' + a.user.id),
+      dreaming,
       ...(resting > Date.now() ? { resting: new Date(resting).toISOString() } : {})
     }
   })
   app.get(base + '/where', async (req) => {
     const notes = memory(await auth(req))
+    if (!embedded()) fail(404, 'not_found')
     await notes.list()
     return { path: notes.root }
   })
@@ -159,38 +189,18 @@ export function installNights(ctx: Context) {
   })
   app.get(base + '/question', async (req) => {
     const last = (await memory(await auth(req)).dreams()).at(-1)
-    return last?.question?.status === 'pending'
-      ? {
-          date: last.date,
-          digest: last.digest,
-          text: last.question.text,
-          body: last.question.note.body,
-          seen: last.question.seen ?? []
-        }
-      : {}
+    if (last?.question?.status !== 'pending') return {}
+    const { text, note, was, seen = [] } = last.question
+    return { date: last.date, digest: last.digest, text, body: note.body, was, seen }
   })
   app.post(base + '/question', async (req) => {
     const a = await auth(req)
     const { date, decision } = z
       .strictObject({ date: z.iso.date(), decision: z.enum(['accept', 'dismiss']) })
       .parse(req.body)
-    const notes = memory(a)
-    const found = (await notes.dreams()).find((d) => d.date === date)
-    if (found?.question?.status !== 'pending') fail(409, 'question_resolved')
-    const { note, project, projectId, seen } = found.question
-    // The answer is about the words that were shown, whatever stands under this title by now.
-    if (decision === 'dismiss') await notes.settle(note.title, false, note.body)
-    else {
-      const now = (await notes.list()).find((m) => m.title === filename(note.title))
-      if (now && !now.guess && now.confirmed && now.body !== note.body) fail(409, 'question_resolved')
-      await notes.save(note, project && projectId ? { id: projectId, name: project } : undefined, {
-        confirmed: true,
-        seen
-      })
-    }
-    found.question.status = decision === 'accept' ? 'accepted' : 'dismissed'
-    await notes.saveDream(found)
-    return { status: found.question.status }
+    const yes = decision === 'accept'
+    if (!(await memory(a).answer(date, yes))) fail(409, 'question_resolved')
+    return { status: yes ? 'accepted' : 'dismissed' }
   })
   app.put(base + '/note', async (req) => {
     const a = await auth(req)

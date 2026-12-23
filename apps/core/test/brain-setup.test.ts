@@ -8,7 +8,8 @@ import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import type { DesktopStatus } from '@aibo/protocol'
 import { sql } from '../db/connect.ts'
 import { fixture } from './fixture.ts'
-import { installDesktop, localAnswer } from '../src/desktop/index.ts'
+import { installDesktop } from '../src/desktop/index.ts'
+import { askAibo } from '../src/agents/aibo.ts'
 import { machines, terminal } from '../src/desktop/host.ts'
 import { defaultModel } from '../src/agents/choice.ts'
 
@@ -48,7 +49,7 @@ test(
     assert.deepEqual(blank.machines[0].agents, [])
     assert.deepEqual(blank.settings.brain, { agent: 'off', host: 'local' })
     assert.deepEqual(blank.settings.session, { agent: 'shell' })
-    assert.equal(await localAnswer(ctx, actor, ''), null)
+    assert.equal(await askAibo(ctx, actor, ''), undefined)
     const agy = join(data, 'agy')
     await writeFile(
       agy,
@@ -95,7 +96,7 @@ printf ' gemini-4-neon-high  \\t Gemini Neon (High) \\r\\nblank\\t  \\nextra\\tN
     assert.equal((await put(preferences, first.character)).statusCode, 409)
     assert.deepEqual((await read()).settings.brain, first.settings.brain)
     assert.equal((await put({ ...preferences, brain: blank.settings.brain }, 'spring')).statusCode, 200)
-    assert.equal(await localAnswer(ctx, actor, ''), null)
+    assert.equal(await askAibo(ctx, actor, ''), undefined)
     assert.deepEqual(await db.one(sql`SELECT name, persona_prompt FROM characters WHERE is_active=1`), {
       name: '봄',
       persona_prompt: 'persona'
@@ -301,7 +302,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
     assert.doesNotMatch(trace, /session\/prompt/)
     const after = await read()
     assert.deepEqual(after.settings, saved)
-    assert.equal(await localAnswer(ctx, actor, '아까의 대화를 이어 줘'), '연결이 돌아왔어요.')
+    assert.equal(await askAibo(ctx, actor, '아까의 대화를 이어 줘'), '연결이 돌아왔어요.')
     await unlink(path('agy'))
     await probe(agy, 'missing_tool')
     assert.deepEqual((await read()).settings, saved)

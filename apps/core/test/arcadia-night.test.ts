@@ -230,6 +230,7 @@ test('M2: against what the person said their deeds only raise a question', async
   assert.equal((await find('비교는 표'))!.body, '비교는 표로.')
   assert.equal(result!.changes.length, 0)
   assert.equal(result!.question?.note.body, '비교는 글로.')
+  assert.equal(result!.question.was, '비교는 표로.')
   assert.match(result!.question!.seen![0], /^2032-03-01 09:30 ‘비교’ 문서를 고침/)
   // Asked once, never again.
   await entry('2032-03-02 09:00', '또 비교해 줘')
@@ -240,6 +241,36 @@ test('M2: against what the person said their deeds only raise a question', async
     })
   })
   assert.equal(again.result!.question, undefined)
+})
+
+test('M2: the answer to a morning question changes even what was confirmed, unless it is out of date', async (t) => {
+  const { memory, entry, night, find } = await setup(t)
+  const table = { title: '비교는 표', kind: 'preference', body: '비교는 표로.' } as const
+  const words = (body: string) => (n: (w: string) => number) => ({
+    save: [{ ...table, body, seen: [n('| 표 |')] }]
+  })
+  const change = (day: string) =>
+    memory.journal(
+      day,
+      '## 09:30 달맞이\n' + noted('did', '‘비교’ 문서를 고침') + '\n' + noted('removed', '“| 표 |”')
+    )
+  await memory.save(table, undefined, { confirmed: true })
+  await entry('2032-03-01 09:00', '비교해 줘')
+  await change('2032-03-01')
+  await night({ propose: words('비교는 글로.') })
+  // Two answers at the same moment count as one.
+  const both = await Promise.all([memory.answer('2032-03-02', true), memory.answer('2032-03-02', true)])
+  assert.deepEqual(both.sort(), [false, true])
+  const now = (await find('비교는 표'))!
+  assert.deepEqual([now.body, now.confirmed], ['비교는 글로.', true])
+
+  await change('2032-03-02')
+  await night({ today: '2032-03-03', propose: words('비교는 그림으로.') })
+  await memory.save({ ...table, body: '비교는 표와 글로.' }, undefined, { confirmed: true })
+  assert.equal(await memory.answer('2032-03-03', true), false)
+  assert.equal((await find('비교는 표'))!.body, '비교는 표와 글로.')
+  assert.equal(await memory.answer('2032-03-03', false), true)
+  assert.equal((await find('비교는 표'))!.body, '비교는 표와 글로.')
 })
 
 test('a memory adds up its evidence, and its last version is kept', async (t) => {
@@ -312,7 +343,7 @@ test('a night without an answer leaves everything as it was, and the next one ha
     save: [{ ...decision('지도'), seen: [n('맵리브레')], quote: '지도는 맵리브레로 가자' }]
   })
   const broken = [
-    async () => null,
+    async () => undefined,
     async () => '모르겠어요',
     async () => assert.fail('no model'),
     async (prompt: string) => (prompt.startsWith('You look') ? JSON.stringify(propose(() => 1)) : '…')

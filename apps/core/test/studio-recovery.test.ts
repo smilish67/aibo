@@ -73,7 +73,7 @@ test('only a valid external default starts active, and later reads preserve loca
 test('a changed pack cannot replace the active character or accept edits against the old model', async (t) => {
   const { app, base, data, events } = await fixture(t, [
     installCharacters,
-    (ctx) => installStudio(ctx, async () => null)
+    (ctx) => installStudio(ctx, async () => undefined)
   ])
   const api = base + '/characters'
   const register = async (handle: string) => {

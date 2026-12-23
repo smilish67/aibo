@@ -240,12 +240,6 @@ export const tools = {
     { action: z.enum(['open', 'new']), number: z.number().int().positive().optional() }
   ),
   git_status: tool('Check the current worktree Git status. Never run arbitrary commands.', {}),
-  remember: tool(
-    'Nominate just the current user statement as a long-term project preference, decision or correction for later confirmation. Only for a clear standalone enduring instruction or fact. Never nominate questions, quotes, commands to take an action, secrets, or one-off tasks. Reuse the same stable English topic slug across revisions (e.g. language, budget, meeting_time). Do not include values or names. No text can be supplied. This never saves an approved rule. For reply length use preference instead.',
-    {
-      topic: z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/)
-    }
-  ),
   preference: tool('Propose an ongoing conversation style for user confirmation. Never approves it.', {
     style: z.enum(['concise', 'detailed', 'default'])
   })

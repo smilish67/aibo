@@ -4,20 +4,26 @@ import { encode, Kind, linksIn, NoteInput } from './note.ts'
 
 // What a night did to the memory, so that it can be shown in the morning and taken back.
 
-const Change = z.object({
+const fields = {
   op: z.enum(['save', 'archive']),
   title: z.string(),
   /** The entries it rests on, or in a few words why. */
   because: z.string(),
   before: z.string().optional(),
-  after: z.string().optional(),
-  guess: z.boolean().optional(),
-  /** The whole page as it was before the night. */
-  was: z.string().optional()
-})
+  after: z.string().optional()
+}
+const Change = z
+  .strictObject({
+    ...fields,
+    guess: z.boolean().optional(),
+    /** The whole page as it was before the night. */
+    was: z.string().optional()
+  })
+  .refine(({ before, was }) => before === undefined || was !== undefined)
 export type Change = z.infer<typeof Change>
 /** Earlier versions wrote down the parts of a page instead of the page. */
-const Older = Change.omit({ was: true, guess: true }).extend({
+const Older = z.object({
+  ...fields,
   kind: Kind.optional(),
   project: z.string().optional(),
   projectId: Id.optional(),
@@ -66,6 +72,8 @@ export const Dream = z.object({
       project: z.string().optional(),
       /** What the person did that led to the question. */
       seen: z.array(z.string()).optional(),
+      /** What is remembered so far, where the answer would change it. */
+      was: z.string().optional(),
       status: z.enum(['pending', 'accepted', 'dismissed'])
     })
     .optional()

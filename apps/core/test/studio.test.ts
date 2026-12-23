@@ -22,7 +22,7 @@ const proposal = {
 
 async function setup(t: TestContext, named = true) {
   const calls: string[] = []
-  let answer: string | null = JSON.stringify(proposal)
+  let answer: string | undefined = JSON.stringify(proposal)
   const context = await fixture(t, [
     installCharacters,
     async (ctx) =>
@@ -90,7 +90,7 @@ async function setup(t: TestContext, named = true) {
     post,
     source,
     root,
-    setAnswer: (v: string | null) => {
+    setAnswer: (v?: string) => {
       answer = v
     }
   }
@@ -120,7 +120,7 @@ test('inspects referenced files, limits agent inputs and returns only a reviewed
     JSON.stringify({ ...proposal, emotionMap: { ...emotionMap, happy: { ...smile, motion: 'Empty' } } })
   )
   assert.equal((await request()).json().code, 'unknown_binding')
-  setAnswer(null)
+  setAnswer()
   assert.equal((await request()).statusCode, 503)
   assert.deepEqual(await readdir(root), ['spring'])
   assert.equal((await app.inject(api)).json()[0].manifest.displayName, '봄')

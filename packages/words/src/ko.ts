@@ -40,7 +40,6 @@ export const ko: Words = {
     '‘계속’을 고르면 기억해요. 모델 설정에서 바꿀 수 있어요.',
   '(archived)': '(보관됨)',
   '[hidden]': '[가림]',
-  '[private details left out]': '[민감한 내용 제외]',
   "{agentLabel} · check that it's installed": '{agentLabel} · 설치 확인 필요',
   '{companionName} and me': '나와 {companionName}',
   '{count} {count/document links/documents link} here': '여기를 가리키는 문서 {count}',
@@ -257,7 +256,6 @@ export const ko: Words = {
   'Aibo on your phone, too': '휴대폰에서도 아이보와',
   'Aibo replies in the thread': '아이보가 스레드에 답장',
   'Aibo settings': '아이보 설정',
-  'Aibo tool · {name}': '아이보 도구 · {name}',
   Alert: '알림',
   Align: '개체 정렬',
   'Align bottom': '아래쪽 맞춤',
@@ -298,7 +296,6 @@ export const ko: Words = {
   'An app was updated.': '전역 앱이 업데이트됐어요.',
   "An archived issue can't be changed. Take it out of the archive first.":
     '보관한 이슈는 변경할 수 없어요. 먼저 보관을 해제해 주세요.',
-  'an earlier project': '이전 프로젝트',
   'An original changed after the review. You can look at the earlier result again.':
     '검토 뒤 원본이 바뀌었어요. 이전 결과를 다시 확인할 수 있어요.',
   'and {note} more': '외 {note}곳',
@@ -517,7 +514,6 @@ export const ko: Words = {
   'Change character settings': '캐릭터 설정 변경',
   'Change cycles, modules and labels': '사이클, 모듈, 라벨 바꾸기',
   'Change due date': '마감일 조정',
-  'Change how the wiki may be read': '위키 읽기 설정 변경',
   'Change issue': '이슈 바꾸기',
   'Change priority': '우선순위 변경',
   'Change row order': '행 순서 변경',
@@ -588,7 +584,6 @@ export const ko: Words = {
   'Check the name of the file or its number in the list.': '파일 이름이나 목록의 번호를 확인해 주세요.',
   'Check the name, the moods and the length of the personality.':
     '이름과 감정별 설정, 성격 길이를 확인하세요.',
-  'Check the review': '검토 결과 확인',
   'Check the room, whether it may be read, and the name of the document.':
     '연결된 문서방과 읽기 허용 여부, 문서 이름을 확인하세요.',
   'Check the saved connection': '저장된 연결 확인',
@@ -695,7 +690,6 @@ export const ko: Words = {
   'Close tabs to the right': '오른쪽 탭 닫기',
   'Close the hint about notifications': '알림 안내 닫기',
   'Close the library': '문서함 닫기',
-  'Close the morning question': '아침 질문 닫기',
   'Close the notice of {label}': '{label} 알림 닫기',
   'Close the tab of a finished session': '완료된 세션 탭 닫기',
   'Close the window': '창 닫기',
@@ -1493,8 +1487,6 @@ export const ko: Words = {
   'Keep my title': '내 제목 유지',
   'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.':
     'Solo만 목록에 남기고 다른 대화 알림을 잠시 꺼요. 검색과 미확인 기록은 유지돼요.',
-  "Kept as something to remember. If it comes up again, I'll ask whether to make it a rule.":
-    '기억 후보로 남겼어요. 반복되면 규칙으로 저장할지 물어볼게요.',
   Keys: '키',
   Kind: '종류',
   'Kind of activity': '활동 유형',
@@ -1604,7 +1596,6 @@ export const ko: Words = {
   'Looked again at the changed original.': '바뀐 원본을 다시 확인했어요.',
   "Looked at {note}{count} {count/message/messages}: {count2} {count2/question/questions}, {files} {files/attachment/attachments}.{note2} The text isn't copied, only linked.":
     '{note}메시지 {count}개에서 질문 {count2}개와 첨부 {files}개를 확인했어요.{note2} 대화 본문은 따로 복사하지 않고 원문을 연결했어요.',
-  'Looked at the chosen material and answered.': '선택한 자료를 확인하고 답변했어요.',
   'Looked at the Orca work areas of this PC.': '이 PC의 오르카 작업공간을 확인했어요.',
   'Looked at the page “{title}” in the browser.': '브라우저에서 “{title}” 페이지를 확인했어요.',
   Looking: '보고 있어요',
@@ -2029,7 +2020,6 @@ export const ko: Words = {
     '오르카에서 결과를 확인하지 못했어요. 다시 열기 전에 세션 목록을 확인해 주세요.',
   'Orca has to be connected. Pair the device on the server.':
     'Orca 연결이 필요해요. 서버에서 기기를 페어링하세요.',
-  'Orca: {label}': '오르카 {label}',
   Order: '순서',
   'Order of the frames': '프레임 순서',
   'Order on the page': '페이지에서의 순서',
@@ -2142,7 +2132,6 @@ export const ko: Words = {
   'Process and sources': '과정과 근거',
   Progress: '진행률',
   Project: '프로젝트',
-  'project “{name}”': '프로젝트 「{name}」',
   'Project {projectId}': '프로젝트 {projectId}',
   'Project board': '프로젝트 보드',
   'Project for issues and handed-over work': '이슈와 위임 대상 프로젝트',
@@ -2220,7 +2209,6 @@ export const ko: Words = {
   Red: '빨강',
   Redo: '다시 실행',
   'Refer to it on the board': '보드에 참조',
-  'Reference {tabId} {note}': '참조 {tabId} {note}',
   Refresh: '새로고침',
   'Refresh Drive': 'Drive 새로고침',
   'Refresh requests': '접수 새로 고침',
@@ -2270,7 +2258,6 @@ export const ko: Words = {
   Replies: '답글 목록',
   Reply: '답글',
   'Reply (T)': '답글 (T)',
-  'Reply in the channel thread': '채널 스레드에 답변',
   'Reply in the thread': '스레드에 답글 보내기',
   'Reply in this thread': '스레드에 답장',
   'Reply in thread': '스레드 답장',
@@ -2806,8 +2793,6 @@ export const ko: Words = {
   'The result is ready.': '결과가 준비됐어요.',
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     '명령을 실행하기 전에 확인하는 장치가 동작하지 않아 멈췄어요.',
-  'The same request came up {count} times in {project}.':
-    '{project}에서 같은 요청을 {count}회 확인했어요.',
   'The server has no address for a browser worker. You can open the web yourself in the + menu of the tabs.':
     '서버에 브라우저 워커용 주소가 등록되어 있지 않아요. 탭의 + 메뉴에서 웹을 직접 열 수 있어요.',
   'The server needs to be set up for Google.': '서버에 Google 연결 설정이 필요해요.',
@@ -2961,7 +2946,6 @@ export const ko: Words = {
   "This server can't check models.": '이 서버에서는 모델 검사를 사용할 수 없어요.',
   'This session has ended.': '이미 끝난 세션이에요.',
   'this spot': '이 자리',
-  "This talk wasn't kept as something to remember.": '이 대화는 기억 후보로 남기지 않았어요.',
   'This text is only kept in this window. Reloading loses it.':
     '이 글은 이 창에서만 보관돼요. 새로고침하면 사라져요.',
   'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
