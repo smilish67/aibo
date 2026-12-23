@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { tr } from '@aibo/words'
 import type { Context } from '../contract.ts'
 import type { Pc } from '../desktop/pc.ts'
-import type { Observation } from './brain-tools.ts'
+import type { Observation } from './turn.ts'
 import {
   content,
   lacks,

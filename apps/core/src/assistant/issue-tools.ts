@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Label, type AssistantLink } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
-import type { Actor, Context } from '../contract.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
 import { localDay } from '../apps/clock.ts'
 import { deeds } from '../arcadia/deeds.ts'
 import { dropProjectFile } from '../desk/files.ts'
@@ -20,12 +20,11 @@ import {
   trashIssue
 } from '../work/plane-trash.ts'
 import type { Detailed } from '../work/plane-details.ts'
-import { issueLink, issueTitle } from './actions.ts'
+import { issueLink, issueTitle } from './issue-link.ts'
 import { sharedFile, type Found } from './app-files.ts'
-import type { Observation } from './brain-tools.ts'
+import type { Observation } from './turn.ts'
 import { fit } from './edit-document.ts'
-import { resolveIssue } from './issue-fields.ts'
-import { scrub } from './model.ts'
+import { scrub } from '../secrets.ts'
 import { issueLine, issueRows, type IssueRow } from './tools/lines.ts'
 import type { IssueWish } from './tools/issues.ts'
 import { backwards, type Change } from './undo.ts'
@@ -146,6 +145,19 @@ type Outcome = {
 }
 export type Written = { observation: Observation; made: AssistantLink[]; changed: AssistantLink[] }
 
+/** The issue with this key in the project, read with the right to change it. */
+async function resolveIssue(ctx: Context, a: Actor, p: string, key: string) {
+  await membership(ctx.db, a, a.workspaceId, true, p)
+  const wanted = key.toUpperCase()
+  const found = await ctx.db.one<{ id: string }>(
+    sql`SELECT id FROM active_issues WHERE project_id=${p} AND issue_key=${wanted}`
+  )
+  if (!found) return
+  const row = await issue(ctx.db, a, found.id)
+  if (row.projectId !== p || row.issueKey !== wanted) fail(404, 'unknown_issue')
+  return row
+}
+
 export async function writeIssues(
   ctx: Context,
   a: Actor,
@@ -253,7 +265,7 @@ export async function writeIssues(
 
   async function found(key: string) {
     return (
-      (await resolveIssue(ctx, a, p, key.replace(/^#/, ''), {}, true)) ??
+      (await resolveIssue(ctx, a, p, key.replace(/^#/, ''))) ??
       refuse('There is no issue ' + key + ' in this project.')
     )
   }

@@ -3,7 +3,7 @@ import { Label } from '@aibo/protocol'
 import { tr, word } from '@aibo/words'
 import { fail } from '../../contract.ts'
 import { readView, saveView } from '../../desk/views.ts'
-import type { Observation } from '../brain-tools.ts'
+import type { Observation } from '../turn.ts'
 import type { Running } from '../turn.ts'
 import { made, refused, reveal, tool, type Shared } from './tool.ts'
 

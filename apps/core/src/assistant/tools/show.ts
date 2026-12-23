@@ -5,7 +5,7 @@ import { sql } from '../../../db/connect.ts'
 import { getTabs } from '../../desk/tabs.ts'
 import { workSessions } from '../../desktop/work-sessions.ts'
 import { filesNamed } from '../app-files.ts'
-import type { Observation } from '../brain-tools.ts'
+import type { Observation } from '../turn.ts'
 import type { Running } from '../turn.ts'
 import { candidates, linkTo, thingsBy, type Thing } from './things.ts'
 import { refused, reveal, tool, type Shared } from './tool.ts'
@@ -79,22 +79,20 @@ export const showTools = ({ ctx }: Shared) => {
   async function terminal(run: Running): Promise<Observation> {
     const { a, p, input } = run
     if (!p) return noProject()
-    const result = await input.tools?.terminal?.(a, p, { action: 'open' }, input.signal)
+    const result = await input.terminal?.(a, p, input.signal)
     if (!result) return refused("The terminal can't be reached here.")
-    const { answer, refused: not, facts } = result
-    if (not || !answer.target) {
+    if ('refused' in result) {
       const { tabs } = await getTabs(ctx.db, a, p)
       const terminals = tabs.filter((tab) => tab.kind === 'terminal')
       return refused(
-        answer.text +
+        result.refused +
           (terminals.length > 1
             ? ' Open one by its id: ' + terminals.map((t) => `“${t.title}” (${t.id})`).join(', ')
             : '')
       )
     }
-    const { created, source } = facts as { created?: boolean; source?: string }
     // A shell that was just made on this PC still has to be started.
-    return openTab(run, answer.target.tabId, created && source === 'local' ? { startShell: true } : {})
+    return openTab(run, result.tabId, result.startShell ? { startShell: true } : {})
   }
 
   async function session(run: Running, id: string): Promise<Observation | undefined> {

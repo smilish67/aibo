@@ -6,7 +6,7 @@ import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
 import { language, tr } from '@aibo/words'
 import { start } from '@aibo/words/start'
 import type { Actor, Context } from '../contract.ts'
-import type { Answer } from './grounding.ts'
+import type { Answer } from './answer.ts'
 import type { Change } from './undo.ts'
 import {
   children,
@@ -103,7 +103,7 @@ export async function editDocument(
   )
   if (!target) return refuse(missing)
   const { sharedDocument, saveDocumentProse } = await import('../desk/documents.ts')
-  const { scrub } = await import('./model.ts')
+  const { scrub } = await import('../secrets.ts')
   const { digest } = await import('../security/identity.ts')
   const row = await sharedDocument(ctx.db, a, p, target, true)
   if (!row) return refuse(missing)
@@ -227,7 +227,7 @@ function closestLine(text: string, wanted: string) {
 /** Checks that each old text stands there exactly once and none reaches into another. `bare` is
  * the same text without its Markdown marks, which may be quoted as well. */
 export async function fit(text: string, changes: Passage[], bare = text) {
-  const { scrub } = await import('./model.ts')
+  const { scrub } = await import('../secrets.ts')
   const quoted = (value: string) => '“' + clip(scrub(value)) + '”'
   const spans: { start: number; end: number; change: Passage }[] = []
   for (const change of changes) {
@@ -287,7 +287,7 @@ export async function changeDocument(
   const { sharedDocument, saveDocumentProse, retitleDocument } = await import('../desk/documents.ts')
   const { readSnapshot } = await import('../desk/snapshots.ts')
   const { deeds } = await import('../arcadia/deeds.ts')
-  const { scrub } = await import('./model.ts')
+  const { scrub } = await import('../secrets.ts')
   const { backwards } = await import('./undo.ts')
   const steps = edits(wanted).map((edit) => ({
     ...edit,

@@ -20,14 +20,14 @@ const uploadLimit = 32 * 1024 * 1024
 const storage = (id: string) => 'project-' + id
 // Only project- paths are eligible for project cards, issue attachments and editor blobs.
 const personalStorage = (id: string) => 'companion-' + id
-function detect(data: Buffer, filename: string, partial = false): { mime: string; text?: string } {
+function typeOf(data: Buffer, filename: string): string {
   const image = imageType(data)
-  if (image.startsWith('image/')) return { mime: image }
-  if (data.toString('ascii', 0, 5) === '%PDF-') return { mime: 'application/pdf' }
+  if (image.startsWith('image/')) return image
+  if (data.toString('ascii', 0, 5) === '%PDF-') return 'application/pdf'
   if (data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WAVE')
-    return { mime: 'audio/wav' }
-  if (data.toString('ascii', 4, 8) === 'ftyp' && /\.mp4$/i.test(filename)) return { mime: 'video/mp4' }
-  if (data.toString('ascii', 0, 3) === 'ID3' && /\.mp3$/i.test(filename)) return { mime: 'audio/mpeg' }
+    return 'audio/wav'
+  if (data.toString('ascii', 4, 8) === 'ftyp' && /\.mp4$/i.test(filename)) return 'video/mp4'
+  if (data.toString('ascii', 0, 3) === 'ID3' && /\.mp3$/i.test(filename)) return 'audio/mpeg'
   if (
     !data.includes(0) &&
     /\.(?:md|txt|json|js|jsx|mjs|ts|tsx|csv|srt|vtt|html|xml|css|scss|py|go|rs|java|c|cpp|h|toml|ya?ml|log|sql|ini|sh|diff)$/i.test(
@@ -35,11 +35,11 @@ function detect(data: Buffer, filename: string, partial = false): { mime: string
     )
   ) {
     try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(data, { stream: partial })
-      return { mime: 'text/plain', text }
+      new TextDecoder('utf-8', { fatal: true }).decode(data)
+      return 'text/plain'
     } catch {}
   }
-  return { mime: 'application/octet-stream' }
+  return 'application/octet-stream'
 }
 
 export type ProjectFile = {
@@ -62,7 +62,7 @@ async function fileDirectory(ctx: Context) {
 }
 
 // Callers authorize the scope. Only the server-generated UUID determines the path.
-export async function readProjectFile(ctx: Context, row: ProjectFile, limit = uploadLimit) {
+export async function readProjectFile(ctx: Context, row: ProjectFile) {
   const size = Number(row.size_bytes)
   if (
     !z.uuid().safeParse(row.id).success ||
@@ -88,7 +88,7 @@ export async function readProjectFile(ctx: Context, row: ProjectFile, limit = up
         info.size !== size
       )
         return
-      const data = Buffer.alloc(Math.min(size, limit))
+      const data = Buffer.alloc(size)
       let offset = 0
       while (offset < data.length) {
         const { bytesRead } = await file.read(data, offset, data.length - offset, offset)
@@ -121,7 +121,7 @@ export async function keepProjectFile(ctx: Context, a: Actor, p: string, name: s
       .transaction(async (tx) => {
         await lockWritableProject(tx, a, p)
         await tx.rows(sql`INSERT INTO attachments(id,workspace_id,project_id,filename,mime_type,size_bytes,storage_path,created_by)
-          VALUES(${id},${a.workspaceId},${p},${filename},${detect(bytes, filename).mime},${bytes.length},${storage(id)},${a.user.id})`)
+          VALUES(${id},${a.workspaceId},${p},${filename},${typeOf(bytes, filename)},${bytes.length},${storage(id)},${a.user.id})`)
       })
       .catch(async (error) => {
         await unlink(path)
@@ -146,15 +146,6 @@ export async function dropProjectFile(ctx: Context, a: Actor, p: string, id: str
       AND storage_path=${storage(id)} RETURNING id`)
   })
   if (gone) await unlink(join(ctx.dataRoot, 'project-files', storage(id))).catch(() => {})
-}
-
-export async function projectText(ctx: Context, row: ProjectFile) {
-  const bytes = await readProjectFile(ctx, row, 8192).catch(() => undefined)
-  if (!bytes) return
-  const partial = bytes.length < Number(row.size_bytes)
-  const { text } = detect(bytes, row.filename, partial)
-  if (!text || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text)) return
-  return { text, partial }
 }
 
 async function companionUpload(req: FastifyRequest) {
@@ -185,7 +176,7 @@ async function addCompanionFile(ctx: Context, req: FastifyRequest) {
   const cardId =
     'companion-' + digest(JSON.stringify([workspaceId, projectId, userId, requestId.toLowerCase()]))
   const id = randomUUID()
-  const mime = detect(bytes, filename).mime
+  const mime = typeOf(bytes, filename)
   await mkdir(join(ctx.dataRoot, 'project-files'), { recursive: true, mode: 0o700 })
   const { dir, path: root } = await fileDirectory(ctx)
   const path = join(root, personalStorage(id))
@@ -274,7 +265,7 @@ export function installFiles(ctx: Context) {
       Array.from(part.filename.replace(/[\\/\u0000-\u001f\u007f]/g, '_'))
         .slice(0, 240)
         .join('') || 'file'
-    const mimeType = detect(bytes, filename).mime
+    const mimeType = typeOf(bytes, filename)
     await mkdir(root, { recursive: true, mode: 0o700 })
     if (!(await lstat(root)).isDirectory()) fail(404, 'file_not_found')
     const path = join(root, storage(id))
@@ -332,7 +323,7 @@ export function installFiles(ctx: Context) {
     if (!row) fail(404, 'file_not_found')
     const bytes = await readProjectFile(ctx, row).catch(() => undefined)
     if (!bytes) fail(404, 'file_not_found')
-    const { mime } = detect(bytes, row.filename)
+    const mime = typeOf(bytes, row.filename)
     const mode = mime === 'application/octet-stream' ? 'attachment' : 'inline'
     const safe = encodeURIComponent(row.filename).replace(
       /['()*]/g,

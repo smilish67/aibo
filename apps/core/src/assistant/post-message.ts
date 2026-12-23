@@ -8,8 +8,8 @@ import { listAssistantChannels } from '../work/channel-service.ts'
 import { dropStaged, safeName, stageFile } from '../work/attachments.ts'
 import { announce, bodyText, getChannel, visible } from '../work/common.ts'
 import { sendAssistantMessage } from '../work/messages.ts'
-import type { Answer } from './grounding.ts'
-import { scrub } from './model.ts'
+import type { Answer } from './answer.ts'
+import { scrub } from '../secrets.ts'
 
 const request = z.strictObject({
   channel: Label.optional(),

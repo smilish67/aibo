@@ -7,7 +7,7 @@ import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { onTabsSaved } from '../desk/tabs.ts'
 import type { Pc } from '../desktop/pc.ts'
-import type { Observation } from './brain-tools.ts'
+import type { Observation } from './turn.ts'
 import {
   content,
   lacks,

@@ -1,3 +1,4 @@
+import { sql } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { embedded, operator } from '../desktop/host.ts'
 import { settings } from '../desktop/settings.ts'
@@ -14,6 +15,13 @@ export async function engineFor(ctx: Context, a: Actor): Promise<Engine | undefi
   const data = ctx.dataRoot
   if (!embedded()) return connection() && { agent: 'endpoint', host: '', model: '', data }
   if (await operator(ctx.db, a)) return engineOf(data, (await settings(ctx, a)).current.brain)
+}
+
+/** The character the workspace talks to. */
+export function activeCharacter(ctx: Context, a: Actor) {
+  return ctx.db.one<{ id: string; name: string; persona_prompt: string }>(
+    sql`SELECT id,name,persona_prompt FROM characters WHERE workspace_id=${a.workspaceId} AND is_active=1`
+  )
 }
 
 type Asking = {

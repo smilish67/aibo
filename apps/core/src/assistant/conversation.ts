@@ -10,13 +10,12 @@ import { access, projectRoot } from '../desk/access.ts'
 import { visibleCard } from '../desk/board.ts'
 import { embedded } from '../desktop/host.ts'
 import { digest, nonce } from '../security/identity.ts'
-import type { Answer } from './grounding.ts'
+import type { Answer } from './answer.ts'
+import type { Said } from './turn.ts'
 import type { Trail } from './works.ts'
 import { forbidden } from '../arcadia/vault.ts'
 import { holdsSecret } from '../secrets.ts'
-import type { Dialogue } from './model.ts'
 import { profileDevice } from './preferences.ts'
-import { scopeProof, visibility, type ScopeProof, type Settings } from './source-history.ts'
 
 // A display cache independent of Arcadia and of the model's working memory.
 const limit = 100
@@ -38,7 +37,8 @@ const turn = z.discriminatedUnion('restricted', [
   z.strictObject({
     ...base,
     restricted: z.literal(false),
-    access: scopeProof.optional(),
+    /** Only entries of earlier versions have it. */
+    access: z.unknown().optional(),
     prompt: z.string().max(32768),
     text: z.string().max(64000),
     /** What Aibo did for this answer. */
@@ -69,26 +69,19 @@ type Input = {
   prompt: string
   reply: Answer
   restricted: boolean
-  access?: ScopeProof
   own?: boolean
   trail?: Trail
 }
-function receipt(
-  projectId: string,
-  { id, prompt, reply, restricted, access, own, trail: steps }: Input
-): Turn {
+function receipt(projectId: string, { id, prompt, reply, restricted, own, trail: steps }: Input): Turn {
   // The owner's own PC keeps its conversation readable. Only real credentials
   // are left out, not every number or every mention of a channel.
   const hidden = own
     ? forbidden(prompt + '\n' + reply.text) ||
       (!embedded() && (restricted || sensitive(prompt) || sensitive(reply.text)))
     : restricted ||
-      !!reply.anchorId ||
-      (!access?.discussions.length &&
-        (!!reply.target?.channelId ||
-          reply.target?.tabId === 'channels' ||
-          reply.links?.some((l) => l.kind === 'channel' || l.kind === 'thread'))) ||
-      (access !== undefined && (!scopeProof.safeParse(access).success || reply.text.length > 350)) ||
+      !!reply.target?.channelId ||
+      reply.target?.tabId === 'channels' ||
+      !!reply.links?.some((l) => l.kind === 'channel' || l.kind === 'thread') ||
       sensitive(prompt) ||
       sensitive(reply.text)
   const first = reply.links?.[0]
@@ -110,7 +103,6 @@ function receipt(
     : {
         id,
         restricted: false,
-        access,
         prompt: prompt.slice(0, 32768),
         text: reply.text.slice(0, 64000),
         link,
@@ -186,7 +178,11 @@ async function read(path: string, scope: string): Promise<Turn[]> {
     if ((await fd.read(bytes, 0, bytes.length, 0)).bytesRead !== bytes.length) fail(422, 'short_read')
     const parsed = file.parse(JSON.parse(bytes.toString('utf8')))
     if (parsed.scope !== scope) fail(403, 'invalid_scope')
-    return parsed.turns
+    // An earlier version kept what an answer was read from, to check who may still see it. Nobody
+    // checks that any more, so such an answer counts as private.
+    return parsed.turns.map((t) =>
+      t.restricted || t.access === undefined ? t : { id: t.id, restricted: true, link: t.link }
+    )
   } finally {
     await fd.close()
   }
@@ -222,10 +218,10 @@ export async function answered(ctx: Context, a: Actor, p: string, id: string) {
 }
 
 /** What was said before this process started, for a new agent session. */
-export async function earlierTurns(ctx: Context, a: Actor, p: string): Promise<Dialogue['history']> {
+export async function earlierTurns(ctx: Context, a: Actor, p: string): Promise<Said[]> {
   const rows = await storage(ctx, a, p, read).catch(() => [])
   return rows.slice(-4).flatMap((t) =>
-    t.restricted || t.access
+    t.restricted
       ? []
       : [
           // Without a prompt Aibo spoke up on its own.
@@ -302,27 +298,6 @@ async function display(ctx: Context, actor: Actor, projectId: string, turns: Tur
   })
 }
 
-// The same checks protect GET and undo. Never write a revoked result back to
-// disk, and retain the proof for future reads of results that are still visible.
-async function checked(
-  ctx: Context,
-  actor: Actor,
-  projectId: string,
-  turns: Turn[],
-  settings?: Settings
-) {
-  const visible = visibility(ctx, actor, projectId, settings)
-  const allowed: Turn[] = []
-  for (const item of turns) {
-    if (item.restricted || !item.access) allowed.push(item)
-    else {
-      const { access, ...text } = item
-      allowed.push((await visible(access)) ? text : { id: item.id, restricted: true, link: item.link })
-    }
-  }
-  return display(ctx, actor, projectId, allowed)
-}
-
 // Corrupt regular files remain removable. Filesystem and link checks still apply.
 async function readForClear(path: string, scope: string) {
   try {
@@ -348,11 +323,7 @@ type Undo = {
   timer: NodeJS.Timeout
 }
 
-export function installConversation(
-  ctx: Context,
-  onClear?: (actor: Actor, p: string) => void,
-  settings?: Settings
-): void {
+export function installConversation(ctx: Context, onClear?: (actor: Actor, p: string) => void): void {
   // Per Core instance, one entry per storage scope, at most eight 2 MiB files.
   const pending = new Map<string, Undo>()
   function discard(scope: string) {
@@ -412,11 +383,10 @@ export function installConversation(
             const current = await read(path, scope)
             const ids = new Set(current.map((item) => item.id))
             const previous = entry.turns.filter((item) => !ids.has(item.id))
-            const allowed = await checked(ctx, actor, projectId, previous, settings)
+            // What a link leads to may be gone by now. It is never written back.
+            const shown = await display(ctx, actor, projectId, previous)
             const restored = previous.map((item, index): Turn => {
-              const result = allowed[index]
-              if ((!item.restricted && result.restricted) || (item.link && !('links' in result)))
-                return { id: item.id, restricted: true }
+              if (item.link && !('links' in shown[index])) return { id: item.id, restricted: true }
               return item
             })
             if (pending.get(scope) !== entry || entry.expires <= Date.now())
@@ -427,7 +397,7 @@ export function installConversation(
           })
         }
         const turns = await storage(ctx, actor, projectId, read)
-        return checked(ctx, actor, projectId, turns, settings)
+        return display(ctx, actor, projectId, turns)
       }
     })
   }

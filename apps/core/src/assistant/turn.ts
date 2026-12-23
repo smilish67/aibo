@@ -3,15 +3,26 @@ import type { Language } from '@aibo/words'
 import type { Actor } from '../contract.ts'
 import { ways, type AgentSession, type Engine } from '../agents/session.ts'
 import type { Ask } from './asks.ts'
-import type { Answer } from './grounding.ts'
+import type { Answer } from './answer.ts'
 import type { HandTurn } from './hands.ts'
 import type { Handed } from './materials.ts'
-import type { Dialogue } from './model.ts'
 import type { Emit, Feedback } from './progress.ts'
 import type { ReadSession } from './read-access.ts'
-import type { TerminalTools } from './terminal.ts'
+import type { OpenTerminal } from './terminal.ts'
 import type { Change } from './undo.ts'
 import type { Trail, Work } from './works.ts'
+
+/** One turn of an earlier conversation. */
+export type Said = { role: 'user' | 'assistant'; content: string }
+
+/** What a tool answers the agent. */
+export type Observation = {
+  status: 'result' | 'refused' | 'displayed'
+  message?: string
+  data?: unknown
+  /** A longer reading. It reaches the agent as it is, not inside JSON. */
+  text?: string
+}
 
 /** One request of the person, or something the app has to tell Aibo. */
 export type LiveInput = {
@@ -24,15 +35,15 @@ export type LiveInput = {
   blockIds: string[]
   /** What the last answer led to. */
   last?: AssistantLink
-  tools?: Partial<TerminalTools>
+  terminal?: OpenTerminal
   reading: ReadSession
-  history: Dialogue['history']
+  history: Said[]
   signal: AbortSignal
   emit?: Emit
   feedback: Feedback
   ask: Ask
   /** Saved conversation from before this process started. */
-  recall: () => Promise<Dialogue['history']>
+  recall: () => Promise<Said[]>
   /** Questions to this person that nobody has answered, whichever project they came up in. */
   asked: () => { title: string; projectId: string }[]
   /** The app tells Aibo something. The person said nothing. */

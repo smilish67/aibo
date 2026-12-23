@@ -11,11 +11,7 @@ export async function profileDevice(ctx: Context, a: Actor) {
     (await ctx.db.one(sql`SELECT id FROM users ORDER BY created_at,id LIMIT 1`))?.id === a.user.id
   return personalPC ? 'native-profile' : a.deviceId
 }
-export async function preferencePath(
-  ctx: Context,
-  group: 'reply-styles' | 'read-access' | 'hands',
-  scope: string
-) {
+export async function preferencePath(ctx: Context, group: 'read-access' | 'hands', scope: string) {
   const root = resolve(ctx.dataRoot)
   const dir = join(root, group)
   await mkdir(root, { recursive: true, mode: 0o700 })
