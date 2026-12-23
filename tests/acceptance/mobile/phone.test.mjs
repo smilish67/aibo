@@ -218,10 +218,7 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
   await t.test('what she changed goes back with one tap, on the phone and on the PC', async () => {
     const of = async (title) => (await owner.api(base + '/issues')).find((i) => i.title === title)
     const { issueKey: key } = await of('폰에서 적은 일')
-    const change = (title) => [
-      'quiet',
-      ['change_issues', { issues: [{ key, title, priority: 'high' }] }]
-    ]
+    const change = (title) => ['quiet', ['write_issues', { issues: [{ key, title, priority: 'high' }] }]]
     await button('아이보').tap()
     await tell(steps(change('휴대폰에서 바꾼 일'), ['say', '바꿔 두었어요.']))
     await expect(page.locator('.toast')).toContainText('이슈 1개를 바꿨어요')
@@ -274,7 +271,7 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
   await t.test('a page she has in hand is seen here, and used here', async () => {
     const { web } = it
     const last = (what) => web.done.findLast((d) => d.op === 'touch' && d.do === what) ?? {}
-    await tell(steps(['open_url', { url: 'https://library.example/' }]))
+    await tell(steps(['open', { thing: 'https://library.example/' }]))
     await expect(page.locator('.doing')).toHaveCount(0)
     const { tabs } = await owner.api(project + '/tabs')
     const { id } = tabs.find((tab) => tab.url === 'https://library.example/')
@@ -329,7 +326,7 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
   await t.test('the canvas is read, and changed by asking', async () => {
     await button('아이보').tap()
     const markdown = '**4,900원**으로 시작해요.\n\n| 요금 | 가격 |\n|---|---|\n| 달빛 | 4,900 |'
-    await tell(steps(['create', { resource: 'document', name: '요금 정리', content: markdown }]))
+    await tell(steps(['write_document', { title: '요금 정리', text: markdown }]))
     const result = page.locator('.results').getByRole('button', { name: /요금 정리/ })
     await expect(result).toBeVisible()
     await result.tap()
