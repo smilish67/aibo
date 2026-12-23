@@ -9,6 +9,12 @@ import { made, refused, reveal, tool, type Shared } from './tool.ts'
 
 const html = z.string().trim().min(1).max(200000)
 const width = z.number().int().min(280).max(1400)
+/** The words of a page, and what its script says. How it looks tells nobody anything. */
+const wordsOf = (html = '') =>
+  html
+    .replace(/<style\b[^]*?<\/style>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
 
 export const viewTools = ({ ctx }: Shared) => {
   /** It draws itself in the window of the person, and says how that went. */
@@ -58,6 +64,7 @@ export const viewTools = ({ ctx }: Shared) => {
       needs: 'project',
       doing: word('Making a view'),
       about: ({ title }) => title,
+      shows: { words: ({ title, html }) => [title, wordsOf(html)] },
       description:
         'Build any screen the user can imagine and put it on the canvas: a board, a timeline, a map of ideas, a score sheet, a calculator, something nobody has seen yet. You write it as HTML with inline style and script. How it gets the data of the project, looks right and saves what the user enters is in the skill views: read that first.',
       args: z.strictObject({
@@ -71,6 +78,9 @@ export const viewTools = ({ ctx }: Shared) => {
       needs: 'project',
       doing: word('Changing the view'),
       about: ({ title }) => title,
+      shows: {
+        words: ({ title, changes = [], html }) => [title, ...changes.map((c) => c.new), wordsOf(html)]
+      },
       description:
         'Change a view that is on the canvas, after reading it. Give changes for small edits, each old text exactly once in the source, or html to replace all of it. What the person saved in it stays.',
       args: z.strictObject({

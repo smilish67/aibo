@@ -32,6 +32,7 @@ import { callPages, inLanguage } from '../language.ts'
 import { googleHere } from '../security/google.ts'
 import { activeSession } from '../security/identity.ts'
 import { filesOn } from './app-files.ts'
+import { holdsBack, keptBack, noting } from './confided.ts'
 import { glance } from './glance.ts'
 import type { Answer } from './answer.ts'
 import { hands, handsAt, type Touch } from './hands.ts'
@@ -177,7 +178,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       told: false,
       seen: new Set(),
       read: new Map(),
-      undone: []
+      undone: [],
+      confided: new Map()
     }
     entries.set(scope, entry)
     tokens.set(name(token), entry)
@@ -275,7 +277,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         .digest('hex')
     const over = trace(run, name, spec, parsed.data, id)
     const observation = await activeSession(ctx, a, p)
-      .then(() => spec.run(run, parsed.data, id))
+      .then(() => keptBack(ctx, run, spec, parsed.data))
+      .then((no) => no ?? spec.run(run, parsed.data, id))
       .catch((error): Observation => {
         if (signal.aborted) throw error
         const code =
@@ -296,8 +299,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   /** Pictures and pages leave this PC only with the person's word. */
   async function allowed({ reading }: LiveInput, files: Handed[]) {
     if (!files.length) return files
-    const names = files.map((f) => f.name).join(', ')
-    return (await reading.permit('file', undefined, names)) ? files : []
+    const things = files.map(({ card, name, shared }) => ({ id: card, name, shared }))
+    return (await reading.permit('file', things)) ? files : []
   }
   async function watch(run: Running): Promise<Research | undefined> {
     const { entry, input } = run
@@ -404,7 +407,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     try {
       signal.throwIfAborted()
       if (entry.session.closed) return start(a, p, input)
-      const now = { ...input, signal: until, reading: input.reading.until?.(until) ?? input.reading }
+      const reading = noting(entry, input.id, input.reading.until(until))
+      const now = { ...input, signal: until, reading }
       return await turn(a, p, now, signal, entry, voice.language, place.folder, interrupted)
     } finally {
       if (entry.halt === halt) entry.halt = undefined
@@ -472,6 +476,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       count: 0,
       pending: Promise.resolve(),
       sessions: [],
+      withheld: new Set(),
       shown: language(),
       speakAnew(spoken = spokenIn) {
         voice.flush()
@@ -602,7 +607,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
             })
             .join(', ')}`
         )
-      // Any other file they hand over is read right away. A long one goes on with read_files.
+      // Any other file they hand over is read right away. A long one goes on with read.
       const others = input.blockIds.filter((id) => !given.some((f) => f.card === id))
       const papers = p ? await filesOn(ctx, a, p, others) : []
       if (papers.length) {
@@ -735,12 +740,12 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       const found = await linksOf(run, text)
       let answer: Answer = {
         text: text || (state === 'stopped' ? tr('Stopped.') : tr('Done.')),
-        ...(found.length ? { links: found } : {}),
-        ...(run.target ? { target: run.target } : {})
+        ...(found.length ? { links: found } : {})
       }
       // Text meant for reading becomes a page of its own instead of a wall of
       // chat. Files or documents the agent already made say it better.
-      if (state === 'done' && p && text.length > 900 && substantial(text) && !work.outputs.length) {
+      const long = state === 'done' && p && text.length > 900 && substantial(text)
+      if (long && !work.outputs.length && !(await holdsBack(ctx, run))) {
         const title = /^#{1,3}\s+(.+)$/m.exec(text)?.[1].trim() || input.text.replace(/\s+/g, ' ').trim()
         const id =
           'turn-' +

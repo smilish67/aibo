@@ -9,7 +9,11 @@ export const keyStore =
   /[\\/\x00-\x1f]|^\.?env(?!\.(?:example|sample|template)$)(?:\.|$)|\.(?:pem|p12|pfx|jks|keystore|ppk|kdbx|key)$|^id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?(?:\.(?!pub$)[^.]*)?$|^\.?(?:netrc|npmrc|pypirc|pgpass|htpasswd|kubeconfig)$|^(?:credentials?|secrets?|cookies?|tokens?|api[-_]?keys?)(?:\.(?:json|ya?ml|toml|txt|ini|env|csv))?$|service[-_ ]?account.*\.json$/iu
 const looked = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].map((type) => sql`${type}`)
 const wholeLimit = 16 * 1024 * 1024
-export type Handed = AgentFile & { card: string }
+export type Handed = AgentFile & {
+  card: string
+  /** Everybody in the project can see it. */
+  shared?: boolean
+}
 /** Pictures and PDF files among the cards the person hands over, for a model that can look at them.
  * One that is too large, or has a name that speaks of secrets, comes without its content. */
 export async function handedOver(ctx: Context, a: Actor, p: string, ids: string[]) {
@@ -17,8 +21,8 @@ export async function handedOver(ctx: Context, a: Actor, p: string, ids: string[
   const wanted = [...new Set(ids)].slice(0, 24)
   if (a.role !== 'owner' || !p || !wanted.length) return found
   const payload = ctx.db.dialect === 'pg' ? sql`b.payload_json::json` : sql`b.payload_json`
-  const rows = await ctx.db.rows<ProjectFile & { card: string; type: string }>(sql`
-    SELECT b.id AS card,f.id,f.filename,f.storage_path,f.size_bytes,f.mime_type AS type
+  const rows = await ctx.db.rows<ProjectFile & { card: string; type: string; personal: number }>(sql`
+    SELECT b.id AS card,b.personal,f.id,f.filename,f.storage_path,f.size_bytes,f.mime_type AS type
     FROM board_cards b
     JOIN projects p ON p.id=b.project_id AND p.archived_at IS NULL
     JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=${a.user.id}
@@ -43,7 +47,13 @@ export async function handedOver(ctx: Context, a: Actor, p: string, ids: string[
         ? await readProjectFile(ctx, row).catch(() => undefined)
         : undefined
     if (data) left -= size
-    found.push({ card: row.card, name: scrub(name).slice(0, 120), type: row.type, data })
+    found.push({
+      card: row.card,
+      name: scrub(name).slice(0, 120),
+      type: row.type,
+      shared: !Number(row.personal),
+      data
+    })
   }
   return found
 }

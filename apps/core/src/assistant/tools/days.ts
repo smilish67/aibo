@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { word } from '@aibo/words'
+import { tr, word } from '@aibo/words'
 import { localDay } from '../../apps/clock.ts'
 import { readPersonal } from '../../security/google.ts'
 import type { Observation } from '../turn.ts'
@@ -94,7 +94,12 @@ export const dayTools = ({ ctx }: Shared) => {
     }
     let agenda = await look(when === 'next' ? 'week' : periods[when])
     if ('status' in agenda) return agenda
-    if (!(await run.input.reading.permit('calendar'))) return denied()
+    const calendar = {
+      id: 'calendar',
+      name: tr('Calendar'),
+      what: tr('Titles and times on the calendar for the days you asked about')
+    }
+    if (!(await run.input.reading.permit('calendar', [calendar]))) return denied()
     if (when !== 'next') return { status: 'result', text: days(agenda) }
     const upcoming = ({ items, timeZone }: Agenda) => {
       const today = clockOf(timeZone).day(new Date(at).toISOString())
@@ -138,7 +143,12 @@ export const dayTools = ({ ctx }: Shared) => {
         const result = await read(run, 'drive')
         if (result.kind !== 'drive')
           return refused(missing[result.kind === 'error' ? result.code : 'google_unavailable'])
-        if (!(await run.input.reading.permit('file'))) return denied()
+        const drive = {
+          id: 'drive',
+          name: 'Google Drive',
+          what: tr('Names of the latest files in Google Drive')
+        }
+        if (!(await run.input.reading.permit('file', [drive]))) return denied()
         if (!result.items.length)
           return { status: 'result', message: 'There are no recent files in Google Drive.' }
         const lines = result.items.map(({ name, modifiedTime }) =>

@@ -4,6 +4,7 @@ import type { Actor } from '../contract.ts'
 import { ways, type AgentSession, type Engine } from '../agents/session.ts'
 import type { Ask } from './asks.ts'
 import type { Answer } from './answer.ts'
+import type { Confided } from './confided.ts'
 import type { HandTurn } from './hands.ts'
 import type { Handed } from './materials.ts'
 import type { Emit, Feedback } from './progress.ts'
@@ -93,7 +94,8 @@ export type Running = {
   shown: Language
   /** Sessions this request has started. */
   sessions: string[]
-  target?: Answer['target']
+  /** Who does not get to see what it writes in this request, because the person said no. */
+  withheld: Set<string>
   count: number
   pending: Promise<unknown>
   segment: (tool: boolean) => void
@@ -131,6 +133,8 @@ export type Entry = {
   read: Map<string, number>
   /** What the person took back since it last spoke. */
   undone: string[]
+  /** What it was let in to read although others cannot see it. */
+  confided: Map<string, Confided>
 }
 
 /** What the agent behind this request can do by itself. */

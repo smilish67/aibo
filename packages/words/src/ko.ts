@@ -1253,6 +1253,7 @@ export const ko: Words = {
   'Give control back': '제어권 반환',
   'Give it to {name}': '{name}에게 맡기기',
   Go: '이동',
+  'Go ahead': '진행하기',
   'Go back': '뒤로 가기',
   'Go forward': '앞으로 가기',
   'Go over the selected material together and sum up what matters.':
@@ -1722,6 +1723,7 @@ export const ko: Words = {
     '이름과 목소리는 유지돼요. 표정과 모션은 모델마다 따로 편집할 수 있어요.',
   'Name of the conversation': '대화 이름',
   'Name of the work area': '작업공간 이름',
+  'Names of the latest files in Google Drive': 'Google Drive에 있는 최근 파일 이름',
   Narrow: '좁게',
   'Needs you': '확인 필요',
   'Needs you {waiting}': '확인할 것 {waiting}',
@@ -1924,6 +1926,8 @@ export const ko: Words = {
   'Only what a task you gave {provider} needs is sent. Your choice applies right away.':
     '{provider}에 부탁한 일에 필요한 만큼만 보내요. 고르면 바로 적용돼요.',
   'Only you': '나만 보기',
+  'Only you can see {source} so far. Let others see it too?':
+    '지금은 본인만 볼 수 있어요: {source}. 다른 사람도 보게 할까요?',
   'Only you can see the private draft and the list of its sources.':
     '개인 초안과 작성 근거 목록은 나만 볼 수 있어요.',
   'Only you see it. {companionName} answers in the thread.':
@@ -2918,6 +2922,10 @@ export const ko: Words = {
   "This link can't be opened. Check the workspace and your access.":
     '이 링크를 열 수 없어요. 워크스페이스와 접근 권한을 확인하세요.',
   'This list has {count} {count/issue/issues}.': '이 목록에는 이슈가 {count}건 있어요.',
+  'This may hold what I read in {source}. Put it where others can see it?':
+    '{source}에서 본 내용이 들어 있을 수 있어요. 다른 사람도 보는 곳에 남길까요?',
+  'This may hold what I read in {source}. Send it to {room}?':
+    '{source}에서 본 내용이 들어 있을 수 있어요. {room}에 보낼까요?',
   'This member has already left.': '이미 대화에서 나간 멤버예요.',
   "This model can't be used. Check its ID or load the list again.":
     '이 모델을 선택할 수 없어요. 모델 ID를 확인하거나 목록을 다시 불러오세요.',

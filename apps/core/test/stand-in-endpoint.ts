@@ -36,12 +36,16 @@ function read(content: string) {
   return { status: 'result', ...facts, ...(page ? { page } : {}) }
 }
 
+/** Steps for a request in plain words, by these words. */
+export const scripts = new Map<string, unknown>()
+
 export async function scripted({ messages, tools }: Asked): Promise<Answer> {
   const at = messages.findLastIndex((message) => message.role === 'user')
   const input = messages[at].content!
   const answers = messages.slice(at + 1).filter((message) => message.role === 'tool')
   // A key in the words of the person never gets this far. A test has the model say one with a ¦ in it.
-  const script = input.split('User: ').at(-1)!.replaceAll('¦', '')
+  const said = input.split('User: ').at(-1)!
+  const script = (scripts.has(said) ? JSON.stringify(scripts.get(said)) : said).replaceAll('¦', '')
   if (!script.startsWith('[')) return { text: '네.' }
   let used = 0
   let text = ''

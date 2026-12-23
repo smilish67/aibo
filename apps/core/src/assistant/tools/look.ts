@@ -9,7 +9,7 @@ import { list } from '../../work/common.ts'
 import { fileBy, saveInFolder } from '../app-files.ts'
 import type { Observation } from '../turn.ts'
 import { scrub } from '../../secrets.ts'
-import { openFiles, whatsNew } from '../reading.ts'
+import { closedFile, openFiles, whatsNew } from '../reading.ts'
 import type { Running } from '../turn.ts'
 import { find } from './finding.ts'
 import {
@@ -331,9 +331,7 @@ async function saveCopy(ctx: Context, run: Running, ref: string, to: string): Pr
   if (found.own) return refused('It is in the project folder already. Copy it with your own tools.')
   if (found.locked) return refused('This file is made to hold keys. It stays where it is.')
   if (
-    !(await (found.closed === undefined
-      ? input.reading.permit('file', undefined, found.name)
-      : input.reading.permit('channel')))
+    !(await input.reading.permit(found.closed === undefined ? 'file' : 'channel', [closedFile(found)]))
   )
     return refused('The user does not want this to be read.')
   // While the question was open somebody may have taken it away.

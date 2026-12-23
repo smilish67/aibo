@@ -26,6 +26,8 @@ export type InstructionProgress =
       detail?: string
       /** The detail is a command, not words. */
       code?: true
+      /** The detail is what others would read. */
+      quote?: true
       /** The person does something themself on what Aibo has in hand, and says when they are done. */
       self?: true
       options: { id: string; label: string }[]
@@ -45,6 +47,9 @@ export type InstructionProgress =
   | { type: 'hand'; on: false }
   /** Something was changed, and goes back through `/assistant/undo/:id`. */
   | { type: 'undo'; id: string; text: string }
+/** The tag for the detail of a question: a command, words that others would read, or an explanation. */
+export const askDetail = ({ code, quote }: { code?: true; quote?: true }) =>
+  code ? 'code' : quote ? 'blockquote' : 'p'
 /** What someone is asked, as a whole sentence. */
 export const askTitle = ({ kind, title }: { kind: 'permission' | 'question'; title: string }) =>
   kind === 'question' || title.endsWith('?') ? title : tr('{title}?', { title })
@@ -159,7 +164,7 @@ export function frame(value: unknown): InstructionProgress {
         ...('late' in value && value.late === true ? { late: true as const } : {})
       }
     if (value.type === 'ask') {
-      const { id, kind, title, detail, code, self, options } = value as Record<string, unknown>
+      const { id, kind, title, detail, code, quote, self, options } = value as Record<string, unknown>
       if (
         typeof id === 'string' &&
         uuid.test(id) &&
@@ -178,6 +183,7 @@ export function frame(value: unknown): InstructionProgress {
           title,
           ...(detail === undefined ? {} : { detail }),
           ...(code === true ? { code } : {}),
+          ...(quote === true ? { quote } : {}),
           ...(self === true ? { self } : {}),
           options: options.map((o) => ({ id: o.id, label: o.label }))
         }

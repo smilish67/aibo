@@ -19,6 +19,7 @@ import {
   X
 } from 'lucide-react'
 import {
+  askDetail,
   askTitle,
   HandSight,
   Portrait,
@@ -150,18 +151,19 @@ export function AskCard({
   here,
   answer
 }: {
-  ask: Pick<Ask, 'id' | 'kind' | 'title' | 'detail' | 'code' | 'options'>
+  ask: Pick<Ask, 'id' | 'kind' | 'title' | 'detail' | 'code' | 'quote' | 'options'>
   about?: string
   /** Leads to where the person can do it themself. */
   here?: () => void
   answer: (value: string) => void
 }) {
   const title = askTitle(ask)
+  const Detail = askDetail(ask)
   return (
     <div className="card ask" role="group" aria-label={title} data-kind={ask.kind}>
       {about && <small>{about}</small>}
       <b>{title}</b>
-      {ask.detail && (ask.code ? <code>{ask.detail}</code> : <p>{ask.detail}</p>)}
+      {ask.detail && <Detail>{ask.detail}</Detail>}
       <div className="choices">
         {here && (
           <button className="here" onClick={here}>

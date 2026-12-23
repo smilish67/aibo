@@ -22,6 +22,9 @@ export type Room = {
   unreadCount: number
   archivedAt: string | null
 }
+/** A room as the app writes it. A direct message has only its name. */
+export const called = ({ kind, name }: Pick<Room, 'kind' | 'name'>) =>
+  (kind.endsWith('dm') ? '' : '#') + name
 export type Thing =
   | { kind: 'issue'; id: string; name: string; project: string }
   | { kind: 'document' | 'view' | 'card' | 'project' | 'area' | 'report'; id: string; name: string }

@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { test, type TestContext } from 'node:test'
+import { sql } from '../db/connect.ts'
+import { toolbox } from '../src/assistant/tools/index.ts'
+import type { Shared } from '../src/assistant/tools/tool.ts'
+import { serverLive, type Request, type Step } from './server-live.ts'
+
+// What the person let Aibo read although others cannot see it does not reach them by itself.
+
+const read: Step = ['read', { things: ['#협상'] }]
+const page = (title: string, text = '상한선은 칠천만 원'): Step => ['write_document', { title, text }]
+
+/** A room the person shares with somebody, and somebody else in the project. */
+async function setup(t: TestContext) {
+  const server = await serverLive(t)
+  const { room, member, project, owner, db, say } = server
+  const closed = await room('협상', 'private')
+  await closed.send('상한선은 칠천만 원')
+  const mate = await member()
+  const enter = (channel: string, user: string) =>
+    db.rows(
+      sql`INSERT INTO channel_members(channel_id,user_id,joined_at)
+        VALUES(${channel},${user},${new Date().toISOString()})`
+    )
+  const titles = async () =>
+    ((await owner.api(project + '/documents')) as { title: string }[]).map((one) => one.title)
+  const ask = (steps: Step[], more: Request = {}) => server.ask(steps, { said: '부탁해요', ...more })
+  return { ...server, ask, closed, mate, enter, titles, once: { decide: say('once') } }
+}
+
+test('R7: a page out of a private room is written only after one more yes, which shows what it says', async (t) => {
+  const { ask, once, titles } = await setup(t)
+  const yes = await ask([read, page('현황'), page('부록')], { ...once, reply: 'yes' })
+  assert.equal(yes.asks.length, 1, 'one yes is enough for what was read')
+  assert.match(yes.asks[0].title!, /#협상.*다른 사람도/)
+  assert.equal(yes.asks[0].detail, '현황\n상한선은 칠천만 원')
+  assert.deepEqual((await titles()).sort(), ['부록', '현황'])
+  assert.equal((await ask([page('셋째')])).asks.length, 0)
+  // Whatever was said there since is something new.
+  assert.equal((await ask([read, page('넷째')], { ...once, reply: 'yes' })).asks.length, 1)
+})
+
+test('R7: after a no nothing goes out, and a yes to something else does not open it', async (t) => {
+  const { ask, once, titles } = await setup(t)
+  const no = await ask([read, page('현황'), page('다른 이름')], { ...once, reply: 'no' })
+  assert.equal(no.asks.length, 1, 'it does not ask twice in one request')
+  assert.match(no.told, /did not agree that others see it/)
+  assert.deepEqual(await titles(), [])
+  assert.equal((await ask([page('회식', '금요일 여섯 시')], { reply: 'yes' })).asks.length, 1)
+  // The agent still has in mind what it read.
+  assert.equal((await ask([page('현황')], { reply: 'no' })).asks.length, 1)
+  assert.deepEqual(await titles(), ['회식'])
+})
+
+test('R7: a message goes back into the room it was read in, and elsewhere only after a yes', async (t) => {
+  const { ask, once, room, enter, mate } = await setup(t)
+  await room('모두', 'public')
+  await room('나만', 'private')
+  const other = await room('둘이', 'private')
+  await enter(other.id, mate.id)
+  const send = (channel: string): Step => ['send_message', { channel, text: '칠천만 원이래요' }]
+
+  assert.equal((await ask([read, send('협상')], once)).asks.length, 0)
+  assert.equal((await ask([send('나만')])).asks.length, 0, 'nobody else reads it there')
+  const [asked] = (await ask([send('둘이')], { reply: 'no' })).asks
+  assert.match(asked.title!, /#협상.*#둘이/)
+  assert.equal(asked.detail, '칠천만 원이래요')
+  assert.equal((await ask([send('모두')], { reply: 'yes' })).asks.length, 1)
+  assert.equal((await ask([page('현황')])).asks.length, 0, 'everybody knows it by now')
+})
+
+test('R7: who was in the private room may read about it anywhere', async (t) => {
+  const { ask, once, closed, enter, mate, member } = await setup(t)
+  await enter(closed.id, mate.id)
+  assert.equal((await ask([read, page('현황')], once)).asks.length, 0)
+  await member()
+  assert.equal((await ask([page('부록')], { reply: 'no' })).asks.length, 1)
+})
+
+test('R7: a date, a state and the person’s own words need no question', async (t) => {
+  const { ask, once, owner, project } = await setup(t)
+  await owner.api(project + '/issues', 'POST', { title: '계약서' })
+  const change = (fields: object): Step => ['write_issues', { issues: [{ key: 'DR-1', ...fields }] }]
+  const quiet = await ask([read, change({ due: '2027-01-08', state: 'started' })], once)
+  assert.equal(quiet.asks.length, 0)
+  assert.equal((await owner.api(project + '/issues'))[0].dueDate, '2027-01-08')
+
+  // The first label is new, so its name is a word others get to see. The second time it is there.
+  const label: Step[] = [change({ labels: ['칠천만'] })]
+  assert.equal((await ask(label, { reply: 'yes', said: '라벨을 달아 줘' })).asks[0].detail, '칠천만')
+  assert.equal((await ask([read], once)).asks.length, 0)
+  assert.equal((await ask(label, { said: '라벨을 달아 줘' })).asks.length, 0)
+
+  const comment: Step[] = [change({ comment: '확인했어요' })]
+  assert.equal((await ask(comment, { said: 'DR-1에 “확인했어요”라고 남겨 줘' })).asks.length, 0)
+  assert.equal((await ask(comment, { reply: 'no', said: '댓글 남겨 줘' })).asks.length, 1)
+})
+
+test('R7: a file only the person can see is shared with an issue after a yes', async (t) => {
+  const { ask, owner, project, origin, base } = await setup(t)
+  await owner.api(project + '/issues', 'POST', { title: '계약서' })
+  const form = new FormData()
+  form.set('file', new File(['초안'], '초안.txt'))
+  const sent = await fetch(origin + project + '/companion-files?requestId=' + randomUUID(), {
+    method: 'POST',
+    headers: { origin, cookie: owner.cookie },
+    body: form
+  })
+  const { id } = await sent.json()
+  const attach: Step = ['write_issues', { issues: [{ key: 'DR-1', files: [id] }] }]
+  const no = await ask([attach], { reply: 'no' })
+  assert.match(no.asks[0].title!, /본인만 볼 수 있어요: 초안\.txt/)
+  assert.equal((await ask([attach], { reply: 'yes' })).asks.length, 1)
+  const [issue] = await owner.api(project + '/issues')
+  const files = (await owner.api(base + '/issues/' + issue.id)).attachments
+  assert.deepEqual(
+    files.map((file: { filename: string }) => file.filename),
+    ['초안.txt']
+  )
+})
+
+test('R7: where nobody else is, nothing is asked', async (t) => {
+  const { ask, say, room, owner, project } = await serverLive(t)
+  const closed = await room('협상', 'private')
+  await closed.send('상한선은 칠천만 원')
+  await ask([read, page('현황')], { decide: say('allow'), said: '정리해 줘' })
+  assert.equal((await owner.api(project + '/documents')).length, 1)
+})
+
+test('R2: a yes for once holds for the room it names and for no other', async (t) => {
+  const { ask, once, room } = await setup(t)
+  const pay = await room('연봉', 'private')
+  await pay.send('인상률은 다섯 퍼센트')
+  const { subjects } = await ask([read, read, ['read', { things: ['#연봉', '#협상'] }]], once)
+  assert.deepEqual(subjects, ['#협상', '#연봉'])
+})
+
+test('R7: every tool of a server either says what others get to see or shows them nothing new', () => {
+  const server = { pc: false, own: false, pages: false, programs: false, google: true }
+  const { tools } = toolbox({ ctx: {} } as Shared, new Map(), server)
+  const names = [...tools].filter(([, spec]) => spec.shows).map(([name]) => name)
+  assert.deepEqual(names.sort(), [
+    'edit_document',
+    'edit_view',
+    'make_view',
+    'send_message',
+    'set_up',
+    'write_document',
+    'write_issues'
+  ])
+  assert.deepEqual([...tools.keys()].filter((name) => !names.includes(name)).sort(), [
+    // Reading, and what is kept for the person alone.
+    'arrange_canvas',
+    'ask',
+    'find',
+    'forget',
+    'open',
+    'put_away',
+    'read',
+    'read_calendar',
+    'read_skill',
+    'recall',
+    'recent_drive_files',
+    'remember',
+    'set_language',
+    'take_back',
+    'whats_new'
+  ])
+})

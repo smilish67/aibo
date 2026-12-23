@@ -54,6 +54,7 @@ export const documentTools = ({ ctx }: Shared) => ({
     needs: 'project',
     doing: word('Writing a document'),
     about: ({ title }) => title,
+    shows: { words: ({ title, text }) => [title, text] },
     description:
       'Write a new document. It unfolds on the canvas in front of the user, who can go on writing in it. Only for something that has no document yet.',
     args: z.strictObject({ title: Label, text: text.describe('Markdown, without the title') }),
@@ -90,6 +91,9 @@ export const documentTools = ({ ctx }: Shared) => ({
     needs: 'project',
     doing: word('Changing the document'),
     about: ({ document }) => document,
+    shows: {
+      words: ({ title, changes = [], add, text }) => [title, ...changes.map((c) => c.new), add, text]
+    },
     description:
       'Change a document that is there, after reading it. Give changes for what is different, several at once, and add for what comes at the end. What you do not name stays as it is, also what the user wrote.',
     args: z.strictObject({

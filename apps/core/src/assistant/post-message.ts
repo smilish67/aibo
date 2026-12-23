@@ -32,7 +32,13 @@ const normalize = (s: string) => s.normalize('NFKC').trim().toLowerCase()
 
 // A channel name is a selector, never an ID or a substring search. Only the
 // host's foreground subject or single recent link can identify a thread.
-async function resolve(db: Query, a: Actor, p: string, args: Args, { subject, last, wide }: Input) {
+async function resolve(
+  db: Query,
+  a: Actor,
+  p: string,
+  args: Omit<Args, 'text'>,
+  { subject, last, wide }: Input
+) {
   const foreground = subject?.kind === 'channel' || subject?.kind === 'thread' ? subject : undefined
   const ref = foreground ?? last
   const rooms = await listAssistantChannels(db, a, p || undefined)
@@ -74,6 +80,7 @@ async function resolve(db: Query, a: Actor, p: string, args: Args, { subject, la
   // or an explicit name before addressing a private room.
   if (joinedAt && !named && !foreground && !args.replyTo) return
   return {
+    room,
     channelId: room.id,
     projectId: room.projectId,
     joinedAt,
@@ -82,6 +89,15 @@ async function resolve(db: Query, a: Actor, p: string, args: Args, { subject, la
     replyToId: args.replyTo && args.replyTo !== thread?.root ? args.replyTo : undefined
   }
 }
+
+/** The room a message like this would go to. */
+export const roomFor = async (
+  ctx: Context,
+  a: Actor,
+  p: string,
+  args: Omit<Args, 'text'>,
+  input: Input
+) => (await resolve(ctx.db, a, p, args, input))?.room
 
 async function authorize(db: Query, a: Actor, p: string) {
   const share = db.dialect === 'pg' ? sql` FOR SHARE` : sql.empty()

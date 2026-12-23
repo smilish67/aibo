@@ -6,12 +6,12 @@ import { deeds } from '../../arcadia/deeds.ts'
 import { fail, type Context } from '../../contract.ts'
 import { moveCards } from '../../desk/trash.ts'
 import type { AgentStep } from '../../agents/session.ts'
-import type { Observation } from '../turn.ts'
-import type { Answer } from '../answer.ts'
+import type { Found } from '../app-files.ts'
 import type { Research, Researchers } from '../research.ts'
-import type { Running } from '../turn.ts'
+import type { Observation, Running } from '../turn.ts'
 import type { Undo } from '../undo.ts'
 import type { StepKind } from '../works.ts'
+import type { Room } from './things.ts'
 
 /** What outlives a request and belongs to every conversation of this app. */
 export type Shared = {
@@ -36,6 +36,9 @@ export type Place = {
   /** It was set up for the calendar and the files of Google. */
   google: boolean
 }
+
+type Words = (string | null | undefined)[]
+
 // One thing Aibo can do. The name and the arguments have to explain themselves: of a tool that is
 // not `always` there, the agent sees nothing but the name until it looks closer or a skill brings
 // it along.
@@ -53,6 +56,15 @@ export type Tool<A extends z.ZodType = z.ZodType> = {
   doing?: string | ((args: z.output<A>) => string | undefined)
   /** What it works on, beside that. */
   about?: (args: z.output<A>) => string | undefined
+  /** Others get to see what it writes. Before that the person is asked where it may hold something
+   * only they could see (confided.ts). */
+  shows?: {
+    words: (args: z.output<A>, run: Running) => Words | Promise<Words>
+    /** The room it goes to. Without one everybody in the project sees it. */
+    room?: (run: Running, args: z.output<A>) => Promise<Pick<Room, 'id' | 'name' | 'kind'> | undefined>
+    /** Files that go along. */
+    files?: (run: Running, args: z.output<A>) => Promise<(Found | undefined)[]>
+  }
   run: (run: Running, args: z.output<A>, id: string) => Promise<Observation>
 }
 export const tool = <A extends z.ZodType>(spec: Tool<A>): Tool<A> => spec
@@ -84,9 +96,6 @@ export function reveal(run: Running, link: AssistantLink, unfold = false) {
         ? { kind: 'board', projectId: link.projectId, id: link.id, label: link.label }
         : link
   })
-}
-export function point(run: Running, target: Answer['target']) {
-  if (target) run.target = target
 }
 
 /** A new document goes to the bin again while nobody wrote in it. */

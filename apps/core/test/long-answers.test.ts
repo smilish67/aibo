@@ -4,7 +4,7 @@ import { serverLive } from './server-live.ts'
 
 const answer = '# 협상 정리\n\n' + '상한선은 칠천만 원이에요. 먼저 말하지 않기로 했어요. '.repeat(40)
 
-test('a long answer out of a private room is not put where the others can read it', async (t) => {
+test('R7: a long answer out of a private room is not put where the others can read it', async (t) => {
   const { ask, say, room, member, project } = await serverLive(t, {
     answer: ({ messages }) =>
       messages.at(-1)!.role === 'tool'

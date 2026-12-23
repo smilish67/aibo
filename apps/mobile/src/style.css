@@ -1103,19 +1103,24 @@ svg {
   font-size: 15px;
   color: var(--soft);
 }
-.card code {
+.card :is(code, blockquote) {
   max-height: 7em;
+  margin: 0;
   overflow: auto;
   padding: 9px 12px;
   border-radius: 12px;
-  font:
-    13px/1.5 ui-monospace,
-    Menlo,
-    monospace;
+  font-size: 15px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--soft);
   background: var(--ground);
+}
+.card code {
+  font:
+    13px/1.5 ui-monospace,
+    Menlo,
+    monospace;
 }
 .choices {
   display: flex;

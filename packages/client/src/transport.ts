@@ -1,5 +1,6 @@
 import { observedRequest, streamInstruction, requiresOnline } from './instruction-stream.ts'
 export {
+  askDetail,
   askTitle,
   frame as progressFrame,
   observedRequest,

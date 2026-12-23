@@ -6,14 +6,14 @@ import { changeLanguage } from '../../language.ts'
 import { listAssistantChannels } from '../../work/channel-service.ts'
 import { unsend } from '../../work/messages.ts'
 import { fileBy, type Found } from '../app-files.ts'
-import { postMessage, type Enclosed } from '../post-message.ts'
+import { postMessage, roomFor, type Enclosed } from '../post-message.ts'
 import { speaking, speakLike, Spoken, Styles } from '../speaking.ts'
 import type { LiveInput } from '../turn.ts'
 import { refused, tool, type Shared } from './tool.ts'
 
 /** The person has said that files of this kind stay closed. */
 export const barred = async ({ reading }: LiveInput, file: Found) =>
-  !file.own && !file.shared && !!(await reading.barred?.(file.closed === undefined ? 'file' : 'channel'))
+  !file.own && !file.shared && (await reading.barred(file.closed === undefined ? 'file' : 'channel'))
 
 export const talkTools = ({ ctx }: Shared) => ({
   ask: tool({
@@ -47,6 +47,13 @@ export const talkTools = ({ ctx }: Shared) => ({
     always: true,
     doing: word('Writing in the channel'),
     about: ({ channel }) => channel,
+    shows: {
+      words: ({ text }) => [text],
+      room: ({ a, p, input, last }, { channel, reply_to }) =>
+        roomFor(ctx, a, p, { channel, replyTo: reply_to }, { subject: input.subject, last, wide: true }),
+      files: ({ a, p, folder }, { files = [] }) =>
+        Promise.all(files.map((ref) => fileBy(ctx, a, p, folder, ref)))
+    },
     description:
       'Write in a channel, or answer one message in its thread. Only when the user asks for it. It appears under your name. Never carry what you read in a private room to other people. The user can take it back.',
     args: z.strictObject({

@@ -13,7 +13,7 @@ import { scrub } from '../../secrets.ts'
 import { at, size } from '../reading.ts'
 import type { Running } from '../turn.ts'
 import { issueLine, issueRows, type IssueRow } from './lines.ts'
-import { channelsOf, plain, type Room } from './things.ts'
+import { called, channelsOf, plain, type Room } from './things.ts'
 import { refused } from './tool.ts'
 
 // Issues by any filter, and whatever has some words in it. One list, best first, shown in pages.
@@ -442,7 +442,10 @@ export async function find(ctx: Context, run: Running, wanted: Wanted): Promise<
         `There is no channel “${channel}”. Channels here: ${names(rooms.filter((room) => !room.kind.endsWith('dm')))}.`
       )
     // A private room is opened for Aibo by the person.
-    if (searched.some((room) => room.kind !== 'public') && !(await run.input.reading.permit('channel')))
+    const closed = searched
+      .filter((room) => room.kind !== 'public')
+      .map((room) => ({ id: room.id, name: called(room), room: room.id }))
+    if (closed.length && !(await run.input.reading.permit('channel', closed)))
       return refused('The user does not want this conversation to be read.')
   } else if (has('messages') && rooms.length > searched.length)
     note = 'Messages of private rooms are searched only when channel names one.'

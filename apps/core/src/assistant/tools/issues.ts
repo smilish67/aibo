@@ -3,6 +3,7 @@ import { Id, Label } from '@aibo/protocol'
 import { tr, word } from '@aibo/words'
 import { fileBy, filesNamed } from '../app-files.ts'
 import { writeIssues } from '../issue-tools.ts'
+import { listed } from '../project-tools.ts'
 import type { Running } from '../turn.ts'
 import { barred } from './talk.ts'
 import { made, reveal, tool, type Shared } from './tool.ts'
@@ -76,6 +77,31 @@ export const issueTools = (shared: Shared) => ({
     needs: 'project',
     doing: word('Change issue'),
     about: ({ issues }) => issues.map((one) => one.key ?? one.title).join(', '),
+    shows: {
+      // A date, a state or the name of a list that is there says nothing somebody would keep to
+      // themselves.
+      async words({ issues }, { p }) {
+        const there = await listed(shared.ctx.db, p)
+        return issues.flatMap(
+          ({ title, description, changes = [], comment, links = [], labels = [], cycle, module }) => [
+            title,
+            description,
+            ...changes.map((change) => change.new),
+            comment,
+            ...links.filter((link) => !link.startsWith('-')),
+            ...[...labels.filter((label) => !label.startsWith('-')), cycle, module].filter(
+              (name) => name && !there(name)
+            )
+          ]
+        )
+      },
+      files: (run, { issues }) =>
+        Promise.all(
+          issues
+            .flatMap(({ files = [] }) => files.filter((ref) => !ref.startsWith('-')))
+            .map((ref) => fileCalled(shared, run, ref))
+        )
+    },
     description:
       'Make and change issues, any number at once, any mix of fields. Nothing is lost and the user can take all of it back, so do not ask first. Give only what should be different. New names of labels, cycles and modules make new ones. What you say about an issue is what this gives back.',
     args: z.strictObject({ issues: z.array(issue).min(1).max(40) }),

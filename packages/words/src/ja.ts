@@ -1260,6 +1260,7 @@ export const ja: Words = {
   'Give control back': '操作を戻す',
   'Give it to {name}': '{name}に任せる',
   Go: '移動',
+  'Go ahead': '続ける',
   'Go back': '戻る',
   'Go forward': '進む',
   'Go over the selected material together and sum up what matters.':
@@ -1730,6 +1731,7 @@ export const ja: Words = {
     '名前と声はそのままです。表情とモーションはモデルごとに編集できます。',
   'Name of the conversation': '会話の名前',
   'Name of the work area': '作業場所の名前',
+  'Names of the latest files in Google Drive': 'Google Driveの最近のファイル名',
   Narrow: '狭く',
   'Needs you': '確認が必要',
   'Needs you {waiting}': '確認待ち {waiting}',
@@ -1933,6 +1935,8 @@ export const ja: Words = {
   'Only what a task you gave {provider} needs is sent. Your choice applies right away.':
     '{provider}に頼んだことに必要な分だけ送ります。選ぶとすぐに反映されます。',
   'Only you': '自分だけ',
+  'Only you can see {source} so far. Let others see it too?':
+    '{source}は今あなただけが見られます。ほかの人にも見せますか？',
   'Only you can see the private draft and the list of its sources.':
     '個人の下書きと根拠の一覧は、自分だけが見られます。',
   'Only you see it. {companionName} answers in the thread.':
@@ -2936,6 +2940,10 @@ export const ja: Words = {
   "This link can't be opened. Check the workspace and your access.":
     'このリンクを開けません。ワークスペースとアクセス権を確認してください。',
   'This list has {count} {count/issue/issues}.': 'この一覧には課題が{count}件あります。',
+  'This may hold what I read in {source}. Put it where others can see it?':
+    '{source}で見た内容が含まれているかもしれません。ほかの人にも見える場所に残しますか？',
+  'This may hold what I read in {source}. Send it to {room}?':
+    '{source}で見た内容が含まれているかもしれません。{room}に送りますか？',
   'This member has already left.': 'すでに会話から抜けたメンバーです。',
   "This model can't be used. Check its ID or load the list again.":
     'このモデルは選べません。モデルIDを確認するか、一覧を読み込み直してください。',

@@ -2,7 +2,7 @@ import { isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
-import { tr, word } from '@aibo/words'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, membership } from '../security/identity.ts'
@@ -25,11 +25,6 @@ const settings = z.strictObject({
 type Controls = z.output<typeof settings>['controls']
 const defaults = (): Controls => ({ channel: 'ask', file: 'ask', calendar: 'ask' })
 const endpoint = '/api/workspaces/:workspaceId/assistant/read-access'
-const subjects = {
-  channel: word('The messages needed from the private channel or thread you asked about'),
-  file: word('The text of your own material you asked about, or details of Drive files'),
-  calendar: word('Titles and times on the calendar for the days you asked about')
-}
 export type ReadFrame = {
   type: 'read-access'
   id: string
@@ -37,15 +32,26 @@ export type ReadFrame = {
   provider: string
   subject: string
 }
+/** Something that is read only with the person's word. */
+export type Closed = {
+  id: string
+  name: string
+  /** What of it goes to the model, where the name alone does not say. */
+  what?: string
+  /** The room it was said in. Whoever is in there knows it already. */
+  room?: string
+  /** The model has not got it yet, but everybody in the project can see it. */
+  shared?: boolean
+}
 export type ReadSession = {
-  /** `additional` asks once more, whatever was allowed. `about` only says what it is about. */
-  permit: (scope: Category, additional?: string, about?: string) => Promise<boolean>
+  /** A yes for once holds for what is named here, as long as the request lasts. */
+  permit: (scope: Category, things: Closed[]) => Promise<boolean>
   /** The person said no for good. Then the app doesn't open one to pass it on either. */
-  barred?: (scope: Category) => Promise<boolean>
+  barred: (scope: Category) => Promise<boolean>
   valid: () => Promise<boolean>
   destination: () => Promise<string | undefined>
   /** The same, called off by this signal as well. */
-  until?: (signal: AbortSignal) => ReadSession
+  until: (signal: AbortSignal) => ReadSession
 }
 type Ticket = {
   owner: string
@@ -169,42 +175,44 @@ export function installReadAccess(ctx: Context) {
   // Decisions belong to the originating request. The agent never sees the
   // ticket id and cannot grant itself access via a tool call or its history.
   function turn(a: Actor, signal: AbortSignal, emit?: Emit): ReadSession {
-    const allowed = new Map<Category, 'once' | 'allow'>()
+    const always = new Set<Category>()
+    const once = new Map<Category, Set<string>>()
     let destination: string | undefined
+    const given = () => always.size + once.size > 0
     const at = (signal: AbortSignal): ReadSession => ({
-      permit: (kind, additional, about) => permit(signal, kind, additional, about),
+      permit: (kind, things) => permit(signal, kind, things),
       barred: async (kind) => (await state(a)).controls[kind] === 'deny',
       valid: () => valid(signal),
-      destination: async () => (allowed.size ? destination : undefined),
+      destination: async () => (given() ? destination : undefined),
       until: at
     })
     async function valid(signal: AbortSignal) {
       if (signal.aborted) return false
-      if (!allowed.size) return true
-      const s = await state(a)
+      if (!given()) return true
+      const { provider, key, controls } = await state(a)
       return (
-        !!s.provider &&
-        s.key === destination &&
-        Array.from(allowed).every(
-          ([kind, choice]) =>
-            s.controls[kind] === 'allow' || (choice === 'once' && s.controls[kind] === 'ask')
-        )
+        !!provider &&
+        key === destination &&
+        [...always].every((kind) => controls[kind] === 'allow') &&
+        [...once.keys()].every((kind) => controls[kind] !== 'deny')
       )
     }
-    async function permit(signal: AbortSignal, kind: Category, additional?: string, about?: string) {
+    async function permit(signal: AbortSignal, kind: Category, things: Closed[]) {
       signal.throwIfAborted()
-      if (!additional && allowed.has(kind)) return valid(signal)
-      const record = await state(a)
-      const { binding, provider, controls, key } = record
+      if (!things.length) return false
+      const agreed = once.get(kind) ?? new Set<string>()
+      const open = things.filter(({ id, room }) => !agreed.has(id) && !agreed.has(room ?? id))
+      if (always.has(kind) || !open.length) return valid(signal)
+      const { binding, provider, controls, key } = await state(a)
       if (!provider || controls[kind] === 'deny' || (destination && destination !== key)) return false
       destination = key
-      if (!additional && controls[kind] === 'allow') {
-        allowed.set(kind, 'allow')
+      if (controls[kind] === 'allow') {
+        always.add(kind)
         return true
       }
       // One person's open questions must not use up the room for everybody's.
-      const open = [...waiting.values()].filter((ticket) => ticket.owner === principal(a))
-      if (!emit || open.length >= 100) return false
+      const waits = [...waiting.values()].filter((ticket) => ticket.owner === principal(a))
+      if (!emit || waits.length >= 100) return false
       signal.throwIfAborted()
       const id = randomUUID()
       const choice = await new Promise<'once' | 'allow' | false>((resolve) => {
@@ -221,12 +229,13 @@ export function installReadAccess(ctx: Context) {
           type: 'read-access',
           id,
           category: kind,
-          subject: additional ?? (about ? display(about) : tr(subjects[kind])),
+          subject: display([...new Set(open.map(({ name, what }) => what ?? name))].join(', ')),
           provider
         })
       })
       if (!choice) return false
-      allowed.set(kind, controls[kind] === 'allow' ? 'allow' : choice)
+      if (choice === 'allow') always.add(kind)
+      else once.set(kind, new Set([...agreed, ...open.map((thing) => thing.id)]))
       return valid(signal)
     }
     return at(signal)

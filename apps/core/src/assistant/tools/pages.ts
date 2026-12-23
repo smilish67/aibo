@@ -15,7 +15,7 @@ import { at, clip, isSeen, issueSides, onScreen, partOf, size, textIn } from '..
 import type { Found } from '../app-files.ts'
 import { StaleReview } from '../materials.ts'
 import { wayOf, type Running } from '../turn.ts'
-import { linkTo, type Room, type Thing } from './things.ts'
+import { called, linkTo, type Room, type Thing } from './things.ts'
 
 // What one thing looks like when it is read. A part says how much it has to say, and is then asked
 // to say it in the room it was given.
@@ -67,7 +67,7 @@ async function namesOf(ctx: Context, ids: string[]) {
 
 /** Where an issue came from, and whether its words may be shown. An issue from a private room
  * carries words that were said there, so they need the same yes as the room. */
-async function source(ctx: Context, { a, input }: Running, id: string, p: string) {
+async function source(ctx: Context, { a, input }: Running, id: string, p: string, name: string) {
   const rows = await ctx.db.rows<{ message: string; kind: string; deleted: string | null }>(
     sql`SELECT m.id AS message,c.kind,m.deleted_at AS deleted FROM messages m
       JOIN channels c ON c.id=m.channel_id WHERE m.linked_issue_id=${id}`
@@ -83,7 +83,8 @@ async function source(ctx: Context, { a, input }: Running, id: string, p: string
   if (rows.every((row) => row.kind === 'public')) return { from }
   try {
     const reading = await issueReading(ctx, a, p, id)
-    if (!(await input.reading.permit('channel'))) return { from, hidden: closed }
+    const things = rooms.map((room) => ({ id, name, room: room.id }))
+    if (!(await input.reading.permit('channel', things))) return { from, hidden: closed }
     // What the question was about must still be what is there.
     await reading.excerptForRead()
   } catch (error) {
@@ -119,7 +120,7 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
     cycle?: string
     module?: string
   }
-  const { from: comesFrom, hidden } = await source(ctx, run, row.id, row.projectId)
+  const { from: comesFrom, hidden } = await source(ctx, run, row.id, row.projectId, thing.name)
   const people = await namesOf(ctx, row.assigneeIds)
   const sizes = new Map(
     sides.files
@@ -206,7 +207,10 @@ export async function documentPart(
       AND d.archived_at IS NULL AND ${visibleCard(a)}`
   )
   if (!row) return nothing(thing.name, gone)
-  if (Number(row.personal) && !(await input.reading.permit('file', undefined, thing.name)))
+  if (
+    Number(row.personal) &&
+    !(await input.reading.permit('file', [{ id: thing.id, name: thing.name }]))
+  )
     return nothing(thing.name, 'The user does not want it to be read.')
   const text = scrub(await documentText(ctx, p, thing.id))
   entry.read.set(thing.id, Number(row.revision))
@@ -229,9 +233,10 @@ export async function cardPart(ctx: Context, run: Running, thing: Thing, from: n
   if (!row) return nothing(thing.name, gone)
   const data = JSON.parse(row.payload)
   // What the person keeps to themselves leaves the PC only with their word.
+  const shared = !Number(row.personal)
   if (
-    (Number(row.personal) || row.type === 'artifact') &&
-    !(await input.reading.permit('file', undefined, thing.name))
+    (!shared || row.type === 'artifact') &&
+    !(await input.reading.permit('file', [{ id: thing.id, name: thing.name, shared }]))
   )
     return nothing(thing.name, 'The user does not want it to be read.')
   const points = row.type === 'live_ref'
@@ -302,7 +307,10 @@ export async function talkPart(
   const { a, input } = run
   const name = '#' + room.name + (root ? ', a thread' : '')
   // A private room is opened for Aibo by the person.
-  if (room.kind !== 'public' && !(await input.reading.permit('channel'))) return nothing(name, closed)
+  const { id } = room
+  const things = [{ id, name: called(room), room: id }]
+  if (room.kind !== 'public' && !(await input.reading.permit('channel', things)))
+    return nothing(name, closed)
   const older = before ? await message(ctx.db, a, before, room.id).catch(() => undefined) : undefined
   if (before && !older) return nothing(name, 'There is no such message to go back from.')
   const ids = await ctx.db.rows<{ id: string }>(sql`

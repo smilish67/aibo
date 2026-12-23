@@ -12,6 +12,8 @@ export type AskFrame = {
   detail?: string
   /** The detail is a command, not words. */
   code?: true
+  /** The detail is what others would read. */
+  quote?: true
   /** The person does something themself on what Aibo has in hand, and says when they are done. */
   self?: true
   options: { id: string; label: string }[]

@@ -14,7 +14,7 @@ import type { Observation } from './turn.ts'
 import { plain, textOf } from './file-text.ts'
 import type { Handed } from './materials.ts'
 import { scrub } from '../secrets.ts'
-import type { ReadSession } from './read-access.ts'
+import type { Closed, ReadSession } from './read-access.ts'
 import { doing } from './session-tools.ts'
 
 // What the person can read in the app, Aibo reads the same way: what is new, a conversation, a
@@ -307,6 +307,13 @@ const looks = /^image\/(?!svg)|^application\/pdf$/
 export const isSeen = (f: Found, { sees }: Pick<Way, 'sees'>) =>
   sees.includes(f.type) && f.size <= 16 * 1024 * 1024
 
+/** A file as the person is asked about it. What hangs at an open message everybody can see. */
+export const closedFile = ({ ref, name, closed, shared, channel }: Found): Closed => ({
+  id: ref,
+  name,
+  ...(closed === undefined ? { shared: !!shared || !!channel } : { room: channel!.id })
+})
+
 /** The files that were asked for, after the person's word where it is needed. */
 export async function openFiles(
   ctx: Context,
@@ -332,11 +339,9 @@ export async function openFiles(
   const closed = files.filter((f) => f.closed !== undefined)
   const brought = files.filter((f) => f.closed === undefined && !f.own && !(f.shared && given))
   const denied = new Set<Found>()
-  if (closed.length && !(await reading.permit('channel'))) for (const f of closed) denied.add(f)
-  if (
-    brought.length &&
-    !(await reading.permit('file', undefined, brought.map((f) => f.name).join(', ')))
-  )
+  if (closed.length && !(await reading.permit('channel', closed.map(closedFile))))
+    for (const f of closed) denied.add(f)
+  if (brought.length && !(await reading.permit('file', brought.map(closedFile))))
     for (const f of brought) denied.add(f)
   // While the question was open somebody may have taken the file or the room away.
   if (closed.length || brought.length)

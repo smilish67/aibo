@@ -77,6 +77,9 @@ test(
         for (const row of lines.filter(Boolean)) {
           last = JSON.parse(row)
           if (last.type === 'undo') undo = last.id
+          // Somebody else is there who would get to see a file of the person's folder.
+          if (last.type === 'ask')
+            await api(base + '/assistant/asks/' + last.id, 'POST', { answer: 'yes' }, 204)
           if (last.type !== 'read-access') continue
           asked++
           await api(base + '/assistant/read-access/' + last.id, 'POST', { decision })

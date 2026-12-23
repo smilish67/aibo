@@ -85,15 +85,17 @@ test('an issue made from a private message keeps its text behind the same yes', 
   assert.doesNotMatch((await ask(read(issue.issueKey))).told, /매장을 두 곳|내년 판매/)
 })
 
-test('the text of a deleted message is not read from the issue that was made of it', async (t) => {
-  const { ask, room, owner } = await serverLive(t)
+test('R1: an issue made of a public message stays readable without the message, as it does in the app', async (t) => {
+  const { ask, room, owner, base } = await serverLive(t)
   const open = await room('공개', 'public')
-  const message = await open.send('복사금지 제목\n복사금지 본문')
+  const message = await open.send('출고 일정\n목요일로 옮겨요')
   const issue = await owner.api(open.path + '/' + message.id + '/promote', 'POST', {})
   await owner.api(open.path + '/' + message.id, 'DELETE')
 
+  assert.match((await owner.api(base + '/issues/' + issue.id)).descriptionMd, /목요일로 옮겨요/)
   const answer = await ask(read(issue.issueKey), { delegation: { kind: 'issue', id: issue.id } })
-  assert.doesNotMatch(answer.told, /복사금지 본문/)
+  assert.match(answer.told, /목요일로 옮겨요/)
+  assert.doesNotMatch(answer.told, /Comes from a message/)
 })
 
 test('a yes that is withdrawn while Aibo is at work takes the answer with it', async (t) => {

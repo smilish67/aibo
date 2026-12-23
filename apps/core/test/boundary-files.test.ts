@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fileBy } from '../src/assistant/app-files.ts'
 import { plain, textOf } from '../src/assistant/file-text.ts'
+import type { ReadSession } from '../src/assistant/read-access.ts'
 import { readFiles } from '../src/assistant/reading.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { membership } from '../src/security/identity.ts'
@@ -29,17 +30,19 @@ async function project(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }))
   const folder = join(root, 'project')
   await mkdir(folder)
+  const reading: ReadSession = {
+    permit: async () => false,
+    barred: async () => false,
+    valid: async () => false,
+    destination: async () => undefined,
+    until: () => reading
+  }
   const reader = {
     folder,
     known: new Set<string>(),
     want: () => assert.fail('unexpected media'),
     way: { sees: [], own: true },
-    reading: {
-      permit: async () => false,
-      enabled: async () => false,
-      valid: async () => false,
-      destination: async () => undefined
-    }
+    reading
   }
   const read = (name: string, from = 0) => readFiles(ctx, a, p, [name], from, reader)
   const find = (name: string) => fileBy(ctx, a, p, folder, name)

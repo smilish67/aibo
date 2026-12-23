@@ -1213,6 +1213,7 @@ export const zh: Words = {
   'Give control back': '交还控制权',
   'Give it to {name}': '交给 {name}',
   Go: '前往',
+  'Go ahead': '继续',
   'Go back': '后退',
   'Go forward': '前进',
   'Go over the selected material together and sum up what matters.': '请一起审阅所选资料并整理要点。',
@@ -1669,6 +1670,7 @@ export const zh: Words = {
     '名字和声音会保留，表情和动作可按模型分别编辑。',
   'Name of the conversation': '对话名称',
   'Name of the work area': '工作空间名称',
+  'Names of the latest files in Google Drive': 'Google Drive 中最近文件的名称',
   Narrow: '窄',
   'Needs you': '需要确认',
   'Needs you {waiting}': '待确认 {waiting}',
@@ -1869,6 +1871,8 @@ export const zh: Words = {
   'Only what a task you gave {provider} needs is sent. Your choice applies right away.':
     '只发送交给 {provider} 的事情所需的内容，选择后立即生效。',
   'Only you': '仅自己可见',
+  'Only you can see {source} so far. Let others see it too?':
+    '目前只有你能看到{source}。也让其他人看到吗？',
   'Only you can see the private draft and the list of its sources.': '个人草稿和依据列表只有你能看到。',
   'Only you see it. {companionName} answers in the thread.':
     '仅自己可见。{companionName} 的回复会显示在讨论串中。',
@@ -2836,6 +2840,10 @@ export const zh: Words = {
   "This link can't be opened. Check the workspace and your access.":
     '无法打开此链接，请检查工作区和访问权限。',
   'This list has {count} {count/issue/issues}.': '此列表中有 {count} 个事项。',
+  'This may hold what I read in {source}. Put it where others can see it?':
+    '其中可能有我在{source}里看到的内容。放到其他人也能看到的地方吗？',
+  'This may hold what I read in {source}. Send it to {room}?':
+    '其中可能有我在{source}里看到的内容。发到{room}吗？',
   'This member has already left.': '该成员已离开对话。',
   "This model can't be used. Check its ID or load the list again.":
     '无法选择该模型，请检查模型 ID 或重新加载列表。',

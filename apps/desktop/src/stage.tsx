@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react'
 import {
+  askDetail,
   askTitle,
   enableAudio,
   engineSpeaks,
@@ -92,10 +93,11 @@ function Pick<T extends string>({
 function Ask({ frame, answer }: { frame: AskFrame; answer: (value: string) => void }) {
   const first = useRef<HTMLButtonElement>(null)
   const title = askTitle(frame)
+  const Detail = askDetail(frame)
   return (
     <div className="st-ask" role="group" aria-label={title} data-kind={frame.kind}>
       <b>{title}</b>
-      {frame.detail && (frame.code ? <code>{frame.detail}</code> : <p>{frame.detail}</p>)}
+      {frame.detail && <Detail>{frame.detail}</Detail>}
       <div>
         {frame.options.map((o, i) => (
           <button key={o.id} ref={i ? undefined : first} onClick={() => answer(o.id)}>

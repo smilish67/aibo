@@ -9,7 +9,7 @@ import { installCharacters } from '../src/characters/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { live } from './live.ts'
-import { standIn } from './stand-in-endpoint.ts'
+import { scripts, standIn } from './stand-in-endpoint.ts'
 
 async function setup(t: TestContext) {
   await standIn(t)
@@ -36,8 +36,10 @@ async function setup(t: TestContext) {
       })
     return { card: personal ? (item.id as string) : '', id, path: join(data, 'project-files') }
   }
-  /** One request of somebody who says yes to every reading they are asked about. */
+  /** One request of somebody who lets Aibo read whatever it asks for, and says no to all else. */
   async function ask(steps: [string, unknown][], cookie = owner.cookie) {
+    const prompt = '부탁해요'
+    scripts.set(prompt, steps)
     const response = await fetch(origin + project + '/instructions', {
       method: 'POST',
       headers: {
@@ -50,7 +52,7 @@ async function setup(t: TestContext) {
         id: randomUUID(),
         projectId: p,
         blockIds: [],
-        prompt: JSON.stringify(steps)
+        prompt
       })
     })
     assert.equal(response.status, 200)
@@ -64,15 +66,16 @@ async function setup(t: TestContext) {
       for (const line of lines.filter(Boolean)) {
         const frame = JSON.parse(line)
         text = frame.result?.text ?? text
-        if (frame.type === 'ask') asked.push(frame.title)
-        if (frame.type !== 'read-access') continue
-        const url = app.base + '/assistant/read-access/' + frame.id
+        const reading = frame.type === 'read-access'
+        if (!reading && frame.type !== 'ask') continue
+        if (!reading) asked.push(frame.title)
+        const url = app.base + (reading ? '/assistant/read-access/' : '/assistant/asks/') + frame.id
         const answered = await fetch(origin + url, {
           method: 'POST',
           headers: { origin, cookie, 'content-type': 'application/json' },
-          body: JSON.stringify({ decision: 'once' })
+          body: JSON.stringify(reading ? { decision: 'once' } : { answer: 'no' })
         })
-        assert.equal(answered.status, 200)
+        assert.ok(answered.ok)
       }
     }
     return { text, asked }
@@ -172,16 +175,16 @@ test('S1: keys and secret values in handed files never reach the model', async (
   assert.doesNotMatch(text, /sample|phrase|123456/)
 })
 
-test('what comes out of a private file is not put before others without asking', async (t) => {
+test('R7: what comes out of a private file is not put before others when the person says no', async (t) => {
   const { upload, ask, colleague, origin, project } = await setup(t)
+  const cookie = await colleague()
   const note = await upload('개인 메모.txt', '나만 아는 문장')
   const { asked } = await ask([
     ['read', { things: [note.card] }],
     ['write_document', { title: '현황', text: '나만 아는 문장' }]
   ])
-  const documents = await fetch(origin + project + '/documents', {
-    headers: { cookie: await colleague() }
-  })
-  const shown = (await documents.text()).includes('현황')
-  assert.ok(asked.length || !shown, 'a shared document was made from it without a question')
+  assert.equal(asked.length, 1)
+  assert.match(asked[0], /개인 메모\.txt/)
+  const documents = await fetch(origin + project + '/documents', { headers: { cookie } })
+  assert.deepEqual(await documents.json(), [])
 })

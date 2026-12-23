@@ -7,16 +7,28 @@ import { installCharacters } from '../src/characters/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { live } from './live.ts'
-import { standIn, type Asked } from './stand-in-endpoint.ts'
+import { scripts, standIn, type Asked } from './stand-in-endpoint.ts'
 
 type Options = Parameters<typeof standIn>[1]
 export type Step = [string, unknown]
-export type Frame = { type: string; id?: string; result?: Result; status?: number }
+export type Frame = {
+  type: string
+  id?: string
+  title?: string
+  detail?: string
+  subject?: string
+  result?: Result
+  status?: number
+}
 type Result = { text: string; links?: { kind: string; id: string; label: string }[] }
 export type Request = {
   id?: string
   /** What to do when the app asks whether something may be read. */
   decide?: (id: string) => unknown
+  /** What to say when it asks anything else. */
+  reply?: string
+  /** What the person says, when the steps should not stand in their words. */
+  said?: string
   /** Who asks, when it is not the owner. */
   cookie?: string
   [field: string]: unknown
@@ -34,9 +46,10 @@ export async function serverLive(t: TestContext, options?: Options) {
 
   async function ask(
     prompt: string | Step[],
-    { id = randomUUID(), decide, cookie = owner.cookie, ...more }: Request = {}
+    { id = randomUUID(), decide, reply, said, cookie = owner.cookie, ...more }: Request = {}
   ) {
     const before = model.asked.length
+    if (said) scripts.set(said, prompt)
     const response = await fetch(origin + project + '/instructions', {
       method: 'POST',
       headers: {
@@ -49,7 +62,7 @@ export async function serverLive(t: TestContext, options?: Options) {
         id,
         projectId: p,
         blockIds: [],
-        prompt: typeof prompt === 'string' ? prompt : JSON.stringify(prompt),
+        prompt: said ?? (typeof prompt === 'string' ? prompt : JSON.stringify(prompt)),
         ...more
       })
     })
@@ -63,17 +76,24 @@ export async function serverLive(t: TestContext, options?: Options) {
       for (const line of lines.filter(Boolean)) {
         const frame = JSON.parse(line) as Frame
         frames.push(frame)
+        if (frame.type === 'ask') {
+          assert.ok(reply, 'nobody expected: ' + frame.title)
+          await owner.api(base + '/assistant/asks/' + frame.id, 'POST', { answer: reply }, 204)
+        }
         if (frame.type !== 'read-access') continue
         assert.ok(decide, 'nobody expected a question')
         await decide(frame.id!)
       }
     }
     const last = frames.at(-1)
+    const subjects = frames.flatMap(({ type, subject }) => (type === 'read-access' ? [subject!] : []))
     return {
       // What goes wrong while the answer is on its way comes as the last line.
       status: last?.status ?? response.status,
       result: last?.result,
-      questions: frames.filter((frame) => frame.type === 'read-access').length,
+      questions: subjects.length,
+      subjects,
+      asks: frames.filter((frame) => frame.type === 'ask'),
       /** What the model was given for this request, without the conversation before it. */
       told: JSON.stringify(model.asked.slice(before).map(current))
     }
@@ -112,7 +132,7 @@ export async function serverLive(t: TestContext, options?: Options) {
       sql`INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(${w},${user.id},'member')`
     )
     const get = async (path: string) => (await fetch(origin + path, { headers: { cookie } })).json()
-    return { cookie, get }
+    return { id: user.id as string, cookie, get }
   }
   return { ...app, ...model, access, ask, say, policy, room, member }
 }

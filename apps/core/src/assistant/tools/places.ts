@@ -13,7 +13,15 @@ import { ensureAssistantChannel, listAssistantChannels } from '../../work/channe
 import { announce, getChannel } from '../../work/common.ts'
 import { catalogChanged } from '../../work/plane-trash.ts'
 import { scrub } from '../../secrets.ts'
-import { changeGroup, Refused, renameProject, renameRoom, same, type Group } from '../project-tools.ts'
+import {
+  changeGroup,
+  listed,
+  Refused,
+  renameProject,
+  renameRoom,
+  same,
+  type Group
+} from '../project-tools.ts'
 import type { Running } from '../turn.ts'
 import { made, reveal, tool, type Shared } from './tool.ts'
 
@@ -315,6 +323,20 @@ export const placeTools = ({ ctx }: Shared) => {
     set_up: tool({
       doing: word('Setting it up'),
       about: ({ things }) => things.map((thing) => thing.rename ?? thing.name).join(', '),
+      shows: {
+        // Into a work area or a new private room nobody else looks.
+        async words({ things }, { p }) {
+          const there = await listed(db, p)
+          return things
+            .filter(({ kind, rename, public: open }) =>
+              kind === 'channel' ? open || rename : kind !== 'area'
+            )
+            .flatMap(({ name, rename, description }) => [
+              rename ?? (there(name) ? undefined : name),
+              description
+            ])
+        }
+      },
       description:
         'Make, rename, change or remove what a project is made of: projects, work areas, channels, cycles, modules, labels. Issues go into cycles and modules with write_issues. The user can take it back, so do not ask first.',
       args: z.strictObject({

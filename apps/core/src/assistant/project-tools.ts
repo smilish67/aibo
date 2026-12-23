@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AssistantLink, Channel } from '@aibo/protocol'
 import { tr } from '@aibo/words'
-import { sql } from '../../db/connect.ts'
+import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { announce, getChannel } from '../work/common.ts'
 import { catalogChanged, restoreTrash, trashCatalog } from '../work/plane-trash.ts'
@@ -14,6 +14,13 @@ const kinds = { cycle: 'cycles', module: 'modules', label: 'labels' } as const
 
 export const same = (a: string, b: string) =>
   a.normalize('NFKC').trim().toLowerCase() === b.normalize('NFKC').trim().toLowerCase()
+/** Whether a project has a label, a cycle or a module of this name. */
+export async function listed(db: Query, p: string) {
+  const rows = await db.rows<{ name: string }>(sql`SELECT name FROM labels WHERE project_id=${p}
+    UNION SELECT name FROM cycles WHERE project_id=${p}
+    UNION SELECT name FROM modules WHERE project_id=${p}`)
+  return (name: string) => rows.some((row) => same(row.name, name))
+}
 export class Refused extends Error {}
 const refuse = (why: string): never => {
   throw new Refused(why)
