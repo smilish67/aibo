@@ -705,7 +705,9 @@ function Days({ path, days, at }: { path: string; days: string[]; at?: Evidence 
   useEffect(() => {
     const row = pills.current
     const chosen = row?.querySelector<HTMLElement>('[aria-pressed=true]')
-    if (row && chosen) row.scrollLeft = chosen.offsetLeft - row.offsetLeft
+    // In the middle, so that the days around it are seen too.
+    if (row && chosen)
+      row.scrollLeft = chosen.offsetLeft - row.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2
   }, [])
   if (!all.length) return <p>{tr('No records yet')}</p>
   return (
