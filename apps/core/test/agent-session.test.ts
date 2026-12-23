@@ -21,6 +21,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   const {id, method, params, result} = JSON.parse(line)
   const ok = result => send({id, result})
   if (!method) {
+    if (id === 'p2') return send({id:held, result:{stopReason:'end_turn'}})
     update({sessionUpdate:'tool_call_update', toolCallId:'c1', name:'run_command', kind:'execute', title:'git push', status:'completed'})
     say('[' + result.outcome.optionId + ']')
     return send({id:held, result:{stopReason:'end_turn'}})
@@ -40,7 +41,10 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   const text = params.prompt[0].text
   if (text === 'crash') process.exit(1)
   if (text === 'refuse') return ok({stopReason:'refusal'})
+  if (text === 'count') return ok({stopReason:'end_turn', usage:{inputTokens:12, outputTokens:3, cachedReadTokens:8, thoughtTokens:1, totalTokens:16}})
   held = id
+  if (text.startsWith('{')) return send({id:'p2', method:'session/request_permission', params:{sessionId:'s', toolCall:{toolCallId:'m1', kind:'other', ...JSON.parse(text)}, options:[
+    {optionId:'allow', kind:'allow_once'}, {optionId:'deny', kind:'reject_once'}]}})
   if (text === 'hold') return say('듣고 있어요')
   const call = {toolCallId:'c1', name:'run_command', kind:'execute', title:'git push', args:{CommandLine:'git push'}}
   if (text === 'unasked') {
@@ -137,6 +141,61 @@ test('agent session', { skip: process.platform === 'win32' }, async (t) => {
       assert.deepEqual(heard.asked, ['git push'])
       assert.equal(heard.text, allow ? '[allow]' : '[deny]')
     }
+  })
+  await t.test('says which tool a permission is for, and whose it is', async () => {
+    const through = (ServerName: string) => ({
+      name: 'call_mcp_tool',
+      args: { ServerName, ToolName: 'find', Arguments: {} }
+    })
+    const calls: [object, object | undefined][] = [
+      [
+        { name: 'mcp_aibo_find', args: {} },
+        { server: 'aibo', name: 'find' }
+      ],
+      [
+        { name: 'mcp_aibo_write_issues', args: {} },
+        { server: 'aibo', name: 'write_issues' }
+      ],
+      // The same server, under another name because its own was taken.
+      [
+        { name: 'mcp_aibo_1a2b3c4d_find', args: {} },
+        { server: 'aibo', name: 'find' }
+      ],
+      [through('aibo'), { server: 'aibo', name: 'find' }],
+      [through('aibo_1a2b3c4d'), { server: 'aibo', name: 'find' }],
+      [
+        { name: 'mcp_mail_send', args: {} },
+        { server: 'mail', name: 'send' }
+      ],
+      [through('aibo_mail'), { server: 'aibo_mail', name: 'find' }],
+      [{ name: 'run_command', args: { CommandLine: 'ls' } }, undefined]
+    ]
+    const session = start()
+    for (const [call, expected] of calls) {
+      const tools: unknown[] = []
+      await session.prompt(JSON.stringify(call), {
+        ...listen().events,
+        permission: async ({ tool }) => (tools.push(tool), true)
+      })
+      assert.deepEqual(tools, [expected], JSON.stringify(call))
+    }
+  })
+  await t.test('keeps what the last turn cost', async () => {
+    const session = start()
+    await session.prompt('부탁', listen().events)
+    assert.equal(session.usage, undefined)
+    const cost = {
+      inputTokens: 12,
+      outputTokens: 3,
+      cachedReadTokens: 8,
+      thoughtTokens: 1,
+      totalTokens: 16
+    }
+    await session.prompt('count', listen().events)
+    assert.deepEqual(session.usage, cost)
+    // A turn that says nothing of it leaves the last one standing.
+    await session.prompt('부탁', listen().events)
+    assert.deepEqual(session.usage, cost)
   })
   await t.test('stops when a command ran without being asked about', async () => {
     const session = start()

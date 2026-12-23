@@ -30,6 +30,10 @@ export type AgentPermission = {
   /** A tool of a server that was connected to the agent, such as the ones this app lends it. */
   tool?: { server: string; name: string }
 }
+/** What one turn cost, as far as the agent says. */
+export type AgentUsage = Partial<
+  Record<'inputTokens' | 'outputTokens' | 'cachedReadTokens' | 'thoughtTokens' | 'totalTokens', number>
+>
 /** A picture or a page that is looked at as it is. */
 export type AgentFile = { name: string; type: string; data: Buffer }
 export type AgentEvents = {
@@ -83,6 +87,7 @@ export function createAgentSession({ host, model, folder, guard, tools, instruct
   let sees: { image?: boolean; embeddedContext?: boolean } = {}
   let sequence = 0
   let asking = 0
+  let usage: AgentUsage | undefined
 
   function stop(error: Error) {
     if (lifetime.signal.aborted) return
@@ -338,6 +343,7 @@ export function createAgentSession({ host, model, folder, guard, tools, instruct
           if (turn !== current) return
           turn = undefined
           watch()
+          if (value?.usage && typeof value.usage === 'object') usage = value.usage
           const reason = value?.stopReason
           if (reason === 'cancelled') current.resolve('cancelled')
           else if (reason === 'refusal') current.reject(Error('agent_refused'))
@@ -372,6 +378,9 @@ export function createAgentSession({ host, model, folder, guard, tools, instruct
     prompt,
     interrupt,
     close,
+    get usage() {
+      return usage
+    },
     get busy() {
       return !!turn
     },

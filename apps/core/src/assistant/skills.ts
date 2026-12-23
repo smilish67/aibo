@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,24 +13,60 @@ export type Skill = {
   /** The tools it works with. Their definitions come along with it. */
   tools: string[]
   body: string
-  /** Longer parts it points to, by name. */
+  /** Longer parts it points to, by name. Each is read when somebody asks for it. */
   references: Record<string, string>
 }
+// The same place seen from the source and from the packaged app, which keeps the folders as they are.
 const home = fileURLToPath(new URL('../../skills/', import.meta.url))
 
 /** The front matter of agentskills.io: plain lines, and one level below `metadata`. */
 export function parseSkill(source: string) {
-  const [, head, body] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(source) ?? []
+  const [, head, body] =
+    /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(source) ?? []
   if (head === undefined) throw Error('A skill begins with its name and description')
   const fields: Record<string, string> = {}
   for (const line of head.split(/\r?\n/)) {
     const [, key, value] = /^\s*([\w-]+):\s*(.*)$/.exec(line) ?? []
-    if (key) fields[key] = value.replace(/^(["'])(.*)\1$/, '$2')
+    // A YAML block would leave its mark as the value and its words on the lines below.
+    if (key && !/^[>|][+-]?$/.test(value)) fields[key] = value.replace(/^(["'])(.*)\1$/, '$2')
     else if (line.trim()) throw Error('A skill keeps every field on one line: ' + line)
   }
   const { name, description, tools = '' } = fields
   if (!name || !description) throw Error('A skill needs a name and a description')
-  return { name, description, tools: tools.split(/[\s,]+/).filter(Boolean), body: body.trim() }
+  return { name, description, tools: tools.split(/[\s,]+/).filter(Boolean), body: (body ?? '').trim() }
+}
+
+/** A skill file that keeps the limits, or an error that says which file does not and why. */
+async function readSkill(file: string, folder: string) {
+  try {
+    const skill = parseSkill(await readFile(file, 'utf8'))
+    if (!/^[a-z0-9-]{1,64}$/.test(skill.name))
+      throw Error('A name has up to 64 small letters, digits and hyphens: ' + skill.name)
+    if (skill.name !== folder) throw Error('A skill is called like its folder: ' + skill.name)
+    if (skill.description.length > 1024) throw Error('A description has up to 1024 characters')
+    if (skill.body.split('\n').length > 500)
+      throw Error('A skill has up to 500 lines. Move the longer parts into references')
+    return skill
+  } catch (error) {
+    throw Error(`${file}: ${(error as Error).message}`, { cause: error })
+  }
+}
+
+/** Listed at the start, read from disk each time one is asked for. */
+async function referencesIn(folder: string) {
+  // Without a prototype, so that no name finds anything that is not a file.
+  const references: Record<string, string> = Object.create(null)
+  const files = await readdir(folder).catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+    return []
+  })
+  for (const file of files.sort())
+    if (file.endsWith('.md'))
+      Object.defineProperty(references, file.slice(0, -3), {
+        enumerable: true,
+        get: () => readFileSync(join(folder, file), 'utf8').trim()
+      })
+  return references
 }
 
 export async function loadSkills(folder = home): Promise<Map<string, Skill>> {
@@ -39,21 +76,16 @@ export async function loadSkills(folder = home): Promise<Map<string, Skill>> {
   )) {
     if (!entry.isDirectory()) continue
     const own = join(folder, entry.name)
-    const skill = parseSkill(await readFile(join(own, 'SKILL.md'), 'utf8'))
-    if (skill.name !== entry.name) throw Error('A skill is called like its folder: ' + entry.name)
-    const references: Record<string, string> = {}
-    for (const file of await readdir(join(own, 'references')).catch(() => []))
-      if (file.endsWith('.md'))
-        references[file.slice(0, -3)] = (await readFile(join(own, 'references', file), 'utf8')).trim()
+    const skill = await readSkill(join(own, 'SKILL.md'), entry.name)
     // Know-how that others wrote stays as it is. How it goes with the tools here stands beside it.
-    const here = await readFile(join(own, 'aibo.md'), 'utf8').catch(() => '')
-    if (here) {
-      const own = parseSkill(here)
-      skill.description = own.description
-      skill.tools.push(...own.tools)
-      skill.body = own.body + '\n\n' + skill.body
+    const beside = join(own, 'aibo.md')
+    if (existsSync(beside)) {
+      const here = await readSkill(beside, entry.name)
+      skill.description = here.description
+      skill.tools.push(...here.tools)
+      skill.body = here.body + '\n\n' + skill.body
     }
-    skills.set(skill.name, { ...skill, references })
+    skills.set(skill.name, { ...skill, references: await referencesIn(join(own, 'references')) })
   }
   return skills
 }
