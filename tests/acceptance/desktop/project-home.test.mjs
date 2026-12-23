@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
 import { checkShell, desktop } from './fixture.mjs'
 
 function controls(page) {
@@ -31,17 +30,9 @@ async function create({ page, root, response }, name) {
 }
 
 test('빈 보드에서 한 문서를 홈으로 지정하고 페이지와 캔버스에서 같은 원고를 편집한다', async (t) => {
-  const companion = assistant(
-    {},
-    async (_, request) => request.references.join(' · '),
-    async (_, turn) => {
-      assert.equal(turn.selected, 1)
-      await turn.execute({ name: 'review', args: { source: 'selection' } })
-      return { name: 'show', args: { index: 1 } }
-    }
-  )
-  const host = await desktop(t, undefined, { companion })
-  const { page, root, api, project, tab, freeTab } = host
+  const aibo = []
+  const host = await desktop(t, undefined, { aibo })
+  const { page, root, api, project, tab, freeTab, response } = host
   const { editor, title, saved, button, back, home, command, unset } = controls(page)
   await expect(home).toHaveCount(0)
   assert.deepEqual(await api(root + '/documents'), [])
@@ -92,11 +83,15 @@ test('빈 보드에서 한 문서를 홈으로 지정하고 페이지와 캔버�
   await tab('보드').click()
   await expect(title).toHaveValue('열린 작업 노트')
   await button('이 문서를 아이보에게 묻기').click()
+  aibo.push({ calls: [{ name: 'read', args: { things: ['screen'] } }] }, ({ messages }) => {
+    // The home is what the person pointed at.
+    assert(messages.at(-1).content.includes(id))
+    return { text: '열린 작업 노트를 보고 있어요.' }
+  })
   const chat = host.field('아이보에게 질문')
-  await chat.fill('열린 작업 노트 자료를 찾아 줘')
-  await chat.press('Enter')
-  await expect(page.locator('[data-spotlight]')).toHaveAttribute('data-card-id', id)
-  await expect(home).toBeVisible()
+  await chat.fill('이 문서를 짚어 줘')
+  await response(root + '/instructions', () => chat.press('Enter'))
+  await expect(title).toHaveValue('열린 작업 노트')
   await project('또 다른 서재', 'BOOK')
   await expect(home).toHaveCount(0)
   await expect(editor).toHaveCount(0)
