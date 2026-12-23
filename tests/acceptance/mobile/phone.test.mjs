@@ -3,6 +3,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
+import { evidence, quoteOf } from '../../../apps/core/src/arcadia/journal.ts'
+import { memoryOf } from '../../../apps/core/src/arcadia/vault.ts'
 import { mountCharacter } from '../../../apps/core/test/character-files.ts'
 import { host, pc } from './fixture.mjs'
 
@@ -397,6 +399,64 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     await sheet.getByRole('radio', { name: '드래곤' }).tap()
     await expect(button('드래곤, 메뉴 열기')).toBeVisible()
   })
+
+  await t.test(
+    'what she wants to remember is asked about, and what she remembers is there',
+    async () => {
+      const memory = memoryOf(it.ctx, { workspaceId: it.w, user: { id: owner.userId } })
+      const seen = [12, 13, 14, 15, 16, 17].map((day) =>
+        evidence({ day: '2026-12-' + day, time: '09:05' }, quoteOf(day + '일에도 결론부터 써 줘'))
+      )
+      const note = { title: '결론의 자리', kind: 'preference', body: '결론은 끝에 둔다.' }
+      await memory.save({ ...note, when: '긴 문서를 쓸 때', everywhere: true }, undefined, {
+        seen,
+        skill: 'research',
+        confirmed: true
+      })
+      await memory.saveDream({
+        date: '2026-12-18',
+        digest: '하나를 물어봐요.',
+        changes: [],
+        question: {
+          text: '늘 결론부터 말할까요?',
+          note: { ...note, body: '결론부터 말한다.', everywhere: true },
+          was: note.body,
+          seen,
+          status: 'pending'
+        }
+      })
+      await page.reload()
+      await button(/확인할 것/).tap()
+      const card = sheet.getByRole('group', { name: '늘 결론부터 말할까요?' })
+      await expect(card).toContainText('지금까지는' + note.body)
+      const yes = card.getByRole('button', { name: '네, 늘 그렇게' })
+      const before = await yes.boundingBox()
+      await card.getByRole('button', { name: '왜요?' }).tap()
+      const reasons = card.getByRole('list', { name: '본 것' }).getByRole('listitem')
+      await expect(reasons).toHaveCount(5)
+      await expect(reasons.first()).toContainText('17일에도 결론부터')
+      // The answers did not move.
+      assert.deepEqual(await yes.boundingBox(), before)
+      await card.getByRole('button', { name: '1개 더 보기' }).tap()
+      await expect(reasons).toHaveCount(6)
+      await yes.tap()
+      await expect(card).toHaveCount(0)
+      await expect.poll(async () => (await memory.list())[0].body).toBe('결론부터 말한다.')
+      assert.deepEqual(await owner.api(base + '/arcadia/vault/question'), {})
+
+      await button('아이보').tap()
+      await button(/메뉴 열기/).tap()
+      await button('기억').tap()
+      const kept = sheet.locator('.kept').filter({ hasText: '결론의 자리' })
+      await kept.locator('summary').tap()
+      await expect(kept.locator('.chips span')).toHaveText(['긴 문서를 쓸 때', '조사'])
+      await expect(kept.getByRole('list', { name: '본 것' }).getByRole('listitem')).toHaveCount(5)
+      await kept.getByRole('button', { name: '잊기' }).tap()
+      await expect(kept).toHaveCount(0)
+      await button('되돌리기').tap()
+      await expect(kept).toHaveCount(1)
+    }
+  )
 
   await t.test('it waits for the PC and goes on by itself', async () => {
     await button('아이보').tap()
