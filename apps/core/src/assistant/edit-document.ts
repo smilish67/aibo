@@ -47,6 +47,8 @@ type Body = {
   previews?: Map<string, string>
 }
 type Past = Record<'before' | 'after', { snapshot: string; plain: string }>
+/** Which of several edits could not be placed, and whether its text was not found. */
+type Failed = { failed: number; missing: boolean }
 type Result = { answer: Answer; refused?: boolean; facts?: unknown }
 
 function targetFor(p: string, title: string | undefined, { subject, last, blockIds }: Input) {
@@ -152,12 +154,12 @@ export async function editDocument(
     snapshot = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')
     doc.destroy()
   }
-  const body = await work({ snapshot, plain: row.plainText, edit })
-  if (body === 'missing')
+  const body = await work({ snapshot, plain: row.plainText, edits: [edit] })
+  if (body !== 'same' && body && 'failed' in body && body.missing)
     return refuse(
       tr('Name a passage that occurs only once in the original, exactly as written, spaces included.')
     )
-  if (!body)
+  if (!body || (body !== 'same' && 'failed' in body))
     return refuse(
       tr(
         "This can't be changed without breaking the structure of the document. Name a passage inside one paragraph."
@@ -189,6 +191,186 @@ export async function editDocument(
   return receipt(saved.revision, true)
 }
 
+export type Passage = { old: string; new: string }
+const clip = (value: string) => (value.length > 200 ? value.slice(0, 200) + '…' : value)
+
+function starts(text: string, part: string) {
+  const found: number[] = []
+  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) found.push(at)
+  return found
+}
+
+/** The line that shares the most letter pairs with it, when that is clearly most of them. */
+function closestLine(text: string, wanted: string) {
+  const pairs = (value: string) => {
+    const letters = value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+    return Array.from({ length: Math.max(0, letters.length - 1) }, (_, i) => letters.slice(i, i + 2))
+  }
+  const sought = pairs(wanted.trim().split('\n')[0])
+  let best = { line: '', score: 0.5 }
+  for (const line of text.split('\n')) {
+    const left = pairs(line)
+    const size = sought.length + left.length
+    let shared = 0
+    for (const pair of sought) {
+      const at = left.indexOf(pair)
+      if (at < 0) continue
+      left.splice(at, 1)
+      shared++
+    }
+    const score = size ? (2 * shared) / size : 0
+    if (score > best.score) best = { line, score }
+  }
+  return best.line || undefined
+}
+
+/** Checks that each old text stands there exactly once and none reaches into another. `bare` is
+ * the same text without its Markdown marks, which may be quoted as well. */
+export async function fit(text: string, changes: Passage[], bare = text) {
+  const { scrub } = await import('./model.ts')
+  const quoted = (value: string) => '“' + clip(scrub(value)) + '”'
+  const spans: { start: number; end: number; change: Passage }[] = []
+  for (const change of changes) {
+    const marked = starts(text, change.old)
+    const found = marked.length ? marked : starts(bare, change.old)
+    if (!found.length) {
+      const close = closestLine(text, change.old)
+      return {
+        problem:
+          'This old text does not stand there: ' +
+          quoted(change.old) +
+          (close ? '. The closest line is: ' + quoted(close) : '') +
+          '. Take it letter for letter from what is there now.'
+      }
+    }
+    if (found.length > 1)
+      return {
+        problem: `This old text stands there ${found.length} times: ${quoted(change.old)}. Give more of what surrounds the one you mean.`
+      }
+    if (!marked.length) continue
+    const span = { start: found[0], end: found[0] + change.old.length, change }
+    const other = spans.find((x) => x.start < span.end && span.start < x.end)
+    if (other)
+      return {
+        problem: `Two changes overlap: ${quoted(other.change.old)} and ${quoted(change.old)}. Make one change of them.`
+      }
+    spans.push(span)
+  }
+  return { spans }
+}
+
+export type Wanted = { changes?: Passage[]; add?: string; title?: string; text?: string }
+type Changed =
+  | { refused: string }
+  | { id: string; title: string; mode: 'page' | 'edgeless'; revision: number; saved: boolean }
+
+const stale =
+  'Nothing was changed. Read the document first: text writes over everything, and it was not read as it is now.'
+
+const edits = ({ changes = [], add, text }: Wanted): Edit[] =>
+  text !== undefined
+    ? [{ mode: 'replace', content: text }]
+    : [
+        ...changes.map((c) => ({ mode: 'replace_text' as const, match: c.old, content: c.new })),
+        ...(add === undefined ? [] : [{ mode: 'append' as const, content: add }])
+      ]
+
+/** Several changes to one document, all of them or none, with one way back. */
+export async function changeDocument(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  id: string,
+  wanted: Wanted,
+  { undoable, read }: { undoable: (change: Change) => void; read?: number }
+): Promise<Changed> {
+  const { sharedDocument, saveDocumentProse, retitleDocument } = await import('../desk/documents.ts')
+  const { readSnapshot } = await import('../desk/snapshots.ts')
+  const { deeds } = await import('../arcadia/deeds.ts')
+  const { scrub } = await import('./model.ts')
+  const { backwards } = await import('./undo.ts')
+  const steps = edits(wanted).map((edit) => ({
+    ...edit,
+    content: edit.content.replace(/\r\n?/g, '\n')
+  }))
+  const written = [...steps.map((step) => step.content), wanted.title ?? '']
+  if (written.some((value) => value.includes('\0') || toUSVString(value) !== value))
+    return { refused: 'Nothing was changed. The text has characters that cannot be saved.' }
+  if (written.some((value) => scrub(value) !== value))
+    return { refused: 'Nothing was changed. This looks like it holds a secret.' }
+  const mine = deeds(ctx, a)
+
+  // Somebody may be saving at this very moment. The changes then go onto the newest text.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = await sharedDocument(ctx.db, a, p, { id }, true)
+    if (!row) return { refused: 'There is no such document here any more.' }
+    if (wanted.text !== undefined && read !== row.revision) return { refused: stale }
+    const markdown = (row.snapshot && (await readSnapshot(ctx, row.snapshot, Infinity))) || row.plainText
+    if (wanted.changes) {
+      const checked = await fit(markdown, wanted.changes, row.plainText)
+      if (checked.problem) return { refused: 'Nothing was changed. ' + checked.problem }
+    }
+    let snapshot = row.snapshot
+    if (!snapshot) {
+      const doc = seed(row.plainText)
+      snapshot = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')
+      doc.destroy()
+    }
+    let body: Body | undefined
+    if (steps.length) {
+      const result = await work({ snapshot, plain: row.plainText, edits: steps })
+      if (!result || (result !== 'same' && 'failed' in result)) {
+        const change = result && wanted.changes?.[result.failed]
+        return {
+          refused: change
+            ? `Nothing was changed. This change cannot be placed without breaking the document: “${clip(scrub(change.old))}”. Give whole lines, or a part inside one paragraph.`
+            : 'Nothing was changed. This cannot be written without breaking the structure of the document.'
+        }
+      }
+      if (result !== 'same') body = result
+      if (body && body.plainText.length > 1024 * 1024)
+        return { refused: 'Nothing was changed. The text would be larger than a document may be.' }
+    }
+    const retitled = wanted.title !== undefined && wanted.title !== row.title
+    const done = {
+      id,
+      title: retitled ? wanted.title! : row.title,
+      mode: row.mode,
+      revision: row.revision,
+      saved: false
+    }
+    if (!body && !retitled) return done
+
+    await mine.look(id)
+    if (body && !(await saveDocumentProse(ctx, a, p, { id }, row, body))) continue
+    const past = body && {
+      before: { snapshot, plain: row.plainText },
+      after: { snapshot: body.snapshot, plain: body.plainText }
+    }
+    if (retitled)
+      await retitleDocument(ctx, a, p, id, done.title, row.title).catch(async (error) => {
+        if (past) await withdraw(ctx, a, p, id, past)
+        throw error
+      })
+    if (id.startsWith('turn-')) void mine.leave(id)
+    undoable({
+      what: tr('Document'),
+      ids: [id],
+      verb: tr('changed§document'),
+      back: async () => {
+        await backwards([
+          ...(past ? [() => withdraw(ctx, a, p, id, past)] : []),
+          ...(retitled ? [() => retitleDocument(ctx, a, p, id, row.title, done.title)] : [])
+        ])
+        if (id.startsWith('turn-')) await mine.leave(id)
+      }
+    })
+    const now = await sharedDocument(ctx.db, a, p, { id })
+    return { ...done, revision: now!.revision, saved: true }
+  }
+  return { refused: 'Nothing was changed. Somebody is writing in it right now. Read it again.' }
+}
+
 /** Takes one edit out again. What the person wrote since then stays. */
 async function withdraw(ctx: Context, a: Actor, p: string, id: string, edit: Past) {
   const { fail } = await import('../contract.ts')
@@ -199,7 +381,7 @@ async function withdraw(ctx: Context, a: Actor, p: string, id: string, edit: Pas
     if (!row?.snapshot) return fail(404, 'document_not_found')
     const body = await work({ snapshot: row.snapshot, plain: row.plainText, withdraw: edit })
     if (body === 'same') return
-    if (!body || body === 'missing') return fail(409, 'edit_conflict')
+    if (!body || 'failed' in body) return fail(409, 'edit_conflict')
     if (await saveDocumentProse(ctx, a, p, { id }, row, body)) return
   }
   fail(409, 'edit_conflict')
@@ -435,7 +617,7 @@ if (parentPort && workerData?.operation === 'edit-document') {
   await start(workerData.language)
   const doc = new Y.Doc({ gc: false })
   try {
-    const { plain, edit, withdraw } = workerData
+    const { plain, edits, withdraw } = workerData
     const now = Buffer.from(workerData.snapshot, 'base64')
     let body: ReturnType<typeof transformBlocks>
     let removed = false
@@ -448,15 +630,28 @@ if (parentPort && workerData?.operation === 'edit-document') {
       before = Y.encodeStateVector(doc)
     }
     if (doc.store.pendingStructs || doc.store.pendingDs) throw Error('incomplete_snapshot')
-    if (edit) {
-      doc.once('afterTransaction', (tr: Y.Transaction) => (removed = tr.deleteSet.clients.size > 0))
-      doc.transact(() => {
-        body = transformBlocks(doc, plain, edit)
-      })
+    let failed: Failed | undefined
+    if (edits) {
+      doc.on('afterTransaction', (tr: Y.Transaction) => (removed ||= tr.deleteSet.clients.size > 0))
+      const previews = new Map<string, string>()
+      let text: string = plain
+      for (const [i, edit] of (edits as Edit[]).entries()) {
+        let step: ReturnType<typeof transformBlocks>
+        doc.transact(() => {
+          step = transformBlocks(doc, text, edit)
+        })
+        if (!step || typeof step === 'string') {
+          failed = { failed: i, missing: step === 'missing' }
+          break
+        }
+        text = step.plainText
+        for (const [id, line] of step.previews) previews.set(id, line)
+        body = { plainText: text, previews }
+      }
     }
-    if (!body) throw Error('unsupported_document')
-    if (typeof body === 'string') parentPort.postMessage(body)
-    else if (edit && !removed && Buffer.compare(before, Y.encodeStateVector(doc)) === 0)
+    if (failed) parentPort.postMessage(failed)
+    else if (!body || typeof body === 'string') throw Error('unsupported_document')
+    else if (edits && !removed && Buffer.compare(before, Y.encodeStateVector(doc)) === 0)
       parentPort.postMessage('same')
     else {
       const data = Y.encodeStateAsUpdate(doc)
@@ -475,9 +670,9 @@ let activeDecoders = 0
 async function work(task: {
   snapshot: string
   plain: string
-  edit?: Edit
+  edits?: Edit[]
   withdraw?: Past
-}): Promise<Body | 'missing' | 'same' | undefined> {
+}): Promise<Body | Failed | 'same' | undefined> {
   const { excerptSize, maxSnapshot } = await import('../desk/snapshots.ts')
   if (activeDecoders >= 2) {
     const { fail } = await import('../contract.ts')
@@ -497,7 +692,7 @@ async function work(task: {
   })
   activeDecoders++
   try {
-    return await new Promise<Body | 'missing' | 'same' | undefined>((resolve) => {
+    return await new Promise<Body | Failed | 'same' | undefined>((resolve) => {
       const stop = () => resolve(undefined)
       const timer = setTimeout(stop, 4000)
       worker.once('exit', () => {

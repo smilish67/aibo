@@ -79,7 +79,7 @@ test(
 
     await t.test('new issues, with labels that did not exist', async () => {
       const said = await ask([
-        'create_issues',
+        'write_issues',
         {
           issues: [
             {
@@ -87,7 +87,7 @@ test(
               description: '- [ ] 원인 찾기\n- [ ] 버튼 잠그기',
               labels: ['버그', '급함']
             },
-            { title: '문구 다듬기', state: '진행 중', dueDate: '2026-12-24' }
+            { title: '문구 다듬기', state: '진행 중', due: '2026-12-24' }
           ]
         }
       ])
@@ -103,24 +103,23 @@ test(
     await t.test('many at once, and one tap takes all of it back', async () => {
       const before = [await issue('DR-1'), await issue('DR-2')]
       const said = await ask([
-        'change_issues',
+        'write_issues',
         {
           issues: [
             {
               key: 'DR-1',
-              replace: { from: '- [ ] 원인 찾기', to: '- [x] 원인 찾기' },
+              changes: [{ old: '- [ ] 원인 찾기', new: '- [x] 원인 찾기' }],
               priority: 'urgent',
-              addLabels: ['화면'],
-              removeLabels: ['급함'],
+              labels: ['화면', '-급함'],
               assignees: ['me'],
               comment: '원인은 **두 번 묶인 이벤트**예요.'
             },
-            { key: 'DR-2', title: '첫 화면 문구 다듬기', state: 'completed', dueDate: null },
+            { key: 'DR-2', title: '첫 화면 문구 다듬기', state: 'completed', due: null },
             { key: 'DR-9', state: 'completed' }
           ]
         }
       ])
-      assert.match(said.text, /"key":"DR-9","refused":"There is no such issue here\."/)
+      assert.match(said.text, /DR-9: refused, There is no issue DR-9 in this project\./)
       assert.deepEqual(said.links, ['DR-1 · 버튼이 두 번 눌림', 'DR-2 · 첫 화면 문구 다듬기'])
       assert.equal(said.undo?.text, '이슈 2개를 바꿨어요')
       const [one, two] = [await issue('DR-1'), await issue('DR-2')]
@@ -135,8 +134,8 @@ test(
       const comments = base + '/issues/' + one!.id + '/comments'
       const [comment] = await owner.api(comments)
       assert.equal(comment.authorType, 'aibo')
-      const read = await ask(['inspect', { target: 'DR-1', fields: ['labels', 'comments'] }])
-      assert.match(read.text, /라벨 · 버그, 화면\\n댓글 · 아이보 [\d-]+T[\d:]+\\n원인은 \*\*두 번 묶인/)
+      const read = await ask(['read', { things: ['DR-1'] }])
+      assert.match(read.text, /Labels: 버그, 화면[^]*원인은 \*\*두 번 묶인/)
 
       const stranger = await create(false)
       await undo(randomUUID(), 410, stranger)
@@ -160,16 +159,16 @@ test(
     await t.test('what cannot be meant is not done', async () => {
       const same = await issue('DR-1')
       const said = await ask([
-        'change_issues',
+        'write_issues',
         {
           issues: [
-            { key: 'DR-1', replace: { from: '- [ ]', to: '- [x]' } },
+            { key: 'DR-1', changes: [{ old: '- [ ]', new: '- [x]' }] },
             { key: 'DR-1', state: '검토 중' },
             { key: 'DR-1', comment: 'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY' }
           ]
         }
       ])
-      assert.match(said.text, /not in the description exactly once/)
+      assert.match(said.text, /does not stand there|stands there 2 times|not stand there/)
       assert.match(said.text, /States here: 백로그, 예정, 진행 중, 완료, 취소/)
       assert.match(said.text, /looks like it holds a secret/)
       assert.equal(said.undo, undefined)
@@ -177,7 +176,7 @@ test(
     })
 
     await t.test('what the person changed since stays', async () => {
-      const said = await ask(['change_issues', { issues: [{ key: 'DR-1', priority: 'low' }] }])
+      const said = await ask(['write_issues', { issues: [{ key: 'DR-1', priority: 'low' }] }])
       const { id } = (await issue('DR-1'))!
       await owner.api(base + '/issues/' + id, 'PATCH', { priority: 'high' })
       await undo(said.undo!.id, 409)
@@ -185,7 +184,7 @@ test(
     })
 
     await t.test('an issue goes into the bin and comes back at a word', async () => {
-      const gone = await ask(['change_issues', { issues: [{ key: 'DR-2', remove: true }] }])
+      const gone = await ask(['write_issues', { issues: [{ key: 'DR-2', bin: true }] }])
       assert.equal(gone.undo?.text, '이슈 1개를 지웠어요')
       assert.equal(await issue('DR-2'), undefined)
       assert.match((await ask(['take_back', {}])).text, /It is as it was before/)
@@ -207,7 +206,7 @@ test(
       const { id: blank } = await owner.api(project + '/documents', 'POST', { title: '' })
       const memo = await add('메모.txt')
       const other = await add('회의록.txt')
-      const read = await ask(['read_document', { title: '제목 없음' }])
+      const read = await ask(['read', { things: ['제목 없음'] }])
       assert.doesNotMatch(read.text, /"status":"refused"/)
 
       const all = await cards()
@@ -242,11 +241,11 @@ test(
     })
 
     await t.test('what it rewrote goes back, a page as well as a view', async () => {
-      await ask(['create', { resource: 'document', name: '회의', content: '금요일에 만나요.' }])
-      const text = async () => (await ask(['read_document', { title: '회의' }])).text
+      await ask(['write_document', { title: '회의', text: '금요일에 만나요.' }])
+      const text = async () => (await ask(['read', { things: ['회의'] }])).text
       const said = await ask([
         'edit_document',
-        { title: '회의', mode: 'replace_text', match: '금요일', content: '월요일' }
+        { document: '회의', changes: [{ old: '금요일', new: '월요일' }] }
       ])
       assert.equal(said.undo?.text, '문서 1개를 고쳤어요')
       assert.match(await text(), /월요일에 만나요/)
@@ -271,7 +270,7 @@ test(
         const built = await ask(['make_view', { title: '점수판', html: '<p>처음</p>' }])
         assert.equal(built.undo, undefined, 'a new view is only taken off the canvas')
         const [{ id }] = await views()
-        const source = async () => (await ask(['read_view', { id }])).text
+        const source = async () => (await ask(['read', { things: [id] }])).text
         const changed = await ask(
           ['edit_view', { id, title: '새 점수판', changes: [{ old: '처음', new: '다음' }] }],
           ['edit_view', { id, changes: [{ old: '다음', new: '그다음' }] }]
@@ -279,7 +278,7 @@ test(
         assert.equal(changed.undo?.text, '뷰 1개를 고쳤어요')
         assert.match(await source(), /새 점수판.*그다음/)
         await undo(changed.undo!.id)
-        assert.match(await source(), /"점수판".*처음/)
+        assert.match(await source(), /점수판[^]*처음/)
       } finally {
         clearInterval(window)
       }
@@ -288,7 +287,7 @@ test(
     await t.test('what goes back while Aibo is still at it stays back', async () => {
       const { title } = (await issue('DR-1'))!
       const change = (to: string): [string, unknown] => [
-        'change_issues',
+        'write_issues',
         { issues: [{ key: 'DR-1', title: to }] }
       ]
       const ways: Frame[] = []
@@ -300,9 +299,9 @@ test(
       const said = await ask(
         change('성급한 제목'),
         ['wait', 500],
-        ['inspect', { target: 'DR-1' }],
+        ['read', { things: ['DR-1'] }],
         change('다음 제목'),
-        ['inspect', { target: 'DR-1' }]
+        ['read', { things: ['DR-1'] }]
       )
       hear = () => {}
       // It is told once, with the next thing it looks at.
@@ -340,16 +339,16 @@ test(
       'an answer leads to what it changed and names, not to all it looked through',
       async () => {
         for (const name of ['요금 비교', '이름 후보', '출시 계획'])
-          await ask(['create', { resource: 'document', name, content: '# ' + name }])
-        const find: [string, unknown] = ['quiet', ['find', { resource: 'document' }]]
-        const issues: [string, unknown] = ['quiet', ['briefing', { format: 'speech' }]]
+          await ask(['write_document', { title: name, text: '# ' + name }])
+        const find: [string, unknown] = ['quiet', ['find', { what: 'documents' }]]
+        const issues: [string, unknown] = ['quiet', ['find', { what: 'issues' }]]
         const said = async (text: string) => (await ask(find, issues, ['say', text])).links
         assert.deepEqual(await said('정리할 것은 없어요.'), [])
         assert.deepEqual(await said('‘이름 후보’에 적어 두었어요.'), ['이름 후보'])
         assert.deepEqual(await said('버튼이  두 번 눌림부터 고치면 돼요.'), ['DR-1 · 버튼이 두 번 눌림'])
         const mixed = await ask(
           find,
-          ['quiet', ['change_issues', { issues: [{ key: 'DR-2', priority: 'low' }] }]],
+          ['quiet', ['write_issues', { issues: [{ key: 'DR-2', priority: 'low' }] }]],
           ['say', '출시 계획에 맞춰 낮췄어요.']
         )
         assert.deepEqual(mixed.links, ['DR-2 · 문구 다듬기', '출시 계획'])

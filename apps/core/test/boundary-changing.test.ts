@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import type { BoardCard } from '@aibo/protocol'
 import { sql } from '../db/connect.ts'
 import { installAssistant } from '../src/assistant/index.ts'
-import { useIssues } from '../src/assistant/issue-tools.ts'
+import { writeIssues } from '../src/assistant/issue-tools.ts'
 import { postMessage } from '../src/assistant/post-message.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import type { Actor } from '../src/contract.ts'
@@ -108,8 +108,8 @@ test(
     const path = (id: string) => base + '/issues/' + id
     const issues = () =>
       api(project + '/issues') as Promise<{ id: string; title: string; issueKey: string }[]>
-    const make = (...issues: object[]) => ask([['create_issues', { issues }]])
-    const change = (...issues: object[]) => ask([['change_issues', { issues }]])
+    const write = (...issues: object[]) => ask([['write_issues', { issues }]])
+    const lines = (answer: { page?: string }) => answer.page!.split('\n')
     const docs = project + '/documents'
     const doc = (title: string) => api(docs, 'POST', { title, initialText: '검토 중', mode: 'edgeless' })
     const second = await create()
@@ -118,8 +118,8 @@ test(
       async () => {
         const { id, issueKey: key } = await issue('발표')
         const { undo } = await ask([
-          ['change_issues', { issues: [{ key, priority: 'urgent' }] }],
-          ['change_issues', { issues: [{ key, title: '발표 준비' }] }]
+          ['write_issues', { issues: [{ key, priority: 'urgent' }] }],
+          ['write_issues', { issues: [{ key, title: '발표 준비' }] }]
         ])
         assert.equal((await api(path(id))).title, '발표 준비')
         const status = await back(undo)
@@ -131,7 +131,7 @@ test(
       'C2: undo leaves a later title alone and takes back an independent priority change',
       async () => {
         const { id, issueKey: key } = await issue('첫 제목')
-        const { undo } = await change({ key, priority: 'high', title: '중간 제목' })
+        const { undo } = await write({ key, priority: 'high', title: '중간 제목' })
         await second.api(path(id), 'PATCH', { title: '직접 고친 제목' })
         const status = await back(undo)
         const row = await api(path(id))
@@ -141,7 +141,7 @@ test(
     await t.test(
       'C2: undo keeps an issue that a person has worked on since Aibo created it',
       async () => {
-        const { undo } = await make({ title: '안내 초안' })
+        const { undo } = await write({ title: '안내 초안' })
         const row = (await issues()).find((i) => i.title === '안내 초안')!
         await second.api(path(row.id), 'PATCH', { descriptionMd: '직접 쓴 안내문' })
         const status = await back(undo)
@@ -149,7 +149,7 @@ test(
       }
     )
     await t.test('C2: an already deleted first issue does not strand the rest of a batch', async () => {
-      const { undo } = await make({ title: '첫째 시안' }, { title: '둘째 시안' })
+      const { undo } = await write({ title: '첫째 시안' }, { title: '둘째 시안' })
       const one = (await issues()).find((i) => i.title === '첫째 시안')!
       await api(path(one.id), 'DELETE')
       await back(undo)
@@ -160,7 +160,7 @@ test(
     })
     await t.test('C2: undo of a document rename respects a newer title', async () => {
       const { id } = await doc('오늘 안건')
-      const { undo } = await ask([['rename', { kind: 'document', name: '오늘 안건', to: '오늘 회의' }]])
+      const { undo } = await ask([['edit_document', { document: '오늘 안건', title: '오늘 회의' }]])
       const url = docs + '/' + id
       const current = await api(url)
       assert.equal(current.title, '오늘 회의')
@@ -181,7 +181,7 @@ test(
     })
     await t.test('C2: a label in use on a later issue survives undo of its creation', async () => {
       const name = '긴급'
-      const { undo } = await ask([['change_groups', { groups: [{ kind: 'label', name }] }]])
+      const { undo } = await ask([['set_up', { things: [{ kind: 'label', name }] }]])
       const label = (await api(project + '/labels')).find((l: { name: string }) => l.name === name)
       const { id } = await second.api(project + '/issues', 'POST', {
         title: '뒤에 만든 일',
@@ -193,18 +193,20 @@ test(
     await t.test('C6: undo reports that a deleted label could not be renamed back', async () => {
       const { id } = await api(project + '/labels', 'POST', { name: '기획', color: '#552299' })
       const { undo } = await ask([
-        ['change_groups', { groups: [{ kind: 'label', name: '기획', rename: '계획' }] }]
+        ['set_up', { things: [{ kind: 'label', name: '기획', rename: '계획' }] }]
       ])
       await second.api(project + '/labels/' + id, 'DELETE')
       assert.equal(await back(undo), 409)
     })
     await t.test('C4: refusing a batch leaves no unreported labels, modules or cycles', async () => {
       const before = await issues()
-      const { first, undo } = await make(
-        { title: '초기안', labels: ['남색'], cycle: '가을', module: '화면' },
-        { title: '검토', assignees: ['없는 팀원'] },
-        { title: '끝' }
-      )
+      const { first, undo } = await write({
+        title: '검토',
+        labels: ['남색'],
+        cycle: '가을',
+        module: '화면',
+        assignees: ['없는 팀원']
+      })
       assert.equal(first.status, 'refused')
       assert.equal((await issues()).length, before.length)
       const left = await Promise.all(
@@ -220,7 +222,7 @@ test(
     await t.test('C4: refusing an invalid edit leaves an archived issue archived', async () => {
       const { id, issueKey: key } = await issue('보관된 회의', { startDate: '2032-02-29' })
       await api(path(id), 'PATCH', { archived: true })
-      const { first, undo } = await change({ key, archive: false, dueDate: '2032-02-28' })
+      const { first, undo } = await write({ key, archive: false, due: '2032-02-28' })
       assert.equal(first.status, 'refused')
       assert.deepEqual([!!(await api(path(id))).archivedAt, undo], [true, undefined])
     })
@@ -229,14 +231,14 @@ test(
       async () => {
         const { id, issueKey: key } = await issue('계획표', { startDate: '2032-02-29' })
         const child = await issue('계획표 검토', { parentId: id })
-        const { first, undo } = await change(
+        const { first, undo } = await write(
           { key, parent: child.issueKey },
-          { key, addRelated: [key] },
-          { key, dueDate: '2032-02-28' },
+          { key, related: [key] },
+          { key, due: '2032-02-28' },
           { key: child.issueKey, priority: 'urgent' }
         )
         assert.deepEqual(
-          first.data.map((r: { refused?: string }) => !!r.refused),
+          lines(first).map((line) => line.includes(': refused, ')),
           [true, true, true, false]
         )
         const row = await api(path(id))
@@ -253,11 +255,11 @@ test(
         const batch = Array.from({ length: 50 }, (_, i) => ({ title: i === 24 ? '   ' : '자료 ' + i }))
         for (const data of [
           batch,
-          [{ title: '달력', dueDate: '2031-02-29' }],
+          [{ title: '달력', due: '2031-02-29' }],
           [{ title: '   ' }],
           [{ title: '가'.repeat(10000) }]
         ]) {
-          const { first } = await make(...data)
+          const { first } = await write(...data)
           assert.equal(first.status, 'refused')
         }
         assert.equal((await issues()).length, before.length)
@@ -267,7 +269,7 @@ test(
       'C4: simultaneous retries create one issue and only one device can take it back',
       async () => {
         const id = randomUUID()
-        const send = () => ask([['create_issues', { issues: [{ title: '별빛 🪐' }] }]], { id })
+        const send = () => ask([['write_issues', { issues: [{ title: '별빛 🪐' }] }]], { id })
         const both = await Promise.all([send(), send()])
         assert.equal((await issues()).filter((i) => i.title === '별빛 🪐').length, 1)
         const undo = both.find((r) => r.undo)?.undo
@@ -282,7 +284,7 @@ test(
       'C4: retrying an identical request after sixteen minutes still creates just one issue',
       async (t) => {
         const id = randomUUID()
-        const send = () => ask([['create_issues', { issues: [{ title: '한 번만' }] }]], { id })
+        const send = () => ask([['write_issues', { issues: [{ title: '한 번만' }] }]], { id })
         await send()
         const now = Date.now()
         t.mock.method(Date, 'now', () => now + 16 * 60000)
@@ -386,14 +388,14 @@ test(
           }
         }
         try {
-          await useIssues(
+          const { observation } = await writeIssues(
             ctx,
             actor,
             p,
-            { name: 'create_issues', args: { issues: [{ title: '공개 전', labels: ['시험용'] }] } },
-            {},
-            () => {}
-          ).catch((e) => assert.equal(e.code, 'forbidden'))
+            [{ title: '공개 전', labels: ['시험용'] }],
+            { undoable: () => {} }
+          )
+          assert.equal(observation.status, 'refused')
           assert.equal(revoked, true)
           await api(project + '/issues', 'POST', { title: '금지' }, 403)
           assert.equal(
@@ -411,8 +413,8 @@ test(
       async () => {
         const name = '자료 정리'
         const { undo } = await ask([
-          ['create', { resource: 'document', name, content: '필요한 자료 목록' }],
-          ['create_issues', { issues: [{ title: '자료 요청' }] }]
+          ['write_document', { title: name, text: '필요한 자료 목록' }],
+          ['write_issues', { issues: [{ title: '자료 요청' }] }]
         ])
         const visible = async () => [
           (await api(docs)).some((d: { title: string }) => d.title === name),
@@ -448,12 +450,11 @@ test(
     )
     await t.test('C4: a stale document revision cannot erase what a person saved', async () => {
       const title = '시작 시간'
-      const { id } = await doc(title)
+      const { first: made } = await ask([['write_document', { title, text: '검토 중' }]])
+      const { id } = made.data
       const { revision } = await api(docs + '/' + id)
       await second.api(docs + '/' + id, 'PUT', { revision, title: '옮긴 시간' })
-      const { first } = await ask([
-        ['edit_document', { title: '옮긴 시간', mode: 'replace', content: '수정안', revision }]
-      ])
+      const { first } = await ask([['edit_document', { document: '옮긴 시간', text: '수정안' }]])
       assert.equal(first.status, 'refused')
       const current = await api(docs + '/' + id)
       assert.deepEqual([current.title, current.plainText], ['옮긴 시간', '검토 중'])

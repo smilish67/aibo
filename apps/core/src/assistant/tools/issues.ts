@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { Id, Label } from '@aibo/protocol'
-import { word } from '@aibo/words'
-import { refused, tool, type Shared } from './tool.ts'
+import { tr, word } from '@aibo/words'
+import { fileBy, filesNamed } from '../app-files.ts'
+import { writeIssues } from '../issue-tools.ts'
+import type { Running } from '../turn.ts'
+import { barred } from './talk.ts'
+import { made, reveal, tool, type Shared } from './tool.ts'
 
 const names = (what: string) => z.array(z.string().trim().min(1).max(2048)).max(24).describe(what)
 const issue = z.strictObject({
@@ -55,7 +59,18 @@ const issue = z.strictObject({
 })
 export type IssueWish = z.output<typeof issue>
 
-export const issueTools = (_shared: Shared) => ({
+/** A file by its id, path or card, or by its name when only one is called that. */
+async function fileCalled({ ctx }: Shared, run: Running, ref: string) {
+  const { a, p } = run
+  const byRef = await fileBy(ctx, a, p, run.folder, ref)
+  const named = byRef
+    ? []
+    : (await filesNamed(ctx, a, p, ref)).filter((f) => f.file.name.toLowerCase() === ref.toLowerCase())
+  const found = byRef ?? (named.length === 1 ? named[0].file : undefined)
+  return found && (await barred(run.input, found)) ? undefined : found
+}
+
+export const issueTools = (shared: Shared) => ({
   write_issues: tool({
     always: true,
     needs: 'project',
@@ -64,6 +79,26 @@ export const issueTools = (_shared: Shared) => ({
     description:
       'Make and change issues, any number at once, any mix of fields. Nothing is lost and the user can take all of it back, so do not ask first. Give only what should be different. New names of labels, cycles and modules make new ones. What you say about an issue is what this gives back.',
     args: z.strictObject({ issues: z.array(issue).min(1).max(40) }),
-    run: async () => refused('Not built yet.')
+    async run(run, { issues }) {
+      const {
+        observation,
+        made: added,
+        changed
+      } = await writeIssues(shared.ctx, run.a, run.p, issues, {
+        undoable: run.undoable,
+        file: (ref) => fileCalled(shared, run, ref)
+      })
+      if (added.length) {
+        made(run, added)
+        const list = { kind: 'section' as const, section: 'issues' as const, label: tr('Issue') }
+        reveal(run, added.length === 1 ? added[0] : list, true)
+      }
+      if (changed.length) {
+        run.met.push(...changed)
+        run.touched.push(...changed)
+        run.last = added.length + changed.length === 1 ? changed[0] : undefined
+      }
+      return observation
+    }
   })
 })

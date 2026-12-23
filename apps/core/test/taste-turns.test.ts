@@ -71,10 +71,7 @@ test(
     })
 
     await t.test('a page of a turn that is thrown away is noticed', async () => {
-      await ask([
-        'create',
-        { resource: 'document', name: '요금 정리', content: '# 결론\n\n기본 요금제로 시작해요.' }
-      ])
+      await ask(['write_document', { title: '요금 정리', text: '# 결론\n\n기본 요금제로 시작해요.' }])
       const card = await until(async () =>
         ((await owner.api(project + '/board')) as BoardCard[]).find(
           (c) => c.payload.title === '요금 정리'
