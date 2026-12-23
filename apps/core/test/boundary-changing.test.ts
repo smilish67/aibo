@@ -346,11 +346,11 @@ test(
         await send('가.txt')
         const retry = await send('나.txt').catch((e) => {
           assert.equal(e.code, 'idempotency_conflict')
-          return { refused: true }
+          return { refused: 'another file' }
         })
         const messages = await api(url)
         assert.equal(messages.length, 1)
-        assert.deepEqual([messages[0].attachments[0].filename, !!retry.refused], ['가.txt', true])
+        assert.deepEqual([messages[0].attachments[0].filename, 'refused' in retry], ['가.txt', true])
       }
     )
     await t.test(

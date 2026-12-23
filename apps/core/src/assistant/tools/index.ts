@@ -80,4 +80,3 @@ export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) 
       }))
   }
 }
-export type Toolbox = ReturnType<typeof toolbox>

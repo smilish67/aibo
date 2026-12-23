@@ -320,6 +320,7 @@ test('Restricted turns only retain safe metadata, without credentials, channel c
   })
   await saveTurn(ctx, actor, p, {
     ...turn('thread'),
+    restricted: true,
     reply: {
       text: 'private message',
       links: [{ kind: 'thread', id: 'hidden', label: 'private channel' }]

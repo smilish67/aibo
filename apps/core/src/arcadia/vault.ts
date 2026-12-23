@@ -253,9 +253,10 @@ export function vault(dataRoot: string, scope: Scope) {
     join: (title: string, seen: string[]) =>
       exclusive(async () => {
         const known = await named(title)
-        if (!known) return
+        if (!known) return false
         const all = [...new Set([...known.seen, ...seen])].sort().slice(-kept)
         await replace(at('notes', known.title + '.md'), encode({ ...known, seen: all }))
+        return true
       }),
     async refused(max = 40) {
       const out: { title: string; body: string }[] = []

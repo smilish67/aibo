@@ -76,6 +76,14 @@ export function installNights(ctx: Context) {
       includeToday
     })
   }
+  /** The question of this night came up or was answered, on whichever device. */
+  const tell = (a: Actor, date: string) =>
+    void ctx.security
+      .publish(
+        { workspaceId: a.workspaceId, userId: a.user.id },
+        { type: 'arcadia:question', questionId: 'dream-' + date }
+      )
+      .catch(() => {})
   function sleep(a: Actor, includeToday: boolean) {
     const key = nameOf(a)
     const now = running.get(key)
@@ -89,12 +97,7 @@ export function installNights(ctx: Context) {
       }
     })().finally(() => {
       running.delete(key)
-      void ctx.security
-        .publish(
-          { workspaceId: a.workspaceId, userId: a.user.id },
-          { type: 'arcadia:question', questionId: 'dream-' + localDay(new Date()) }
-        )
-        .catch(() => {})
+      tell(a, localDay(new Date()))
     })
     running.set(key, job)
     return job
@@ -200,6 +203,7 @@ export function installNights(ctx: Context) {
       .parse(req.body)
     const yes = decision === 'accept'
     if (!(await memory(a).answer(date, yes))) fail(409, 'question_resolved')
+    tell(a, date)
     return { status: yes ? 'accepted' : 'dismissed' }
   })
   app.put(base + '/note', async (req) => {

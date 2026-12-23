@@ -64,4 +64,3 @@ export function door(app: FastifyInstance, allowed: () => Allowed | undefined) {
     }
   }
 }
-export type Door = ReturnType<typeof door>

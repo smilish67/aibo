@@ -78,8 +78,19 @@ test('memory: read, correct, forget, answer the morning question and take a nigh
   })
   assert.equal((await api('GET', '/question')).body.text, '늘 짧게 답할까요?')
   const reply = { date: '2026-12-21', decision: 'accept' }
+  // Their other devices drop the question as well.
+  const publish = t.mock.method(ctx.security, 'publish')
   assert.equal((await api('POST', '/question', reply)).status, 200)
   assert.equal((await api('POST', '/question', reply)).status, 409)
+  assert.deepEqual(
+    publish.mock.calls.map((call) => call.arguments),
+    [
+      [
+        { workspaceId: me.workspace, userId: me.user.id },
+        { type: 'arcadia:question', questionId: 'dream-2026-12-21' }
+      ]
+    ]
+  )
   assert.deepEqual((await api('GET', '/question')).body, {})
   // Undoing the night removes what it added, and leaves what changed since then.
   assert.equal((await api('POST', '/undo', { date: '2026-12-21' })).status, 200)

@@ -69,21 +69,14 @@ type Input = {
   prompt: string
   reply: Answer
   restricted: boolean
-  own?: boolean
   trail?: Trail
 }
-function receipt(projectId: string, { id, prompt, reply, restricted, own, trail: steps }: Input): Turn {
+function receipt(projectId: string, { id, prompt, reply, restricted, trail: steps }: Input): Turn {
   // The owner's own PC keeps its conversation readable. Only real credentials
-  // are left out, not every number or every mention of a channel.
-  const hidden = own
-    ? forbidden(prompt + '\n' + reply.text) ||
-      (!embedded() && (restricted || sensitive(prompt) || sensitive(reply.text)))
-    : restricted ||
-      !!reply.target?.channelId ||
-      reply.target?.tabId === 'channels' ||
-      !!reply.links?.some((l) => l.kind === 'channel' || l.kind === 'thread') ||
-      sensitive(prompt) ||
-      sensitive(reply.text)
+  // are left out, not every number.
+  const hidden =
+    forbidden(prompt + '\n' + reply.text) ||
+    (!embedded() && (restricted || sensitive(prompt) || sensitive(reply.text)))
   const first = reply.links?.[0]
   // Never turn a list into a pointer to an arbitrary item after reload.
   let link: z.output<typeof pointer> | undefined
@@ -107,8 +100,7 @@ function receipt(projectId: string, { id, prompt, reply, restricted, own, trail:
         text: reply.text.slice(0, 64000),
         link,
         // A step can name a command. It follows the same rule as the words.
-        trail:
-          own && steps && !forbidden(JSON.stringify(steps)) ? trail.safeParse(steps).data : undefined
+        trail: steps && !forbidden(JSON.stringify(steps)) ? trail.safeParse(steps).data : undefined
       }
 }
 

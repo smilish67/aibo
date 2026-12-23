@@ -3,7 +3,7 @@ import { Id, Label } from '@aibo/protocol'
 import { language, tr, word } from '@aibo/words'
 import { embedded } from '../../desktop/host.ts'
 import { changeLanguage } from '../../language.ts'
-import { listAssistantChannels } from '../../work/channel-service.ts'
+import { assistantChannels } from '../../work/channel-service.ts'
 import { unsend } from '../../work/messages.ts'
 import { fileBy, type Found } from '../app-files.ts'
 import { postMessage, roomFor, type Enclosed } from '../post-message.ts'
@@ -49,8 +49,8 @@ export const talkTools = ({ ctx }: Shared) => ({
     about: ({ channel }) => channel,
     shows: {
       words: ({ text }) => [text],
-      room: ({ a, p, input, last }, { channel, reply_to }) =>
-        roomFor(ctx, a, p, { channel, replyTo: reply_to }, { subject: input.subject, last, wide: true }),
+      room: ({ a, p, input }, { channel, reply_to }) =>
+        roomFor(ctx, a, p, { channel, replyTo: reply_to }, input.subject),
       files: ({ a, p, folder }, { files = [] }) =>
         Promise.all(files.map((ref) => fileBy(ctx, a, p, folder, ref)))
     },
@@ -78,25 +78,21 @@ export const talkTools = ({ ctx }: Shared) => ({
         if (await barred(input, found)) return refused('The user does not let you open files of theirs.')
         enclosed.push(found)
       }
-      const {
-        answer,
-        refused: not,
-        facts
-      } = await postMessage(
+      const said = await postMessage(
         ctx,
         a,
         p,
         id,
-        { channel, text, ...(reply_to ? { replyTo: reply_to } : {}) },
-        { subject: input.subject, last: run.last, wide: true, enclosed }
+        { channel, text, replyTo: reply_to },
+        { subject: input.subject, enclosed }
       )
-      if (not)
-        return refused(answer.text, {
-          channels: (await listAssistantChannels(ctx.db, a, p || undefined)).map((room) => room.name)
+      if ('refused' in said)
+        return refused(said.refused, {
+          channels: (await assistantChannels(ctx.db, a, p)).map((room) => room.name)
         })
-      const sent = (facts as { id: string }).id
-      run.touched.push(...(answer.links ?? []))
-      run.last = answer.links?.[0]
+      const { id: sent, link } = said
+      run.touched.push(link)
+      run.last = link
       run.undoable({
         what: tr('Message'),
         ids: [sent],

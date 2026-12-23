@@ -45,7 +45,6 @@ import { HandCard, useHolding } from './hand'
 import { useCompanionFiles, maxRefs } from './companion-files'
 import { ConnectAgent, usePC } from './machine'
 import { ReadPrompt } from './read-access'
-import { StyleProposal } from './reply-style'
 import { useGaze } from './guidance'
 import { questionTargets } from './subject'
 import { failure, localReview, updated, useHost, type Section } from './shared'
@@ -631,7 +630,6 @@ export function Assistant({
           }
         />
       )}
-      {!pending && !out && <StyleProposal />}
       {!pending && !out && <ConnectAgent />}
       {!question && doing && <Working doing={doing} />}
       {!!results?.length && !pending && (

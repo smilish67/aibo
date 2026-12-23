@@ -41,7 +41,7 @@ export type Answer = {
   failed?: string
 }
 type Unsent = { id: string; text: string; subject?: Subject; at: number }
-type Over = { id: string; text?: string; links?: AssistantLink[]; reveal?: boolean; failed?: string }
+type Over = { id: string; text?: string; links?: AssistantLink[]; failed?: string }
 type Frame = { type: string; id?: string; prompt?: string; mine?: boolean; at?: string } & Over
 type Saved = { id: string; restricted?: boolean; text?: string; links?: AssistantLink[] }
 type On = {
@@ -78,7 +78,7 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
     setTurn(turn)
     setAnswer(undefined)
   }, [])
-  const finish = useCallback(({ id, text, links, reveal, failed }: Over) => {
+  const finish = useCallback(({ id, text, links, failed }: Over) => {
     const turn = now.current
     if (turn?.id !== id) return
     latest.current.released(id)
@@ -86,7 +86,6 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
     setTurn(undefined)
     if (failed === 'stopped') return
     setAnswer({ id, prompt: turn.prompt, text: text ?? '', links: links ?? [], failed })
-    if (reveal && turn.mine && links?.[0]) latest.current.show(links[0])
   }, [])
   const hear = useCallback(
     (raw: unknown) => {

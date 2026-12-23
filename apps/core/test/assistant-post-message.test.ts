@@ -10,6 +10,10 @@ import { installSecurity } from '../src/security/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { fixture } from './fixture.ts'
 
+type Said = Awaited<ReturnType<typeof postMessage>>
+const refused = (said: Said) => 'refused' in said
+const idOf = (said: Said) => ('refused' in said ? assert.fail(said.refused) : said.id)
+
 // Exercise the service directly and reopen its results through authenticated
 // Buzz APIs. Only the test principal/session is seeded. No planner or provider.
 async function setup(t: TestContext) {
@@ -91,7 +95,7 @@ test('one native post across retries, a single channel event, searchable mention
   assert.equal(saved.parentMessageId, null)
   assert.equal(saved.authorId, 'aibo')
   assert.equal(saved.authorType, 'aibo')
-  assert.equal(first.answer.target?.blockId, saved.id)
+  assert.equal(idOf(first), saved.id)
   assert.deepEqual(published, [saved.id])
   assert.equal(delegated, 0)
   assert.equal(notices, 1)
@@ -105,22 +109,21 @@ test('one native post across retries, a single channel event, searchable mention
   assert.deepEqual(await api(other.path), [])
 })
 
-test('a visible child and recent receipt point to the same thread root, never a broadcast or nested reply', async (t) => {
+test('an answer to a message joins its thread, and so do words for the thread that is open', async (t) => {
   const { api, create, post } = await setup(t)
   const { id, path } = await create('Design')
   const root = await api(path, { contentMd: '원문' })
   const child = await api(path, { contentMd: '답글', parentMessageId: root.id })
   const subject = { kind: 'thread' as const, id: child.id, joinedAt: null }
-  const send = () => post('reply', { reply: true, channel: 'Design', text: '마감 일정' }, { subject })
+  const send = () => post('reply', { replyTo: child.id, channel: 'Design', text: '마감 일정' })
   const result = await send()
   assert.deepEqual(await send(), result)
-  const last = result.answer.links?.[0]
-  assert.ok(last?.kind === 'thread')
-  const next = await post('next', { reply: true, text: '후속 계획' }, { last })
+  const next = await post('next', { text: '후속 계획' }, { subject })
   const replies = await api(path + '?parentMessageId=' + root.id)
-  assert.equal(replies.length, 3)
-  assert.equal(replies[1].id, last.id)
-  assert.equal(replies[2].id, next.answer.target?.blockId)
+  assert.deepEqual(
+    replies.map((reply: { id: string }) => reply.id),
+    [child.id, idOf(result), idOf(next)]
+  )
   for (const reply of replies.slice(1)) {
     assert.equal(reply.parentMessageId, root.id)
     assert.equal(reply.channelId, id)
@@ -131,8 +134,10 @@ test('a visible child and recent receipt point to the same thread root, never a 
   assert.equal(main.length, 1)
   assert.equal(main[0].replyCount, 3)
   assert.equal((await api('/search?q=마감'))[0].parentMessageId, root.id)
-  await post('new', { text: '새 소식' }, { last: { kind: 'channel', id, label: 'ignored' } })
-  assert.equal((await api(path)).length, 2)
+  // Whoever names the channel, or has it open, means all of it.
+  await post('all', { channel: 'Design', text: '모두에게' }, { subject })
+  await post('new', { text: '새 소식' }, { subject: { kind: 'channel', id, joinedAt: null } })
+  assert.equal((await api(path)).length, 3)
 })
 
 test('ambiguous, forged, archived, missing and out-of-scope targets never fall back to another channel', async (t) => {
@@ -148,37 +153,35 @@ test('ambiguous, forged, archived, missing and out-of-scope targets never fall b
   const outside = await create('Outside', { projectId: q })
   const subject = { kind: 'channel' as const, id: first.id, joinedAt: null }
   const text = '기록'
-  for (const channel of ['Team', 'Tea', first.id, 'Common', 'Outside', 'Missing'])
-    assert.equal((await post(randomUUID(), { text, channel }, { subject })).refused, true)
-  for (const id of [outside.id, common.id, randomUUID()])
-    assert.equal(
-      (await post(randomUUID(), { text }, { last: { kind: 'channel', id, label: 'Team' } })).refused,
-      true
-    )
-  assert.equal((await post('none', { text })).refused, true)
-  assert.equal((await post('missing', { text, reply: true }, { subject })).refused, true)
+  for (const channel of ['Team', 'Tea', first.id, 'Outside', 'Missing'])
+    assert(refused(await post(randomUUID(), { text, channel }, { subject })), channel)
+  for (const id of [outside.id, randomUUID()])
+    assert(refused(await post(randomUUID(), { text }, { subject: { ...subject, id } })))
+  assert(refused(await post('none', { text })))
+  assert(refused(await post('missing', { text, replyTo: randomUUID() }, { subject })))
   const root = await api(first.path, { contentMd: '첫 글' })
   const thread = { kind: 'thread' as const, id: root.id, joinedAt: null }
-  assert.equal(
-    (await post('wrong', { text, reply: true, channel: 'Other' }, { subject: thread })).refused,
-    true
-  )
+  assert(refused(await post('wrong', { text, replyTo: root.id, channel: 'Other' })))
   await api(first.path + '/' + root.id, undefined, 'DELETE')
-  assert.equal((await post('gone', { text, reply: true }, { subject: thread })).refused, true)
+  assert(refused(await post('gone', { text, replyTo: root.id })))
+  assert(refused(await post('gone-too', { text }, { subject: thread })))
   await api('/channels/' + other.id, { archived: true }, 'PATCH')
-  assert.equal((await post('old', { text }, { subject: { ...subject, id: other.id } })).refused, true)
+  assert(refused(await post('old', { text }, { subject: { ...subject, id: other.id } })))
   for (const args of [
     { text, channelId: first.id },
     { text, parentMessageId: root.id },
     { text: ' ' },
     { text, channel: ' ' },
-    { text, reply: 'false' }
+    { text, reply: true }
   ])
     await assert.rejects(post('bad', args as never), z.ZodError)
-  assert.equal((await post('secret', { text: 'otp: ' + '1'.repeat(6) }, { subject })).refused, true)
+  assert(refused(await post('secret', { text: 'otp: ' + '1'.repeat(6) }, { subject })))
   for (const room of [first, second, other, common, outside]) assert.deepEqual(await api(room.path), [])
-  assert.ok(!(await postMessage(ctx, actor, '', 'workspace', { channel: 'Common', text }, {})).refused)
-  assert.equal((await api(common.path)).length, 1)
+  // The channels of the workspace count wherever one is.
+  idOf(await postMessage(ctx, actor, '', 'workspace', { channel: 'Common', text }))
+  idOf(await post('from-a-project', { channel: 'Common', text }))
+  idOf(await post('open', { text }, { subject: { ...subject, id: common.id } }))
+  assert.equal((await api(common.path)).length, 3)
 })
 
 test('private posts bind the current grant, refuse changed grants on replay and recheck after guard', async (t) => {
@@ -187,13 +190,10 @@ test('private posts bind the current grant, refuse changed grants on replay and 
   const { joinedAt } = await api('/channels/' + id)
   const subject = { kind: 'channel' as const, id, joinedAt }
   const text = '채널에만 남길 내용'
-  assert.equal(
-    (await post('missing', { text }, { subject: { ...subject, joinedAt: null } })).refused,
-    true
-  )
+  assert(refused(await post('missing', { text }, { subject: { ...subject, joinedAt: null } })))
   const send = () => post('private', { text }, { subject })
   const receipt = await send()
-  assert.ok(!receipt.refused && !JSON.stringify(receipt).includes(text))
+  assert.ok(idOf(receipt) && !JSON.stringify(receipt).includes(text))
   assert.deepEqual(await send(), receipt)
   const guard = ctx.security.guard
   ctx.security.guard = async (a, i) => {
@@ -204,14 +204,13 @@ test('private posts bind the current grant, refuse changed grants on replay and 
   }
   await assert.rejects(post('race', { channel: 'Private', text }), { code: 'channel_changed' })
   ctx.security.guard = guard
-  assert.equal((await send()).refused, true)
-  assert.equal((await post('old-link', { text }, { last: receipt.answer.links?.[0] })).refused, true)
-  assert.equal((await post('stale', { channel: 'Private', text }, { subject })).refused, true)
+  assert(refused(await send()))
+  assert(refused(await post('stale', { channel: 'Private', text }, { subject })))
   await assert.rejects(post('private', { channel: 'Private', text }), { code: 'idempotency_conflict' })
   assert.equal((await api(path)).length, 1)
   await db.rows(sql`DELETE FROM channel_members WHERE user_id=${u} AND channel_id=${id}`)
   const denied = await post('revoked', { channel: 'Private', text })
-  assert.equal(denied.refused, true)
+  assert(refused(denied))
   assert.ok(!JSON.stringify(denied).includes(id))
 })
 
@@ -219,9 +218,9 @@ test('a replay cannot move to a replacement channel, and a DM is never a channel
   const { db, w, api, create, post } = await setup(t)
   const old = await create('Notes')
   const send = () => post('notes', { channel: 'Notes', text: '하루 기록' })
-  assert.ok(!(await send()).refused)
+  idOf(await send())
   await api('/channels/' + old.id, { archived: true }, 'PATCH')
-  assert.equal((await send()).refused, true)
+  assert(refused(await send()))
   const replacement = await create('Notes')
   await assert.rejects(send(), { code: 'idempotency_conflict' })
   assert.deepEqual(await api(replacement.path), [])
@@ -234,8 +233,8 @@ test('a replay cannot move to a replacement channel, and a DM is never a channel
   const dm = await create('Peer', { kind: 'dm', memberIds: [peer] })
   const { joinedAt } = await api('/channels/' + dm.id)
   const subject = { kind: 'channel' as const, id: dm.id, joinedAt }
-  assert.equal((await post('dm', { text: '기록' }, { subject })).refused, true)
-  assert.equal((await post('direct', { channel: 'Peer', text: '기록' })).refused, true)
+  assert(refused(await post('dm', { text: '기록' }, { subject })))
+  assert(refused(await post('direct', { channel: 'Peer', text: '기록' })))
   assert.deepEqual(await api(dm.path), [])
 })
 
@@ -258,7 +257,7 @@ test('no delivery if the actor loses write access, session or project before com
   await assert.rejects(send(), { statusCode: 404 })
   await db.rows(sql`UPDATE projects SET archived_at=NULL WHERE id=${p}`)
   assert.deepEqual(await api(path), [])
-  assert.ok(!(await send()).refused)
+  idOf(await send())
   await db.rows(sql`DELETE FROM auth_sessions WHERE user_id=${u}`)
   await assert.rejects(send(), { statusCode: 403 })
 })

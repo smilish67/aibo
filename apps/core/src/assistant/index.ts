@@ -65,7 +65,7 @@ async function select(ctx: Context, a: Actor, p: string, ids: string[]) {
   return ids.length ? [...new Set(ids)].map((id) => entries.get(id) ?? fail(404, 'unknown_card')) : cards
 }
 async function notify(ctx: Context, a: Actor, p: string, answer: Answer, requestId?: string) {
-  const { text, target } = answer
+  const { text, links } = answer
   // The words reach every place where the person has this conversation open. Only the
   // place they were asked at follows Aibo around.
   const device = { ...audience(a), deviceId: a.deviceId }
@@ -73,20 +73,11 @@ async function notify(ctx: Context, a: Actor, p: string, answer: Answer, request
   await ctx.security.publish(everywhere, {
     type: 'aibo:reply',
     requestId,
-    links: answer.links,
+    links,
     projectId: p,
     ...(a.areaId ? { areaId: a.areaId } : {}),
     text
   })
-  if (target)
-    await ctx.security.publish(device, {
-      type: 'aibo:spotlight',
-      ...(requestId ? { requestId } : {}),
-      areaId: a.areaId ?? 'main',
-      projectId: p,
-      ...target,
-      durationMs: spotlightDuration
-    })
 }
 const signalled = (error: unknown) => (error as Error | undefined)?.name === 'AbortError'
 function prune<K, V>(map: Map<K, V>, max: number) {
@@ -211,9 +202,6 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
         last.set(sid, { link, at: Date.now() })
         prune(last, 200)
       }
-      // Streaming clients opt into live guidance. Other API consumers still
-      // receive one scoped spotlight per request and decide which to follow.
-      if (emit && !control.current()) resolved = { ...resolved, target: undefined, reveal: false }
       if (!restricted && control.current()) {
         topic.push(...(data.news ? [] : [{ role: 'user' as const, content: scrub(text) }]), {
           role: 'assistant',
@@ -233,7 +221,6 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
             prompt: data.news ? '' : text,
             reply: resolved,
             restricted,
-            own: !!own,
             trail: own?.trail
           },
           signal
@@ -326,8 +313,8 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
           : await earlierAnswer(ctx, a, d.projectId, d.id)
       if (before !== undefined)
         return InstructionResult.parse({ id: d.id, text: before || tr('This is done already.') })
-      const { text, links, reveal } = await dispatch(a, d, true, emit)
-      return InstructionResult.parse({ id: d.id, text, links, reveal })
+      const { text, links } = await dispatch(a, d, true, emit)
+      return InstructionResult.parse({ id: d.id, text, links })
     }
     ctx.app.post('/api/workspaces/:workspaceId/instructions', async (req, res) => {
       const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)

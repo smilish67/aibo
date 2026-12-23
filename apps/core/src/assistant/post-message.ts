@@ -1,19 +1,17 @@
-import { AssistantLink, AssistantSubject, Id, Label } from '@aibo/protocol'
+import { AssistantSubject, Id, Label, type AssistantLink } from '@aibo/protocol'
 import { z } from 'zod'
 import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, now } from '../security/identity.ts'
-import { listAssistantChannels } from '../work/channel-service.ts'
+import { assistantChannels } from '../work/channel-service.ts'
 import { dropStaged, safeName, stageFile } from '../work/attachments.ts'
 import { announce, bodyText, getChannel, visible } from '../work/common.ts'
 import { sendAssistantMessage } from '../work/messages.ts'
-import type { Answer } from './answer.ts'
 import { scrub } from '../secrets.ts'
 
 const request = z.strictObject({
   channel: Label.optional(),
-  reply: z.boolean().optional(),
   /** The one message that is answered, by its id. */
   replyTo: Id.optional(),
   text: bodyText
@@ -21,52 +19,46 @@ const request = z.strictObject({
 /** A file that goes along, however it is kept. */
 export type Enclosed = { name: string; read: () => Promise<Buffer | undefined> }
 type Args = z.infer<typeof request>
+type Place = Pick<Args, 'channel' | 'replyTo'>
 type Input = {
+  /** What the person has open. */
   subject?: AssistantSubject
-  last?: AssistantLink
-  /** The channels of the whole workspace count too, not only those of the project. */
-  wide?: boolean
+  enclosed?: Enclosed[]
 }
-type Result = { answer: Answer; refused?: boolean; facts?: unknown }
+type Result = { refused: string } | { id: string; link: AssistantLink }
 const normalize = (s: string) => s.normalize('NFKC').trim().toLowerCase()
 
-// A channel name is a selector, never an ID or a substring search. Only the
-// host's foreground subject or single recent link can identify a thread.
+/** Where a message goes: to the message it answers, to the channel that was named, or else to the
+ * conversation that is open. A name is never an id or a part of a name, and nothing is guessed. */
 async function resolve(
   db: Query,
   a: Actor,
   p: string,
-  args: Omit<Args, 'text'>,
-  { subject, last, wide }: Input
+  { channel, replyTo }: Place,
+  open?: AssistantSubject
 ) {
-  const foreground = subject?.kind === 'channel' || subject?.kind === 'thread' ? subject : undefined
-  const ref = foreground ?? last
-  const rooms = await listAssistantChannels(db, a, p || undefined)
-  const named = args.channel && normalize(args.channel.replace(/^\s*#/, ''))
-  const matches = named ? rooms.filter((c) => normalize(c.name) === named) : []
-  if (p && wide && (args.replyTo || (named && !matches.length))) {
-    const common = await listAssistantChannels(db, a)
-    rooms.push(...common)
-    if (named) matches.push(...common.filter((c) => normalize(c.name) === named))
-  }
-  if (args.channel && matches.length !== 1) return
-  if (args.reply && ref?.kind !== 'thread') return
+  const subject = open?.kind === 'channel' || open?.kind === 'thread' ? open : undefined
+  const rooms = await assistantChannels(db, a, p)
+  const name = channel && normalize(channel.replace(/^\s*#/, ''))
+  const alike = rooms.filter((c) => normalize(c.name) === name)
+  // A channel of the project comes before one of the whole workspace with the same name.
+  const own = alike.filter((c) => c.projectId)
+  const [named, another] = own.length ? own : alike
+  if (channel && (!named || another)) return
 
-  const answered = args.replyTo ?? (ref?.kind === 'thread' ? ref.id : undefined)
-  const thread =
-    answered && (args.replyTo || !named || args.reply || foreground)
-      ? await db.one<{ channel: string; root: string }>(sql`
+  const answered = replyTo ?? (!channel && subject?.kind === 'thread' ? subject.id : undefined)
+  const thread = answered
+    ? await db.one<{ channel: string; root: string }>(sql`
         SELECT m.channel_id AS channel,r.id AS root FROM messages m
         JOIN channels c ON c.id=m.channel_id
         JOIN messages r ON r.id=coalesce(m.parent_message_id,m.id) AND r.channel_id=m.channel_id
         WHERE m.id=${answered} AND ${visible(a)} AND c.archived_at IS NULL
         AND m.deleted_at IS NULL AND r.deleted_at IS NULL AND r.parent_message_id IS NULL`)
-      : undefined
-  if (args.replyTo && !thread) return
-  const referenced = !args.replyTo && ref?.kind === 'channel' ? ref.id : thread?.channel
-  const room = matches[0] ?? rooms.find((c) => c.id === referenced)
-  const reply = args.reply || !!args.replyTo
-  if (!room || (reply && thread?.channel !== room.id)) return
+    : undefined
+  if (answered && !thread) return
+  const opened = subject?.kind === 'channel' ? subject.id : replyTo ? undefined : thread?.channel
+  const room = named ?? rooms.find((c) => c.id === (thread?.channel ?? opened))
+  if (!room || (thread && thread.channel !== room.id)) return
 
   const grant =
     room.kind === 'public'
@@ -75,18 +67,16 @@ async function resolve(
     SELECT joined_at AS joined FROM channel_members WHERE channel_id=${room.id} AND user_id=${a.user.id}`)
   if (grant === undefined) return
   const joinedAt = grant?.joined ?? null
-  if (foreground && referenced === room.id && foreground.joinedAt !== joinedAt) return
-  // Recent links carry no membership epoch. Require a current visible grant
-  // or an explicit name before addressing a private room.
-  if (joinedAt && !named && !foreground && !args.replyTo) return
+  // Whoever left a private channel and came back does not write in it from the older view.
+  if (subject && opened === room.id && subject.joinedAt !== joinedAt) return
   return {
     room,
     channelId: room.id,
     projectId: room.projectId,
     joinedAt,
-    parentMessageId: reply ? thread?.root : undefined,
+    parentMessageId: thread?.root,
     // Whoever is answered in the middle of a thread is quoted.
-    replyToId: args.replyTo && args.replyTo !== thread?.root ? args.replyTo : undefined
+    replyToId: replyTo && replyTo !== thread?.root ? replyTo : undefined
   }
 }
 
@@ -95,9 +85,9 @@ export const roomFor = async (
   ctx: Context,
   a: Actor,
   p: string,
-  args: Omit<Args, 'text'>,
-  input: Input
-) => (await resolve(ctx.db, a, p, args, input))?.room
+  place: Place,
+  subject?: AssistantSubject
+) => (await resolve(ctx.db, a, p, place, subject))?.room
 
 async function authorize(db: Query, a: Actor, p: string) {
   const share = db.dialect === 'pg' ? sql` FOR SHARE` : sql.empty()
@@ -127,21 +117,14 @@ export async function postMessage(
   p: string,
   step: string,
   args: Args,
-  input: Input & { enclosed?: Enclosed[] }
+  { subject, enclosed }: Input = {}
 ): Promise<Result> {
   const data = request.parse(args)
   if (scrub(data.text) !== data.text)
-    return {
-      refused: true,
-      answer: { text: tr("This seems to contain credentials, so I didn't send it.") }
-    }
-  const refs = {
-    subject: AssistantSubject.optional().parse(input.subject),
-    last: AssistantLink.optional().parse(input.last),
-    wide: input.wide
-  }
+    return { refused: 'The text seems to hold a credential, so it was not sent.' }
+  const open = AssistantSubject.optional().parse(subject)
   const id = 'post-' + digest(JSON.stringify([a.workspaceId, a.user.id, Id.parse(step)]))
-  const run = () => deliver(ctx, a, p, id, data, refs, input.enclosed)
+  const run = () => deliver(ctx, a, p, id, data, open, enclosed)
   const work = (pending.get(id) ?? Promise.resolve()).then(run, run)
   pending.set(id, work)
   try {
@@ -157,20 +140,18 @@ async function deliver(
   p: string,
   id: string,
   args: Args,
-  input: Input,
+  open?: AssistantSubject,
   enclosed: Enclosed[] = []
 ): Promise<Result> {
   await authorize(ctx.db, a, p)
-  const target = await resolve(ctx.db, a, p, args, input)
-  const replying = args.reply || !!args.replyTo
+  const target = await resolve(ctx.db, a, p, args, open)
   if (!target)
     return {
-      refused: true,
-      answer: {
-        text: replying
-          ? tr('Open the thread to reply in.')
-          : tr('Open the one channel to send the message to.')
-      }
+      refused: args.replyTo
+        ? 'There is no message with this id that can be answered there.'
+        : args.channel
+          ? 'There is not exactly one channel of that name.'
+          : 'No conversation is open. Give the name of the channel.'
     }
   const { channelId, parentMessageId, replyToId, projectId, joinedAt } = target
   const grant = { joinedAt }
@@ -194,7 +175,7 @@ async function deliver(
       tier: 1,
       action: 'channel.post',
       projectId: p || undefined,
-      label: replying ? tr('Reply in the thread') : tr('Send a message to the channel'),
+      label: parentMessageId ? tr('Reply in the thread') : tr('Send a message to the channel'),
       payload: {
         channelId,
         parentMessageId: parentMessageId ?? null,
@@ -229,7 +210,7 @@ async function deliver(
   async function store(tx: Query) {
     const room = await getChannel(tx, a, channelId, true)
     await authorize(tx, a, p)
-    const current = await resolve(tx, a, p, args, input)
+    const current = await resolve(tx, a, p, args, open)
     if (
       !current ||
       current.channelId !== channelId ||
@@ -255,12 +236,7 @@ async function deliver(
   }
   if (inserted) await announce(ctx, a, { type: 'channel:message', channelId, message: row })
   return {
-    answer: {
-      text: replying ? tr('Replied in the thread.') : tr('Sent the message to the channel.'),
-      links: [{ kind: 'thread', id: row.id, label: replying ? tr('See reply') : tr('See message') }],
-      reveal: true,
-      target: { tabId: 'channels', channelId, blockId: row.id }
-    },
-    facts: { id: row.id }
+    id: row.id,
+    link: { kind: 'thread', id: row.id, label: parentMessageId ? tr('See reply') : tr('See message') }
   }
 }

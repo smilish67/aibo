@@ -13,7 +13,6 @@ export type Seen =
       id: string
       text?: string
       links?: AssistantLink[]
-      reveal?: boolean
       /** There will be no answer. */
       failed?: string
     }
@@ -72,13 +71,13 @@ export function onlookers() {
           if (now() || frame.type === 'answered') tell(scope, frame)
           if (frame.type === 'ask' || frame.type === 'answered') recount(about.userId)
         },
-        end(result: { text: string; links?: AssistantLink[]; reveal?: boolean } | { failed: string }) {
+        end(result: { text: string; links?: AssistantLink[] } | { failed: string }) {
           if (!now()) return
           turns.delete(scope)
           const over = { type: 'over' as const, id: turn.id }
           if ('failed' in result) return tell(scope, { ...over, failed: result.failed })
-          const { text, links, reveal } = result
-          tell(scope, { ...over, text, links, reveal })
+          const { text, links } = result
+          tell(scope, { ...over, text, links })
         }
       }
     },
@@ -122,4 +121,3 @@ export function onlookers() {
     }
   }
 }
-export type Onlookers = ReturnType<typeof onlookers>

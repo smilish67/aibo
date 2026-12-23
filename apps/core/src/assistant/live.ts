@@ -576,7 +576,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           today: new Date().toLocaleDateString('en', { weekday: 'long' }) + ' ' + localDay(new Date()),
           looking_at: input.subject && (await onScreen(ctx, a, p, input.subject)),
           selected_cards: input.blockIds.length || undefined,
-          last_made_or_opened: run.last?.label,
+          last_made_or_opened: run.last?.kind === 'thread' ? 'message ' + run.last.id : run.last?.label,
           views_on_canvas: views.length ? views : undefined,
           research_maps: maps.length ? maps : undefined,
           sessions,

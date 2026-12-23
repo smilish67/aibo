@@ -34,7 +34,6 @@
     "test:work": "node --import tsx --import @aibo/words/test/ko --test --test-concurrency=1 tests/acceptance/work/*.test.mjs tests/acceptance/work/plane-mobile.mjs",
     "test:desktop": "npm test -w @aibo/canvas-bridge && npm test -w @aibo/desktop && node --import tsx --import @aibo/words/test/ko --test --test-concurrency=1 tests/acceptance/desktop/*.test.mjs",
     "test:mobile": "npm test -w @aibo/client && npm test -w @aibo/mobile && node --import tsx --import @aibo/words/test/ko --test --test-concurrency=1 tests/acceptance/mobile/*.test.mjs",
-    "test:limits": "node --import tsx --import @aibo/words/test/ko --test tests/acceptance/memory/limits.test.mjs",
     "test:cross": "node --import tsx --import @aibo/words/test/ko --test tests/acceptance/memory/arcadia.test.mjs tests/acceptance/memory/watchdog.test.mjs"
   },
   "devDependencies": {

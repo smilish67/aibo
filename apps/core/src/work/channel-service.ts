@@ -91,6 +91,12 @@ export async function listAssistantChannels(db: Query, a: Actor, projectId?: str
     ORDER BY c.name,c.id`)
 }
 
+/** Where Aibo may write while a project is open: in its channels and in those of the workspace. */
+export async function assistantChannels(db: Query, a: Actor, project: string) {
+  const common = await listAssistantChannels(db, a)
+  return project ? [...(await listAssistantChannels(db, a, project)), ...common] : common
+}
+
 export async function findAssistantChannel(
   db: Query,
   a: Actor,

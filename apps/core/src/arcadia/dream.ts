@@ -103,7 +103,7 @@ const task = (skills: Map<string, string>) =>
     "- fact: something lasting about them, their people or their project that can't be looked up.",
     'Not worth keeping: what was meant for one time or one day, plans for the day, what anybody can look up, how a task went, private matters that have no bearing on the work, secrets.',
     'Each memory:',
-    `- title: about five words that say the thing itself. body: one to three short sentences, concrete enough to act on, with the reason if one was given. Both in ${named[language()]}. Link to a related memory with [[its title]].`,
+    `- title: two to five words that name what it is about, so that it still fits when that changes: “Login methods”, not “Login only with Kakao”. body: one to three short sentences that say the thing itself, concrete enough to act on, with the reason if one was given. Both in ${named[language()]}. Link to a related memory with [[its title]].`,
     `- when: the situation it counts for, in a few words of ${named[language()]}, such as “writing an issue”. null if it always counts. What somebody wants for one kind of thing is no rule for others.`,
     '- project: the name of the project it belongs to. null if it is about the person wherever they work.',
     '- seen: the numbers of the entries it rests on, at least one of them new.',
@@ -118,6 +118,7 @@ const task = (skills: Map<string, string>) =>
     '- The same again: save it under the same title, so that the new entries add to it.',
     '- Something newer makes it wrong or incomplete: save it under the same title with a new body. Keep what still holds, and say what it was before if somebody could stumble over it.',
     '- Two say the same: archive one and name the other in “into”.',
+    '- The title claims what no longer holds: save it under one that fits, and archive the old one with the new title in “into”.',
     '- No longer true or needed: archive it with the entries that show it, and a quote if the person said so.',
     '- Never write again what the person refused or had forgotten, not in other words either.',
     'Answer with one JSON object and nothing else:',
@@ -219,6 +220,11 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
   const known = (name: string) => existing.find((m) => m.title === filename(name))
   const home = (name?: string | null) => night.projects.find((p) => p.name === name)
   const proposals: Proposal[] = []
+  /** One that this night writes first. */
+  const saved = (name: string): Proposal['into'] =>
+    proposals
+      .filter(({ note }) => filename(note.title) === filename(name))
+      .map(({ note, seen }) => ({ title: filename(note.title), body: note.body, seen }))[0]
   for (const item of each(Save, data.save)) {
     const { found, fresh } = at(item.seen)
     if (!fresh) continue
@@ -250,7 +256,7 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
   }
   for (const item of each(Archive, data.archive)) {
     const before = known(item.title)
-    const into = item.into ? known(item.into) : undefined
+    const into = item.into ? (known(item.into) ?? saved(item.into)) : undefined
     const { found, fresh } = at(item.seen)
     if (!before || before.confirmed || into === before) continue
     const quote = item.quote && quoted(item.quote, found.flatMap(said))
@@ -343,9 +349,10 @@ async function tidy(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
     if (!now && refused.some((r) => filename(r.title) === filename(note.title))) continue
     const drop = verdict.verdict === 'drop'
     if (drop && (op === 'archive' || since)) {
+      // Whatever takes its place has to be there, and gets its evidence.
+      if (into && !(await memory.join(into.title, before!.seen))) continue
       const gone = await memory.archive(note.title)
       if (!gone) continue
-      if (into) await memory.join(into.title, before!.seen)
       done.push({
         op: 'archive',
         title: note.title,

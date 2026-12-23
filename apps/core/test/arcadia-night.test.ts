@@ -310,6 +310,43 @@ test('two that say the same become one, with the evidence of both', async (t) =>
   assert.equal(result!.changes[0].op, 'archive')
 })
 
+test('a title that no longer holds gives way to one that fits, but only once that one is kept', async (t) => {
+  const { memory, entry, night, find, titles } = await setup(t)
+  const old = '카카오 로그인만 제공'
+  const seen = ['2032-02-01 09:00 “카카오만”']
+  await memory.save({ title: old, kind: 'decision', body: '카카오만.' }, undefined, {
+    seen,
+    checked: true
+  })
+  await entry('2032-03-01 09:00', '구글 로그인도 넣자')
+  const propose = (at: (words: string) => number) => ({
+    save: [
+      {
+        title: '로그인 방법',
+        kind: 'decision',
+        body: '카카오와 구글.',
+        seen: [at('구글')],
+        quote: '구글 로그인도 넣자'
+      }
+    ],
+    archive: [{ title: old, into: '로그인 방법' }]
+  })
+  const outdated = (note: string) => note.includes('to_be_removed')
+  await night({ propose, judge: () => ({ verdict: 'drop' }) })
+  assert.deepEqual(await titles(), [old])
+  await entry('2032-03-02 09:00', '구글 로그인도 넣자, 꼭')
+  const { result, judged } = await night({
+    today: '2032-03-03',
+    propose,
+    judge: (note) => ({ verdict: outdated(note) ? 'drop' : 'keep' })
+  })
+  assert.match(judged[0], /"other_note":"카카오와 구글\."/)
+  assert.deepEqual(await titles(), ['로그인 방법'])
+  assert.equal((await find('로그인 방법'))!.seen[0], seen[0])
+  for (const change of result!.changes.toReversed()) await memory.revert(change)
+  assert.deepEqual(await titles(), [old])
+})
+
 test('nothing in the journal is skipped, however much piled up, and nothing is read twice', async (t) => {
   const { memory, entry, night } = await setup(t)
   for (let day = 1; day <= 9; day++)

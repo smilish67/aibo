@@ -52,6 +52,9 @@ export const memoryTools = ({ ctx }: Shared) => {
       description:
         'Keep something for later conversations: a decision with its reason, a working preference, a lasting fact, a lesson from a mistake or a correction. Do it on your own when such a thing comes up, without announcing it. The same title again corrects the earlier memory. Never secrets, guesses or things of one day or one time.',
       args: NoteInput.extend({
+        title: NoteInput.shape.title.describe(
+          'Names what it is about in a few words, so that it still fits when that changes'
+        ),
         when: NoteInput.shape.when.describe(
           'The situation it counts for, in a few words. Leave it out if it always counts'
         ),

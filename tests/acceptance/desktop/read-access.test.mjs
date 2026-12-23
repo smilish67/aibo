@@ -25,7 +25,6 @@ async function setup(t) {
       })
       const project = '/api/workspaces/:workspaceId/projects/:projectId'
       app.get(project + '/conversation', async () => [])
-      app.get(project + '/reply-style', async () => ({ current: 'default' }))
     }
   })
   const { page, field, ws, root } = fixture
