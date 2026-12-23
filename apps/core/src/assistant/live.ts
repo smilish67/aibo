@@ -852,8 +852,16 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           ].join('\n')
         )
         .catch(() => {})
-      // What it did itself is no news to it.
-      if (p && run.touched.length) entry.glance = await glance(ctx, a, p).catch(() => entry.glance)
+      // What it did itself is no news to it. What somebody else did meanwhile still is.
+      if (p && run.touched.length) {
+        const now = await glance(ctx, a, p).catch(() => entry.glance)
+        for (const link of run.touched) {
+          if (!('id' in link) || !link.id) continue
+          const line = now.get(link.id)
+          if (line) entry.glance.set(link.id, line)
+          else entry.glance.delete(link.id)
+        }
+      }
       return { answer, link: run.last, spoken, trail: work.trail() }
     }
   }
