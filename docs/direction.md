@@ -54,7 +54,7 @@ There is a meeting coming up. You ask Aibo to look at the issues and prepare a d
 - **The model for talking** keeps the context of a session and chooses when to speak and which tool of the app to use. The agent and model of a work session are chosen separately. If the model drops out, Aibo says so and where to repair it.
 - **A project** shares its home, documents and issues. It starts with a name, and the PC prepares the folder. Each **work area** has its own folder or worktree, tabs and sessions. A document is one text, whether you look at it as a page or as a canvas.
 - **In channels** people and colleagues talk. Channels of a project and shared channels are kept apart. Before the original of a private channel or conversation goes to a model, you are asked for how far.
-- **Arcadia** keeps what was confirmed, together with its evidence. The record of a talk, the context of a running model and a confirmed lasting rule are three different things. When a preference is saved, you see how far it applies and how to take it back.
+- **[Arcadia](arcadia.md)** keeps a journal of what really happened and, drawn from it, the few things worth remembering, each with what it rests on. What you said, what Aibo only guesses and what you confirmed are three different things. You see how far a memory applies and can take it back.
 
 ## What may be read
 

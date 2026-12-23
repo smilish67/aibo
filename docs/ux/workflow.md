@@ -40,7 +40,7 @@ Press **Hand over to Aibo** in an issue or on a message to ask together with wha
 
 - **The character** decides on the name, look, voice and personality of the one you talk to.
 - **The model for talking** understands what you ask and chooses the tools of the app. Without one you can still edit boards and issues yourself. To give work away in words, choose a model in the Aibo settings.
-- **Arcadia** is about evidence and memory. Look at what it proposes together with the evidence, save it, and the next conversation uses it.
+- **Arcadia** is what Aibo remembers of working with you. Each memory shows what it rests on. Correct it, forget it or answer the one question in the morning, and the next conversation goes by it.
 - **Apps** manage repeated work once a result that can run has been promoted. When the server stops, its schedule stops too.
 
 [Installing and what is supported](../../README.md) · [How it should behave](experience.md) · [Open source in it](upstream.md)

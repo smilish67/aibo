@@ -105,7 +105,7 @@ async function server(t: TestContext) {
   return { ...app, asked, join, me: person(app.owner.cookie, user, 'owner') }
 }
 
-test('M1: on a server everybody has a memory of their own that they see, correct and forget', async (t) => {
+test('M7: on a server everybody has a memory of their own that they see, correct and forget', async (t) => {
   const { me, join } = await server(t)
   const [other, guest] = [await join('member'), await join('guest')]
   const note = { title: '짧은 답', kind: 'preference', body: '답은 짧게.', quote: '답은 짧게 해 줘' }

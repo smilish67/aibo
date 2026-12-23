@@ -21,7 +21,7 @@ Aibo is a place to work in, where the character you chose looks at the same mate
 | Something you have to see or touch  | A view made the way you described it, with the present values of the project. Say it again and it changes.                                   | That view                            |
 | Terminals and agents                | Nothing. They live in the list on the left. Use **Take out onto the canvas** only when you want a window.                                    | The sessions on the left             |
 
-Aibo doesn't rewrite sentences that you changed. From what you delete, shorten or keep it learns your taste: [Arcadia](arcadia.md).
+Aibo doesn't rewrite sentences that you changed. From what you delete, shorten or keep it learns your taste: [Arcadia](../arcadia.md).
 
 ## The first try
 
@@ -132,7 +132,7 @@ A request that Aibo said it has queued is sent when the connection is back. One 
 - If the answer is short or something is missing, the talk simply goes on. Long answers, tables and structured analyses become a Markdown report that opens again from the home. Say “just tell me” and no report is made this time.
 - Such a report is seen only by the person who asked. It is something else than an ordinary document made on a shared board. How excerpts of shared material reach a model is described in [the operations guide](../operations.md).
 - Without a usable model it leads you to the model settings. If the connection breaks, it tells how far things were really saved, and a review that couldn't be saved is never shown as done.
-- When you name a rule to be kept, the model can recommend it as a memory, also when you say it like “it's easier to review when the links are at the end”. The model only proposes the topic. When the same topic and sentence come up again in the same project, Aibo compares the originals at night, and a rule you confirmed is used from the next talk on. When a correction arrives under the same topic, the old rule isn't used. Older records without a topic are kept, and the earlier rule isn't used when the latest evidence disagrees.
+- When you say how you want things, or settle something with a reason, Aibo remembers it by itself, together with your words. What it only concludes from what you change and throw away stays a guess until it showed three times. At night memories are put in order, and what you see and can take back of it is described in [Arcadia](../arcadia.md).
 - The recent talk of this account, device and work area is kept, up to 100 entries and 2 MiB. A model session that received an original is closed when that request ends. A short word based on what you allowed can be seen again on the same device; when it is opened again, its source and your present settings are checked. If you block access, it is hidden, and personal reports you saved still open. The saved talk and the confirmed rules in Arcadia are managed separately.
 - **Clear conversation** on the PC removes the record of this work area. Press **Undo** in the same window within 10 seconds and it comes back together with what was said since. Nothing that was done is done again. The copy for bringing it back is kept in the memory of the server for 12 seconds at most, and is gone when the server stops.
 - Say “keep your answers short from now on” and the model proposes that change. Save it yourself and it counts from the next talk on. You can take it back in the settings.

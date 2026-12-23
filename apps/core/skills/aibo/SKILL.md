@@ -1,6 +1,6 @@
 ---
 name: aibo
-description: 'Carrying a whole piece of work through this app, and knowing the app itself. Read it before you turn an idea, notes or a document into a plan and issues, set up or reorganise a project, bring a plan up to date, give an overview, or explain what the app can do and where. Not for one issue, one lookup or small talk.'
+description: 'Carrying a whole piece of work through this app, and knowing the app itself. Read it before you turn an idea, notes or a document into a plan and issues, follow a decision through, bring a plan up to date, give an overview, or explain how something in the app works. Not for one issue, one lookup, opening or making a single thing, or small talk.'
 metadata:
   tools: set_up put_on_canvas arrange_canvas put_away
 ---
@@ -22,8 +22,8 @@ Work goes from thinking it over, through finding out and deciding, to doing, che
 1. Read all of the source, and what the project already has about it.
 2. Look for three kinds of things in it: what somebody has to do, what was decided, what stayed open.
 3. What has to be done becomes an issue that one person can finish and anybody can tell whether it is done. The title says in a few words what will be there. The description holds only what the title leaves out: why, when it counts as done, what is known already.
-4. A decision changes what is there. Follow it through: which issues are over, which move, which are wrong now, what has to be done because of it. Do that in the same go.
-5. What stayed open you do not decide. Name it at the end.
+4. A decision changes what is there. Follow it through in the same go: close what is over, move what moves, correct what is wrong now, and make an issue for what has to be done because of it.
+5. What stayed open you do not decide. Write it down where the work is, and ask the user for the one point that holds up the rest.
 6. Person, date, cycle and priority come from the source. A part belongs to the same person and cycle as the whole, unless something says otherwise. Where nothing says it, leave it empty and say that it is empty. Never make one up.
 7. Write everything in one call: first the whole, then its parts with `#1` as their parent.
 
@@ -36,10 +36,6 @@ Work goes from thinking it over, through finding out and deciding, to doing, che
 ## An overview
 
 Who asks how things stand wants to know what needs them. Begin with that: what is late or will be, what nobody has taken, what waits for a decision, what contradicts itself. Then what moves. Leave out what simply goes its way. Two or three sentences do. Make a document or a view only when they want to keep it, watch it or show it to somebody.
-
-## At the end
-
-Say what is so now and what only the user can settle. Do not list what you did, they see it.
 
 ## Read on when you need it
 

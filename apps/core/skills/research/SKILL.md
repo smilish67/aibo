@@ -20,7 +20,7 @@ description: 'Finding out something on which a decision hangs: comparing options
 
 ## The page
 
-Two minutes to read, not more. What did not tip the decision is left out, however long it took to find.
+Two minutes to read: at most 400 words, or 1,500 characters in Korean, Japanese and Chinese, tables included. What did not tip the decision is left out, however long it took to find.
 
 1. What you recommend, for this user, in two or three sentences, and what would change your mind.
 2. If things are compared, one table with only the rows that decide.

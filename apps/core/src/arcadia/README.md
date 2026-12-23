@@ -1,7 +1,7 @@
 # Arcadia
 
 What Aibo remembers about somebody, and how that gets better by itself. How it looks and what a person
-does with it is in [docs/ux/arcadia.md](../../../../docs/ux/arcadia.md).
+does with it is in [docs/arcadia.md](../../../../docs/arcadia.md).
 
 `installArcadia` is all Core registers. It works the same on a PC and on a server. On a PC there is one
 memory, that of its owner. On a server everybody who works in a workspace has one of their own there.

@@ -97,7 +97,7 @@ test('what is remembered stands in front in full while there is room, and by tit
   for (let i = 0; i < 60; i++) assert(text.includes('결정 ' + i))
 })
 
-test('M2: a decision needs the person’s words, and words put into their mouth are not taken', async (t) => {
+test('M3: a decision needs the person’s words, and words put into their mouth are not taken', async (t) => {
   const { entry, night, titles, find } = await setup(t)
   await entry('2032-03-01 09:00', '지도는 맵리브레로 가자. 해외 길이 있어야 해.', '- 답: 그렇게 할게요.')
   await entry(
@@ -138,7 +138,7 @@ test('M2: a decision needs the person’s words, and words put into their mouth 
   assert.doesNotMatch(judged[0], /인용 없는 결정/)
 })
 
-test('M2: the second look narrows what says too much and drops what nobody meant', async (t) => {
+test('M4: the second look narrows what says too much and drops what nobody meant', async (t) => {
   const { entry, night, find, titles } = await setup(t)
   await entry('2032-03-01 09:00', '이 소개 글은 영어로 써 줘. 이번만.')
   await entry('2032-03-01 10:00', '팀 방 글은 이모지 빼고 세 줄로 해.')
@@ -175,7 +175,7 @@ test('M2: the second look narrows what says too much and drops what nobody meant
   assert.equal(result!.changes.length, 1)
 })
 
-test('M2: what was kept during the day is held against its evidence once', async (t) => {
+test('M4: what was kept during the day is held against its evidence once', async (t) => {
   const { memory, entry, night, titles, find } = await setup(t)
   await entry('2032-03-01 09:00', '이번 소개 글만 영어로.')
   await entry('2032-03-01 10:00', '커밋은 우리말 한 줄로만 써.')
@@ -212,7 +212,7 @@ test('M2: what was kept during the day is held against its evidence once', async
   assert.equal((await night({ today: '2032-03-03', judge })).judged.length, 0)
 })
 
-test('M2: against what the person said their deeds only raise a question', async (t) => {
+test('M5: against what the person said their deeds only raise a question', async (t) => {
   const { memory, entry, night, find } = await setup(t)
   await memory.save({ title: '비교는 표', kind: 'preference', body: '비교는 표로.' }, undefined, {
     checked: true
@@ -243,7 +243,7 @@ test('M2: against what the person said their deeds only raise a question', async
   assert.equal(again.result!.question, undefined)
 })
 
-test('M2: the answer to a morning question changes even what was confirmed, unless it is out of date', async (t) => {
+test('M5: the answer to a morning question changes even what was confirmed, unless it is out of date', async (t) => {
   const { memory, entry, night, find } = await setup(t)
   const table = { title: '비교는 표', kind: 'preference', body: '비교는 표로.' } as const
   const words = (body: string) => (n: (w: string) => number) => ({
