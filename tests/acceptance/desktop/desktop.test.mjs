@@ -1,23 +1,13 @@
 // From the built repository root: node --import tsx --test tests/acceptance/desktop/desktop.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { createAnchor } from '../../../apps/core/src/desk/tabs.ts'
+import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
 import { desktop, checkShell, transcript } from './fixture.mjs'
 
 transcript.open = true
 
-// The planner is explicit and independent of every sentence in the test.
-// Real HTTP/WS, authorization and persistence are used for each action.
-function desk(t, decisions, synthesize = async () => null) {
-  const companion = assistant({}, synthesize, async (_, turn) => {
-    const steps = decisions.shift()
-    assert.ok(steps, 'unexpected planner turn')
-    for (const op of steps.slice(0, -1)) await turn.execute(op)
-    return steps.at(-1)
-  })
-  t.after(() => assert.equal(decisions.length, 0))
-  return desktop(t, undefined, { companion })
-}
+const call = (name, args) => ({ calls: [{ name, args }] })
 
 test('T3.1 · isolated project tabs, global navigation and persistent assistant', async (t) => {
   const {
@@ -36,7 +26,7 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
     ws,
     root,
     id
-  } = await desk(t, [[{ name: 'briefing', args: {} }]])
+  } = await desktop(t, undefined, { aibo: [{ text: '남은 이슈가 없어요.' }] })
   const draft = '검토 중인 초안'
   await note('회의록', '공유 자료')
   await response(root + '/tabs', () => active.getByRole('button', { name: /열기/ }).click(), 'PUT')
@@ -135,17 +125,12 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
   assert.deepEqual(await tabs.allTextContents(), ['보드', '웹 브라우저'])
 })
 
-test('T3.2 · BlockSuite marquee → real assistant → WebSocket focus and duration', async (t) => {
-  const { page, active, note, root, frame, api, response, id, field, freeTab } = await desk(
+test('T3.2 · BlockSuite marquee → the chosen cards reach Aibo → focus and duration', async (t) => {
+  const aibo = []
+  const { page, active, note, root, frame, api, response, id, field, freeTab } = await desktop(
     t,
-    [
-      [
-        { name: 'review', args: { source: 'selection' } },
-        { name: 'show', args: { index: 1 } }
-      ],
-      [{ name: 'find', args: { resource: 'memo', name: '저녁 회의', open: true } }]
-    ],
-    async (_, q) => q.references.join(' · ')
+    undefined,
+    { aibo }
   )
   const a = await note('아침 회의', '검수 대상은 왼쪽 문서')
   const b = await note('저녁 회의', '수정 대상은 오른쪽 문서')
@@ -190,62 +175,61 @@ test('T3.2 · BlockSuite marquee → real assistant → WebSocket focus and dura
       observer.observe(el, { attributeFilter: ['data-spotlight'] })
     })
   )
+  const said = [a, b].map((card) => card.payload.title).join(' · ')
+  aibo.push(
+    call('read', { things: ['screen'] }),
+    ({ messages }) => {
+      // What the person marked is what Aibo sees as chosen, and nothing else.
+      const screen = messages.at(-1).content
+      for (const card of [a, b]) assert(screen.includes(card.id))
+      assert(!screen.includes(excluded.id))
+      return call('open', { thing: a.id })
+    },
+    { text: said }
+  )
   const ask = active.getByRole('button', { name: /아이보에게 묻기/ })
-  const [spot, reply, ack] = await Promise.all([
-    frame('aibo:spotlight'),
+  const [reply, ack] = await Promise.all([
     frame('aibo:reply'),
     response(root + '/instructions', () => ask.click())
   ])
-  assert.equal(spot.tabId, 'board')
-  assert.equal(spot.projectId, id)
-  assert.equal(spot.durationMs, 2500)
-  assert.equal(spot.blockId, selection.blockIds[0])
   const lit = active.locator('[data-spotlight]')
   await lit.waitFor()
-  assert.equal(await lit.getAttribute('data-card-id'), spot.blockId)
+  assert.equal(await lit.getAttribute('data-card-id'), a.id)
   assert(await lit.evaluate((el) => el.matches(':focus')))
   assert.equal(reply.projectId, id)
-  assert.equal(reply.text, (await ack.json()).text)
-  for (const card of [a, b]) {
-    assert(reply.text.includes(card.payload.title))
-    assert(reply.text.includes(card.payload.text))
-  }
-  assert(!reply.text.includes(excluded.payload.title))
+  assert.equal(reply.text, said)
+  assert.equal((await ack.json()).text, said)
   await lit.waitFor({ state: 'detached' })
   const ms = await page.evaluate(() => performance.getEntriesByName('spot-duration')[0].duration)
   t.diagnostic('Focused card highlight measured ' + Math.round(ms) + ' ms')
   assert(ms >= 2480 && ms < 2900)
   const answer = page.locator('.d-message:not(.d-mine)')
   assert.equal(await answer.count(), 1)
-  assert((await answer.innerText()).includes(b.payload.text))
+  assert((await answer.innerText()).includes(said))
 
   // The same selected references must also bring the board back from an unrelated tab.
   await freeTab('웹 브라우저')
   const chat = field('아이보에게 질문')
+  aibo.push(call('open', { thing: b.id }), { text: '여기 있어요.' })
   await chat.fill(b.payload.title + ' 자료를 찾아 줘')
-  const [next] = await Promise.all([frame('aibo:spotlight'), chat.press('Enter')])
-  assert.equal(next.blockId, b.id)
+  await chat.press('Enter')
   await lit.waitFor()
   assert.equal(await lit.getAttribute('data-card-id'), b.id)
   assert(await lit.evaluate((el) => el.matches(':focus')))
   assert.equal((await api(root + '/board')).length, 3)
 })
 
-test('T3.2 · issue spotlight, live state badge and deep link', async (t) => {
-  const ops = []
-  const { page, active, root, ws, api, field, frame, button, id } = await desk(t, ops)
+test('T3.2 · an issue Aibo opens, live state badge and deep link', async (t) => {
+  const aibo = []
+  const { page, active, root, ws, api, field, button } = await desktop(t, undefined, { aibo })
   const issue = await api(root + '/issues', { title: '교정 일정 확정' })
-  ops.push([{ name: 'inspect', args: { target: issue.issueKey, fields: ['state'], open: true } }])
+  aibo.push(call('open', { thing: issue.issueKey }), { text: '열었어요.' })
   const states = await api(root + '/states')
   const before = states.find((s) => s.id === issue.stateId)
   const after = states.find((s) => s.stateGroup === 'completed')
   const chat = field('아이보에게 질문')
   await chat.fill(issue.issueKey + ' 진행 상황')
-  const [spot] = await Promise.all([frame('aibo:spotlight'), chat.press('Enter')])
-  assert.equal(spot.projectId, id)
-  assert.equal(spot.tabId, 'issues')
-  assert.equal(spot.blockId, issue.id)
-  assert.equal(spot.durationMs, 2500)
+  await chat.press('Enter')
   const detail = page.locator('h3.aw-focus').filter({ hasText: issue.title })
   await detail.waitFor()
   await button('보드에 참조 추가').click()
@@ -266,21 +250,16 @@ test('T3.2 · issue spotlight, live state badge and deep link', async (t) => {
 })
 
 test('T3.2 · @아이보 issue lookup replies inside the originating thread and updates a live reference', async (t) => {
-  const scripted = []
-  const { page, active, root, ws, api, field, frame, title, button, response, id } = await desk(
-    t,
-    [],
-    async (_, request) => {
-      const respond = scripted.shift()
-      return respond(request)
-    }
-  )
+  // A mention in a channel is a plain question to the model of the server, without any tool.
+  const turns = []
+  await standIn(t, { stream: false, answer: (asked) => turns.shift()(asked) })
+  const { page, active, root, ws, api, field, frame, title, button, response, id } = await desktop(t)
   const issue = await api(root + '/issues', { title: '월요일 대조표' })
-  scripted.push(
-    () => JSON.stringify({ scope: 'issues', key: issue.issueKey }),
-    (q) => {
-      const [record] = JSON.parse(q.references[0]).issues
-      return record.key + ' · ' + record.title
+  turns.push(
+    () => ({ text: JSON.stringify({ scope: 'issues', key: issue.issueKey }) }),
+    ({ messages }) => {
+      assert(JSON.stringify(messages).includes(issue.title))
+      return { text: issue.issueKey + ' · ' + issue.title }
     }
   )
   const room = await api(ws + '/channels', { kind: 'public', name: '검수', projectId: id })
@@ -405,20 +384,23 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
     freeTab,
     response,
     frame,
-    id
-  } = await desk(t, [[{ name: 'work', args: { action: 'start', title: '문서 비교' } }]])
+    id,
+    ws,
+    ctx
+  } = await desktop(t)
   await note('첫 문서', '하나')
   await note('둘째 문서', '둘')
   await freeTab('웹 브라우저')
   await field('웹 주소').fill('남길 자유 탭')
   const free = (await api(root + '/tabs')).tabs[1]
   await response(root + '/tabs', () => tab('보드').click(), 'PUT')
-  const chat = field('아이보에게 질문')
-  await chat.fill('문서 비교 작업을 시작해 줘')
-  const created = await response(root + '/instructions', () => chat.press('Enter'))
-  const [anchor] = await api(root + '/anchors')
-  assert.equal((await created.json()).anchorId, anchor.id)
-  assert.equal(anchor.title, '문서 비교')
+  // A work session as an earlier version left it on the canvas.
+  const me = await api('/api/auth/me')
+  const actor = { ...me, workspaceId: ws.split('/').at(-1), role: 'owner' }
+  const anchor = await createAnchor(ctx, actor, id, {
+    title: '문서 비교',
+    goalPrompt: '두 문서를 비교해요'
+  })
   await active.locator('article[data-anchor="' + anchor.id + '"] [data-action=open]').click()
   const path = root + '/anchors/' + anchor.id
   assert.match(anchor.colorAccent, /^#[a-f0-9]{6}$/i)
