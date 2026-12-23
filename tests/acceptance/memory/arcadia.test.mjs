@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
+import { randomUUID } from 'node:crypto'
 import { evidence, noted, quoteOf } from '../../../apps/core/src/arcadia/journal.ts'
 import { encode } from '../../../apps/core/src/arcadia/note.ts'
 import { memoryOf } from '../../../apps/core/src/arcadia/vault.ts'
+import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
 import { fixture, button, client, register } from './fixture.mjs'
 
 const words = [
@@ -226,4 +228,19 @@ test('What was remembered overnight is asked about, explained, corrected and pri
     ['내 것']
   )
   assert.ok(!(await api(vault)).memories.some((m) => m.title === '내 것'))
+})
+
+test('A password said to Aibo stands in no record of a day', async (t) => {
+  await standIn(t)
+  const { api, user, root, workspaceId, project, projectId, ctx, day } = await fixture(t)
+  const memory = memoryOf(ctx, { user, workspaceId, role: 'owner' })
+  const say = (prompt) =>
+    api(project + '/instructions', 'POST', { id: randomUUID(), projectId, blockIds: [], prompt })
+  // A sentence about passwords is an ordinary sentence. The value of one is not.
+  await say('비밀번호 안내 문구를 다듬어 줘')
+  await say('비밀번호: Pine!978')
+  await expect.poll(async () => (await memory.history({ from: day })).length).toBeGreaterThan(0)
+  const { text } = await api(root + '/arcadia/vault/day/' + day)
+  assert.match(text, /안내 문구를 다듬어 줘/)
+  assert.doesNotMatch(text, /Pine!978/)
 })
