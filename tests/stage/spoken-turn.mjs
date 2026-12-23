@@ -233,6 +233,8 @@ async function scene(t, compact) {
   assert.ok(state === 'interrupted' && playedMs > 0 && playedMs < durationMs)
   await page.waitForFunction(() => window.marks.ended, null, { timeout: 3000 })
   await caption.waitFor({ state: 'detached', timeout: 3000 })
+  // Judged at the end, so that the rest of the scene is checked as well.
+  const kept = await input.evaluate((el) => el === document.activeElement)
   const frames = (await turn.text())
     .trim()
     .split('\n')
@@ -297,6 +299,7 @@ async function scene(t, compact) {
   assert.ok((await lines.last().textContent()).trim() === second.text)
   verify?.(playedMs, heardCharacters)
   console.log({ ...times, playedMs, durationMs, ack: ack.status(), geometry })
+  assert.ok(kept, 'After Stop the keyboard is back in the input')
 }
 
 test('Korean speech and interruption ' + mode, { timeout: 540000 }, (t) => scene(t, false))
