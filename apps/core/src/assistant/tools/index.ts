@@ -68,14 +68,15 @@ export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) 
         { function: { name, description: '', parameters: schema(spec) as any } }
       ]).trim()
     },
-    /** The list an agent gets. What nearly every conversation needs is ready to be called. The rest
-     * it sees by name, and looks closer at when it needs it. */
-    list: [...tools].map(([name, spec]) => ({
-      name,
-      description: spec.description,
-      inputSchema: schema(spec),
-      ...(spec.always ? { _meta: { 'antigravity/alwaysLoad': true } } : {})
-    }))
+    /** The list an agent gets. `atHand` is its own mark for what nearly every conversation needs.
+     * An agent without such a mark has every tool in front of it. */
+    list: (atHand?: Record<string, unknown>) =>
+      [...tools].map(([name, spec]) => ({
+        name,
+        description: spec.description,
+        inputSchema: schema(spec),
+        ...(spec.always && atHand ? { _meta: atHand } : {})
+      }))
   }
 }
 export type Toolbox = ReturnType<typeof toolbox>

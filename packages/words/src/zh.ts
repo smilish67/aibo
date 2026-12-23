@@ -1667,6 +1667,7 @@ export const zh: Words = {
   Muted: '通知已关闭',
   'Muted · except direct mentions': '静音 · 直接提及除外',
   'My account': '我的账号',
+  'My model declined to go on with this, so I stopped.': '我的模型拒绝继续处理这件事，所以我停下了。',
   'My work': '我的工作',
   'My workspace': '我的工作室',
   Name: '名字',
@@ -2748,6 +2749,8 @@ export const zh: Words = {
   'The title was changed somewhere else too. The text is merged.':
     '标题也在别处被修改，正文会一并合并。',
   'The trash is empty.': '回收站是空的。',
+  'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
+    '我的模型已达到使用上限。请等待额度恢复，或选择其他模型。',
   'the usual way': '以默认方式',
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '语音服务尚未就绪。没有声音也可以使用对话和表情。',

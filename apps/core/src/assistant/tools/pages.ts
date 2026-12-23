@@ -14,7 +14,7 @@ import { projectFacts } from '../project-facts.ts'
 import { at, clip, isSeen, issueSides, onScreen, partOf, size, textIn } from '../reading.ts'
 import type { Found } from '../app-files.ts'
 import { StaleReview } from '../reports.ts'
-import type { Running } from '../turn.ts'
+import { wayOf, type Running } from '../turn.ts'
 import { linkTo, type Room, type Thing } from './things.ts'
 
 // What one thing looks like when it is read. A part says how much it has to say, and is then asked
@@ -242,8 +242,8 @@ export async function cardPart(ctx: Context, run: Running, thing: Thing, from: n
   return textPart(thing.name, scrub(text) || 'There is no text on this card.', from, linkTo(thing, p))
 }
 
-export async function filePart(name: string, found: Found, from: number) {
-  const { text, why, lost } = await textIn(found)
+export async function filePart(run: Running, name: string, found: Found, from: number) {
+  const { text, why, lost } = await textIn(found, wayOf(run))
   if (text === undefined) return nothing(name, why!)
   const part = textPart(name, text, from)
   if (!lost) return part
@@ -258,7 +258,7 @@ export async function filePart(name: string, found: Found, from: number) {
 /** A picture or a PDF goes to the agent as it is, along with the answer. */
 export async function pictureParts(run: Running, files: Found[]) {
   const parts = new Map<string, Part>()
-  for (const file of files.filter(isSeen)) {
+  for (const file of files.filter((f) => isSeen(f, wayOf(run)))) {
     const name = scrub(file.name)
     const note = async () => {
       if (run.entry.seen.has(file.ref)) return 'You saw it before in this conversation.'

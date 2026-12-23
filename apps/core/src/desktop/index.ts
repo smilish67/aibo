@@ -14,7 +14,7 @@ import { installPhone } from './phone.ts'
 import { installWorkSessions, workSessions } from './work-sessions.ts'
 import { servers } from './servers.ts'
 import { access as projectAccess, projectRoot } from '../desk/access.ts'
-import { askBrain, catalog, checkBrain, defaultModel } from './brain.ts'
+import { askBrain, catalog, checkBrain, defaultModel, engineOf } from './brain.ts'
 
 const api = '/api/workspaces/:workspaceId/desktop'
 const agentSettings = z.strictObject({
@@ -71,23 +71,24 @@ export async function localProvider(ctx: Context, a: Actor) {
   const {
     current: { brain }
   } = await settings(ctx, a)
-  if (brain.agent === 'off') return
-  const agent = brain.agent
+  const engine = engineOf(ctx.dataRoot, brain)
+  if (!engine) return
   const signal = activeRequests.get(ctx)?.signal
   return Object.assign(
-    (prompt: string, cancel?: AbortSignal) =>
+    (prompt: string, cancel?: AbortSignal, most?: number) =>
       askBrain(
-        brain.host,
-        { agent, model: brain.model },
+        engine,
         prompt,
-        signal && cancel ? AbortSignal.any([signal, cancel]) : (signal ?? cancel)
+        signal && cancel ? AbortSignal.any([signal, cancel]) : (signal ?? cancel),
+        most
       ),
-    { agent, host: brain.host, model: brain.model ?? (agent === 'agy' ? defaultModel : ''), signal }
+    { ...engine, signal }
   )
 }
-export async function localAnswer(ctx: Context, a: Actor, prompt: string) {
+/** `most` is how many milliseconds the answer may take. */
+export async function localAnswer(ctx: Context, a: Actor, prompt: string, most?: number) {
   const invoke = await localProvider(ctx, a)
-  return invoke ? invoke(prompt) : null
+  return invoke ? invoke(prompt, undefined, most) : null
 }
 export async function localVoice(ctx: Context, a: Actor) {
   if (!embedded()) return process.env.VOICE_URL
@@ -177,7 +178,10 @@ export const installDesktop: Module = async (ctx) => {
     try {
       const agent = (await machines()).find((h) => h.id === brain.host)
       if (!agent?.agents.includes(brain.agent)) return { status: 'missing_tool' }
-      const status = await checkBrain(brain, AbortSignal.any([lifetime.signal, cancelled.signal]))
+      const status = await checkBrain(
+        engineOf(ctx.dataRoot, brain)!,
+        AbortSignal.any([lifetime.signal, cancelled.signal])
+      )
       return { status }
     } finally {
       reply.raw.off('close', cancel)

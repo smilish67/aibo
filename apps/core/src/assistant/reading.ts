@@ -3,6 +3,7 @@ import { sql, type Query } from '../../db/connect.ts'
 import { localDay, localTime } from '../apps/clock.ts'
 import type { Actor, Context } from '../contract.ts'
 import { injection } from '../security/approvals.ts'
+import type { Way } from '../desktop/agents/session.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
 import { mentioned } from '../work/buzz.ts'
 import { stateName } from '../work/catalog.ts'
@@ -43,7 +44,6 @@ export const size = (bytes: number) =>
     : bytes < 1048576
       ? Math.round(bytes / 1024) + ' KB'
       : (bytes / 1048576).toFixed(1) + ' MB'
-const seen = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf']
 
 async function people(db: Query, ids: string[]) {
   const wanted = [...new Set(ids)]
@@ -266,19 +266,29 @@ type Reader = {
   /** Pictures and pages go with the next message. */
   want: (file: Handed) => void
   known: Set<string>
+  /** What the agent can do and look at by itself. */
+  way: Pick<Way, 'sees' | 'own'>
 }
 /** The words of one file, or why there are none. */
-export async function textIn(found: Found): Promise<{ why?: string; text?: string; lost?: boolean }> {
+export async function textIn(
+  found: Found,
+  { own }: Pick<Way, 'own'>
+): Promise<{ why?: string; text?: string; lost?: boolean }> {
   if (found.size > largest) return { why: 'too large to read (' + size(found.size) + ')' }
   const data = await found.read()
   if (!data) return { why: 'cannot be opened' }
   const missing: string[] = []
-  const text = (await textOf(data, missing).catch(() => undefined)) ?? plain(data)
+  // A picture or a page that gets here is one the agent cannot look at.
+  const text = looks.test(found.type)
+    ? undefined
+    : ((await textOf(data, missing).catch(() => undefined)) ?? plain(data))
   if (text === undefined)
     return {
-      why: found.own
-        ? 'no text in it, use your own tools'
-        : 'no text in it. If you need it, lay it into the project folder with save_file and use your own tools'
+      why: !own
+        ? 'cannot be read here. Say so'
+        : found.own
+          ? 'cannot be read this way, use your own tools'
+          : 'cannot be read this way. If you need it, lay it into the project folder with save_file and use your own tools'
     }
   const clean = scrub(text)
   if (!clean.trim()) return { why: 'empty, or it only holds pictures' }
@@ -293,7 +303,9 @@ export function partOf(text: string, from: number, room: number) {
   return { part: text.slice(from, end), ...(end < text.length ? { next: end } : {}) }
 }
 /** Shown as they are, not as their words. */
-export const isSeen = (f: Found) => seen.includes(f.type) && f.size <= 16 * 1024 * 1024
+const looks = /^image\/(?!svg)|^application\/pdf$/
+export const isSeen = (f: Found, { sees }: Pick<Way, 'sees'>) =>
+  sees.includes(f.type) && f.size <= 16 * 1024 * 1024
 
 /** The files that were asked for, after the person's word where it is needed. */
 export async function openFiles(
@@ -350,10 +362,10 @@ export async function readFiles(
   by: Reader,
   room = 50000
 ): Promise<Observation> {
-  const { want, known } = by
+  const { want, known, way } = by
   const opened = await openFiles(ctx, a, p, refs, by)
   const facts: { name: string; note: string }[] = opened.facts.map(({ name, note }) => ({ name, note }))
-  const looked = opened.open.filter(isSeen)
+  const looked = opened.open.filter((f) => isSeen(f, way))
   const read = opened.open.filter((f) => !looked.includes(f))
   for (const f of looked) {
     const name = scrub(f.name)
@@ -367,7 +379,7 @@ export async function readFiles(
   }
   const parts: string[] = []
   for (const f of read) {
-    const { text, why, lost } = await textIn(f)
+    const { text, why, lost } = await textIn(f, way)
     const name = scrub(f.name)
     if (text === undefined) facts.push({ name, note: why! })
     else {

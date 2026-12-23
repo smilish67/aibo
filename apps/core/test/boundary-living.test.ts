@@ -16,7 +16,7 @@ import { installCharacters } from '../src/characters/index.ts'
 import type { Actor } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { compose } from '../src/desk/markdown.ts'
-import { createAgentSession, type AgentEvents } from '../src/desktop/agent-session.ts'
+import { createAgentSession, type AgentEvents } from '../src/desktop/agents/session.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWorkSessions, workSessions } from '../src/desktop/work-sessions.ts'
 import { installWork } from '../src/work/index.ts'
@@ -350,8 +350,9 @@ test('F2: turning the model off after an answer leaves no invented reply or card
 
 async function transport(t: TestContext) {
   const session = createAgentSession({
+    agent: 'agy',
     folder: root,
-    guard: root,
+    data: root,
     host: 'local',
     model: 'gemini-4-neon-high',
     instructions: ''

@@ -1727,6 +1727,8 @@ export const ja: Words = {
   Muted: '通知オフ',
   'Muted · except direct mentions': 'ミュート · 直接のメンションは除く',
   'My account': '自分のアカウント',
+  'My model declined to go on with this, so I stopped.':
+    '私のモデルがこの作業の続行を断ったため、中止しました。',
   'My work': '自分の作業',
   'My workspace': '自分のワークスペース',
   Name: '名前',
@@ -2837,6 +2839,8 @@ export const ja: Words = {
   'The title was changed somewhere else too. The text is merged.':
     '別の場所でもタイトルが変わりました。本文は両方とも反映されます。',
   'The trash is empty.': 'ゴミ箱は空です。',
+  'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
+    '私のモデルの利用上限に達しました。上限がリセットされるまで待つか、別のモデルを選んでください。',
   'the usual way': '標準の方法で',
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '音声サービスの準備ができていません。声がなくても会話と表情は使えます。',

@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { createAgentSession, type AgentEvents, type AgentStep } from '../src/desktop/agent-session.ts'
+import { createAgentSession, type AgentEvents, type AgentStep } from '../src/desktop/agents/session.ts'
 
 // A stand-in for the agent CLI. It checks the handshake and plays one scenario
 // per prompt, so the transport is exercised over real pipes.
@@ -99,10 +99,11 @@ test('agent session', { skip: process.platform === 'win32' }, async (t) => {
   function start(scenario = '', model = 'fixture') {
     process.env.SCENARIO = scenario
     const session = createAgentSession({
+      agent: 'agy',
       host: 'local',
       model,
+      data: root,
       folder: root,
-      guard: root,
       tools: { url: 'http://127.0.0.1/x', token: 'secret' },
       instructions: 'rules'
     })
@@ -118,7 +119,7 @@ test('agent session', { skip: process.platform === 'win32' }, async (t) => {
     assert.equal(await session.prompt('다음 부탁', two.events), 'done')
     const [pid, first] = one.heard.text.split(':')
     assert.deepEqual([first, two.heard.text], ['1', pid + ':2'])
-    assert.deepEqual(one.heard.steps[0].changes, [{ path: '/w/a.ts', before: 'a', after: 'b' }])
+    assert.deepEqual(one.heard.steps[0].changes, [{ path: '/w/a.ts', added: 1, removed: 1 }])
   })
   await t.test('an interruption ends the turn and the same session answers next', async () => {
     const session = start()

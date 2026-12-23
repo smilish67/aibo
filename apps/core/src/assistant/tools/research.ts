@@ -78,7 +78,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
         p,
         id: page.id,
         title: args.question,
-        ...entry.engine,
+        engine: entry.engine,
         directions: args.directions,
         under: args.under,
         context: args.context ?? '',

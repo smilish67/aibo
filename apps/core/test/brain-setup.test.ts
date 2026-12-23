@@ -169,8 +169,10 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
   }
   trace(method)
   if(method==='initialize'){
-    if(mode==='malformed') return console.log('bad response')
-    if(mode==='wrong-id') return send({id:4,result:{}})
+    if(mode==='chatty'){
+      console.log('A new version is available')
+      send({id:77,result:{}})
+    }
     return ok({protocolVersion:1,agentCapabilities: mode==='auth' ? {auth:{status:true}} : {}})
   }
   if(method==='auth/status') return ok({state:'unauthenticated'})
@@ -210,12 +212,26 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
     )
     await writeFile(
       path('codex'),
-      `#!/bin/sh
-[ "$#" = 2 ] && [ "$1" = login ] && [ "$2" = status ] && [ -z "$AIBO_DESKTOP_TOKEN" ] || exit 3
-read -r mode < "$HOME/behavior"
-if [ "$mode" = login ]; then echo "Not logged in" >&2; exit 1; fi
-if [ "$mode" = crash ]; then echo "SENSITIVE" >&2; exit 1; fi
-echo "Logged in (SENSITIVE)" >&2
+      '#!' +
+        process.execPath +
+        '\n' +
+        String.raw`
+const fs = require('node:fs'), path = require('node:path')
+const home = path.dirname(process.argv[1])
+const mode = fs.readFileSync(home + '/behavior','utf8')
+if(process.env.AIBO_DESKTOP_TOKEN || process.argv.slice(2).join(' ')!=='app-server') process.exit(1)
+// Nothing of the user's own set-up, but the same login.
+if(fs.readlinkSync(process.env.CODEX_HOME+'/auth.json')!==home+'/.codex/auth.json' || fs.readdirSync(process.env.CODEX_HOME).length!==1) process.exit(2)
+if(mode==='crash') process.exit(3)
+require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+  const {id,method,params}=JSON.parse(line)
+  const ok=result=>console.log(JSON.stringify({id,result}))
+  if(method==='initialize') return ok({})
+  if(method==='initialized') return
+  if(method==='account/read') return ok({account: mode==='login' ? null : {type:'SENSITIVE'}, requiresOpenaiAuth:true})
+  if(method==='thread/start' && params.sandbox==='read-only' && params.approvalPolicy==='untrusted' && !params.config.mcp_servers) return ok({thread:{id:'t'}})
+  process.exit(4)
+})
 `,
       { mode: 0o700 }
     )
@@ -254,10 +270,11 @@ echo "Logged in (SENSITIVE)" >&2
     await mode('crash')
     await probe(codex, 'unavailable')
     await probe(agy, 'unavailable')
-    for (const bad of ['wrong-id', 'malformed', 'reject']) {
-      await mode(bad)
-      await probe(agy, 'unavailable')
-    }
+    await mode('reject')
+    await probe(agy, 'unavailable')
+    // What it was not asked for is no answer.
+    await mode('chatty')
+    await probe(agy, 'ready')
     await mode('slow')
     const first = post(agy).then((reply) => reply.json())
     try {

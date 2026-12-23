@@ -13,8 +13,15 @@ import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { citeSources, createDocument, mapsOf } from '../desk/documents.ts'
 import { viewsOf } from '../desk/views.ts'
-import { createAgentSession, type AgentEvents, type AgentStep } from '../desktop/agent-session.ts'
-import { gateFolder, irreversible } from '../desktop/gate.ts'
+import { addresses } from '../desktop/agents/lines.ts'
+import {
+  createAgentSession,
+  ways,
+  type AgentEvents,
+  type AgentStep,
+  type Engine
+} from '../desktop/agents/session.ts'
+import { irreversible } from '../desktop/gate.ts'
 import { embedded } from '../desktop/host.ts'
 import { localProvider } from '../desktop/index.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
@@ -39,7 +46,7 @@ import { readable, speakingRules, speech, type Line } from './speech.ts'
 import { calledOff, stopped } from './stop.ts'
 import { toolbox } from './tools/index.ts'
 import { carry, refused as refuse, reveal, type Tool } from './tools/tool.ts'
-import type { Entry, LiveInput, LiveOutcome, Running } from './turn.ts'
+import { wayOf, type Entry, type LiveInput, type LiveOutcome, type Running } from './turn.ts'
 import { installUndo } from './undo.ts'
 import { startWork, type StepKind } from './works.ts'
 
@@ -49,22 +56,6 @@ function shorten(command: string) {
   return command.replace(/\s+/g, ' ').trim().slice(0, 160)
 }
 const one = (text: string) => text.replace(/\s+/g, ' ')
-const links = (text: string) =>
-  [...text.matchAll(/https?:\/\/[^\s"'<>()\[\]{}|\\^`]+/g)].map((m) => m[0].replace(/[.,;:!?]+$/, ''))
-function lines(text: string) {
-  return text ? text.replace(/\n$/, '').split('\n') : []
-}
-function difference(before: string, after: string) {
-  const old = new Map<string, number>()
-  for (const row of lines(before)) old.set(row, (old.get(row) ?? 0) + 1)
-  let added = 0
-  for (const row of lines(after)) {
-    const left = old.get(row) ?? 0
-    if (left) old.set(row, left - 1)
-    else added++
-  }
-  return { added, removed: [...old.values()].reduce((a, b) => a + b, 0) }
-}
 
 /** Where a request works. A project without a folder still gets a private one. */
 async function workFolder(ctx: Context, a: Actor, p: string) {
@@ -119,22 +110,15 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   }
   async function enter(a: Actor, p: string, scope: string) {
     const provider = await localProvider(ctx, a)
-    if (provider?.agent !== 'agy') return
+    if (!provider) return
     const [who, voice, place] = await Promise.all([
       character(a),
       speaking(ctx, a),
       workFolder(ctx, a, p)
     ])
-    const host = provider.host
-    const identity = JSON.stringify([
-      host,
-      provider.model,
-      who,
-      voice.language,
-      language(),
-      place.folder,
-      a.role
-    ])
+    const { agent, host, model, data } = provider
+    const engine: Engine = { agent, host, model, data }
+    const identity = JSON.stringify([engine, who, voice.language, language(), place.folder, a.role])
     const existing = entries.get(scope)
     if (existing && !existing.session.closed && existing.identity === identity) {
       existing.used = Date.now()
@@ -146,7 +130,6 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     const token = randomBytes(32)
     const address = ctx.app.server.address()
     const port = address && typeof address === 'object' ? address.port : Number(process.env.PORT)
-    const engine = { host, model: provider.model, guard: await gateFolder(ctx.dataRoot, host) }
     const session = createAgentSession({
       ...engine,
       folder: place.folder,
@@ -156,7 +139,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         who?.persona_prompt,
         speakingRules(voice.language, language()),
         ...rules(skillIndex(skills)),
-        ...writing()
+        ...writing(),
+        ...ways[engine.agent].notes()
       ]
         .filter(Boolean)
         .join('\n')
@@ -185,41 +169,30 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   }
 
   const site = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : url)
+  /** How a step is named for whoever watches. The app's own tools have a name of their own. */
   function describe(step: AgentStep, folder: string): { kind: StepKind; label: string } | undefined {
-    const { args } = step
-    const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string) : '')
-    const path =
-      text('Path') ||
-      text('AbsolutePath') ||
-      text('TargetFile') ||
-      text('DirectoryPath') ||
-      text('SearchPath')
+    const { kind, path = '', url = '', command, query, label } = step
+    if (kind === 'tool') return
     const near =
       path && isAbsolute(path) && !relative(folder, path).startsWith('..')
         ? relative(folder, path)
         : basename(path)
-    if (/^aibo\b|mcp_.*aibo/i.test(step.name) || /^mcp/i.test(step.name) || text('ServerName')) return
-    if (path.includes('/.gemini/') || path.includes('\\.gemini\\')) return
-    if (step.kind === 'search')
+    if (kind === 'search')
       return {
-        kind: 'search',
+        kind,
         // Search operators are for the search engine, not for the person watching.
         label:
-          (text('query') || text('Query'))
+          (query ?? '')
             .replace(/\bsite:(?:www\.)?([\w.-]+)\S*/g, '$1')
             .replace(/https?:\/\/(?:www\.)?/g, '')
             .replace(/["“”]|\bOR\b/g, ' ')
             .replace(/\s+/g, ' ')
-            .trim() || step.title
+            .trim() || label
       }
-    const url = text('Url') || text('url')
-    if (step.kind === 'fetch' || url) return { kind: 'page', label: site(url) || step.title }
-    if (step.kind === 'edit') return { kind: 'edit', label: near || step.title }
-    if (step.kind === 'execute')
-      return { kind: 'run', label: text('toolSummary') || shorten(text('CommandLine') || step.title) }
-    if (step.kind === 'read') return { kind: 'read', label: near || step.title }
-    if (step.kind === 'think' || !step.title) return
-    return { kind: 'read', label: step.title }
+    if (kind === 'page') return { kind, label: site(url) || label }
+    if (kind === 'run') return { kind, label: label || shorten(command ?? '') }
+    if (!near && !label && !command) return
+    return { kind: kind === 'edit' ? kind : 'read', label: near || label || shorten(command!) }
   }
 
   // --- The tools Aibo gives its own agent -----------------------------------
@@ -303,7 +276,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     reading: run.input.reading,
     folder: run.folder,
     want: (file: Handed) => run.wanted.push(file),
-    known: run.entry.seen
+    known: run.entry.seen,
+    way: wayOf(run)
   })
   /** Pictures and pages leave this PC only with the person's word. */
   async function allowed({ reading }: LiveInput, files: Handed[]) {
@@ -352,7 +326,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       case 'ping':
         return ok({})
       case 'tools/list':
-        return ok({ tools: list })
+        return ok({ tools: list(ways[entry.engine.agent].atHand) })
       case 'tools/call': {
         const run = entry.running
         if (!run || run.input.signal.aborted)
@@ -601,7 +575,8 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         )
       if (heard.length) parts.push(`Where your words were cut off: ${JSON.stringify(heard)}`)
       // What the person hands over is looked at, not only named.
-      const given = await handedOver(ctx, a, p, input.blockIds)
+      const { sees } = ways[entry.engine.agent]
+      const given = (await handedOver(ctx, a, p, input.blockIds)).filter((f) => sees.includes(f.type))
       const unseen = given.filter((f): f is Handed => !!f.data && !entry.seen.has(f.card))
       const files = await allowed(input, unseen)
       if (given.length)
@@ -645,18 +620,14 @@ ${fresh.map(([, text]) => text).join('\n')}`)
             done: step.done,
             ...(step.failed ? { failed: true as const } : {})
           })
-          if (info.kind !== 'edit')
-            for (const url of links(JSON.stringify(step.args).replace(/\\["nrt]/g, ' '))) work.page(url)
+          if (info.kind !== 'edit') for (const url of step.pages) work.page(url)
           if (!step.done) return
-          for (const change of step.changes) {
-            if (/[/\\]\.gemini[/\\]/.test(change.path)) continue
-            const near = relative(folder, change.path)
-            if (near.startsWith('..') || isAbsolute(near)) continue
-            const { added, removed } = difference(change.before, change.after)
-            work.file(near, near, added, removed)
+          for (const { path, added, removed } of step.changes) {
+            const near = relative(folder, path)
+            if (!near.startsWith('..') && !isAbsolute(near)) work.file(near, near, added, removed)
           }
         },
-        async permission({ title, kind, command, tool }) {
+        async permission({ title, runs, command, tool }) {
           // An agent fresh from its installer has every tool confirmed. What this app lends it
           // asks by itself, and only where it has to.
           if (tool?.server === 'aibo' && tools.has(tool.name)) return true
@@ -665,7 +636,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
               ? irreversible(command)
               : tool
                 ? tr('Use a tool of {server}', { server: tool.server })
-                : kind === 'execute'
+                : runs
                   ? tr('Run a command')
                   : undefined
           if (!reason) return true
@@ -742,10 +713,16 @@ ${fresh.map(([, text]) => text).join('\n')}`)
                     ? tr(
                         "The safeguard that checks commands before they run isn't working, so I stopped."
                       )
-                    : tr(
-                        "The connection was lost, so I stopped here. Say it again and I'll connect anew."
-                      ),
-          links: ['login_required', 'unsupported_model'].includes(code)
+                    : code === 'usage_limit'
+                      ? tr(
+                          'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.'
+                        )
+                      : code === 'agent_refused'
+                        ? tr('My model declined to go on with this, so I stopped.')
+                        : tr(
+                            "The connection was lost, so I stopped here. Say it again and I'll connect anew."
+                          ),
+          links: ['login_required', 'unsupported_model', 'usage_limit'].includes(code)
             ? [{ kind: 'settings', page: 'brain', label: tr('Choose a model') }]
             : undefined
         },
@@ -764,7 +741,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
 
     async function close(state: 'done' | 'stopped'): Promise<LiveOutcome> {
       const text = readable(whole)
-      for (const url of links(whole)) work.page(url)
+      for (const url of addresses(whole)) work.page(url)
       const found = await linksOf(run, text)
       let answer: Answer = {
         text: text || (state === 'stopped' ? tr('Stopped.') : tr('Done.')),

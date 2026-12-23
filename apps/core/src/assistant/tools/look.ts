@@ -228,7 +228,7 @@ async function read(
     const ref = thing.kind === 'file' ? thing.file.ref : ''
     const found = opened.open.find((x) => x.ref === ref)
     if (!found) return nothing(scrub(thing.name), 'there is no such file')
-    return pictures.get(ref) ?? filePart(scrub(found.name), found, Number(from ?? 0))
+    return pictures.get(ref) ?? filePart(run, scrub(found.name), found, Number(from ?? 0))
   }
 
   const parts: Part[] = []

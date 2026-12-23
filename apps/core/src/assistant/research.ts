@@ -5,7 +5,7 @@ import type { Actor, Context } from '../contract.ts'
 import { localDay } from '../apps/clock.ts'
 import { drawMap, withdraw } from '../desk/documents.ts'
 import { addresses, parse } from '../desk/markdown.ts'
-import { createAgentSession, type AgentStep } from '../desktop/agent-session.ts'
+import { createAgentSession, ways, type AgentStep, type Engine } from '../desktop/agents/session.ts'
 import { lasting, preview } from './page-preview.ts'
 import type { StepKind } from './works.ts'
 
@@ -33,9 +33,7 @@ type Start = {
   p: string
   id: string
   title: string
-  host: string
-  model: string
-  guard: string
+  engine: Engine
   directions: Direction[]
   under?: string
   /** What the user said and what is already known. */
@@ -71,7 +69,7 @@ const rules = (know: string) =>
     'The user watches from the side how you judge. Each time you find something out or change direction, say in one short sentence, before the next tool, what you learned and what you will look at because of it. Leave out obvious progress reports.',
     'Finish as soon as you know enough. Usually 3 to 8 searches and pages together are enough.',
     'When you are done, write only the result, in Markdown, as the last thing. The first line is the conclusion of this direction in one sentence, below it a list of 2 to 5 pieces of evidence. Give the source right at each fact as [name](address). No title.',
-    `Write toolSummary and toolAction of the tools briefly in ${named[language()]}. Write in ${named[language()]}.`
+    `Write in ${named[language()]}.`
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -160,11 +158,9 @@ export function researchers(ctx: Context, know = '') {
     async function follow(branch: Branch, direction: Direction) {
       const release = await slot(lifetime.signal)
       const session = createAgentSession({
-        host: input.host,
-        model: input.model,
+        ...input.engine,
         folder,
-        guard: input.guard,
-        instructions: rules(know)
+        instructions: [rules(know), ...ways[input.engine.agent].notes()].join('\n\n')
       })
       const close = () => session.close()
       closing.add(close)
@@ -200,7 +196,7 @@ export function researchers(ctx: Context, know = '') {
             step(step) {
               const info = input.describe(step, folder)
               if (!info || (info.kind !== 'search' && info.kind !== 'page')) return
-              const url = [step.args.Url, step.args.url].find((u): u is string => typeof u === 'string')
+              const { url } = step
               let look = steps.get(step.id)
               if (!look) {
                 pause()

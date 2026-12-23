@@ -1,7 +1,7 @@
 import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
 import type { Language } from '@aibo/words'
 import type { Actor } from '../contract.ts'
-import type { AgentSession } from '../desktop/agent-session.ts'
+import { ways, type AgentSession, type Engine } from '../desktop/agents/session.ts'
 import type { Ask } from './asks.ts'
 import type { Answer } from './grounding.ts'
 import type { HandTurn } from './hands.ts'
@@ -94,7 +94,7 @@ export type Entry = {
   /** The name of the character, as it stands on its hand. */
   name: string
   session: AgentSession
-  engine: { host: string; model: string; guard: string }
+  engine: Engine
   token: Buffer
   connected: boolean
   running?: Running
@@ -120,3 +120,6 @@ export type Entry = {
   /** What the person took back since it last spoke. */
   undone: string[]
 }
+
+/** What the agent behind this request can do by itself. */
+export const wayOf = (run: Running) => ways[run.entry.engine.agent]

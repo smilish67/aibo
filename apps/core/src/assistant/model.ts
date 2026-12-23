@@ -150,7 +150,7 @@ ${d.context}`
             JSON.stringify(messages)
           ].join('\n')
         )
-        return answer ? scrub(answer) : null
+        return answer ? scrub(answer).slice(0, 16000) : null
       }
       if (d.recipient && digest(JSON.stringify([url.href, model])) !== d.recipient) return null
       const res = await fetch(url, {

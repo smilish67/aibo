@@ -33,6 +33,7 @@ async function project(t: TestContext) {
     folder,
     known: new Set<string>(),
     want: () => assert.fail('unexpected media'),
+    way: { sees: [], own: true },
     reading: {
       permit: async () => false,
       enabled: async () => false,
