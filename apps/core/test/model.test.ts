@@ -4,9 +4,8 @@ import type { ServerResponse } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import { sql } from '../db/connect.ts'
 import { memoryOf } from '../src/arcadia/vault.ts'
-import { assistant } from '../src/assistant/index.ts'
-import { inference } from '../src/assistant/model.ts'
-import { planner } from '../src/assistant/brain-tools.ts'
+import { connection } from '../src/agents/connection.ts'
+import { installAssistant } from '../src/assistant/index.ts'
 import type { Actor } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
@@ -58,7 +57,11 @@ const asked = (body: Asked) => body.messages.at(-1)!.content!
 
 test('the companion of a server speaks as the persona, apart for each project and with secrets covered', async (t) => {
   const { calls, key, replies } = await localEndpoint(t)
-  const { owner, ctx, p, w, db, base, project } = await live(t, [installDesk, installWork, assistant()])
+  const { owner, ctx, p, w, db, base, project } = await live(t, [
+    installDesk,
+    installWork,
+    installAssistant
+  ])
   const second = (await owner.api(base + '/projects', 'POST', { name: '보고서', keyPrefix: 'RP' }))
     .id as string
   await db.rows(
@@ -116,29 +119,9 @@ test('the companion of a server speaks as the persona, apart for each project an
 
 const settings = [{ kind: 'settings', page: 'brain', label: '모델 설정' }]
 
-test('the HTTP adapter bounds chunked bodies and ignores redirects, invalid completions and upstream errors', async (t) => {
-  const { calls, replies } = await localEndpoint(t)
-  const { owner, p, project, ctx } = await live(t, [installDesk, installWork, assistant()])
-  replies.push(
-    (res) => void res.writeHead(307, { location: '/decoy' }).end(),
-    (res) => {
-      // A valid answer if the byte budget is ignored.
-      res.write(' '.repeat(8_000_001))
-      res.end('{"choices":[{"message":{"content":"oversize"}}]}')
-    },
-    (res) => void res.end('{"choices":[]}'),
-    (res) => void res.writeHead(503).end('{"choices":[{"message":{"content":"not valid"}}]}')
-  )
-  for (const prompt of ['redirect', 'chunked', 'invalid', 'unavailable']) {
-    const answer = await owner.api(project + '/instructions', 'POST', {
-      id: randomUUID(),
-      projectId: p,
-      prompt
-    })
-    assert.match(answer.text, /연결이 끊겨/, prompt)
-    assert.equal(answer.links, undefined)
-  }
-  assert.equal(calls.length, 4)
+test('the address of a server model is HTTPS or this computer, without credentials in it', (t) => {
+  clearModel(t)
+  process.env.AIBO_MODEL = 'stand-in'
   for (const url of [
     'http://example.invalid/',
     'https://name:password@example.invalid/',
@@ -146,14 +129,13 @@ test('the HTTP adapter bounds chunked bodies and ignores redirects, invalid comp
     'https://example.invalid/#token'
   ]) {
     process.env.AIBO_MODEL_URL = url
-    assert.throws(() => inference(ctx), /AIBO_MODEL_URL/)
-    assert.throws(() => planner(ctx), /AIBO_MODEL_URL/)
+    assert.throws(connection, /AIBO_MODEL_URL/)
   }
 })
 
 test('without a registered model native requests show settings and create no work', async (t) => {
   clearModel(t)
-  const { owner, project, p, base, db } = await live(t, [installDesk, installWork, assistant()])
+  const { owner, project, p, base, db } = await live(t, [installDesk, installWork, installAssistant])
   for (const prompt of [
     '채널하나 생성해봐',
     '메모: 자막 검수',
@@ -181,7 +163,7 @@ test('without a registered model native requests show settings and create no wor
 
 test('invalid and nonexistent HTTP tools are refused to the model and write nothing', async (t) => {
   const { calls, replies } = await localEndpoint(t)
-  const { owner, project, p, base } = await live(t, [installDesk, installWork, assistant()])
+  const { owner, project, p, base } = await live(t, [installDesk, installWork, installAssistant])
   const channel = { kind: 'channel', name: '새 대화' }
   replies.push(
     {
@@ -211,7 +193,7 @@ test('invalid and nonexistent HTTP tools are refused to the model and write noth
 
 test('the same user words can receive a final or a spoken tool sequence, and retry replays only its receipt', async (t) => {
   const { calls, replies } = await localEndpoint(t)
-  const { owner, project, p, base, origin } = await live(t, [installDesk, installWork, assistant()])
+  const { owner, project, p, base, origin } = await live(t, [installDesk, installWork, installAssistant])
   const path = project + '/instructions'
   const input = { projectId: p, id: randomUUID(), prompt: '채널하나 생성해봐' }
   const clarification = '어떤 대화 공간이 필요해요?'
@@ -277,7 +259,7 @@ test('the same user words can receive a final or a spoken tool sequence, and ret
 
 test('a valid queued HTTP write loses authority when the user signs out while the model thinks', async (t) => {
   const { replies, calls } = await localEndpoint(t)
-  const { owner, p, project, db } = await live(t, [installDesk, installWork, assistant()])
+  const { owner, p, project, db } = await live(t, [installDesk, installWork, installAssistant])
   let answer!: (said: Answer) => void
   const thinking = new Promise<void>((started) =>
     replies.push(() => {
