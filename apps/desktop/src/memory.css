@@ -10,6 +10,9 @@
   height: 100%;
   touch-action: none;
 }
+.mr [hidden] {
+  display: none !important;
+}
 .mr i {
   flex: none;
   width: 8px;
@@ -64,7 +67,8 @@
   font-size: 11.5px;
   border-radius: 8px;
 }
-.desktop .mr button[aria-pressed='true'] {
+.desktop .mr button[aria-pressed='true'],
+.desktop .mr-tools button[aria-expanded='true'] {
   background: var(--fill-press);
   color: var(--ink);
   border-color: transparent;
@@ -168,23 +172,69 @@
   font-size: 11px;
   color: var(--muted);
 }
-.mr-seen {
-  margin: 0;
-  padding: 10px 0 0;
-  list-style: none;
+.mr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mr-chips span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 12px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.mr-panel > * {
+  flex: none;
+}
+.mr-sources {
+  display: grid;
+  justify-items: start;
   border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.mr-seen {
+  justify-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--soft);
 }
-.mr-seen li {
-  display: flex;
+.desktop .mr-seen button {
+  width: calc(100% + 16px);
+  height: auto;
+  margin: 0 -8px;
+  padding: 5px 8px;
+  align-items: flex-start;
+  justify-content: flex-start;
   gap: 12px;
-  padding: 4px 0;
+  text-align: left;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  white-space: normal;
+  border-radius: 9px;
+}
+.desktop .mr-seen button:hover {
+  background: var(--fill-hover);
+}
+.mr-seen p {
+  margin: 0;
+  padding: 5px 0;
 }
 .mr-seen time {
   flex: none;
   width: 62px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.desktop .mr-more {
+  margin-left: -8px;
+  padding: 4px 8px;
+  font-size: 12px;
   color: var(--muted);
 }
 .mr-seen span {
@@ -209,6 +259,7 @@
   color: var(--muted);
 }
 .desktop .mr-forget {
+  flex: none;
   margin-top: auto;
   align-self: flex-end;
   color: var(--muted);
@@ -217,17 +268,37 @@
   inset: auto 14px 14px 262px;
   margin: 0 auto;
   max-width: 460px;
+  max-height: calc(100% - 76px);
+  display: flex;
+  flex-direction: column;
   padding: 18px 20px 14px;
 }
-.mr-question p {
-  margin: 6px 0 14px;
+.mr-asked {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.mr-asked p {
+  margin: 6px 0 0;
+  color: var(--ink);
+}
+.mr-asked p.mr-was {
   color: var(--soft);
 }
-.mr-question > div {
+.mr-was small {
+  display: block;
+  color: var(--muted);
+}
+.mr-asked .mr-sources {
+  margin-top: 10px;
+}
+.mr-answers {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+  padding-top: 14px;
 }
 .mr-question button {
   white-space: nowrap;
@@ -244,11 +315,85 @@
 .mr-night p {
   margin: 0 0 6px;
 }
-.desktop .mr-night > button {
+.desktop .mr-change > button {
   width: 100%;
   justify-content: flex-start;
   gap: 10px;
   color: var(--ink);
+}
+.mr-change > button svg {
+  flex: none;
+  width: 14px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.mr-change > button small + svg {
+  margin-left: 0;
+}
+.mr-change > button[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.mr-unfolded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  padding: 4px 4px 14px 28px;
+  overflow-wrap: anywhere;
+}
+.mr-unfolded > :is(.mr-sources, dl, p) {
+  justify-self: stretch;
+}
+.mr-unfolded > p {
+  margin: 0;
+  color: var(--soft);
+}
+.mr-unfolded dl {
+  margin: 0;
+}
+.mr-unfolded dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mr-unfolded dd {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.desktop .mr-open {
+  margin-left: -8px;
+  color: var(--link);
+}
+.mr-resting {
+  margin: 0 36px 0 0;
+  color: var(--soft);
+  line-height: 1.6;
+}
+.desktop .mr-back {
+  align-self: flex-start;
+  margin: -8px 0 0 -10px;
+}
+.mr-entry {
+  margin: 0 -8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  outline: 0;
+}
+.mr-entry[data-lit] {
+  animation: mr-lit 3.2s ease-out;
+}
+@keyframes mr-lit {
+  0%,
+  55% {
+    background: var(--fill-press);
+    box-shadow: inset 0 0 0 1px var(--soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mr-entry[data-lit] {
+    background: var(--fill);
+    animation: none;
+  }
 }
 .mr-night [data-op='new'] {
   background: var(--ok);
@@ -270,6 +415,10 @@
   border-radius: 14px;
   background: var(--fill-hover);
 }
+.desktop .mr-days button {
+  flex: none;
+  white-space: nowrap;
+}
 .mr-days {
   display: flex;
   gap: 4px;
@@ -278,9 +427,23 @@
   flex: none;
   scrollbar-width: none;
 }
+/* No room beside the list for the buttons once a panel is open. */
+@container (max-width: 660px) {
+  .mr[data-open] .mr-tools {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .mr-panel {
+    width: calc(100% - 28px);
+  }
+}
 @container (max-width: 640px) {
   .mr-list {
     width: 190px;
+  }
+  .mr .mr-question {
+    left: 218px;
   }
   .mr-kinds {
     flex-wrap: wrap;

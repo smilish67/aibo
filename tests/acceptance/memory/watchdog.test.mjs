@@ -1,16 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { sql } from '../../../apps/core/db/connect.ts'
 import { runScheduledApps } from '../../../apps/core/src/apps/runtime.ts'
-import { fixture, button, client, submitted, watchdog } from './fixture.mjs'
+import { insertCard, announceCard } from '../../../apps/core/src/desk/board.ts'
+import { fixture, button, client, submitted } from './fixture.mjs'
 
 test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 및 즉시 점검', async (t) => {
-  const { api, root, project, projectId, ctx, home, day, at, desktop, mobile, visitor } = await fixture(
-    t,
-    [watchdog]
-  )
+  const { api, user, root, workspaceId, project, projectId, ctx, day, at, desktop, mobile, visitor } =
+    await fixture(t)
   const spec = await readFile(new URL('../../../docs/AIBO-HANDOVER-SPEC.md', import.meta.url), 'utf8')
   const manifest = JSON.parse(spec.split('## 7. ')[1].split('```')[1])
   // The definition is in English since the app speaks four languages. What the specification says
@@ -33,18 +32,16 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
     assert.ok(packet.result)
     return packet.result
   }
-  const input = page.getByLabel('아이보에게 질문')
-  await input.fill('“' + manifest.name + '”이라는 이름으로 5분마다 API 비용을 확인하는 도구를 만들어 줘')
-  const created = await submitted(page, project + '/instructions', () => input.press('Enter'))
-  const board = await api(project + '/board')
-  assert.equal(board.length, 1)
-  const [card] = board
-  assert.equal(card.cardType, 'artifact')
+  // Earlier versions of Aibo made such cards from a request, and people still have them.
+  const actor = { user, workspaceId, role: 'owner' }
+  const made = await insertCard(ctx.db, actor, projectId, {
+    id: randomUUID(),
+    cardType: 'artifact',
+    payload: { title: manifest.name, artifactType: 'tool', manifest }
+  })
+  await announceCard(ctx, actor, made)
+  const [card] = await api(project + '/board')
   assert.deepEqual(card.payload.manifest, manifest)
-  assert.ok(
-    created.links?.some((l) => l.kind === 'board' && l.projectId === projectId && l.id === card.id)
-  )
-  await page.locator('[data-result=board]').waitFor()
   assert.deepEqual(await list(), [])
   assert.deepEqual((await rpc('tools/list')).tools, [])
   const [sent, changed] = await Promise.all([
@@ -141,13 +138,4 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
   assert.equal(stored.last_status, manual.lastStatus)
   assert.equal(stored.last_run_at, manual.lastRunAt)
   assert.equal(JSON.parse(stored.value_json), 45)
-  const transcript = await readFile(join(home, 'transcripts', day, appId + '.jsonl'), 'utf8')
-  assert.ok(!transcript.includes('sample_a'))
-  assert.deepEqual(
-    transcript
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line).text),
-    ['run_cost_check ok', 'get_daily_spend ok', 'run_cost_check ok', 'run_cost_check over_limit']
-  )
 })

@@ -3,42 +3,21 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { expect } from 'playwright/test'
 import { sql } from '../../../apps/core/db/connect.ts'
-import { runDreaming } from '../../../apps/core/src/arcadia/memory.ts'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { checkDefinition } from '../../../apps/core/src/apps/checks.ts'
+import { evidence, noted, quoteOf } from '../../../apps/core/src/arcadia/journal.ts'
+import { memoryOf } from '../../../apps/core/src/arcadia/vault.ts'
+import { announceCard, insertCard } from '../../../apps/core/src/desk/board.ts'
+import { createAnchor } from '../../../apps/core/src/desk/tabs.ts'
 import { button, submitted } from '../memory/fixture.mjs'
-import { memoryOf } from '../../../apps/core/src/assistant/live.ts'
 import { desktop } from './fixture.mjs'
 
-const work = { name: 'work', args: { action: 'start' } }
-const nominate = (topic) => ({ name: 'remember', args: { topic } })
-
-async function local(t, ...decisions) {
-  // Keep Dreaming and challenge expiry on an isolated clock across windows.
+async function local(t) {
+  // Keep challenge expiry on an isolated clock across windows.
   const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
   const at = (time) => new Date(day + 'T' + time + ':00+09:00')
   t.mock.timers.enable({ apis: ['Date'], now: at('02:51') })
-  let ctx,
-    planned = 0,
-    synthesized = 0
-  const agent = assistant(
-    {},
-    async () => {
-      synthesized++
-      return null
-    },
-    async () => decisions[planned++] ?? null
-  )
-  const f = await desktop(t, undefined, {
-    empty: true,
-    companion: async (context) => {
-      ctx = context
-      await agent(ctx)
-    }
-  })
-  t.after(() => {
-    assert.equal(planned, decisions.length)
-    assert.equal(synthesized, 0)
-  })
+  const f = await desktop(t, undefined, { empty: true })
+  const { ctx } = f
   const { page, ws: root, response } = f
   const api = (path, method = 'GET', data) => f.api(path, data, method)
   const projectId = await f.project('인수 시험', 'QA')
@@ -78,14 +57,25 @@ async function local(t, ...decisions) {
   await page.setViewportSize({ width: 600, height: 400 })
   const nav = (section) => page.getByTestId('nav-' + section)
   const stage = page.locator('.d-global')
-  const ask = (prompt) => api(project + '/instructions', 'POST', { projectId, id: randomUUID(), prompt })
-  return { api, projectId, project, root, ctx, at, page, nav, stage, ask, response, desktop: peer }
+  const person = async () => ({
+    ...(await api('/api/auth/me')),
+    workspaceId: root.split('/').at(-1),
+    role: 'owner'
+  })
+  /** A session that waits for the person, as the board shows it. */
+  const session = async (title) => {
+    const actor = await person()
+    const { id } = await createAnchor(ctx, actor, projectId, { title, goalPrompt: title })
+    await page.locator('[data-card-id="' + id + '"]').waitFor()
+    return id
+  }
+  return { api, projectId, project, root, ctx, at, page, nav, stage, person, session, desktop: peer }
 }
 
 test('Inbox counts only visible requests, opens the linked session and rejects once across a delayed refresh', async (t) => {
-  const { page, nav, ctx, projectId, api, root, ask, stage } = await local(t, work)
+  const { page, nav, ctx, projectId, api, root, person, session, stage } = await local(t)
   const other = await api(root + '/projects', 'POST', { name: '이전 자료', keyPrefix: 'OLD' })
-  const actor = { ...(await api('/api/auth/me')), workspaceId: root.split('/').at(-1), role: 'owner' }
+  const actor = await person()
   await assert.rejects(
     ctx.security.guard(actor, {
       projectId: other.id,
@@ -99,8 +89,7 @@ test('Inbox counts only visible requests, opens the linked session and rejects o
   await page.reload()
   await page.locator('.d-network.online').waitFor({ state: 'attached' })
   await api(root + '/projects', 'POST', { name: '기획실', keyPrefix: 'NEW' })
-  const { anchorId } = await ask('문서 점검 작업을 시작해 줘')
-  await page.locator('[data-card-id="' + anchorId + '"]').waitFor()
+  const anchorId = await session('문서 점검')
   await page.getByTestId('project-switch-new').click()
   await expect(page.getByTestId('project-switch-new')).toHaveAttribute('aria-current', 'true')
   await ctx.security.challenge(actor, {
@@ -157,10 +146,9 @@ test('Inbox counts only visible requests, opens the linked session and rejects o
 })
 
 test('Approval turns into one device challenge and expires without leaving the badge or input behind', async (t) => {
-  const { ctx, root, api, ask, page, projectId, stage, nav } = await local(t, work)
-  const actor = { ...(await api('/api/auth/me')), workspaceId: root.split('/').at(-1), role: 'owner' }
-  const { anchorId } = await ask('초안 확인 작업을 시작해 줘')
-  await page.locator('[data-card-id="' + anchorId + '"]').waitFor()
+  const { ctx, root, api, person, session, page, projectId, stage, nav } = await local(t)
+  const actor = await person()
+  const anchorId = await session('초안 확인')
   await ctx.security.challenge(actor, {
     projectId,
     anchorId,
@@ -185,13 +173,12 @@ test('Approval turns into one device challenge and expires without leaving the b
   await expect(badge).toHaveCount(0)
 })
 
-test('Arcadia shows what is remembered, answers the morning question and takes a night back', async (t) => {
+test('On a PC, Arcadia asks, shows what it rests on, forgets and takes a night back', async (t) => {
   // The memory folder belongs to the PC edition, which Core knows by its token.
   process.env.AIBO_DESKTOP_TOKEN = randomBytes(32).toString('hex')
   t.after(() => delete process.env.AIBO_DESKTOP_TOKEN)
-  const { page, nav, ctx, root, api, stage } = await local(t)
-  const me = await api('/api/auth/me')
-  const memory = memoryOf(ctx, { ...me, workspaceId: root.split('/').at(-1), role: 'owner' })
+  const { page, nav, ctx, person, stage } = await local(t)
+  const memory = memoryOf(ctx, await person())
   await memory.save({
     title: '저장은 SQLite',
     kind: 'decision',
@@ -200,30 +187,45 @@ test('Arcadia shows what is remembered, answers the morning question and takes a
   })
   await memory.save({ title: '배포', kind: 'decision', body: '금요일에 낸다.', everywhere: true })
   await memory.save({ title: '밤에 배운 것', kind: 'lesson', body: '짧게 답한다.', everywhere: true })
+  const said = { day: '2026-12-20', time: '09:05' }
+  await memory.journal(said.day, '## 09:05 기록실\n' + noted('asked', '결론부터 말해 줘'))
   await memory.saveDream({
     date: '2026-12-21',
     digest: '하나를 새로 정리했어요.',
-    changes: [
-      { op: 'save', title: '밤에 배운 것', because: '기록', after: '짧게 답한다.', kind: 'lesson' }
-    ],
+    changes: [{ op: 'save', title: '밤에 배운 것', because: '기록', after: '짧게 답한다.' }],
     question: {
       text: '늘 결론부터 말할까요?',
       note: { title: '결론 먼저', kind: 'preference', body: '결론부터 말한다.', everywhere: true },
+      seen: [evidence(said, quoteOf('결론부터 말해 줘'))],
       status: 'pending'
     }
   })
   await nav('arcadia').press('Enter')
   const list = stage.getByLabel('기억 목록')
   await expect(list.getByRole('button', { name: '저장은 SQLite' })).toBeVisible()
-  await button(stage, '네, 늘 그렇게').click()
+  const card = stage.getByRole('group', { name: '아침 질문' })
+  await button(card, '왜요?').press('Enter')
+  await card.getByRole('button', { name: /결론부터 말해 줘/ }).press('Enter')
+  const record = stage.getByRole('region', { name: '지난 기록' })
+  await expect(record.locator('[data-lit]')).toBeFocused()
+  await button(record, '뒤로').press('Enter')
+  await expect(card.getByRole('button', { name: /결론부터 말해 줘/ })).toBeFocused()
+  await button(card, '네, 늘 그렇게').click()
   await expect(list.getByRole('button', { name: '결론 먼저' })).toBeVisible()
-  await expect(stage.getByText('늘 결론부터 말할까요?')).toHaveCount(0)
+  await expect(card).toHaveCount(0)
 
   await stage.getByLabel('기억 찾기').fill('금요일')
   await expect(list.getByRole('button', { name: '저장은 SQLite' })).toHaveCount(0)
   await list.getByRole('button', { name: '배포' }).click()
   const note = stage.getByRole('region', { name: '배포' })
   await expect(note.getByRole('button', { name: '저장은 SQLite' })).toBeVisible()
+  // Nothing was seen of it, so there is no empty list.
+  await expect(note.getByRole('list', { name: '본 것' })).toHaveCount(0)
+  await note.getByText('금요일에 낸다.').click()
+  await note.getByLabel('기억 내용').fill('월요일에 낸다.')
+  // Escape leaves the text, then the panel, and only then the room.
+  await page.keyboard.press('Escape')
+  await expect(note.getByText('금요일에 낸다.')).toBeVisible()
   await note.getByText('금요일에 낸다.').click()
   await note.getByLabel('기억 내용').fill('목요일에 낸다.')
   await page.keyboard.press('Control+Enter')
@@ -236,9 +238,12 @@ test('Arcadia shows what is remembered, answers the morning question and takes a
     .toBe('목요일에 낸다.')
 
   await stage.getByLabel('기억 찾기').fill('')
-  await stage.getByTitle('밤사이 정리한 것').click()
+  await stage.getByRole('button', { name: /밤사이/ }).click()
   await button(stage, '되돌리기').click()
   await expect(list.getByRole('button', { name: '밤에 배운 것' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(stage.getByRole('region', { name: '밤사이 정리한 것' })).toHaveCount(0)
+  await expect(list).toBeVisible()
 
   // What Aibo only guesses says why, and waits for a word of the person.
   await memory.guess(
@@ -261,23 +266,27 @@ test('Arcadia shows what is remembered, answers the morning question and takes a
   await button(guess, '맞아요').click()
   await expect(row).not.toContainText('짐작')
   await expect(button(guess, '잊기')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('tab', { name: '보드' })).toBeVisible()
 })
 
 test('Local Apps promotes a real project check and recovers from no issues and a failed run', async (t) => {
-  const { page, nav, root, api, stage, project, response, ctx } = await local(t, {
-    name: 'artifact',
-    args: { kind: 'tool', title: '작업 현황', metric: 'progress', cron: '*/15 * * * *' }
-  })
+  const { page, nav, root, api, stage, project, projectId, person, ctx } = await local(t)
   await nav('apps').click()
   await expect(stage).toContainText('필요한 도구를 말해 주세요')
   await page.keyboard.press('Escape')
-  const composer = page.getByLabel('아이보에게 질문')
-  await composer.fill('“작업 현황”으로 15분마다 이슈 완료율을 확인하는 도구를 만들어 줘')
-  const created = await (await response(project + '/instructions', () => composer.press('Enter'))).json()
+  // Earlier versions of Aibo made such cards from a request, and people still have them.
+  const actor = await person()
+  const { manifest } = checkDefinition('progress', '작업 현황', '*/15 * * * *')
+  const made = await insertCard(ctx.db, actor, projectId, {
+    id: randomUUID(),
+    cardType: 'artifact',
+    payload: { title: '작업 현황', artifactType: 'tool', manifest }
+  })
+  await announceCard(ctx, actor, made)
   const [artifact] = await api(project + '/board')
   assert.equal(artifact.cardType, 'artifact')
-  assert.equal(artifact.payload.title, '작업 현황')
-  assert.ok(created.id)
   await button(page, '전역 앱 승격').click()
   await expect.poll(async () => (await api(root + '/apps')).length).toBe(1)
   const [app] = await api(root + '/apps')

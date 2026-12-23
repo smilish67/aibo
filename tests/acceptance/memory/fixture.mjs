@@ -12,7 +12,7 @@ import { installSecurity } from '../../../apps/core/src/security/index.ts'
 import { installWork } from '../../../apps/core/src/work/index.ts'
 import { installDesk } from '../../../apps/core/src/desk/index.ts'
 import { installCharacters } from '../../../apps/core/src/characters/index.ts'
-import { assistant, installAssistant } from '../../../apps/core/src/assistant/index.ts'
+import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
 import { installApps } from '../../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
 
@@ -22,44 +22,6 @@ for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'AIBO_MODEL_URL', 'AIBO_MODEL_K
 process.env.AIBO_TIMEZONE = 'Asia/Seoul'
 
 export const button = (surface, name) => surface.getByRole('button', { name, exact: true })
-
-/** @type {import('../../../apps/core/src/assistant/toolkit.ts').Decision} */
-export const watchdog = {
-  name: 'artifact',
-  args: { kind: 'tool', title: 'API 비용 워치독', metric: 'spend', cron: '*/5 * * * *' }
-}
-
-/** @typedef {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} Planner */
-/** @typedef {import('../../../apps/core/src/assistant/toolkit.ts').Decision} Decision */
-
-/**
- * @param {string} topic
- * @param {string} text
- * @returns {Planner}
- */
-export function nominate(topic, text) {
-  return async (_actor, turn) => {
-    assert.ok(turn.execute)
-    const result = await turn.execute({ name: 'remember', args: { topic } })
-    assert.equal(result.status, 'result')
-    return { name: 'reply', text }
-  }
-}
-
-/**
- * @param {import('node:test').TestContext} t
- * @param {(Decision | Planner)[]} decisions
- * @returns {Planner}
- */
-export function script(t, decisions) {
-  let calls = 0
-  t.after(() => assert.equal(calls, decisions.length, 'Unexpected planner call count'))
-  return async (actor, turn) => {
-    const decision = decisions[calls++]
-    assert.ok(decision, 'Unexpected planner turn')
-    return typeof decision === 'function' ? decision(actor, turn) : decision
-  }
-}
 
 export async function submitted(page, path, action, method = 'POST') {
   const [response] = await Promise.all([
@@ -97,7 +59,7 @@ export const register = (api) =>
     password: randomUUID()
   })
 
-export async function fixture(t, decisions) {
+export async function fixture(t) {
   // Start outside a scheduled minute even if the host is just crossing midnight.
   const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
   const at = (time) => new Date(day + 'T' + time + ':00+09:00')
@@ -129,7 +91,7 @@ export async function fixture(t, decisions) {
       installShell,
       installApps,
       installArcadia,
-      decisions ? assistant({}, async () => null, script(t, decisions)) : installAssistant,
+      installAssistant,
       async (context) => {
         ctx = context
       }
@@ -150,7 +112,6 @@ export async function fixture(t, decisions) {
   const root = '/api/workspaces/' + workspaceId
   const { id: projectId } = await api(root + '/projects', 'POST', { name: '인수 시험', keyPrefix: 'QA' })
   const project = root + '/projects/' + projectId
-  const home = join(data, 'arcadia', workspaceId, user.id)
 
   async function open(context, path, ready) {
     const page = await context.newPage()
@@ -184,5 +145,5 @@ export async function fixture(t, decisions) {
     return open(phone, '/mobile/', (page) => page.getByRole('navigation', { name: '주 메뉴' }))
   }
   const visitor = () => browser.newContext(options)
-  return { api, root, project, projectId, home, ctx, day, at, desktop, mobile, visitor }
+  return { api, user, root, workspaceId, project, projectId, ctx, day, at, desktop, mobile, visitor }
 }
