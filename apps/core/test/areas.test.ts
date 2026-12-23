@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, createHmac, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { mkdir, readFile, stat, writeFile, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile, symlink } from 'node:fs/promises'
 import { fixture } from './fixture.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { installDesk } from '../src/desk/index.ts'
-import { assistant } from '../src/assistant/index.ts'
+import { installAssistant } from '../src/assistant/index.ts'
+import { createAnchor } from '../src/desk/tabs.ts'
 import { workspaces } from '../src/security/workspaces.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
@@ -25,11 +28,7 @@ async function local(t: TestContext) {
     installDesk,
     installDesktop,
     installCharacters,
-    assistant(
-      {},
-      async () => null,
-      async () => ({ name: 'work', args: { action: 'start' } })
-    ),
+    installAssistant,
     async (ctx) => workspaces(ctx, () => {})
   ])
   const pick = (path: string) => ({
@@ -77,7 +76,15 @@ test('Aibo desktop · name-only projects allocate distinct issue keys and workin
   assert.equal(await readFile(join(dir, 'keep'), 'utf8'), 'original')
 })
 test('Aibo desktop · isolated workspaces share documents, never tab layouts or session control', async (t) => {
-  const { api, root, p, events } = await local(t)
+  const agentHome = await mkdtemp(join(tmpdir(), 'aibo-areas-'))
+  const restore = await fakeAgent(agentHome)
+  t.after(async () => {
+    restore()
+    await rm(agentHome, { recursive: true, force: true, maxRetries: 3 })
+  })
+  const { api, root, p, events, app, ctx, actor } = await local(t)
+  // The agent reaches the tools of the app over this computer.
+  await app.listen({ port: 0, host: '127.0.0.1' })
   const [main] = await api(root + '/areas')
   const area = await api(root + '/areas', 'POST', { name: '조사' })
   const suffix = '?area=' + area.id
@@ -86,19 +93,22 @@ test('Aibo desktop · isolated workspaces share documents, never tab layouts or 
   await api(root + '/tabs?area=missing', 'GET', undefined, 404)
   const home = await api(root + '/documents', 'POST', { title: '프로젝트 공통 문서' })
   assert.equal((await api(root + '/board' + suffix))[0].id, home.id)
-  const answer = await api(root + '/instructions' + suffix, 'POST', {
+  await api(root + '/instructions' + suffix, 'POST', {
     projectId: p,
     id: randomUUID(),
-    prompt: '조사 작업을 시작해 줘'
+    prompt: '안녕'
   })
-  assert.ok(answer.anchorId)
   assert(events.some((e) => e.type === 'aibo:reply' && e.areaId === area.id))
+  const work = await createAnchor(ctx, { ...actor, areaId: area.id }, p, {
+    title: '조사 작업',
+    goalPrompt: '조사 작업'
+  })
   const board = TabSpace.parse(await api(root + '/tabs'))
   const terminal = {
     id: 'terminal',
     title: '조사',
     kind: 'terminal',
-    anchorId: answer.anchorId,
+    anchorId: work.id,
     launch: { agent: 'shell' }
   }
   const tabs = { ...board, tabs: [...board.tabs, terminal], activeTabId: terminal.id }
@@ -117,7 +127,7 @@ test('Aibo desktop · isolated workspaces share documents, never tab layouts or 
     (await api(root + '/board' + suffix)).map((c: { id: string }) => c.id),
     [home.id]
   )
-  const anchor = root + '/anchors/' + answer.anchorId
+  const anchor = root + '/anchors/' + work.id
   await api(anchor + '/takeover', 'POST', { tabId: 'terminal' }, 404)
   await api(anchor + '/takeover' + suffix, 'POST', { tabId: 'terminal' })
   assert(events.some((e) => e.type === 'anchor:takeover' && e.areaId === area.id))

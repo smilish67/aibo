@@ -10,7 +10,9 @@ import {
   type Delegation
 } from '../../../packages/client/src/transport.ts'
 import { fixture } from './fixture.ts'
-import { assistant } from '../src/assistant/index.ts'
+import { installAssistant } from '../src/assistant/index.ts'
+import { standIn } from './stand-in-endpoint.ts'
+import { sql } from '../db/connect.ts'
 import { installDesk } from '../src/desk/index.ts'
 
 type Item = {
@@ -73,7 +75,10 @@ function browser(t: TestContext) {
     profile: (): Response | Promise<Response> => Response.json({ user: { id: 'user' } }),
     deliver: (item: Item, _url: string, _signal: AbortSignal): Response | Promise<Response> => ok(item)
   }
+  const network = globalThis.fetch
   const fetch = async (url: URL, init: RequestInit) => {
+    // Core talks to its model and its own tools over this computer.
+    if (new URL(url).hostname === '127.0.0.1') return network(url, init)
     if (init.credentials !== 'same-origin' || url.origin !== 'https://local.invalid') return fail(401)
     if (url.pathname === '/api/auth/me') return api.profile()
     if (!url.pathname.endsWith('/instructions')) return fail(503)
@@ -173,19 +178,11 @@ test('reconnect backs off, reload keeps project order and permanent failures not
   assert(b.notices.every((n) => /[가-힣]/.test(n) && !/private|메모|https/.test(n)))
 })
 
-test('lost HTTP acknowledgement retries the same ID on an open socket and creates one Core memo', async (t) => {
-  let decisions = 0
-  const f = await fixture(t, [
-    installDesk,
-    assistant(
-      {},
-      async () => null,
-      async () => {
-        decisions++
-        return { name: 'create', args: { resource: 'memo', content: '회의 준비' } }
-      }
-    )
-  ])
+test('lost HTTP acknowledgement retries the same ID on an open socket and writes one issue in Core', async (t) => {
+  const { asked } = await standIn(t)
+  const f = await fixture(t, [installDesk, installAssistant])
+  // The model reaches the tools of the app over this computer.
+  await f.app.listen({ port: 0, host: '127.0.0.1' })
   const b = browser(t)
   const client = b.start(f.w, f.u)
   b.api.profile = () => Response.json({ user: { id: f.u } })
@@ -198,7 +195,10 @@ test('lost HTTP acknowledgement retries the same ID on an open socket and create
     done.resolve()
     return Response.json(reply.json(), { status: reply.statusCode })
   }
-  const result = await client.instruct(f.p, '메모: 회의 준비')
+  const result = await client.instruct(
+    f.p,
+    JSON.stringify([['write_issues', { issues: [{ title: '회의 준비' }] }]])
+  )
   assert(result.queued)
   assert.equal(client.queued, 1)
   await b.tick(999)
@@ -210,11 +210,10 @@ test('lost HTTP acknowledgement retries the same ID on an open socket and create
   assert(b.posted.every((item) => item.id === result.id))
   assert.equal(client.queued, 0)
   assert.equal(b.sockets.length, 1)
-  assert.equal(decisions, 1)
+  // Once for the tool and once for the words after it.
+  assert.equal(asked.length, 2)
   assert.equal(f.events.filter((e) => e.type === 'aibo:reply').length, 1)
-  const cards = await f.app.inject({ url: f.base + '/projects/' + f.p + '/board' })
-  assert.equal(cards.json().length, 1)
-  assert.equal(cards.json()[0].payload.text, '회의 준비')
+  assert.deepEqual(await f.db.rows(sql`SELECT title FROM issues`), [{ title: '회의 준비' }])
 })
 
 test('transient HTTP retries are bounded while online, then reconnect resumes FIFO', async (t) => {
