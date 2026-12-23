@@ -5,11 +5,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { BoardCard, ServerEvent } from '@aibo/protocol'
 import { connect, sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
-import { assistant } from '../src/assistant/index.ts'
-import type { Planner } from '../src/assistant/brain-tools.ts'
-import type { Decision } from '../src/assistant/toolkit.ts'
+import { installAssistant } from '../src/assistant/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installSecurity } from '../src/security/index.ts'
+import { standIn } from './stand-in-endpoint.ts'
 
 const ref = { refType: 'drive', refId: 'old_1-Ab' }
 const legacy = {
@@ -34,25 +33,11 @@ async function fixture(t: TestContext) {
     process.env = env
   })
   const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
-  let modelCalls = 0
-  const script: Decision[] = []
-  const decide: Planner = async (_actor, turn) => {
-    assert.equal(turn.selected, 1)
-    assert.equal(turn.history.length, 0)
-    assert(!/private|old_1-Ab|legacy|secret/.test(JSON.stringify(turn)))
-    const decision = script.shift()
-    assert(decision, 'Unexpected planner call')
-    return decision
-  }
-  const synth = async () => {
-    modelCalls++
-    return 'model'
-  }
   const events: ServerEvent[] = []
   const app = await createApp(db, [
     installSecurity,
     installDesk,
-    assistant({}, synth, decide),
+    installAssistant,
     async ({ security }) => {
       const publish = security.publish
       security.publish = async (to, event) => {
@@ -80,8 +65,11 @@ async function fixture(t: TestContext) {
         : new Response(null, { status: 403 })
   }
   // app.inject needs no network. Intercept every outbound request, including the OAuth exchange.
+  const network = globalThis.fetch
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
+    // The model and the tools of the app are on this computer.
+    if (url.hostname === '127.0.0.1') return network(input, init)
     if (init.redirect !== 'error') invalid++
     if (url.href === 'https://oauth2.googleapis.com/token') {
       const params = init.body as URLSearchParams
@@ -175,6 +163,7 @@ async function fixture(t: TestContext) {
     author.api(path, { cardType: 'live_ref', payload }, status)
   await author.link()
   return {
+    app,
     db,
     events,
     account,
@@ -186,14 +175,15 @@ async function fixture(t: TestContext) {
     author,
     google,
     calls,
-    script,
-    stats: () => ({ modelCalls, peak, refreshes })
+    stats: () => ({ peak, refreshes })
   }
 }
 
 test('Drive board protects stored, broadcast, selected, legacy and moved metadata across readers', async (t) => {
-  const { db, events, account, ws, root, path, id, pin, author, google, calls, stats, script } =
-    await fixture(t)
+  const { asked } = await standIn(t)
+  const { app, db, events, account, ws, root, path, id, pin, author, google, calls } = await fixture(t)
+  // The model reaches the tools of the app over this computer.
+  await app.listen({ port: 0, host: '127.0.0.1' })
   const member = await account('member')
   const saved = await pin(legacy)
   assert.deepEqual(saved.payload, ref)
@@ -243,19 +233,19 @@ test('Drive board protects stored, broadcast, selected, legacy and moved metadat
   unavailable(moved)
   assert.equal(moved.x, 313)
   assert.deepEqual(await stored(), ref)
-  script.push({ name: 'review', args: { source: 'selection' } })
-  const reply = await author.api(root + '/instructions', {
+  // Whoever can't open the file learns nothing of it from their Aibo either.
+  await member.api(root + '/instructions', {
     id: randomUUID(),
     projectId: id,
-    prompt: '선택한 자료',
+    prompt: JSON.stringify([
+      ['read', { things: [saved.id] }],
+      ['read', { things: ['canvas'] }]
+    ]),
     blockIds: [saved.id]
   })
-  assert.equal(script.length, 0)
-  assert.equal(reply.links[0].id, saved.id)
-  assert.match(reply.text, /Google Drive 문서/)
-  assert.doesNotMatch(reply.text, /private|old_1-Ab|legacy|secret/)
-  assert.equal(stats().modelCalls, 0)
-  assert.deepEqual(calls, ['member/' + ref.refId, 'author/' + ref.refId])
+  const told = asked.at(-1)!.messages.filter((message) => message.role !== 'system')
+  assert.equal(told.filter((message) => message.role === 'tool').length, 2)
+  assert.doesNotMatch(JSON.stringify(told), /private|old_1-Ab|legacy|secret|invalid\.example/)
   google.file = async (name, id) =>
     Response.json({
       id,
