@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, open, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { access, open, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join, relative, resolve } from 'node:path'
+import { delimiter, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { AgentChoice } from '@aibo/protocol'
-import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor } from '../contract.ts'
 
