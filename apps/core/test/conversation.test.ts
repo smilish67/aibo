@@ -16,7 +16,12 @@ import { join } from 'node:path'
 import { fixture } from './fixture.ts'
 import { connect, sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
-import { installConversation, saveTurn } from '../src/assistant/conversation.ts'
+import {
+  earlierAnswer,
+  earlierTurns,
+  installConversation,
+  saveTurn
+} from '../src/assistant/conversation.ts'
 import { insertCard } from '../src/desk/board.ts'
 import type { Actor, Context } from '../src/contract.ts'
 
@@ -163,7 +168,7 @@ test('Undo expires within twelve seconds and cannot be replayed in a reconstruct
   assert.deepEqual(await get(), [])
 })
 
-test('Undo redacts revoked results on disk and keeps access proofs for subsequent reads', async (t) => {
+test('Undo never writes back the words that led to something gone by now', async (t) => {
   const { ctx, db, actor, p, clear, undo, dir, get } = await setup(t)
   for (const id of ['revoked', 'retained']) {
     await insertCard(db, actor, p, {
@@ -174,30 +179,38 @@ test('Undo redacts revoked results on disk and keeps access proofs for subsequen
     })
     await saveTurn(ctx, actor, p, {
       ...turn(id),
-      access: { cards: [id], issues: [], discussions: [], categories: [] }
+      reply: { text: '답변 ' + id, links: [{ kind: 'report', projectId: p, id, label: id }] }
     })
   }
-  await saveTurn(ctx, actor, p, {
-    ...turn('link'),
-    restricted: true,
-    reply: {
-      text: 'private',
-      links: [{ kind: 'report', projectId: p, id: 'revoked', label: 'private' }]
-    }
-  })
-  assert.equal((await get())[2].links.length, 1)
   const token = await clear()
   assert.ok(token)
   await db.rows(sql`UPDATE board_cards SET removed_at='removed' WHERE id='revoked'`)
   assert.equal(await undo(token), 200)
   const raw = await readFile(join(dir, (await readdir(dir))[0]), 'utf8')
   assert.ok(!raw.includes('답변 revoked') && !raw.includes('질문 revoked'))
-  assert.equal((await get())[1].text, '답변 retained')
-  await db.rows(sql`UPDATE board_cards SET removed_at=NULL WHERE id='revoked'`)
-  await db.rows(sql`UPDATE board_cards SET removed_at='removed' WHERE id='retained'`)
+  const [revoked, retained] = await get()
+  assert.deepEqual(revoked, { id: 'revoked', restricted: true })
+  assert.equal(retained.text, '답변 retained')
+})
+
+test('An answer that an earlier version kept with what it was read from is not shown', async (t) => {
+  const { ctx, actor, p, dir, get, clear, undo } = await setup(t)
+  await saveTurn(ctx, actor, p, turn('old'))
+  const path = join(dir, (await readdir(dir))[0])
+  const stored = JSON.parse(await readFile(path, 'utf8'))
+  stored.turns[0].access = { cards: [], issues: [], discussions: [], categories: [] }
+  await writeFile(path, JSON.stringify(stored))
+  assert.deepEqual(await get(), [{ id: 'old', restricted: true }])
+  assert.deepEqual(await earlierTurns(ctx, actor, p), [])
+  assert.equal(await earlierAnswer(ctx, actor, p, 'old'), '')
+  await saveTurn(ctx, actor, p, turn('new'))
+  assert.ok(!(await readFile(path, 'utf8')).includes('답변 old'))
+  const token = await clear()
+  assert.ok(token)
+  assert.equal(await undo(token), 200)
   assert.deepEqual(
-    await get(),
-    ['revoked', 'retained', 'link'].map((id) => ({ id, restricted: true }))
+    (await get()).map((row: { id: string }) => row.id),
+    ['old', 'new']
   )
 })
 
