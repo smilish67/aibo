@@ -31,7 +31,7 @@ type Session = {
 /** What the person has to do on a page before it goes on. */
 type Waits = 'login' | 'code' | 'nothing'
 type Opened = {
-  /** What was done, or why nothing was. */
+  /** Why there is no tab, or what happened to it. */
   text: string
   target?: { tabId: string }
   waits?: Exclude<Waits, 'nothing'>
@@ -262,7 +262,8 @@ async function ownPage(
   const waits =
     server.waiting(entry.id, u.href) ?? (await load(ctx, server, a, p, entry.id, tabId, u.href))
   return {
-    text: tr('Added a web tab on this PC.'),
+    // The page speaks for itself. Words are for when there is none.
+    text: '',
     target: { tabId },
     ...(waits === 'nothing' ? {} : { waits })
   }
