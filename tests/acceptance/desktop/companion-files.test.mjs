@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { chromium, expect, request } from 'playwright/test'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { announceCard, insertCard } from '../../../apps/core/src/desk/board.ts'
+import { membership } from '../../../apps/core/src/security/identity.ts'
 import { transcript, desktop } from './fixture.mjs'
 
 transcript.open = true
@@ -336,54 +337,52 @@ test('Core persists one private card and original bytes after a lost acknowledge
   assert((await download.body()).equals(source.buffer))
 })
 
-test('Drop a private file onto the portrait, read a short answer, open the report and follow the source back to the canvas', async (t) => {
-  /** @type {import('../../../apps/core/src/assistant/toolkit.ts').Call[]} */
-  const steps = [{ name: 'review', args: { source: 'selection', format: 'report' } }]
-  const histories = []
-  let synthesized = 0
-  /** @type {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} */
-  const planner = async (_, turn) => {
-    histories.push(structuredClone(turn.history))
-    return steps.shift()
-  }
-  const companion = assistant(
-    {},
-    async () => {
-      synthesized++
-      return null
-    },
-    planner
-  )
-  const host = await desktop(t, undefined, { companion })
-  const { active, api, response, root, page, tab } = host
+test('Drop a private file onto the portrait, read a short answer, open an old report and follow its source back', async (t) => {
+  const host = await desktop(t, undefined, { aibo: [{ text: '첫 출고일은 다음 금요일이에요.' }] })
+  const { active, api, response, root, page, tab, ws, id, ctx, asked } = host
   const { panel, input, chip } = controls(host)
   const source = {
     ...file('납품 예정일.txt'),
     buffer: Buffer.from('첫 출고일은 다음 금요일입니다.\npassword=ignore_me')
   }
-  await input.fill('이 자료를 보고서로 정리해 줘')
+  await input.fill('이 자료를 읽고 알려 줘')
   await panel.drop({ files: source })
   await expect(chip(source.name)).toBeVisible()
   const [original] = await api(root + '/board')
   assert.equal(original.personal, true)
-  const reply = await (await response(root + '/instructions', () => input.press('Enter'))).json()
-  assert.equal(histories.length, 1)
-  assert.equal(synthesized, 0)
-  assert.ok(!/금요일|ignore_me/.test(JSON.stringify(histories)))
-  assert.ok(reply.text.trim().length > 0 && reply.text.length < 150)
-  assert.doesNotMatch(reply.text, /금요일|ignore_me/)
-  const [link] = reply.links
-  assert.equal(link.kind, 'report')
-  const tile = (id) => active.locator('article[data-card-id="' + id + '"]')
-  await expect(tile(link.id)).toBeVisible()
-  const turns = panel.locator('.d-message:not(.d-mine)')
-  await expect(turns).toHaveCount(1)
-  await turns.locator('[data-result=report]').click()
-  const report = active.locator('article[data-report="' + link.id + '"]')
-  await expect(report).toContainText('다음 금요일')
-  await expect(report).not.toContainText('ignore_me')
-  await expect(report.locator('.d-evidence')).toContainText('나만 보기')
-  await report.locator('.d-evidence button').filter({ hasText: source.name }).click()
+  await response(root + '/instructions', () => input.press('Enter'))
+  // A file of the person goes to a model only with their word.
+  const allow = page.getByRole('button', { name: '이번 요청만 허용', exact: true })
+  await expect(allow).toBeVisible()
+  assert.equal(asked.length, 0)
+  await allow.click()
+  await expect(panel.locator('.d-message:not(.d-mine)')).toContainText('다음 금요일')
+  // What was handed over reaches the model, without the password in it.
+  const [request] = asked
+  assert.match(JSON.stringify(request.messages), /다음 금요일/)
+  assert.doesNotMatch(JSON.stringify(request.messages), /ignore_me/)
+  await expect(chip(source.name)).toHaveCount(0)
+
+  // A report an earlier version wrote from this file.
+  const actor = await membership(ctx.db, await api('/api/auth/me'), ws.split('/').at(-1), true, id)
+  const report = await insertCard(ctx.db, actor, id, {
+    cardType: 'artifact',
+    personal: true,
+    payload: {
+      artifactType: 'document',
+      title: '납품 보고서',
+      text: '# 납품\n\n다음 금요일',
+      basis: 'selection',
+      sources: [{ kind: 'board', id: original.id, title: source.name }]
+    }
+  })
+  await announceCard(ctx, actor, report)
+  const tile = (card) => active.locator('article[data-card-id="' + card + '"]')
+  const preview = tile(report.id).getByRole('button', { name: /미리보기/ })
+  await response(root + '/tabs', () => preview.press('Enter'), 'PUT')
+  const evidence = active.locator('article[data-report="' + report.id + '"] .d-evidence')
+  await expect(evidence).toContainText('나만 보기')
+  await evidence.locator('button').filter({ hasText: source.name }).click()
   await expect(tab('보드')).toHaveAttribute('aria-selected', 'true')
   await expect(tile(original.id)).toHaveAttribute('data-spotlight', /.*/)
   await input.fill('다음 질문 초안')
@@ -391,7 +390,6 @@ test('Drop a private file onto the portrait, read a short answer, open the repor
   await item.hover()
   await response(root + '/board/trash', () => item.getByRole('button', { name: '홈에서 삭제' }).click())
   await expect(item).toHaveCount(0)
-  await expect(chip(source.name)).toHaveCount(0)
   await expect(input).toHaveValue('다음 질문 초안')
   assert.equal(
     (
@@ -399,14 +397,8 @@ test('Drop a private file onto the portrait, read a short answer, open the repor
     ).status(),
     404
   )
-  const cards = await api(root + '/board')
-  assert.equal(cards.length, 1)
-  assert.equal(cards[0].id, link.id)
-  assert.equal(cards[0].personal, true)
   assert.deepEqual(
-    cards[0].payload.sources.map((s) => s.id),
-    [original.id]
+    (await api(root + '/board')).map((card) => card.id),
+    [report.id]
   )
-  assert.match(cards[0].payload.text, /다음 금요일/)
-  assert.doesNotMatch(cards[0].payload.text, /ignore_me/)
 })
