@@ -8,7 +8,7 @@ import { desktop } from './fixture.mjs'
 
 process.env.AIBO_DESKTOP_TOKEN = 'a'.repeat(64)
 // No agent of this PC may answer for the test.
-process.env.PATH = '/usr/bin:/bin'
+process.env.PATH = '/nonexistent'
 process.env.HOME = '/nonexistent'
 
 async function open(t) {

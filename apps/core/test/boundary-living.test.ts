@@ -20,7 +20,7 @@ import { createAgentSession, type AgentEvents } from '../src/agents/session.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWorkSessions, workSessions } from '../src/desktop/work-sessions.ts'
 import { installWork } from '../src/work/index.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 import { windowProcess } from './stand-in-pc.ts'
 
@@ -34,22 +34,20 @@ before(async () => {
   process.env.PATH = join(root, 'bin')
   // No previews or DNS. Only the private copy of the stand-in has these pipe failures.
   const source = (await readFile(join(import.meta.dirname, 'stand-in-aibo.cjs'), 'utf8'))
+    .replaceAll("'./stand-in-", `'${import.meta.dirname}/stand-in-`)
     .replace(
-      '    await (tools ? aibo(text)',
+      '  await (tools ? aibo(text)',
       `
-    if (text === 'silent') return say('시작')
-    if (text === 'waiting') {
-      await permission({name:'run_command', title:'검사'})
-      return ok({stopReason:'end_turn'})
-    }
-    if (text === 'long tool') {
-      step('one', 'search', {}, 'in_progress')
-      return step('one', 'search', {query:'more'}, 'in_progress')
-    }
-    await (tools ? aibo(text)`
+  if (text === 'silent') return say('시작'), new Promise(() => {})
+  if (text === 'waiting') return wire.permit('검사')
+  if (text === 'long tool') {
+    wire.search('one', '', false)
+    wire.search('one', 'more', false)
+    return new Promise(() => {})
+  }
+  await (tools ? aibo(text)`
     )
     .replaceAll('https://one.example/', 'offline:')
-    .replace("state: 'authenticated'", "state: process.env.FIXTURE_LOGIN || 'authenticated'")
     .replace(
       "if (name === 'say') say(value)",
       `

@@ -14,7 +14,7 @@ import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { asking } from './asking.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 
 test('Aibo writes issues and documents', { skip: process.platform === 'win32' }, async (t) => {

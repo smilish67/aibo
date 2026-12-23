@@ -13,7 +13,7 @@ import { installDesktop } from '../src/desktop/index.ts'
 import { scrub } from '../src/secrets.ts'
 import { membership } from '../src/security/identity.ts'
 import { installWork } from '../src/work/index.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 import { excel } from './office-files.ts'
 

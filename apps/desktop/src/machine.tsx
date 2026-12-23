@@ -226,9 +226,19 @@ type ChoiceProps = {
   agentOnly?: boolean
   label?: string
   choices?: Map<string, AgentChoice>
-  catalogs?: WeakMap<ExecutionMachine, Model[]>
+  catalogs?: Catalogs
 }
 type Model = { id: string; name: string }
+/** The agents that say which models they have. */
+const lists = (agent: string) => agent === 'agy' || agent === 'codex'
+/** The lists that were read, for each agent on each machine. */
+type Catalogs = WeakMap<ExecutionMachine, Map<string, Model[]>>
+/** Whether a list that was read does not have this model. */
+const missing = (catalogs: Catalogs, machine: ExecutionMachine, agent: string, model: string) =>
+  catalogs
+    .get(machine)
+    ?.get(agent)
+    ?.some((item) => item.id === model) === false
 
 function BrainCheck({ host, agent, model }: { host: string; agent: 'agy' | 'codex'; model: string }) {
   const { client, root } = useHost()
@@ -307,34 +317,45 @@ export function AgentPicker({
   const agents = machine?.agents.filter((id) => !brain || id === 'agy' || id === 'codex') ?? []
   const localChoices = useRef(new Map<string, AgentChoice>())
   const remembered = choices ?? localChoices.current
-  const localCatalogs = useRef(new WeakMap<ExecutionMachine, Model[]>())
+  const localCatalogs = useRef<Catalogs>(new WeakMap())
   const known = catalogs ?? localCatalogs.current
-  const [items, update] = useState<Model[] | null>()
+  const [loaded, update] = useState<{ of: string; items: Model[] | null }>()
   const [retry, load] = useState(0)
-  const agy = selected.agent === 'agy' && agents.includes('agy')
+  const agent = selected.agent
+  const listed = lists(agent) && agents.includes(agent)
+  const agy = listed && agent === 'agy'
+  const of = host + '/' + agent
+  // A list that came for another choice says nothing about this one.
+  const items = loaded?.of === of ? loaded.items : undefined
   // An omitted brain model means Neon in Core, whereas a terminal inherits AGY's own default.
   const model = selected.model ?? (brain && agy ? 'gemini-4-neon-high' : '')
-  const stale =
-    agy && !!model && machine && known.get(machine)?.some((item) => item.id === model) === false
-  const manual = brain && agy && items !== undefined && !items?.length && machine && !known.has(machine)
-  const invalid = brain && agy && !AgentChoice.shape.model.safeParse(model).success
+  const stale = listed && !!model && !!machine && missing(known, machine, agent, model)
+  const manual =
+    brain &&
+    listed &&
+    items !== undefined &&
+    !items?.length &&
+    machine &&
+    !known.get(machine)?.has(agent)
+  const invalid = brain && listed && !!model && !AgentChoice.shape.model.safeParse(model).success
   useEffect(() => {
     update(undefined)
-    if (!agy || !machine) return
+    if (!listed || !machine) return
     const controller = new AbortController()
-    const path = root + '/desktop/models?host=' + encodeURIComponent(host)
+    const path = root + '/desktop/models?host=' + encodeURIComponent(host) + '&agent=' + agent
     client.request<Model[]>(path, { signal: controller.signal }).then(
       (list) => {
         if (controller.signal.aborted) return
-        if (list.length) known.set(machine, list)
-        update(list)
+        if (list.length) known.set(machine, new Map(known.get(machine)).set(agent, list))
+        update({ of, items: list })
       },
       () => {
-        if (!controller.signal.aborted) update(null)
+        if (!controller.signal.aborted) update({ of, items: null })
       }
     )
     return () => controller.abort()
-  }, [client, root, host, agy, retry, machine, known])
+  }, [client, root, host, agent, listed, retry, machine, known])
+  const usual = tr("{names}'s default", { names: listed ? names[agent] : '' })
   return (
     <div className="pc-pair">
       <label>
@@ -377,13 +398,13 @@ export function AgentPicker({
         <label>
           {rich('Model{note}', {
             note:
-              agy && !manual ? (
+              listed && !manual ? (
                 <select
                   value={model}
                   ref={(el) => el?.setCustomValidity(stale ? tr('Choose a model from the list.') : '')}
                   onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
                 >
-                  {!brain && <option value="">{tr("AGY's default")}</option>}
+                  {(!brain || !agy) && <option value="">{usual}</option>}
                   {model && !items?.some((i) => i.id === model) && (
                     <option value={model} disabled={!!stale}>
                       {modelLabel(model)}
@@ -401,7 +422,7 @@ export function AgentPicker({
                   pattern="[A-Za-z0-9][a-zA-Z0-9._:\/\-]{0,119}"
                   title={tr('Type a model ID that starts with a letter or digit.')}
                   maxLength={120}
-                  placeholder={manual ? 'Gemini Neon (High)' : tr("The agent's default")}
+                  placeholder={manual ? (agy ? 'Gemini Neon (High)' : usual) : tr("The agent's default")}
                   value={selected.model ?? ''}
                   onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
                 />
@@ -409,7 +430,7 @@ export function AgentPicker({
           })}
         </label>
       )}
-      {agy && (
+      {listed && (
         <button
           type="button"
           className="pc-reload"
@@ -421,7 +442,7 @@ export function AgentPicker({
           <RefreshCw size={15} />
         </button>
       )}
-      {agy &&
+      {listed &&
         (items === undefined ? (
           <small role="status">{tr('Looking for models.')}</small>
         ) : invalid ? (
@@ -438,11 +459,15 @@ export function AgentPicker({
           </small>
         ) : items === null ? (
           <small role="status">
-            {tr("Couldn't load the models. Check that AGY is logged in there.")}
+            {tr("Couldn't load the models. Check that {names} is logged in there.", {
+              names: names[agent]
+            })}
           </small>
         ) : !items.length ? (
           <small role="status">
-            {tr('The list of models is empty. Check that AGY is logged in, then load it again.')}
+            {tr('The list of models is empty. Check that {names} is logged in, then load it again.', {
+              names: names[agent]
+            })}
           </small>
         ) : stale ? (
           <small role="status">
@@ -501,7 +526,7 @@ function Settings({
   const brainModels = useRef(new Map<string, AgentChoice>())
   const sessionModels = useRef(new Map<string, AgentChoice>())
   // A successful rescan replaces the machine objects, retiring their model lists.
-  const catalogs = useRef(new WeakMap<ExecutionMachine, Model[]>())
+  const catalogs = useRef<Catalogs>(new WeakMap())
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -525,11 +550,7 @@ function Settings({
       select(tab)
       return false
     }
-    if (
-      agent === 'agy' &&
-      model &&
-      catalogs.current.get(machine)?.some((item) => item.id === model) === false
-    ) {
+    if (model && missing(catalogs.current, machine, agent, model)) {
       select(tab)
       return false
     }
@@ -560,8 +581,8 @@ function Settings({
           label={tr('Save')}
           submit={async () => {
             // The other settings page is unmounted, so native form validation cannot see it.
-            if (!checkChoice('brain', brain.host, brainAgent, brain.model ?? 'gemini-4-neon-high'))
-              return
+            const spoken = brain.model ?? (brainAgent === 'agy' ? 'gemini-4-neon-high' : undefined)
+            if (!checkChoice('brain', brain.host, brainAgent, spoken)) return
             if (!checkChoice('agents', draft.preferredHost, draft.session.agent, draft.session.model))
               return
             await pc.save(draft)
@@ -786,7 +807,8 @@ function Settings({
   )
 }
 export function defaultSession(m?: ExecutionMachine): AgentChoice {
-  return m?.agents.includes('agy') ? { agent: 'agy', model: 'gemini-4-neon-high' } : { agent: 'shell' }
+  if (m?.agents.includes('agy')) return { agent: 'agy', model: 'gemini-4-neon-high' }
+  return { agent: m?.agents.includes('codex') ? 'codex' : 'shell' }
 }
 /** Nothing can answer yet. Say so where the person is about to talk. */
 export function ConnectAgent() {

@@ -1,9 +1,9 @@
 import { mkdir, readlink, rm, symlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { launch, type Launch } from '../desktop/host.ts'
-import { addresses, agentCwd, speaker, type Speaker } from './lines.ts'
-import { UsageLimit, type AgentStep, type AgentUsage, type Way } from './session.ts'
+import { addresses, agentCwd, speaker, UsageLimit, type Speaker } from './lines.ts'
+import type { AgentStep, AgentUsage, Link, Way } from './session.ts'
 
 // Codex as an app would run it: `codex app-server`, which has a protocol of its own.
 
@@ -11,9 +11,14 @@ import { UsageLimit, type AgentStep, type AgentUsage, type Way } from './session
 // has no business in a conversation with Aibo, and Codex notes every folder it works in. So Aibo's
 // has a home of its own. Only the login is the same file: a copy would go stale at the next renewal
 // and sign the other one out.
+// The narrow mask is for that folder alone. What Codex writes into the project is as the user's own.
 const inWsl =
-  'home="${XDG_DATA_HOME:-$HOME/.local/share}/aibo/codex"; umask 077; mkdir -p "$home" && ln -sfn "${CODEX_HOME:-$HOME/.codex}/auth.json" "$home/auth.json" && CODEX_HOME="$home" exec "$@"'
-async function atHome(data: string, host: string, cmd: Launch): Promise<[Launch, NodeJS.ProcessEnv]> {
+  'home="${XDG_DATA_HOME:-$HOME/.local/share}/aibo/codex"; (umask 077; mkdir -p "$home") && ln -sfn "${CODEX_HOME:-$HOME/.codex}/auth.json" "$home/auth.json" && CODEX_HOME="$home" exec "$@"'
+export async function atHome(
+  data: string,
+  host: string,
+  cmd: Launch
+): Promise<[Launch, NodeJS.ProcessEnv]> {
   if (host !== 'local') {
     const at = cmd.args.indexOf('--exec') + 1
     const args = [...cmd.args.slice(0, at), '/bin/sh', '-c', inWsl, 'aibo', ...cmd.args.slice(at)]
@@ -149,6 +154,51 @@ const nothing: Spent = {
   totalTokens: 0
 }
 
+/** The program at work in that home, ready for what it is asked. */
+async function appServer(
+  data: string,
+  host: string,
+  folder: string,
+  link: Pick<Link, 'signal' | 'stop' | 'alive'>,
+  hear: Parameters<typeof speaker>[2]
+) {
+  const cmd = await launch(host, 'codex', ['app-server'], folder)
+  const cwd = await agentCwd(host, cmd, link.signal)
+  const [start, env] = await atHome(data, host, cmd)
+  const peer = speaker(start, link, hear, {}, env)
+  await peer.request('initialize', {
+    clientInfo: { name: 'aibo', title: 'Aibo', version: '1' },
+    capabilities: { experimentalApi: true, requestAttestation: false }
+  })
+  peer.write({ method: 'initialized' })
+  return { peer, cwd }
+}
+
+/** The models it offers to choose from, in its own order. */
+export async function codexModels(data: string, host: string, signal?: AbortSignal) {
+  const over = new AbortController()
+  const link = {
+    signal: AbortSignal.any([over.signal, AbortSignal.timeout(22_000), ...(signal ? [signal] : [])]),
+    stop: (error: Error) => over.abort(error),
+    alive() {}
+  }
+  try {
+    const { peer } = await appServer(data, host, tmpdir(), link, () => {})
+    const listed: { id: string; displayName: string; hidden?: boolean }[] = []
+    let cursor: string | undefined
+    do {
+      const page = await peer.request<any>('model/list', cursor ? { cursor } : {})
+      listed.push(...page.data)
+      cursor = page.nextCursor
+    } while (cursor)
+    return listed
+      .filter(({ hidden }) => !hidden)
+      .map(({ id, displayName }) => ({ id: String(id), name: String(displayName ?? '') }))
+  } finally {
+    over.abort()
+  }
+}
+
 export const codex: Way = {
   notes: () => [
     'Your answers are heard, not read: whole sentences, without Markdown, lists, links or file paths.'
@@ -252,23 +302,11 @@ export const codex: Way = {
 
     return {
       async open() {
-        const { signal } = link
-        const cmd = await launch(host, 'codex', ['app-server'], folder)
-        const cwd = await agentCwd(host, cmd, signal)
-        const [start, env] = await atHome(data, host, cmd)
-        peer = speaker(
-          start,
-          link,
-          ({ id, method, params }) =>
-            id === undefined ? told(method, params) : void asked(id, method, params),
-          {},
-          env
+        const server = await appServer(data, host, folder, link, ({ id, method, params }) =>
+          id === undefined ? told(method, params) : void asked(id, method, params)
         )
-        await peer.request('initialize', {
-          clientInfo: { name: 'aibo', title: 'Aibo', version: '1' },
-          capabilities: { experimentalApi: true, requestAttestation: false }
-        })
-        peer.write({ method: 'initialized' })
+        peer = server.peer
+        const { cwd } = server
         const login = await peer.request<any>('account/read', { refreshToken: false })
         if (!login.account && login.requiresOpenaiAuth) throw Error('login_required')
         const { thread } = await peer.request<any>('thread/start', {

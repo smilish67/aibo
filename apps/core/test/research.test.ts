@@ -14,7 +14,7 @@ import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { sql } from '../db/connect.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 
 const two = (a: string, b: string) => ({

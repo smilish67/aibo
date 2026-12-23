@@ -1,6 +1,7 @@
 import { AgentChoice, type BrainChoice } from '@aibo/protocol'
 import { agy } from './agy.ts'
 import { codex } from './codex.ts'
+import { UsageLimit } from './lines.ts'
 
 // The agent that plays Aibo can be one of several. What is true of every one of them stands here:
 // one conversation, one thing at a time, and how long silence is borne. How a kind of agent is
@@ -46,12 +47,7 @@ export type AgentEvents = {
   permission: (request: AgentPermission) => Promise<boolean>
 }
 
-/** The allowance of the model is used up. `until` is when it is free again, as far as that is known. */
-export class UsageLimit extends Error {
-  constructor(readonly until?: Date) {
-    super('usage_limit')
-  }
-}
+export { UsageLimit }
 
 /** The agents that can be Aibo. */
 export type AgentKind = Exclude<BrainChoice['agent'], 'off'>
