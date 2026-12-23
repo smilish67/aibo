@@ -1,7 +1,48 @@
 ---
 name: aibo
-description: Running a whole piece of work in the app, from the first idea over research, plan and issues to the result. For anything that touches more than one or two things.
+description: Carrying a whole piece of work through this app, and knowing the app itself. Read it before you turn an idea, notes or a document into a plan and issues, set up or reorganise a project, bring a plan up to date, give an overview, or explain what the app can do and where. Not for one issue, one lookup or small talk.
 metadata:
   tools: set_up put_on_canvas arrange_canvas put_away
 ---
-To be written.
+
+# Carrying work through the app
+
+Work goes from thinking it over, through finding out and deciding, to doing, checking and remembering. Take it up where it stands. Skip the steps it does not need.
+
+## One place for each thing
+
+- What somebody has to do is an issue. Its state, its person and its date live there and nowhere else.
+- What has to be read again is a document: what the work is for, a decision with its reasons, what came out. It names the issues that follow from it by number and does not list them again. Two lists of the same thing drift apart.
+- What is better seen or touched than read is a view that draws itself from the issues.
+- How the user likes things is a memory.
+- Look for a thing before you make it. What is there is changed, also when it has another name or covers only half.
+
+## From words to issues
+
+1. Read all of the source, and what the project already has about it.
+2. Look for three kinds of things in it: what somebody has to do, what was decided, what stayed open.
+3. What has to be done becomes an issue that one person can finish and anybody can tell whether it is done. The title says in a few words what will be there. The description holds only what the title leaves out: why, when it counts as done, what is known already.
+4. A decision changes what is there. Follow it through: which issues are over, which move, which are wrong now, what has to be done because of it. Do that in the same go.
+5. What stayed open you do not decide. Name it at the end.
+6. Person, date, cycle and priority come from the source. A part belongs to the same person and cycle as the whole, unless something says otherwise. Where nothing says it, leave it empty and say that it is empty. Never make one up.
+7. Write everything in one call: first the whole, then its parts with `#1` as their parent.
+
+## Keeping a plan true
+
+- When a date moves, look at what builds on it, and say what no longer fits. Move that too only if you were asked to bring the plan in order.
+- What is dropped is cancelled with one line that says why. The bin is for mistakes.
+- When work is finished, its issue is, too. Check what came out before you close it.
+
+## An overview
+
+Who asks how things stand wants to know what needs them. Begin with that: what is late or will be, what nobody has taken, what waits for a decision, what contradicts itself. Then what moves. Leave out what simply goes its way. Two or three sentences do. Make a document or a view only when they want to keep it, watch it or show it to somebody.
+
+## At the end
+
+Say what is so now and what only the user can settle. Do not list what you did, they see it.
+
+## Read on when you need it
+
+- `app`: what a person can do in the app and where, on the PC and on the phone, and what you cannot do for them. For questions about the app, and before you tell somebody where to press.
+- `canvas`: arranging and tidying the canvas.
+- `channels`: summing up conversations, answering people, passing something on.

@@ -25,8 +25,8 @@ const schema = ({ args }: Tool) => {
   const { $schema, ...parameters } = z.toJSONSchema(args, { io: 'input' })
   return parameters
 }
-export function toolbox(shared: Shared, skills: Map<string, Skill>, place: Place) {
-  const all: Tools = {
+export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) {
+  const own: Tools = {
     ...lookTools(shared),
     ...showTools(shared),
     ...issueTools(shared),
@@ -34,7 +34,6 @@ export function toolbox(shared: Shared, skills: Map<string, Skill>, place: Place
     ...talkTools(shared),
     ...memoryTools(shared),
     ...undoTools(shared),
-    ...skillTools(skills, signatures),
     ...placeTools(shared),
     ...dayTools(shared),
     ...canvasTools(shared),
@@ -43,7 +42,12 @@ export function toolbox(shared: Shared, skills: Map<string, Skill>, place: Place
     ...sessionTools(shared),
     ...handTools(shared)
   }
-  const tools = new Map(Object.entries(all).filter(([, spec]) => !spec.with || place[spec.with]))
+  const tools = new Map(Object.entries(own).filter(([, spec]) => !spec.with || place[spec.with]))
+  // Know-how about things it cannot do here would only lead it astray.
+  const skills = new Map(
+    [...know].filter(([, skill]) => !skill.tools.length || skill.tools.some((name) => tools.has(name)))
+  )
+  for (const [name, spec] of Object.entries(skillTools(skills, signatures))) tools.set(name, spec)
   /** The definitions of tools the agent has not got in front of it, short but complete. */
   function signatures(names: string[]) {
     const wanted = names.flatMap((name) => {
@@ -56,6 +60,7 @@ export function toolbox(shared: Shared, skills: Map<string, Skill>, place: Place
   }
   return {
     tools,
+    skills,
     /** How a call has to look, for one that did not. */
     shape: (name: string) => {
       const spec = tools.get(name)!

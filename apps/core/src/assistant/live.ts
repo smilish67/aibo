@@ -88,16 +88,16 @@ const shownTo = ({ name, type, data }: Handed) =>
         }
       }
 
-export function live(ctx: Context, skills: Map<string, Skill>) {
-  const researches = researchers(ctx)
+export function live(ctx: Context, know: Map<string, Skill>) {
+  const researches = researchers(ctx, know.get('research')?.references.looking)
   const looking = new Map<string, Research>()
   const entries = new Map<string, Entry>()
   const tokens = new Map<string, Entry>()
   const undo = installUndo(ctx)
   const onHand = hands(ctx)
-  const { tools, list, shape } = toolbox(
+  const { tools, skills, list, shape } = toolbox(
     { ctx, looking, researches, undo, describe },
-    skills,
+    know,
     handsAt(ctx)
   )
   const limit = 4
