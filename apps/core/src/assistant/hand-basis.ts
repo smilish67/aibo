@@ -55,9 +55,7 @@ export const reading = {
   picture: z
     .boolean()
     .optional()
-    .describe(
-      'Also see it with your own eyes: for layout, charts, maps, pictures. It comes with the next message, so stop right after this call, without a word'
-    )
+    .describe('Also see it with your own eyes: for layout, charts, maps, pictures')
 }
 
 /** What the person does themself, on the picture of it on their phone. */

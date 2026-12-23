@@ -16,6 +16,7 @@ import { z } from 'zod'
 import { Id } from '@aibo/protocol'
 import { everyWay, tr, word } from '@aibo/words'
 import { holdsSecret } from '../secrets.ts'
+import type { Actor, Context } from '../contract.ts'
 import type { Scope } from './files.ts'
 
 export const Kind = z.enum(['decision', 'preference', 'fact', 'lesson'])
@@ -499,3 +500,7 @@ export function vault(dataRoot: string, scope: Scope) {
   }
 }
 export type Vault = ReturnType<typeof vault>
+
+/** What Aibo keeps about the person it talks to. */
+export const memoryOf = (ctx: Context, { workspaceId, user }: Actor): Vault =>
+  vault(ctx.dataRoot, { workspaceId, userId: user.id })

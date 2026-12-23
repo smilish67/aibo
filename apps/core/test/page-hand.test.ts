@@ -418,9 +418,9 @@ test(
 
     await t.test('it sees a page with its own eyes when it wants to', async () => {
       const page = await cart()
-      const { text, said } = await ask([['look_at_page', { page, picture: true }]])
-      assert.match(said[0].message, /^The picture comes with the next message/)
-      assert.match(text, new RegExp('봤어요: image image/jpeg ' + shot.length))
+      const { said } = await ask([['look_at_page', { page, picture: true }]])
+      assert.match(said[0].message, /^The picture is with it/)
+      assert.deepEqual(said[0].seen, ['image image/jpeg ' + shot.length])
     })
 
     await t.test('a tab the person closes stays closed', async () => {

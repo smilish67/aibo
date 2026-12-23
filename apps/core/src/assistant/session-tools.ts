@@ -10,7 +10,7 @@ import { agentName, workSessions, type WorkSession } from '../desktop/work-sessi
 import type { Observation } from './brain-tools.ts'
 
 // Long work belongs to an agent of its own, so that the conversation goes on. These are Aibo's
-// hands for that: give work, look, say something, show it, end it.
+// hands for that: give work, look, say something, end it.
 const id = Id.describe('From sessions')
 export const sessionTools = {
   start_session: {
@@ -31,11 +31,6 @@ export const sessionTools = {
     description:
       'Say something to a session: a correction, the next step, an answer you are sure of. A session that has ended wakes up and goes on with the same conversation.',
     args: z.strictObject({ id, text: z.string().trim().min(1).max(12000) })
-  },
-  show_session: {
-    description:
-      'Open a session in front of the user, when they want to see it or have to answer it themselves.',
-    args: z.strictObject({ id })
   },
   end_session: {
     description: 'End a session, only when the user no longer wants it. Its conversation stays.',
@@ -122,7 +117,7 @@ export async function useSessions(
   a: Actor,
   p: string,
   call: SessionCall,
-  { show, started }: { show: (id: string) => void; started: (id: string) => void }
+  started: (id: string) => void
 ): Promise<Observation> {
   const work = workSessions(ctx)
   if (!work) return { status: 'refused', message: 'Sessions run only in the PC app.' }
@@ -159,10 +154,6 @@ export async function useSessions(
   const { id } = call.args
   const known = work.get(a, id)
   if (known.projectId !== p) return { status: 'refused', message: 'That session is in another project.' }
-  if (call.name === 'show_session') {
-    show(id)
-    return { status: 'displayed', message: 'It is open in front of the user.' }
-  }
   if (call.name === 'look_at_session') {
     const screen = await work.read(a, id)
     return {

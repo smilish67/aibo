@@ -49,6 +49,16 @@ type Options = {
   tools?: { url: string; token: string }
   instructions: string
 }
+/** Tools of a connected server go by a name of their own, such as mcp_aibo_find, or all through one
+ * that says which. A server whose name was taken already has a mark behind it. */
+function borrowed(name: unknown, args: any) {
+  const { ServerName, ToolName } = args ?? {}
+  const [, near, own] = /^mcp_(aibo(?:_[0-9a-f]{8})?|[^_]+)_(.+)$/.exec(String(name ?? '')) ?? []
+  const [server, tool] = near ? [near, own] : [ServerName, ToolName]
+  if (typeof server !== 'string' || typeof tool !== 'string') return
+  return { server: server.replace(/^aibo_[0-9a-f]{8}$/, 'aibo'), name: tool }
+}
+
 type Turn = {
   events: AgentEvents
   resolve: (reason: 'done' | 'cancelled') => void
@@ -110,7 +120,8 @@ export function createAgentSession({ host, model, folder, guard, tools, instruct
       : []
     const pick = (kind: string) => options.find((o) => o?.kind === kind)?.optionId
     const step = params?.toolCall
-    const { CommandLine: command, ServerName: server, ToolName: name } = step?.args ?? {}
+    const command = step?.args?.CommandLine
+    const tool = borrowed(step?.name, step?.args)
     let allowed = false
     if (turn) {
       turn.asked.add(String(step?.toolCallId ?? ''))
@@ -121,7 +132,7 @@ export function createAgentSession({ host, model, folder, guard, tools, instruct
           title: String(step?.title ?? '').slice(0, 4000),
           kind: String(step?.kind ?? 'other'),
           ...(typeof command === 'string' ? { command } : {}),
-          ...(typeof server === 'string' && typeof name === 'string' ? { tool: { server, name } } : {})
+          ...(tool ? { tool } : {})
         })
         .catch(() => false)
       asking--

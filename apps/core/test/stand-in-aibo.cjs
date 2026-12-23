@@ -19,6 +19,7 @@ const step = (toolCallId, kind, args, status) =>
   })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let tools,
+  known,
   held,
   stopped = false,
   asked = 0,
@@ -46,17 +47,37 @@ async function call(method, params) {
   })
   return JSON.parse(reply).result
 }
-/** As the real one does until its user tells it otherwise: every tool is asked for first. */
+/** As the real one does until its user tells it otherwise: every tool is asked for first. Those it has
+ * at hand go by a name of their own, the others through one that says which. */
 async function tool(name, args) {
-  const said = await permission({
-    name: 'call_mcp_tool',
-    title: 'MCP Tool ' + name,
-    args: { Arguments: args, ServerName: 'aibo', ToolName: name }
-  })
+  known ??= (await call('tools/list')).tools
+  const near = known.find((t) => t.name === name)?._meta?.['antigravity/alwaysLoad']
+  const said = await permission(
+    near
+      ? { name: 'mcp_aibo_' + name, title: name, args }
+      : {
+          name: 'call_mcp_tool',
+          title: 'MCP Tool ' + name,
+          args: { Arguments: args, ServerName: 'aibo', ToolName: name }
+        }
+  )
   if (said !== 'allow') throw Error('Nobody let Aibo use ' + name)
-  const result = await call('tools/call', { name, arguments: args })
-  const [facts, page] = result.content.map((part) => part.text)
-  return page === undefined ? JSON.parse(facts) : { ...JSON.parse(facts), page }
+  const { isError, content } = await call('tools/call', { name, arguments: args })
+  const [first, ...rest] = content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
+  const facts = first?.startsWith('{') ? JSON.parse(first) : undefined
+  const page = facts ? rest[0] : first
+  const seen = content.filter((part) => part.type !== 'text').map(described)
+  return {
+    status: isError ? 'refused' : 'result',
+    ...facts,
+    ...(page === undefined ? {} : { page }),
+    ...(seen.length ? { seen } : {})
+  }
+}
+/** A picture or a page as it reached the agent. */
+function described(part) {
+  const { mimeType, data, blob } = part.resource ?? part
+  return part.type + ' ' + mimeType + ' ' + Buffer.from(data ?? blob, 'base64').length
 }
 async function gather(verdicts) {
   for (;;) {
@@ -77,8 +98,6 @@ async function aibo(text) {
     news = text.split('App notice: ').at(-1)
     return say('소식을 들었어요.')
   }
-  // What it asked to look at comes with a message of its own.
-  if (text.includes('what you wanted to look at')) return say('봤어요: ' + shown.join(', '))
   if (text.includes('App notice: ')) {
     await gather(verdicts)
     return say('다 봤어요.')
@@ -186,10 +205,7 @@ require('node:readline')
     held = id
     stopped = false
     const text = params.prompt[0].text
-    shown = params.prompt.slice(1).map((part) => {
-      const { mimeType, data, blob } = part.resource ?? part
-      return part.type + ' ' + mimeType + ' ' + Buffer.from(data ?? blob, 'base64').length
-    })
+    shown = params.prompt.slice(1).map(described)
     await (tools ? aibo(text) : researcher(text))
     if (!stopped) ok({ stopReason: 'end_turn' })
   })

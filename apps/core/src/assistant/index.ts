@@ -43,6 +43,7 @@ import { installSpeaking } from './speaking.ts'
 import { installPreviews } from './page-preview.ts'
 import { Touch } from './hands.ts'
 import { live } from './live.ts'
+import { loadSkills } from './skills.ts'
 import { handedOver } from './subject.ts'
 
 const prompt = z
@@ -177,7 +178,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
     installPreviews(ctx)
     // A test or a hosted model supplies its own planner. On a PC with an agent
     // installed, the agent itself is Aibo.
-    const companion = !decide && !engine && embedded() ? live(ctx) : undefined
+    const companion = !decide && !engine && embedded() ? live(ctx, await loadSkills()) : undefined
     const closing = new Set<() => void>()
     ctx.app.addHook('preClose', async () => {
       for (const over of closing) over()
@@ -277,14 +278,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             text,
             news: data.news,
             handed: !!data.delegation,
-            addresses,
             tools,
             // The agent itself looks into what is handed to it, and says what it found.
             subject: data.delegation ? await handedOver(ctx.db, a, data.delegation) : data.subject,
             blockIds,
             last: prior?.link,
-            page: issuePage,
-            model: scopedModel,
             scope: sid,
             history: topic,
             signal,
@@ -293,8 +291,6 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             ask,
             reading,
             record: (name) => record('tool', tr('Aibo tool · {name}', { name })),
-            saveMemo: (id, project, value) =>
-              writeMemo(ctx, a, project, id, { title: value.slice(0, 80), text: value }),
             recall: () => earlierTurns(ctx, a, p),
             asked: () => looking.asking(a.user.id, a.workspaceId)
           }))
@@ -302,7 +298,6 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
           resolved = own.answer
           restricted = false
           link = own.link
-          page = own.page
         } else if (data.news) fail(409, 'companion_unavailable')
         else if (data.delegation) {
           control.release()

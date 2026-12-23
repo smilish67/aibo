@@ -97,3 +97,4 @@ export function installUndo(ctx: Context) {
     }
   }
 }
+export type Undo = ReturnType<typeof installUndo>
