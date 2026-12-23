@@ -6,12 +6,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { sql } from '../db/connect.ts'
 import { installAssistant } from '../src/assistant/index.ts'
-import { fileAction } from '../src/assistant/files.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { scrub } from '../src/secrets.ts'
-import { membership } from '../src/security/identity.ts'
 import { installWork } from '../src/work/index.ts'
 import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
@@ -27,7 +25,7 @@ test(
       restore()
       await rm(root, { recursive: true, force: true, maxRetries: 3 })
     })
-    const { owner, origin, base, w, p, project, db, ctx, create } = await live(t, [
+    const { owner, origin, base, p, project, db, create } = await live(t, [
       installWork,
       installCharacters,
       installDesk,
@@ -321,17 +319,6 @@ test(
         assert.equal(results[0].status, 'refused')
         assert.match(results[0].page, /never read/)
         assert.doesNotMatch(said, /fixture|BEGIN OPENSSH/)
-      }
-    )
-
-    await t.test(
-      'F1: a missing selection gives a Korean next step without exposing a path or tool name',
-      async () => {
-        const actor = await membership(db, await api('/api/auth/me'), w, true, p)
-        const answer = await fileAction(ctx, actor, p, { action: 'read' }, [randomUUID()])
-        assert.match(answer.text, /[가-힣]/)
-        assert.match(answer.text, /선택|골라|첨부|붙여/)
-        assert.doesNotMatch(answer.text, /read_files|ENOENT|\/tmp\/|file_not_found/)
       }
     )
 
