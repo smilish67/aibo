@@ -164,7 +164,7 @@ test(
           issues: [
             { key: 'DR-1', changes: [{ old: '- [ ]', new: '- [x]' }] },
             { key: 'DR-1', state: '검토 중' },
-            { key: 'DR-1', comment: 'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY' }
+            { key: 'DR-1', comment: 'AWS_SECRET_ACCESS_K¦EY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY' }
           ]
         }
       ])

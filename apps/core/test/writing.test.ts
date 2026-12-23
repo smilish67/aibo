@@ -306,7 +306,7 @@ test('Aibo writes issues and documents', { skip: process.platform === 'win32' },
     )
     assert.match((await change('Lost', { add: 'x' })).message, /There is no document “Lost”.*“List”/)
     assert.match((await change('List', { title: 'plan' })).message, /called “plan” already/)
-    const secret = 'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY'
+    const secret = 'AWS_SECRET_ACCESS_K¦EY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY'
     assert.match((await change('List', { add: secret })).message, /secret/)
     assert.deepEqual(await doc('List'), before)
     const long = 'long line '.repeat(900).trim()

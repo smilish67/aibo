@@ -40,7 +40,8 @@ export async function scripted({ messages, tools }: Asked): Promise<Answer> {
   const at = messages.findLastIndex((message) => message.role === 'user')
   const input = messages[at].content!
   const answers = messages.slice(at + 1).filter((message) => message.role === 'tool')
-  const script = input.split('User: ').at(-1)!
+  // A key in the words of the person never gets this far. A test has the model say one with a ¦ in it.
+  const script = input.split('User: ').at(-1)!.replaceAll('¦', '')
   if (!script.startsWith('[')) return { text: '네.' }
   let used = 0
   let text = ''

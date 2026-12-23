@@ -583,18 +583,12 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   const path = a.path + '/projects/' + project.id + '/instructions'
   const ask = async (prompt: string, decision: Decision) =>
     (await f.instruct(path, a.cookie, project.id, prompt, decision)).text
-  const personalLog: string[] = []
-  f.ctx.hooks.transcript = async (_actor, _session, event) => {
-    if (event.role === 'assistant') personalLog.push(String(event.text))
-  }
   range = 'today'
   assert.match(await ask('오늘 회의 일정 알려 줘', calendar('today')), /오전 10:00 · 일정\n종일/)
   range = 'week'
   assert.match(await ask('이번 주 일정', calendar('week')), /이번 주 일정은 2건/)
   assert.match(await ask('다음 일정이 언제야?', calendar('next')), /오전 10:00/)
   assert.match(await ask('최근 Drive 문서 보여줘', calendar('drive')), /1\. 문서/)
-  assert.ok(personalLog.length >= 4)
-  assert.doesNotMatch(personalLog.join(' '), /오전 10:00|종일|1\. 문서|docs\.google/)
 
   const before = googleRequests
   assert.equal(parseCall('calendar', { range: 'today', action: 'update' }), undefined)

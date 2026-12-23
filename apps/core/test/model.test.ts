@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import { sql } from '../db/connect.ts'
+import { memoryOf } from '../src/arcadia/vault.ts'
 import { assistant } from '../src/assistant/index.ts'
 import { inference } from '../src/assistant/model.ts'
 import { planner } from '../src/assistant/brain-tools.ts'
+import type { Actor } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { live } from './live.ts'
@@ -62,8 +64,13 @@ test('the companion of a server speaks as the persona, apart for each project an
   await db.rows(
     sql`INSERT INTO characters(id,workspace_id,name,handle,model_mount_path,tts_voice_id,tts_config_json,persona_prompt,emotion_map_json,manifest_json,is_active) VALUES(${randomUUID()},${w},'시험 동료','example','/data/characters/example','v','{}','한 줄로 답해','{}','{}',1)`
   )
-  ctx.hooks.context = async () =>
-    '- [프로젝트 ' + p + '] 첫 번째 원칙\n- [프로젝트 ' + second + '] 두 번째 원칙'
+  const me = await owner.api('/api/auth/me')
+  const memory = memoryOf(ctx, { workspaceId: w, user: me.user } as Actor)
+  for (const [title, project] of [
+    ['첫 번째 원칙', p],
+    ['두 번째 원칙', second]
+  ])
+    await memory.save({ title, kind: 'decision', body: title }, { id: project, name: project })
   const ask = async (prompt: string, pid = p) =>
     (
       await owner.api(base + '/projects/' + pid + '/instructions', 'POST', {

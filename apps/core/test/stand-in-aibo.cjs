@@ -75,7 +75,9 @@ async function aibo(text) {
     await gather(verdicts)
     return say('다 봤어요.')
   }
-  for (const [name, value] of JSON.parse(text.split('User: ').at(-1))) {
+  // A key in the words of the person never gets this far. A test has the agent say one with a ¦ in it.
+  const steps = JSON.parse(text.split('User: ').at(-1).replaceAll('¦', ''))
+  for (const [name, value] of steps) {
     if (turn.stopped) return
     if (name === 'say') say(value)
     // What the app told it: about its state now, or about something it looks after.

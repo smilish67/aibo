@@ -120,15 +120,11 @@ async function setup(t: TestContext) {
     ).json()
   const tools = async (id = '') =>
     (await rpc(id)).result.tools.map((tool: { name: string }) => tool.name)
-  const history: [string, unknown][] = []
-  ctx.hooks.transcript = async (_, session, event) => {
-    history.push([session, event.text])
-  }
-  return { ...f, id, watch, api, rpc, tools, history, tick, at }
+  return { ...f, id, watch, api, rpc, tools, tick, at }
 }
 
 test('app and workspace scopes expose only promoted tools and apply server tiers and KV schemas', async (t) => {
-  const { id, watch, api, rpc, tools, history, actor, ctx, u } = await setup(t)
+  const { id, watch, api, rpc, tools, actor, ctx, u } = await setup(t)
   assert.deepEqual(await tools(), ['get_daily_spend', 'run_cost_check', 'advance', 'inspect'])
   assert.deepEqual(await tools(id), ['advance', 'inspect'])
   assert.deepEqual(await tools(watch), ['get_daily_spend', 'run_cost_check'])
@@ -158,10 +154,6 @@ test('app and workspace scopes expose only promoted tools and apply server tiers
   )
   assert.equal((await rpc(id, 'inspect')).result.structuredContent.counter, 2)
   assert.deepEqual(tiers, [1, 0])
-  assert.deepEqual(history, [
-    [id, 'advance advanced'],
-    [id, 'inspect read']
-  ])
   assert.deepEqual((await api(id, '/kv')).json(), { increment: 2, ratio: 0.2 })
   assert.deepEqual((await api(watch, '/kv')).json(), { daily_limit_usd: 50, spend_ratio: null })
   actor.user.id = u
@@ -169,21 +161,19 @@ test('app and workspace scopes expose only promoted tools and apply server tiers
   assert.equal((await api(id, '/spend', 'PUT', {})).statusCode, 404)
 })
 
-test('independent schedules claim one execution per app and preserve private state and history', async (t) => {
-  const { id, watch, api, history, tick, at, actor, ctx, p } = await setup(t)
+test('independent schedules claim one execution per app and preserve private state', async (t) => {
+  const { id, api, rpc, tick, at, actor, ctx, p } = await setup(t)
+  const runs = async () => (await rpc(id, 'inspect')).result.structuredContent.counter
   assert.equal(await tick(3), 1)
   assert.equal(await tick(5), 1)
-  assert.deepEqual(history, [
-    [id, 'advance advanced'],
-    [watch, 'run_cost_check no_data']
-  ])
+  assert.equal(await runs(), 1)
   const claims = await Promise.all([tick(15), tick(15), tick(15)])
   assert.equal(
     claims.reduce((a, b) => a + b),
     2
   )
   assert.equal(await tick(15), 0)
-  assert.equal(history.length, 4)
+  assert.equal(await runs(), 2)
   await ctx.hooks.promote!(actor, p, probe.manifest.id)
   assert.deepEqual((await api(id, '/kv')).json(), { increment: 1, ratio: 0.2 })
   const apps = (await api('', '/apps')).json()
@@ -198,7 +188,7 @@ test('independent schedules claim one execution per app and preserve private sta
 })
 
 test('only promoter or owner toggles apps, disabled and demoted apps cannot run in background', async (t) => {
-  const { id, watch, api, rpc, tools, actor, db, tick, history, u } = await setup(t)
+  const { id, watch, api, rpc, tools, actor, db, tick, u } = await setup(t)
   const toggle = (appId: string, enabled: boolean) => api(appId, '', 'PATCH', { enabled })
   assert.equal((await toggle(watch, false)).statusCode, 403)
   assert.equal((await toggle(id, false)).statusCode, 200)
@@ -218,27 +208,26 @@ test('only promoter or owner toggles apps, disabled and demoted apps cannot run 
   assert.equal((await toggle(id, false)).statusCode, 403)
   assert.equal(await tick(6), 0)
   assert.equal((await rpc(id, 'inspect')).result.structuredContent.counter, 0)
-  assert.deepEqual(history, [])
 })
 
 test('a modified stored entrypoint never runs or interferes with another app’s scheduled execution', async (t) => {
-  const { id, watch, api, tools, db, tick, history } = await setup(t)
+  const { id, watch, api, tools, db, tick } = await setup(t)
   const altered = { ...probe.manifest, entrypoint: './changed.mjs' }
   await db.rows(sql`UPDATE global_apps SET manifest_json=${JSON.stringify(altered)} WHERE id=${id}`)
   assert.equal((await api(id, '/tools/advance', 'POST', {})).statusCode, 422)
   assert.equal((await api(id, '/kv')).statusCode, 422)
   assert.deepEqual(await tools(watch), ['get_daily_spend', 'run_cost_check'])
   assert.equal(await tick(15), 1)
-  assert.deepEqual(history, [[watch, 'run_cost_check no_data']])
+  const ran = await db.rows(sql`SELECT id FROM global_apps WHERE last_run_at IS NOT NULL`)
+  assert.deepEqual(ran, [{ id: watch }])
 })
 
-test('a disable between guard and execution cancels the write and transcript', async (t) => {
-  const { id, db, ctx, tick, history, api } = await setup(t)
+test('a disable between guard and execution cancels the write', async (t) => {
+  const { id, db, ctx, tick, api } = await setup(t)
   ctx.security.guard = async () => {
     await db.rows(sql`UPDATE global_apps SET enabled=0 WHERE id=${id}`)
   }
   assert.equal(await tick(3), 0)
-  assert.deepEqual(history, [])
   assert.deepEqual((await api(id, '/kv')).json(), { increment: 1, ratio: 0 })
   const stored = await db.one(
     sql`SELECT enabled,last_run_at,last_status FROM global_apps WHERE id=${id}`

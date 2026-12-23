@@ -143,7 +143,7 @@ test(
         { kind: 'project', name: '드래곤', remove: true },
         { kind: 'cycle', name: '거꾸로', start: '2027-02-02', end: '2027-01-01' },
         { kind: 'cycle', name: '없음', remove: true },
-        { kind: 'label', name: 'sk-ant-api03-' + 'a1B2'.repeat(12) },
+        { kind: 'label', name: 'sk-¦ant-api03-' + 'a1B2'.repeat(12) },
         { kind: 'label', name: '남음' }
       )
       assert.equal(done.status, 'result')
