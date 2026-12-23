@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { RequestError, post } from '@aibo/client'
 import { WebLink } from '@aibo/work-ui'
 import { Report } from './report'
-import { DraftReport } from './draft'
 import type { BoardCard, Tab } from '@aibo/protocol'
 import {
   ArrowRight,
@@ -257,7 +256,7 @@ export function Viewer({
   refresh,
   drafts
 }: Surface & { card?: BoardCard; refresh: () => void; drafts: Map<string, TabDraft> }) {
-  const { client, run, writable, workspace } = useHost()
+  const { client, run, writable } = useHost()
   const report = card?.cardType === 'artifact' && card.payload.artifactType === 'document'
   const attachment = report ? '' : string(card?.payload.attachmentId)
   const url = attachment ? path + '/files/' + encodeURIComponent(attachment) : undefined
@@ -359,28 +358,6 @@ export function Viewer({
     </button>
   )
   if (!tab.viewChanges && showReport) {
-    if (
-      report &&
-      card.personal &&
-      d.draft === true &&
-      workspace.role === 'owner' &&
-      card.revision &&
-      typeof d.text === 'string' &&
-      typeof d.title === 'string'
-    )
-      return (
-        <DraftReport
-          key={card.id}
-          card={card}
-          path={path}
-          refresh={refresh}
-          edit={edit}
-          write={write}
-          rename={(title) => patch({ title })}
-        >
-          {changesButton}
-        </DraftReport>
-      )
     return (
       <Report
         result={report ? card : undefined}
