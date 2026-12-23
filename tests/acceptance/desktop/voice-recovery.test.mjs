@@ -3,14 +3,13 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import multipart from '@fastify/multipart'
 import { expect } from 'playwright/test'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
 import { desktop, transcript } from './fixture.mjs'
 
 transcript.open = true
 
 // Core checks the fixture session and forwards the synthetic microphone's real
 // multipart upload. No model, mic, playback device or saved audio is required.
-async function voiceDesk(t) {
+async function voiceDesk(t, sentences) {
   delete process.env.AIBO_DESKTOP_TOKEN
   const voice = Fastify({ logger: false })
   await voice.register(multipart)
@@ -36,16 +35,14 @@ async function voiceDesk(t) {
     delete process.env.VOICE_URL
     await voice.close()
   })
+  // What Aibo was told, sentence by sentence.
   const heard = []
-  const companion = assistant(
-    {},
-    async () => assert.fail('Unexpected synthesis'),
-    async (_, turn) => {
-      heard.push(turn.prompt)
-      return { name: 'reply', text: '들었어요.' }
-    }
-  )
-  const env = await desktop(t, undefined, { companion })
+  const aibo = Array(sentences).fill(({ messages }) => {
+    const told = messages.findLast((message) => message.role === 'user').content
+    heard.push(told.split('User: ').at(-1))
+    return { text: '들었어요.' }
+  })
+  const env = await desktop(t, undefined, { aibo })
   const { page, field, button } = env
   await page.evaluate(() => {
     const media = (window.media = { calls: 0, tracks: [], deny: false })
@@ -85,7 +82,7 @@ async function voiceDesk(t) {
 }
 
 test('One press opens a conversation. Each finished sentence goes out and the mic stays on', async (t) => {
-  const { page, worker, heard, mic, off, bar, say, tracks, draft } = await voiceDesk(t)
+  const { page, worker, heard, mic, off, bar, say, tracks, draft } = await voiceDesk(t, 2)
   await mic.click()
   await expect(off).toHaveAttribute('aria-pressed', 'true')
   await say()
@@ -107,7 +104,7 @@ test('One press opens a conversation. Each finished sentence goes out and the mi
 })
 
 test('A refused permission and a failed sentence say so and send nothing', async (t) => {
-  const { page, worker, heard, mic, off, say, calls, draft } = await voiceDesk(t)
+  const { page, worker, heard, mic, off, say, calls, draft } = await voiceDesk(t, 1)
   await draft.fill('쓰던 글')
   await page.evaluate(() => {
     window.media.deny = true
@@ -134,7 +131,7 @@ test('A refused permission and a failed sentence say so and send nothing', async
 })
 
 test('Words stay with the project they were said in. A hidden window releases the mic', async (t) => {
-  const { page, worker, heard, project, mic, off, say, tracks, draft } = await voiceDesk(t)
+  const { page, worker, heard, project, mic, off, say, tracks, draft } = await voiceDesk(t, 0)
   await project('두 번째', 'TWO')
   await mic.click()
   await expect(off).toBeVisible()

@@ -19,7 +19,7 @@ import { installDesk } from '../../../apps/core/src/desk/index.ts'
 import { installWork } from '../../../apps/core/src/work/index.ts'
 import { installApps } from '../../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
 
 // Dedicated test process. No real model, runtime, speech synthesis, CLI or native dialog.
 test('local studio · signed models, retained draft, voice provisioning, playback and activation', async (t) => {
@@ -99,6 +99,20 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
       happy: { ...pair, motion: 'NotInPack' }
     }
   }
+  browser = await chromium.launch({
+    headless: true,
+    args: ['--disable-gpu', '--mute-audio'],
+    executablePath: process.env.CHROMIUM_PATH
+  })
+  // Nothing here may find or start the agent installed for the person who runs this.
+  process.env.HOME = root
+  process.env.PATH = root
+  if (process.platform !== 'win32')
+    await writeFile(
+      join(root, 'agy'),
+      '#!/bin/sh\n[ "$1" = models ] || exit 1\nprintf "different-model\\tDifferent model\\n"\n',
+      { mode: 0o700 }
+    )
   core = await createApp(
     await connect('sqlite::memory:'),
     [
@@ -109,27 +123,13 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
       installWork,
       installApps,
       installArcadia,
-      assistant({}, async () => null),
+      installAssistant,
       (ctx) => installStudio(ctx, async () => (++calls === 1 ? 'invalid' : JSON.stringify(proposal))),
       installShell
     ],
     join(root, 'data')
   )
   const origin = await core.listen({ host: '127.0.0.1', port: 0 })
-  browser = await chromium.launch({
-    headless: true,
-    args: ['--disable-gpu', '--mute-audio'],
-    executablePath: process.env.CHROMIUM_PATH
-  })
-  // Saving a voice port must not consult the user's installed agent or its model list.
-  process.env.HOME = root
-  process.env.PATH = root
-  if (process.platform !== 'win32')
-    await writeFile(
-      join(root, 'agy'),
-      '#!/bin/sh\n[ "$1" = models ] || exit 1\nprintf "different-model\\tDifferent model\\n"\n',
-      { mode: 0o700 }
-    )
   const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1200, height: 740 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.name))
