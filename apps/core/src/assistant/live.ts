@@ -50,6 +50,7 @@ import { toolbox } from './tools/index.ts'
 import { carry, refused as refuse, reveal, type Tool } from './tools/tool.ts'
 import { wayOf, type Entry, type LiveInput, type LiveOutcome, type Running } from './turn.ts'
 import { installUndo } from './undo.ts'
+import { whyNot } from './why.ts'
 import { startWork, type StepKind } from './works.ts'
 
 export type { LiveInput, LiveOutcome } from './turn.ts'
@@ -701,36 +702,11 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       run.segment(false)
       work.finish(false)
       signal.throwIfAborted()
-      const code = error instanceof Error ? error.message : ''
       // News that could not be told waits for the next time.
       if (entry.unheard) await workSessions(ctx)?.again(a, entry.unheard)
       drop(entry)
       return {
-        answer: {
-          text:
-            code === 'login_required'
-              ? tr('The login of my model has run out. The settings say how to log in again.')
-              : code === 'unsupported_model'
-                ? tr("The chosen model isn't available now. Please choose another one.")
-                : code === 'agent_timeout'
-                  ? tr("There was no answer for too long, so I stopped. Say it again and I'll carry on.")
-                  : code === 'agent_unguarded'
-                    ? tr(
-                        "The safeguard that checks commands before they run isn't working, so I stopped."
-                      )
-                    : code === 'usage_limit'
-                      ? tr(
-                          'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.'
-                        )
-                      : code === 'agent_refused'
-                        ? tr('My model declined to go on with this, so I stopped.')
-                        : tr(
-                            "The connection was lost, so I stopped here. Say it again and I'll connect anew."
-                          ),
-          links: ['login_required', 'unsupported_model', 'usage_limit'].includes(code)
-            ? [{ kind: 'settings', page: 'brain', label: tr('Choose a model') }]
-            : undefined
-        },
+        answer: whyNot(error),
         spoken,
         trail: work.trail()
       }

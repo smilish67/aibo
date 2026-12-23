@@ -188,9 +188,10 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
   })
   await t.test('the allowance of the model is used up', async () => {
     const { text, links } = await ask([['spent', 10215]])
-    assert.equal(
+    // It is free again in 10215 seconds, today or tomorrow.
+    assert.match(
       text,
-      '지금은 제 모델의 사용 한도를 다 썼어요. 한도가 풀릴 때까지 기다리거나 다른 모델을 골라 주세요.'
+      /^제 모델의 사용 한도를 다 썼어요\. (\d+월 \d+일 )?오[전후] \d+:\d\d에 다시 풀리고, 그전에는 다른 모델로 바꾸면 이어서 할 수 있어요\.$/
     )
     assert.deepEqual(
       links?.map((link) => [link.kind, 'page' in link && link.page]),

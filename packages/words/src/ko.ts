@@ -2828,6 +2828,8 @@ export const ko: Words = {
   'The trash is empty.': '휴지통이 비어 있어요.',
   'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
     '지금은 제 모델의 사용 한도를 다 썼어요. 한도가 풀릴 때까지 기다리거나 다른 모델을 골라 주세요.',
+  'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
+    '제 모델의 사용 한도를 다 썼어요. {when}에 다시 풀리고, 그전에는 다른 모델로 바꾸면 이어서 할 수 있어요.',
   'the usual way': '기본 방식으로',
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '음성 서비스가 준비되지 않았어요. 음성 없이도 대화와 표정 설정을 사용할 수 있어요.',

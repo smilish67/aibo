@@ -2751,6 +2751,8 @@ export const zh: Words = {
   'The trash is empty.': '回收站是空的。',
   'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
     '我的模型已达到使用上限。请等待额度恢复，或选择其他模型。',
+  'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
+    '我的模型已达到使用上限，{when}恢复。在此之前，换一个模型就能继续。',
   'the usual way': '以默认方式',
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '语音服务尚未就绪。没有声音也可以使用对话和表情。',

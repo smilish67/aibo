@@ -2841,6 +2841,8 @@ export const ja: Words = {
   'The trash is empty.': 'ゴミ箱は空です。',
   'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
     '私のモデルの利用上限に達しました。上限がリセットされるまで待つか、別のモデルを選んでください。',
+  'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
+    'モデルの利用上限に達しました。{when}に解除されます。それまでは別のモデルに切り替えれば続けられます。',
   'the usual way': '標準の方法で',
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '音声サービスの準備ができていません。声がなくても会話と表情は使えます。',
