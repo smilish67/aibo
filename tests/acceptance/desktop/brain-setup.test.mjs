@@ -15,7 +15,7 @@ import { installDesk } from '../../../apps/core/src/desk/index.ts'
 import { machines } from '../../../apps/core/src/desktop/host.ts'
 import { installDesktop } from '../../../apps/core/src/desktop/index.ts'
 import { installCharacters } from '../../../apps/core/src/characters/index.ts'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
 
 const neon = 'gemini-4-neon-high'
 const standard = neon + '\tGemini Neon (High)\n'
@@ -57,14 +57,7 @@ async function local(t, installed = false) {
   const db = await connect('sqlite::memory:')
   const app = await createApp(
     db,
-    [
-      installSecurity,
-      installDesk,
-      installDesktop,
-      installCharacters,
-      assistant({}, async () => null),
-      installShell
-    ],
+    [installSecurity, installDesk, installDesktop, installCharacters, installAssistant, installShell],
     data
   )
   t.after(async () => {

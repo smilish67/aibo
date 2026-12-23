@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { announceCard, insertCard } from '../../../apps/core/src/desk/board.ts'
 import { checkShell, desktop } from './fixture.mjs'
+
+/** A report card as an earlier version left it on the canvas. */
+async function reportCard({ api, ctx, ws, id }, title, text) {
+  const me = await api('/api/auth/me')
+  const actor = { ...me, workspaceId: ws.split('/').at(-1), role: 'owner' }
+  const payload = { title, text, summary: text.slice(0, 360), artifactType: 'document' }
+  const card = await insertCard(ctx.db, actor, id, { cardType: 'artifact', payload })
+  await announceCard(ctx, actor, card)
+  return card
+}
 
 test('T3.2 · open a saved agent report, navigate, copy and download the exact source', async (t) => {
   const name = '주간 검토.md'
@@ -40,27 +49,9 @@ test('T3.2 · open a saved agent report, navigate, copy and download the exact s
     '마지막 항목',
     ''
   ].join('\n')
-  /** @type {import('../../../apps/core/src/assistant/toolkit.ts').Call[]} */
-  const steps = [{ name: 'artifact', args: { kind: 'document', title: name, body: text } }]
-  /** @type {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} */
-  const planner = async () => steps.shift()
-  const companion = assistant({}, async () => null, planner)
-  const { page, api, id, root, active, button, field, response, tab } = await desktop(t, undefined, {
-    companion
-  })
-  await api(root + '/instructions', {
-    id: randomUUID(),
-    projectId: id,
-    prompt: '“' + name + '” 보고서를 만들어 줘\n```md\n' + text + '\n```'
-  })
-  assert.equal(steps.length, 0)
-  const cards = await api(root + '/board')
-  assert.equal(cards.length, 1)
-  const [card] = cards
-  assert.equal(card.cardType, 'artifact')
-  assert.equal(card.payload.title, name)
-  assert.equal(card.payload.artifactType, 'document')
-  assert.equal(card.payload.text, text)
+  const env = await desktop(t)
+  const { page, api, root, active, button, field, response, tab } = env
+  const card = await reportCard(env, name, text)
   const preview = active.getByRole('article', { name }).getByRole('button', { name: /미리보기/ })
   await response(root + '/tabs', () => preview.press('Enter'), 'PUT')
   const report = active.locator('article[data-report="' + card.id + '"]')

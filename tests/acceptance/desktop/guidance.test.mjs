@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
 import { desktop } from './fixture.mjs'
 
-const create = { name: 'create', args: { resource: 'channel', name: '교정실' } }
+const create = { calls: [{ name: 'set_up', args: { things: [{ kind: 'channel', name: '교정실' }] } }] }
 
-async function roomScenario(t, plan) {
-  const companion = assistant({}, async () => assert.fail('Unexpected synthesis'), plan)
-  const { page, field, button, response, root, ws } = await desktop(t, undefined, { companion })
+async function roomScenario(t, answer) {
+  const { page, field, button, response, root, ws } = await desktop(t, undefined, {
+    aibo: [create, answer]
+  })
   const input = field('아이보에게 질문')
   const room = page.locator('.bz-title')
   async function ask(pointer = false) {
@@ -22,10 +22,9 @@ async function roomScenario(t, plan) {
 
 test('A room rendered during work keeps its route guide when the matching result arrives', async (t) => {
   const finish = Promise.withResolvers()
-  const { page, room, ask } = await roomScenario(t, async (_, turn) => {
-    await turn.execute(create)
+  const { page, room, ask } = await roomScenario(t, async () => {
     await finish.promise
-    return { name: 'reply', text: '준비했어요.' }
+    return { text: '준비했어요.' }
   })
   await page.setViewportSize({ width: 600, height: 400 })
   // Separate stream cleanup from the transient route guide's own expiry.
@@ -51,7 +50,7 @@ test('A room rendered during work keeps its route guide when the matching result
 
 for (const action of ['wait', 'type', 'leave']) {
   test('Room lookup finishes after the result while the user chooses to ' + action, async (t) => {
-    const { page, input, room, ask, ws } = await roomScenario(t, async () => create)
+    const { page, input, room, ask, ws } = await roomScenario(t, { text: '준비했어요.' })
     const render = Promise.withResolvers()
     if (action === 'wait') await page.clock.install()
     await page.route(

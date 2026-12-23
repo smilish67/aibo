@@ -3,7 +3,6 @@ import { buffer } from 'node:stream/consumers'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
 import { ZipFile } from 'yazl'
-import { assistant } from '../../../apps/core/src/assistant/index.ts'
 import { checkShell, desktop } from './fixture.mjs'
 
 async function checkCompactShell(page) {
@@ -52,24 +51,10 @@ async function activate({ page, api, ws }) {
   await api(ws + '/characters/' + handle + '/activate', {})
 }
 
-test('빈 보드에서 동료와 메모 검토를 시작하고 세션에서 같은 결과를 연다', async (t) => {
-  const companion = assistant(
-    {},
-    async (_actor, { purpose, references }) => {
-      assert.equal(purpose, 'report')
-      assert.equal(references.length, 1)
-      assert.ok(references[0].includes('표지 시안') && references[0].includes('다음 주에 검토'))
-      return '# 표지 시안 검토\n\n다음 주 검토 전에 표지 후보를 준비하세요.'
-    },
-    async (_actor, turn) => {
-      assert.equal(turn.selected, 1)
-      const progress = await turn.execute({ name: 'speak', args: { text: '선택한 메모를 검토할게요.' } })
-      assert.equal(progress.status, 'playing')
-      return { name: 'work', args: { action: 'start', source: 'selection' } }
-    }
-  )
-  const env = await desktop(t, undefined, { companion })
-  const { page, active, api, root, field, button, dialog, response } = env
+test('빈 보드에서 동료와 메모 검토를 시작하고 고른 메모를 그대로 맡긴다', async (t) => {
+  const aibo = []
+  const env = await desktop(t, undefined, { aibo })
+  const { page, active, api, root, field, button, response } = env
   const welcome = active.locator('.b-empty')
   const chat = field('아이보에게 질문')
   let sent = 0
@@ -108,16 +93,18 @@ test('빈 보드에서 동료와 메모 검토를 시작하고 세션에서 같�
   await expect(button('표지 시안 참조 해제')).toBeVisible()
   await expect(chat).toHaveValue('이 자료 검토를 맡아 줘')
   assert.equal(sent, 0)
+  aibo.push(
+    { calls: [{ name: 'read', args: { things: ['screen'] } }] },
+    ({ messages }) => {
+      assert(messages.at(-1).content.includes(card.id))
+      const args = { title: '표지 시안 검토', text: '표지 후보를 준비하세요.' }
+      return { calls: [{ name: 'write_document', args }] }
+    },
+    { text: '검토를 써 두었어요.' }
+  )
   const reply = await (await response(root + '/instructions', () => chat.press('Enter'))).json()
-  const report = reply.links.find((link) => link.kind === 'report')
   assert.equal(sent, 1)
-  await tile(reply.anchorId).locator('[data-action=open]').click()
-  await expect(dialog).toContainText('진행 중')
-  await expect(dialog).toContainText('산출물')
-  await dialog.getByRole('button', { name: /최근 결과 열기/ }).press('Enter')
-  const opened = active.locator('article[data-report="' + report.id + '"]')
-  await expect(opened).toContainText('표지 시안')
-  await expect(opened).toContainText('표지 후보를 준비하세요.')
+  await expect(tile(reply.links[0].id)).toContainText('표지 시안 검토')
   await checkCompactShell(page)
 })
 

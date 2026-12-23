@@ -3,20 +3,47 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { expect } from 'playwright/test'
 import { sql } from '../../../apps/core/db/connect.ts'
-import { button, client, fixture, register, submitted } from '../memory/fixture.mjs'
+import { request as playwright } from 'playwright'
+import { createAnchor } from '../../../apps/core/src/desk/tabs.ts'
+import { desktop } from './fixture.mjs'
 
+const button = (surface, name) => surface.getByRole('button', { name, exact: true })
+
+async function submitted(page, path, action, method = 'POST') {
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === path && r.request().method() === method),
+    action()
+  ])
+  assert.equal(response.status(), 200, method + ' ' + path)
+}
+
+/** Somebody else, with a session of their own. */
+async function visitor(t, origin) {
+  const context = await playwright.newContext({ baseURL: origin, extraHTTPHeaders: { origin } })
+  t.after(() => context.dispose())
+  const registered = await context.post('/api/auth/register', {
+    data: { email: randomUUID() + '@example.invalid', password: randomUUID(), name: '손님' }
+  })
+  assert.equal(registered.status(), 200)
+  const { user } = await registered.json()
+  async function api(path, method = 'GET', data, status = 200) {
+    const response = await context.fetch(path, { method, data })
+    assert.equal(response.status(), status, method + ' ' + path)
+    return response.json()
+  }
+  return { user, api }
+}
+
+/** A work session as an earlier version left it, waiting for the person to confirm a step. */
 async function request(t, main = false) {
-  const f = await fixture(t, [{ name: 'work', args: { action: 'start', title: '문서 점검' } }])
-  const { api, root, ctx, project, projectId } = f
+  const f = await desktop(t)
+  const { ctx, ws: root, root: project, id: projectId } = f
+  const api = (path, method = 'GET', data, status) => f.api(path, data, method, status)
   const actor = { ...(await api('/api/auth/me')), workspaceId: root.split('/').at(-1), role: 'owner' }
   const areaId = main ? 'main' : (await api(project + '/areas', 'POST', { name: '검토' })).id
   const scope = '?area=' + areaId
-  const { anchorId } = await api(project + '/instructions' + scope, 'POST', {
-    projectId,
-    id: randomUUID(),
-    prompt: '문서 점검 작업을 시작해 줘'
-  })
-  assert.ok(anchorId)
+  const session = { title: '문서 점검', goalPrompt: '문서를 점검해요' }
+  const { id: anchorId } = await createAnchor(ctx, { ...actor, areaId }, projectId, session)
   const challengeId = await ctx.security.challenge(actor, {
     projectId,
     anchorId,
@@ -28,14 +55,29 @@ async function request(t, main = false) {
   const [challenge] = await api(path)
   assert.equal(challenge.id, challengeId)
   const approval = root + '/approvals/' + challenge.approvalId
-  return { ...f, actor, scope, areaId, anchorId, path, approval }
+  const origin = new URL(f.page.url()).origin
+  return {
+    ...f,
+    api,
+    root,
+    project,
+    projectId,
+    actor,
+    scope,
+    areaId,
+    anchorId,
+    path,
+    approval,
+    origin
+  }
 }
 
 async function inbox(t, main = false) {
   const f = await request(t, main)
-  const { page } = await f.desktop()
+  const { page } = f
+  await page.reload()
   await page.setViewportSize({ width: 600, height: 400 })
-  const active = page.locator('.d-desk:visible')
+  const { active } = f
   await expect(active).toHaveAttribute('data-area', 'main')
   await submitted(page, f.project + '/tabs', () => page.keyboard.press('Control+t'), 'PUT')
   const draft = active.getByLabel('웹 주소', { exact: true })
@@ -44,11 +86,11 @@ async function inbox(t, main = false) {
   const nav = page.getByTestId('nav-inbox')
   await submitted(page, f.path, () => nav.click(), 'GET')
   const stage = page.locator('.d-global')
-  const link = button(stage, '인수 시험 · 세션 보기')
+  const link = button(stage, '기록실 · 세션 보기')
   await expect(link).toBeVisible()
   await expect(nav.locator('em')).toHaveText('1')
   const card = active.locator('[data-card-id="' + f.anchorId + '"][data-spotlight]')
-  return { ...f, page, active, draft, original, nav, stage, link, card }
+  return { ...f, draft, original, nav, stage, link, card }
 }
 
 test('Opening a pending request chooses its own area and preserves the starting tab and draft', async (t) => {
@@ -162,9 +204,8 @@ test('A late session lookup cannot undo rejection and archive', { timeout: 30000
 })
 
 test('Only the bound owner can resolve an area and stale project, anchor and area records fail closed', async (t) => {
-  const { visitor, api, root, ctx, actor, projectId, project, anchorId, areaId, path } = await request(t)
-  const other = client(await visitor())
-  const { user } = await register(other)
+  const { origin, api, root, ctx, actor, projectId, project, anchorId, areaId, path } = await request(t)
+  const { user, api: other } = await visitor(t, origin)
   await other(path, 'GET', undefined, 403)
   await api(root + '/invites', 'POST', { userId: user.id, role: 'member' })
   assert.deepEqual(await other(path), [])
