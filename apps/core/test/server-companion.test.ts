@@ -104,6 +104,7 @@ test('small talk is answered by the companion, with what a server has', async (t
   const [system, user] = asked[0].messages
   assert.match(system.content!, /You are [^\n]+\./)
   assert.match(system.content!, /no web search, no working folder and no commands/)
+  assert.match(system.content!, /No calendar is connected/)
   assert.doesNotMatch(system.content!, /real working folder|use your own|run it before you say/)
   assert.match(user.content!, /Project: 드래곤[^]*Now: [^]*User: 안녕$/)
 

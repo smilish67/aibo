@@ -4,14 +4,24 @@ import { Label } from '@aibo/protocol'
 import { word } from '@aibo/words'
 import { citeSources, createDocument, mapsOf } from '../../desk/documents.ts'
 import { moveCards } from '../../desk/trash.ts'
-import { editDocument, readDocument } from '../edit-document.ts'
+import { changeDocument, readDocument } from '../edit-document.ts'
 import { scrub } from '../../secrets.ts'
 import { lasting } from '../page-preview.ts'
-import type { Branch } from '../research.ts'
+import type { Branch, Research } from '../research.ts'
 import { stopped } from '../stop.ts'
 import { carry, made, refused, reveal, tool, undoCreation, type Shared } from './tool.ts'
 
 const one = (text: string) => text.replace(/\s+/g, ' ')
+
+/** Minutes a person needs for it, without the addresses of its links. */
+export function readingTime(markdown: string) {
+  const text = markdown.replace(/\]\([^)\s]*\)/g, ']').replace(/https?:\/\/\S+/g, '')
+  const letters = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu
+  const words = /[\p{Script=Latin}\p{N}][\p{Script=Latin}\p{N}\p{M}'’.,-]*/gu
+  return (text.match(letters) ?? []).length / 550 + (text.match(words) ?? []).length / 200
+}
+/** Those whose page was sent back once because of its length. */
+const lengthy = new WeakSet<Research>()
 
 // Research goes on while the user talks about something else. The request that sees it end writes
 // it up. A new request takes over the watch from the one before.
@@ -159,9 +169,15 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
       const job = looking.get(input.scope)
       if (!job || job.map.state === 'done' || job.map.state === 'stopped')
         return refused('No research is running.')
-      const view = { subject: { kind: 'document' as const, id: job.id }, blockIds: [] }
-      const now = await readDocument(ctx, a, p, undefined, view)
+      const now = await readDocument(ctx, a, p, job.id)
       if (!now) return refused('The user removed the page. Tell them in words.')
+      const minutes = Math.round(readingTime(args.conclusion))
+      if (minutes > 3 && !lengthy.has(job)) {
+        lengthy.add(job)
+        return refused(
+          `Nothing was written yet. This page takes about ${minutes} minutes to read, and two are enough. Leave out what did not tip the decision and conclude again. If the user asked for this much, conclude once more with the same page.`
+        )
+      }
       // Whatever stands there already may be the person's own.
       if (now.plainText.trim() && entry.read.get(job.id) !== now.revision) {
         entry.read.set(job.id, now.revision)
@@ -181,15 +197,15 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
           .filter((part) => part.trim() && !has.includes(one(part).trim()))
         if (theirs.length) content += '\n\n' + theirs.join('\n\n')
       }
-      const { answer, refused: not } = await editDocument(
+      const written = await changeDocument(
         ctx,
         a,
         p,
-        randomUUID(),
-        { mode: 'replace', revision: now.revision, content },
-        { ...view, undoable: run.undoable }
+        job.id,
+        { text: content },
+        { undoable: run.undoable, read: now.revision }
       )
-      if (not) return refused(answer.text)
+      if ('refused' in written) return refused(written.refused)
       await citeSources(ctx, a, p, job.id, (cited) => work.sources(cited)).catch(() => {})
       await job.conclude(args.branches.map(({ id, kept, why }) => ({ branch: id, kept, why })))
       const link = { kind: 'document' as const, projectId: p, id: job.id, label: now.title }

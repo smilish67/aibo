@@ -217,7 +217,7 @@ export async function citeSources(
   id: string,
   look: (cited: { url: string; title: string }[]) => Promise<Source[]>
 ) {
-  const row = await sharedDocument(ctx.db, actor, project, { id })
+  const row = await sharedDocument(ctx.db, actor, project, id)
   if (!row) return
   const text = (row.snapshot && (await readSnapshot(ctx, row.snapshot, Infinity))) || row.plainText
   const links = new Map(addresses(parse(text)).map((link) => [link.url, link]))
@@ -489,49 +489,30 @@ async function updateDocument(
   return { revision: next.revision, updatedAt: now, archivedAt: next.archivedAt }
 }
 
-type Target = { id: string } | { title: string }
-/** A page nobody named is called the way people see it. */
-const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase() || tr('Untitled')
-
-// Resolve names against active, shared documents only. A stale card, a private
-// report and a document in another project can never be fallback targets.
+// Active, shared documents only: never a stale card, a private report or a page of another project.
 export async function sharedDocument(
   db: Query,
   actor: Actor,
   project: string,
-  target: Target,
+  id: string,
   write = false
 ) {
   const member = await membership(db, actor, actor.workspaceId, write, project)
   if (member.role !== actor.role) fail(403, 'membership_changed')
-  const scope = sql`${from} JOIN projects p ON p.id=b.project_id
+  return db.one<Document>(sql`SELECT ${summary},${contents} ${from} JOIN projects p ON p.id=b.project_id
     JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=${actor.user.id}
     WHERE p.id=${project} AND p.workspace_id=${actor.workspaceId} AND p.archived_at IS NULL
-    AND m.role=${member.role}
-    AND b.card_type='material' AND b.personal=0 AND b.removed_at IS NULL AND d.archived_at IS NULL`
-  let id: string
-  if ('title' in target) {
-    const name = normalize(target.title)
-    const rows = await db.rows<{ id: string; title: string }>(
-      sql`SELECT d.card_id AS id,d.title ${scope}`
-    )
-    const matches = rows.filter((row) => normalize(row.title) === name)
-    if (matches.length !== 1) return
-    id = matches[0].id
-  } else id = target.id
-  const row = await db.one<Document>(sql`SELECT ${summary},${contents} ${scope} AND d.card_id=${id}
+    AND m.role=${member.role} AND d.card_id=${id}
+    AND b.card_type='material' AND b.personal=0 AND b.removed_at IS NULL AND d.archived_at IS NULL
     ${write && db.dialect === 'pg' ? sql`FOR SHARE OF m` : sql.empty()}`)
-  if (row && 'title' in target && normalize(row.title) !== normalize(target.title)) return
-  return row
 }
 
-// Decode outside the lock. Re-resolve the target under the same project lock
-// as manual saves, including title collisions introduced during processing.
+// Decode outside the lock. Look at the document again under the same project lock
+// as manual saves.
 export async function saveDocumentProse(
   ctx: Context,
   actor: Actor,
   project: string,
-  target: Target,
   before: Document,
   body: { plainText: string; snapshot: string; markdown: string; previews?: Map<string, string> }
 ) {
@@ -543,8 +524,8 @@ export async function saveDocumentProse(
   })
   const saved = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, project)
-    const current = await sharedDocument(tx, actor, project, target, true)
-    if (!current || current.id !== before.id || current.revision !== before.revision) return
+    const current = await sharedDocument(tx, actor, project, before.id, true)
+    if (current?.revision !== before.revision) return
     const { id, revision } = current
     const refs = await outgoing(tx, project, id)
     for (const location of refs.locations) {
@@ -595,8 +576,7 @@ export async function retitleDocument(
   })
   await ctx.db.transaction(async (tx) => {
     await lockProject(tx, project)
-    const row =
-      (await sharedDocument(tx, actor, project, { id }, true)) ?? fail(404, 'document_not_found')
+    const row = (await sharedDocument(tx, actor, project, id, true)) ?? fail(404, 'document_not_found')
     if (from !== undefined && row.title !== from) fail(409, 'edit_conflict')
     return updateDocument(tx, actor, project, id, edit.parse({ revision: row.revision, title }))
   })

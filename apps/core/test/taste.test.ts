@@ -6,7 +6,7 @@ import { deeds, difference } from '../src/arcadia/deeds.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
 import { followed, inFront, type Memory } from '../src/arcadia/note.ts'
 import { localDay } from '../src/apps/clock.ts'
-import { editDocument, readDocument } from '../src/assistant/edit-document.ts'
+import { changeDocument, readDocument } from '../src/assistant/edit-document.ts'
 import { memoryOf } from '../src/arcadia/vault.ts'
 import type { Actor } from '../src/contract.ts'
 import { createDocument } from '../src/desk/documents.ts'
@@ -99,13 +99,12 @@ test('taste is learned from what a person does, and settled by them', async (t) 
     )
   })
   await t.test("Aibo's own writing never passes for the person's", async () => {
-    const view = { subject: { kind: 'document' as const, id: 'turn-a' }, blockIds: [] }
-    const add = async (content: string) =>
-      editDocument(ctx, actor, p, content, { mode: 'append', content }, view)
+    const add = (line: string) =>
+      changeDocument(ctx, actor, p, 'turn-a', { add: line }, { undoable: () => {} })
     await add('아이보가 덧붙인 줄')
     await mine.collect()
     assert.doesNotMatch(await journal(), /덧붙인/)
-    const { markdown } = (await readDocument(ctx, actor, p, undefined, view))!
+    const { markdown } = (await readDocument(ctx, actor, p, 'turn-a'))!
     await rewrite('turn-a', markdown.replace('아이보가 덧붙인 줄', '').trim())
     await add('또 덧붙인 줄')
     assert.match(await journal(), /뺀 글: “아이보가 덧붙인 줄”/)

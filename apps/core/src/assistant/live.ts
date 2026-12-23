@@ -155,7 +155,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         `You are ${who?.name || 'Aibo'}.`,
         who?.persona_prompt,
         speakingRules(voice.language, language()),
-        ...rules(skillIndex(skills), ways[engine.agent].own),
+        ...rules(skillIndex(skills), { own: ways[engine.agent].own, calendar: googleHere() }),
         ...writing(),
         ...ways[engine.agent].notes()
       ]

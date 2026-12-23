@@ -2,10 +2,9 @@
 // once: headings, a table and boxes to tick, not the signs that stand for them.
 // Later it brings the same page up to date. What the user added stays there.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import * as Y from 'yjs'
-import { editDocument, readDocument } from '../src/assistant/edit-document.ts'
+import { changeDocument, readDocument, type Wanted } from '../src/assistant/edit-document.ts'
 import { sql } from '../db/connect.ts'
 import { citeSources } from '../src/desk/documents.ts'
 import { installDesk } from '../src/desk/index.ts'
@@ -45,10 +44,12 @@ async function setup(t: TestContext, markdown = report) {
     return response.json()
   }
   const { id } = await api('/documents', 'POST', { title: '음성 엔진 비교', markdown })
-  const view = { subject: { kind: 'document' as const, id }, blockIds: [] }
-  const edit = (args: Parameters<typeof editDocument>[4]) =>
-    editDocument(ctx, actor, p, randomUUID(), args, view)
-  const read = async () => (await readDocument(ctx, actor, p, undefined, view))!
+  const edit = async (wanted: Wanted, read?: number) => {
+    const done = await changeDocument(ctx, actor, p, id, wanted, { undoable: () => {}, read })
+    assert.ok('saved' in done, JSON.stringify(done))
+    return done
+  }
+  const read = async () => (await readDocument(ctx, actor, p, id))!
   const get = () => api('/documents/' + id)
   async function open() {
     const doc = new Y.Doc()
@@ -112,21 +113,18 @@ test('progress is ticked and sections are rewritten in place while the user’s 
     snapshot: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')
   })
 
-  const tick = await edit({
-    mode: 'replace_text',
-    match: '- [ ] 들어 보기\n  - 일본어',
-    content: '- [x] 들어 보기\n  - 일본어\n  - 한국어'
+  await edit({
+    changes: [{ old: '- [ ] 들어 보기\n  - 일본어', new: '- [x] 들어 보기\n  - 일본어\n  - 한국어' }]
   })
-  assert.equal(tick.refused, undefined)
   assert.match((await read()).markdown, /- \[x\] 들어 보기\n  - 일본어\n  - 한국어\n/)
-  await edit({ mode: 'replace_text', match: '지금 쓰는', content: '**현재** ' })
+  await edit({ changes: [{ old: '지금 쓰는', new: '**현재** ' }] })
   assert.match((await read()).markdown, /\*\*결론:\*\* \*\*현재\*\*  엔진을/)
-  await edit({ mode: 'replace_text', match: '## 수치', content: '### 측정' })
+  await edit({ changes: [{ old: '## 수치', new: '### 측정' }] })
 
   const { markdown, revision: now } = await read()
   assert.match(markdown, /\n\[이미지\]\n/)
   const next = markdown.replace('0.9초', '1.2초') + '\n\n> 다음 주에 다시 잰다'
-  assert.equal((await edit({ mode: 'replace', revision: now, content: next })).refused, undefined)
+  await edit({ text: next }, now)
   assert.equal((await read()).markdown, next)
   const after = (await open()).blocks
   const ids = (after.get('note')!.get('sys:children') as Y.Array<string>).toArray()
@@ -136,12 +134,10 @@ test('progress is ticked and sections are rewritten in place while the user’s 
   assert.deepEqual(kinds(after).slice(-4), ['paragraph h3', 'table', 'code', 'paragraph quote'])
   // The same text again changes nothing, so it leaves no version behind.
   const last = (await read()).revision
-  assert.deepEqual((await edit({ mode: 'replace', revision: last, content: next })).facts, {
-    revision: last,
-    changed: false
-  })
+  const again = await edit({ text: next }, last)
+  assert.deepEqual([again.revision, again.saved], [last, false])
   // Even a text that forgets the picture does not remove it.
-  await edit({ mode: 'replace', revision: last, content: '짧게' })
+  await edit({ text: '짧게' }, last)
   assert.equal((await read()).markdown, '짧게\n\n[이미지]')
 })
 

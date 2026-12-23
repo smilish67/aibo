@@ -12,6 +12,7 @@ import { createApp } from '../src/app.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { installAssistant } from '../src/assistant/index.ts'
 import type { ResearchMap } from '../src/assistant/research.ts'
+import { readingTime } from '../src/assistant/tools/research.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import type { Actor } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
@@ -280,6 +281,21 @@ test('K2: a note added by the person while research runs survives its conclusion
   await answer(question.id, '네')
   await next('result')
   assert.match((await owner.api(url)).plainText, /내가 쓴 가격 메모/)
+})
+
+test('a page of research that takes long to read is sent back once, not twice', unix, async (t) => {
+  const { ask, cards, owner, project } = await setup(t)
+  const conclusion = '가격은 업체마다 다르게 매겨지고 있어요. '.repeat(160)
+  const long: Step = ['conclude_research', { conclusion, branches: [] }]
+  const { text } = await ask(research, long, long)
+  assert.match(text, /Nothing was written yet\. This page takes about 5 minutes to read/)
+  assert.match(text, /The page is written/)
+  const [page] = await cards()
+  assert.match((await owner.api(project + '/documents/' + page.id)).plainText, /^가격은 업체마다/)
+  // What counts is the reading, not the addresses of the sources.
+  const link = '[값](https://example.invalid/' + 'a-long-path/'.repeat(40) + ')'
+  assert.ok(readingTime('짧은 결론. '.repeat(20) + link.repeat(20)) < 1)
+  assert.equal(Math.round(readingTime('a short word '.repeat(200))), 3)
 })
 
 test(

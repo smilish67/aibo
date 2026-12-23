@@ -1,12 +1,9 @@
-import { randomUUID } from 'node:crypto'
 import { toUSVString } from 'node:util'
 import { Worker, parentPort, workerData } from 'node:worker_threads'
 import * as Y from 'yjs'
-import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
 import { language, tr } from '@aibo/words'
 import { start } from '@aibo/words/start'
 import type { Actor, Context } from '../contract.ts'
-import type { Answer } from './answer.ts'
 import type { Change } from './undo.ts'
 import {
   children,
@@ -26,19 +23,10 @@ import {
   type Run
 } from '../desk/markdown.ts'
 
-type Input = {
-  subject?: AssistantSubject
-  last?: AssistantLink
-  blockIds: string[]
-  /** Hears how an edit is taken back. */
-  undoable?: (change: Change) => void
-}
 type Edit = {
-  title?: string
   mode: 'append' | 'replace' | 'replace_text'
   content: string
   match?: string
-  revision?: number
 }
 type Body = {
   plainText: string
@@ -49,146 +37,22 @@ type Body = {
 type Past = Record<'before' | 'after', { snapshot: string; plain: string }>
 /** Which of several edits could not be placed, and whether its text was not found. */
 type Failed = { failed: number; missing: boolean }
-type Result = { answer: Answer; refused?: boolean; facts?: unknown }
 
-function targetFor(p: string, title: string | undefined, { subject, last, blockIds }: Input) {
-  if (title !== undefined) return { title }
-  if (subject?.kind === 'document') return { id: subject.id }
-  if (blockIds.length) return blockIds.length === 1 ? { id: blockIds[0] } : undefined
-  if (last?.kind === 'document' && last.projectId === p) return { id: last.id }
-}
-
-// This is the complete, local review source. The caller controls sharing and
-// redaction. Never return editor bytes, other documents or a board excerpt.
-export async function readDocument(
-  ctx: Context,
-  a: Actor,
-  p: string,
-  title: string | undefined,
-  input: Input
-) {
-  const target = targetFor(p, title, input)
-  if (!target) return
+/** All of a document that everybody in the project can open, in the Markdown Aibo writes. */
+export async function readDocument(ctx: Context, a: Actor, p: string, id: string) {
   const { sharedDocument } = await import('../desk/documents.ts')
-  const row = await sharedDocument(ctx.db, a, p, target)
+  const row = await sharedDocument(ctx.db, a, p, id)
   if (!row) return
-  const { id, mode, revision, plainText, snapshot } = row
+  const { title, revision, plainText, snapshot } = row
   const { readSnapshot } = await import('../desk/snapshots.ts')
   // Read what Aibo writes: a heading or a ticked box is part of the content.
   const markdown = (snapshot && (await readSnapshot(ctx, snapshot, Infinity))) || plainText
-  return { id, title: row.title, mode, revision, plainText, markdown }
+  return { title, revision, plainText, markdown }
 }
 
 function unique(text: string, match: string) {
   const at = text.indexOf(match)
   return at >= 0 && at === text.lastIndexOf(match) ? at : -1
-}
-
-const refuse = (text: string): Result => ({ refused: true, answer: { text } })
-const conflict = () =>
-  refuse(tr('The document changed while I was editing. Look at the latest version again.'))
-const receipts = new WeakMap<Context, Map<string, { hash: string; revision: number }>>()
-
-export async function editDocument(
-  ctx: Context,
-  a: Actor,
-  p: string,
-  step: string,
-  args: Edit,
-  input: Input
-): Promise<Result> {
-  const target = targetFor(p, args.title, input)
-  const missing = tr(
-    'Open the one shared document to change, or tell me its exact title in this project.'
-  )
-  if (!target) return refuse(missing)
-  const { sharedDocument, saveDocumentProse } = await import('../desk/documents.ts')
-  const { scrub } = await import('../secrets.ts')
-  const { digest } = await import('../security/identity.ts')
-  const row = await sharedDocument(ctx.db, a, p, target, true)
-  if (!row) return refuse(missing)
-  if (
-    !args.content.trim() ||
-    args.content.includes('\0') ||
-    toUSVString(args.content) !== args.content ||
-    (args.mode !== 'replace_text' && args.match !== undefined)
-  )
-    return refuse(tr('Check again which text to change and how.'))
-  if (scrub(args.content) !== args.content)
-    return refuse(tr("Something looks like a credential, so it wasn't saved to the shared document."))
-
-  const key = digest(JSON.stringify([a.workspaceId, a.user.id, a.deviceId, p, step]))
-  const hash = digest(JSON.stringify([row.id, args.mode, args.match, args.content, args.revision]))
-  const recent = receipts.get(ctx) ?? new Map<string, { hash: string; revision: number }>()
-  receipts.set(ctx, recent)
-  const prior = recent.get(key)
-  const { title, id, mode } = row
-  function receipt(revision: number, saved: boolean): Result {
-    const label = scrub(title) || tr('Untitled')
-    return {
-      answer: {
-        text: saved
-          ? tr('Changed the shared document. You can open the earlier text in its versions.')
-          : tr('That is already in it.'),
-        links: [{ kind: 'document', projectId: p, id, mode, label }],
-        reveal: true
-      },
-      facts: { revision, changed: saved }
-    }
-  }
-  if (prior)
-    return prior.hash === hash && prior.revision === row.revision
-      ? receipt(row.revision, false)
-      : conflict()
-  if (args.revision !== undefined && args.revision !== row.revision) return conflict()
-  if (args.mode === 'replace' && args.revision === undefined && (row.snapshot || row.plainText))
-    return refuse(tr('Check the current version of the document before replacing all of its text.'))
-
-  const edit = { ...args, content: args.content.replaceAll('\r\n', '\n').replaceAll('\r', '\n') }
-  if (row.plainText.length + edit.content.length > 1024 * 1024)
-    return refuse(tr('The changed text is larger than a document may be.'))
-  let snapshot = row.snapshot
-  if (!snapshot) {
-    // Until the editor has saved a document its sole source is its text.
-    const doc = seed(row.plainText)
-    snapshot = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')
-    doc.destroy()
-  }
-  const body = await work({ snapshot, plain: row.plainText, edits: [edit] })
-  if (body !== 'same' && body && 'failed' in body && body.missing)
-    return refuse(
-      tr('Name a passage that occurs only once in the original, exactly as written, spaces included.')
-    )
-  if (!body || (body !== 'same' && 'failed' in body))
-    return refuse(
-      tr(
-        "This can't be changed without breaking the structure of the document. Name a passage inside one paragraph."
-      )
-    )
-  if (body === 'same') return receipt(row.revision, false)
-  if (body.plainText.length > 1024 * 1024)
-    return refuse(tr('The changed text is larger than a document may be.'))
-  const { deeds } = await import('../arcadia/deeds.ts')
-  const mine = deeds(ctx, a)
-  await mine.look(row.id)
-  const saved = await saveDocumentProse(ctx, a, p, target, row, body)
-  if (!saved) return conflict()
-  if (row.id.startsWith('turn-')) void mine.leave(row.id)
-  recent.set(key, { hash, revision: saved.revision })
-  if (recent.size > 1000) recent.delete(recent.keys().next().value!)
-  input.undoable?.({
-    what: tr('Document'),
-    ids: [row.id],
-    verb: tr('changed§document'),
-    async back() {
-      await withdraw(ctx, a, p, row.id, {
-        before: { snapshot, plain: row.plainText },
-        after: { snapshot: body.snapshot, plain: body.plainText }
-      })
-      if (row.id.startsWith('turn-')) await mine.leave(row.id)
-    }
-  })
-  return receipt(saved.revision, true)
 }
 
 export type Passage = { old: string; new: string }
@@ -302,7 +166,7 @@ export async function changeDocument(
 
   // Somebody may be saving at this very moment. The changes then go onto the newest text.
   for (let attempt = 0; attempt < 3; attempt++) {
-    const row = await sharedDocument(ctx.db, a, p, { id }, true)
+    const row = await sharedDocument(ctx.db, a, p, id, true)
     if (!row) return { refused: 'There is no such document here any more.' }
     if (wanted.text !== undefined && read !== row.revision) return { refused: stale }
     const markdown = (row.snapshot && (await readSnapshot(ctx, row.snapshot, Infinity))) || row.plainText
@@ -342,7 +206,7 @@ export async function changeDocument(
     if (!body && !retitled) return done
 
     await mine.look(id)
-    if (body && !(await saveDocumentProse(ctx, a, p, { id }, row, body))) continue
+    if (body && !(await saveDocumentProse(ctx, a, p, row, body))) continue
     const past = body && {
       before: { snapshot, plain: row.plainText },
       after: { snapshot: body.snapshot, plain: body.plainText }
@@ -365,7 +229,7 @@ export async function changeDocument(
         if (id.startsWith('turn-')) await mine.leave(id)
       }
     })
-    const now = await sharedDocument(ctx.db, a, p, { id })
+    const now = await sharedDocument(ctx.db, a, p, id)
     return { ...done, revision: now!.revision, saved: true }
   }
   return { refused: 'Nothing was changed. Somebody is writing in it right now. Read it again.' }
@@ -377,12 +241,12 @@ async function withdraw(ctx: Context, a: Actor, p: string, id: string, edit: Pas
   const { sharedDocument, saveDocumentProse } = await import('../desk/documents.ts')
   // Somebody may be typing in it right now.
   for (let i = 0; i < 3; i++) {
-    const row = await sharedDocument(ctx.db, a, p, { id }, true)
+    const row = await sharedDocument(ctx.db, a, p, id, true)
     if (!row?.snapshot) return fail(404, 'document_not_found')
     const body = await work({ snapshot: row.snapshot, plain: row.plainText, withdraw: edit })
     if (body === 'same') return
     if (!body || 'failed' in body) return fail(409, 'edit_conflict')
-    if (await saveDocumentProse(ctx, a, p, { id }, row, body)) return
+    if (await saveDocumentProse(ctx, a, p, row, body)) return
   }
   fail(409, 'edit_conflict')
 }
@@ -508,7 +372,15 @@ function transformBlocks(doc: Y.Doc, plain: string, edit: Edit) {
     const note = notes.at(-1)
     if (!note || children(page).get(children(page).length - 1) !== note.get('sys:id')) return
     if (plain) {
-      children(note).push(write(blocks, next))
+      const list = children(note)
+      const last = list
+        .toArray()
+        .slice(-next.length)
+        .map((id) => describe(blocks, id))
+      // The same call may come a second time.
+      if (next.every((piece, i) => last[i] && same(last[i]) === same(piece)))
+        return { plainText: plain, previews }
+      list.push(write(blocks, next))
       return { plainText: plain + '\n' + textOf(next).join('\n'), previews }
     }
   }

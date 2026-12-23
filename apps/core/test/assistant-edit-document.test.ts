@@ -1,14 +1,13 @@
-// Acceptance scene: a teammate revises the meeting notes in view, then follows
-// up from the last document or its exact project title. Reopening the same page
-// must show the saved prose, intact canvas, attachments and links, with the
-// previous revision available in history. A conflict or lost access saves nothing.
+// Acceptance scene: Aibo revises the meeting notes a teammate has open. Reopening the page must
+// show the saved prose, intact canvas, attachments and links, with the previous revision available
+// in history. A conflict or lost access saves nothing.
 
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import * as Y from 'yjs'
 import { sql } from '../db/connect.ts'
-import { editDocument, readDocument } from '../src/assistant/edit-document.ts'
+import { changeDocument, readDocument, type Wanted } from '../src/assistant/edit-document.ts'
 import type { Change } from '../src/assistant/undo.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { fixture } from './fixture.ts'
@@ -28,19 +27,29 @@ async function setup(t: TestContext, initialText = '안건') {
   const { id } = (await api('', 'POST', { title: 'Q4 회의', initialText, mode: 'edgeless' })) as {
     id: string
   }
-  const view = { subject: { kind: 'document' as const, id }, blockIds: [] }
-  const edit = (
-    args: Parameters<typeof editDocument>[4],
-    input: Parameters<typeof editDocument>[5] = view,
-    step: string = randomUUID()
-  ) => editDocument(ctx, actor, p, step, args, input)
-  const read = () => readDocument(ctx, actor, p, undefined, view)
-  return { ...f, id, view, api, read, edit, get: () => api('/' + id) }
+  const backs: Change['back'][] = []
+  const edit = (wanted: Wanted, read?: number) =>
+    changeDocument(ctx, actor, p, id, wanted, {
+      undoable: (change) => void backs.push(change.back),
+      read
+    })
+  const saves = async (wanted: Wanted, read?: number) => {
+    const done = await edit(wanted, read)
+    assert.ok('saved' in done, JSON.stringify(done))
+    return done
+  }
+  const refused = async (wanted: Wanted, read?: number) => {
+    const done = await edit(wanted, read)
+    assert.ok('refused' in done, JSON.stringify(done))
+    return done.refused
+  }
+  const read = () => readDocument(ctx, actor, p, id)
+  return { ...f, id, api, read, edit, saves, refused, backs, get: () => api('/' + id) }
 }
 
-test('visible, recent and unique named edits update the same body beyond the card excerpt and checkpoint each version', async (t) => {
+test('changes reach the body beyond the card excerpt, and every version stays', async (t) => {
   const start = '기록'.repeat(4500) + '\n안건'
-  const { id, p, edit, read, api, events, get, ctx, actor } = await setup(t, start)
+  const { id, p, saves, refused, read, api, events, get, ctx } = await setup(t, start)
   const calls: string[] = []
   const guard = ctx.security.guard
   ctx.security.guard = async (a, input) => {
@@ -48,23 +57,16 @@ test('visible, recent and unique named edits update the same body beyond the car
     await guard(a, input)
   }
   assert.equal((await read())?.plainText, start)
-  const first = await edit({ mode: 'replace_text', match: '안건', content: '검토 $&' })
-  const link = first.answer.links![0]
-  assert(link.kind === 'document' && link.id === id)
+  await saves({ changes: [{ old: '안건', new: '검토 $&' }] })
   assert.equal((await get()).plainText, start.slice(0, -2) + '검토 $&')
-  const last = { last: link, blockIds: [] }
-  const add = { mode: 'append' as const, content: '다음 일정' }
-  await edit(add, last, 'same')
-  await edit(add, last, 'same')
-  assert.equal((await edit({ ...add, content: '다른 값' }, last, 'same')).refused, true)
-  const named = { title: '  ｑ4 회의 ', mode: 'replace' as const, content: '새 본문' }
-  assert.equal((await edit(named)).refused, true)
-  const version = await readDocument(ctx, actor, p, named.title, { blockIds: [] })
+  assert.equal((await saves({ add: '다음 일정' })).saved, true)
+  // The same call may come a second time.
+  assert.equal((await saves({ add: '다음 일정' })).saved, false)
+  assert.match(await refused({ text: '새 본문' }), /Read the document first/)
+  assert.match(await refused({ text: '새 본문' }, 2), /Read the document first/)
+  const version = await read()
   assert.equal(version?.revision, 3)
-  assert.deepEqual((await edit({ ...named, revision: version!.revision }, { blockIds: [] })).facts, {
-    revision: 4,
-    changed: true
-  })
+  assert.equal((await saves({ text: '새 본문' }, version!.revision)).revision, 4)
   assert.equal((await get()).plainText, '새 본문')
   assert.deepEqual(calls, Array(3).fill('document.edit'))
   assert.deepEqual(events.slice(-3), Array(3).fill({ type: 'board:changed', projectId: p, blockId: id }))
@@ -116,7 +118,7 @@ function rich(target: string, inline = false) {
 }
 
 test('native Yjs merge preserves geometry, attachments, live references, index and version recovery', async (t) => {
-  const { edit, api, id, get, base, app, p } = await setup(t)
+  const { saves, api, id, get, base, app, p } = await setup(t)
   const target = await api('', 'POST', { title: '연결된 문서' })
   const { data, doc, blocks } = rich(target.id)
   t.after(() => doc.destroy())
@@ -131,13 +133,10 @@ test('native Yjs merge preserves geometry, attachments, live references, index a
     assert.equal(blocks.get('note')!.get('prop:xywh'), '[42,17,660,128]')
     assert.equal(blocks.get('intro')!.get('prop:type'), 'h2')
   }
-  assert.equal(
-    (await edit({ mode: 'replace', revision: 2, content: '## 회의 결과\n마무리' })).refused,
-    undefined
-  )
+  await saves({ text: '## 회의 결과\n마무리' }, 2)
   await apply('회의 결과\nnotes.pdf\n마무리')
   assert.equal(String(blocks.get('intro')!.get('prop:text')), '회의 결과')
-  await edit({ mode: 'append', content: '후속 작업\n담당자' })
+  await saves({ add: '후속 작업\n담당자' })
   await apply('회의 결과\nnotes.pdf\n마무리\n후속 작업\n담당자')
   const ids = (blocks.get('note')!.get('sys:children') as Y.Array<string>).toArray()
   assert.deepEqual(
@@ -160,17 +159,11 @@ test('native Yjs merge preserves geometry, attachments, live references, index a
 })
 
 test('an edit goes back alone, and what the person wrote since then stays', async (t) => {
-  const { edit, api, id, get } = await setup(t)
+  const { saves, backs, api, id, get } = await setup(t)
   const target = await api('', 'POST', { title: '연결된 문서' })
   const { data, doc, blocks } = rich(target.id)
   t.after(() => doc.destroy())
   await api('/' + id, 'PUT', data)
-  const backs: Change['back'][] = []
-  const input = {
-    subject: { kind: 'document' as const, id },
-    blockIds: [],
-    undoable: (change: Change) => void backs.push(change.back)
-  }
   const intro = () => blocks.get('intro')!.get('prop:text') as Y.Text
   /** The open editor takes in what was saved. */
   async function sync() {
@@ -179,15 +172,15 @@ test('an edit goes back alone, and what the person wrote since then stays', asyn
     return saved
   }
 
-  await edit({ mode: 'replace', revision: 2, content: '## 회의 결과\n마무리' }, input)
+  await saves({ text: '## 회의 결과\n마무리' }, 2)
   assert.equal((await sync()).plainText, '회의 결과\nnotes.pdf\n마무리')
   await backs.pop()!()
   assert.equal((await sync()).plainText, data.plainText)
   assert.deepEqual(intro().toDelta(), [{ insert: '안건', attributes: { bold: true } }])
   assert.equal(blocks.get('intro')!.get('prop:type'), 'h2')
 
-  await edit({ mode: 'replace_text', match: '원문', content: '고친 원문' }, input)
-  await edit({ mode: 'append', content: '- [ ] 후속 작업' }, input)
+  await saves({ changes: [{ old: '원문', new: '고친 원문' }] })
+  await saves({ add: '- [ ] 후속 작업' })
   const { revision, plainText, references } = await sync()
   assert.equal(plainText, '안건\nnotes.pdf\n고친 원문\n후속 작업')
   intro().insert(2, ' 정리')
@@ -213,23 +206,22 @@ test('an edit goes back alone, and what the person wrote since then stays', asyn
   const save = (revision: number, plainText: string) =>
     api('/' + id, 'PUT', { ...data, snapshot: drawn.snapshot, revision, plainText })
   await save(drawn.revision, drawn.plainText + '\n그림 속 글')
-  await edit({ mode: 'replace_text', match: '원문', content: '본문' }, input)
+  await saves({ changes: [{ old: '원문', new: '본문' }] })
   assert.equal((await get()).plainText, '안건 정리\nnotes.pdf\n본문\n그림 속 글')
   await backs.pop()!()
   assert.equal((await get()).plainText, '안건 정리\nnotes.pdf\n원문\n그림 속 글')
 })
 
-test('replace_text respects inline objects, formatting and refreshed backlink previews', async (t) => {
-  const { edit, api, id, get } = await setup(t)
+test('a change respects inline objects and formatting, and backlinks show the new words', async (t) => {
+  const { saves, refused, api, id, get } = await setup(t)
   const target = await api('', 'POST', { title: '대상' })
   const { doc, blocks, data } = rich(target.id, true)
   t.after(() => doc.destroy())
   await api('/' + id, 'PUT', data)
-  for (const match of ['@', '안건@', 'notes.pdf'])
-    assert.equal((await edit({ mode: 'replace_text', match, content: '변경' })).refused, true)
-  assert.equal((await edit({ mode: 'replace', revision: 2, content: '새 본문' })).refused, true)
+  for (const old of ['@', '안건@', 'notes.pdf']) await refused({ changes: [{ old, new: '변경' }] })
+  await refused({ text: '새 본문' }, 2)
   assert.equal((await get()).snapshot, data.snapshot)
-  assert.equal((await edit({ mode: 'replace_text', match: '안건', content: '일정' })).refused, undefined)
+  await saves({ changes: [{ old: '안건', new: '일정' }] })
   Y.applyUpdate(doc, Buffer.from((await get()).snapshot, 'base64'))
   const text = blocks.get('intro')!.get('prop:text') as Y.Text
   assert.deepEqual(text.toDelta(), [
@@ -242,85 +234,75 @@ test('replace_text respects inline objects, formatting and refreshed backlink pr
   )
 })
 
-test('ambiguous, missing, cross-project, private and archived targets do not fall back or change data', async (t) => {
-  const { edit, view, id, p, api, db, read, get, w } = await setup(t, 'aaa')
+test('ambiguous passages and documents of another project, of one person or put away change nothing', async (t) => {
+  const { refused, edit, id, p, api, db, read, get, w } = await setup(t, 'aaa')
   const other = randomUUID()
   await db.rows(
     sql`INSERT INTO projects(id,workspace_id,key_prefix,name) VALUES(${other},${w},'OTHER','다른 곳')`
   )
-  const add = { mode: 'append' as const, content: '수정' }
-  await api('', 'POST', { title: 'ｑ4 회의' })
-  for (const title of ['q4 회의', '회의', ''])
-    assert.equal((await edit({ ...add, title })).refused, true)
-  for (const match of ['aa', 'missing', ''])
-    assert.equal((await edit({ mode: 'replace_text', match, content: '수정' })).refused, true)
-  const last = { kind: 'document' as const, id, label: '최근', projectId: p }
-  for (const input of [
-    { blockIds: [] },
-    { blockIds: [id, 'other'], last },
-    { blockIds: [], last: { ...last, projectId: other } }
-  ])
-    assert.equal((await edit(add, input)).refused, true)
+  const add = { add: '수정' }
+  for (const old of ['aa', 'missing', ' ']) await refused({ changes: [{ old, new: '수정' }] })
   await db.rows(sql`UPDATE board_cards SET project_id=${other} WHERE id=${id}`)
   assert.equal(await read(), undefined)
-  assert.equal((await edit(add, { ...view, last })).refused, true)
+  await refused(add)
   await db.rows(sql`UPDATE board_cards SET project_id=${p}, personal=1 WHERE id=${id}`)
-  assert.equal((await edit(add)).refused, true)
+  await refused(add)
   await db.rows(sql`UPDATE board_cards SET personal=0 WHERE id=${id}`)
   assert.equal((await get()).revision, 1)
   await api('/' + id, 'PUT', { revision: 1, archived: true })
-  assert.equal((await edit(add)).refused, true)
+  await refused(add)
   assert.equal(await read(), undefined)
   await api('/' + id, 'PUT', { revision: 2, archived: false })
   await db.rows(sql`UPDATE projects SET archived_at='archived' WHERE id=${p}`)
-  assert.equal((await edit(add)).refused, true)
+  assert.ok('refused' in (await edit(add)))
   assert.equal(await read(), undefined)
 })
 
-test('a new title collision or an unrelated snapshot cannot redirect an edit to the card excerpt', async (t) => {
-  const { edit, get, api, ctx, id } = await setup(t)
-  const guard = ctx.security.guard
-  ctx.security.guard = async () => {
-    ctx.security.guard = guard
-    await api('', 'POST', { title: 'Q4 회의' })
-  }
-  const append = { mode: 'append' as const, content: '정리' }
-  assert.equal((await edit({ ...append, title: 'Q4 회의' })).refused, true)
-  assert.equal((await get()).revision, 1)
+test('a page the editor cannot read is left as it is', async (t) => {
+  const { refused, get, api, id } = await setup(t)
   const doc = new Y.Doc()
   doc.getText('body').insert(0, '안건')
   const snapshot = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')
   doc.destroy()
   await api('/' + id, 'PUT', { revision: 1, snapshot, plainText: '안건' })
-  assert.equal((await edit(append)).refused, true)
+  await refused({ add: '정리' })
   const row = await get()
   assert.equal(row.snapshot, snapshot)
   assert.equal(row.plainText, '안건')
   assert.equal(row.revision, 2)
 })
 
-test('stale revisions, intervening saves and revoked membership never overwrite a teammate', async (t) => {
-  const { edit, get, api, id, ctx, actor, db, w, u } = await setup(t)
-  const add = { mode: 'append' as const, content: '내 변경' }
+test('a save in between is kept, and whoever lost their rights writes nothing', async (t) => {
+  const { edit, saves, refused, get, api, id, ctx, actor, db, w, u } = await setup(t)
   const guard = ctx.security.guard
-  ctx.security.guard = async () => {
-    ctx.security.guard = guard
-    await api('/' + id, 'PUT', { revision: 1, title: '동료가 수정함' })
+  const meanwhile = (what: () => Promise<unknown>) => {
+    ctx.security.guard = async () => {
+      ctx.security.guard = guard
+      await what()
+    }
   }
-  assert.equal((await edit(add)).refused, true)
-  assert.equal((await edit({ ...add, revision: 1 })).refused, true)
-  assert.equal((await get()).title, '동료가 수정함')
-  ctx.security.guard = async () => {
-    await db.rows(
-      sql`UPDATE workspace_members SET role='guest' WHERE workspace_id=${w} AND user_id=${u}`
-    )
-  }
+  meanwhile(() => api('/' + id, 'PUT', { revision: 1, title: '동료가 수정함' }))
+  await saves({ add: '내 변경' })
+  const kept = await get()
+  assert.deepEqual([kept.title, kept.plainText], ['동료가 수정함', '안건\n내 변경'])
+  // All of it anew only goes over what was read as it is now.
+  meanwhile(() => api('/' + id, 'PUT', { revision: 3, title: '또 수정함' }))
+  assert.match(await refused({ text: '새 본문' }, 3), /Read the document first/)
+  const last = await get()
+  assert.deepEqual([last.title, last.plainText], ['또 수정함', '안건\n내 변경'])
+
+  const add = { add: '더' }
+  meanwhile(() =>
+    db.rows(sql`UPDATE workspace_members SET role='guest' WHERE workspace_id=${w} AND user_id=${u}`)
+  )
   await assert.rejects(edit(add), { statusCode: 403 })
   actor.role = 'guest'
   await assert.rejects(edit(add), { statusCode: 403 })
   actor.role = 'owner'
   await db.rows(sql`DELETE FROM workspace_members WHERE workspace_id=${w} AND user_id=${u}`)
   await assert.rejects(edit(add), { statusCode: 403 })
-  assert.equal((await get()).revision, 2)
-  assert.equal((await get()).plainText, '안건')
+  const { plainText } = (await db.one<{ plainText: string }>(
+    sql`SELECT plain_text AS "plainText" FROM project_documents WHERE card_id=${id}`
+  ))!
+  assert.equal(plainText, '안건\n내 변경')
 })
