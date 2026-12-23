@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Bell, CircleCheck, ShieldCheck, X } from 'lucide-react'
-import { post, type ShellProps } from '@aibo/client'
+import { memoryText, post, type MorningQuestion, type ShellProps } from '@aibo/client'
 import type { Issue } from '@aibo/protocol'
 import { locale, tr } from '@aibo/words'
 import { failure, useHost, useRead, type Read, type Session } from './host'
 import { dueNow, IssueRow, useIssueData } from './issues'
+import { Sources } from './menu'
 import { allowNotices, noticesPossible } from './notices'
 import { ToolRow, type Tool } from './apps'
 import { AskCard } from './stage'
@@ -14,9 +15,6 @@ import { SessionRow } from './work'
 type Waiting = Omit<Ask, 'type'> & { projectId: string; prompt: string }
 type Approval = { id: string; projectId?: string; label: string; action: string }
 type Code = { id: string; label: string; approvalId: string; approvalStatus: string }
-type Morning = { date?: string; digest?: string; text?: string; body?: string }
-/** On a server a rule is proposed once the same thing was asked for several times. */
-type Rule = { id: string; status: string; proposedRuleMd: string }
 type Agenda = { timeZone: string; items: { id: string; title: string; start: string; end: string }[] }
 const none: never[] = []
 
@@ -27,12 +25,12 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
   const asks = useRead<Waiting[]>(client, root + '/assistant/asks', ['aibo:reply'])
   const approvals = useRead<Approval[]>(client, root + '/approvals', [...auth])
   const codes = useRead<Code[]>(client, root + '/challenges', [...auth])
-  const morning = useRead<Morning>(client, pc ? root + '/arcadia/vault/question' : undefined, [
-    'arcadia:question'
-  ])
-  const rules = useRead<Rule[]>(client, pc ? undefined : root + '/arcadia/questions', [
-    'arcadia:question'
-  ])
+  // Guests have no memory, so nothing is asked about one.
+  const morning = useRead<MorningQuestion>(
+    client,
+    props.workspace.role === 'guest' ? undefined : root + '/arcadia/vault/question',
+    ['arcadia:question']
+  )
   const agenda = useRead<Agenda>(client, '/api/google/agenda?period=today', [], deviceId)
   const tools = useRead<Tool[]>(client, root + '/apps', ['app:changed'])
   const issues = useIssueData(client, root)
@@ -42,11 +40,7 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
   )
   const ready = (codes.data ?? none).filter((c) => c.approvalStatus === 'approved')
   const blocked = (sessions.data ?? none).filter((s) => s.alive && s.state === 'blocked')
-  const { text, body, date } = morning.data ?? {}
-  const rule = rules.data?.find((r) => r.status === 'pending')
-  const question = text
-    ? { id: 'morning/' + date, text, body, date, path: '/arcadia/vault/question' }
-    : rule && { id: rule.id, text: rule.proposedRuleMd, path: '/arcadia/questions/' + rule.id }
+  const question = morning.data?.text ? morning.data : undefined
   const soon = issues.list?.filter((i) => dueNow(i, issues, user.id)) ?? none
   const next = agenda.data?.items.find((e) => e.start.length > 10 && Date.parse(e.start) > Date.now())
   const clock = (iso: string) =>
@@ -55,7 +49,7 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
     asks,
     approvals,
     codes,
-    morning: pc ? morning : rules,
+    morning,
     agenda,
     tools: tools.data ?? none,
     issues,
@@ -156,6 +150,43 @@ function Notices() {
   )
 }
 
+/** The answers stay where they are while the reasons unfold below them. */
+function Question({
+  question,
+  decide
+}: {
+  question: MorningQuestion
+  decide: (decision: 'accept' | 'dismiss') => void
+}) {
+  const [why, ask] = useState(false)
+  const { text, body = '', was, seen = [] } = question
+  return (
+    <div className="card ask morning" role="group" aria-label={text}>
+      <small>{tr('Thought about it overnight')}</small>
+      <b>{text}</b>
+      <p>{memoryText(body)}</p>
+      {was && (
+        <p className="was">
+          <small>{tr('So far')}</small>
+          {memoryText(was)}
+        </p>
+      )}
+      <div className="choices">
+        <button onClick={() => decide('accept')}>{tr('Yes, always')}</button>
+        <button onClick={() => decide('dismiss')}>{tr('No')}</button>
+      </div>
+      {seen.length > 0 && (
+        <>
+          <button className="why" aria-expanded={why} onClick={() => ask(!why)}>
+            {tr('Why?')}
+          </button>
+          {why && <Sources lines={seen} />}
+        </>
+      )}
+    </div>
+  )
+}
+
 export function Today({
   today: t,
   reply
@@ -172,7 +203,7 @@ export function Today({
     id && id !== projectId ? projects.find((p) => p.id === id)?.name : undefined
   const asks = t.asks.data?.filter((a) => open(a.id)) ?? []
   const pending = t.pending.filter((a) => open(a.id))
-  const question = t.question && open(t.question.id) ? t.question : undefined
+  const question = t.question && open('morning/' + t.question.date) ? t.question : undefined
   const events = t.agenda.data?.items ?? []
   const waits = asks.length || pending.length || t.ready.length || t.blocked.length || question
   const known = t.asks.data && t.approvals.data && t.issues.list
@@ -230,32 +261,19 @@ export function Today({
         </section>
       )}
       {question && (
-        <div className="card ask" role="group" aria-label={question.text}>
-          <small>{tr('Thought about it overnight')}</small>
-          <b>{question.text}</b>
-          {question.body && <p>{question.body}</p>}
-          <div className="choices">
-            {(
-              [
-                ['accept', tr('Yes, always')],
-                ['dismiss', tr('No')]
-              ] as const
-            ).map(([decision, label]) => (
-              <button
-                key={decision}
-                onClick={() => {
-                  settle(question.id)
-                  const { path, date } = question
-                  void run(() =>
-                    client.request(root + path, post({ ...(date && { date }), decision }))
-                  ).then(t.morning.reload)
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Question
+          question={question}
+          decide={(decision) => {
+            const { date } = question
+            settle('morning/' + date)
+            void run(() =>
+              client.request(root + '/arcadia/vault/question', post({ date, decision }))
+            ).then((done) => {
+              if (!done) reopen('morning/' + date)
+              t.morning.reload()
+            })
+          }}
+        />
       )}
       {!!events.length && (
         <section>

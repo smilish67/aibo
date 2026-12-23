@@ -7,6 +7,7 @@ import {
   projectPath,
   post,
   useLanguageOpen,
+  type MorningQuestion,
   type ShellProps
 } from '@aibo/client'
 import { guideTo, useAttention, visibleDestination, whenVisible, type ReportTarget } from './guidance'
@@ -689,6 +690,17 @@ function Layout({
   const current = projects.find((v) => v.id === p)
   const stage = useRef<HTMLElement>(null)
   const previous = useRef<HTMLElement | null>(null)
+  const told = useRef('')
+  // A night is over. Only a question is worth a word, and each one once.
+  const tellQuestion = () =>
+    h.client.request<MorningQuestion>(h.root + '/arcadia/vault/question').then(
+      ({ date, text, body }) => {
+        if (!text || told.current === date + text + body) return
+        told.current = date + text + body
+        notify(tr('A question from overnight is waiting in Arcadia.'))
+      },
+      () => {}
+    )
   useEvents((e) => {
     switch (e.type) {
       case 'aibo:spotlight':
@@ -714,7 +726,7 @@ function Layout({
         notify(tr('An app was updated.'))
         break
       case 'arcadia:question':
-        notify(tr('Arcadia has a new morning question.'))
+        void tellQuestion()
         break
     }
   })

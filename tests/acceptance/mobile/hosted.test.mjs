@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
 import { expect } from 'playwright/test'
+import { evidence, quoteOf } from '../../../apps/core/src/arcadia/journal.ts'
+import { memoryOf } from '../../../apps/core/src/arcadia/vault.ts'
 import { installApps } from '../../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
 import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
@@ -13,7 +15,7 @@ import { installWork } from '../../../apps/core/src/work/index.ts'
 import { live } from '../../../apps/core/test/live.ts'
 
 test('The phone app of a server with accounts', { timeout: 60000 }, async (t) => {
-  const { origin } = await live(t, [
+  const { origin, ctx } = await live(t, [
     installWork,
     installCharacters,
     installDesk,
@@ -64,7 +66,37 @@ test('The phone app of a server with accounts', { timeout: 60000 }, async (t) =>
   await button('작업').tap()
   await expect(page.getByText('내 PC의 아이보에 연결한 폰에서 볼 수 있어요')).toBeVisible()
   await button('첫 앱, 메뉴 열기').tap()
-  await expect(button('기억')).toHaveCount(0)
+  // Everybody who works on a server has a memory of their own, on the phone too.
+  const read = async (path) => (await page.request.get(origin + path)).json()
+  const { user } = await read('/api/auth/me')
+  const [{ id: workspaceId }] = await read('/api/workspaces')
+  const memory = memoryOf(ctx, { workspaceId, user })
+  const note = { title: '표로 비교', kind: 'preference', body: '비교는 표로 한다.', everywhere: true }
+  const seen = [evidence({ day: '2026-12-20', time: '09:05' }, quoteOf('표로 보여 줘'))]
+  await memory.save(note, undefined, { seen, skill: 'views' })
+  await memory.saveDream({
+    date: '2026-12-21',
+    digest: '하나를 물어봐요.',
+    changes: [],
+    question: { text: '늘 이렇게 할까요?', note, seen, status: 'pending' }
+  })
+  await button('기억').tap()
+  const kept = page.locator('.kept')
+  await kept.locator('summary').tap()
+  await expect(kept.locator('.chips span')).toHaveText(['보기 화면'])
+  await expect(kept.getByRole('list', { name: '본 것' })).toContainText('표로 보여 줘')
+  await page.reload()
+  await button(/^오늘/).tap()
+  const question = page.getByRole('group', { name: '늘 이렇게 할까요?' })
+  await question.getByRole('button', { name: '왜요?' }).tap()
+  await expect(question.getByRole('list', { name: '본 것' })).toContainText('표로 보여 줘')
+  await question.getByRole('button', { name: '아니요' }).tap()
+  await expect(question).toHaveCount(0)
+  await expect
+    .poll(async () => read('/api/workspaces/' + workspaceId + '/arcadia/vault/question'))
+    .toEqual({})
+  await button('아이보').tap()
+  await button('첫 앱, 메뉴 열기').tap()
   await button('설정').tap()
   await expect(page.getByRole('switch', { name: '알림' })).toHaveCount(0)
   await button(/로그아웃/).tap()

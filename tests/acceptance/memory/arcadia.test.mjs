@@ -1,240 +1,246 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { sql } from '../../../apps/core/db/connect.ts'
-import { runDreaming } from '../../../apps/core/src/arcadia/memory.ts'
-import { fixture, button, client, register, submitted } from './fixture.mjs'
+import { expect } from 'playwright/test'
+import { randomUUID } from 'node:crypto'
+import { evidence, noted, quoteOf } from '../../../apps/core/src/arcadia/journal.ts'
+import { encode } from '../../../apps/core/src/arcadia/note.ts'
+import { memoryOf } from '../../../apps/core/src/arcadia/vault.ts'
+import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
+import { fixture, button, client, register } from './fixture.mjs'
 
-const preference = '앞으로 한국어로 답변해 줘'
-const second = '항상 문장을 짧게 써 줘'
-const ordinary = '앞으로 비밀번호 안내 문구는 보관하지 마'
-const sensitive = '비밀번호: Pine!978'
-const answers = [
-  '한국어로 답할게요.',
-  '이번에도 한국어로 이야기할게요.',
-  '문장을 짧게 쓸게요.',
-  '짧게 답할게요.',
-  '안내 문구는 보관하지 않을게요.',
-  '민감한 내용은 제외할게요.',
-  '영어로 답하는 걸로 바꿀게요.'
+const words = [
+  ['2026-12-18', '09:05', '보고서는 결론부터 써 줘'],
+  ['2026-12-19', '14:20', '결론이 먼저 보이게 해 줘'],
+  ['2026-12-21', '11:40', '이번에도 결론부터 부탁해']
 ]
+const rule = '문서는 늘 결론부터 시작한다.'
+const before = '결론은 문서 끝에 둔다.'
 
-// Join as another real member. A pong after publication is an ordering barrier
-// for checking that no private question or reply reached this connection.
-async function observer(context, api, root) {
-  const member = client(context)
-  await member(root + '/arcadia/index', 'GET', undefined, 401)
-  const { user } = await register(member)
-  await member(root + '/arcadia/notes', 'GET', undefined, 403)
-  await api(root + '/invites', 'POST', { userId: user.id, role: 'member' })
-  const page = await context.newPage()
-  await page.goto('/health')
-  await page.evaluate((workspaceId) => {
-    window.received = []
-    window.observer = new WebSocket('ws://' + location.host + '/api/ws?workspaceId=' + workspaceId)
-    window.observer.onmessage = (event) => window.received.push(JSON.parse(event.data).type)
-  }, root.split('/').at(-1))
-  await page.waitForFunction(() => window.received.includes('ws:ready'))
-  return {
-    member,
-    async check() {
-      await page.evaluate(() => window.observer.send(JSON.stringify({ type: 'ws:ping' })))
-      await page.waitForFunction(() => window.received.includes('ws:pong'))
-      const types = await page.evaluate(() => window.received)
-      assert.ok(!types.includes('arcadia:question') && !types.includes('aibo:reply'))
+/** A journal, a night that changed a memory and the question it left. */
+async function remembered(memory, project) {
+  for (const [day, time, said] of words) {
+    await memory.journal(day, `## ${time} ${project.name}\n${noted('asked', said)}`)
+    await memory.journal(day, `## ${time} ${project.name}\n${noted('asked', '점심 뭐 먹지')}`)
+  }
+  const seen = words.map(([day, time, said]) => evidence({ day, time }, quoteOf(said)))
+  const note = { title: '결론의 자리', kind: 'preference', body: before, everywhere: true }
+  await memory.save(note, undefined, { seen: seen.slice(0, 1) })
+  const [old] = await memory.list()
+  await memory.save(
+    {
+      ...note,
+      body: '요약은 앞에 둔다. <b>굵게</b>',
+      when: '긴 문서를 쓸 때',
+      everywhere: false
+    },
+    project,
+    { seen, skill: 'research', confirmed: true }
+  )
+  const [now] = await memory.list()
+  await memory.saveDream({
+    date: '2026-12-22',
+    digest: '하나를 고쳤어요.',
+    changes: [
+      {
+        op: 'save',
+        title: '결론의 자리',
+        because: seen[1] + '\n말이 바뀌었어요',
+        before: old.body,
+        after: now.body,
+        was: encode(old)
+      }
+    ],
+    question: {
+      text: '늘 이렇게 할까요?',
+      note: { title: '결론 먼저', kind: 'preference', body: rule, everywhere: true },
+      was: before,
+      seen,
+      status: 'pending'
     }
-  }
+  })
 }
 
-async function privateRoom(home, base, api, member) {
-  const room = join(home, 'wiki', 'review')
-  await mkdir(room, { recursive: true })
-  const content = '문서방에서만 읽는 메모'
-  await writeFile(join(room, 'sample.md'), content, { mode: 0o400 })
-  const path = base + '/wiki/review'
-  await api(path + '/sample', 'GET', undefined, 404)
-  await api(path, 'PUT', { enabled: true })
-  assert.equal((await api(path + '/sample')).contentMd, content)
-  await member(path + '/sample', 'GET', undefined, 404)
-  assert.equal((await api(base + '/index')).contentMd, '')
-}
+test('What was remembered overnight is asked about, explained, corrected and private', async (t) => {
+  const { api, user, root, workspaceId, projectId, ctx, desktop, visitor } = await fixture(t)
+  const memory = memoryOf(ctx, { user, workspaceId, role: 'owner' })
+  await remembered(memory, { id: projectId, name: '인수 시험' })
+  const vault = root + '/arcadia/vault'
 
-async function originals(home, day) {
-  const dir = join(home, 'transcripts', day)
-  const ids = new Map()
-  const pairs = []
-  const files = await readdir(dir)
-  assert.equal(files.length, 6)
-  for (const file of files) {
-    const text = await readFile(join(dir, file), 'utf8')
-    assert.ok(!text.includes('Pine!978'))
-    const lines = text.trimEnd().split('\n')
-    const [user, ...rest] = lines.map((line) => JSON.parse(line))
-    const reply = rest.pop()
-    assert.deepEqual(
-      rest.map((x) => [x.role, x.text]),
-      [ordinary, '[민감한 내용 제외]'].includes(user.text) ? [] : [['tool', '아이보 도구 · remember']]
-    )
-    assert.equal(user.role, 'user')
-    assert.equal(reply.role, 'assistant')
-    assert.ok(reply.text)
-    pairs.push([user.text, reply.text])
-    ids.set(
-      createHash('sha256')
-        .update(lines[0] + '\n')
-        .digest('hex'),
-      user.text
-    )
-  }
-  assert.equal(ids.size, 6)
-  const expected = [preference, preference, second, second, ordinary, '[민감한 내용 제외]']
-  assert.deepEqual(pairs.sort(), expected.map((text, i) => [text, answers[i]]).sort())
-  return ids
-}
+  // A second member of the same server. What reaches their screen is kept.
+  const other = await visitor()
+  const member = client(other)
+  const second = await register(member)
+  await api(root + '/invites', 'POST', { userId: second.user.id, role: 'member' })
+  const theirs = await other.newPage()
+  await theirs.goto('/health')
+  await theirs.evaluate((id) => {
+    window.received = []
+    window.socket = new WebSocket('ws://' + location.host + '/api/ws?workspaceId=' + id)
+    window.socket.onmessage = (event) => window.received.push(JSON.parse(event.data).type)
+  }, workspaceId)
+  await theirs.waitForFunction(() => window.received.includes('ws:ready'))
 
-test('T6.1 · 실제 대화 → 단일 야간 검증 → 모바일 저장 및 건너뛰기 → 개인 규칙', async (t) => {
-  const { api, root, project, projectId, home, day, at, ctx, desktop, mobile, visitor } = await fixture(
-    t,
-    [
-      ...answers.map((text, i) => async (_actor, turn) => {
-        const topic = ['language', 'language', 'summary', 'summary', null, null, 'language'][i]
-        if (topic) {
-          const result = await turn.execute({ name: 'remember', args: { topic } })
-          assert.equal(result.status, 'result')
-        }
-        return { name: 'reply', text }
-      }),
-      { name: 'briefing', args: { state: 'open' } }
-    ]
-  )
-  const base = root + '/arcadia'
-  const questions = base + '/questions'
-  const index = () => readFile(join(home, '_index.md'), 'utf8')
   const { page } = await desktop()
-  const { member, check } = await observer(await visitor(), api, root)
-  await privateRoom(home, base, api, member)
-  const { page: phone, ws } = await mobile()
-  await button(phone, '오늘').tap()
-  const sheet = phone.locator('.sheet')
-  const card = sheet.locator('.ask').filter({ hasText: '밤사이 생각해 봤어요' })
-  await sheet.waitFor()
-  const initial = (await api(base + '/index')).contentMd
-  assert.equal(initial, '')
-  const input = page.getByLabel('아이보에게 질문')
-  await button(page, '지난 대화').click()
-  let turn = 0
-  async function ask(text) {
-    t.mock.timers.tick(1000)
-    await input.fill(text)
-    const result = await submitted(page, project + '/instructions', () => input.press('Enter'))
-    assert.ok(result.text)
-    if (turn < answers.length) assert.equal(result.text, answers[turn])
-    else assert.match(result.text, /남은 이슈가 없어요/)
-    await page.locator('.d-message:not(.d-mine)').filter({ hasText: result.text }).last().waitFor()
-    turn++
-  }
-  for (const text of [preference, preference, second, second, ordinary, sensitive]) await ask(text)
-  const ids = await originals(home, day)
-  const notes = await api(base + '/notes')
-  assert.equal(notes.length, 4)
-  const folder = join(home, 'notes', projectId)
-  const files = await readdir(folder)
-  assert.equal(files.length, 4)
-  assert.deepEqual(
-    new Set(notes.map((n) => n.sourceTranscriptId)),
-    new Set([...ids].filter(([, text]) => text === preference || text === second).map(([id]) => id))
-  )
-  for (const n of notes) {
-    assert.equal(n.status, 'candidate')
-    assert.equal(n.projectId, projectId)
-    assert.equal(ids.get(n.sourceTranscriptId), n.contentMd)
-    const file = files.find((name) => name.endsWith('_' + n.id + '.md'))
-    assert.ok(file)
-    assert.ok((await readFile(join(folder, file), 'utf8')).includes(n.contentMd))
-    const row = await ctx.db.one(sql`SELECT project_id, source_transcript_id, content_md
-      FROM arcadia_notes WHERE id=${n.id}`)
-    assert.equal(row.project_id, projectId)
-    assert.equal(row.source_transcript_id, n.sourceTranscriptId)
-    assert.equal(row.content_md, n.contentMd)
-  }
-  assert.equal(await index(), initial)
-  assert.equal(await runDreaming(ctx, at('02:59')), false)
-  assert.deepEqual(await api(questions), [])
-  assert.equal(await card.count(), 0)
+  await page.getByTestId('nav-arcadia').click()
+  const room = page.locator('.mr')
+  const list = room.getByLabel('기억 목록')
+  const card = room.getByRole('group', { name: '아침 질문' })
+  await expect(card).toContainText(rule)
+  await expect(card).toContainText('지금까지는' + before)
 
-  const night = at('03:00')
-  const [event, ...claims] = await Promise.all([
-    ws.waitForEvent('framereceived', (f) => JSON.parse(f.payload).type === 'arcadia:question'),
-    runDreaming(ctx, night),
-    runDreaming(ctx, night)
-  ])
-  assert.equal(claims.filter(Boolean).length, 1)
-  const pending = await api(questions)
-  assert.equal(pending.length, 1)
-  const [q] = pending
-  assert.equal(q.id, JSON.parse(event.payload).questionId)
-  assert.equal(q.status, 'pending')
-  assert.equal(q.shownDate, day)
-  assert.equal(q.proposedRuleMd, preference)
-  assert.equal(new Set(q.evidenceTranscriptIds).size, 2)
-  for (const id of q.evidenceTranscriptIds) assert.equal(ids.get(id), preference)
-  await card.getByText(preference, { exact: true }).waitFor()
-  assert.equal(await card.count(), 1)
-  await check()
-  assert.deepEqual(await member(base + '/notes'), [])
-  assert.deepEqual(await member(questions), [])
-  const decision = questions + '/' + q.id
-  await member(decision, 'POST', { decision: 'accept' }, 404)
-  assert.equal(await index(), initial)
-  await page.getByTitle('아르카디아', { exact: true }).click()
-  await page.getByText('저장된 규칙이 없어요.', { exact: true }).waitFor()
-  await button(page, '규칙으로 저장').waitFor()
-  const accepted = await submitted(phone, decision, () => button(card, '네, 늘 그렇게').tap())
-  assert.equal(accepted.status, 'accepted')
-  await card.waitFor({ state: 'hidden' })
-  const saved = await index()
-  assert.equal(saved, '- [project ' + projectId + '] ' + preference)
-  await page.locator('.d-global').getByTitle('새로고침', { exact: true }).click()
-  await page.getByText('인수 시험 · ' + preference, { exact: true }).waitFor()
-  await page.getByText('새 질문이 없어요.', { exact: true }).waitFor()
-  assert.equal((await api(base + '/index')).contentMd, saved)
-  assert.equal((await member(base + '/index')).contentMd, '')
-  await api(decision, 'POST', { decision: 'accept' }, 409)
-  assert.equal(await runDreaming(ctx, night), false)
-  assert.equal((await api(questions)).length, 1)
-
-  night.setUTCDate(night.getUTCDate() + 1)
-  await phone.clock.setFixedTime(night)
-  assert.equal(await runDreaming(ctx, night), true)
-  await card.getByText(second, { exact: true }).waitFor()
-  const [next] = await api(questions)
-  assert.notEqual(next.shownDate, day)
-  const dismissed = await submitted(phone, questions + '/' + next.id, () => button(card, '아니요').tap())
-  assert.equal(dismissed.status, 'dismissed')
-  await card.waitFor({ state: 'hidden' })
-  for (const [question, status, rule] of [
-    [q, 'accepted', preference],
-    [next, 'dismissed', second]
-  ]) {
-    const row = await ctx.db.one(sql`SELECT status, proposed_rule_md, evidence_transcript_ids_json
-      FROM arcadia_morning_questions WHERE id=${question.id}`)
-    assert.equal(row.status, status)
-    assert.equal(row.proposed_rule_md, rule)
-    assert.deepEqual(JSON.parse(row.evidence_transcript_ids_json), question.evidenceTranscriptIds)
-    assert.deepEqual(
-      question.evidenceTranscriptIds.map((id) => ids.get(id)),
-      [rule, rule]
+  // Why it asks: the newest moment first, and the answers stay where they were.
+  const yes = button(card, '네, 늘 그렇게')
+  const place = () =>
+    yes.evaluate(
+      (answer) =>
+        answer.closest('.mr-question').getBoundingClientRect().bottom -
+        answer.getBoundingClientRect().bottom
     )
-  }
-  assert.equal(await index(), saved)
-  assert.deepEqual(await originals(home, day), ids)
+  const where = await place()
+  const why = button(card, '왜요?')
+  await expect(why).toHaveAttribute('aria-expanded', 'false')
+  await why.click()
+  const moments = card.getByRole('list', { name: '본 것' }).getByRole('button')
+  await expect(moments).toHaveText([/12월 21일.*이번에도/, /12월 19일.*먼저/, /12월 18일.*보고서/])
+  assert.equal(await place(), where)
 
-  // A superseding preference invalidates the prior evidence. The next live
-  // turn must refresh context without an intervening GET /index or nightly job.
-  await ask('정정: 앞으로 영어로 답변해 줘')
-  await ask('남은 이슈 알려 줘')
-  assert.equal(await index(), '')
-  assert.equal((await api(base + '/notes')).length, 5)
+  // A press stands in the record of that day, at that very entry.
+  await moments.nth(1).click()
+  const record = room.getByRole('region', { name: '지난 기록' })
+  const lit = record.locator('[data-lit]')
+  await expect(lit).toContainText('결론이 먼저 보이게 해 줘')
+  await expect(lit).toBeFocused()
+  await expect(card).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(record).toHaveCount(0)
+  await expect(why).toHaveAttribute('aria-expanded', 'true')
+  await expect(moments.nth(1)).toBeFocused()
+
+  await yes.click()
+  await expect(card).toHaveCount(0)
+  await expect(list.getByRole('button', { name: '결론 먼저' })).toBeVisible()
+
+  // A memory says when it counts and what it rests on. Its words stay words.
+  const row = list.getByRole('button', { name: '결론의 자리' })
+  await row.click()
+  const note = room.getByRole('region', { name: '결론의 자리' })
+  await expect(note).toBeFocused()
+  await expect(note.locator('.mr-chips span')).toHaveText(['긴 문서를 쓸 때', '조사'])
+  await expect(note).toContainText('<b>굵게</b>')
+  await note.getByRole('list', { name: '본 것' }).getByRole('button').first().click()
+  await expect(lit).toContainText('이번에도 결론부터 부탁해')
+  await button(record, '뒤로').click()
+  await expect(note).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(note).toHaveCount(0)
+  await expect(row).toBeFocused()
+  await expect(room).toBeVisible()
+
+  // The night unfolds where it is: why, and the difference one below the other.
+  await room.getByRole('button', { name: /밤사이/ }).click()
+  const night = room.getByRole('region', { name: '밤사이 정리한 것' })
+  const change = night.getByRole('button', { name: '결론의 자리' })
+  await expect(change).toHaveAttribute('aria-expanded', 'false')
+  await change.click()
+  await expect(night).toContainText('말이 바뀌었어요')
+  await expect(night.getByRole('term')).toHaveText(['전에는', '지금은'])
+  await expect(night.getByRole('definition')).toHaveText([before, /요약은 앞에 둔다/])
+  await expect(night.getByRole('list', { name: '본 것' })).toContainText('결론이 먼저 보이게')
+  await button(night, '기억 열기').click()
+  await expect(note).toBeVisible()
+
+  // Wrong after all: forgotten at once, and taken back.
+  await button(note, '잊기').click()
+  await expect(row).toHaveCount(0)
+  await button(page, '실행 취소').click()
+  await expect(row).toBeVisible()
+
+  await room.getByRole('button', { name: /밤사이/ }).click()
+  await button(night, '되돌리기').click()
+  await expect
+    .poll(async () => (await memory.list()).find((m) => m.title === '결론의 자리').body)
+    .toBe(before)
+
+  // Until when the model has nothing left, where the nights are.
+  await page.route('**' + vault, async (route) => {
+    const response = await route.fetch()
+    const json = { ...(await response.json()), resting: '2036-01-02T03:00:00.000Z' }
+    await route.fulfill({ response, json })
+  })
+  await page.reload()
+  await page.getByTestId('nav-arcadia').click()
+  await room.getByRole('button', { name: /밤사이/ }).click()
+  await expect(night).toContainText('1월 2일')
+  await expect(night).toContainText('알아서 이어서 정리해요')
+
+  // A night without a question stays silent, one with a question is told once.
+  const toast = page.getByText('아르카디아에 밤사이 생긴 질문이 있어요.')
+  async function nightEnds() {
+    const asked = page.waitForResponse((r) => r.url().endsWith('/vault/question'))
+    await api(vault + '/dream', 'POST', {})
+    await asked
+  }
+  await nightEnds()
+  await expect(toast).toHaveCount(0)
+  await memory.saveDream({
+    date: '2026-12-23',
+    digest: '하나를 물어봐요.',
+    changes: [],
+    question: {
+      text: '늘 이렇게 할까요?',
+      note: { title: '표로 비교', kind: 'preference', body: '비교는 표로 한다.', everywhere: true },
+      status: 'pending'
+    }
+  })
+  await nightEnds()
+  await expect(toast).toBeVisible()
+  await toast.getByRole('button').click()
+  await nightEnds()
+  await expect(toast).toHaveCount(0)
+
+  // Answered on another device, it is gone here as soon as one comes back.
+  await expect(card).toHaveCount(0)
+  await room.getByRole('button', { name: '닫기' }).click()
+  await expect(card).toBeVisible()
+  await api(vault + '/question', 'POST', { date: '2026-12-23', decision: 'dismiss' })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(card).toHaveCount(0)
+
+  // Nothing of it reaches the colleague, who has a memory of their own.
+  const seen = await member(vault)
+  assert.deepEqual([seen.memories, seen.dreams, seen.days], [[], [], []])
+  assert.deepEqual(await member(vault + '/question'), {})
+  assert.deepEqual(await member(vault + '/day/2026-12-19'), { text: '' })
+  await member(vault + '/question', 'POST', { date: '2026-12-23', decision: 'accept' }, 409)
+  await member(vault + '/note', 'PUT', { title: '결론 먼저', body: '남의 것' }, 404)
+  await member(vault + '/archive', 'POST', { title: '결론 먼저' }, 404)
+  await theirs.evaluate(() => window.socket.send(JSON.stringify({ type: 'ws:ping' })))
+  await theirs.waitForFunction(() => window.received.includes('ws:pong'))
+  assert.ok(!(await theirs.evaluate(() => window.received)).includes('arcadia:question'))
+  await memoryOf(ctx, { user: second.user, workspaceId }).save({
+    title: '내 것',
+    kind: 'fact',
+    body: '내 기억이다.',
+    everywhere: true
+  })
+  assert.deepEqual(
+    (await member(vault)).memories.map((m) => m.title),
+    ['내 것']
+  )
+  assert.ok(!(await api(vault)).memories.some((m) => m.title === '내 것'))
+})
+
+test('A password said to Aibo stands in no record of a day', async (t) => {
+  await standIn(t)
+  const { api, user, root, workspaceId, project, projectId, ctx, day } = await fixture(t)
+  const memory = memoryOf(ctx, { user, workspaceId, role: 'owner' })
+  const say = (prompt) =>
+    api(project + '/instructions', 'POST', { id: randomUUID(), projectId, blockIds: [], prompt })
+  // A sentence about passwords is an ordinary sentence. The value of one is not.
+  await say('비밀번호 안내 문구를 다듬어 줘')
+  await say('비밀번호: Pine!978')
+  await expect.poll(async () => (await memory.history({ from: day })).length).toBeGreaterThan(0)
+  const { text } = await api(root + '/arcadia/vault/day/' + day)
+  assert.match(text, /안내 문구를 다듬어 줘/)
+  assert.doesNotMatch(text, /Pine!978/)
 })

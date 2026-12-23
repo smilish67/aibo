@@ -13,7 +13,22 @@ import {
   Smartphone,
   Volume2
 } from 'lucide-react'
-import { chooseLanguage, post, projectPath, voices, type Speaking } from '@aibo/client'
+import {
+  chooseLanguage,
+  dayName,
+  evidenceOf,
+  memoryKinds,
+  memoryText,
+  post,
+  projectPath,
+  restingLine,
+  skillName,
+  voices,
+  type Memory as Remembered,
+  type MemoryKind,
+  type MemoryVault,
+  type Speaking
+} from '@aibo/client'
 import type { AssistantLink } from '@aibo/protocol'
 import { language, languages, tr, type Language } from '@aibo/words'
 import { rich } from '@aibo/words/react'
@@ -24,12 +39,13 @@ import { Results } from './stage'
 import type { Voice } from './voice'
 
 export function Menu() {
-  const { projects, projectId, selectProject, push, go, pc, workspace } = useHost()
+  const { projects, projectId, selectProject, push, go, workspace } = useHost()
   const [naming, name] = useState(false)
   const places = [
     ['talks', tr('Earlier talk'), MessagesSquare],
     ['channels', tr('Channels'), Hash],
-    ...(pc ? ([['memory', tr('Memory'), BookHeart]] as const) : []),
+    // Guests have no memory of their own.
+    ...(workspace.role !== 'guest' ? ([['memory', tr('Memory'), BookHeart]] as const) : []),
     ['settings', tr('Settings'), Gear]
   ] as const
   return (
@@ -134,34 +150,35 @@ export function Talks() {
   )
 }
 
-const kinds = {
-  decision: [tr('Decisions'), '#8fb2f2'],
-  preference: [tr('Tastes'), '#e79dc2'],
-  lesson: [tr('Lessons'), '#e3b96a'],
-  fact: [tr('Facts'), '#76c9ab']
-} as const
-type Kind = keyof typeof kinds
-type Kept = {
-  id: string
-  title: string
-  kind: Kind
-  project?: string
-  updated: string
-  guess: boolean
-  seen: string[]
-  times?: number
-  enough?: number
-  body: string
+/** What a memory rests on. The phone has no record of a day to go to. */
+export function Sources({ lines }: { lines: string[] }) {
+  const [all, more] = useState(false)
+  const entries = evidenceOf(lines)
+  if (!entries.length) return null
+  return (
+    <div className="sources">
+      <ol aria-label={tr('What it saw')}>
+        {entries.slice(0, all ? entries.length : 5).map((e) => (
+          <li key={e.line}>
+            {e.day && <time dateTime={e.day + 'T' + e.time}>{dayName(e.day)}</time>}
+            <span>{e.words}</span>
+          </li>
+        ))}
+      </ol>
+      {entries.length > 5 && (
+        <button aria-expanded={all} onClick={() => more(!all)}>
+          {all ? tr('Show less') : tr('{count} more', { count: entries.length - 5 })}
+        </button>
+      )}
+    </div>
+  )
 }
-type Dream = { date: string; digest: string; changes: unknown[] }
+
 export function Memory() {
   const { client, root, run, notify } = useHost()
   const path = root + '/arcadia/vault'
-  const vault = useRead<{ memories: Kept[]; dreams: Dream[] }>(client, path, [
-    'arcadia:question',
-    'aibo:reply'
-  ])
-  const [only, choose] = useState<Kind>()
+  const vault = useRead<MemoryVault>(client, path, ['arcadia:question', 'aibo:reply'])
+  const [only, choose] = useState<MemoryKind>()
   const [query, search] = useState('')
   const all = vault.data?.memories
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -177,7 +194,7 @@ export function Memory() {
   const night = vault.data?.dreams.find((d) => d.changes.length)
   const restore = (name?: string) =>
     void run(() => client.request(path + '/restore', post({ name }))).then(vault.reload)
-  const put = (m: Kept, how: 'archive' | 'wrong' | 'right') =>
+  const put = (m: Remembered, how: 'archive' | 'wrong' | 'right') =>
     void run(async () => {
       const { name } = await client.request<{ name?: string }>(
         path + (how === 'archive' ? '/archive' : '/guess'),
@@ -189,6 +206,7 @@ export function Memory() {
     })
   return (
     <div className="page memory">
+      {vault.data?.resting && <p className="resting">{restingLine(vault.data.resting)}</p>}
       <Quiet read={vault} empty={all && !all.length && tr('It fills up as you work together')}>
         {night && (
           <details className="group night">
@@ -213,34 +231,40 @@ export function Memory() {
           </label>
         )}
         <div className="pick" role="group" aria-label={tr('Kind')}>
-          {(Object.keys(kinds) as Kind[]).map((k) => (
+          {(Object.keys(memoryKinds) as MemoryKind[]).map((k) => (
             <button key={k} aria-pressed={only === k} onClick={() => choose(only === k ? undefined : k)}>
-              <i className="dot" style={{ color: kinds[k][1] }} />
-              {kinds[k][0]}
+              <i className="dot" style={{ color: memoryKinds[k][1] }} />
+              {memoryKinds[k][0]}
             </button>
           ))}
         </div>
         {shown?.map((m) => (
           <details className="kept" key={m.id}>
             <summary>
-              <i className="dot" data-guess={m.guess || undefined} style={{ color: kinds[m.kind][1] }} />
+              <i
+                className="dot"
+                data-guess={m.guess || undefined}
+                style={{ color: memoryKinds[m.kind][1] }}
+              />
               <span>{m.title}</span>
               {m.guess && <small>{tr('Guess')}</small>}
             </summary>
-            <Text
-              source={m.body.replace(
-                /\[\[([^\]|#]+)(?:[|#]([^\]]*))?\]\]/g,
-                (_, t, label) => label || t
-              )}
-            />
+            {(m.when || m.skill) && (
+              <div className="chips">
+                {m.when && <span>{m.when}</span>}
+                {m.skill && <span>{skillName(m.skill)}</span>}
+              </div>
+            )}
+            <Text source={memoryText(m.body)} />
+            <Sources lines={m.seen} />
             <small>
               {[
-                kinds[m.kind][0],
+                memoryKinds[m.kind][0],
                 m.project,
                 m.guess &&
-                  (m.times! < m.enough!
+                  (m.times < m.enough!
                     ? tr('Used once it shows up {note} more {note/time/times}', {
-                        note: m.enough! - m.times!
+                        note: m.enough! - m.times
                       })
                     : tr('How it is used')),
                 since(m.updated)
