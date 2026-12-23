@@ -419,24 +419,30 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
         changes: [],
         question: {
           text: '늘 결론부터 말할까요?',
-          note: { ...note, body: '결론부터 말한다.', everywhere: true },
+          note: { ...note, body: '결론부터 말한다.', when: '긴 문서를 쓸 때', everywhere: true },
           was: note.body,
           seen,
           status: 'pending'
         }
       })
       await page.reload()
-      await button(/확인할 것/).tap()
+      await button(/^확인할 것/).tap()
       const card = sheet.getByRole('group', { name: '늘 결론부터 말할까요?' })
       await expect(card).toContainText('지금까지는' + note.body)
       const yes = card.getByRole('button', { name: '네, 늘 그렇게' })
-      const before = await yes.boundingBox()
+      // Where the answer stands on its card. The list may scroll under a finger.
+      const place = () =>
+        yes.evaluate(
+          (answer) =>
+            answer.getBoundingClientRect().y - answer.closest('.card').getBoundingClientRect().y
+        )
+      const before = await place()
       await card.getByRole('button', { name: '왜요?' }).tap()
       const reasons = card.getByRole('list', { name: '본 것' }).getByRole('listitem')
       await expect(reasons).toHaveCount(5)
       await expect(reasons.first()).toContainText('17일에도 결론부터')
       // The answers did not move.
-      assert.deepEqual(await yes.boundingBox(), before)
+      assert.equal(await place(), before)
       await card.getByRole('button', { name: '1개 더 보기' }).tap()
       await expect(reasons).toHaveCount(6)
       await yes.tap()

@@ -88,7 +88,12 @@ test('What was remembered overnight is asked about, explained, corrected and pri
 
   // Why it asks: the newest moment first, and the answers stay where they were.
   const yes = button(card, '네, 늘 그렇게')
-  const place = async () => Math.round((await yes.boundingBox()).y)
+  const place = () =>
+    yes.evaluate(
+      (answer) =>
+        answer.closest('.mr-question').getBoundingClientRect().bottom -
+        answer.getBoundingClientRect().bottom
+    )
   const where = await place()
   const why = button(card, '왜요?')
   await expect(why).toHaveAttribute('aria-expanded', 'false')

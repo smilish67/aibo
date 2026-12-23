@@ -86,7 +86,7 @@ test('The phone app of a server with accounts', { timeout: 60000 }, async (t) =>
   await expect(kept.locator('.chips span')).toHaveText(['보기 화면'])
   await expect(kept.getByRole('list', { name: '본 것' })).toContainText('표로 보여 줘')
   await page.reload()
-  await button(/확인할 것/).tap()
+  await button(/^오늘/).tap()
   const question = page.getByRole('group', { name: '늘 이렇게 할까요?' })
   await question.getByRole('button', { name: '왜요?' }).tap()
   await expect(question.getByRole('list', { name: '본 것' })).toContainText('표로 보여 줘')
