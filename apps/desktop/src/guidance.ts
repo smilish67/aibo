@@ -126,24 +126,12 @@ function highlight(link?: AssistantLink) {
   }
 }
 
-// Only the latest local turn can steer. Its stream may move between several
-// objects before the HTTP receipt and the socket echo arrive in either order.
+// Only the latest local turn can steer, and only as long as the person leaves the lead to it. What
+// it would have shown to somebody who went on to something else is kept for them.
 export function useAttention(cancelTab: (id: string) => void) {
   const current = useRef<string | undefined>(undefined)
   const active = useRef<ReturnType<typeof highlight> | undefined>(undefined)
-  type Turn = {
-    streaming: boolean
-    settled: boolean
-    last?: Destination
-    pending?: Spot
-  }
-  const turns = useRef(new Map<string, Turn>())
-  function reset(id: string, streaming: boolean) {
-    const turn: Turn = { streaming, settled: false }
-    if (turns.current.size >= 150) turns.current.delete(turns.current.keys().next().value!)
-    turns.current.set(id, turn)
-    return turn
-  }
+  const turns = useRef(new Map<string, { shown?: Destination }>())
   function stop(keepGuide = false) {
     active.current?.(keepGuide)
     active.current = undefined
@@ -206,48 +194,31 @@ export function useAttention(cancelTab: (id: string) => void) {
     begin(id: string) {
       interrupt()
       current.current = document.hidden ? undefined : id
-      reset(id, true)
+      if (turns.current.size >= 150) turns.current.delete(turns.current.keys().next().value!)
+      turns.current.set(id, {})
     },
     progress(id: string, target: Destination, open: () => void) {
       const turn = turns.current.get(id)
-      if (!turn || !follows(id) || turn.settled) return
-      const same =
-        turn.last && JSON.stringify(destination(turn.last)) === JSON.stringify(destination(target))
+      if (!turn) return
+      const { shown } = turn
+      turn.shown = target
+      if (!follows(id)) return
+      const same = shown && JSON.stringify(destination(shown)) === JSON.stringify(destination(target))
       if (same && active.current) return
       stop()
-      turn.streaming = true
       if (!same) open()
-      turn.last = target
       active.current = highlight('kind' in target ? target : undefined)
     },
+    /** The work is over. What points at its last place fades by itself, also when the place is
+     * still loading. */
     release(id: string) {
-      const turn = turns.current.get(id)
-      if (!turn) return
-      // A receipt settles the turn before the stream's final cleanup. Leave
-      // its route guide alone whether the destination has mounted yet or not.
-      // An explicit release during work still cancels both kinds of attention.
-      if (current.current === id) stop(turn.settled)
-      turn.streaming = false
-      const pending = turn.pending
-      turn.pending = undefined
-      return pending
+      if (current.current === id) stop(true)
     },
-    accept(id: string, target: Destination) {
-      const turn = turns.current.get(id) ?? reset(id, false)
-      if (turn.settled) return false
-      // A socket spotlight is the fallback for a completed turn. For example,
-      // a report's board card must not displace its streamed file preview.
-      if ('tabId' in target && turn.streaming && follows(id)) {
-        turn.pending = target
-        return false
-      }
-      turn.settled = true
-      const last = turn.last
-      if (!last) return true
-      // An explicit release can precede the receipt and the socket echo.
-      if ('tabId' in target && target.tabId === 'board' && 'kind' in last && last.kind === 'report')
-        return last.projectId !== target.projectId || last.id !== target.blockId
-      return JSON.stringify(destination(last)) !== JSON.stringify(destination(target))
+    /** The answer to something that was asked here, once, with what it showed last. */
+    answered(id: string) {
+      const turn = turns.current.get(id)
+      turns.current.delete(id)
+      return turn
     }
   }
 }

@@ -295,6 +295,7 @@ export const ja: Words = {
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '管理者が{part}にpixi.min.js、live2dcubismcore.min.js、pixi-live2d-display-cubism4.min.jsを別途入れます。ZIPに実行ファイルやスクリプトを入れないでください。',
   'An answer arrived in {note} work area.': '{note}作業場所に返答が届きました。',
+  'An answer arrived in {place}.': '{place}から返事が届きました。',
   'An app was updated.': 'アプリが更新されました。',
   "An archived issue can't be changed. Take it out of the archive first.":
     '保管した課題は変更できません。先に保管を解除してください。',

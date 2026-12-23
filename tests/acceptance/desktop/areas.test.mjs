@@ -137,7 +137,7 @@ test('A late answer stays with the work area it was asked in and leaves the pres
 })
 
 test('Somebody who went on to another project is told that an answer arrived and can go there', async (t) => {
-  const { page, button, field, active, root, project } = await desktop(t, undefined, {
+  const { page, button, field, active, root, project, id } = await desktop(t, undefined, {
     aibo: [...written]
   })
   const delayed = await deferPost(t, page, root + '/instructions')
@@ -152,7 +152,11 @@ test('Somebody who went on to another project is told that an answer arrived and
   await (await answered).finished()
   await expect(active).toHaveAttribute('data-project', other)
   await expect(chat).toHaveValue('새 프로젝트 초안')
-  await expect(button('작업공간 열기').or(button('결과 보기'))).toBeVisible()
+  await expect(page.getByText('기록실에서 답이 왔어요.')).toBeVisible()
+  await button('결과 보기').click()
+  await expect(active).toHaveAttribute('data-project', id)
+  // What she wrote lies unfolded on the canvas.
+  await expect(active.locator('article[data-card-id]').filter({ hasText: '첫 줄' })).toBeVisible()
 })
 
 for (const next of ['board', 'channel']) {

@@ -288,6 +288,7 @@ export const zh: Words = {
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '由管理员在 {part} 中另行安装 pixi.min.js、live2dcubismcore.min.js 和 pixi-live2d-display-cubism4.min.js。请勿在 ZIP 中放入可执行文件或脚本。',
   'An answer arrived in {note} work area.': '{note}工作空间收到了回答。',
+  'An answer arrived in {place}.': '{place} 有回复了。',
   'An app was updated.': '应用已更新。',
   "An archived issue can't be changed. Take it out of the archive first.":
     '已归档的事项无法更改，请先取消归档。',

@@ -257,48 +257,21 @@ function Shell(props: ShellProps) {
       void props.refresh()
       return
     }
-    // A reply can arrive after the user switches desks. Offer navigation
-    // before opening *any* target, including global issues and threads.
-    if (!requested && event.type === 'aibo:spotlight') {
-      if (event.requestId && !attention.accept(event.requestId, event)) return
-      if (
-        event.areaId &&
-        (event.projectId !== speakingIn || areas.selected(event.projectId) !== event.areaId)
-      ) {
-        const project = projects.find((row) => row.id === event.projectId)
-        const area = areas.list(event.projectId).find((row) => row.id === event.areaId)
-        const name = [event.projectId !== speakingIn && project?.name, area?.name]
-          .filter(Boolean)
-          .join(' · ')
-        show({
-          text: tr('An answer arrived in {note} work area.', { note: name || tr('another') }),
-          label: tr('Open work area'),
-          action: () => spot(event, true)
-        })
-        return
-      }
-      if (event.requestId && !attention.follows(event.requestId)) {
-        show({
-          text: tr('The result is ready.'),
-          label: tr('See result'),
-          action: () => spot(event, true)
-        })
-        return
-      }
-      // Channel mentions belong to the conversation, independent of a desk.
-      if (
-        !event.areaId &&
-        event.tabId === 'channels' &&
-        event.blockId &&
-        (route?.section !== 'channels' || !event.channelId || activeChannel.current !== event.channelId)
-      ) {
-        show({
-          text: tr('A reply arrived in the channel.'),
-          label: tr('See reply'),
-          action: () => spot(event, true)
-        })
-        return
-      }
+    // Aibo answered a mention. Whoever is not in that channel decides when to look.
+    if (
+      !requested &&
+      event.type === 'aibo:spotlight' &&
+      !event.areaId &&
+      event.tabId === 'channels' &&
+      event.blockId &&
+      (route?.section !== 'channels' || !event.channelId || activeChannel.current !== event.channelId)
+    ) {
+      show({
+        text: tr('A reply arrived in the channel.'),
+        label: tr('See reply'),
+        action: () => spot(event, true)
+      })
+      return
     }
     if (event.areaId) areas.choose(event.projectId, event.areaId)
     if (event.type === 'aibo:spotlight' && (event.tabId === 'issues' || event.tabId === 'channels')) {
@@ -361,8 +334,8 @@ function Shell(props: ShellProps) {
     } else go(kind === 'thread' ? 'channels' : 'issues', id)
   }
   function visit(link: AssistantLink, requestId?: string, areaId?: string) {
-    // Reports are project resources, but their preview tabs belong to one desk.
-    const changeArea = link.kind === 'report' && areaId && areaId !== areas.selected(link.projectId)
+    // What belongs to a project opens in one of its work areas, which may not be the one in front.
+    const changeArea = areaId && 'projectId' in link && areaId !== areas.selected(link.projectId)
     const visible = !changeArea && visibleDestination(link)
     if (visible) {
       if (link.kind === 'report' && link.heading)
@@ -418,6 +391,30 @@ function Shell(props: ShellProps) {
         break
     }
   }
+  /** An answer is here. Where its conversation is not on the screen any more, the person hears of
+   * it and decides when to go there. */
+  function arrived(id: string, project: string, area: string) {
+    const turn = attention.answered(id)
+    const here = project === speakingIn && area === areas.selected(project)
+    if (!turn || !project || here) return
+    const { shown } = turn
+    const place = [
+      project !== speakingIn && projects.find((row) => row.id === project)?.name,
+      (project === speakingIn || area !== 'main') &&
+        areas.list(project).find((row) => row.id === area)?.name
+    ]
+    show({
+      text: tr('An answer arrived in {place}.', { place: place.filter(Boolean).join(' · ') }),
+      label: shown ? tr('See result') : tr('Open work area'),
+      action: () => {
+        areas.choose(project, area)
+        back(project)
+        if (!shown) return
+        if ('tabId' in shown) navigation.current.spot(shown, true)
+        else navigation.current.visit(shown, undefined, area)
+      }
+    })
+  }
   // The conversation points back at pages and files Aibo worked with. They open
   // in the project of that conversation, whatever is on screen.
   const [reopened, reopen] = useState<Reopened & { slot: string }>()
@@ -453,29 +450,17 @@ function Shell(props: ShellProps) {
   }, [])
   // Stream callbacks outlive the render that submitted the question. Read the
   // current project and return route especially after an earlier tool moved us.
-  const navigation = useRef({ visit, spot })
-  navigation.current = { visit, spot }
+  const navigation = useRef({ visit, spot, arrived })
+  navigation.current = { visit, spot, arrived }
   const chat = useConversation(
     props,
     notify,
     areas.selected,
     attention.begin,
-    (id, link) => {
-      if (!attention.accept(id, link)) return
-      const area = link.kind === 'report' && link.projectId === speakingIn ? conversationArea : undefined
-      if (attention.follows(id)) navigation.current.visit(link, id, area)
-      else
-        show({
-          text: tr('The result is ready.'),
-          label: tr('See result'),
-          action: () => navigation.current.visit(link, undefined, area)
-        })
-    },
+    (id, projectId, areaId) => navigation.current.arrived(id, projectId, areaId),
     (id, event, projectId, areaId) => {
-      if (event.type === 'release') {
-        const pending = attention.release(id)
-        if (pending) navigation.current.spot(pending)
-      } else if (event.type === 'undo')
+      if (event.type === 'release') attention.release(id)
+      else if (event.type === 'undo')
         notify(event.text, () =>
           run(() => client.request(root + '/assistant/undo/' + event.id, post({})), tr('Undone.'))
         )
@@ -560,6 +545,7 @@ function Shell(props: ShellProps) {
             <Machine>
               <Layout
                 route={route}
+                going={!!target}
                 finding={finding}
                 find={find}
                 back={back}
@@ -656,6 +642,7 @@ function newWindow() {
 }
 function Layout({
   route,
+  going,
   finding,
   find,
   back,
@@ -665,6 +652,8 @@ function Layout({
   assistant
 }: {
   route?: Route
+  /** Something on the desk is about to be shown, and gets the focus. */
+  going: boolean
   finding: boolean
   find: (on: boolean) => void
   back: (p?: string) => void
@@ -751,7 +740,7 @@ function Layout({
           }
         )
       }
-    } else if (previous.current?.isConnected && !previous.current.closest('[hidden]'))
+    } else if (!going && previous.current?.isConnected && !previous.current.closest('[hidden]'))
       previous.current.focus({ preventScroll: true })
   }, [route])
   useEffect(() => {

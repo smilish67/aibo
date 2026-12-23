@@ -37,7 +37,7 @@ export function useConversation(
   notify: (s: string) => void,
   selected: (project: string) => string,
   begin: (id: string) => void,
-  follow: (id: string, link: AssistantLink) => void,
+  arrived: (id: string, project: string, area: string) => void,
   progress: (
     id: string,
     event: Exclude<InstructionProgress, { type: 'speak' | 'read-access' | Step }>,
@@ -255,7 +255,10 @@ export function useConversation(
       return true
     } catch (e) {
       // A socket echo is already an acknowledgement even if HTTP was lost.
-      if (recent.current.has(p, requestId)) return true
+      if (recent.current.has(p, requestId)) {
+        arrived(requestId, project, area)
+        return true
+      }
       if (recovery) return false // The local record remains available for another explicit attempt.
       append(p, {
         id: crypto.randomUUID(),
@@ -319,7 +322,7 @@ export function useConversation(
       if (r.queued) notify(tr('It is sent once the connection is back.'))
       else {
         reply(p, r.text, 'http', r.anchorId, r.links, r.id)
-        if (r.reveal && r.links?.[0]) follow(requestId, r.links[0])
+        arrived(requestId, project, area)
       }
     } finally {
       unwatch()

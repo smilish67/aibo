@@ -295,6 +295,7 @@ export const ko: Words = {
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '관리자가 {part}에 pixi.min.js, live2dcubismcore.min.js, pixi-live2d-display-cubism4.min.js를 별도로 설치해요. ZIP에 실행 파일이나 스크립트를 넣지 마세요.',
   'An answer arrived in {note} work area.': '{note} 작업공간에 답변이 도착했어요.',
+  'An answer arrived in {place}.': '{place}에서 답이 왔어요.',
   'An app was updated.': '전역 앱이 업데이트됐어요.',
   "An archived issue can't be changed. Take it out of the archive first.":
     '보관한 이슈는 변경할 수 없어요. 먼저 보관을 해제해 주세요.',
