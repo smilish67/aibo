@@ -12,9 +12,13 @@ import { createApp } from '../src/app.ts'
 import type { Actor, Context } from '../src/contract.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { installDesk } from '../src/desk/index.ts'
+import { insertCard } from '../src/desk/board.ts'
+import { installWork } from '../src/work/index.ts'
 import { installApps } from '../src/apps/index.ts'
 import { runScheduledApps } from '../src/apps/runtime.ts'
 import { assistant } from '../src/assistant/index.ts'
+import type { Arguments, Decision } from '../src/assistant/toolkit.ts'
+import { fixture } from './fixture.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
 import { runDreaming } from '../src/arcadia/memory.ts'
 import { localDay } from '../src/apps/clock.ts'
@@ -30,7 +34,14 @@ async function server(data: string) {
     [
       installSecurity,
       installDesk,
-      assistant({}, async () => null),
+      assistant(
+        {},
+        async () => null,
+        async () => ({
+          name: 'artifact',
+          args: { kind: 'tool', metric: 'spend', title: '지출 점검', cron: '*/5 * * * *' }
+        })
+      ),
       installApps,
       installArcadia,
       async (c) => {
@@ -45,7 +56,12 @@ async function server(data: string) {
 async function appendTurns(ctx: Context, actor: Actor, projectId: string) {
   await Promise.all(
     Array.from({ length: 12 }, () =>
-      ctx.hooks.transcript!(actor, 'shared', { role: 'user', projectId, text: rule })
+      ctx.hooks.transcript!(actor, 'shared', {
+        role: 'user',
+        projectId,
+        text: rule,
+        bindCandidate: (offer: import('../src/arcadia/files.ts').Nominate) => offer('summary')
+      })
     )
   )
 }
@@ -68,7 +84,89 @@ if (process.argv.includes('--replica')) {
   await app.close()
   process.send!(result)
   process.disconnect()
-} else
+} else {
+  test('artifact decisions isolate personal sources, query current issues and reject invalid drafts', async (t) => {
+    const script: Decision[] = []
+    let syntheses = 0
+    const companion = assistant(
+      {},
+      async (_actor, input) => {
+        syntheses++
+        assert.equal(input.purpose, 'artifact')
+        assert.equal(input.history.length, 0)
+        assert.equal(input.context, '')
+        return null
+      },
+      async () => script.shift()
+    )
+    const { app, actor, db, p, base, ctx } = await fixture(t, [
+      installDesk,
+      installWork,
+      companion,
+      installApps
+    ])
+    const root = base + '/projects/' + p
+    async function api(url: string, payload?: object) {
+      const result = await app.inject({ method: payload ? 'POST' : 'GET', url, payload })
+      assert.equal(result.statusCode, 200)
+      return result.json()
+    }
+    function ask(args: Arguments<'artifact'>, blockIds: string[] = []) {
+      script.push({ name: 'artifact', args })
+      return api(root + '/instructions', {
+        id: randomUUID(),
+        projectId: p,
+        prompt: '이번 결과',
+        blockIds
+      })
+    }
+    for (const cron of [undefined, 'invalid', '*/7 * * * *']) {
+      const result = await ask({ kind: 'tool', metric: 'progress', title: '진행률', cron })
+      assert.match(result.text, /주기/)
+    }
+    await ask({ kind: 'tool', title: '미지정', cron: '0 9 * * *' })
+    await ask({ kind: 'subtitle', title: '자막', body: '00:00:01,000 -->' })
+    assert.deepEqual(await api(root + '/board'), [])
+
+    const issue = await api(root + '/issues', { title: '인쇄 확인', dueDate: '2040-06-01' })
+    const output = { kind: 'document', title: '현황' } as const
+    await ask({ ...output, source: 'issues' })
+    const [report] = await api(root + '/board')
+    assert.ok(report.payload.text.includes(issue.issueKey + ' · 인쇄 확인'))
+    assert.ok(report.payload.text.includes(issue.dueDate))
+    assert.equal(report.personal, undefined)
+    const privateCard = await insertCard(db, actor, p, {
+      cardType: 'material',
+      personal: true,
+      payload: { title: '개인 메모', text: '공유 제외' }
+    })
+    const selection = [report.id, privateCard.id]
+    const reply = await ask({ ...output, source: 'selection' }, selection)
+    const derived = (await api(root + '/board')).find((c: { id: string }) => c.id === reply.links[0].id)
+    assert.equal(derived.personal, true)
+    assert.ok(derived.payload.text.includes('공유 제외'))
+    assert.equal(syntheses, 1)
+
+    await ask({ kind: 'tool', title: '진행률', metric: 'progress', cron: '*/15 * * * *' })
+    const [tool] = await api(base + '/apps/catalog')
+    assert.equal(tool.schedule, '*/15 * * * *')
+    assert.deepEqual(await api(base + '/apps'), [])
+    const card = (await api(root + '/board')).find(
+      (c: { payload: { manifest?: unknown } }) => c.payload.manifest
+    )
+    const { id } = (await ctx.hooks.promote!(actor, p, card.id)) as { id: string }
+    const at = new Date('2040-06-01T09:15:03Z')
+    assert.equal(await runScheduledApps(ctx, at), 1)
+    assert.equal(await runScheduledApps(ctx, at), 0)
+    assert.deepEqual(await api(base + '/apps/' + id + '/kv'), { progress_ratio: 0 })
+    const completed = (await api(root + '/states')).find(
+      (s: { stateGroup: string }) => s.stateGroup === 'completed'
+    )
+    await api(root + '/issues', { title: '출력', stateId: completed.id })
+    assert.equal(await runScheduledApps(ctx, new Date(at.getTime() + 900000)), 1)
+    assert.deepEqual(await api(base + '/apps/' + id + '/kv'), { progress_ratio: 1 / 2 })
+  })
+
   test(
     'two Core processes share append locks, schedule claims and approved memory',
     { timeout: 30000 },
@@ -113,13 +211,21 @@ if (process.argv.includes('--replica')) {
         return res.json()
       }
       const p = (await post('/projects', { name: '시험', keyPrefix: 'GT' })).id
-      await post('/projects/' + p + '/instructions', {
+      const request = {
         projectId: p,
         id: randomUUID(),
         prompt: '5분마다 API 비용을 확인하는 도구를 만들어 줘'
-      })
-      const [card] = (await app.inject({ url: base + '/projects/' + p + '/board', headers })).json()
+      }
+      const instructions = '/projects/' + p + '/instructions'
+      const saved = await post(instructions, request)
+      assert.deepEqual(await post(instructions, request), saved)
+      const cards = (await app.inject({ url: base + '/projects/' + p + '/board', headers })).json()
+      assert.equal(cards.length, 1)
+      const [card] = cards
       assert.equal(card.cardType, 'artifact')
+      assert.equal(saved.links[0].id, card.id)
+      assert.equal(card.payload.manifest.schedule, '*/5 * * * *')
+      assert.deepEqual((await app.inject({ url: base + '/apps', headers })).json(), [])
       const { id } = (await ctx.hooks.promote!(actor, p, card.id)) as { id: string }
       assert.equal((await app.inject(base + '/apps')).statusCode, 401)
       assert.equal((await app.inject(base + '/arcadia/notes')).statusCode, 401)
@@ -172,3 +278,4 @@ if (process.argv.includes('--replica')) {
       assert.equal(result.result.structuredContent.daily_limit_usd, 60)
     }
   )
+}

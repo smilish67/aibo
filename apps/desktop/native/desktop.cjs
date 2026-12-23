@@ -2,10 +2,16 @@ const { dialog, shell } = require('electron')
 const { join } = require('node:path')
 const { mkdir, stat } = require('node:fs/promises')
 const { desktop } = require('./policy.cjs')
-const { signFolder } = require('./local.cjs')
+const { signFolder, welcome, sessions, childEnv } = require('./local.cjs')
+const { installOutside } = require('./outside.cjs')
 function id(v) {
   if (typeof v !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(v)) throw Error('invalid id')
   return encodeURIComponent(v)
+}
+// What the app itself points to on the web, in the person's own browser.
+const pages = {
+  tailscale: 'https://tailscale.com/download',
+  'tailscale-dns': 'https://login.tailscale.com/admin/dns'
 }
 function installPC(win, origin, profile) {
   const wc = win.webContents
@@ -30,6 +36,13 @@ function installPC(win, origin, profile) {
     guard(wc.mainFrame)
     return value
   }
+  wc.ipc.handle('aibo:pc-welcome', async (e, action) => {
+    guard(e.senderFrame)
+    if (!['status', 'create', 'continue'].includes(action)) return 'unavailable'
+    const state = await welcome(action)
+    guard(e.senderFrame)
+    return state
+  })
   wc.ipc.handle('aibo:choose-folder', async (e, purpose) => {
     guard(e.senderFrame)
     const result = await dialog.showOpenDialog(win, {
@@ -58,21 +71,30 @@ function installPC(win, origin, profile) {
     if (!path || !(await stat(path)).isDirectory()) throw Error('Folder unavailable')
     return !(await shell.openPath(path))
   })
-  wc.ipc.handle('aibo:reveal-library', async (e, type) => {
+  wc.ipc.handle('aibo:reveal-library', async (e, type, workspaceId) => {
     guard(e.senderFrame)
+    if (type === 'memory') {
+      const { path } = await own('/api/workspaces/' + id(workspaceId) + '/arcadia/vault/where')
+      if (!(await stat(path)).isDirectory()) throw Error('Folder unavailable')
+      return !(await shell.openPath(path))
+    }
     if (type !== 'characters' && type !== 'voices') throw Error('Unknown library')
     const path = join(profile, 'core', type)
     await mkdir(path, { recursive: true, mode: 0o700 })
     return !(await shell.openPath(path))
   })
-  require('./web.cjs').installWeb(win, origin)
-  require('./terminal.cjs').installTerminal(win, origin, async ({ projectId, areaId, tabId }) => {
-    const cmd = await own('/api/desktop/terminal/' + [projectId, areaId, tabId].map(id).join('/'))
-    // A new terminal is not nested inside the developer's orchestration session.
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !/^(?:ORCA_|AIBO_|ELECTRON_|NODE_OPTIONS$)/i.test(k))
-    )
-    return { ...cmd, env: { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor' } }
+  wc.ipc.handle('aibo:open-page', async (e, name) => {
+    guard(e.senderFrame)
+    if (!Object.hasOwn(pages, name)) throw Error('Unknown page')
+    await shell.openExternal(pages[name])
+    return true
   })
+  require('./web.cjs').installWeb(win, origin)
+  const describe = async ({ projectId, areaId, tabId }) => ({
+    ...(await own('/api/desktop/terminal/' + [projectId, areaId, tabId].map(id).join('/'))),
+    env: childEnv()
+  })
+  require('./terminal.cjs').installTerminal(win, origin, describe, sessions)
+  return { outside: installOutside(win, guard, profile) }
 }
 module.exports = { installPC }

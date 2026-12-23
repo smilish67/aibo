@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { readdir, readFile } from 'node:fs/promises'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import type { Module } from './contract.ts'
+import { viaPhone } from './desktop/door.ts'
 
 const types: Record<string, string> = {
   html: 'text/html; charset=utf-8',
@@ -25,7 +26,7 @@ const htmlPolicy = [
   "frame-ancestors 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  'frame-src https: http:',
+  "frame-src 'self' https: http:",
   "img-src 'self' blob: data:",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
@@ -69,6 +70,8 @@ export function serveShell(root?: string): Module {
             : undefined
         const url = prefix + (name === 'index.html' ? '' : name)
         app.get(url, async (req, reply) => {
+          // A phone gets the phone app, whatever address someone typed.
+          if (url === '/' && viaPhone(req.raw)) return reply.redirect('/mobile/')
           reply
             .header(
               'Cache-Control',
@@ -78,7 +81,10 @@ export function serveShell(root?: string): Module {
             .header('X-Content-Type-Options', 'nosniff')
             .header('Referrer-Policy', 'no-referrer')
             .header('Cross-Origin-Resource-Policy', 'same-origin')
-          if (ext === 'zip') reply.header('Content-Disposition', 'attachment; filename="aibo-source.zip"')
+          // Views that Aibo made have no origin of their own, and write with the same letters.
+          if (ext === 'woff2') reply.header('Access-Control-Allow-Origin', '*')
+          if (ext === 'zip')
+            reply.header('Content-Disposition', 'attachment; filename="aibo-source.zip"')
           if (ext === 'html')
             reply
               .header('Content-Security-Policy', htmlPolicy)

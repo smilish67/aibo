@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { assistant } from '../../../apps/core/src/assistant/index.ts'
 import { checkShell, desktop } from './fixture.mjs'
+
+/** @param {import('../../../apps/core/src/assistant/toolkit.ts').Arguments<'artifact'>[]} script */
+function companion(script) {
+  return assistant(
+    {},
+    async () => null,
+    async () => {
+      const args = script.shift()
+      assert.ok(args, 'Unexpected assistant turn')
+      return { name: 'artifact', args }
+    }
+  )
+}
 
 async function ask(page, root, response, text) {
   const input = page.getByLabel('아이보에게 질문', { exact: true })
@@ -10,11 +24,13 @@ async function ask(page, root, response, text) {
 }
 
 test('T3.2 · saved documents and subtitles reopen as text in file tabs without promotion', async (t) => {
-  const { page, button, field, active, tab, api, response, root } = await desktop(t)
   const examples = [
     ['document', '회의록', '  첫 줄\n<script>문자 그대로</script>\n마지막 줄\n'],
     ['subtitle', '장면.srt', '1\n00:00:01,000 --> 00:00:02,000\n안녕하세요.\n']
   ]
+  const { page, active, tab, api, response, root } = await desktop(t, undefined, {
+    companion: companion(examples.map(([kind, title, body]) => ({ kind, title, body })))
+  })
   for (const [kind, title, text] of examples) {
     await ask(
       page,
@@ -57,7 +73,15 @@ test('T3.2 · saved documents and subtitles reopen as text in file tabs without 
 })
 
 test('T5.1 · agent-created tool, empty start, saved manifest preview and real promotion', async (t) => {
-  const { page, active, button, dialog, root, ws, frame, api, response, tab } = await desktop(t)
+  const { page, active, button, dialog, root, ws, frame, api, response, tab } = await desktop(
+    t,
+    undefined,
+    {
+      companion: companion([
+        { kind: 'tool', title: '오늘 사용량', metric: 'spend', cron: '*/5 * * * *' }
+      ])
+    }
+  )
   const path = ws + '/apps/catalog'
   assert.equal((await fetch(new URL(path, page.url()))).status, 401)
   assert.deepEqual(await api(path), [])
@@ -108,7 +132,10 @@ test('T5.1 · agent-created tool, empty start, saved manifest preview and real p
 })
 
 test('the agent can build a different scheduled tool, a transient policy lookup failure blocks promotion until retry', async (t) => {
-  const { page, ws, root, button, active, response, api } = await desktop(t)
+  const { page, ws, root, button, active, response, api } = await desktop(t, undefined, {
+    companion: companion([{ kind: 'tool', title: '작업 점검', metric: 'progress', cron: '0 9 * * 1-5' }])
+  })
+  await page.setViewportSize({ width: 600, height: 400 })
   const path = ws + '/apps/catalog'
   await page.route(
     (url) => url.pathname === path,

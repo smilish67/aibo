@@ -122,7 +122,7 @@ export async function deliverPage(root: HTMLElement, title: string, action: 'pri
     const width = Math.ceil(content.scrollWidth)
     const height = Math.ceil(content.scrollHeight)
     if (width < 1 || height < 1 || height > 30000 || width > 12000 || width * height > 24_000_000)
-      throw Error('한 장의 이미지로 만들기에는 문서가 너무 큽니다. 인쇄를 사용하세요.')
+      throw Error('한 장의 이미지로 만들기에는 문서가 너무 커요. 인쇄를 사용하세요.')
     const html2canvas = (await import('html2canvas')).default
     const canvas = await html2canvas(content, {
       backgroundColor: '#fff',
@@ -135,7 +135,7 @@ export async function deliverPage(root: HTMLElement, title: string, action: 'pri
     })
     const file = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     canvas.width = canvas.height = 0
-    if (!file) throw Error('이미지를 만들 수 없습니다. 인쇄를 사용하세요.')
+    if (!file) throw Error('이미지를 만들 수 없어요. 인쇄를 사용하세요.')
     if (page.isConnected && !page.closest('[hidden]')) saveFile(file, title, 'png')
   } finally {
     frame.remove()

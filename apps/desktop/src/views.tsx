@@ -1,0 +1,168 @@
+import { useEffect, useRef, type RefObject } from 'react'
+import { X } from 'lucide-react'
+import type { mountBoard } from '@aibo/canvas-bridge'
+import { acceptLine, answerView, post, type ViewMessage as Message } from '@aibo/client'
+import type { BoardCard } from '@aibo/protocol'
+import { useEvents, useHost, titleOf } from './shared'
+
+// Screens Aibo builds, on the canvas and at full size. What they may ask is in view-line.ts.
+type Handle = Awaited<ReturnType<typeof mountBoard>>
+export const isView = (c: BoardCard) => c.payload.artifactType === 'view'
+export const viewAddress = (path: string, c: BoardCard) => `${path}/views/${c.id}/${c.payload.view}`
+
+export function useViews(options: {
+  path: string
+  cards: BoardCard[]
+  handle?: Handle
+  large: RefObject<HTMLIFrameElement | null>
+  opened?: string
+  openPage?: (url: string) => void
+}) {
+  const { client, notify, run, writable, go, root } = useHost()
+  const live = useRef(options)
+  live.current = options
+  const lines = useRef(new Map<Window, MessagePort>())
+  const drawn = useRef(new Map<string, { problem?: string; height?: number; ready?: boolean }>())
+  useEffect(() => {
+    const listen = ({ data, source, ports: [port] }: MessageEvent) => {
+      if (data?.aibo === 'line' && port && source)
+        void connect(source as Window, port, String(data.key)).catch(() => port.close())
+    }
+    // Core knows which line belongs to the page it served, and which one the
+    // page made up.
+    async function connect(source: Window, port: MessagePort, key: string) {
+      const found = await locate(source)
+      if (!found) return port.close()
+      if (!(await acceptLine({ client, base: base(found.card.id) }, key))) return port.close()
+      lines.current.get(source)?.close()
+      lines.current.set(source, port)
+      port.onmessage = ({ data }: MessageEvent<Message>) => void receive(source, port, data)
+    }
+    async function locate(source: Window) {
+      // A page can be quicker than the board around it.
+      for (let i = 0; i < 50; i++) {
+        const { handle, large, opened, cards } = live.current
+        const big = !!large.current && source === large.current.contentWindow
+        const id = big ? opened : handle?.frame(source)
+        const card = cards.find((c) => c.id === id)
+        if (card) return { card, big }
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    }
+    async function receive(source: Window, port: MessagePort, message: Message) {
+      if (!message || typeof message.type !== 'string') return
+      const found = await locate(source)
+      if (!found) return
+      const { card, big } = found
+      if (message.id === undefined) return told(card, message, big, source)
+      const reply = (result: object) => port.postMessage({ id: message.id, ...result })
+      answer(card, message).then(
+        (value) => reply({ value }),
+        (error) => reply({ error: error instanceof Error ? error.message : '하지 못했어요.' })
+      )
+    }
+    const base = (id: string) => live.current.path + '/views/' + id
+    function told(card: BoardCard, { type, value }: Message, big: boolean, source: Window) {
+      if (type === 'zoom') {
+        const move = value && { by: Number(value.by), x: Number(value.x), y: Number(value.y) }
+        if (!big && move && Object.values(move).every(Number.isFinite))
+          live.current.handle?.pinch(source, move)
+        return
+      }
+      if (big) return
+      const version = Number(card.payload.view)
+      const key = card.id + '/' + version
+      const seen = drawn.current.get(key) ?? {}
+      drawn.current.set(key, seen)
+      if (type === 'problem') seen.problem ??= String(value).slice(0, 1500)
+      else if (type === 'size') seen.height = Math.min(Math.max(Number(value) || 1, 1), 20000)
+      else if (type === 'ready') seen.ready = true
+      else return
+      if (!seen.ready || card.payload.fitted === version) return
+      const { problem, height } = seen
+      client.request(base(card.id) + '/drawn', post({ version, problem, height })).catch(() => {})
+    }
+    const answer = (card: BoardCard, message: Message) =>
+      answerView(
+        {
+          client,
+          root,
+          base: base(card.id),
+          projectId: card.projectId,
+          writable,
+          ask: (text) => window.dispatchEvent(new CustomEvent('aibo:say', { detail: text })),
+          open(target) {
+            if ('url' in target) live.current.openPage?.(target.url)
+            else if ('issue' in target) go('issues', target.issue)
+            else
+              window.dispatchEvent(
+                new CustomEvent('aibo:visit', {
+                  detail: {
+                    kind: 'document',
+                    projectId: card.projectId,
+                    id: target.document,
+                    label: '문서'
+                  }
+                })
+              )
+          },
+          changed: (issue, undo) =>
+            notify(issue.issueKey + ' 이슈를 바꿨어요.', () => run(undo, '되돌렸어요.'))
+        },
+        message
+      )
+    window.addEventListener('message', listen)
+    return () => window.removeEventListener('message', listen)
+  }, [client, writable])
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEvents((e) => {
+    if (!['ws:ready', 'issue:changed', 'board:changed', 'project:changed'].includes(e.type)) return
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      for (const port of lines.current.values()) port.postMessage({ type: 'changed' })
+    }, 250)
+  })
+}
+
+export function LargeView(props: {
+  card: BoardCard
+  path: string
+  frame: RefObject<HTMLIFrameElement | null>
+  close: () => void
+}) {
+  const title = titleOf(props.card)
+  const back = useRef<HTMLButtonElement>(null)
+  useEffect(() => back.current?.focus(), [])
+  return (
+    <section
+      className="d-large-view"
+      aria-label={title}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          props.close()
+        }
+      }}
+    >
+      <header>
+        <strong>{title}</strong>
+        <button
+          ref={back}
+          type="button"
+          className="d-icon"
+          aria-label="캔버스로 돌아가기"
+          onClick={props.close}
+        >
+          <X size={17} />
+        </button>
+      </header>
+      <iframe
+        ref={props.frame}
+        src={viewAddress(props.path, props.card)}
+        title={title}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+      />
+    </section>
+  )
+}

@@ -278,13 +278,13 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
   await studio.getByRole('slider', { name: /속도/ }).press('ArrowRight')
   await studio.locator('.studio-emotes').getByRole('button', { name: '기쁨' }).click()
   await button('들어보기').click()
-  await expect(studio.getByText(/재생하지 못했습니다/)).toBeVisible()
+  await expect(studio.getByText(/재생하지 못했어요/)).toBeVisible()
   assert.equal(followed, false)
   await expect(field('샘플 문장')).toHaveValue(proposal.sample)
   redirect = false
   await expect(button('들어보기')).toBeEnabled()
   await button('들어보기').press('Enter')
-  await expect(studio.getByText('재생이 끝났습니다.')).toBeVisible()
+  await expect(studio.getByText('재생이 끝났어요.')).toBeVisible()
   assert(played)
   await fits()
   assert.equal((await api(chars)).length, 2)
@@ -292,7 +292,7 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
   await expect(field('화자')).toHaveValue('reader')
   await expect(button('새 캐릭터로 저장')).toBeEnabled()
   await button('새 캐릭터로 저장').click()
-  await expect(studio.getByText(/새 캐릭터로 저장했습니다/)).toBeVisible()
+  await expect(studio.getByText(/새 캐릭터로 저장했어요/)).toBeVisible()
   await expect(field('샘플 문장')).toHaveValue(proposal.sample)
   assert.equal((await api(chars))[0].id, original.id)
   // Disconnect only events. The local HTTP write must refresh the active
@@ -304,7 +304,7 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
     (r) => r.url().endsWith('/desktop') && r.request().method() === 'GET'
   )
   await button('활성 캐릭터로 지정').press('Enter')
-  await expect(studio.getByText(/활성 캐릭터로 지정했습니다/)).toBeVisible()
+  await expect(studio.getByText(/활성 캐릭터로 지정했어요/)).toBeVisible()
   const [active] = await api(chars)
   assert.equal(active.manifest.displayName, '겨울')
   assert.equal((await (await changed).json()).character, active.manifest.handle)

@@ -3,7 +3,7 @@ const test = require('node:test')
 const { mkdtempSync, writeFileSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
-const { coreOrigin, desktop, preview, microphone, canCopy } = require('../policy.cjs')
+const { coreOrigin, desktop, view, preview, microphone, canCopy } = require('../policy.cjs')
 
 test('only the focused shell can write a sanitized value, never read the clipboard', () => {
   const origin = 'http://127.0.0.1:4317'
@@ -73,6 +73,24 @@ test('separate application documents from unprivileged HTTP(S) previews', () => 
     assert(!desktop(value, origin))
     assert(!preview(value, origin))
   }
+})
+
+test('a frame of the PC app shows a view Aibo built and nothing else', () => {
+  const address = '/api/workspaces/w1/projects/p1/views/turn-1/3'
+  assert(view(origin + address, origin))
+  for (const value of [
+    tail + address,
+    origin + address + '?x=1',
+    origin + address + '#x',
+    origin + '/api/workspaces/w1/projects/p1/views/turn-1/state',
+    origin + '/api/workspaces/w1/projects/p1/views/../files/a/3',
+    origin + '/api/workspaces/w1/projects/p1/files/a',
+    origin,
+    home,
+    'about:blank',
+    'https://example.com' + address
+  ])
+    assert(!view(value, origin), value)
 })
 
 test('only canonical share targets on the home page retain native shell permissions', () => {

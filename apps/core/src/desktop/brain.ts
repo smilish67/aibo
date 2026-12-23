@@ -29,7 +29,7 @@ class BrainError extends Error {
   }
 }
 
-// The companion uses one answer-only ACP exchange per turn in an empty folder.
+// ACP carries structured Aibo requests and prose in an empty folder.
 // Never grant tool, file, permission or terminal requests. Agent terminals are
 // a separate interactive surface whose launch is explicitly requested.
 async function acp(cmd: Launch, model: string, input: string | null, cwd: string, signal: AbortSignal) {

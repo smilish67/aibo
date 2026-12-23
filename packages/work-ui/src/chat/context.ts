@@ -6,6 +6,8 @@ import type { Room } from '../feed.ts'
 import type { Props, Work } from '../shared.tsx'
 
 export type Workspace = Settings & {
+  companionName: string
+  nameOf: (id: string) => string
   p: Props
   w: Work
   guest: boolean
@@ -14,7 +16,7 @@ export type Workspace = Settings & {
   select: (room: Channel, messageId?: string, firstUnread?: boolean) => void
   create: (kind?: string, group?: string) => void
   options: (room: Room) => void
-  explore: (view: 'activity' | 'search', roomId?: string) => void
+  explore: (view: 'activity' | 'search', roomId?: string, query?: string) => void
   settings: () => void
   notify: (label: string, undo?: () => Promise<unknown>) => void
   session: ReturnType<typeof useTransfers>

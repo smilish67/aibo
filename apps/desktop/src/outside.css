@@ -1,0 +1,74 @@
+/* Aibo outside her window, on top of whatever the person works in. Nothing is painted behind her, and
+   there is no glass: it could only blur what is in her own window. */
+.d-outside,
+.d-outside body {
+  margin: 0;
+  background: none;
+  overflow: hidden;
+}
+.desktop.d-out {
+  --side: 250px;
+  --glass: #212128f5;
+  --blur: none;
+  --float: 0 1px 0 #ffffff14 inset, 0 4px 14px #0000004d, 0 1px 3px #0000004d;
+  display: block;
+  background: none;
+  user-select: none;
+}
+.d-out .st {
+  height: 100%;
+  background: none;
+  border: 0;
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.18s,
+    transform var(--move);
+}
+.d-out .st[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+/* Her light belongs to her room. Out here it would stain a white page. */
+.d-out .st::before {
+  display: none;
+}
+.d-out .st-foot {
+  padding: 10px 14px 20px;
+}
+.d-out .st-figure {
+  width: calc(var(--figure) * 0.8);
+}
+.d-out .st[data-hidden] .st-bar {
+  margin-top: 30px;
+}
+.st-hold {
+  position: absolute;
+  inset: 6% 18% 22%;
+  border-radius: 45%;
+  cursor: grab;
+}
+.st-hold[data-held] {
+  cursor: grabbing;
+}
+.d-out .st-tools {
+  right: -40px;
+  bottom: 40px;
+}
+.d-out .st[data-hidden] .st-tools {
+  right: 0;
+  bottom: -28px;
+}
+.d-out .st-bar {
+  max-width: 300px;
+}
+/* Over any ground, not only over a dark one. */
+.d-out .st-thinking {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: var(--float);
+}
+.d-out .st-ask {
+  max-width: 340px;
+}

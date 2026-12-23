@@ -9,6 +9,7 @@
   min-width: 0;
 }
 .pc-project {
+  position: relative;
   flex-shrink: 0;
 }
 .pc-project > button,
@@ -27,12 +28,34 @@
   border-color: transparent;
 }
 .pc-project:has(.pc-areas) > button svg {
-  color: var(--accent);
+  color: var(--soft);
 }
 .pc-areas {
   margin: 3px 0 9px 17px;
   padding-left: 8px;
-  border-left: 1px solid #303746;
+  border-left: 1px solid var(--line);
+}
+.pc-areas[data-single='true'] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pc-tools {
+  position: absolute;
+  inset: 0 4px auto auto;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+}
+.pc-project:is(:hover, :focus-within) .pc-tools {
+  opacity: 1;
+}
+.desktop .pc-tools button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
 }
 .pc-areas > .d-row {
   gap: 4px;
@@ -61,16 +84,16 @@
   font-size: 11px;
 }
 .pc-area:has([aria-current='true']) {
-  background: #252c40;
+  background: var(--raised);
 }
 .pc-area > button[aria-current='true'] {
-  color: #e0e4ff;
+  color: var(--ink);
   background: transparent;
   border-color: transparent;
 }
 .pc-area button + button {
   padding: 4px 6px;
-  color: #95a0ba;
+  color: var(--muted);
 }
 .pc-area:not(:focus-within, :hover, :has([aria-current='true'])) button + button {
   opacity: 0;
@@ -87,26 +110,12 @@
 .d-rail .pc-preferences {
   margin-top: auto;
 }
-.d-rail .pc-preferences + .d-invite {
-  margin-top: 0;
-}
 .pc-breadcrumb {
   color: var(--muted);
 }
-.pc-advanced {
-  font-size: 12px;
-  color: #bfc8d9;
-}
-.pc-advanced summary {
-  cursor: pointer;
-  padding: 4px 0;
-}
-.pc-advanced label {
-  margin-top: 14px;
-}
-.pc-advanced small {
-  display: block;
-  margin-top: 4px;
+.pc-advanced > div {
+  display: grid;
+  gap: 8px;
 }
 .pc-settings .d-stack,
 .pc-location,
@@ -116,38 +125,293 @@
 .pc-settings p,
 .pc-location small,
 .pc-settings .d-stack small {
-  color: #adb9cc;
+  color: var(--soft);
 }
-.pc-settings h3 {
-  font-size: 14px;
-  font-weight: 600;
-}
+
+/* The settings: what they are about on the left, what one can choose on the right. */
 .d-dialog:has(.pc-settings) {
-  width: min(540px, 92vw);
+  width: min(736px, 94vw);
+  overflow: hidden;
+
+  > div {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    height: min(620px, 86vh);
+  }
+  > div > .d-row {
+    flex: none;
+    margin: 0;
+    padding: 14px 14px 14px 22px;
+    border-bottom: 1px solid var(--line);
+  }
 }
-.pc-settings > .pc-cats {
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 16px;
+.pc-settings {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+
+  > .pc-cats {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 10px;
+    border-right: 1px solid var(--line);
+  }
+  > :not(.pc-cats) {
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 20px 22px 0;
+  }
+  > .d-stack {
+    gap: 22px;
+  }
+  /* What was changed can be kept from any height of the page. */
+  .d-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 14px;
+    margin: auto -22px 0;
+    padding: 12px 22px;
+    border-top: 1px solid var(--line);
+    background: var(--raised);
+  }
+  .d-foot .d-primary {
+    flex: none;
+    min-width: 84px;
+    padding-block: 7px;
+  }
+  > .ph,
+  > .ph-empty {
+    align-content: start;
+    padding-bottom: 20px;
+  }
+  > .ph-empty {
+    align-content: center;
+  }
 }
-.pc-cats,
-.pc-setup,
-.pc-detected {
+.desktop .pc-cats button {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 34px;
+  padding-inline: 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--soft);
+
+  svg {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    color: var(--muted);
+  }
+}
+.desktop .pc-cats button[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 560;
+  background: var(--fill-hover);
+
+  svg {
+    color: var(--ink);
+  }
+}
+
+/* The licence asks for a way to the source, not for a loud one. */
+.pc-source {
+  margin-top: auto;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.pc-source:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* Rows that belong together. The name stands left, the choice right. */
+.pc-group,
+.d-read-settings {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+
+  > h3 {
+    margin: 0;
+    padding-inline: 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  > small,
+  > p {
+    margin: 0;
+    padding-inline: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+    word-break: keep-all;
+  }
+  > div:not([role='status']) {
+    min-width: 0;
+    border-radius: 13px;
+    background: var(--fill);
+    overflow: hidden;
+  }
+  > div:not([role='status']) > * + *,
+  .pc-pair > * + * {
+    border-top: 1px solid var(--line);
+  }
+}
+.pc-group {
+  label {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 44px;
+    padding: 0 6px 0 14px;
+    font-size: 13px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  label :is(select, input:not([type='checkbox'])) {
+    width: auto;
+    min-width: 0;
+    max-width: 68%;
+    height: 32px;
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--soft);
+    text-align: right;
+  }
+  label select {
+    field-sizing: content;
+  }
+  label input:not([type='checkbox']) {
+    flex: 1;
+  }
+  label :is(select, input):hover {
+    background-color: var(--fill);
+    color: var(--ink);
+  }
+  label input:not([type='checkbox']):focus {
+    background-color: var(--fill);
+    color: var(--ink);
+  }
+  .pc-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 0;
+  }
+  .pc-pair > * {
+    grid-column: 1 / -1;
+  }
+  .pc-pair:has(.pc-reload) > label:nth-of-type(2) {
+    grid-column: 1;
+  }
+  .pc-pair > .pc-reload {
+    grid-column: 2;
+    height: auto;
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+  }
+  .pc-pair > small {
+    padding: 9px 14px;
+    line-height: 1.5;
+    word-break: keep-all;
+  }
+  .pc-pair > .pc-brain-check {
+    margin: 0;
+    min-height: 46px;
+    padding: 7px 8px 7px 14px;
+    flex-direction: row-reverse;
+  }
+  .pc-brain-check button {
+    min-height: 30px;
+    border-radius: 9px;
+    background: var(--fill-hover);
+  }
+  > div > button .d-end {
+    margin-left: auto;
+    color: var(--muted);
+  }
+}
+.desktop .pc-group > div > :is(button, summary),
+.desktop .pc-group > div > details > summary {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 14px;
+  border: 0 solid var(--line);
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--ink);
+}
+.desktop .pc-group > div > * + button {
+  border-top-width: 1px;
+}
+.desktop .pc-group > div > button:hover:not(:disabled) {
+  background: var(--fill);
+}
+.desktop .pc-group summary::after {
+  margin-left: auto;
+}
+.pc-group details > :not(summary) {
+  padding: 2px 14px 14px;
+}
+.pc-found {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 13px;
+
+  b {
+    flex: none;
+    max-width: 60%;
+    font-weight: 500;
+  }
+  b.d-truncate {
+    flex: 1;
+    max-width: none;
+  }
+  span {
+    text-align: right;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--soft);
+  }
+}
+.desktop .pc-found button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  background: none;
+  color: var(--muted);
+}
+.pc-setup {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-}
-.pc-cats button {
-  font-size: 12px;
-}
-.pc-cats button[aria-pressed='true'] {
-  color: #e2e5ff;
-  background: #2c3350;
-  border-color: #465072;
-}
-.pc-settings .d-stack > button:not(.d-primary) {
-  padding-block: 6px;
 }
 .pc-pair {
   display: flex;
@@ -188,31 +452,6 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.pc-agents {
-  display: grid;
-  gap: 6px;
-}
-.pc-agents > div {
-  display: grid;
-  grid-template-columns: minmax(84px, 0.85fr) 2fr;
-  gap: 9px;
-  align-items: baseline;
-  font-size: 12px;
-}
-.pc-agents b {
-  font-weight: 500;
-}
-.pc-agents span {
-  color: #b8c6d9;
-}
-.pc-detected {
-  font-size: 12px;
-  max-width: 100%;
-  color: #c9d3e6;
-}
-.pc-detected svg:last-child {
-  color: var(--muted);
-}
 .pc-settings label > input[type='range'] {
   padding: 0;
 }
@@ -228,103 +467,74 @@
 .pc-location {
   display: grid;
   gap: 4px;
-  border-top: 1px solid #333946;
+  border-top: 1px solid var(--line);
   padding-top: 12px;
 }
 .pc-location b {
   font-weight: 510;
   font-size: 12px;
 }
-.pc-model {
-  max-width: 50%;
-  display: block;
-  padding: 3px 5px;
-  color: #a8b5cf;
-  font-size: 11px;
-}
-.d-assistant > .d-toolbar strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-.d-assistant > .d-toolbar .d-end {
-  flex: none;
-}
-@media (min-width: 701px) {
-  .d-assistant .d-portrait {
-    height: min(var(--pc-portrait, 340px), max(90px, 46vh), max(80px, calc(100vh - 326px)));
-    flex-shrink: 0;
-  }
-  .d-assistant:has(.d-context) .d-portrait {
-    max-height: 29vh;
-  }
-}
 @media (max-width: 700px) {
-  .pc-model,
   .pc-breadcrumb,
   .pc-breadcrumb + svg {
     display: none;
   }
-  .pc-cats {
-    gap: 2px;
+  .pc-settings {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   }
-  .pc-cats button {
-    padding: 4px 6px;
+  .pc-settings > .pc-cats {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
   }
-  .d-dialog > div:has(.pc-settings) {
-    padding: 14px;
+  .desktop .pc-cats button {
+    flex: none;
+  }
+  .pc-source {
+    flex: none;
+    align-self: center;
+    margin: 0 0 0 auto;
+  }
+  .pc-settings > :not(.pc-cats) {
+    padding: 16px 14px 0;
   }
 }
 
 .pc-voices {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.pc-voices details,
-.pc-settings .pc-advanced {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
-}
-.pc-voices summary,
-.pc-settings summary {
-  font-size: 13px;
-  cursor: pointer;
-  color: #d1d7ef;
-}
-.pc-voices details[open] summary,
-.pc-settings .pc-advanced[open] summary {
-  margin-bottom: 9px;
+  display: grid;
+  gap: 22px;
+
+  > [role='status'] {
+    font-size: 12px;
+  }
 }
 .pc-voice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
-}
-.pc-voice > small {
-  flex-shrink: 0;
-}
-.pc-voice small {
-  display: block;
-}
-.pc-voice button {
-  flex: none;
-}
-.pc-settings .pc-advanced button {
-  margin-top: 7px;
-}
-.pc-settings .pc-advanced small {
-  margin-top: 6px;
-}
+  min-height: 44px;
+  padding: 7px 14px;
+  font-size: 13px;
 
-@media (min-width: 701px) {
-  .d-assistant[data-expanded='true'] .d-portrait {
-    height: clamp(80px, 18vh, 160px);
+  small {
+    display: block;
+    font-size: 12px;
+    color: var(--soft);
   }
-  .d-assistant[data-companion='true']:not(:has(.d-context)) .d-portrait {
-    height: min(var(--pc-portrait, 340px), max(92px, 56vh), max(80px, calc(100vh - 306px)));
+  > small,
+  button {
+    flex: none;
   }
+}
+.pc-none {
+  margin: 0;
+  padding: 13px 14px;
+}
+.pc-group details .pc-voice {
+  padding-inline: 0;
 }

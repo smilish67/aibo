@@ -79,7 +79,7 @@ export function ForwardDialog({
       if (outbox.forwards.get(key) !== note) return
       outbox.recovery.forget(attempt.id)
       outbox.forwards.delete(key)
-      notify('메시지 링크를 전달했습니다.')
+      notify('메시지 링크를 전달했어요.')
       if (mounted.current) close()
     } catch (error) {
       if (outbox.forwards.get(key) !== note) return
@@ -112,8 +112,8 @@ export function ForwardDialog({
         </select>
         {target && <strong>{label(target)}</strong>}
         <p>
-          원본 링크와 덧붙인 말은 받는 대화에 공개됩니다. 원문은 원래 대화에 접근할 수 있는 사람만 볼 수
-          있습니다.
+          원본 링크와 덧붙인 말은 받는 대화에 공개돼요. 원문은 원래 대화에 접근할 수 있는 사람만 볼 수
+          있어요.
         </p>
         <textarea
           value={draft?.comment ?? ''}
@@ -131,19 +131,19 @@ export function ForwardDialog({
           aria-label="덧붙일 말"
           placeholder="덧붙일 말"
         />
-        {selected && !target && <p role="alert">이 대화에는 더 이상 전달할 수 없습니다.</p>}
+        {selected && !target && <p role="alert">이 대화에는 더 이상 전달할 수 없어요.</p>}
         {draft?.status === 'failed' && (
-          <p role="alert">전달하지 못했습니다. 대화 접근 권한을 확인하세요.</p>
+          <p role="alert">전달하지 못했어요. 대화 접근 권한을 확인하세요.</p>
         )}
         {draft?.status === 'unknown' && (
           <p role="alert">
             {draft.attempt?.comment.trim() === draft.comment.trim()
-              ? '전달 여부를 확인하지 못했습니다. 같은 내용으로 다시 전달해도 한 번만 저장됩니다.'
-              : '이전 전달 여부를 확인하지 못했습니다. 내용을 바꾸면 새 메시지로 전달됩니다.'}
+              ? '전달 여부를 확인하지 못했어요. 같은 내용으로 다시 전달해도 한 번만 저장돼요.'
+              : '이전 전달 여부를 확인하지 못했어요. 내용을 바꾸면 새 메시지로 전달돼요.'}
           </p>
         )}
         {draft?.attempt && outbox.recovery.temporary.has(draft.attempt.id) && (
-          <small>이 전달 기록은 이 창에서만 보관됩니다.</small>
+          <small>이 전달 기록은 이 창에서만 보관돼요.</small>
         )}
         <button
           disabled={busy || !target}

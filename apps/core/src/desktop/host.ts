@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { access, lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
@@ -18,7 +18,7 @@ export async function operator(db: Query, actor: Actor) {
 export const HostId = z.string().regex(/^(local|wsl:[a-zA-Z0-9][. a-zA-Z0-9_-]{0,99})$/)
 export const windows = process.platform === 'win32'
 export type Launch = { file: string; args: string[]; cwd: string }
-const wsl = () => join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wsl.exe')
+export const wsl = () => join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wsl.exe')
 export const providers = ['agy', 'codex', 'gemini', 'opencode', 'copilot', 'claude'] as const
 type Provider = (typeof providers)[number]
 export type Machine = { id: string; name: string; agents: Provider[]; git: boolean }
@@ -115,7 +115,8 @@ async function native(tool: Tool) {
   }
   return undefined
 }
-function linuxPath(cwd: string, host: string) {
+/** A folder as programs on that machine name it. */
+export function linuxPath(cwd: string, host: string) {
   const unc = /^\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)\\?(.*)$/i.exec(cwd)
   if (!unc) return cwd
   if (host !== 'wsl:' + unc[1]) fail(400, 'host_mismatch')
@@ -215,8 +216,21 @@ export async function launch(host: string, tool: Tool, args: string[], cwd: stri
   if (!file) fail(422, 'missing_tool')
   return host === 'local' ? { file, args, cwd: resolve(cwd) } : linux(host, cwd, [file, ...args])
 }
-export async function terminal(host: string, folder: string, choice: AgentChoice): Promise<Launch> {
+/** `extra` names the conversation an agent starts with or picks up again. */
+export async function terminal(
+  host: string,
+  folder: string,
+  choice: AgentChoice,
+  extra: string[] = []
+): Promise<Launch> {
   if (!(await stat(folder).catch(() => null))?.isDirectory()) fail(422, 'folder_missing')
+  // A shell may run on another machine of this PC, in the same folder.
+  if (choice.agent === 'shell' && choice.model && choice.model !== host) {
+    if (!(await machines()).some((m) => m.id === choice.model)) fail(422, 'host_unavailable')
+    host = choice.model
+    if (host !== 'local' && !folder.startsWith('\\\\'))
+      return { file: wsl(), cwd: homedir(), args: ['--distribution', host.slice(4), '--cd', folder] }
+  }
   const files = await binaries(host)
   if (choice.agent === 'shell') {
     // Preserve the distribution's chosen login shell, including its normal environment.
@@ -238,7 +252,41 @@ export async function terminal(host: string, folder: string, choice: AgentChoice
     return launch(host, tool, [], folder)
   }
   const args = choice.model ? ['--model', choice.model] : []
-  return launch(host, choice.agent, args, folder)
+  return launch(host, choice.agent, [...extra, ...args], folder)
+}
+
+// Where each agent lists the requests it was given, with the conversation they belong to.
+const diaries = {
+  claude: ['CLAUDE_CONFIG_DIR', '.claude'],
+  codex: ['CODEX_HOME', '.codex'],
+  agy: ['AIBO_NONE', '.gemini/antigravity-cli']
+} as const
+export type Diarist = keyof typeof diaries
+export const keepsDiary = (agent: string): agent is Diarist => Object.hasOwn(diaries, agent)
+/** The latest lines of that list. Only read, and only to find a conversation again. */
+export async function diary(host: string, agent: Diarist) {
+  const [variable, usual] = diaries[agent]
+  const most = 64 * 1024
+  if (host !== 'local')
+    return run(
+      linux(host, '/', [
+        '/bin/sh',
+        '-c',
+        'tail -c ' + most + ' "${' + variable + ':-$HOME/' + usual + '}/history.jsonl"'
+      ])
+    ).catch(() => '')
+  const root = process.env[variable]
+  const path = join(root && isAbsolute(root) ? root : join(homedir(), usual), 'history.jsonl')
+  const file = await open(path, 'r').catch(() => null)
+  if (!file) return ''
+  try {
+    const { size } = await file.stat()
+    const data = Buffer.alloc(Math.min(size, most))
+    const { bytesRead } = await file.read(data, 0, data.length, size - data.length)
+    return data.subarray(0, bytesRead).toString('utf8')
+  } finally {
+    await file.close()
+  }
 }
 function gitCommand(host: string, folder: string, args: string[]) {
   return launch(

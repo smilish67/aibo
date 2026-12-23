@@ -161,7 +161,7 @@ export function MessageEdit({
         }}
       />
       {outbox.recovery.temporary.has(id) && (
-        <small role="status">이 수정은 이 창에서만 보관됩니다. 새로고침하면 사라집니다.</small>
+        <small role="status">이 수정은 이 창에서만 보관돼요. 새로고침하면 사라져요.</small>
       )}
       <button type="button" onClick={cancel}>
         취소

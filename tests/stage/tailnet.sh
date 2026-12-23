@@ -55,7 +55,8 @@ docker run -d --name "$core" --network "container:$server" "${common[@]}" \
   --tmpfs /data:uid=1000,gid=1000,mode=0700 -e DATA_ROOT=/data -e DATABASE_URL=sqlite::memory: \
   -e HOST="$ip" -e PUBLIC_ORIGIN="http://$ip:4310" -e VOICE_URL="http://$worker:8000" \
   --mount "type=volume,source=$mount,target=/data/characters,readonly" \
-  node:24-bookworm-slim node --import tsx apps/core/src/main.ts >/dev/null
+  -e AIBO_ISOLATED_LAB=1 \
+  node:24-bookworm-slim node --import tsx tests/stage/planner-fixture.ts selection >/dev/null
 for i in {1..40}; do
   if docker exec "$client" wget -q -O /dev/null "http://$ip:4310/health" 2>/dev/null; then break; fi
   if test "$i" = 40; then echo 'Test Core did not start' >&2; exit 1; fi

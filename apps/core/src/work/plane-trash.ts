@@ -71,7 +71,7 @@ async function publish(ctx: Context, a: Actor, projectId: string, issueId: strin
     { type: 'issue:changed', projectId, issueId }
   )
 }
-async function catalogChanged(ctx: Context, a: Actor, projectId: string) {
+export async function catalogChanged(ctx: Context, a: Actor, projectId: string) {
   const event = ServerEvent.safeParse({ type: 'project:changed', projectId })
   if (event.success) await ctx.security.publish({ workspaceId: a.workspaceId }, event.data)
 }
@@ -212,32 +212,35 @@ export function installTrash(ctx: Context) {
   ctx.app.post(path + '/:trashId/restore', async (req) => {
     const a = await actor(ctx, req)
     z.strictObject({}).parse(req.body ?? {})
-    const { projectId: p, trashId } = params(req)
-    const scope = sql`project_id=${p} AND id=${trashId}`
-    const entry = await existing<Entry>(ctx.db, sql`SELECT ${fields} FROM work_trash WHERE ${scope}`)
-    await notice(ctx, a, p, entry.kind, true)
-    const result = await ctx.db.transaction(async (tx) => {
-      await lockProject(tx, a, p)
-      const {
-        targetId: id,
-        kind,
-        snapshot
-      } = await existing<Entry & { snapshot: string }>(
-        tx,
-        sql`SELECT ${fields},snapshot_json AS snapshot FROM work_trash WHERE ${scope}${lock(tx)}`
-      )
-      let skipped = 0
-      if (kind === 'issues') {
-        await existing(
-          tx,
-          sql`UPDATE issues SET trash_id=NULL WHERE project_id=${p} AND id=${id} AND trash_id=${trashId} RETURNING id`
-        )
-      } else skipped = await restoreCatalog(tx, a, p, kind, id, JSON.parse(snapshot))
-      await existing(tx, sql`DELETE FROM work_trash WHERE ${scope} RETURNING id`)
-      return { id, trashId, kind, skipped }
-    })
-    if (result.kind === 'issues') await publish(ctx, a, p, result.id)
-    else await catalogChanged(ctx, a, p)
-    return result
+    const { projectId, trashId } = params(req)
+    return restoreTrash(ctx, a, projectId, trashId)
   })
+}
+export async function restoreTrash(ctx: Context, a: Actor, p: string, trashId: string) {
+  const scope = sql`project_id=${p} AND id=${trashId}`
+  const entry = await existing<Entry>(ctx.db, sql`SELECT ${fields} FROM work_trash WHERE ${scope}`)
+  await notice(ctx, a, p, entry.kind, true)
+  const result = await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, a, p)
+    const {
+      targetId: id,
+      kind,
+      snapshot
+    } = await existing<Entry & { snapshot: string }>(
+      tx,
+      sql`SELECT ${fields},snapshot_json AS snapshot FROM work_trash WHERE ${scope}${lock(tx)}`
+    )
+    let skipped = 0
+    if (kind === 'issues') {
+      await existing(
+        tx,
+        sql`UPDATE issues SET trash_id=NULL WHERE project_id=${p} AND id=${id} AND trash_id=${trashId} RETURNING id`
+      )
+    } else skipped = await restoreCatalog(tx, a, p, kind, id, JSON.parse(snapshot))
+    await existing(tx, sql`DELETE FROM work_trash WHERE ${scope} RETURNING id`)
+    return { id, trashId, kind, skipped }
+  })
+  if (result.kind === 'issues') await publish(ctx, a, p, result.id)
+  else await catalogChanged(ctx, a, p)
+  return result
 }

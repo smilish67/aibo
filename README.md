@@ -1,114 +1,171 @@
+<p align="right"><b>English</b> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a> · <a href="README.zh.md">简体中文</a></p>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/hero.en.phone.svg">
+  <img src="docs/brand/hero.en.svg" width="100%" alt="Aibo. On this world line, the screen talks back.">
+</picture>
+
+<h3 align="center">A PC app where you talk with a character on your screen and get work done together.</h3>
+
 <p align="center">
-  <img src="docs/brand/aibo.svg" width="100%" alt="Aibo — 노을이 지는 작업실, 모니터에 나란히 열린 대화와 원고">
+  <a href="https://github.com/smilish67/aibo/releases/latest"><img src="docs/brand/get.en.svg" height="50" alt="Download for Windows"></a>
 </p>
+<p align="center">Open source · Free · <a href="#an-unofficial-fan-project">Unofficial&nbsp;fan&nbsp;project,&nbsp;no&nbsp;profit</a></p>
 
-<h1 align="center">아이보와 함께 쓰는 작업실</h1>
+<!-- DEMO: when the video is ready, swap the <picture> below for it.
+  With sound: edit this file on github.com and drop an mp4 into it (10 MB at most, H.264). Leave the user-attachments address that appears on a line of its own, with an empty line before and after, and it plays. An mp4 kept in the repository does not.
+  Without sound, playing by itself: save it as docs/brand/demo.webp and show it with <img>. -->
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/look.phone.webp">
+  <img src="docs/brand/look.webp" width="100%" alt="A character stands at the right of a PC screen and answers in a speech bubble. On an iPhone in front, the same character fills the screen and speaks with subtitles.">
+</picture>
 
-<p align="center">
-  좋아하는 캐릭터에게 일을 맡기고, 함께 보던 자료에서 다시 시작하세요.
-</p>
+<p align="center"><sub>The maker's own PC and iPhone. The character was added separately; the project and the talk are for testing. Screens are in Korean for now.</sub></p>
 
-<p align="center">
-  <a href="docs/ux/desktop-pc.md">데스크톱 시작하기</a>　·　
-  <a href="docs/ux/companion.md">아이보에게 말 걸기</a>　·　
-  <a href="https://github.com/users/smilish67/projects/7/views/2">진행 보드</a>　·　
-  <a href="https://github.com/smilish67/aibo/milestones">마일스톤</a>　·　
-  <a href="https://github.com/smilish67/aibo/issues">남은 일</a>
-</p>
+## Say it, and this happens
 
-## “우리 어디까지 했지?”
+There is no chat window. Call, and the answer comes in voice and subtitles. You can cut in at any time.
 
-어제는 원고를 검토하다가 창을 닫았습니다. 오늘은 파일 이름도, 어느 탭에서 이야기했는지도 가물가물합니다.
+### “Compare subscription payment services for me”
 
-아이보에게 물어보세요. 지금 작업공간에서 마지막으로 맡긴 일과 검토 결과를 찾아 줍니다. 보고서를 열면 어떤 원고를 읽었는지, 무엇이 남았는지 확인할 수 있습니다.
+The research unfolds across the canvas like a map. You see what was found, what was dropped and why. Then it folds into one document with the conclusion first.
 
-> **나**　이어서 검토해 줘.
+<!-- PICTURE research.wide.webp (2024×820), research.webp (960×880): put a map that is still growing at the left. -->
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/research.webp">
+  <img src="docs/brand/research.wide.webp" width="100%" alt="A research document on the canvas, and a comparison of payment services that opens with its conclusion.">
+</picture>
 
-아이보가 원본을 다시 읽습니다. 대화에는 짧게 답하고, 자세한 내용과 근거는 같은 세션에 새 Markdown 보고서로 남깁니다. 그동안 다른 글을 쓰고 있었다면, 다 쓴 뒤 **결과 보기**를 누르세요. 쓰던 곳에서 커서를 빼앗지 않습니다.
+### “Show my deadlines as a timeline”
 
-### 한 번 맡겨 보기
+If the screen you need doesn't exist, Aibo makes it on the spot. Your real issues are in it, so changing a status there changes the issue. Reshape it by talking.
 
-| 지금 보고 있는 것 | 이렇게 말해 보세요 | 어디에 남나요? |
-| --- | --- | --- |
-| 캐릭터에게 건넨 원고 | 이 자료 검토를 맡아 줘 | 홈에서 다시 열 수 있는 개인 보고서와 검토 세션 |
-| 채널의 대화 한 줄 | 이거 이슈로 만들어 줘 | 원래 대화로 돌아갈 수 있는 프로젝트 이슈 |
-| 이슈의 상세 화면 | 이 이슈 검토를 맡아 줘 | 기한, 댓글, 관련 이슈를 근거로 정리한 다음 단계 |
-| 채널의 스레드 | @아이보 이 스레드 질문과 남은 일 정리해 줘 | 함께 읽던 스레드의 답글 |
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/view.webp">
+  <img src="docs/brand/view.wide.webp" width="100%" alt="A timeline of deadlines made by Aibo, next to the issue list with the same issues.">
+</picture>
 
-[첫 문서를 쓰고 채널에서 이슈를 만드는 과정](docs/ux/workflow.md)에서 직접 따라 해 볼 수 있습니다.
+### “Push it when you're done”
 
-## 같은 프로젝트, 각자의 책상
+Long jobs go to coding agents such as AGY or Codex while the two of you keep talking. Before anything that can't be undone, Aibo asks.
 
-**프로젝트 홈과 문서**는 함께 씁니다. 원고 한 편을 페이지에서 쭉 읽거나, 같은 문서를 캔버스로 열어 자료를 펼쳐 놓을 수 있습니다. [홈과 문서 살펴보기](docs/ux/project-home.md)
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/permit.webp">
+  <img src="docs/brand/permit.wide.webp" width="100%" alt="AGY, Codex and a terminal to hand work to. Next to them Aibo asks whether to push to the remote repository and shows the command.">
+</picture>
 
-**작업공간**마다 폴더나 Git 워크트리, 탭, 세션을 따로 둡니다. 자료 조사에 쓴 웹 탭을 그대로 두고 개발 작업공간의 터미널로 옮겨 가세요. 한 세션에서 연 탭은 같은 색으로 표시되고 함께 닫을 수 있습니다.
+### “Show comparisons as a table first”
 
-**캐릭터**는 대화하고 결과를 안내하는 동료입니다. 아마데우스는 연결할 수 있는 첫 캐릭터입니다. 대화를 맡는 모델인 **브레인**과 터미널마다 쓸 에이전트는 따로 고릅니다. **아르카디아**가 제안한 작업 규칙은 근거를 읽고 직접 저장한 뒤부터 적용됩니다.
+Aibo learns your taste from what you say and what you fix. When it isn't sure, it asks one question the next morning. Memories are Markdown files on your PC: read them, edit them, delete them.
 
-## 시작하기
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/memory.webp">
+  <img src="docs/brand/memory.wide.webp" width="100%" alt="A list of memories sorted into decisions, tastes, lessons and facts. Next to it Aibo asks whether to always do it this way.">
+</picture>
 
-### Windows에서 내 PC로
+### “Order this from that shop”
 
-[Windows x64 로컬판 빌드 안내](apps/desktop/native/README.md#self-contained-windows-local-review-edition)에서 서명되지 않은 테스트용 ZIP을 만드는 방법을 확인하세요. 이미 `Aibo-Local-1.0.0-win32-x64.zip`이 있다면 **전체를 새 폴더에 풀고 `Aibo.exe`**를 엽니다.
+Aibo works the web page for you. It uses other Windows programs the same way, without bringing their windows to the front. You see where its hand goes and can stop it at any time. It asks before every order or message. Logging in stays with you.
 
-1. 이 PC에서 쓸 계정을 만들고 **프로젝트** 옆 `+`를 누릅니다. 이름만 정하면 전용 폴더와 이슈 키가 준비됩니다. 기존 폴더나 Git 저장소도 연결할 수 있습니다.
-2. <kbd>Ctrl</kbd> + <kbd>,</kbd>로 설정을 엽니다. AGY가 감지되면 Gemini Neon (High)을 제안합니다. **연결 확인**으로 질문을 보내기 전에 대화 모델을 점검할 수 있습니다.
-3. <kbd>Ctrl</kbd> + <kbd>T</kbd>로 웹이나 터미널을 엽니다. 작업 세션에 연결하거나 사용할 에이전트를 직접 선택할 수 있습니다.
+<!-- PICTURE web.wide.webp (2024×820), web.webp (960×880): Aibo's hand waits at the order button of a test shop, and Aibo asks beside it.
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/web.webp">
+  <img src="docs/brand/web.wide.webp" width="100%" alt="Aibo's hand waits at the order button of a shop page. Next to it Aibo asks whether to order.">
+</picture> -->
 
-로컬판은 전용 서버를 `127.0.0.1:4317`에서 자동으로 실행합니다. 자료는 `%APPDATA%\AiboLocalReview`에 남고 마지막 창을 닫으면 서버도 종료됩니다. [이전 버전에서 옮기기와 캐릭터 설정](docs/ux/desktop-pc.md)
+### “I'm heading out”
+
+The same conversation goes on from your iPhone's home screen. Check issues, pick up work running on the PC, and answer what Aibo asks.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/phone.webp">
+  <img src="docs/brand/phone.wide.webp" width="100%" alt="Four iPhone screens: what needs you today, the character speaking with subtitles, the issue list, and a map of the project.">
+</picture>
+
+## Get started
+
+1. **Download.** Unpack the [ZIP for Windows](https://github.com/smilish67/aibo/releases/latest) and open `Aibo.exe`. The app isn't signed, so Windows stops it once. Choose **More info → Run anyway**. The first start can take about a minute.
+2. **Log in to an agent.** Install [AGY](https://antigravity.google/docs/getting-started/?tab=cli) (Google) or [Codex](https://github.com/openai/codex) (OpenAI) on your PC and log in. Aibo is free. Talking and working use that account's quota.
+3. **Say hello.** Type “hi” in the box at the bottom right.
 
 <details>
-<summary><strong>별도 서버로 운영하기</strong> · Google 연동, 원격 VM, 상시 실행</summary>
+<summary><b>Add a character and a voice</b></summary>
+<br>
 
-Docker Compose v2가 있는 호스트에서 저장소 루트로 이동한 뒤 실행합니다.
+The download contains no character and no voice. Bring ones that you are allowed to use.
 
-```sh
-docker compose up -d --build --wait
-docker compose ps
-curl -f http://127.0.0.1:4310/health
-```
+1. Under **캐릭터제작소** (character studio), press **Live2D 폴더 가져오기** (import a Live2D folder) and choose the folder with your `.model3.json`. If you have no model, there are [official Live2D samples](https://www.live2d.com/en/learn/sample/).
+2. Press **캐릭터 폴더 열기** (open the character folder), create a folder called `runtime` in it, and add the three files that move the model, under exactly these names: [`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
+3. Press **활성 캐릭터로 지정** (make it the active character).
 
-[아이보 열기](http://127.0.0.1:4310/)에서 **처음이신가요? 계정 만들기**를 선택하세요. 첫 계정에 호스트 터미널과 브라우저 워커를 연결할 운영 권한이 주어집니다. 다른 기기의 접근을 허용하기 전에 본인 계정을 먼저 만드세요.
-
-이 구성에서는 브라우저를 닫아도 서버가 계속 실행됩니다. `docker compose stop`으로 멈추고 `docker compose start --wait`로 다시 시작합니다. 음성, 예약 점검, 아르카디아도 서버와 함께 멈춥니다. [서버 운영 안내](docs/operations.md)
+For the voice, choose one that is installed in Windows or a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice. The [PC guide](docs/ux/desktop-pc.md) has every step (in Korean).
 
 </details>
 
 <details>
-<summary><strong>소스에서 실행하고 검증하기</strong> · Node.js 22.17 이상</summary>
+<summary><b>Open it on your iPhone</b></summary>
+<br>
 
-저장소 루트 또는 소스 ZIP의 `aibo` 폴더에서 실행합니다. `DATABASE_URL`을 지정하지 않으면 개발 서버는 SQLite를 사용합니다.
+1. Install [Tailscale](https://tailscale.com/download) on the PC and the iPhone, and log in with the same account.
+2. Press the phone button at the lower left of Aibo and point the iPhone camera at the QR code.
+3. In Safari's share menu, choose **Add to Home Screen**.
+
+Nothing is opened to the internet. Only your own devices can connect. The PC has to stay on.
+
+</details>
+
+<details>
+<summary><b>Run it from source</b></summary>
+<br>
+
+You need Node 22.17 or newer.
 
 ```sh
 npm ci
-npm run verify
 npm run build -w @aibo/canvas-bridge -w @aibo/desktop
 npm run dev
 ```
 
-전체 빌드와 모바일 UX 검사는 고정된 모바일 검수본과 Chromium을 사용합니다. ZIP이나 얕은 복제본에서도 다음 순서로 준비할 수 있습니다.
-
-```sh
-npm run prepare:field
-npx playwright install chromium --only-shell
-npm run build
-npm run test:ux
-```
-
-검수본은 `tests/field-candidate`에만 풀립니다. `npm run contracts`가 [패키지 경계](docs/interfaces.md)와 [고정 계약](docs/contracts.lock.json)을 확인합니다. [전체 검증 절차](docs/verification.md)
+`npm run verify` checks the code; `npm run test:ux` and `npm run test:mobile` check the screens. For a server with several people, run `docker compose up -d --build --wait` and follow the [operations guide](docs/operations.md). How to build the Windows app is [described here](apps/desktop/native/README.md#self-contained-windows-local-review-edition).
 
 </details>
 
-## 만들고 있는 것
+## What works, what doesn't yet
 
-[제품 로드맵](https://github.com/users/smilish67/projects/7)에서 마일스톤별 티켓을 열면 완료 조건과 검증한 버전을 볼 수 있습니다. 실제 기기나 계정이 필요한 항목은 [실환경 검증](https://github.com/users/smilish67/projects/7/views/3)에 모았습니다.
+| Works                                                               | Not yet                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Speaks Korean, Japanese and English, with subtitles                 | Talking by **microphone** needs speech recognition, installed separately |
+| Use your own Live2D character and voice                             | Other **Windows programs** were only tried with test programs so far     |
+| Research, documents, issues, terminals and web in one place         | Not tried on a **real iPhone** yet                                       |
+| Uses web pages and other programs, asks before what can't be undone | First words usually take **4 to 9 seconds**                              |
+| Files and memories are stored on your PC                            | **Windows** only, and the screens are in **Korean** only                 |
 
-[화면별 지원 범위](docs/ux/verification.md)에는 아직 구현하지 않은 동작도 적어 두었습니다. [모바일 후보](https://github.com/smilish67/aibo/tree/smilish67/aibo-ux-field/apps/mobile)는 [5G 실기기 검증](docs/field.md)을 마칠 때까지 별도 브랜치에서 관리합니다.
+What you say and show goes to the model that you chose (AGY, Codex). The [board](https://github.com/users/smilish67/projects/7/views/2) shows where things stand.
 
-기여하실 때는 [제품 명세](docs/AIBO-HANDOVER-SPEC.md), [UX 규칙](docs/UX-RULES.md), [사용 경험과 검수 기준](docs/ux/experience.md)을 함께 읽어 주세요.
+## How it works
 
----
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/brand/how.en.phone.svg">
+  <img src="docs/brand/how.en.svg" width="100%" alt="You and your iPhone talk with Aibo. Aibo uses the canvas, terminals, the web and its memory.">
+</picture>
 
-이 통합판은 [GNU AGPL-3.0-only](LICENSE)로 공개합니다. 이전 MIT 허가와 원본별 고지는 [NOTICE](NOTICE.md)에 보존합니다. [오픈소스 적용 범위](docs/ux/upstream.md)에서 각 프로젝트를 어떻게 활용했는지 확인할 수 있습니다.
+An Electron app runs its own server (Node, SQLite) on your PC and reaches the models through the CLIs you already have. Aibo keeps one session going and uses the same screens and tools as you. [Direction](docs/direction.md) · [Structure](docs/interfaces.md) · [What was tested](docs/ux/verification.md) (in Korean)
 
-캐릭터 모델, Live2D Cubism 런타임, 음성 가중치와 개인 로그인 정보는 배포본에 포함되지 않습니다. 사용 권한이 있는 리소스를 실행 환경에서 따로 연결하세요.
+## An unofficial fan project
+
+> [!IMPORTANT]
+> **Not official.** Aibo was made by a fan of Amadeus from STEINS;GATE. It has no connection to MAGES., Nitroplus or any other rights holder, and none of them has licensed or approved it. It is not related to Sony's robot aibo either.
+>
+> **No profit.** No sales, no ads, no donations.
+>
+> **The characters belong to their owners.** STEINS;GATE ©MAGES./NITRO PLUS. The licence of this code does not cover the names and characters of the work. No character or voice files are given out here.
+>
+> **It comes down if it's a problem.** When a rights holder asks, it is changed or taken down right away. Please open an [issue](https://github.com/smilish67/aibo/issues).
+
+## Licence and thanks
+
+The program as a whole is [AGPL-3.0](LICENSE). `apps/mobile` and the packages `adapters`, `canvas-bridge`, `client` and `protocol` are MIT. Borrowed code and its notices are in [NOTICE](NOTICE.md).
+
+[Orca](https://github.com/stablyai/orca) · [Plane](https://github.com/makeplane/plane) · [Buzz](https://github.com/block/buzz-app) · [AFFiNE · BlockSuite](https://github.com/toeverything/AFFiNE) · [Pretendard](https://github.com/orioncactus/pretendard)
+
+<p align="center"><sub>1.261213 is the day of the first commit.</sub></p>

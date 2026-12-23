@@ -1,29 +1,18 @@
 .d-local-terminal {
+  position: relative;
   display: flex;
-  flex-direction: column;
   height: 100%;
-  background: #0e1118;
+  background: var(--sheet);
   overflow: hidden;
 }
 .d-local-terminal[hidden] {
   display: none;
 }
-.d-local-terminal-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--raised);
-  color: #c5cddd;
-  border-bottom: 1px solid var(--line);
-  overflow: auto;
-}
 .d-local-terminal-screen {
   flex: 1;
   min-height: 0;
-  margin: 6px 2px 6px 10px;
+  min-width: 0;
+  margin: 4px 2px 6px 14px;
   overflow: hidden;
   letter-spacing: normal;
   word-break: normal;
@@ -32,7 +21,72 @@
 .d-local-terminal-screen .xterm {
   height: 100%;
 }
+/* Without a width of its own, the caret jumps back while Korean is being put together. */
 .d-local-terminal-screen .xterm-helper-textarea {
+  max-width: none;
   line-height: normal;
   outline: none;
+}
+.d-local-terminal-end {
+  position: absolute;
+  inset: auto 0 18px;
+  margin: auto;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 16px;
+  border-radius: 14px;
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--float);
+}
+.d-local-terminal-end:not(:has(button)) {
+  padding-right: 16px;
+}
+.d-find {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 18px auto auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 11px;
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--float);
+}
+.desktop .d-find input {
+  width: 190px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+.d-find small {
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.desktop .d-find button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+/* The last partial row and the scroll area share the terminal's own colour. */
+.d-local-terminal :is(.xterm, .xterm-viewport, .xterm-scrollable-element) {
+  background-color: var(--sheet) !important;
+}
+.d-local-terminal .scrollbar > .scra {
+  display: none;
+}
+.d-local-terminal .scrollbar > .slider {
+  border-radius: 5px;
+  background-clip: padding-box;
+  border: 2px solid transparent;
 }

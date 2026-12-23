@@ -3,7 +3,16 @@ import { Id } from '@aibo/protocol'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { cron, due, localDay } from '../apps/clock.ts'
-import { append, home, saveIndex, turn, type Note, type Scope } from './files.ts'
+import {
+  append,
+  home,
+  saveIndex,
+  topicName,
+  turn,
+  type Nominate,
+  type Note,
+  type Scope
+} from './files.ts'
 import { approvedIndex, candidate, patterns, redact, supports, type Question } from './patterns.ts'
 
 export function scopeOf(actor: Actor): Scope {
@@ -32,7 +41,7 @@ export async function record(
   const event = turn.parse(input)
   event.text = redact(event.text)
   if (actor.role === 'guest') fail(403, 'forbidden')
-  await ctx.db.transaction(async (tx) => {
+  const authorize = async (tx: Query) => {
     await lock(tx, scope, true)
     const project = await tx.one(sql`SELECT id FROM projects WHERE id=${event.projectId}
  AND workspace_id=${scope.workspaceId} AND archived_at IS NULL`)
@@ -40,7 +49,13 @@ export async function record(
     const anchor = await tx.one(sql`SELECT id FROM session_anchors WHERE id=${sessionId}
  AND (user_id<>${scope.userId} OR project_id<>${event.projectId})`)
     if (anchor) fail(403, 'wrong_session')
-    const rule = event.role === 'user' ? candidate(event.text) : undefined
+  }
+  // Only a trusted in-process caller can receive this one-shot capability.
+  // The model never controls actor, project, source, timestamp or note content.
+  const bind = typeof input.bindCandidate === 'function' ? input.bindCandidate : undefined
+  const rule = bind && event.role === 'user' ? candidate(event.text) : undefined
+  const write = await ctx.db.transaction(async (tx) => {
+    await authorize(tx)
     const now = new Date()
     if (rule) {
       // Same-millisecond turns still need a deterministic revision order.
@@ -50,11 +65,22 @@ export async function record(
  AND project_id=${event.projectId} ORDER BY created_at DESC LIMIT 1`)
       if (last && last.created_at >= now.toISOString()) now.setTime(Date.parse(last.created_at) + 1)
     }
-    const note = await append(await home(ctx.dataRoot, scope), scope, sessionId, event, rule, now)
-    if (note)
+    return append(await home(ctx.dataRoot, scope), scope, sessionId, event, rule, now)
+  })
+  if (!bind || !write) return
+  let used = false
+  const nominate: Nominate = async (topic) => {
+    if (used || !topicName.safeParse(topic).success) return false
+    used = true
+    return ctx.db.transaction(async (tx) => {
+      await authorize(tx)
+      const note = await write(topic)
       await tx.rows(sql`INSERT INTO arcadia_notes(id,workspace_id,user_id,project_id,source_transcript_id,content_md,status,created_at)
  VALUES(${note.id},${scope.workspaceId},${scope.userId},${note.projectId},${note.sourceTranscriptId},${note.contentMd},${note.status},${note.createdAt})`)
-  })
+      return true
+    })
+  }
+  await bind(nominate)
 }
 
 // Keep append-only history intact, but exclude retired projects at the common

@@ -7,14 +7,14 @@ import {
   styleMap,
   literal
 } from '#blocksuite'
-import { details, field, labels } from '../src/cards.ts'
+import { details, field, labels, research, sources, windowKind, type Source } from '../src/cards.ts'
+import { markdown } from './markdown.ts'
+import { drawMap } from './map.ts'
 import { type CardModel, kinds } from './models.ts'
 
 class BoardView extends BlockComponent {
   override renderBlock() {
-    return this.model.children.length
-      ? this.renderChildren(this.model)
-      : html`<p class="empty">아직 보드에 카드가 없습니다.</p>`
+    return this.model.children.length ? this.renderChildren(this.model) : nothing
   }
 }
 
@@ -25,19 +25,83 @@ const icons = {
   artifact: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M8 5l9 5'
 }
 const openText = { material: '열기', live_ref: '원본 보기', anchor: '세션 보기', artifact: '미리보기' }
+const glyph = (path: string, size = 15) =>
+  html`<svg width=${size} height=${size} viewBox="0 0 24 24" aria-hidden="true"><path d=${path} /></svg>`
+const viewIcon = 'M3 4h18v16H3z M3 9h18 M9 9v11'
+const growIcon = 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7'
+const windowNames = { session: '세션', page: '웹 페이지', file: '파일' }
+const closeIcon = 'M6 6l12 12M18 6L6 18'
+const removeIcon = 'M3 6h18m-13 0V3h8v3M5 6l1 15h12l1-15m-9 4v7m4-7v7'
+function pages(all: Source[]) {
+  return html`<div class="pages">
+    ${all.map(
+      (page) =>
+        html`<button
+          type="button"
+          title=${page.title}
+          data-link=${JSON.stringify({ kind: 'page', url: page.url })}
+        >
+          <span class="shot"
+            >${
+              page.image
+                ? html`<img
+                    src=${page.image}
+                    alt=""
+                    loading="lazy"
+                    draggable="false"
+                    @load=${(e: Event) => {
+                      const img = e.target as HTMLImageElement
+                      img.toggleAttribute('data-icon', img.naturalWidth < img.naturalHeight * 1.1)
+                    }}
+                  />`
+                : new URL(page.url).hostname.replace(/^www\./, '')[0].toUpperCase()
+            }</span
+          >
+          <span>${page.title}</span>
+        </button>`
+    )}
+  </div>`
+}
 
 class CardView extends BlockComponent<CardModel> {
+  // The end of a page only fades when there is more of it.
+  override updated(changes: Parameters<BlockComponent['updated']>[0]) {
+    super.updated(changes)
+    const text = this.querySelector('.md')
+    text?.parentElement!.toggleAttribute('data-fits', text.scrollHeight <= text.clientHeight + 2)
+  }
+  private unfolded = false
+  private unfold = (event: Event) => {
+    event.stopPropagation()
+    this.unfolded = !this.unfolded
+    this.requestUpdate()
+  }
   override renderBlock() {
     const card = this.model.card
+    const map = research(card)
+    // A finished research folds into its page. Until then the map is the page.
+    const written = !!field(card, 'text')
+    const open =
+      map && (this.unfolded || !written || map.state === 'looking' || map.state === 'weighing')
     const { anchorId, title, summary, ref, status, color } = details(card)
     const kind = card.cardType
     const [x, y, w, h] = this.model.deserializedXYWH
+    // A screen Aibo built. Its address is given by the app around the board.
+    const frame = card.payload.artifactType === 'view' && field(card, 'frame')
+    // Drawn by the app around the board, which fills the slot.
+    const running = windowKind(card)
+    const picture = kind === 'material' && field(card, 'image')
     const report = kind === 'artifact' && card.payload.artifactType === 'document'
+    // Files and links describe themselves. Everything else is written text.
+    const text = (report || (kind === 'material' && !card.payload.attachmentId)) && field(card, 'text')
+    const cited = sources(card)
     const removeLabel = card.payload.documentId
       ? '문서 삭제'
-      : kind === 'anchor' || kind === 'live_ref'
-        ? '홈에서만 삭제'
-        : '홈에서 삭제'
+      : running
+        ? '캔버스에서 치우기'
+        : kind === 'anchor' || kind === 'live_ref'
+          ? '홈에서만 삭제'
+          : '홈에서 삭제'
     const waiting = field(card, 'status').startsWith('waiting_')
     const canClose = anchorId && field(card, 'status') === 'completed'
     const manifest = card.payload.manifest
@@ -50,65 +114,82 @@ class CardView extends BlockComponent<CardModel> {
       '--h': h + 'px',
       '--accent': anchorId ? color : undefined
     }
+    const remove = this.store.readonly
+      ? nothing
+      : html`<button type="button" title=${removeLabel} aria-label=${removeLabel} data-action="remove">
+          ${glyph(running ? closeIcon : removeIcon)}
+        </button>`
     return html`<article
       data-card-id=${card.id}
       data-kind=${kind}
       ?data-report=${report}
+      ?data-view=${!!frame}
+      ?data-picture=${!!picture}
+      data-window=${running ?? nothing}
+      data-map=${open ? map.state : nothing}
       data-anchor=${anchorId ?? nothing}
       style=${styleMap(vars)}
       tabindex="0"
       aria-label=${title}
     >
-      <header>
-        <svg
-          width="17"
-          height="17"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.65"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        >
-          <path d=${icons[kind]} />
-        </svg>
-        <span
-          >${kind === 'live_ref' ? ref : report ? (card.personal ? '나만 보는 보고서' : '보고서') : labels[kind]}</span
-        >
+      <header
+        title=${running ? windowNames[running] : kind === 'live_ref' ? ref : report ? '보고서' : frame ? '뷰' : labels[kind]}
+      >
+        ${
+          running
+            ? html`<slot name=${'icon-' + card.id}>${glyph(viewIcon, 17)}</slot>`
+            : glyph(frame ? viewIcon : icons[kind], 17)
+        }
+        <strong title=${title}>${title}</strong>
         ${status ? html`<small class=${waiting ? 'waiting' : ''}>${status}</small>` : nothing}
         ${
-          this.store.readonly
-            ? nothing
-            : html`<button
-                type="button"
-                title=${removeLabel}
-                aria-label=${removeLabel}
-                data-action="remove"
-              >
-                <svg
-                  aria-hidden="true"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M3 6h18m-13 0V3h8v3M5 6l1 15h12l1-15m-9 4v7m4-7v7" />
-                </svg>
+          map && written
+            ? html`<button type="button" class="fold" aria-expanded=${!!open} @click=${this.unfold}>
+                ${open ? '접기' : '조사 과정'}
               </button>`
+            : nothing
         }
+        ${running ? html`<slot name=${'tools-' + card.id}></slot>` : nothing}
+        ${
+          frame || running
+            ? html`<button
+                type="button"
+                title=${running ? '탭으로 열기' : '크게 보기'}
+                aria-label=${running ? '탭으로 열기' : '크게 보기'}
+                data-action="open"
+              >
+                ${glyph(growIcon)}
+              </button>`
+            : nothing
+        }
+        ${remove}
       </header>
-      <strong title=${title}>${title}</strong>
-      <p>${summary}</p>
+      ${
+        running
+          ? html`<div class="pane">
+              <slot name=${'window-' + card.id}></slot>
+              <div class="glass"></div>
+            </div>`
+          : frame
+            ? html`<iframe
+                src=${frame}
+                title=${title}
+                sandbox="allow-scripts"
+                referrerpolicy="no-referrer"
+              ></iframe>`
+            : picture
+              ? html`<img class="picture" src=${picture} alt="" draggable="false" />`
+              : open
+                ? drawMap(map, title, !this.store.readonly)
+                : html`${text ? markdown(text, title) : html`<p>${summary === title ? '' : summary}</p>`}
+                  ${cited.length ? pages(cited) : nothing}`
+      }
       <footer>
-        <button type="button" data-action="open">${openText[kind]} ↗</button>
         ${!this.store.readonly && canClose ? html`<button type="button" data-action="close">관련 탭 닫기</button>` : nothing}
         ${!this.store.readonly && canPromote ? html`<button type="button" data-action="promote">전역 앱 승격</button>` : nothing}
+        ${frame || running ? nothing : html`<button type="button" data-action="open">${openText[kind]}</button>`}
       </footer>
+      ${this.store.readonly || open || kind === 'anchor' ? nothing : html`<i class="grip" aria-hidden="true"></i>`}
     </article>`
   }
 }

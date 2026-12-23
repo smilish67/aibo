@@ -1,0 +1,44 @@
+.d-draft {
+  & > input {
+    font-size: 1.1rem;
+    font-weight: 600;
+    border: 0;
+    border-radius: 0;
+    padding: 0.6em 1.2rem;
+  }
+  & > textarea {
+    min-height: 0;
+    font-size: 15px;
+  }
+  & .d-draft-note,
+  & .d-draft-review {
+    padding: 0.7em 1.2rem;
+    overflow: auto;
+  }
+  & .d-draft-note {
+    max-height: 40%;
+    background: var(--raised);
+  }
+  & .d-draft-review {
+    width: min(100%, 46rem);
+    margin-inline: auto;
+    line-height: 1.65;
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & .d-draft-review p + p {
+    color: var(--muted);
+  }
+  & h2 {
+    margin: 1em 0 0.5em;
+  }
+  & pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: inherit;
+  }
+  & button:last-child:not(:disabled) {
+    color: var(--ink);
+  }
+}

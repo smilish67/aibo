@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
+import { acceptLine, answerView, projectPath, type ViewMessage } from '@aibo/client'
+import type { Card } from './board'
+import { Quiet, useHost, useLatest, useRead } from './host'
+
+/** A screen Aibo built, over the whole phone. What it may ask is in view-line.ts. */
+export default function View({ project, id }: { project: string; id: string }) {
+  const host = useHost()
+  const { client, workspace, back, root } = host
+  const base = projectPath(workspace.id, project)
+  const read = useRead<Card>(client, base + '/pages/' + encodeURIComponent(id), ['board:changed'])
+  const frame = useRef<HTMLIFrameElement>(null)
+  const line = useRef<MessagePort>(undefined)
+  const [problem, fail] = useState(false)
+  const latest = useLatest(host)
+  const address = base + '/views/' + id
+  useEffect(() => {
+    const listen = ({ data, source, ports: [port] }: MessageEvent) => {
+      if (data?.aibo !== 'line' || !port) return
+      if (source !== frame.current?.contentWindow) return port.close()
+      acceptLine({ client, base: address }, String(data.key)).then(
+        (ok) => {
+          if (!ok) return port.close()
+          line.current?.close()
+          line.current = port
+          port.onmessage = ({ data }: MessageEvent<ViewMessage>) => receive(port, data)
+        },
+        () => port.close()
+      )
+    }
+    function receive(port: MessagePort, message: ViewMessage) {
+      if (!message || typeof message.type !== 'string') return
+      if (message.id === undefined) return message.type === 'problem' && fail(true)
+      const { say, go, show, notify, run, workspace } = latest.current
+      const answer = answerView(
+        {
+          client,
+          root,
+          base: address,
+          projectId: project,
+          writable: workspace.role !== 'guest',
+          ask(text) {
+            say(text, { label: '', ids: [id] })
+            go('aibo')
+          },
+          open(target) {
+            if ('url' in target) window.open(target.url, '_blank', 'noopener,noreferrer')
+            else if ('issue' in target) go('issues', { at: 'issue', id: target.issue })
+            else show({ kind: 'document', projectId: project, id: target.document, label: '문서' })
+          },
+          changed: (issue, undo) =>
+            notify(issue.issueKey + ' 이슈를 바꿨어요.', () => void run(undo, '되돌렸어요.'))
+        },
+        message
+      )
+      answer.then(
+        (value) => port.postMessage({ id: message.id, value }),
+        (error) =>
+          port.postMessage({
+            id: message.id,
+            error: error instanceof Error ? error.message : '하지 못했어요.'
+          })
+      )
+    }
+    window.addEventListener('message', listen)
+    return () => {
+      window.removeEventListener('message', listen)
+      line.current?.close()
+      line.current = undefined
+    }
+  }, [client, root, address, project, id, latest])
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const off = client.subscribe((e) => {
+      if (!['ws:ready', 'issue:changed', 'board:changed', 'project:changed'].includes(e.type)) return
+      clearTimeout(timer)
+      timer = setTimeout(() => line.current?.postMessage({ type: 'changed' }), 250)
+    })
+    return () => {
+      off()
+      clearTimeout(timer)
+    }
+  }, [client])
+  const { data } = read
+  return (
+    <section className="view" aria-label={data?.title ?? '뷰'}>
+      <header>
+        <h1>{data?.title}</h1>
+        <button className="icon" aria-label="닫기" onClick={back}>
+          <X />
+        </button>
+      </header>
+      <Quiet read={read}>
+        {problem && <p className="fault">이 뷰에서 문제가 생겼어요.</p>}
+        <iframe
+          ref={frame}
+          key={data?.version}
+          title={data?.title}
+          src={address + '/' + data?.version}
+          sandbox="allow-scripts"
+        />
+      </Quiet>
+    </section>
+  )
+}

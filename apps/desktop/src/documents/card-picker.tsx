@@ -48,7 +48,7 @@ export function CardPicker({ items, insert }: { items: Link[]; insert: (id: stri
         </button>
       ))}
       {results.length > limit && <button onClick={() => more(limit + 12)}>문서 더 보기</button>}
-      {!results.length && <small role="status">제목이 일치하는 문서가 없습니다.</small>}
+      {!results.length && <small role="status">제목이 일치하는 문서가 없어요.</small>}
       <hr />
     </>
   )

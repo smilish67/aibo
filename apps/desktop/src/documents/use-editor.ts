@@ -95,7 +95,7 @@ export function useEditor(props: Binding) {
         getBlob: (key) => loadAsset(client, path, key, signal),
         onAttachment: (pending) => sync?.trackAttachment(pending),
         onAttachmentMoved: () => {
-          if (!signal.aborted) notify('첨부할 문단이 사라져 같은 문서에서 가장 가까운 곳에 넣었습니다.')
+          if (!signal.aborted) notify('첨부할 문단이 사라져 같은 문서에서 가장 가까운 곳에 넣었어요.')
         },
         putBlob: readOnly
           ? undefined
@@ -212,7 +212,7 @@ export function useEditor(props: Binding) {
         .then((found) => {
           if (done) return
           seen.current = point
-          if (!found) notify('원문을 열었습니다. 연결된 위치가 바뀌었거나 삭제되었습니다.')
+          if (!found) notify('원문을 열었어요. 연결된 위치가 바뀌었거나 삭제됐어요.')
         })
     })
     return () => {

@@ -25,13 +25,13 @@
   min-width: 0;
 }
 .aibo-work {
-  --aw-base: #16171a;
-  --aw-panel: #1b1c20;
-  --aw-raised: #23252a;
-  --aw-line: #303238;
-  --aw-muted: #a1a6b0;
-  --aw-text: #e8e9ec;
-  --aw-accent: #acbfff;
+  --aw-base: var(--sheet);
+  --aw-panel: var(--sheet);
+  --aw-raised: var(--raised);
+  --aw-line: var(--line);
+  --aw-muted: var(--muted);
+  --aw-text: var(--ink);
+  --aw-accent: var(--ink);
   container: aibo-work / inline-size;
   color-scheme: dark;
   isolation: isolate;
@@ -45,20 +45,15 @@
   overflow: hidden;
   background: var(--aw-base);
   color: var(--aw-text);
-  font:
-    400 13px/1.55 -apple-system,
-    BlinkMacSystemFont,
-    'Pretendard',
-    'Noto Sans KR',
-    sans-serif;
+  font: 400 13px/1.55 var(--words);
   text-align: left;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.006em;
 }
 .aibo-work * {
   box-sizing: border-box;
   min-width: 0;
   scrollbar-width: thin;
-  scrollbar-color: #474950 transparent;
+  scrollbar-color: #ffffff2e transparent;
 }
 .aibo-work :is(input, button, select, textarea) {
   font: inherit;
@@ -67,7 +62,7 @@
   margin: 0;
   line-height: 1.45;
   border: 1px solid var(--aw-line);
-  background: var(--aw-base);
+  background-color: var(--aw-base);
   padding: 7px 9px;
   border-radius: 6px;
   max-width: 100%;
@@ -83,35 +78,35 @@
   cursor: pointer;
   padding: 5px 8px;
   background: transparent;
-  color: #c8cbd2;
+  color: var(--soft);
   white-space: nowrap;
 }
 .aibo-work button:hover,
 .aibo-work button:focus-visible {
-  background: #2e3036;
-  color: white;
+  background: var(--lifted);
+  color: var(--ink);
 }
 .aibo-work button[aria-pressed='true'],
 .aibo-work button[aria-selected='true'] {
-  background: #30384f;
-  color: #cfdaff;
+  background: var(--lifted);
+  color: var(--ink);
 }
 .aibo-work button:disabled {
   cursor: default;
   opacity: 0.48;
 }
 .aibo-work :is(button, input, textarea, select, a):focus-visible {
-  outline: 2px solid #97acff;
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
 }
 .aibo-work button.aw-primary {
-  background: #b6c6ff;
-  color: #161c2e;
+  background: var(--ink);
+  color: var(--on-ink);
   font-weight: 650;
   padding-inline: 12px;
 }
 .aibo-work button.aw-primary:hover {
-  background: #ccd6ff;
+  background: #fff;
 }
 .aibo-work :is(input, textarea, select):not([hidden], [type='checkbox'], [type='radio']) {
   width: 100%;
@@ -122,7 +117,14 @@
   min-height: 58px;
 }
 .aibo-work select {
+  appearance: none;
   cursor: pointer;
+  background: var(--aw-base) var(--opens) no-repeat right 6px center / 15px;
+  text-overflow: ellipsis;
+}
+/* The arrow needs its place, whatever else a field sets for itself. */
+.aibo-work select:not([hidden]) {
+  padding-right: 24px !important;
 }
 .aibo-work svg {
   flex: none;
@@ -213,10 +215,10 @@
 }
 .aibo-work .aw-tags span {
   padding: 2px 6px;
-  background: #292b32;
+  background: var(--raised);
   border-radius: 4px;
   overflow-wrap: anywhere;
-  color: #c8cbd2;
+  color: var(--soft);
   font-size: 12px;
 }
 .aibo-work .aw-detail h4 {
@@ -234,14 +236,14 @@
 }
 .aibo-work .aw-alert,
 .aibo-work [role='alert'] {
-  color: #f4b4b4;
+  color: var(--bad);
 }
 .aibo-work .aw-alert {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 14px;
-  background: #352626;
+  background: var(--raised);
 }
 .aibo-work .aw-alert button {
   margin-left: auto;
@@ -253,11 +255,11 @@
   max-height: 90dvh;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid #454850;
-  background: var(--aw-panel);
+  border: 1px solid var(--line);
+  background: var(--raised);
   color: inherit;
-  border-radius: 12px;
-  box-shadow: 0 26px 80px #0007;
+  border-radius: 18px;
+  box-shadow: 0 32px 96px #000000a6;
   margin: auto;
 }
 .aibo-work dialog::backdrop {
@@ -267,6 +269,9 @@
   position: sticky;
   top: 0;
   z-index: 1;
+  padding: 12px 14px 8px 20px;
+  border: 0;
+  background: var(--raised);
 }
 .aibo-work .aw-form {
   display: grid;
@@ -279,7 +284,7 @@
 .aibo-work .aw-form label {
   display: grid;
   gap: 5px;
-  color: #c5c9d2;
+  color: var(--soft);
 }
 .aibo-work fieldset {
   border: 1px solid var(--aw-line);
@@ -303,7 +308,7 @@
   max-width: 155px;
   flex: none;
   padding: 4px;
-  color: #c0c4cc;
+  color: var(--soft);
   font-size: 12px;
   border-color: transparent;
 }
@@ -312,13 +317,13 @@
   align-items: center;
   gap: 10px;
   padding: 5px 14px;
-  border-bottom: 1px solid #27292e;
+  border-bottom: 1px solid var(--line);
   min-height: 42px;
 }
 .aibo-work .aw-issue:hover,
 .aibo-work .aw-issue[data-selected='true'],
 .aibo-work .aw-message:hover {
-  background: #202227;
+  background: var(--raised);
 }
 .aibo-work .aw-open {
   flex: 1;
@@ -338,10 +343,10 @@
   text-align: left;
 }
 .aibo-work [data-priority='urgent'] {
-  color: #ffa297;
+  color: var(--bad);
 }
 .aibo-work [data-priority='high'] {
-  color: #efc38f;
+  color: var(--warn);
 }
 .aibo-work .aw-status {
   display: flex;
@@ -359,7 +364,7 @@
 .aibo-work .aw-status select {
   font-size: 12px;
   padding: 3px 0;
-  background: transparent;
+  background-color: transparent;
   border: none;
 }
 .aibo-work .aw-status option {
@@ -404,8 +409,8 @@
 .aibo-work .aw-avatar {
   display: inline-grid;
   place-items: center;
-  background: #384359;
-  color: #d1dfff;
+  background: var(--lifted);
+  color: var(--ink);
   width: 25px;
   height: 25px;
   font-size: 12px;
@@ -427,8 +432,8 @@
 .aibo-work .aw-rooms nav b {
   margin-left: auto;
   font-size: 11px;
-  background: #b6c6ff;
-  color: #172034;
+  background: var(--ink);
+  color: var(--on-ink);
   border-radius: 12px;
   min-width: 19px;
   padding: 1px 5px;
@@ -461,7 +466,7 @@
   opacity: 0.72;
 }
 .aibo-work .aw-message[data-delivery='failed'] [role='status'] {
-  color: #ffa998;
+  color: var(--bad);
 }
 .aibo-work .aw-content {
   flex: 1;
@@ -476,7 +481,7 @@
   flex-wrap: wrap;
 }
 .aibo-work .aw-meta svg {
-  color: #f7ca85;
+  color: var(--warn);
   width: 13px;
 }
 .aibo-work .aw-content button {
@@ -502,7 +507,7 @@
 }
 .aibo-work .aw-composer {
   background: var(--aw-raised);
-  border: 1px solid #3a3e45;
+  border: 1px solid var(--line);
   border-radius: 10px;
   position: relative;
   margin: 8px 14px 14px;
@@ -510,7 +515,7 @@
   flex: none;
 }
 .aibo-work .aw-composer:focus-within {
-  border-color: #869ad1;
+  border-color: var(--line-strong);
 }
 .aibo-work .aw-composer textarea {
   background: none;
@@ -532,10 +537,10 @@
   border-radius: 8px;
   padding: 5px;
   background: var(--aw-raised);
-  border: 1px solid #4b4e55;
+  border: 1px solid var(--line-strong);
   max-height: 30dvh;
   overflow: auto;
-  box-shadow: 0 6px 18px #0005;
+  box-shadow: var(--float);
 }
 .aibo-work .aw-suggest button {
   justify-content: start;
@@ -571,7 +576,7 @@
 @keyframes aw-spotlight {
   0%,
   65% {
-    background-color: #34436b;
+    background-color: var(--aibo-wash);
   }
   100% {
     background-color: transparent;

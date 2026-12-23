@@ -18,7 +18,7 @@ npm start
 The default origin is `http://127.0.0.1:4310`. For a private Tailscale deployment set `AIBO_CORE_ORIGIN` explicitly to the Core HTTPS origin, for example `https://core.example.ts.net`. An explicit port is accepted. Configure Core to serve that same origin with a valid certificate. The host rejects paths, credentials, other hostnames and arbitrary loopback ports. Only use a machine and Core service you trust.
 
 - The persistent profile is `Aibo` under Electron's per-user application data directory, including `%APPDATA%\Aibo` on Windows. Windows share authentication. The last normally closed window saves its geometry.
-- Cmd/Ctrl+N and the renderer’s new-window button open independent sandboxed windows at the same desktop root. There is no preload, IPC bridge or Node integration. Only the trusted main document can request microphone audio.
+- Cmd/Ctrl+N opens an independent sandboxed window at the same desktop root. There is no preload, IPC bridge or Node integration. Only the trusted main document can request microphone audio.
 - Files remain in the renderer’s viewer. Web and VM previews use its sandboxed HTTP(S) frames and may be blocked by the destination’s framing policy. Arbitrary external popups and top-level links are blocked, including the browser tab’s external link.
 - External website addresses in conversations, issue text, related links, Calendar, Drive and the browser tab have a copy control in the native client. If clipboard access is denied, the address can be selected manually. Regular browsers open these links in a new tab.
 - Only the focused Aibo main frame may request a sanitized clipboard write. The host denies clipboard reads, background windows, previews and arbitrary frames. The startup check grants no permissions.
@@ -64,9 +64,23 @@ unzip -q out/Aibo-Local-1.0.0-win32-x64.zip -d out/unpacked
 npm run test:packaged
 ```
 
+The tests below open the real app from the present build, one part each. They use a temporary home, a loopback-only network and a private X display.
+
+| `node test/…` | What it goes through |
+| --- | --- |
+| `local-tabs.mjs` | The plus menu, web tabs, a real shell with composed Korean, a cold restart |
+| `local-sessions.mjs` | Sessions that go on without a tab, resumed conversations, work Aibo gave away |
+| `local-canvas.mjs` | Pages, views and a research map on the canvas |
+| `local-windows.mjs` | A page, a terminal and a file as live windows on the canvas |
+| `local-phone.mjs` | Pairing a phone, a terminal taken over and given back, going on without a window |
+| `local-hand.mjs` | Aibo uses web pages in tabs, asks before a heavy press, lets go when the person takes over |
+| `local-outside.mjs` | Aibo stands in a corner of the screen while the window is folded or covered |
+
+What needs Windows is tried from WSL with the same package in `out/unpacked`. `bash test/windows.sh` runs her hand in three programs, the hand drawn above them and the window she stands in. It uses a desktop of its own that nobody sees and neither the keyboard nor the mouse. See [Aibo's hands](../../../docs/ux/hands.md).
+
 The maker stages the Core, adapters and protocol from the desktop source ZIP. It installs the locked production dependencies for those workspaces in a temporary directory with scripts and optional binaries disabled. TypeScript emits ESM and rewrites relative extensions. The Arcadia reader imports the same compiled validator directly. SQL migrations, the snapshot worker, the built desktop and the source offer ship inside `resources/app`. See `apps/desktop/dist/source.html` there for the source ZIP, license and notices. The Orca adaptations below remain unchanged.
 
-Extract the entire unsigned local ZIP into a fresh, short path and launch `Aibo.exe`. Register a new local account using a unique password. This edition needs no additional runtime, downloads, GPU acceleration or services. Its single instance keeps the Chromium profile in `%APPDATA%\AiboLocalReview` and the private SQLite database in `core\aibo.sqlite` there. Local files stay in that profile when the extracted application is replaced. Closing the last window stops its own Core. Scheduled tasks run only while open.
+Extract the entire unsigned local ZIP into a fresh, short path and launch `Aibo.exe`. There is no sign-in: a fresh profile gets its own workspace, and an existing one opens with its first account. A local workspace is bound to the current OS profile. This edition needs no additional runtime, downloads, GPU acceleration or services. Its single instance keeps the Chromium profile in `%APPDATA%\AiboLocalReview` and the private SQLite database in `core\aibo.sqlite` there. Local files stay in that profile when the extracted application is replaced. Closing the last window stops its own Core, unless a phone may come in (`background.cjs`). Scheduled tasks run only while Core does.
 
 The account panel displays the local data location and explains when the service exits. [Windows guide](../../../docs/ux/desktop-pc.md) covers host detection, character settings, project folders and import. The directory remains `AiboLocalReview` for compatibility.
 
@@ -78,7 +92,7 @@ Local desktop capabilities require the first account with owner rights. The nati
 
 The source link opens the packaged source and license page with the system HTML viewer. It reveals the file only if opening it failed. A launch failure such as an occupied port is reported before exit. The hidden self-check uses an in-memory Chromium session and never opens a dialog or an external handler.
 
-The Node test above uses the extracted Core with temporary SQLite, Node IPC standing in for Electron IPC, and a headless Chromium session. It checks denied requests, a competing bind, registration, WebSocket connectivity, a single project at 600 × 400, pointer navigation to issues, Escape back to the board, shutdown, reopening and rejection of the previous launch key.
+The Node test above uses the extracted Core with temporary SQLite, Node IPC standing in for Electron IPC, and a headless Chromium session. It checks denied requests, a competing bind, opening the owner’s session over the private channel, WebSocket connectivity, a single project at 600 × 400, pointer navigation to issues, Escape back to the board, shutdown, reopening and rejection of the previous launch key.
 
 On Windows, run the following in a fresh extraction of the **local** edition. The hidden check uses an ephemeral port, creates its own temporary profile, waits for the sign-in form, then closes Core without signing in. Exit 0 indicates success. Codes 2–6 follow the host check below, 7 means Core failed to start or exited unexpectedly and 8 means shutdown failed.
 

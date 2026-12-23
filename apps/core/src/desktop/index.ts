@@ -9,6 +9,11 @@ import { getTabs } from '../desk/tabs.ts'
 import { getArea, picked, selectedFolder } from '../desk/areas.ts'
 import { importPiper, installEngine, piperStatus, scanPiper } from './piper.ts'
 import { embedded, HostId, machines, operator, terminal, type Machine } from './host.ts'
+import { source } from './source.ts'
+import { installPhone } from './phone.ts'
+import { installWorkSessions, workSessions } from './work-sessions.ts'
+import { servers } from './servers.ts'
+import { access as projectAccess, projectRoot } from '../desk/access.ts'
 import { askBrain, catalog, checkBrain, defaultModel } from './brain.ts'
 
 const api = '/api/workspaces/:workspaceId/desktop'
@@ -47,19 +52,42 @@ async function settings(ctx: Context, a: Actor, hosts?: Machine[]) {
   const brain = stored && Object.hasOwn(stored.profiles, name) ? stored.profiles[name] : common.brain
   return { current: { ...common, brain }, stored, name }
 }
+/** Which agents can work in a folder of that machine, and the one the person usually takes. */
+export async function agentsFor(ctx: Context, a: Actor, host: string) {
+  const hosts = await machines()
+  const agents = hosts.find((m) => m.id === host)?.agents ?? []
+  const { session } = (await settings(ctx, a, hosts)).current
+  const usual =
+    session.agent !== 'shell' && agents.includes(session.agent)
+      ? { agent: session.agent, model: session.model }
+      : agents.includes('agy')
+        ? { agent: 'agy' as const, model: defaultModel }
+        : agents[0] && { agent: agents[0], model: undefined }
+  return { agents, usual }
+}
 const activeRequests = new WeakMap<Context, AbortController>()
-export async function localAnswer(ctx: Context, a: Actor, prompt: string) {
-  if (!(await operator(ctx.db, a))) return null
+export async function localProvider(ctx: Context, a: Actor) {
+  if (!(await operator(ctx.db, a))) return
   const {
     current: { brain }
   } = await settings(ctx, a)
-  if (brain.agent === 'off') return null
-  return askBrain(
-    brain.host,
-    { agent: brain.agent, model: brain.model },
-    prompt,
-    activeRequests.get(ctx)?.signal
+  if (brain.agent === 'off') return
+  const agent = brain.agent
+  const signal = activeRequests.get(ctx)?.signal
+  return Object.assign(
+    (prompt: string, cancel?: AbortSignal) =>
+      askBrain(
+        brain.host,
+        { agent, model: brain.model },
+        prompt,
+        signal && cancel ? AbortSignal.any([signal, cancel]) : (signal ?? cancel)
+      ),
+    { agent, host: brain.host, model: brain.model ?? (agent === 'agy' ? defaultModel : ''), signal }
   )
+}
+export async function localAnswer(ctx: Context, a: Actor, prompt: string) {
+  const invoke = await localProvider(ctx, a)
+  return invoke ? invoke(prompt) : null
 }
 export async function localVoice(ctx: Context, a: Actor) {
   if (!embedded()) return process.env.VOICE_URL
@@ -204,6 +232,24 @@ export const installDesktop: Module = async (ctx) => {
       ON CONFLICT(workspace_id,user_id) DO UPDATE SET value_json=excluded.value_json`)
     return info(a, hosts)
   })
+  // Development servers that are running right now, for the browser's start page.
+  app.get(projectRoot + '/servers', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const { actor } = await projectAccess(ctx, req)
+    if (!(await operator(db, actor))) return []
+    return servers(process.env.PORT)
+  })
+  app.get(projectRoot + '/source', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const { actor, projectId } = await projectAccess(ctx, req)
+    if (!(await operator(db, actor))) fail(403, 'operator_only')
+    const { path, version } = z
+      .object({ path: z.string().min(1).max(4000), version: z.string().max(80).optional() })
+      .parse(req.query)
+    const area = await getArea(db, actor, projectId, actor.areaId ?? 'main')
+    if (!area?.folder) fail(404, 'area_not_found')
+    return source(area.host, area.folder, path, version)
+  })
   // Main asks for the saved tab, using the authenticated window's session.
   // Returning a launch descriptor never starts a process. The only PTY start
   // path is the isolated native handler for an explicit tab action.
@@ -221,7 +267,11 @@ export const installDesktop: Module = async (ctx) => {
     const saved = (await getTabs(db, { ...actor, areaId: area }, project)).tabs.find(
       (t) => t.id === tab && t.kind === 'terminal'
     )
+    const work = workSessions(ctx)
+    if (work) return work.describe({ ...actor, areaId: area }, project, tab, saved)
     if (!saved) fail(404, 'unknown_tab')
     return terminal(areaRow.host, areaRow.folder, saved.launch ?? { agent: 'shell' })
   })
+  await installPhone(ctx)
+  await installWorkSessions(ctx)
 }

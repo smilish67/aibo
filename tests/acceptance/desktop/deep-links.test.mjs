@@ -6,7 +6,6 @@ test('작은 창에서 보드 다음에 만든 이슈의 제목과 열기 동작
   const { page, note, title, button, field } = await desktop(t)
   await page.setViewportSize({ width: 600, height: 400 })
   await note('원고', '검토할 부분')
-  await page.locator('.d-top .d-activity').filter({ hasText: '보드에 카드 추가' }).waitFor()
   await title('이슈').click()
   await button('새 이슈').click()
   const name = '인터뷰 원고 검토'
@@ -19,7 +18,6 @@ test('작은 창에서 보드 다음에 만든 이슈의 제목과 열기 동작
   await link.waitFor()
   await heading.waitFor()
   assert.equal(await page.locator('.d-toast').count(), 0)
-  assert.doesNotMatch(await page.locator('.d-top').innerText(), /보드에 카드 추가/)
   for (const size of [
     { width: 600, height: 400 },
     { width: 390, height: 800 },
@@ -74,7 +72,7 @@ test('shared links switch to an authorized workspace, reveal issue and reply, an
   const paths = []
   page.on('request', (req) => paths.push(new URL(req.url()).pathname))
   await page.goto(origin + '/?workspace=unavailable&thread=' + reply.id)
-  await page.getByText(/이 링크를 열 수 없습니다/).waitFor()
+  await page.getByText(/이 링크를 열 수 없어요/).waitFor()
   assert(!paths.some((path) => path.includes('/unavailable/') || path.includes(reply.id)))
   assert.equal(await page.getByText('목차를 확인했어요').count(), 0)
 })
@@ -350,7 +348,7 @@ test('원문 조회만 끊겨도 상세를 닫지 않고 재시도할 수 있다
   await title('이슈').click()
   await page.locator('.aw-open').click()
   const pane = page.getByRole('complementary', { name: '이슈 상세' })
-  await pane.getByText('연결된 대화를 확인하지 못했습니다.').waitFor()
+  await pane.getByText('연결된 대화를 확인하지 못했어요.').waitFor()
   await page.unroute(endpoint)
   await button('다시 시도').click()
   await pane.getByRole('button', { name: /기획.*원문 보기/ }).click()

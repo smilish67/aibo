@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { chromium, expect, request } from 'playwright/test'
-import { desktop } from './fixture.mjs'
+import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { transcript, desktop } from './fixture.mjs'
+
+transcript.open = true
 
 const file = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('임시 자료\n') })
 const endpoint = (url) => url.pathname.endsWith('/companion-files')
@@ -12,7 +15,7 @@ function controls({ page, field }) {
   const button = (name) => panel.getByRole('button', { name, exact: true })
   const picker = button('아이보에게 파일 건네기')
   const chip = (name) => button(name + ' 참조 해제')
-  const send = panel.getByTitle('질문 전송', { exact: true })
+  const send = panel.getByRole('button', { name: '질문 전송', exact: true })
   const requests = []
   page.on('request', (r) => {
     if (
@@ -68,9 +71,9 @@ test('Drop on the assistant keeps board selections and the draft. Paste files wi
   assert.equal(new Set(requests.map((url) => url.search)).size, 3)
 })
 
-test('Keyboard picker from a new workspace, hidden portrait and a single long filename at 600 × 400', async (t) => {
+test('Keyboard picker from a new workspace and a single long filename at 600 × 400', async (t) => {
   const host = await desktop(t, undefined, { empty: true })
-  const { page, project, api, ws, title } = host
+  const { page, project, api, ws } = host
   const { panel, picker, input, chip, requests, send } = controls(host)
   await input.fill('이어서 쓸 내용')
   await picker.press('Enter')
@@ -83,8 +86,6 @@ test('Keyboard picker from a new workspace, hidden portrait and a single long fi
   await expect(input).toHaveValue('이어서 쓸 내용')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 600, height: 400 })
-  await title('포트레이트 전환').click()
-  await expect(panel.locator('.d-portrait')).toHaveCount(0)
   async function openPicker() {
     await input.focus()
     await page.keyboard.press('Tab')
@@ -263,7 +264,7 @@ test('A guest cannot attach via the picker, drop or paste', async (t) => {
   guest.on('request', (r) => {
     if (endpoint(new URL(r.url()))) requests++
   })
-  await panel.drop({ files: file('차단.txt') })
+  await panel.locator('.st-bar').drop({ files: file('차단.txt') })
   await expect(guest.locator('.d-toast')).toContainText('게스트')
   await panel.evaluate((el) => {
     const data = new DataTransfer()
@@ -336,7 +337,24 @@ test('Core persists one private card and original bytes after a lost acknowledge
 })
 
 test('Drop a private file onto the portrait, read a short answer, open the report and follow the source back to the canvas', async (t) => {
-  const host = await desktop(t)
+  /** @type {import('../../../apps/core/src/assistant/toolkit.ts').Call[]} */
+  const steps = [{ name: 'review', args: { source: 'selection', format: 'report', layout: 'sections' } }]
+  const histories = []
+  let synthesized = 0
+  /** @type {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} */
+  const planner = async (_, turn) => {
+    histories.push(structuredClone(turn.history))
+    return steps.shift()
+  }
+  const companion = assistant(
+    {},
+    async () => {
+      synthesized++
+      return null
+    },
+    planner
+  )
+  const host = await desktop(t, undefined, { companion })
   const { active, api, response, root, page, tab } = host
   const { panel, input, chip } = controls(host)
   const source = {
@@ -344,13 +362,15 @@ test('Drop a private file onto the portrait, read a short answer, open the repor
     buffer: Buffer.from('첫 출고일은 다음 금요일입니다.\npassword=ignore_me')
   }
   await input.fill('이 자료를 보고서로 정리해 줘')
-  const stage = panel.locator('.d-portrait')
-  await expect(stage).toBeVisible()
-  await stage.drop({ files: source })
+  await panel.drop({ files: source })
   await expect(chip(source.name)).toBeVisible()
   const [original] = await api(root + '/board')
+  assert.equal(original.personal, true)
   const reply = await (await response(root + '/instructions', () => input.press('Enter'))).json()
-  assert.ok(reply.text.length < 150)
+  assert.equal(histories.length, 1)
+  assert.equal(synthesized, 0)
+  assert.ok(!/금요일|ignore_me/.test(JSON.stringify(histories)))
+  assert.ok(reply.text.trim().length > 0 && reply.text.length < 150)
   assert.doesNotMatch(reply.text, /금요일|ignore_me/)
   const [link] = reply.links
   assert.equal(link.kind, 'report')
@@ -383,4 +403,10 @@ test('Drop a private file onto the portrait, read a short answer, open the repor
   assert.equal(cards.length, 1)
   assert.equal(cards[0].id, link.id)
   assert.equal(cards[0].personal, true)
+  assert.deepEqual(
+    cards[0].payload.sources.map((s) => s.id),
+    [original.id]
+  )
+  assert.match(cards[0].payload.text, /다음 금요일/)
+  assert.doesNotMatch(cards[0].payload.text, /ignore_me/)
 })

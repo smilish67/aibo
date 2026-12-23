@@ -1,7 +1,49 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
-import { desktop } from './fixture.mjs'
+import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { transcript, desktop } from './fixture.mjs'
+
+transcript.open = true
+
+/** @typedef {import('../../../apps/core/src/assistant/toolkit.ts').Call} Call */
+
+/** @param {Call[]} steps @param {string[]} outputs */
+async function scenario(t, steps, outputs = []) {
+  const scopes = new Set()
+  const references = []
+  const histories = []
+  const count = steps.length
+  /** @type {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} */
+  const planner = async (_, turn) => {
+    scopes.add(turn.scope)
+    histories.push(structuredClone(turn.history))
+    return steps.shift()
+  }
+  const synthesis = async (_, request) => {
+    references.push(request.references)
+    return outputs.shift() ?? null
+  }
+  const expected = outputs.length
+  const env = await desktop(t, undefined, { companion: assistant({}, synthesis, planner) })
+  t.after(() => {
+    assert.equal(histories.length, count)
+    assert.equal(scopes.size, 1)
+    assert.ok(!scopes.has(undefined))
+    assert.ok(!/비공개 원문|350부|외부 초안/.test(JSON.stringify(histories)))
+    assert.equal(references.length, expected)
+  })
+  return { ...env, references }
+}
+
+/** @type {Call} */
+const complete = { name: 'update', args: { target: 'visible', state: 'completed' } }
+/** @type {Call} */
+const digest = { name: 'review', args: { source: 'visible', format: 'speech' } }
+/** @type {Call} */
+const promote = { name: 'promote', args: {} }
+/** @type {Call} */
+const summarize = { name: 'review', args: { source: 'visible', format: 'report', layout: 'sections' } }
 
 function askFrom({ field, root, response }) {
   const chat = field('아이보에게 질문')
@@ -13,7 +55,11 @@ function askFrom({ field, root, response }) {
 }
 
 test('Ask from the open issue using its visible identity, then ask again after closing it', async (t) => {
-  const env = await desktop(t)
+  const env = await scenario(t, [
+    { name: 'create', args: { resource: 'issue', name: '교정 확인' } },
+    complete,
+    { name: 'update', args: { target: 'recent', state: 'started' } }
+  ])
   const { page, api, root, button } = env
   const say = askFrom(env)
   const first = await say('교정 확인 이슈를 등록해줘')
@@ -21,11 +67,17 @@ test('Ask from the open issue using its visible identity, then ask again after c
   const detail = page.locator('.pl-detail:visible')
   await expect(detail).toHaveAttribute('data-aibo-issue', id)
   const before = await api(root + '/issues')
+  assert.equal(before.length, 1)
+  assert.equal(before[0].title, '교정 확인')
+  const states = await api(root + '/states')
+  const stateId = (group) => states.find((state) => state.stateGroup === group).id
   const original = await detail.elementHandle()
   const action = await say('이거 완료로 바꿔 줘')
   assert.deepEqual(action.sent.subject, { kind: 'issue', id })
   assert.equal(action.answer.links[0].id, id)
-  assert.notEqual((await api(root + '/issues'))[0].stateId, before[0].stateId)
+  const [done] = await api(root + '/issues')
+  assert.notEqual(done.stateId, before[0].stateId)
+  assert.equal(done.stateId, stateId('completed'))
   await expect(detail).toHaveAttribute('data-aibo-issue', id)
   await expect(detail).toHaveAttribute('data-aibo-guide', '')
   assert.ok(await original.evaluate((node) => node.isConnected))
@@ -33,14 +85,22 @@ test('Ask from the open issue using its visible identity, then ask again after c
   await expect(detail).toHaveCount(0)
   const later = await say('이거 진행 중으로 바꿔 줘')
   assert.equal(later.sent.subject, undefined)
-  assert.notEqual((await api(root + '/issues'))[0].stateId, before[0].stateId)
+  assert.equal(later.answer.links[0].id, id)
+  const [started] = await api(root + '/issues')
+  assert.equal(started.stateId, stateId('started'))
+  assert.notEqual(started.stateId, before[0].stateId)
 })
 
 test('A single thread to an issue and back, without exposing private text', async (t) => {
-  const env = await desktop(t)
+  const env = await scenario(t, [
+    { name: 'create', args: { resource: 'channel', access: 'private' } },
+    digest,
+    promote
+  ])
   const { field, page, root, api } = env
   const say = askFrom(env)
   const room = (await say('채널하나 생성해봐')).answer.links[0]
+  assert.equal((await api(env.ws + '/channels')).find((c) => c.id === room.id).kind, 'private')
   await expect(page.locator('.bz-title')).toHaveAttribute('data-aibo-room', room.id)
   const input = field('메시지')
   await input.fill('비공개 원문을 따로 옮기지 않고 연결할 수 있나요?')
@@ -63,13 +123,24 @@ test('A single thread to an issue and back, without exposing private text', asyn
   await expect(page.locator('.pl-detail')).toHaveAttribute('data-aibo-issue', created.answer.links[0].id)
   const rows = await api(root + '/issues')
   assert.equal(rows.length, 1)
-  assert.doesNotMatch(JSON.stringify([check, created, rows]), /비공개 원문/)
+  assert.equal(rows[0].id, created.answer.links[0].id)
+  assert.equal(created.answer.links[1].id, id)
+  assert.ok(!JSON.stringify([check, created, rows]).includes('비공개 원문'))
   await page.locator('.d-message [data-result=thread]').last().click()
   await expect(thread).toHaveAttribute('data-aibo-thread', id)
 })
 
 test('Read the saved document behind the current page, create a report and follow its heading', async (t) => {
-  const env = await desktop(t)
+  const markdown = '# 문서 검토\n\n## 검수 원칙\n\n연결된 문단부터 읽기'
+  const env = await scenario(
+    t,
+    [
+      { name: 'find', args: { resource: 'document', name: '검수 원칙', open: true } },
+      summarize,
+      { name: 'reopen', args: { target: 'visible', section: 1 } }
+    ],
+    [markdown]
+  )
   const { api, root, page } = env
   const say = askFrom(env)
   const doc = await api(root + '/documents', { title: '검수 원칙', initialText: '연결된 문단부터 읽기' })
@@ -79,6 +150,16 @@ test('Read the saved document behind the current page, create a report and follo
   const r = await say('이 문서를 보고서로 정리해 줘')
   assert.deepEqual(r.sent.subject, { kind: 'document', id: doc.id })
   assert.equal(r.answer.links[0].kind, 'report')
+  assert.equal(env.references[0].length, 1)
+  assert.ok(env.references[0][0].includes('연결된 문단부터 읽기'))
+  assert.ok(!env.references[0][0].includes('다른 원고에만 나오는 문장'))
+  const saved = (await api(root + '/board')).find((c) => c.id === r.answer.links[0].id)
+  assert.equal(saved.personal, true)
+  assert.equal(saved.payload.text, markdown)
+  assert.deepEqual(
+    saved.payload.sources.map((s) => s.id),
+    [doc.id]
+  )
   await page.locator('.d-message [data-result=report]').last().click()
   const report = page.locator('article[data-aibo-report]:visible')
   await expect(report).toContainText('연결된 문단부터 읽기')
@@ -86,18 +167,16 @@ test('Read the saved document behind the current page, create a report and follo
   const jump = await say('첫 번째 항목 보여 줘')
   assert.deepEqual(jump.sent.subject, { kind: 'report', id: r.answer.links[0].id })
   assert.equal(jump.answer.links[0].heading, '검수 원칙')
+  assert.equal(jump.answer.links[0].id, r.answer.links[0].id)
+  await expect(report.getByRole('heading', { name: '검수 원칙' })).toBeFocused()
 })
 
-async function askVisible(env, prompt, expectedRoot) {
-  const { field, page } = env
+async function askVisible(env, prompt, expectedRoot, area) {
+  const { field } = env
   const chat = field('아이보에게 질문')
   await chat.fill(prompt)
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/instructions')
-    ),
-    chat.press('Enter')
-  ])
+  const path = expectedRoot + '/instructions' + (area ? '?area=' + area : '')
+  const response = await env.response(path, () => chat.press('Enter'))
   assert.equal(response.status(), 200, new URL(response.url()).pathname)
   assert.equal(new URL(response.url()).pathname, expectedRoot + '/instructions')
   return {
@@ -108,7 +187,7 @@ async function askVisible(env, prompt, expectedRoot) {
 }
 
 test('Global issue follows its owning project while the starting desk, draft and editor stay in place', async (t) => {
-  const env = await desktop(t)
+  const env = await scenario(t, [complete])
   const { api, page, field, root, project, ws, button, active } = env
   await button('작업공간 추가').click()
   await field('작업공간 이름').fill('교열')
@@ -141,14 +220,13 @@ test('Global issue follows its owning project while the starting desk, draft and
   const original = await detail.elementHandle()
   await expect(chip).toHaveCount(0)
   await expect(chat).toHaveValue('')
-  const action = await askVisible(env, '이거 완료로 바꿔 줘', root)
+  const action = await askVisible(env, '이거 완료로 바꿔 줘', root, area.id)
   assert.equal(action.area, area.id)
   assert.deepEqual(action.sent.blockIds, [])
-  await expect(page.locator('.d-sight')).toContainText('교열')
   assert.deepEqual(action.sent.subject, { kind: 'issue', id: issue.id })
+  assert.equal(action.answer.links[0].id, issue.id)
   assert.notEqual((await api(root + '/issues'))[0].stateId, issue.stateId)
   assert.equal((await api(otherRoot + '/issues'))[0].stateId, untouched.stateId)
-  await expect(page.locator('.d-sight')).toContainText('기록실')
   await expect(detail).toHaveAttribute('data-aibo-guide', '')
   assert.ok(await original.evaluate((node) => node.isConnected))
   await chat.fill('기록실에 남은 초안')
@@ -161,7 +239,7 @@ test('Global issue follows its owning project while the starting desk, draft and
 })
 
 test('Global channel and thread follow the room project, then return to the original draft', async (t) => {
-  const env = await desktop(t)
+  const env = await scenario(t, [digest, promote])
   const { api, page, field, root, project, ws, id, active } = env
   const room = await api(ws + '/channels', { name: '교정 협의', projectId: id })
   const msg = await api(ws + '/channels/' + room.id + '/messages', {
@@ -176,7 +254,6 @@ test('Global channel and thread follow the room project, then return to the orig
   const result = await askVisible(env, '이 채널에서 질문이 몇 개야?', root)
   assert.equal(result.sent.subject.id, room.id)
   assert.match(result.answer.text, /질문 1개/)
-  await expect(page.locator('.d-sight')).toContainText('기록실')
   const row = page.locator('.aw-message[data-delivery=sent]').first()
   await row.hover()
   await row.getByRole('button', { name: '답글', exact: true }).first().click()
@@ -184,10 +261,11 @@ test('Global channel and thread follow the room project, then return to the orig
   const linked = await askVisible(env, '이 스레드를 이슈로 만들어 줘', root)
   assert.equal(linked.sent.subject.id, msg.id)
   const [created] = await api(root + '/issues')
+  assert.equal(linked.answer.links[0].id, created.id)
+  assert.equal(linked.answer.links[1].id, msg.id)
   assert.equal((await api(ws + '/projects/' + other + '/issues')).length, 0)
   await expect(page.locator('.pl-detail')).toHaveAttribute('data-aibo-issue', created.id)
-  await expect(page.locator('.d-sight')).toContainText('기록실')
-  await env.button('편집실 프로젝트로 돌아가기').click()
+  await page.getByTestId('project-switch-edit').click()
   await expect(active).toHaveAttribute('data-project', other)
   await expect(chat).toHaveValue('원래 초안')
 })
@@ -198,7 +276,16 @@ for (const kind of ['document', 'report']) {
       kind +
       ' and new attachment in one comparison without carrying either to the next turn',
     async (t) => {
-      const env = await desktop(t)
+      const env = await scenario(
+        t,
+        [
+          { name: 'find', args: { resource: 'document', name: '인쇄 규칙', open: true } },
+          ...(kind === 'report' ? [summarize] : []),
+          { name: 'review', args: { source: 'selection', format: 'report', layout: 'table' } },
+          { name: 'calendar', args: { range: 'tomorrow' } }
+        ],
+        kind === 'report' ? ['# 인쇄 검토\n\n## 인쇄 규칙\n\n납품 기준은 초판 200부입니다.'] : []
+      )
       const { api, root, page, button } = env
       const say = askFrom(env)
       const doc = await api(root + '/documents', {
@@ -210,6 +297,7 @@ for (const kind of ['document', 'report']) {
       let displayed = doc.id
       if (kind === 'report') {
         const r = await say('이 문서를 보고서로 정리해 줘')
+        assert.ok(env.references[0][0].includes('초판 200부'))
         displayed = r.answer.links[0].id
         await page.locator('.d-message [data-result=report]').last().click()
         await expect(page.locator('article[data-aibo-report]:visible')).toHaveAttribute(
@@ -238,6 +326,7 @@ for (const kind of ['document', 'report']) {
       const { sent, answer } = await say(prompt)
       const rows = await api(root + '/board')
       const file = rows.find((c) => c.payload.title === '새 견적.md')
+      assert.equal(file.personal, true)
       assert.deepEqual(sent.blockIds, [displayed, file.id])
       assert.equal(sent.subject, undefined)
       assert.equal(answer.links[0].kind, 'report')
@@ -253,6 +342,10 @@ for (const kind of ['document', 'report']) {
       const next = await say('내일 일정 알려 줘')
       assert.deepEqual(next.sent.blockIds, [])
       assert.match(next.answer.text, /Google/)
+      await page.locator('.d-message [data-result=report]').last().click()
+      const table = page.locator('article[data-report="' + result.id + '"] table')
+      await expect(table).toContainText('200부')
+      await expect(table).toContainText('350부')
     }
   )
 }

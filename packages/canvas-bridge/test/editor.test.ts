@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
 import * as Y from 'yjs'
+import { compose, print, parse, seed, transcript } from '../../../apps/core/src/desk/markdown.ts'
 
 const origin = 'http://127.0.0.1'
 const text = (p: Page) => p.evaluate(() => window.editorFixture.handle.snapshot().plainText)
@@ -355,10 +356,10 @@ test('AFFiNE 문서 · 브라우저 프로덕션 번들', async (t) => {
     await p.locator('affine-paragraph').last().click()
     await p.keyboard.press('End')
     await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
-    await p.evaluate(() => navigator.clipboard.writeText(' 공유합니다'))
+    await p.evaluate(() => navigator.clipboard.writeText(' 공유해요'))
     await p.keyboard.press('Control+v')
     await p.waitForFunction(() =>
-      window.editorFixture.handle.snapshot().plainText.includes('공유합니다')
+      window.editorFixture.handle.snapshot().plainText.includes('공유해요')
     )
     const png = await p.locator('body > header').screenshot()
     await upload(p, '이미지', '자료.png', 'image/png', png)
@@ -1387,4 +1388,45 @@ test('AFFiNE 문서 · 브라우저 프로덕션 번들', async (t) => {
       }
     }
   )
+  // Core writes documents without a browser. Both sides must build the very same
+  // blocks, or a page that is open while Aibo writes would end up twice.
+  await t.test('아이보가 쓴 Markdown · 같은 문서로 열리고 열린 빈 문서에 합쳐짐', async (t) => {
+    const written = [
+      '**결론:** [유지](https://example.org/a)',
+      '',
+      '## 진행',
+      '',
+      '- [x] 속도 재기',
+      '- [ ] 들어 보기',
+      '',
+      '| 엔진 | 첫말 |',
+      '| --- | --- |',
+      '| A | 0.3초 |',
+      '',
+      '```sh',
+      'npm test',
+      '```'
+    ].join('\n')
+    for (const value of ['', '첫 줄\n둘째 줄', '한글 😀']) {
+      const p = await fixture(t, 'text=' + encodeURIComponent(value))
+      const mine = seed(value)
+      const theirs = new Y.Doc()
+      Y.applyUpdate(theirs, Uint8Array.from(await snapshot(p)))
+      assert.deepEqual(theirs.getMap('blocks').toJSON(), mine.getMap('blocks').toJSON())
+      // Nothing is new to the other side: the same operations, not a second copy.
+      assert.deepEqual(Y.encodeStateVector(theirs), Y.encodeStateVector(mine))
+    }
+    const p = await fixture(t)
+    await apply(p, Array.from(Buffer.from(compose(written, '비교').snapshot, 'base64')))
+    await p.locator('affine-table').waitFor()
+    assert.equal(await p.locator('affine-list').count(), 2)
+    assert.equal(await p.locator('affine-code').count(), 1)
+    assert.equal(await p.locator('main h2, main .h2').first().isVisible(), true)
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, Uint8Array.from(await snapshot(p)))
+    assert.equal(transcript(doc).trim(), print(parse(written)).trim())
+    // Reading it is not a change.
+    assert.equal(await changes(p), 0)
+    await capture(p, 'aibo-markdown')
+  })
 })

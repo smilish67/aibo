@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { fail, type Module } from '../contract.ts'
 import { everyMinute } from '../apps/clock.ts'
 import { home, readWiki, setWiki } from './files.ts'
+import { embedded } from '../desktop/host.ts'
+import { installNights } from './nights.ts'
 import { context, decide, lock, notes, questions, record, runDreaming, scopeOf } from './memory.ts'
 
 const base = '/api/workspaces/:workspaceId/arcadia'
@@ -13,7 +15,9 @@ export const installArcadia: Module = async (ctx) => {
   const { app, db } = ctx
   ctx.hooks.transcript = (actor, sessionId, turn) => record(ctx, actor, sessionId, turn)
   ctx.hooks.context = (actor) => context(ctx, actor)
-  everyMinute(app, 'arcadia', (now) => runDreaming(ctx, now))
+  // On its owner's PC Aibo keeps a real memory. A shared server counts repeated requests.
+  if (embedded()) installNights(ctx)
+  else everyMinute(app, 'arcadia', (now) => runDreaming(ctx, now))
   app.get(base + '/notes', async (req) => {
     const { workspaceId } = params.parse(req.params)
     const { projectId } = z.object({ projectId: Id.optional() }).parse(req.query)

@@ -262,10 +262,8 @@ export function Page(props: Props) {
         if (data.template === false && settings.template === id) change({ template: undefined })
         await sync.pull()
         if (data.template !== undefined)
-          notify(
-            data.template ? '새 문서 옵션에서 이 템플릿을 쓸 수 있습니다.' : '템플릿에서 제외했습니다.'
-          )
-        if (data.mode) notify('기본 보기를 바꿨습니다.')
+          notify(data.template ? '새 문서 옵션에서 이 템플릿을 쓸 수 있어요.' : '템플릿에서 제외했어요.')
+        if (data.mode) notify('기본 보기를 바꿨어요.')
       } finally {
         work(false)
         reload()
@@ -281,7 +279,7 @@ export function Page(props: Props) {
         if (!(await sync.flush())) return
         await client.request(details + '/versions', post({ revision: sync.revision }))
         versions.reload()
-        notify('현재 버전을 기록했습니다.')
+        notify('현재 버전을 기록했어요.')
       } finally {
         work(false)
       }
@@ -302,7 +300,7 @@ export function Page(props: Props) {
       notify(
         e instanceof Error && /[가-힣]/.test(e.message)
           ? e.message
-          : '문서 출력에 실패했습니다. 첨부가 열린 뒤 다시 시도하세요.'
+          : '문서 출력에 실패했어요. 첨부가 열린 뒤 다시 시도하세요.'
       )
     } finally {
       render(false)
@@ -325,7 +323,7 @@ export function Page(props: Props) {
         return
       }
       if (origin === popup.current) dismiss()
-      notify(link ? '문서 링크를 복사했습니다.' : '마크다운을 복사했습니다.')
+      notify(link ? '문서 링크를 복사했어요.' : '마크다운을 복사했어요.')
     } finally {
       setCopying(undefined)
     }
@@ -348,7 +346,7 @@ export function Page(props: Props) {
   return (
     <section className="dp-page" inert={props.changing} data-mode={mode} aria-label="문서 편집기">
       <header className="dp-header">
-        <button aria-label="보드로 돌아가기" title="프로젝트 자료로 돌아가기" onClick={goBack}>
+        <button aria-label="보드로 돌아가기" title="보드로 돌아가기" onClick={goBack}>
           <ArrowLeft />
           <span>자료</span>
         </button>
@@ -415,14 +413,14 @@ export function Page(props: Props) {
       {!engine && <Status error={error} reload={restart} />}
       {revoked && (
         <div className="d-empty" role="alert">
-          문서를 볼 권한이 없습니다.<button onClick={props.dismiss}>보드로 돌아가기</button>
+          문서를 볼 권한이 없어요.<button onClick={props.dismiss}>보드로 돌아가기</button>
         </div>
       )}
       {state && engine && !revoked && (
         <>
           {archived && (
             <div className="dp-notice" role="status">
-              휴지통에 있는 문서입니다.
+              휴지통에 있는 문서예요.
               {writable && (
                 <button onClick={() => props.restore(id, state.revision)}>
                   <ArchiveRestore />
@@ -433,7 +431,7 @@ export function Page(props: Props) {
           )}
           {phase === 'conflict' && (
             <div className="dp-notice" role="alert">
-              <span>다른 곳에서도 제목을 수정했습니다. 본문은 함께 반영됩니다.</span>
+              <span>다른 곳에서도 제목을 수정했어요. 본문은 함께 반영돼요.</span>
               <button onClick={() => current.current?.chooseTitle(true)}>내 제목 유지</button>
               <button onClick={() => current.current?.chooseTitle(false)}>
                 ‘{state.otherTitle || '제목 없음'}’ 사용
@@ -568,7 +566,7 @@ export function Page(props: Props) {
           )}
           {pane === 'share' && (
             <>
-              <small>프로젝트에 접근할 수 있는 멤버만 링크를 열 수 있습니다.</small>
+              <small>프로젝트에 접근할 수 있는 멤버만 링크를 열 수 있어요.</small>
               <button disabled={!!copying} onClick={() => run(() => copy(true))}>
                 <Link2 />
                 {copying === 'link' ? '링크 복사 중…' : '문서 링크 복사'}
@@ -592,7 +590,7 @@ export function Page(props: Props) {
                   </button>
                 </>
               )}
-              <button onClick={() => download('snapshot')} title="첨부 파일은 프로젝트에 남습니다.">
+              <button onClick={() => download('snapshot')} title="첨부 파일은 프로젝트에 남아요.">
                 <Download />
                 문서 스냅샷 다운로드
               </button>
@@ -613,7 +611,7 @@ export function Page(props: Props) {
           )}
           {pane === 'clipboard' && (
             <>
-              <small>클립보드를 사용할 수 없습니다. 선택한 내용을 직접 복사하세요.</small>
+              <small>클립보드를 사용할 수 없어요. 선택한 내용을 직접 복사하세요.</small>
               <textarea
                 aria-label="복사할 내용"
                 readOnly
@@ -635,7 +633,7 @@ export function Page(props: Props) {
               {!versions.data ? (
                 <Status {...versions} />
               ) : !versions.data.length ? (
-                <small>이전 버전이 없습니다.</small>
+                <small>이전 버전이 없어요.</small>
               ) : (
                 versions.data.map((v) => (
                   <div className="dp-version" key={v.revision}>

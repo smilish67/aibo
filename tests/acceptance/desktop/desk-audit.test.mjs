@@ -173,7 +173,7 @@ if (!localApp) {
     await page.route('**' + path, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()))
     await title.fill('아직 저장하지 못한 원고')
     await title.press('Control+s')
-    await expect(active.locator('.dp-notice')).toContainText('저장하지 못했습니다')
+    await expect(active.locator('.dp-notice')).toContainText('저장하지 못했어요')
     await button('문서함').click()
     const rows = active.locator('.dp-entry')
     await rows.filter({ hasText: '별도 원고' }).getByTitle('휴지통으로 이동').click()
@@ -193,6 +193,33 @@ if (!localApp) {
     await expect(rows).toHaveCount(1)
     await rows.locator('strong').click()
     await expect(title).toHaveValue(saved.title)
+  })
+  test('링크로 연 문서는 탭이 늦게 도착해도 프로젝트 홈에 밀리지 않는다', async (t) => {
+    const { page, root, api, button, field, response } = await desktop(t)
+    const title = field('문서 제목')
+    async function write(name) {
+      const doc = await (await response(root + '/documents', () => button('새 문서').click())).json()
+      await title.fill(name)
+      await title.press('Control+s')
+      await expect.poll(async () => (await api(root + '/documents/' + doc.id)).title).toBe(name)
+      return doc
+    }
+    await write('프로젝트 홈')
+    await button('문서 메뉴').click()
+    await button('프로젝트 홈으로 지정').click()
+    const linked = await write('링크의 문서')
+    await expect.poll(() => new URL(page.url()).searchParams.get('document')).toBe(linked.id)
+    // The cards are there first, so the home is already being opened when the link arrives.
+    await page.route('**' + root + '/tabs*', async (route) => {
+      await new Promise((done) => setTimeout(done, 1200))
+      await route.fallback()
+    })
+    for (let n = 0; n < 2; n++) {
+      await page.reload()
+      await expect(title).toHaveValue('링크의 문서')
+      await page.waitForTimeout(400)
+      await expect(title).toHaveValue('링크의 문서')
+    }
   })
   test('두 작업공간에서 공유 문서와 즐겨찾기, 홈, 캔버스 편집을 이어 간다', async (t) => {
     const { page } = await desktop(t)
@@ -308,7 +335,7 @@ async function web(t, page, host) {
   await expect.poll(guest).toBe('Preview')
   await expect(tab('127.0.0.1')).toBeVisible()
   await button('보드에 링크 카드로 저장').click()
-  await expect(page.getByText('보드에 링크를 저장했습니다.', { exact: true })).toBeVisible()
+  await expect(page.getByText('보드에 링크를 저장했어요.', { exact: true })).toBeVisible()
   await address.fill('작성하던 주소')
   await page.getByTestId('nav-issues').click()
   await expect.poll(guest).toBe(null)

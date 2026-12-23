@@ -14,10 +14,18 @@ import { live } from './live.ts'
 import { installRelay } from '../src/relay/server.ts'
 import { orcaHost, pair, upstream } from '../../../scripts/orca.ts'
 import { assistant } from '../src/assistant/index.ts'
+import { parseCall, type Decision } from '../src/assistant/toolkit.ts'
+
+const gitStatus: Decision = { name: 'git_status', args: {} }
 
 test('only the local secret holder can register a host, approval binds exact input to exactly one shell and one retry', async (t) => {
   const { p, base, project, origin, data, owner } = await live(t, [
-    async (ctx) => assistant(await installRelay(ctx), async () => null)(ctx)
+    async (ctx) =>
+      assistant(
+        await installRelay(ctx),
+        async () => null,
+        async () => gitStatus
+      )(ctx)
   ])
   const root = project + '/terminal/sessions'
   await owner.api(root, 'GET', undefined, 503)
@@ -93,6 +101,38 @@ test('only the local secret holder can register a host, approval binds exact inp
   }
 })
 
+test('without a model, a signed-in Git status request links to settings without reading the worktree', async (t) => {
+  for (const key of ['AIBO_DESKTOP_TOKEN', 'AIBO_MODEL_URL', 'AIBO_MODEL', 'AIBO_MODEL_KEY']) {
+    const previous = process.env[key]
+    delete process.env[key]
+    t.after(() => {
+      if (previous !== undefined) process.env[key] = previous
+    })
+  }
+  let reads = 0
+  const { owner, p, project } = await live(t, [
+    installDesk,
+    async (ctx) => {
+      const relay = await installRelay(ctx)
+      await assistant({
+        read: (...args) => {
+          reads++
+          return relay.read!(...args)
+        }
+      })(ctx)
+    }
+  ])
+  const answer = await owner.api(project + '/instructions', 'POST', {
+    id: randomUUID(),
+    projectId: p,
+    prompt: 'git status'
+  })
+  assert.equal(reads, 0)
+  assert.match(answer.text, /연결된 모델이 없어요.*아이보 설정/)
+  assert.deepEqual(answer.links, [{ kind: 'settings', page: 'brain', label: '모델 설정' }])
+  assert.deepEqual(await owner.api(project + '/board'), [])
+})
+
 async function desktop(t: TestContext) {
   const previous = process.env.AIBO_DESKTOP_TOKEN
   const token = randomBytes(32).toString('hex')
@@ -103,6 +143,7 @@ async function desktop(t: TestContext) {
   })
   const transcript: unknown[] = []
   const tiers: number[] = []
+  let decision: Decision = gitStatus
   const server = await live(t, [
     installDesk,
     async (ctx) => {
@@ -114,10 +155,14 @@ async function desktop(t: TestContext) {
       ctx.hooks.transcript = async (_actor, _id, event) => {
         transcript.push(event)
       }
-      await assistant(await installRelay(ctx), async (_actor, dialogue) => {
-        assert.doesNotMatch(JSON.stringify(dialogue), /private-|nested|스테이징/)
-        return 'model fallback'
-      })(ctx)
+      await assistant(
+        await installRelay(ctx),
+        async () => assert.fail('Unexpected synthesis'),
+        async (_actor, turn) => {
+          assert.ok(!/private-|nested|스테이징/.test(JSON.stringify(turn)))
+          return decision
+        }
+      )(ctx)
     }
   ])
   const { owner, project, p } = server
@@ -146,11 +191,14 @@ async function desktop(t: TestContext) {
   await writeFile(join(folder, 'private-file'), 'first')
   git('add', '.')
   git('commit', '-qm', 'first')
-  return { ...server, token, api, ask, folder, git, tiers, transcript }
+  const script = (next: Decision) => {
+    decision = next
+  }
+  return { ...server, token, api, ask, folder, git, tiers, transcript, script }
 }
 
 test('embedded Git status counts only changes in the requested worktree, without paths or writes', async (t) => {
-  const { api, project, base, ask, folder, git, tiers, token, transcript } = await desktop(t)
+  const { api, project, base, ask, folder, git, tiers, token, transcript, script } = await desktop(t)
   assert.match(await ask(), /변경된 파일이 없어요/)
   assert.deepEqual(tiers, [0])
 
@@ -197,8 +245,11 @@ test('embedded Git status counts only changes in the requested worktree, without
   assert.match(await ask('git status', nested.id), /읽지 못했어요/)
 
   const count = tiers.length
-  for (const prompt of ['git status --short', 'git status ../', 'git status; pwd', 'git push'])
+  script({ name: 'reply', text: 'model fallback' })
+  for (const prompt of ['git status --short', 'git status ../', 'git status; pwd', 'git push']) {
+    assert.equal(parseCall('git_status', { command: prompt }), undefined)
     assert.equal(await ask(prompt), 'model fallback')
+  }
   assert.equal(tiers.length, count)
 })
 

@@ -14,16 +14,7 @@
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/create-issue-toast-action-items.tsx
  */
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  CornerDownLeft,
-  Link2,
-  Maximize2,
-  Plus,
-  X
-} from 'lucide-react'
+import { ArrowUpRight, Check, CornerDownLeft, Link2, Maximize2, Plus, X } from 'lucide-react'
 import { Overlay, write } from '../shared.tsx'
 import { Alert, Pop, usePlane } from './context.tsx'
 import { changed, useHandoff } from './drafts.ts'
@@ -333,28 +324,6 @@ export function IssueForm({ initial }: { initial: Editor }) {
           }
         }}
       >
-        <div className="pl-line">
-          <select
-            aria-label="프로젝트"
-            value={project}
-            disabled={!!editId || !!accept || !!c.scope || !!draftId}
-            onChange={(e) => {
-              setProject(e.target.value)
-              setData({
-                title,
-                descriptionMd: data.descriptionMd,
-                priority: data.priority,
-                startDate: data.startDate,
-                dueDate: data.dueDate,
-                assigneeIds: data.assigneeIds
-              })
-            }}
-          >
-            <Options items={c.catalog.projects} />
-          </select>
-          <ChevronRight />
-          <small>이슈</small>
-        </div>
         <input
           data-autofocus
           ref={issueTitleRef}
@@ -369,6 +338,26 @@ export function IssueForm({ initial }: { initial: Editor }) {
         {error && (attempted || title.length > 0) && <small role="alert">{error}</small>}
         <BodyInput value={data.descriptionMd ?? ''} change={(descriptionMd) => set({ descriptionMd })} />
         <div className="pl-wrap">
+          {c.catalog.projects.length > 1 && (
+            <select
+              aria-label="프로젝트"
+              value={project}
+              disabled={!!editId || !!accept || !!c.scope || !!draftId}
+              onChange={(e) => {
+                setProject(e.target.value)
+                setData({
+                  title,
+                  descriptionMd: data.descriptionMd,
+                  priority: data.priority,
+                  startDate: data.startDate,
+                  dueDate: data.dueDate,
+                  assigneeIds: data.assigneeIds
+                })
+              }}
+            >
+              <Options items={c.catalog.projects} />
+            </select>
+          )}
           <select
             aria-label="상태"
             value={data.stateId ?? library.states[0]?.id}
@@ -425,7 +414,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
             </label>
             {dates && (
               <small role="alert" className="aw-wide">
-                마감일은 시작일보다 빠를 수 없습니다.
+                마감일은 시작일보다 빠를 수 없어요.
               </small>
             )}
             {!!library.settings.cycles && (

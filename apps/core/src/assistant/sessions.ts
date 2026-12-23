@@ -1,46 +1,18 @@
 import type { BoardCard, SessionAnchor } from '@aibo/protocol'
-import { sessionFollowUp } from '../../../../packages/adapters/src/session-followup.ts'
 import { sql } from '../../db/connect.ts'
 import { localDay } from '../apps/clock.ts'
 import type { Actor, Context } from '../contract.ts'
 import { board, visibleCard } from '../desk/board.ts'
 import { anchor, createAnchor } from '../desk/tabs.ts'
-import { projectIssues, type Answer } from './grounding.ts'
-import { resumeIssue } from './actions.ts'
-import { selectedMaterials } from './materials.ts'
+import type { Answer } from './grounding.ts'
+import { runDelegation } from './delegation.ts'
+import { selectedMaterials, checkMaterials } from './materials.ts'
 import { modelMayRead, projectRules, scrub, type Inference } from './model.ts'
 import { contentForModel, localReview, report } from './reports.ts'
 
 type Task =
-  { kind: 'start'; goal: string } | { kind: 'status' | 'resume'; day?: string; instruction: string }
-
-const negative =
-  /(?:하지\s*마|하지\s*않|말고|필요\s*없|예시|방법|어떻게|명령어|금지|취소|[“"‘「].*?[”"’」]\s*(?:라|이|을|를)?고)/u
-export function sessionIntent(input: string): Task | undefined {
-  const text = input.trim().replace(/^(?:아이보|아마데우스|크리스)(?:야|아)?[,\s]+/u, '')
-  if (negative.test(text)) return
-  const goal = (
-    text.match(/^(?:세션(?:\s*시작)?|작업\s*시작)\s*[:：]\s*([\s\S]+)/u)?.[1] ??
-    text.match(
-      /^([^:\n]{1,170}?)(?:\s+작업)?(?:을|를)?\s+(?:시작해|맡아서\s*진행해)\s*(?:줘|주세요|줄래)[.!?]?$/u
-    )?.[1] ??
-    text.match(
-      /^([^:\n]{0,150}?(?:작업|검토|교정|분석|비교|조사|기획|정리|작성))(?:을|를)?\s*맡아\s*(?:줘|주세요|줄래)[.!?]?$/u
-    )?.[1]
-  )?.trim()
-  if (goal) return { kind: 'start', goal: scrub(goal) }
-  const follow = sessionFollowUp(input)
-  if (!follow) return
-  const { kind, instruction, value } = follow
-  let day: string | undefined
-  if (/어제|오늘/u.test(value)) {
-    const today = localDay(new Date())
-    day = value.includes('어제')
-      ? new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10)
-      : today
-  }
-  return { kind, day, instruction }
-}
+  | { kind: 'start'; goal: string; title?: string }
+  | { kind: 'status' | 'resume'; day?: string; instruction: string }
 
 function linked(c: BoardCard) {
   if (c.cardType === 'anchor') return c.id
@@ -144,7 +116,7 @@ export async function runSession(
   cards: BoardCard[],
   excerpts: boolean,
   model: Inference,
-  read?: (a: Actor, p: string, prompt: string) => Promise<Answer | undefined>
+  readAccess?: import('./read-access.ts').ReadSession
 ): Promise<Answer> {
   let entry: SessionAnchor
   let changed = false
@@ -159,7 +131,7 @@ export async function runSession(
       ctx,
       a,
       p,
-      { title: task.goal.replace(/\s+/gu, ' ').slice(0, 64), goalPrompt: task.goal },
+      { title: (task.title || task.goal).replace(/\s+/gu, ' ').slice(0, 64), goalPrompt: task.goal },
       turn
     )
   } else {
@@ -192,16 +164,59 @@ export async function runSession(
     const result = found.result
     const reading = task.kind === 'status' || entry.status !== 'active'
     cards = cards.filter((c) => !linked(c))
+    if (
+      task.kind === 'resume' &&
+      task.instruction.trim() &&
+      entry.status === 'completed' &&
+      !cards.length
+    ) {
+      const saved = found.all.find((c) => c.id === entry.id)?.payload
+      const ref = saved?.reviewIssueId ?? saved?.reviewThreadId
+      if (typeof ref === 'string')
+        return runDelegation(
+          ctx,
+          a,
+          p,
+          turn,
+          {
+            kind: saved?.reviewIssueId ? 'issue' : 'thread',
+            id: ref,
+            instruction: task.instruction
+          },
+          model,
+          entry.id,
+          readAccess
+        )
+    }
     // The owner may have seen the anchor before an interrupted or rejected save.
     // Resume from its stable source id, never from a human-readable title.
     if (!result && !reading && !cards.length) {
       const source = found.all.find((c) => c.id === entry.id)?.payload.reviewIssueId
-      if (typeof source === 'string') return resumeIssue(ctx, a, p, turn, entry, source)
+      if (typeof source === 'string')
+        return runDelegation(
+          ctx,
+          a,
+          p,
+          turn,
+          { kind: 'issue', id: source, instruction: task.instruction },
+          model,
+          turn,
+          readAccess
+        )
     }
     if (result && Array.isArray(result.payload.sources) && (reading || !cards.length)) {
       const primary = result.payload.sources[0]
       if (!reading && primary?.kind === 'issue' && typeof primary.id === 'string')
-        return resumeIssue(ctx, a, p, turn, entry, primary.id)
+        return runDelegation(
+          ctx,
+          a,
+          p,
+          turn,
+          { kind: 'issue', id: primary.id, instruction: task.instruction },
+          model,
+          turn,
+          readAccess
+        )
       const available = new Map(found.all.map((c) => [c.id, c]))
       const selected: BoardCard[] = []
       for (const source of result.payload.sources) {
@@ -222,15 +237,12 @@ export async function runSession(
           changed ? '검토 뒤 원본이 바뀌었어요. 이전 결과를 다시 확인할 수 있어요.' : undefined
         )
       cards = await selectedMaterials(ctx, a, p, selected)
-      excerpts = cards.some((c, i) => c !== selected[i] || !!c.personal)
+      excerpts = cards.some((c, i) => (c.cardType === 'material' && c !== selected[i]) || !!c.personal)
     } else if (reading) return about(entry, result)
   }
   const base = { anchorId: entry.id, target: { tabId: 'board', blockId: entry.id } }
   if (entry.status !== 'active') return about(entry)
   if (!cards.length) {
-    const answer =
-      (await read?.(a, p, entry.goalPrompt)) ?? (await projectIssues(ctx, p, entry.goalPrompt))
-    if (answer) return { ...base, ...answer }
     return {
       ...base,
       text:
@@ -251,25 +263,25 @@ export async function runSession(
     }
   const goal = scrub(entry.goalPrompt)
   const prompt = task.kind === 'start' ? goal : goal + '\n' + task.instruction
-  const result = modelMayRead(cards, excerpts)
+  const permitted = await modelMayRead(cards, excerpts, readAccess)
+  const context = permitted ? await projectRules(ctx, a, p) : ''
+  await checkMaterials(ctx, a, p, cards)
+  const result = permitted
     ? (
         await model(a, {
           prompt,
           references: cards.map(contentForModel),
           purpose: 'report',
-          context: await projectRules(ctx, a, p),
+          context,
           history: [],
           fallback: ''
         })
       )?.trim()
     : undefined
-  if (
-    result &&
-    result.length < 175 &&
-    /(?:[?？]$|알려\s*주세요|확인할 수 없|보내\s*주세요|필요해요|검색하지 못)/u.test(result)
-  )
-    return { ...base, text: scrub(result) }
-  const body = result || localReview(cards, goal)
+  if (permitted) await checkMaterials(ctx, a, p, cards)
+  // Only a structured report opens a new result. Clarifications stay in chat.
+  if (result && !result.startsWith('# ') && result.length < 175) return { ...base, text: scrub(result) }
+  const body = result || localReview(cards)
   if (!body) return { ...base, text: '읽을 수 있는 본문이 없어요. 검토할 원문을 보내 주세요.' }
   const output = await report(
     ctx,

@@ -172,7 +172,7 @@ export const installWork: Module = async (ctx) => {
       const target = { workspaceId: a.workspaceId, userId }
       await ctx.security.publish(target, {
         type: 'auth:notice',
-        label: '비공개 채널 접근 권한이 변경되었습니다.'
+        label: '비공개 채널 접근 권한이 변경됐어요.'
       })
       // Desktops also cache hydrated thread previews. Send only shared board
       // IDs so each open board refetches through its normal access checks.

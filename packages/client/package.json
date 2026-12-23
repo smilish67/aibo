@@ -4,7 +4,13 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./look.css": "./src/look.css"
+  },
+  "scripts": {
+    "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts test/*.test.mjs"
+  },
   "dependencies": {
     "@aibo/protocol": "1.0.0",
     "@pixi/unsafe-eval": "6.5.10",

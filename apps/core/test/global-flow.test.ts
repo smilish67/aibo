@@ -17,8 +17,18 @@ test('Arcadia excludes archived project evidence from reads, decisions and regen
     app.inject({ method: 'POST', url: path + 'questions/' + id, payload: { decision: 'accept' } })
   const night = (day: number) => runDreaming(ctx, new Date(Date.UTC(2037, 4, day, 18)))
   const rule = '항상 요약을 먼저 보여 줘'
-  for (const text of [rule, rule, '앞으로 한국어로 알려 줘', '앞으로 한국어로 알려 줘'])
-    await ctx.hooks.transcript!(actor, 'local', { projectId: p, role: 'user', text })
+  for (const [topic, text] of [
+    ['summary', rule],
+    ['summary', rule],
+    ['language', '앞으로 한국어로 알려 줘'],
+    ['language', '앞으로 한국어로 알려 줘']
+  ] as const)
+    await ctx.hooks.transcript!(actor, 'local', {
+      projectId: p,
+      role: 'user',
+      text,
+      bindCandidate: (offer: import('../src/arcadia/files.ts').Nominate) => offer(topic)
+    })
   await night(1)
   const [first] = await read('questions')
   assert.equal((await vote(first.id)).statusCode, 200)

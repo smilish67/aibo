@@ -162,7 +162,7 @@ test('Deleted reply links recover from both an open thread and a fresh lookup', 
   await removeReply()
   await returned()
   await page.goto(link)
-  await expect(page.locator('.bz [role=alert]')).toContainText('연결된 메시지를 찾을 수 없습니다.')
+  await expect(page.locator('.bz [role=alert]')).toContainText('연결된 메시지를 찾을 수 없어요.')
   await returned()
 })
 
@@ -193,7 +193,7 @@ test('A denied first link has no implicit recipient and reinvitation cannot reop
   const { page, link, revoke, address, room, first, target, invite, title } = await conversations(t)
   await revoke()
   await page.goto(link)
-  await expect(page.locator('.bz [role=alert]')).toContainText('연결된 메시지를 찾을 수 없습니다.')
+  await expect(page.locator('.bz [role=alert]')).toContainText('연결된 메시지를 찾을 수 없어요.')
   assert.equal(address('thread'), null)
   assert.equal(address('channel'), null)
   await page.keyboard.press('Control+l')

@@ -48,7 +48,8 @@ export function useController(
   const lib = library(project)
   const storage = 'aibo.plane.v2.' + JSON.stringify([p.userId, p.workspaceId, scope]) + '.'
   const [prefs, setPrefs] = useStored<Prefs>(storage + 'prefs', {
-    config: p.compact ? { ...defaults, empty: false } : defaults,
+    // A phone has a list of its own. Whoever comes here from it wants to see the board.
+    config: p.compact ? { ...defaults, layout: 'kanban', group: 'state', empty: false } : defaults,
     privateViews: []
   })
   const [version, reloadRows] = useState(0)
@@ -176,12 +177,23 @@ export function useController(
   const opt = useMemo(() => options(catalog), [catalog])
   const rows = useMemo(() => opt.apply(all, view), [all, opt, config])
   const row = selected ? index.get(selected) : undefined
+  function focusDetail(id: string, node: HTMLElement | null) {
+    // On rollback the selected issue is unchanged. Keep a newer keyboard
+    // destination, including the companion composer outside this panel.
+    if (activeId.current !== id || document.activeElement === document.body)
+      node?.focus({ preventScroll: true })
+  }
   function close() {
     const id = selected
     if (id) p.onFocusChange?.()
     select(undefined)
     setFull(false)
     requestAnimationFrame(() => {
+      if (
+        !root.current ||
+        (document.activeElement !== document.body && !root.current.contains(document.activeElement))
+      )
+        return
       const fallback = root.current?.querySelector<HTMLElement>('[data-issue="' + id + '"] .aw-open')
       const previous = lastFocus.current
       ;(previous?.isConnected && previous !== document.body ? previous : fallback)?.focus({
@@ -235,20 +247,20 @@ export function useController(
     setError(
       (
         {
-          edit_conflict: '다른 변경이 먼저 저장됐습니다. 기존 내용을 확인해 주세요.',
+          edit_conflict: '다른 변경이 먼저 저장됐어요. 기존 내용을 확인해 주세요.',
           login_changed: '다시 로그인한 후 변경 내용을 확인하세요.',
-          trash_not_found: '이미 이동했거나 접근할 수 없는 항목입니다.',
-          trash_name_conflict: '같은 이름의 항목이 있습니다. 기존 항목의 이름을 바꾼 다음 복원하세요.',
-          related_limit: '휴지통에 있는 연결을 포함해 최대 64개까지 연결할 수 있습니다.',
-          circular_parent: '하위 이슈를 상위 이슈로 지정할 수 없습니다.',
+          trash_not_found: '이미 이동했거나 접근할 수 없는 항목이에요.',
+          trash_name_conflict: '같은 이름의 항목이 있어요. 기존 항목의 이름을 바꾼 다음 복원하세요.',
+          related_limit: '휴지통에 있는 연결을 포함해 최대 64개까지 연결할 수 있어요.',
+          circular_parent: '하위 이슈를 상위 이슈로 지정할 수 없어요.',
           invalid_range: '날짜 범위를 확인하세요.',
-          invalid_reference: '같은 프로젝트의 항목만 연결할 수 있습니다.',
-          key_taken: '이미 사용 중인 식별자입니다.',
-          owner_only: '관리자만 처리할 수 있습니다.',
+          invalid_reference: '같은 프로젝트의 항목만 연결할 수 있어요.',
+          key_taken: '이미 사용 중인 식별자예요.',
+          owner_only: '관리자만 처리할 수 있어요.',
           issue_archived: '보관된 이슈는 복원 후 편집하세요.',
-          already_reviewed: '이미 처리된 접수 건입니다.'
+          already_reviewed: '이미 처리된 접수 건이에요.'
         } as Record<string, string>
-      )[code ?? ''] ?? '저장하지 못했습니다. 입력 내용과 권한, 연결을 확인하세요.'
+      )[code ?? ''] ?? '저장하지 못했어요. 입력 내용과 권한, 연결을 확인하세요.'
     )
     if (
       ['forbidden', 'unauthorized', 'unauthenticated', 'not_found', 'project_not_found'].includes(
@@ -303,8 +315,8 @@ export function useController(
       )
       notify(
         result.skipped
-          ? '복원했습니다. 이후 변경된 연결 ' + result.skipped + '건은 제외했습니다.'
-          : '복원했습니다.'
+          ? '복원했어요. 이후 변경된 연결 ' + result.skipped + '건은 제외했어요.'
+          : '복원했어요.'
       )
     })
   }
@@ -333,15 +345,20 @@ export function useController(
       )
     })
   }
+  // A frame can run before React commits the rolled-back row. Restore the
+  // keyboard position only on commit, and never displace a newer user focus.
+  const [rollbackFocus, setRollbackFocus] = useState<string>()
+  useLayoutEffect(() => {
+    if (!rollbackFocus || moving.has(rollbackFocus)) return
+    setRollbackFocus(undefined)
+    if (document.activeElement === document.body)
+      root.current?.querySelector<HTMLElement>('[data-issue="' + rollbackFocus + '"] .aw-open')?.focus()
+  }, [rollbackFocus, moving])
   async function removeIssue(r: Row) {
     if (pending.current.has(r.id)) return
     const focused = document.activeElement?.closest('[data-issue]')?.getAttribute('data-issue') === r.id
     const ok = await remove(r.projectId, 'issues', r.id, r.issueKey)
-    if (!ok && focused)
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body)
-          root.current?.querySelector<HTMLElement>('[data-issue="' + r.id + '"] .aw-open')?.focus()
-      })
+    if (!ok && focused) setRollbackFocus(r.id)
   }
   function patch(r: Row, changes: Patch) {
     // A queued write starting must not dismiss an earlier write's error.
@@ -360,7 +377,7 @@ export function useController(
         data.commit(r.id, saved)
         if (changes.archived !== undefined)
           notify(
-            changes.archived ? '보관했습니다.' : '복원했습니다.',
+            changes.archived ? '보관했어요.' : '복원했어요.',
             () => void patch(r, { archived: !changes.archived })
           )
       }, false).finally(reload)
@@ -369,7 +386,7 @@ export function useController(
   function copy(value: string) {
     void run(async () => {
       await navigator.clipboard.writeText(value)
-      notify('클립보드에 복사했습니다.')
+      notify('클립보드에 복사했어요.')
     })
   }
   function link(r: Row) {
@@ -419,6 +436,7 @@ export function useController(
     moving,
     remove,
     removeIssue,
+    focusDetail,
     selected,
     row,
     open,

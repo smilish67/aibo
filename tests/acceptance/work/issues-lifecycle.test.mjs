@@ -28,7 +28,7 @@ test('아이보 issues · empty workspace, Korean project name and title only, k
   await page.goto(new URL('/?workspace=' + empty.id, page.url()).href)
   await page.locator('.d-network.online').waitFor()
   await open()
-  await expect(panel).toContainText('프로젝트가 없습니다.')
+  await expect(panel).toContainText('프로젝트가 없어요.')
   await page.keyboard.press('c')
   await expect(field('프로젝트 이름')).toBeFocused()
   await page.keyboard.press('Escape')
@@ -51,7 +51,7 @@ test('아이보 issues · empty workspace, Korean project name and title only, k
   await page.keyboard.press('Escape')
   const other = await api(projects, { name: '두 번째 작업' })
   await button('프로젝트 선택').click()
-  await panel.locator(':popover-open').getByRole('button', { name: '전체 워크스페이스' }).click()
+  await panel.locator(':popover-open').getByRole('button', { name: '모든 프로젝트' }).click()
   await button('새 이슈').click()
   await field('프로젝트').selectOption(other.id)
   await field('제목').fill('두 번째 검토')
@@ -269,3 +269,58 @@ test('아이보 issues · narrow desktop, remove immediately, roll back failure 
   assert.deepEqual(await api(ws + '/approvals'), [])
   assert.equal((await api(root + '/issues'))[0].id, row.id)
 })
+
+test('아이보 issues · failed deletion keeps the new keyboard position', async (t) => {
+  const { page, api, root, ws, panel, open } = await setup(t)
+  const first = await api(root + '/issues', { title: '첫 번째 항목' })
+  await api(root + '/issues', { title: '다음 항목' })
+  await page.setViewportSize({ width: 600, height: 400 })
+  await open()
+  const item = (title) => panel.locator('.aw-open').filter({ hasText: title })
+  const release = Promise.withResolvers()
+  await page.route('**' + ws + '/issues/' + first.id, async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue()
+    await release.promise
+    return route.fulfill({ status: 503, json: { code: 'unavailable' } })
+  })
+  try {
+    await item('첫 번째 항목').press('Delete')
+    await expect(item('첫 번째 항목')).toBeHidden()
+    await item('다음 항목').focus()
+  } finally {
+    release.resolve()
+  }
+  await expect(panel.getByRole('alert')).toBeVisible()
+  await expect(item('첫 번째 항목')).toBeVisible()
+  await expect(item('다음 항목')).toBeFocused()
+})
+
+for (const moved of [true, false]) {
+  test(
+    '아이보 issues · failed detail deletion ' +
+      (moved ? 'preserves the next question' : 'restores detail focus'),
+    async (t) => {
+      const { page, panel, single, detail } = await setup(t)
+      const path = await single()
+      await expect(detail).toBeFocused()
+      const question = page.getByLabel('아이보에게 질문', { exact: true }).filter({ visible: true })
+      const release = Promise.withResolvers()
+      await page.route('**' + path, async (route) => {
+        if (route.request().method() !== 'DELETE') return route.continue()
+        await release.promise
+        return route.fulfill({ status: 503, json: { code: 'unavailable' } })
+      })
+      try {
+        await page.keyboard.press('Delete')
+        await expect(detail).toBeHidden()
+        if (moved) await question.fill('다음 일정은?')
+      } finally {
+        release.resolve()
+      }
+      await expect(detail).toBeVisible()
+      await expect(panel.getByRole('alert').first()).toBeVisible()
+      await expect(moved ? question : detail).toBeFocused()
+      if (moved) await expect(question).toHaveValue('다음 일정은?')
+    }
+  )
+}

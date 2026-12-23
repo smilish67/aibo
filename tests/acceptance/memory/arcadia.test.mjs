@@ -3,12 +3,21 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { sql } from '../../../apps/core/db/connect.ts'
 import { runDreaming } from '../../../apps/core/src/arcadia/memory.ts'
 import { fixture, button, client, register, submitted } from './fixture.mjs'
 
 const preference = '앞으로 한국어로 답변해 줘'
 const second = '항상 문장을 짧게 써 줘'
 const sensitive = '앞으로 비밀번호 안내 문구는 보관하지 마'
+const answers = [
+  '한국어로 답할게요.',
+  '이번에도 한국어로 이야기할게요.',
+  '문장을 짧게 쓸게요.',
+  '짧게 답할게요.',
+  '민감한 내용은 제외할게요.',
+  '영어로 답하는 걸로 바꿀게요.'
+]
 
 // Join as another real member. A pong after publication is an ordering barrier
 // for checking that no private question or reply reached this connection.
@@ -53,16 +62,23 @@ async function privateRoom(home, base, api, member) {
 async function originals(home, day) {
   const dir = join(home, 'transcripts', day)
   const ids = new Map()
+  const pairs = []
   const files = await readdir(dir)
   assert.equal(files.length, 5)
   for (const file of files) {
     const text = await readFile(join(dir, file), 'utf8')
     assert.ok(!text.includes(sensitive))
     const lines = text.trimEnd().split('\n')
-    const [user, reply] = lines.map((line) => JSON.parse(line))
+    const [user, ...rest] = lines.map((line) => JSON.parse(line))
+    const reply = rest.pop()
+    assert.deepEqual(
+      rest.map((x) => [x.role, x.text]),
+      user.text === '[민감한 내용 제외]' ? [] : [['tool', '아이보 도구 · remember']]
+    )
     assert.equal(user.role, 'user')
     assert.equal(reply.role, 'assistant')
     assert.ok(reply.text)
+    pairs.push([user.text, reply.text])
     ids.set(
       createHash('sha256')
         .update(lines[0] + '\n')
@@ -70,13 +86,27 @@ async function originals(home, day) {
       user.text
     )
   }
-  assert.ok([...ids.values()].includes('[민감한 내용 제외]'))
+  assert.equal(ids.size, 5)
+  const expected = [preference, preference, second, second, '[민감한 내용 제외]']
+  assert.deepEqual(pairs.sort(), expected.map((text, i) => [text, answers[i]]).sort())
   return ids
 }
 
 test('T6.1 · 실제 대화 → 단일 야간 검증 → 모바일 저장 및 건너뛰기 → 개인 규칙', async (t) => {
-  const { api, root, project, projectId, home, day, at, ctx, desktop, mobile, visitor } =
-    await fixture(t)
+  const { api, root, project, projectId, home, day, at, ctx, desktop, mobile, visitor } = await fixture(
+    t,
+    [
+      ...answers.map((text, i) => async (_actor, turn) => {
+        const topic = ['language', 'language', 'summary', 'summary', null, 'language'][i]
+        if (topic) {
+          const result = await turn.execute({ name: 'remember', args: { topic } })
+          assert.equal(result.status, 'result')
+        }
+        return { name: 'reply', text }
+      }),
+      { name: 'briefing', args: { state: 'open' } }
+    ]
+  )
   const base = root + '/arcadia'
   const questions = base + '/questions'
   const index = () => readFile(join(home, '_index.md'), 'utf8')
@@ -84,28 +114,49 @@ test('T6.1 · 실제 대화 → 단일 야간 검증 → 모바일 저장 및 �
   const { member, check } = await observer(await visitor(), api, root)
   await privateRoom(home, base, api, member)
   const { page: phone, ws } = await mobile()
-  await button(phone, '오늘 · 주간 브리핑').tap()
-  const sheet = phone.getByRole('dialog', { name: '오늘 · 주간 브리핑' })
-  const card = sheet.getByRole('article').filter({ hasText: '아르카디아 · 아침 질문' })
+  await button(phone, '오늘').tap()
+  const sheet = phone.locator('.sheet')
+  const card = sheet.locator('.ask').filter({ hasText: '밤사이 생각해 봤어요' })
   await sheet.waitFor()
   const initial = (await api(base + '/index')).contentMd
   assert.equal(initial, '')
   const input = page.getByLabel('아이보에게 질문')
+  await button(page, '지난 대화').click()
+  let turn = 0
   async function ask(text) {
+    t.mock.timers.tick(1000)
     await input.fill(text)
     const result = await submitted(page, project + '/instructions', () => input.press('Enter'))
     assert.ok(result.text)
+    if (turn < answers.length) assert.equal(result.text, answers[turn])
+    else assert.match(result.text, /남은 이슈가 없어요/)
+    await page.locator('.d-message:not(.d-mine)').filter({ hasText: result.text }).last().waitFor()
+    turn++
   }
   for (const text of [preference, preference, second, second, sensitive]) await ask(text)
   const ids = await originals(home, day)
   const notes = await api(base + '/notes')
   assert.equal(notes.length, 4)
+  const folder = join(home, 'notes', projectId)
+  const files = await readdir(folder)
+  assert.equal(files.length, 4)
+  assert.deepEqual(
+    new Set(notes.map((n) => n.sourceTranscriptId)),
+    new Set([...ids].filter(([, text]) => text !== '[민감한 내용 제외]').map(([id]) => id))
+  )
   for (const n of notes) {
     assert.equal(n.status, 'candidate')
     assert.equal(n.projectId, projectId)
     assert.equal(ids.get(n.sourceTranscriptId), n.contentMd)
+    const file = files.find((name) => name.endsWith('_' + n.id + '.md'))
+    assert.ok(file)
+    assert.ok((await readFile(join(folder, file), 'utf8')).includes(n.contentMd))
+    const row = await ctx.db.one(sql`SELECT project_id, source_transcript_id, content_md
+      FROM arcadia_notes WHERE id=${n.id}`)
+    assert.equal(row.project_id, projectId)
+    assert.equal(row.source_transcript_id, n.sourceTranscriptId)
+    assert.equal(row.content_md, n.contentMd)
   }
-  assert.equal((await readdir(join(home, 'notes', projectId))).length, 4)
   assert.equal(await index(), initial)
   assert.equal(await runDreaming(ctx, at('02:59')), false)
   assert.deepEqual(await api(questions), [])
@@ -136,16 +187,16 @@ test('T6.1 · 실제 대화 → 단일 야간 검증 → 모바일 저장 및 �
   await member(decision, 'POST', { decision: 'accept' }, 404)
   assert.equal(await index(), initial)
   await page.getByTitle('아르카디아', { exact: true }).click()
-  await page.getByText('저장된 규칙이 없습니다.', { exact: true }).waitFor()
+  await page.getByText('저장된 규칙이 없어요.', { exact: true }).waitFor()
   await button(page, '규칙으로 저장').waitFor()
-  const accepted = await submitted(phone, decision, () => button(card, '규칙으로 저장').tap())
+  const accepted = await submitted(phone, decision, () => button(card, '네, 늘 그렇게').tap())
   assert.equal(accepted.status, 'accepted')
   await card.waitFor({ state: 'hidden' })
   const saved = await index()
   assert.equal(saved, '- [프로젝트 ' + projectId + '] ' + preference)
   await page.locator('.d-global').getByTitle('새로고침', { exact: true }).click()
   await page.getByText('인수 시험 · ' + preference, { exact: true }).waitFor()
-  await page.getByText('새 질문이 없습니다.', { exact: true }).waitFor()
+  await page.getByText('새 질문이 없어요.', { exact: true }).waitFor()
   assert.equal((await api(base + '/index')).contentMd, saved)
   assert.equal((await member(base + '/index')).contentMd, '')
   await api(decision, 'POST', { decision: 'accept' }, 409)
@@ -158,11 +209,23 @@ test('T6.1 · 실제 대화 → 단일 야간 검증 → 모바일 저장 및 �
   await card.getByText(second, { exact: true }).waitFor()
   const [next] = await api(questions)
   assert.notEqual(next.shownDate, day)
-  const dismissed = await submitted(phone, questions + '/' + next.id, () =>
-    button(card, '건너뛰기').tap()
-  )
+  const dismissed = await submitted(phone, questions + '/' + next.id, () => button(card, '아니요').tap())
   assert.equal(dismissed.status, 'dismissed')
   await card.waitFor({ state: 'hidden' })
+  for (const [question, status, rule] of [
+    [q, 'accepted', preference],
+    [next, 'dismissed', second]
+  ]) {
+    const row = await ctx.db.one(sql`SELECT status, proposed_rule_md, evidence_transcript_ids_json
+      FROM arcadia_morning_questions WHERE id=${question.id}`)
+    assert.equal(row.status, status)
+    assert.equal(row.proposed_rule_md, rule)
+    assert.deepEqual(JSON.parse(row.evidence_transcript_ids_json), question.evidenceTranscriptIds)
+    assert.deepEqual(
+      question.evidenceTranscriptIds.map((id) => ids.get(id)),
+      [rule, rule]
+    )
+  }
   assert.equal(await index(), saved)
   assert.deepEqual(await originals(home, day), ids)
 

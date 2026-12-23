@@ -362,7 +362,7 @@ test('AF-동기화 · 두 창의 실시간 본문 반영, 저장 오류와 복�
     await first.click()
     await page.keyboard.press('End')
     await page.keyboard.insertText('·복원')
-    await expect(page.locator('.dp-notice')).toContainText('저장하지 못했습니다')
+    await expect(page.locator('.dp-notice')).toContainText('저장하지 못했어요')
     await shot('offline')
     await page.unroute(target, deny)
     await page.locator('.dp-notice').getByRole('button', { name: '다시 시도' }).click()
@@ -412,7 +412,7 @@ test('공유 원고 · 게스트 읽기 전용, 권한 회수 즉시 종결, 다
     await api(ws + '/members/' + user.id, undefined, 'DELETE')
     await expect(heading).toHaveCount(0, { timeout: 15000 })
     await reader.goto(url)
-    await expect(reader.getByText(/이 링크를 열 수 없습니다/)).toBeVisible({ timeout: 12000 })
+    await expect(reader.getByText(/이 링크를 열 수 없어요/)).toBeVisible({ timeout: 12000 })
     await expect(reader.getByText('미리 볼 수 있는 게스트')).toHaveCount(0)
     await reader.close()
   })
@@ -1124,11 +1124,14 @@ test('포함 문서의 첨부 재시도 중에도 글은 저장되고 카드를 
       await expect.poll(read).toContain('확인' + i)
       // The original has saved while this attachment still needs a choice.
       // Neither the status nor the error can cover the nested editor tools.
+      // On a wide screen every tool has its place and nothing is folded away.
       const more = child.getByRole('button', { name: '편집 도구 더 보기', exact: true })
-      await more.click()
-      await expect(more).toHaveAttribute('aria-expanded', 'true')
-      await page.keyboard.press('Escape')
-      await expect(more).toHaveAttribute('aria-expanded', 'false')
+      if (!fold) {
+        await more.click()
+        await expect(more).toHaveAttribute('aria-expanded', 'true')
+        await page.keyboard.press('Escape')
+        await expect(more).toHaveAttribute('aria-expanded', 'false')
+      } else await expect(more).toBeHidden()
       const importer = child.getByRole('button', { name: '가져오기', exact: true })
       if (await importer.isVisible()) await importer.click({ trial: true })
       await child.getByRole('button', { name: '다시 시도', exact: true }).click({ trial: true })

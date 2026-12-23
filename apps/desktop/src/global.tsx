@@ -1,8 +1,10 @@
+import { MemoryRoom } from './memory'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   BookOpen,
   CalendarDays,
   Check,
+  Blocks,
   CircleCheck,
   File,
   Pin,
@@ -12,9 +14,10 @@ import {
 } from 'lucide-react'
 import { usePC, VoiceSetup } from './machine'
 import { CharacterStudio, RequestError, post } from '@aibo/client'
-import { ChannelsView, IssuesView, SearchView, WebLink } from '@aibo/work-ui'
+import { ChannelsView, IssuesView, WebLink } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
 import {
+  Empty,
   Status,
   failure,
   localReview,
@@ -166,6 +169,11 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     [route.section, h.workspace.id]
   )
   const work: WorkViewProps & {
+    onReview?: (
+      source: { kind: 'issue' | 'thread'; id: string },
+      projectId?: string,
+      label?: string
+    ) => void
     onFocusChange: typeof onFocusChange
     onSubjectProjectChange: typeof h.setSubjectProject
   } = {
@@ -179,12 +187,19 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     onOpen: (...args) => {
       if (live.current) h.open(...args)
     },
-    onDelegate: h.writable
-      ? (prompt, id) => {
+    onReview: h.writable
+      ? (source, id, label) => {
           const p = id || h.projectId
           if (p) {
             if (h.projectId !== p) h.selectProject(p)
-            void h.ask(p, prompt)
+            void h.ask(
+              p,
+              source.kind === 'issue'
+                ? (label ?? '이') + ' 이슈를 검토해 줘.'
+                : '이 스레드를 검토해 줘.',
+              [],
+              { id: crypto.randomUUID(), delegation: source }
+            )
           } else h.notify('먼저 프로젝트를 선택하세요.')
         }
       : undefined,
@@ -197,14 +212,13 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
       : undefined
   }
   switch (route.section) {
-    case 'search':
-      return <SearchView {...work} />
     case 'issues':
       return <IssuesView {...work} />
     case 'channels':
       return (
         <ChannelsView
           {...work}
+          companionName={h.character?.manifest.displayName}
           initialChannelId={route.channelId}
           workspaceWide={route.workspaceWide}
           onChannelChange={h.setActiveChannel}
@@ -233,10 +247,10 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     case 'inbox':
     case 'apps':
     case 'arcadia':
-      if (!h.writable) return <p className="d-empty">워크스페이스 멤버만 확인할 수 있습니다.</p>
+      if (!h.writable) return <p className="d-empty">워크스페이스 멤버만 확인할 수 있어요.</p>
       if (route.section === 'inbox') return <Inbox queue={inbox} />
       if (route.section === 'apps') return <Apps />
-      return <Arcadia />
+      return localReview ? <MemoryRoom /> : <Arcadia />
   }
 }
 function StageHeader({
@@ -256,7 +270,7 @@ function StageHeader({
     <header className="d-row">
       <h2>{title}</h2>
       <span className="d-end" />
-      {project && (
+      {project && (filtered || projects.length > 1) && (
         <button aria-pressed={filtered} onClick={() => set(!filtered)}>
           {filtered && <Check />}
           {project.name}만 보기
@@ -303,7 +317,7 @@ function Inbox({ queue }: { queue: Queue }) {
         current.areaId !== target.areaId
       ) {
         reload()
-        notify('이 요청의 세션을 더 이상 열 수 없습니다.')
+        notify('이 요청의 세션을 더 이상 열 수 없어요.')
         return
       }
       focus(current.projectId, current.anchorId, current.areaId)
@@ -333,21 +347,21 @@ function Inbox({ queue }: { queue: Queue }) {
     opening.current?.abort()
     run(
       () => submit(id, () => client.request(root + '/approvals/' + id, post({ decision }))),
-      decision === 'approve' ? '승인했습니다.' : '거절했습니다.'
+      decision === 'approve' ? '승인했어요.' : '거절했어요.'
     )
   }
   return (
     <div className="d-scroll">
       <div className="d-page d-overview">
-        <StageHeader title="승인 및 인증" filtered={filtered} set={set} reload={reload} />
+        <StageHeader title="받은 편지함" filtered={filtered} set={set} reload={reload} />
         {(!pending || !codes) && <Status error={error} reload={reload} />}
         {pending && codes && !pending.length && !codes.length && (
-          <p className="d-row">
-            <CircleCheck />
-            {filtered && queue.count
-              ? '이 프로젝트에는 요청이 없습니다. 필터를 해제하면 다른 요청을 볼 수 있습니다.'
-              : '처리할 요청이 없습니다.'}
-          </p>
+          <Empty
+            sign={<CircleCheck />}
+            title={filtered && queue.count ? '이 프로젝트에는 없어요' : '기다리는 일이 없어요'}
+          >
+            <p>허락이 필요한 일이 생기면 여기에 모여요.</p>
+          </Empty>
         )}
         {pending?.map((a) => (
           <div className="d-card d-row d-request" key={a.id}>
@@ -385,14 +399,14 @@ function Inbox({ queue }: { queue: Queue }) {
               run(
                 () =>
                   submit(c.id, () => client.request('/api/auth/2fa/' + encodeURIComponent(c.id), init)),
-                '인증번호를 전달했습니다.'
+                '인증번호를 전달했어요.'
               )
             }}
           >
             <div>
               <b>{c.label}</b>
               <small>
-                {target(c)} · {date(c.expiresAt)}까지 · 이 기기에서 한 번만 입력할 수 있습니다.
+                {target(c)} · {date(c.expiresAt)}까지 · 이 기기에서 한 번만 입력할 수 있어요.
               </small>
             </div>
             <div className="d-row">
@@ -414,11 +428,10 @@ function Inbox({ queue }: { queue: Queue }) {
           </form>
         ))}
         {!filtered &&
-          (localReview ? (
-            <small>Google 캘린더와 Drive는 별도 서버에 연결해 사용하세요.</small>
-          ) : queue.loginChanged ? (
+          !localReview &&
+          (queue.loginChanged ? (
             <div className="d-row">
-              <p role="status">로그인 상태가 변경되었습니다. 이전 계정의 일정과 문서를 숨겼습니다.</p>
+              <p role="status">로그인 상태가 변경됐어요. 이전 계정의 일정과 문서를 숨겼어요.</p>
               <button onClick={() => location.reload()}>
                 <RefreshCw /> 페이지 새로고침
               </button>
@@ -457,7 +470,7 @@ function CalendarEvents({ timeZone, from, until, items }: Agenda) {
       <small tabIndex={-1} data-aibo-google="">
         {days(from, until)} · {timeZone}
       </small>
-      {!items.length && <p>예정된 일정이 없습니다.</p>}
+      {!items.length && <p>예정된 일정이 없어요.</p>}
       {items.map((event) => (
         <div className="d-card" key={event.id}>
           {webUrl(event.url) ? <WebLink href={webUrl(event.url)}>{event.title}</WebLink> : event.title}
@@ -538,7 +551,7 @@ function Google({
   useEffect(() => {
     if (!connect && events.data && files.data) setReauth(false)
   }, [connect, events.data, files.data, setReauth])
-  if (network !== 'online') return <p role="status">연결되면 Google 일정을 다시 불러옵니다.</p>
+  if (network !== 'online') return <p role="status">연결되면 Google 일정을 다시 불러와요.</p>
   if (changed) return null
   if (connect || unconfigured) {
     return (
@@ -589,7 +602,7 @@ function Google({
       {!files.data ? (
         <Status {...files} reload={reload} />
       ) : !files.data.length ? (
-        <p>최근 문서가 없습니다.</p>
+        <p>최근 문서가 없어요.</p>
       ) : (
         files.data.map((f) => (
           <div key={f.id} className="d-card d-row">
@@ -679,13 +692,13 @@ function MorningQuestion({
         const path = root + '/arcadia/questions/' + encodeURIComponent(question.id)
         await client.request(path, post({ decision }))
         setResolved(true)
-        notify(decision === 'accept' ? '규칙으로 저장했습니다.' : '질문을 넘겼습니다.')
+        notify(decision === 'accept' ? '규칙으로 저장했어요.' : '질문을 넘겼어요.')
       } catch (error) {
         if (error instanceof RequestError && error.code === 'evidence_changed') {
           setChanged(true)
         } else if (error instanceof RequestError && error.code === 'question_resolved') {
           setResolved(true)
-          notify('이미 처리한 질문입니다.')
+          notify('이미 처리한 질문이에요.')
         } else throw error
       } finally {
         setSaving(false)
@@ -704,11 +717,9 @@ function MorningQuestion({
       <div className="d-proposal">{question.proposedRuleMd}</div>
       <div className="d-row">
         {changed ? (
-          <p role="alert">
-            근거가 달라져 저장할 수 없습니다. 최근 기록을 확인하고 이 질문을 넘겨 주세요.
-          </p>
+          <p role="alert">근거가 달라져 저장할 수 없어요. 최근 기록을 확인하고 이 질문을 넘겨 주세요.</p>
         ) : (
-          <p>{evidence.length > 1 && '같은 요청이 반복됐습니다. '}앞으로 이 규칙을 적용할까요?</p>
+          <p>{evidence.length > 1 && '같은 요청이 반복됐어요. '}앞으로 이 규칙을 적용할까요?</p>
         )}
         <div className="d-row d-end">
           <button disabled={saving} onClick={() => decide('dismiss')}>
@@ -798,7 +809,7 @@ function Arcadia() {
               {!questions ? (
                 <Status reload={reload} />
               ) : !questions.length ? (
-                <p>새 질문이 없습니다.</p>
+                <p>새 질문이 없어요.</p>
               ) : (
                 questions.map(({ q: question, evidence, id }) => (
                   <MorningQuestion
@@ -816,7 +827,7 @@ function Arcadia() {
               {!rules ? (
                 <Status {...index} />
               ) : !rules.length ? (
-                <p>저장된 규칙이 없습니다.</p>
+                <p>저장된 규칙이 없어요.</p>
               ) : (
                 <ul className="d-records">
                   {rules.map((rule, i) => (
@@ -837,7 +848,7 @@ function Arcadia() {
               {!notes ? (
                 <Status {...n} />
               ) : !notes.length ? (
-                <p>아직 기록이 없습니다.</p>
+                <p>아직 기록이 없어요.</p>
               ) : (
                 <ol className="d-records">
                   {notes.map((v) => (
@@ -896,9 +907,7 @@ function WikiReader({ path }: { path: string }) {
       } else {
         const enabled = action === 'enable'
         await client.request(base, updated('PUT', { enabled }))
-        setMessage(
-          enabled ? '이 문서방의 읽기를 허용했습니다.' : '이 문서방의 읽기 허용을 해제했습니다.'
-        )
+        setMessage(enabled ? '이 문서방의 읽기를 허용했어요.' : '이 문서방의 읽기 허용을 해제했어요.')
       }
     } catch (error) {
       setMessage(
@@ -912,7 +921,7 @@ function WikiReader({ path }: { path: string }) {
   }
   return (
     <div className="d-stack">
-      <p>기본값은 꺼짐입니다. 서버에 연결된 문서방만 읽을 수 있습니다.</p>
+      <p>기본값은 꺼짐이에요. 서버에 연결된 문서방만 읽을 수 있어요.</p>
       <div className="d-row">
         <input
           aria-label="문서방 ID"
@@ -954,17 +963,17 @@ function WikiReader({ path }: { path: string }) {
       </form>
       {((room && !validRoom) || (name && !validName)) && (
         <small>
-          영문이나 숫자로 시작하고 영문, 숫자, 밑줄, 마침표, 콜론, 하이픈만 사용하세요. 최대 128자입니다.
+          영문이나 숫자로 시작하고 영문, 숫자, 밑줄, 마침표, 콜론, 하이픈만 사용하세요. 최대 128자예요.
         </small>
       )}
       {(message || busy) && <p role="status">{busy ? '처리 중…' : message}</p>}
-      {content !== undefined && <pre className="d-card">{content || '빈 문서입니다.'}</pre>}
+      {content !== undefined && <pre className="d-card">{content || '빈 문서예요.'}</pre>}
     </div>
   )
 }
 
 function Apps() {
-  const { root, projectId, focus } = useHost()
+  const { root, projectId, suggest } = useHost()
   const [filtered, set] = useState(false)
   const query = filtered && projectId ? '?projectId=' + encodeURIComponent(projectId) : ''
   const [revision, bump] = useState(0)
@@ -984,13 +993,25 @@ function Apps() {
         {!apps.data ? (
           <Status {...apps} />
         ) : !apps.data.length ? (
-          <section className="d-card d-stack">
-            <h3>{filtered ? '이 프로젝트에서 승격한 앱이 없습니다.' : '아직 등록된 앱이 없습니다.'}</h3>
-            <p>
-              아이보에게 필요한 도구를 부탁하세요. 보드에 도착한 도구를 전역 앱으로 승격할 수 있습니다.
-            </p>
-            {projectId && <button onClick={() => focus(projectId)}>프로젝트 보드 열기</button>}
-          </section>
+          <Empty
+            sign={<Blocks />}
+            title={filtered ? '이 프로젝트에는 없어요' : '필요한 도구를 말해 주세요'}
+          >
+            {!filtered && (
+              <>
+                <p>때마다 알아서 도는 작은 앱으로 만들어 여기에 둘게요.</p>
+                <div>
+                  {['마감이 다가온 이슈를 챙겨 줘', '프로젝트가 얼마나 진행됐는지 보여 줘'].map(
+                    (words) => (
+                      <button key={words} onClick={() => suggest(words)}>
+                        {words}
+                      </button>
+                    )
+                  )}
+                </div>
+              </>
+            )}
+          </Empty>
         ) : (
           apps.data.map((a) => <AppPanel key={a.id + ':' + revision} app={a} refresh={apps.reload} />)
         )}
@@ -1028,9 +1049,9 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
   const metric = app.manifest.mobileSheet.widgets.find((w) => w.type === 'progress')?.key
   const empty =
     metric === 'progress_ratio'
-      ? '집계할 이슈가 없습니다.'
+      ? '집계할 이슈가 없어요.'
       : metric === 'deadline_ratio'
-        ? '마감일이 있는 미해결 이슈가 없습니다.'
+        ? '마감일이 있는 미해결 이슈가 없어요.'
         : undefined
   const enabled = writable && app.enabled && !busy
   const schedule = app.manifest.schedule.replace(/^\*\/(\d+) \* \* \* \*$/, '$1분마다')
@@ -1090,10 +1111,10 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
               <p key={i}>
                 {w.label} ·{' '}
                 {w.key === 'spend_ratio'
-                  ? '오늘 정산 자료를 기다리고 있습니다.'
+                  ? '오늘 정산 자료를 기다리고 있어요.'
                   : empty && !app.lastRunAt
-                    ? '아직 확인하지 않았습니다.'
-                    : empty || '값을 확인할 수 없습니다.'}
+                    ? '아직 확인하지 않았어요.'
+                    : empty || '값을 확인할 수 없어요.'}
               </p>
             )
           if (w.type === 'progress')
@@ -1114,13 +1135,13 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
                 run(async () => {
                   await client.request(path + '/kv', updated('PATCH', { [w.key]: value }))
                   kv.reload()
-                }, '설정을 저장했습니다.')
+                }, '설정을 저장했어요.')
               }
             />
           )
         })
       )}
-      {error && <p role="alert">실행 결과를 확인하지 못했습니다. {error}</p>}
+      {error && <p role="alert">실행 결과를 확인하지 못했어요. {error}</p>}
       {result && !(empty && result.status === 'no_data') && (
         <pre role="status">
           직접 실행 결과 · {result.status ? appStatus(result.status) : '실행 완료'}

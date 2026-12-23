@@ -2,7 +2,7 @@
 // Tailscale. The foreground operator chooses a password, owns a second device
 // and explicitly sends a synthetic challenge to it. No real service is involved.
 import { execFileSync } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline/promises'
 import { stat } from 'node:fs/promises'
@@ -13,6 +13,7 @@ import { parseArgs } from 'node:util'
 import assert from 'node:assert/strict'
 import { orcaHost, pair } from '../../scripts/orca.ts'
 import { startVerification, verificationSite } from './verification.mjs'
+import { authAnchor, fixtureCommand } from './planner-fixture.ts'
 
 const { values } = parseArgs({
   options: {
@@ -70,9 +71,9 @@ async function main() {
     throw Error(
       '경로와 인증 정보 없이 비공개 Tailscale HTTPS origin을 입력하세요. --smoke는 로컬 전용입니다.'
     )
-  const preview = resolve('.cache/mobile-preview')
-  await stat(preview + '/index.html').catch(() => {
-    throw Error('먼저 npm run preview:mobile을 실행하세요.')
+  const phone = resolve('apps/mobile/dist')
+  await stat(phone + '/index.html').catch(() => {
+    throw Error('먼저 npm run build -w @aibo/mobile을 실행하세요.')
   })
   docker('volume', 'inspect', volume)
   assert.equal(docker('network', 'inspect', '--format', '{{.Internal}}', voice), 'true')
@@ -101,7 +102,7 @@ async function main() {
     '--mount',
     'type=volume,source=' + volume + ',target=/data/characters,readonly',
     '--mount',
-    'type=bind,source=' + preview + ',target=/aibo/apps/mobile/dist,readonly',
+    'type=bind,source=' + phone + ',target=/aibo/apps/mobile/dist,readonly',
     '-p',
     '127.0.0.1:4311:4310',
     '-e',
@@ -116,7 +117,7 @@ async function main() {
     'HOST=0.0.0.0',
     '-e',
     'VOICE_URL=http://aibo-voice-worker:8000',
-    process.env.AIBO_STAGE_IMAGE ?? 'aibo-aibo-core'
+    ...fixtureCommand(process.env.AIBO_STAGE_IMAGE ?? 'aibo-aibo-core', 'issue')
   )
   let socket, input
   try {
@@ -162,13 +163,9 @@ async function main() {
     const root = space + '/projects/' + p
     await api(space + '/characters', { handle })
     await api(space + '/characters/' + handle + '/activate', {})
-    await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
-    const { anchorId } = await api(root + '/instructions', {
-      id: randomUUID(),
-      projectId: p,
-      prompt: '시험용 인증 확인 작업을 시작해 줘'
-    })
-    const anchor = { id: anchorId }
+    const issue = await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
+    assert.equal(issue.issueKey, 'DR-1')
+    const anchor = await authAnchor(api, space, p, 'issue')
     await api(
       root + '/tabs',
       {
@@ -213,6 +210,7 @@ async function main() {
       await api('/api/auth/2fa/' + challengeId, { code: '000000' })
       for (let i = 0; i < 10 && count() === 0; i++) await delay(150)
       assert.equal(count(), 1)
+      assert.equal((await api(root + '/anchors')).find((a) => a.id === anchor.id)?.status, 'active')
       if (host) {
         const sessions = root + '/terminal/sessions'
         const { id } = await api(sessions, {})
@@ -227,15 +225,15 @@ async function main() {
       console.log(
         '임시 환경에서 두 세션과 입력 삭제 확인' +
           (host ? ' 및 오르카 pwd 실행' : '') +
-          ' · 휴대폰 실측 제외'
+          ' · 모의 모델 사용, 자연어 이해와 휴대폰 실측 제외'
       )
       return
     }
     credentials.password = ''
     console.log('임시 환경이 준비됐습니다. 별도 비공개 라우팅이 필요하면 지금 연결하세요.')
-    console.log(origin + '/mobile/?field=1', email)
+    console.log(origin + '/mobile/', email)
     console.log(
-      '로그인 후 음성으로 “남은 이슈 알려 줘”를 요청하세요. 인증 시험에는 실제 인증번호를 쓰지 마세요.'
+      '모의 모델은 발화와 무관하게 DR-1을 열고 시험용 답변을 재생합니다. 실제 모델의 언어 이해는 별도 검증하세요. 인증 시험에는 실제 인증번호를 쓰지 마세요.'
     )
     if (host) console.log('오르카 시험 명령은 pwd 및 git status --short만 지원합니다.')
     input = createInterface({ input: process.stdin, output: process.stdout, historySize: 0 })
@@ -257,7 +255,7 @@ async function main() {
         try {
           await api(path, { tabId: 'test', deviceId: phones[0].id })
           console.log(
-            '휴대폰 브리핑에서 승인하고 시험용 숫자 여섯 개를 입력하세요. 만료 시험은 120초를 기다리세요.'
+            '휴대폰의 ‘오늘’에서 허용하고 시험용 숫자 여섯 개를 입력하세요. 만료 시험은 120초를 기다리세요.'
           )
         } catch {
           console.log('대기 중인 요청이나 기기 연결을 확인하세요.')

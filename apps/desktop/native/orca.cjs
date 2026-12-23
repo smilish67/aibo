@@ -54,7 +54,7 @@ function installLifecycle(win, maximized, file) {
   win.once('closed', () => clearTimeout(fallback))
 
   // Capture the last window before teardown can emit minimum-size bounds.
-  win.once('close', () => {
+  win.on('close', () => {
     if (!revealed || win.isFullScreen() || win.isMinimized()) return
     const bounds = win.getNormalBounds()
     if (bounds.width <= 600 || bounds.height <= 400) return

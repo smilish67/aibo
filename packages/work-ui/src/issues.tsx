@@ -42,9 +42,9 @@ function Workspace(p: Props) {
         <div className="pl-empty">
           {error || data ? (
             <>
-              <p role="alert">프로젝트를 불러올 수 없습니다. 접근 권한과 연결을 확인하세요.</p>
+              <p role="alert">프로젝트를 불러올 수 없어요. 접근 권한과 연결을 확인하세요.</p>
               <button onClick={refresh}>다시 시도</button>
-              {scope && <button onClick={() => setScope('')}>전체 워크스페이스</button>}
+              {scope && <button onClick={() => setScope('')}>모든 프로젝트</button>}
             </>
           ) : (
             '불러오는 중…'
@@ -100,16 +100,16 @@ function Issues({ args }: { args: Parameters<typeof useController> }) {
             <Intake />
           ) : c.data.error ? (
             <div className="pl-empty">
-              <p role="alert">이슈를 불러오지 못했습니다.</p>
+              <p role="alert">이슈를 불러오지 못했어요.</p>
               <button onClick={c.reload}>다시 시도</button>
             </div>
           ) : !c.data.data ? (
             <div className="pl-empty">이슈 불러오는 중…</div>
           ) : !c.project ? (
-            <div className="pl-empty">프로젝트가 없습니다.</div>
+            <div className="pl-empty">프로젝트가 없어요.</div>
           ) : !c.rows.length && c.view.layout !== 'kanban' && c.view.layout !== 'calendar' ? (
             <div className="pl-empty">
-              {c.all.length ? '조건에 맞는 이슈가 없습니다.' : '표시할 이슈가 없습니다.'}
+              {c.all.length ? '조건에 맞는 이슈가 없어요.' : '표시할 이슈가 없어요.'}
               <QuickAdd />
             </div>
           ) : (

@@ -3,6 +3,9 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { WebSocket } from 'ws'
 import { connect, sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
@@ -10,29 +13,41 @@ import type { Actor, Context } from '../src/contract.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { assistant } from '../src/assistant/index.ts'
+import type { Planner } from '../src/assistant/brain-tools.ts'
+import { parseCall, type Arguments, type Decision } from '../src/assistant/toolkit.ts'
 import { Project, ServerEvent, Workspace } from '@aibo/protocol'
 
 delete process.env.PUBLIC_ORIGIN
 for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
 
-async function fixture(t: TestContext, includeAssistant = false, includeDesk = false) {
+function calendar(
+  range: Arguments<'calendar'>['range'],
+  options: Omit<Arguments<'calendar'>, 'range'> = {}
+): Decision {
+  return { name: 'calendar', args: { range, ...options } }
+}
+
+const reply = (text: string): Decision => ({ name: 'reply', text })
+
+async function fixture(t: TestContext, mode?: 'scripted' | 'model', includeDesk = false) {
   const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
   let ctx!: Context
+  let next: Decision | undefined
+  const publicHistory: string[] = []
+  const decide: Planner = async (_actor, turn) => {
+    assert(next, 'Unexpected planner call')
+    const decision = next
+    next = undefined
+    assert.equal(turn.history.length, publicHistory.length, 'Private turns must stay out of history')
+    assert(turn.history.every((entry, i) => entry.content === publicHistory[i]))
+    if (decision.name === 'reply') publicHistory.push(turn.prompt, decision.text)
+    return decision
+  }
+  const synth = async () => assert.fail('Unexpected synthesis of private data')
   const app = await createApp(db, [
     installSecurity,
     ...(includeDesk ? [installDesk] : []),
-    ...(includeAssistant
-      ? [
-          assistant({}, async (_actor, request) => {
-            assert.equal(
-              request.history.length,
-              0,
-              'Google summaries must stay out of the model history'
-            )
-            return 'model response'
-          })
-        ]
-      : []),
+    ...(mode === 'scripted' ? [assistant({}, synth, decide)] : mode ? [assistant()] : []),
     async (c) => {
       ctx = c
     }
@@ -89,7 +104,20 @@ async function fixture(t: TestContext, includeAssistant = false, includeDesk = f
     assert.equal(ready.type, 'ws:ready')
     return ws
   }
-  return { db, ctx, api, account, login, request, socket }
+  async function instruct(
+    path: string,
+    cookie: string,
+    projectId: string,
+    prompt: string,
+    decision: Decision
+  ) {
+    assert.equal(next, undefined)
+    next = decision
+    const result = await api(path, cookie, 'POST', { projectId, id: randomUUID(), prompt })
+    assert.equal(next, undefined, 'Expected a planner call')
+    return result
+  }
+  return { db, ctx, api, account, login, request, socket, instruct, base }
 }
 async function message(ws: WebSocket) {
   const [raw] = await once(ws, 'message', { signal: AbortSignal.timeout(3000) })
@@ -457,7 +485,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   t.after(() => {
     for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
   })
-  const f = await fixture(t, true)
+  const f = await fixture(t, 'scripted')
   const a = await f.account()
   const other = await f.login(a.login)
   const original = globalThis.fetch
@@ -469,10 +497,12 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
     exchanges = 0,
     refreshes = 0
   let mode: 'normal' | 'offline' | 'revoked' = 'normal'
+  let googleRequests = 0
   let range: 'today' | 'week' = 'today'
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
     if (url.hostname === '127.0.0.1') return original(input, init)
+    googleRequests++
     assert.equal(init.redirect, 'error')
     if (url.href === 'https://oauth2.googleapis.com/token') {
       assert.equal(init.method, 'POST')
@@ -488,6 +518,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
       return Response.json({ access_token: renewed, expires_in: 3600 })
     }
     assert.equal(url.origin, 'https://www.googleapis.com')
+    assert.equal(init.method ?? 'GET', 'GET')
     assert(new Headers(init.headers).get('Authorization') === 'Bearer ' + renewed)
     if (mode === 'offline') return new Response(null, { status: 503 })
     if (mode === 'revoked') return new Response(null, { status: 401 })
@@ -549,29 +580,27 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
     { id: 'doc', name: '문서', url: 'https://docs.google.com/doc' }
   ])
   const project = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '검토', keyPrefix: 'DR' })
-  const ask = async (prompt: string) =>
-    (
-      await f.api(a.path + '/projects/' + project.id + '/instructions', a.cookie, 'POST', {
-        projectId: project.id,
-        id: randomUUID(),
-        prompt
-      })
-    ).text
+  const path = a.path + '/projects/' + project.id + '/instructions'
+  const ask = async (prompt: string, decision: Decision) =>
+    (await f.instruct(path, a.cookie, project.id, prompt, decision)).text
   const personalLog: string[] = []
   f.ctx.hooks.transcript = async (_actor, _session, event) => {
     if (event.role === 'assistant') personalLog.push(String(event.text))
   }
   range = 'today'
-  assert.match(await ask('오늘 회의 일정 알려 줘'), /오전 10:00 · 일정\n종일/)
+  assert.match(await ask('오늘 회의 일정 알려 줘', calendar('today')), /오전 10:00 · 일정\n종일/)
   range = 'week'
-  assert.match(await ask('이번 주 일정'), /이번 주 일정은 2건/)
-  assert.match(await ask('다음 일정이 언제야?'), /오전 10:00/)
-  assert.match(await ask('최근 Drive 문서 보여줘'), /1\. 문서/)
-  assert.match(await ask('회의 일정 바꿔줘'), /읽기 전용/)
+  assert.match(await ask('이번 주 일정', calendar('week')), /이번 주 일정은 2건/)
+  assert.match(await ask('다음 일정이 언제야?', calendar('next')), /오전 10:00/)
+  assert.match(await ask('최근 Drive 문서 보여줘', calendar('drive')), /1\. 문서/)
   assert.ok(personalLog.length >= 4)
   assert.doesNotMatch(personalLog.join(' '), /오전 10:00|종일|1\. 문서|docs\.google/)
 
-  assert.equal(await ask('안녕'), 'model response')
+  const before = googleRequests
+  assert.equal(parseCall('calendar', { range: 'today', action: 'update' }), undefined)
+  assert.match(await ask('회의 일정 바꿔줘', reply('일정은 읽기 전용이에요.')), /읽기 전용/)
+  assert.equal(await ask('안녕', reply('model response')), 'model response')
+  assert.equal(googleRequests, before)
   assert.equal(refreshes, 1)
   const row = await f.db.one<{ token_ciphertext: string }>(
     sql`SELECT token_ciphertext FROM google_connections WHERE user_id=${a.actor.user.id}`
@@ -579,7 +608,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   assert(row && ![access, renewed, refresh].some((raw) => row.token_ciphertext.includes(raw)))
   mode = 'offline'
   await f.api('/google/drive', a.cookie, 'GET', undefined, 503)
-  assert.match(await ask('최근 문서 보여 줘'), /연결할 수 없어요/)
+  assert.match(await ask('최근 문서 보여 줘', calendar('drive')), /연결할 수 없어요/)
   mode = 'revoked'
   const ws = await f.socket(a.cookie, a.actor.workspaceId)
   const notice = message(ws)
@@ -587,7 +616,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
     code: 'google_reauth'
   })
   assert.equal((await notice).type, 'google:reauth')
-  assert.match(await ask('다음 회의 알려 줘'), /다시 연결/)
+  assert.match(await ask('다음 회의 알려 줘', calendar('next')), /다시 연결/)
   await f.api(a.path, a.cookie)
   await f.db.rows(
     sql`UPDATE google_connections SET token_ciphertext='invalid' WHERE user_id=${a.actor.user.id}`
@@ -630,7 +659,7 @@ test('configured HTTPS cookie and CSRF checks reject missing browser origins and
 })
 
 test('workspace members share project notes but never receive another person’s anchor over HTTP or WS', async (t) => {
-  const f = await fixture(t, true, true)
+  const f = await fixture(t, 'scripted', true)
   const a = await f.account(),
     b = await f.account()
   const p = Project.parse(await f.api(a.path + '/projects', a.cookie, 'POST', { name: '자료 정리' }))
@@ -645,11 +674,13 @@ test('workspace members share project notes but never receive another person’s
   other.on('message', (data) => peer.push(ServerEvent.parse(JSON.parse(data.toString()))))
   for (const areaId of ['main', area.id]) {
     const suffix = areaId === 'main' ? '' : '?area=' + areaId
-    const result = await f.api(root + '/instructions' + suffix, a.cookie, 'POST', {
-      id: randomUUID(),
-      projectId: p.id,
-      prompt: '개인 검토 작업을 시작해 줘'
-    })
+    const result = await f.instruct(
+      root + '/instructions' + suffix,
+      a.cookie,
+      p.id,
+      '개인 검토 작업을 시작해 줘',
+      { name: 'work', args: { action: 'start' } }
+    )
     assert.ok(result.anchorId)
     const card = (await f.api(root + '/board' + suffix, a.cookie)).find(
       (c: { id: string }) => c.id === result.anchorId
@@ -759,7 +790,12 @@ test('Google browser handoff returns to the inbox without leaking or replaying t
   assert.equal(google.exchanges, 3)
 })
 
-async function agendaFixture(t: TestContext, at: string, timeZone: string) {
+async function agendaFixture(
+  t: TestContext,
+  at: string,
+  timeZone: string,
+  mode: 'scripted' | 'unconfigured' | ((init: RequestInit) => Promise<Response>) = 'scripted'
+) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(at) })
   const env = process.env
   process.env = {
@@ -769,29 +805,49 @@ async function agendaFixture(t: TestContext, at: string, timeZone: string) {
     GOOGLE_REDIRECT_URI: 'http://127.0.0.1:4310/api/google/callback',
     AIBO_TIMEZONE: timeZone
   }
+  delete process.env.AIBO_DESKTOP_TOKEN
+  delete process.env.AIBO_MODEL_URL
+  delete process.env.AIBO_MODEL
+  delete process.env.AIBO_MODEL_KEY
+  delete process.env.AIBO_MODEL_TOOLS
+  const endpoint = 'https://calendar-model.invalid/v1/chat/completions'
+  if (typeof mode === 'function') {
+    process.env.AIBO_MODEL_URL = endpoint
+    process.env.AIBO_MODEL = 'review-fixture'
+  }
+  const data = await mkdtemp(join(tmpdir(), 'aibo-agenda-'))
+  process.env.DATA_ROOT = data
   t.after(() => {
     process.env = env
   })
-  const f = await fixture(t, true)
+  const f = await fixture(t, mode === 'scripted' ? mode : 'model')
+  t.after(() => rm(data, { recursive: true, force: true }))
   const a = await f.account()
   const p = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '일정 확인', keyPrefix: 'AG' })
   const path = a.path + '/projects/' + p.id + '/instructions'
-  const ask = (prompt: string, cookie = a.cookie, status = 200) =>
+  const ask = (prompt: string, decision: Decision) => f.instruct(path, a.cookie, p.id, prompt, decision)
+  const request = (prompt: string, cookie: string, status = 200) =>
     f.api(path, cookie, 'POST', { projectId: p.id, id: randomUUID(), prompt }, status)
   const original = globalThis.fetch
   const calls: URLSearchParams[] = []
   const google = {
     exchanges: 0,
+    requests: 0,
+    files: [] as { id: string; name: string }[],
     events: (_params: URLSearchParams): Response | Promise<Response> => Response.json({ items: [] })
   }
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
-    if (url.hostname === '127.0.0.1') return original(input, init)
+    if (url.origin === f.base) return original(input, init)
+    if (url.href === endpoint && typeof mode === 'function') return mode(init)
+    google.requests++
     assert.equal(init.redirect, 'error')
     if (url.href === 'https://oauth2.googleapis.com/token') {
       google.exchanges++
       return Response.json({ access_token: randomUUID(), refresh_token: randomUUID(), expires_in: 3600 })
     }
+    if (url.origin + url.pathname === 'https://www.googleapis.com/drive/v3/files')
+      return Response.json({ files: google.files })
     assert.equal(
       url.origin + url.pathname,
       'https://www.googleapis.com/calendar/v3/calendars/primary/events'
@@ -802,13 +858,321 @@ async function agendaFixture(t: TestContext, at: string, timeZone: string) {
     calls.push(url.searchParams)
     return google.events(url.searchParams)
   })
-  assert.match((await ask('내일 일정')).text, /다시 연결/)
+  if (mode === 'scripted') assert.match((await ask('내일 일정', calendar('tomorrow'))).text, /다시 연결/)
   const start = await f.request('/google/start', a.cookie)
   const state = new URL(start.headers.get('location')!).searchParams.get('state')
   const callback = await f.request('/google/callback?code=fixture&state=' + state, a.cookie)
   assert.equal(callback.status, 302)
-  return { ask, google, calls, f, a }
+  return { ask, request, google, calls, f, a, projectId: p.id }
 }
+
+// Script only the response order. The real planner, tool executor and separate
+// synthesis request all cross the transport boundary. Never print request data.
+async function calendarReview(t: TestContext) {
+  const meeting = 'Orchid-Workshop'
+  const file = 'Cobalt-Brief.pdf'
+  const interpretation = 'Orchid-Conclusion'
+  const replies: (() => object | Promise<object>)[] = []
+  const phases: string[] = []
+  const evidence: string[][] = []
+  const hidden = ['other-event', 'private-link', 'event-metadata', file, '１２３', 'hidden-value']
+  const privateValues = [meeting, interpretation, ...hidden]
+  const disclosures: string[] = []
+  const { f, a, google, projectId } = await agendaFixture(
+    t,
+    '2026-03-07T20:00:00Z',
+    'Asia/Seoul',
+    async (init) => {
+      const body = String(init.body)
+      const { tools, messages } = JSON.parse(body)
+      const last = messages.at(-1)
+      const restricted = last.role === 'user' ? privateValues : hidden
+      if (!tools || restricted.some((value) => body.includes(value)))
+        disclosures.push('unscoped model request ' + (phases.length + 1))
+      phases.push(last.role)
+      if (last.role === 'tool') {
+        const source = JSON.parse(last.content).observation?.evidence
+        if (source) {
+          if (source.source !== 'calendar' || source.visibility !== 'personal')
+            disclosures.push('unexpected type or scope')
+          evidence.push(source.excerpts)
+        }
+      }
+      const next = replies.shift()
+      if (!next) return new Response(null, { status: 500 })
+      const message = await next()
+      return Response.json({
+        choices: [{ message, finish_reason: 'tool_calls' in message ? 'tool_calls' : 'stop' }]
+      })
+    }
+  )
+  const event = {
+    id: 'event-metadata',
+    summary: meeting + ' １２３ ４５６ 비밀번호: hidden-value',
+    start: { dateTime: '2026-03-09T10:15:00+09:00' },
+    end: { dateTime: '2026-03-09T11:30:00+09:00' },
+    htmlLink: 'https://calendar.google.com/event?eid=private-link'
+  }
+  google.files.push({ id: 'brief', name: file })
+  google.events = () =>
+    Response.json({
+      items: [
+        event,
+        {
+          ...event,
+          id: 'later',
+          summary: 'other-event',
+          start: { dateTime: '2026-03-09T14:00:00+09:00' },
+          end: { dateTime: '2026-03-09T15:00:00+09:00' }
+        }
+      ]
+    })
+  const access = a.path + '/assistant/read-access'
+  const project = a.path + '/projects/' + projectId
+  const api = (path: string, method = 'GET', data?: object, status = 200) =>
+    f.api(path, a.cookie, method, data, status)
+  const decide = (id: string, decision: 'once' | 'deny' | 'allow' | 'skip', status = 200) =>
+    api(access + '/' + id, 'POST', { decision }, status)
+  function tool(name: 'calendar' | 'speak', args: object) {
+    const call = {
+      id: randomUUID(),
+      type: 'function',
+      function: { name, arguments: JSON.stringify(args) }
+    }
+    replies.push(() => ({ tool_calls: [call] }))
+  }
+  const schedule = () =>
+    tool('calendar', { range: 'tomorrow', onlyNext: true, detail: true, explain: true })
+  const finish = () => replies.push(() => ({ content: 'Done' }))
+  async function stream(prompt = '내일 첫 약속에 맞춰 무엇을 준비하면 좋을까?') {
+    const response = await fetch(f.base + '/api' + project + '/instructions', {
+      method: 'POST',
+      headers: {
+        origin: f.base,
+        cookie: a.cookie,
+        'Content-Type': 'application/json',
+        Accept: 'application/x-ndjson'
+      },
+      body: JSON.stringify({ projectId, id: randomUUID(), prompt }),
+      signal: AbortSignal.timeout(10000)
+    })
+    assert.equal(response.status, 200)
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    return async (type: string) => {
+      while (!buffer.includes('\n')) {
+        const part = await reader.read()
+        assert.ok(!part.done)
+        buffer += part.value
+      }
+      const end = buffer.indexOf('\n')
+      const frame = JSON.parse(buffer.slice(0, end))
+      if (type === 'read-access')
+        assert.ok(
+          !privateValues.some((value) => JSON.stringify(frame).includes(value)),
+          'Private approval preview'
+        )
+      buffer = buffer.slice(end + 1)
+      assert.equal(frame.type, type)
+      if (type === 'result' || type === 'error') {
+        assert.ok(!buffer && (await reader.read()).done)
+        assert.equal(replies.length, 0)
+      }
+      return frame
+    }
+  }
+  async function checkPrivacy(localSummary = false) {
+    assert.deepEqual(disclosures, [], 'Unexpected private data in model requests')
+    const path = project + '/conversation'
+    const history = JSON.stringify(await api(path))
+    assert.ok(
+      ![meeting, ...hidden].some((value) => history.includes(value)),
+      'Raw source in saved conversation'
+    )
+    assert.equal(
+      history.includes(interpretation),
+      localSummary,
+      'Only the authorized local device may restore the short answer'
+    )
+    if (localSummary) {
+      const other = await f.login(a.login)
+      const replay = await f.api(path, other.cookie)
+      assert.ok(!privateValues.some((value) => JSON.stringify(replay).includes(value)))
+    }
+  }
+  return {
+    f,
+    a,
+    event,
+    meeting,
+    interpretation,
+    replies,
+    phases,
+    evidence,
+    access,
+    api,
+    decide,
+    tool,
+    schedule,
+    finish,
+    stream,
+    checkPrivacy
+  }
+}
+
+test('Calendar approval binds to one device and turn and exposes only the requested event to synthesis', async (t) => {
+  const r = await calendarReview(t)
+  const other = await r.f.login(r.a.login)
+  const settings = await r.api(r.access)
+  r.tool('speak', { text: '확인할게요.' })
+  r.schedule()
+  r.replies.push(() => ({ content: r.interpretation }))
+  const next = await r.stream()
+  await next('speak')
+  const ticket = await next('read-access')
+  assert.equal(ticket.category, 'calendar')
+  assert.equal(ticket.provider, settings.provider)
+  assert.ok(
+    ticket.provider.includes('calendar-model.invalid') && ticket.provider.includes('review-fixture')
+  )
+  await r.f.api(r.access + '/' + ticket.id, other.cookie, 'POST', { decision: 'allow' }, 404)
+  assert.deepEqual(r.phases, ['user', 'tool'])
+  await r.decide(ticket.id, 'once')
+  assert.ok((await next('result')).result.text === r.interpretation)
+  assert.deepEqual(r.phases, ['user', 'tool', 'tool'])
+  assert.equal(r.evidence[0].length, 1)
+  assert.ok(r.evidence[0][0].includes(r.meeting) && r.evidence[0][0].includes('10:15'))
+  await r.decide(ticket.id, 'allow', 404)
+  assert.deepEqual((await r.api(r.access)).controls, { calendar: 'ask', file: 'ask', channel: 'ask' })
+  r.schedule()
+  r.finish()
+  const retry = await r.stream()
+  const again = await retry('read-access')
+  assert.notEqual(again.id, ticket.id)
+  await r.decide(again.id, 'deny')
+  await retry('result')
+  assert.equal((await r.api(r.access)).controls.calendar, 'deny')
+  r.schedule()
+  r.finish()
+  const denied = await r.stream()
+  await denied('result')
+  assert.deepEqual(r.phases.slice(3), ['user', 'tool', 'user', 'tool'])
+  await r.checkPrivacy()
+})
+
+test('A calendar grant cannot authorize Drive in the same turn', async (t) => {
+  const r = await calendarReview(t)
+  r.schedule()
+  r.tool('calendar', { range: 'drive', explain: true })
+  r.finish()
+  const next = await r.stream('내일 첫 약속과 최근 자료를 각각 보고 준비할 점을 짚어 줘.')
+  const calendar = await next('read-access')
+  assert.equal(calendar.category, 'calendar')
+  await r.decide(calendar.id, 'allow')
+  const file = await next('read-access')
+  assert.equal(file.category, 'file')
+  assert.notEqual(file.id, calendar.id)
+  assert.deepEqual(r.phases, ['user', 'tool'])
+  await r.decide(file.id, 'deny')
+  await next('result')
+  assert.deepEqual((await r.api(r.access)).controls, { calendar: 'allow', file: 'deny', channel: 'ask' })
+  assert.deepEqual(r.phases, ['user', 'tool', 'tool'])
+  await r.checkPrivacy()
+})
+
+test('A follow-up scope suggested after reading asks again even on a trusted device, and skip keeps preferences', async (t) => {
+  const r = await calendarReview(t)
+  const { binding } = await r.api(r.access)
+  await r.api(r.access, 'PUT', { binding, category: 'file', policy: 'allow' })
+  r.schedule()
+  r.tool('calendar', { range: 'drive', explain: true })
+  r.finish()
+  const next = await r.stream()
+  await r.decide((await next('read-access')).id, 'once')
+  const file = await next('read-access')
+  assert.equal(file.category, 'file')
+  assert.match(file.subject, /Drive/)
+  await r.decide(file.id, 'skip')
+  await next('result')
+  assert.equal(r.evidence.length, 1)
+  assert.deepEqual((await r.api(r.access)).controls, { channel: 'ask', file: 'allow', calendar: 'ask' })
+  await r.checkPrivacy()
+})
+
+test('Revocation during calendar synthesis discards the delayed answer', async (t) => {
+  const r = await calendarReview(t)
+  r.schedule()
+  r.replies.push(async () => {
+    const { binding } = await r.api(r.access)
+    await r.api(r.access, 'PUT', { binding, category: 'calendar', policy: 'deny' })
+    return { content: r.interpretation }
+  })
+  const next = await r.stream()
+  await r.decide((await next('read-access')).id, 'allow')
+  const result = await next('result')
+  assert.equal((await r.api(r.access)).controls.calendar, 'deny')
+  assert.ok(r.evidence[0][0].includes(r.meeting))
+  assert.ok(!JSON.stringify(result).includes(r.interpretation))
+  assert.deepEqual(r.phases, ['user', 'tool'])
+  await r.checkPrivacy()
+})
+
+test('Downgrade to guest while the model reads a schedule prevents delivery', async (t) => {
+  const r = await calendarReview(t)
+  const { workspaceId, user } = r.a.actor
+  r.schedule()
+  r.replies.push(async () => {
+    await r.f.db.rows(sql`UPDATE workspace_members SET role='guest'
+      WHERE workspace_id=${workspaceId} AND user_id=${user.id}`)
+    return { content: r.interpretation }
+  })
+  const next = await r.stream()
+  await r.decide((await next('read-access')).id, 'once')
+  const error = await next('error')
+  assert.equal(error.status, 403)
+  assert.deepEqual(r.phases, ['user', 'tool'])
+  assert.ok(r.evidence[0][0].includes(r.meeting))
+  assert.ok(
+    !JSON.stringify(error).includes(r.meeting) && !JSON.stringify(error).includes(r.interpretation)
+  )
+})
+
+test('Calendar meeting passcodes never reach synthesis, including after remembered approval', async (t) => {
+  const r = await calendarReview(t)
+  // Separate titles so masking the rest of one line cannot hide a missed credential on another.
+  for (const [index, label] of ['Passcode: ', '암호: ', '비밀번호 '].entries()) {
+    r.event.summary = r.meeting + ' ' + label + 'hidden-value'
+    r.schedule()
+    r.replies.push(() => ({ content: r.interpretation }))
+    const next = await r.stream()
+    if (index === 0) await r.decide((await next('read-access')).id, 'allow')
+    assert.equal((await next('speak')).text, r.interpretation)
+    await next('result')
+  }
+  assert.equal(r.evidence.length, 3)
+  assert.ok(r.evidence.every((lines) => lines[0].includes(r.meeting)))
+  await r.checkPrivacy(true)
+  const { binding } = await r.api(r.access)
+  await r.api(r.access, 'PUT', { binding, category: 'calendar', policy: 'deny' })
+  await r.checkPrivacy()
+})
+
+test('Without a model, a linked calendar stays untouched and the reply points to model settings', async (t) => {
+  const { request, a, google, calls } = await agendaFixture(
+    t,
+    '2026-03-07T20:00:00Z',
+    'Asia/Seoul',
+    'unconfigured'
+  )
+  assert.equal(google.exchanges, 1)
+  const before = google.requests
+  const result = await request('내일 일정', a.cookie)
+  assert.match(result.text, /연결된 모델이 없어요/)
+  assert.equal(result.links[0].kind, 'settings')
+  assert.equal(result.links[0].page, 'brain')
+  assert.equal(google.requests, before)
+  assert.equal(calls.length, 0)
+})
 
 test('Hosted agenda uses local windows, completes pagination and isolates sessions and relinks', async (t) => {
   const { ask, google, calls, f, a } = await agendaFixture(t, '2026-03-07T20:00:00Z', 'America/New_York')
@@ -901,7 +1265,7 @@ test('Hosted agenda uses local windows, completes pagination and isolates sessio
     return paused.then((response) => response.clone())
   }
   const pending = f.request(tomorrow, a.cookie)
-  const spoken = ask('내일 일정')
+  const spoken = ask('내일 일정', calendar('tomorrow'))
   await started
   const start = await f.request('/google/start', a.cookie)
   const state = new URL(start.headers.get('location')!).searchParams.get('state')
@@ -952,11 +1316,14 @@ test('Sunday night: tomorrow, next week and the next start cross a local year bo
               }
             ]
     })
-  const tomorrow = await ask('내일 약속 있어?')
+  const tomorrow = await ask('내일 약속 있어?', calendar('tomorrow'))
   assert.match(tomorrow.text, /내일 일정은 1건.*01\/01\(월\)\n종일 · 휴무/)
   assert.equal(tomorrow.links, undefined)
-  assert.match((await ask('다음주 회의 일정')).text, /다음 주 일정은 1건.*01\/07\(일\)/)
-  const next = await ask('다음 일정이 언제야?')
+  assert.match(
+    (await ask('다음주 회의 일정', calendar('nextWeek'))).text,
+    /다음 주 일정은 1건.*01\/07\(일\)/
+  )
+  const next = await ask('다음 일정이 언제야?', calendar('next'))
   assert.match(next.text, /01\/01\(월\) 종일 · 휴무/)
   assert.doesNotMatch(next.text, /이미 시작|진행 중/)
   assert.deepEqual(
@@ -968,9 +1335,10 @@ test('Sunday night: tomorrow, next week and the next start cross a local year bo
       [monday, '2024-01-07T15:00:00.000Z']
     ]
   )
-  assert.match((await ask('오늘 다음 일정')).text, /오늘.*없어요/)
+  const nextToday = await ask('오늘 남은 일정 중 다음 것은?', calendar('today', { onlyNext: true }))
+  assert.match(nextToday.text, /오늘.*없어요/)
   assert.equal(calls.length, 5)
-  const today = await ask('오늘 일정')
+  const today = await ask('오늘 일정', calendar('today'))
   assert.equal(today.links[0].section, 'inbox')
   assert.equal(today.links[0].kind, 'section')
   assert(!today.reveal)
@@ -983,18 +1351,22 @@ test('Sunday night: tomorrow, next week and the next start cross a local year bo
     }
     return Response.json({ items: [holiday] })
   }
-  assert.match((await ask('calendar tomorrow')).text, /종일 · 휴무/)
+  assert.match((await ask('calendar tomorrow', calendar('tomorrow'))).text, /종일 · 휴무/)
   assert.deepEqual(
     calls.slice(before).map((q) => q.get('timeMin')),
     [monday, monday]
   )
   assert.equal(google.exchanges, 2)
   await f.api('/google/calendar?range=tomorrow', a.cookie, 'GET', undefined, 400)
-  assert.equal((await ask('안녕')).text, 'model response')
+  assert.equal((await ask('안녕', reply('model response'))).text, 'model response')
 })
 
 test('Agenda details refetch every page, bound the reply and recover from denial without stale titles', async (t) => {
-  const { ask, google, calls, f } = await agendaFixture(t, '2026-03-07T20:00:00Z', 'America/New_York')
+  const { ask, request, google, calls, f } = await agendaFixture(
+    t,
+    '2026-03-07T20:00:00Z',
+    'America/New_York'
+  )
   const entries = Array.from({ length: 11 }, (_, i) => ({
     id: String(i),
     summary: '검토 ' + (i + 1),
@@ -1011,32 +1383,41 @@ test('Agenda details refetch every page, bound the reply and recover from denial
           }
     )
   google.events = good
-  const brief = await ask('내일 일정')
+  const brief = await ask('내일 일정', calendar('tomorrow'))
   assert.match(brief.text, /11건.*03\/08\(일\).*오전 3:00 · 검토 1.*내일 일정 전체/s)
   assert.doesNotMatch(brief.text, /검토 3/)
   assert.equal(calls[0].get('timeMin'), '2026-03-08T05:00:00.000Z')
   assert.equal(calls[0].get('timeMax'), '2026-03-09T04:00:00.000Z')
   assert.equal(calls[1].get('pageToken'), 'more')
   const peer = await f.account()
-  await ask('내일 일정 전체', peer.cookie, 403)
-  assert.match((await ask('내일 일정 추가해 줘')).text, /읽기 전용/)
-  assert.match((await ask('지난주 일정')).text, /오늘, 내일/)
+  await request('내일 일정 전체', peer.cookie, 403)
+  assert.equal(parseCall('calendar', { range: 'tomorrow', action: 'create' }), undefined)
+  assert.equal(parseCall('calendar', { range: 'lastWeek' }), undefined)
+  assert.match((await ask('내일 일정 추가해 줘', reply('일정은 읽기 전용이에요.'))).text, /읽기 전용/)
+  assert.match(
+    (await ask('지난주 일정', reply('오늘, 내일, 이번 주, 다음 주만 확인할 수 있어요.'))).text,
+    /오늘, 내일/
+  )
   assert.equal(calls.length, 2)
   google.events = () => new Response(null, { status: 401 })
-  assert.match((await ask('내일 일정 전체')).text, /다시 연결/)
+  const full = calendar('tomorrow', { detail: true })
+  assert.match((await ask('내일 일정 전체', full)).text, /다시 연결/)
   assert.equal(google.exchanges, 2)
   google.events = (p) => (p.has('pageToken') ? new Response(null, { status: 503 }) : good(p))
-  const failed = await ask('내일 일정 전체')
+  const failed = await ask('내일 일정 전체', full)
   assert.match(failed.text, /잠시 뒤/)
   assert.doesNotMatch(failed.text, /검토/)
   entries[0].summary = '변경된 시간표'
   google.events = good
-  const detail = await ask('내일 일정 전체')
+  const detail = await ask('내일 일정 전체', full)
   assert.match(detail.text, /오전 3:00 ~ 오전 3:30 · 변경된 시간표.*검토 10.*내일 일정 11번부터/s)
-  assert.match((await ask('내일 일정 11번부터')).text, /11\. .*검토 11/)
+  assert.match(
+    (await ask('내일 일정 11번부터', calendar('tomorrow', { start: 11 }))).text,
+    /11\. .*검토 11/
+  )
   google.events = () => Response.json({})
-  assert.match((await ask('다음 일정')).text, /다음 주 일요일까지.*없어요/)
-  assert.equal((await ask('안녕')).text, 'model response')
+  assert.match((await ask('다음 일정', calendar('next'))).text, /다음 주 일요일까지.*없어요/)
+  assert.equal((await ask('안녕', reply('model response'))).text, 'model response')
 })
 
 test('Next week includes the 25-hour Sunday and distinguishes the repeated local hour', async (t) => {
@@ -1059,12 +1440,12 @@ test('Next week includes the 25-hour Sunday and distinguishes the repeated local
         }
       ]
     })
-  const answer = await ask('다음 주 일정 자세히')
+  const answer = await ask('다음 주 일정 자세히', calendar('nextWeek', { detail: true }))
   assert.match(answer.text, /10\/25\(일\) ~ 10\/26\(월\) 종일 · 제목 없음/)
   assert.equal(calls[0].get('timeMin'), '2026-10-26T04:00:00.000Z')
   assert.equal(calls[0].get('timeMax'), '2026-11-02T05:00:00.000Z')
   t.mock.timers.setTime(Date.parse('2026-11-01T05:50:00Z'))
-  const next = await ask('다음 회의')
+  const next = await ask('다음 회의', calendar('next'))
   assert.match(next.text, /11\/01\(일\) 오전 1:30 · 둘째/)
   assert.doesNotMatch(next.text, /첫째/)
 })

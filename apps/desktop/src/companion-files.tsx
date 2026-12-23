@@ -51,7 +51,7 @@ export function useCompanionFiles(
   const active = uploads.filter((item) => item.slot === slot)
   const overLimit = refs.length > maxRefs
   const unavailable = !writable
-    ? '게스트는 파일을 첨부할 수 없습니다.'
+    ? '게스트는 파일을 첨부할 수 없어요.'
     : !projectId
       ? '왼쪽에서 프로젝트를 만들거나 선택한 뒤 파일을 첨부하세요.'
       : ''

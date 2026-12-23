@@ -2,6 +2,7 @@
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Mapped timeline boundaries, empty states, pin errors and thread composition to Aibo feeds and pane placement.
  * 2026-12-20: Gate invitations on available recipients and suppress writing on denied history.
+ * 2026-12-20: Explain the stable mention in empty channels and identify the Solo companion.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ChannelTimeline.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ThreadPanel.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/pins-panel.tsx
@@ -41,13 +42,7 @@ import { useBuzz } from './context.ts'
 import { Composer } from './composer.tsx'
 import { useIssueLinks } from './issue-link.tsx'
 import { MessageItem } from './message.tsx'
-import {
-  calendarDay,
-  dateLabel,
-  continuesMessageGroup,
-  JumpToLatestButton,
-  nameOf
-} from './timeline.tsx'
+import { calendarDay, dateLabel, continuesMessageGroup, JumpToLatestButton } from './timeline.tsx'
 
 export const roomIcon = (room: Room) =>
   room.isSolo
@@ -62,7 +57,7 @@ const labels = {
 export const kindOf = (room: Room) => (room.isSolo ? 'Solo' : labels[room.kind])
 function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
   const { room, w, members, p } = chat
-  const { options } = useBuzz()
+  const { options, nameOf, companionName } = useBuzz()
   const Icon = roomIcon(room)
   const joined = !!room.joinedAt
   const canInvite =
@@ -80,18 +75,22 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
       <div>
         {kindOf(room)} ·{' '}
         {room.isSolo
-          ? '아이보와 나'
+          ? companionName === '아이보'
+            ? '아이보와 나'
+            : '나와 ' + companionName
           : dm
             ? members.map((x) => x.name).join(', ')
-            : nameOf(w.people, room.createdBy) + ' 님이 개설'}{' '}
+            : nameOf(room.createdBy) + ' 님이 개설'}{' '}
         · {stamp(room.createdAt)}
       </div>
       {room.topic && <p>{room.topic}</p>}
       {empty && (
         <p>
-          {room.canWrite
-            ? '아직 메시지가 없습니다. 첫 메시지를 남겨 보세요.'
-            : '아직 메시지가 없습니다.'}
+          {!room.canWrite
+            ? '아직 메시지가 없어요'
+            : dm || room.isSolo
+              ? '첫 메시지를 남겨 보세요'
+              : '@아이보로 부르면 함께 이야기해요'}
         </p>
       )}
       {!dm && !room.isSolo && (
@@ -157,8 +156,8 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
               <>
                 <div className="bz-state" role="alert">
                   {feed.error === 'denied'
-                    ? '메시지를 볼 권한이 없습니다.'
-                    : '메시지를 불러오지 못했습니다.'}
+                    ? '메시지를 볼 권한이 없어요.'
+                    : '메시지를 불러오지 못했어요.'}
                   <button onClick={feed.reload}>다시 시도</button>
                 </div>
                 {feed.error === 'offline' &&
@@ -184,10 +183,10 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
                 {!feed.rows.length && mode !== 'main' && (
                   <p className="bz-state">
                     {chat.search
-                      ? '일치하는 메시지가 없습니다.'
+                      ? '일치하는 메시지가 없어요.'
                       : mode === 'pinned'
-                        ? '고정된 메시지가 없습니다.'
-                        : '나를 멘션한 메시지가 없습니다.'}
+                        ? '고정된 메시지가 없어요.'
+                        : '나를 멘션한 메시지가 없어요.'}
                   </p>
                 )}
                 {!feed.rows.length && parent && room.canWrite && (
@@ -251,9 +250,7 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
         (room.canWrite ? (
           <Composer chat={chat} feed={feed} target={target} consume={() => setTarget(undefined)} />
         ) : (
-          <div className="bz-state">
-            {room.archivedAt ? '보관된 대화입니다.' : '읽기 전용 대화입니다.'}
-          </div>
+          <div className="bz-state">{room.archivedAt ? '보관된 대화예요.' : '읽기 전용 대화예요.'}</div>
         ))}
     </>
   )
@@ -580,7 +577,7 @@ export function Conversation({
             />
           ) : source.error ? (
             <div className="bz-state" role="alert">
-              원본 메시지를 볼 수 없습니다.<button onClick={w.reload}>다시 시도</button>
+              원본 메시지를 볼 수 없어요.<button onClick={w.reload}>다시 시도</button>
             </div>
           ) : (
             <Empty loading />

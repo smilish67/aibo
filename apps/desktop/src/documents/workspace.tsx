@@ -39,6 +39,7 @@ type Props = {
   spot?: Spotlight
   title: (name?: string) => void
   reload: () => void
+  command?: { type: string }
   children: (tools: ReactNode, showing: boolean) => ReactNode
 }
 export type CreateOptions = {
@@ -76,6 +77,7 @@ export function Documents({
   spot,
   title,
   reload,
+  command,
   children
 }: Props) {
   const { client, run, notify, writable, workspace, user } = useHost()
@@ -129,6 +131,8 @@ export function Documents({
   const homePage = choices.find((item) => item.id === home)
   const ownerKey = (id: string) => JSON.stringify([user.id, p, id])
   const navigation = useRef(0)
+  // Asked for while the open document was still being put away. It comes right after.
+  const asked = useRef<{ request: number; go: () => void } | undefined>(undefined)
   const selectedId = selection?.id
   const resume = useRef<Selection | undefined>(undefined)
   const mode = useRef<DocumentMode | undefined>(undefined)
@@ -156,8 +160,8 @@ export function Documents({
     }
   }, [user.id, p, selectedId, active, hidden, title])
   function chooseHome(id?: string) {
-    if (!setHome(id)) notify('홈 설정을 저장하지 못했습니다. 브라우저의 저장 공간을 확인하세요.')
-    else notify(id ? '이 기기에서 프로젝트를 열면 이 문서로 시작합니다.' : '프로젝트 홈을 해제했습니다.')
+    if (!setHome(id)) notify('홈 설정을 저장하지 못했어요. 브라우저의 저장 공간을 확인하세요.')
+    else notify(id ? '이 기기에서 프로젝트를 열면 이 문서로 시작해요.' : '프로젝트 홈을 해제했어요.')
   }
   const requery = () => {
     entries.reload()
@@ -200,6 +204,7 @@ export function Documents({
     if (sync?.dirty && !(await sync.flush())) {
       suspend(false)
       notify('먼저 열린 문서의 저장 상태를 확인하세요.')
+      asked.current = undefined
       release()
       return false
     }
@@ -208,6 +213,9 @@ export function Documents({
   function release() {
     busyRef.current = false
     work(false)
+    const wish = asked.current
+    asked.current = undefined
+    if (wish?.request === navigation.current) wish.go()
   }
   function showSelection(next: Selection) {
     drop(false)
@@ -216,7 +224,11 @@ export function Documents({
     select(next)
   }
   function open(id: string, mode?: DocumentMode, location?: ReferenceLocation) {
-    if (busyRef.current) return
+    if (busyRef.current) {
+      // A link can arrive while the home of the project is being opened. The last wish wins.
+      asked.current = { request: ++navigation.current, go: () => open(id, mode, location) }
+      return
+    }
     if (selection?.id === id && !location && !mode) {
       showSelection(selection)
       return
@@ -252,7 +264,7 @@ export function Documents({
         const page = await produce(options)
         if (request === navigation.current && !current.current?.dirty)
           showSelection({ id: page.id, mode: page.mode, focus: true })
-        else notify('새 문서를 문서함에 추가했습니다.')
+        else notify('새 문서를 문서함에 추가했어요.')
       } finally {
         release()
       }
@@ -264,6 +276,13 @@ export function Documents({
     else if (settings.mode === 'ask') drop(true)
     else create({ mode: settings.mode })
   }
+  const done = useRef<{ type: string } | undefined>(undefined)
+  useEffect(() => {
+    if (!active || !command || command === done.current) return
+    done.current = command
+    if (command.type === 'document') createDefault()
+    else materials()
+  }, [active, command])
   function clearSelection() {
     navigation.current++
     select(undefined)
@@ -362,7 +381,7 @@ export function Documents({
         // Never archive a draft that failed to save or a newer unseen revision.
         if (archived && sync?.path === path) {
           if (!(await sync.flush())) {
-            notify('저장하지 못한 내용이 있습니다. 문서를 저장한 뒤 다시 시도하세요.')
+            notify('저장하지 못한 내용이 있어요. 문서를 저장한 뒤 다시 시도하세요.')
             return
           }
           if (current.current === sync && selection?.id === id && !hidden) revision = sync.revision
@@ -374,8 +393,8 @@ export function Documents({
         if (archived) {
           if (current.current?.path === path && !current.current.dirty) clearSelection()
           const label = name.length > 20 ? Array.from(name).slice(0, 19).join('') + '…' : name
-          notify('‘' + label + '’ 문서를 휴지통으로 옮겼습니다.', () => restore(id, saved.revision))
-        } else notify('보드에 문서를 복원했습니다.')
+          notify('‘' + label + '’ 문서를 휴지통으로 옮겼어요.', () => restore(id, saved.revision))
+        } else notify('보드에 문서를 복원했어요.')
         refresh()
       } catch (error) {
         // A failed network write must not replace the editor with a failed
@@ -404,7 +423,7 @@ export function Documents({
         requery()
         reload()
       }
-    }, '홈에 복원했습니다.')
+    }, '홈에 복원했어요.')
   }
   function restore(id: string, revision: number) {
     changeTrash(id, revision, false, '')
@@ -553,14 +572,14 @@ export function Documents({
             ) : !shown.length && !(filter === 'trash' && (!removed || removed.length)) ? (
               <p>
                 {text
-                  ? '검색한 내용이 없습니다.'
+                  ? '검색한 내용이 없어요.'
                   : filter === 'all'
                     ? '새 문서에서 글을 쓰거나 캔버스를 펼쳐 보세요.'
                     : filter === 'templates'
-                      ? '문서 메뉴에서 템플릿으로 지정할 수 있습니다.'
+                      ? '문서 메뉴에서 템플릿으로 지정할 수 있어요.'
                       : filter === 'trash'
-                        ? '휴지통이 비어 있습니다.'
-                        : filters[filter] + '에 문서가 없습니다.'}
+                        ? '휴지통이 비어 있어요.'
+                        : filters[filter] + '에 문서가 없어요.'}
               </p>
             ) : (
               shown.map((item) => (

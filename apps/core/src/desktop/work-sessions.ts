@@ -1,0 +1,804 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { AgentChoice, Id, Label, type Tab } from '@aibo/protocol'
+import { sql } from '../../db/connect.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
+import { getArea } from '../desk/areas.ts'
+import { getTabs, onTabsSaved } from '../desk/tabs.ts'
+import { sessionsOnBoard } from '../desk/windows.ts'
+import { diary, keepsDiary, linuxPath, operator, terminal, type Launch } from './host.ts'
+import { pcOf, PcError, type Pc } from './pc.ts'
+import { phoneAccess } from './phone.ts'
+
+// Agent sessions of the PC app. The processes live with the window (native/sessions.cjs). Here the
+// app remembers which sessions there are, what each one says about itself, and how to pick up its
+// conversation after its process is gone. What was said stays in the agent's own files.
+type Agent = AgentChoice['agent']
+const State = z.enum(['idle', 'working', 'done', 'blocked', 'error'])
+const Kind = z.enum(['permission', 'question', 'auth'])
+const News = z.enum(['done', 'error', 'blocked', 'ended'])
+const Target = z.object({ projectId: Id, areaId: Id, tabId: Id })
+const Change = z.object({
+  target: Target,
+  alive: z.boolean(),
+  exitCode: z.number().optional(),
+  /** The app ended it, for example on its way out. */
+  stopped: z.boolean().optional(),
+  used: z.boolean(),
+  worked: z.boolean(),
+  heading: z.string().max(300).optional(),
+  state: State.optional(),
+  kind: Kind.optional(),
+  progress: z.number().optional(),
+  app: z.string().max(32).optional(),
+  title: z.string().max(200).optional(),
+  say: z.string().max(2100).optional(),
+  parts: z
+    .array(
+      z.object({
+        id: z.string(),
+        state: State,
+        kind: Kind.optional(),
+        title: z.string().optional(),
+        say: z.string().optional()
+      })
+    )
+    .optional()
+})
+type Change = z.infer<typeof Change>
+const Kept = z.object({
+  id: Id,
+  userId: Id,
+  workspaceId: Id,
+  projectId: Id,
+  areaId: Id,
+  agent: AgentChoice.shape.agent,
+  model: AgentChoice.shape.model,
+  /** An agent someone started by hand in a plain shell. */
+  inside: AgentChoice.shape.agent.optional(),
+  name: z.string().optional(),
+  title: z.string().optional(),
+  first: z.string().optional(),
+  conversation: z.string().optional(),
+  by: z.enum(['aibo', 'phone']).optional(),
+  /** Aibo gave it work and has not heard how it went. */
+  asked: z.literal(true).optional(),
+  /** What Aibo has not told the person yet. */
+  news: News.optional(),
+  state: State.optional(),
+  kind: Kind.optional(),
+  say: z.string().optional(),
+  used: z.boolean().default(false),
+  hidden: z.boolean().optional(),
+  startedAt: z.string(),
+  changedAt: z.string()
+})
+type Kept = z.infer<typeof Kept>
+type Live = Pick<Change, 'progress' | 'parts'>
+export type WorkSession = {
+  id: string
+  projectId: string
+  areaId: string
+  agent: Agent
+  model?: string
+  title: string
+  named: boolean
+  state?: z.infer<typeof State>
+  kind?: z.infer<typeof Kind>
+  progress?: number
+  say?: string
+  parts: NonNullable<Change['parts']>
+  alive: boolean
+  /** A tab shows it at the moment. */
+  open: boolean
+  /** Someone looks at it on their phone right now. */
+  phone: boolean
+  /** A terminal without an agent in one of the tabs. */
+  plain?: true
+  by?: 'aibo' | 'phone'
+  news?: z.infer<typeof News>
+  startedAt: string
+  changedAt: string
+}
+
+type Heard = {
+  change?: unknown
+  /** What a session shows to a place outside the PC's own windows. */
+  viewer?: number
+  event?: Scene
+}
+export type Scene =
+  | { type: 'ready'; windowsPty?: { backend?: 'conpty' | 'winpty'; buildNumber?: number } }
+  | { type: 'data'; data: string }
+  | { type: 'exit'; exitCode: number }
+  | { type: 'moved' | 'stopped' | 'error' }
+
+export const agentNames: Record<Agent, string> = {
+  shell: '터미널',
+  agy: 'AGY',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  copilot: 'Copilot',
+  claude: 'Claude Code'
+}
+// What the programs call themselves in their status reports.
+const apps: Record<string, Agent> = {
+  antigravity: 'agy',
+  'claude-code': 'claude',
+  codex: 'codex',
+  opencode: 'opencode'
+}
+/** How a conversation is picked up again. Agents missing here start afresh. */
+const resume: Partial<Record<Agent, (id: string) => string[]>> = {
+  claude: (id) => ['--resume', id],
+  codex: (id) => ['resume', id],
+  agy: (id) => ['--conversation', id],
+  opencode: (id) => ['--session', id]
+}
+/** Two of them take the number of a new conversation from outside. */
+const begin: Partial<Record<Agent, () => { id: string; args: string[] }>> = {
+  claude: () => {
+    const id = randomUUID()
+    return { id, args: ['--session-id', id] }
+  },
+  opencode: () => {
+    const id = 'ses_' + randomBytes(13).toString('hex')
+    return { id, args: ['--session', id] }
+  }
+}
+const conversationId = /^[A-Za-z0-9_-]{8,80}$/
+const line = (text: string, most: number) => {
+  const plain = text.replace(/\s+/gu, ' ').trim()
+  return plain.length > most ? plain.slice(0, most - 1).trimEnd() + '…' : plain
+}
+// Each of the three writes one JSON object a line, with its own names for the same things.
+const Entry = z.union([
+  z.object({ timestamp: z.number(), project: z.string(), sessionId: z.string(), display: z.string() }),
+  z.object({
+    timestamp: z.number(),
+    workspace: z.string(),
+    conversationId: z.string(),
+    display: z.string()
+  }),
+  z.object({ ts: z.number(), session_id: z.string(), text: z.string() })
+])
+type Row = { at: number; id: string; text: string; folder?: string }
+export function entries(text: string): Row[] {
+  return text.split('\n').flatMap((row) => {
+    let value: unknown
+    try {
+      value = JSON.parse(row)
+    } catch {
+      return []
+    }
+    const { data } = Entry.safeParse(value)
+    if (!data) return []
+    if ('ts' in data) return [{ at: data.ts * 1000, id: data.session_id, text: data.text }]
+    const [folder, id] =
+      'project' in data ? [data.project, data.sessionId] : [data.workspace, data.conversationId]
+    return [{ at: data.timestamp, id, text: data.display, folder }]
+  })
+}
+
+const most = 60
+export type WorkSessions = Awaited<ReturnType<typeof build>>
+const installed = new WeakMap<Context, WorkSessions>()
+/** Absent outside the PC app. */
+export const workSessions = (ctx: Context) => installed.get(ctx)
+
+async function build(ctx: Context, pc: Pc) {
+  const { db, dataRoot } = ctx
+  const folder = join(dataRoot, 'sessions')
+  await mkdir(folder, { recursive: true, mode: 0o700 })
+  const all = new Map<string, Kept>()
+  const live = new Map<string, Live>()
+  /** Conversation numbers handed to an agent that has not used them yet. */
+  const planned = new Map<string, string>()
+  const resumed = new Map<string, number>()
+  /** Sessions shown by a tab. A session started by Aibo has none until someone looks. */
+  const shown = new Set<string>()
+  for (const file of await readdir(folder)) {
+    if (!file.endsWith('.json')) continue
+    const text = await readFile(join(folder, file), 'utf8').catch(() => '')
+    try {
+      const kept = Kept.parse(JSON.parse(text))
+      // Nothing runs before the window starts it. Only what was finished still counts.
+      if (kept.state !== 'done' && kept.state !== 'error') kept.state = kept.kind = undefined
+      if (kept.asked || kept.news === 'blocked') kept.news = 'ended'
+      kept.asked = undefined
+      all.set(kept.id, kept)
+    } catch {
+      // A file that was cut short says nothing. The agent still has the conversation.
+    }
+  }
+
+  let writing: Promise<unknown> = Promise.resolve()
+  const path = (id: string) => join(folder, id.replace(/[^A-Za-z0-9_.-]/g, '_') + '.json')
+  function save(kept: Kept) {
+    kept.changedAt = new Date().toISOString()
+    const text = JSON.stringify(kept)
+    writing = writing.then(async () => {
+      const tmp = path(kept.id) + '.' + randomUUID()
+      await writeFile(tmp, text, { mode: 0o600 })
+      await rename(tmp, path(kept.id))
+    })
+    writing = writing.catch(() => {})
+    return writing
+  }
+  function forget(id: string) {
+    all.delete(id)
+    writing = writing.then(() => rm(path(id), { force: true })).catch(() => {})
+  }
+  /** For a person who is looking at something else. The window and the phone decide whether to show it. */
+  function notice(s: Kept) {
+    if ((s.inside ?? s.agent) === 'shell') return
+    const what =
+      s.state === 'done'
+        ? '끝났어요'
+        : s.state === 'error'
+          ? '문제가 생겨 멈췄어요'
+          : { permission: '확인이 필요해요', question: '물어볼 것이 있어요', auth: '로그인이 필요해요' }[
+              s.kind ?? 'permission'
+            ]
+    pc.send({ op: 'notice', target: targetOf(s), title: titleOf(s), body: s.say ?? what, what })
+    void phoneAccess(ctx)?.notify(s.userId, {
+      title: titleOf(s),
+      body: s.say ? what + ' · ' + s.say : what,
+      tag: 'session-' + s.id,
+      to: 'work/' + s.id
+    })
+  }
+  let telling: NodeJS.Timeout | undefined
+  const onlookers = new Set<() => void>()
+  function news() {
+    telling ??= setTimeout(() => {
+      telling = undefined
+      for (const tell of onlookers) tell()
+      // The window's process knows only what an agent calls its work, not the name it has here.
+      const names = [...live.keys()].flatMap((id) => {
+        const s = all.get(id)
+        return s ? [[id, titleOf(s)]] : []
+      })
+      pc.send({ op: 'news', names })
+    }, 40)
+  }
+
+  // Requests to the process that holds the terminals.
+  function ask(op: 'start' | 'type' | 'read' | 'end' | 'looking', message: object = {}, ms = 8000) {
+    return pc.ask(op, message, ms).catch((error) => {
+      const reason = error instanceof PcError ? error.message : 'unavailable'
+      const code =
+        reason === 'gone' ? 'session_gone' : reason === 'busy' ? 'session_busy' : 'session_unavailable'
+      throw Object.assign(Error(reason), {
+        statusCode: code === 'session_unavailable' ? 503 : 409,
+        code
+      })
+    })
+  }
+  // A phone looks at a session through Core. The process of the windows sees one more viewer.
+  let looks = 0
+  const viewers = new Map<number, { id: string; tell: (event: Scene) => void }>()
+  const onPhone = (id: string) => [...viewers.values()].some((v) => v.id === id)
+  const targetOf = (s: Kept) => ({ projectId: s.projectId, areaId: s.areaId, tabId: s.id })
+
+  function titleOf(s: Kept) {
+    return s.name ?? s.title ?? s.first ?? agentNames[s.inside ?? s.agent]
+  }
+  function view(s: Kept): WorkSession {
+    const { progress, parts = [] } = live.get(s.id) ?? {}
+    return {
+      id: s.id,
+      projectId: s.projectId,
+      areaId: s.areaId,
+      agent: s.inside ?? s.agent,
+      model: s.model,
+      title: titleOf(s),
+      named: !!s.name,
+      state: s.state,
+      kind: s.kind,
+      progress,
+      say: s.say,
+      parts,
+      alive: live.has(s.id),
+      open: shown.has(s.id),
+      phone: onPhone(s.id),
+      by: s.by,
+      news: s.news,
+      startedAt: s.startedAt,
+      changedAt: s.changedAt
+    }
+  }
+
+  /** Find the conversation a request just went to, by the moment and the folder it was made in. */
+  async function locate(s: Kept, at: number) {
+    const agent = s.inside ?? s.agent
+    if (!keepsDiary(agent)) return
+    const area = await getArea(db, person(s), s.projectId, s.areaId)
+    if (!area?.folder) return
+    const here = area.host === 'local' ? area.folder : linuxPath(area.folder, area.host)
+    for (const wait of [1200, 4000]) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      const near = entries(await diary(area.host, agent))
+        .filter((row) => (!row.folder || row.folder === here) && Math.abs(row.at - at) < 4000)
+        .filter((row) => ![...all.values()].some((o) => o !== s && o.conversation === row.id))
+        .sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0]
+      if (!near || !conversationId.test(near.id)) continue
+      if (all.get(s.id) !== s) return
+      s.conversation = near.id
+      s.first ??= line(near.text, 80) || undefined
+      await save(s)
+      return news()
+    }
+  }
+  const person = (s: Kept): Actor => ({
+    user: { id: s.userId, email: '', name: '' },
+    deviceId: '',
+    workspaceId: s.workspaceId,
+    role: 'owner',
+    areaId: s.areaId
+  })
+
+  async function heard(change: Change) {
+    const s = all.get(change.target.tabId)
+    if (!s || s.projectId !== change.target.projectId || s.areaId !== change.target.areaId) return
+    const before = s.state
+    const program = change.app ? apps[change.app] : undefined
+    if (s.agent === 'shell') {
+      if (program) s.inside = program
+      // Whoever leaves the agent is back in a plain shell.
+      else if (change.alive && !change.state) s.inside = s.conversation = undefined
+    }
+    s.state = change.state
+    s.kind = change.kind
+    s.say = change.say ? line(change.say, 400) : change.state === before ? s.say : undefined
+    s.used ||= change.used
+    if (change.title) s.title = line(change.title, 120)
+    else if ((s.inside ?? s.agent) === 'claude' && change.heading) {
+      // Claude Code writes what it is about in the window title, behind a sign that it moves.
+      const topic = line(change.heading.replace(/^[^\p{L}\p{N}]+/u, ''), 120)
+      if (topic && !/^claude( code)?$/i.test(topic)) s.title = topic
+    }
+    if (change.worked && planned.has(s.id)) {
+      s.conversation = planned.get(s.id)
+      planned.delete(s.id)
+    }
+    const turned = s.state !== before
+    if (s.news === 'blocked' && s.state !== 'blocked') s.news = undefined
+    if (s.asked) {
+      if (s.state === 'done' || s.state === 'error' || (s.state === 'blocked' && turned))
+        s.news = s.state
+      // Whoever leaves an agent by hand knows that it is over.
+      else if (!change.alive && (change.stopped || change.exitCode)) s.news = 'ended'
+      if (!change.alive || (s.news && s.news !== 'blocked')) s.asked = undefined
+    }
+    if (turned && (s.state === 'done' || s.state === 'error' || s.state === 'blocked')) notice(s)
+    if (change.alive) live.set(s.id, { progress: change.progress, parts: change.parts })
+    else {
+      live.delete(s.id)
+      planned.delete(s.id)
+      // A conversation the agent no longer has must not be asked for again.
+      const since = resumed.get(s.id)
+      if (since && change.exitCode && !change.used && Date.now() - since < 10000)
+        s.conversation = undefined
+      resumed.delete(s.id)
+    }
+    // Nothing was ever said in it, or it is a plain shell: there is nothing to come back to.
+    if (!change.alive && (!s.used || !(s.inside ?? s.agent !== 'shell'))) forget(s.id)
+    else await save(s)
+    if (s.state === 'working' && before !== 'working') void locate(s, Date.now()).catch(() => {})
+    news()
+    if (!change.alive) await prune(s.projectId)
+  }
+  pc.on(async (message: Heard) => {
+    if (message.viewer !== undefined) {
+      const { event, viewer } = message
+      const place = viewers.get(viewer)
+      if (event && !['ready', 'data'].includes(event.type) && viewers.delete(viewer)) news()
+      return void (event && place?.tell(event))
+    }
+    const { data } = Change.safeParse(message.change)
+    if (data) await heard(data)
+  })
+  async function prune(project: string) {
+    const past = [...all.values()]
+      .filter((s) => s.projectId === project && !live.has(s.id) && !shown.has(s.id))
+      .sort((a, b) => b.changedAt.localeCompare(a.changedAt))
+    for (const s of past.slice(most)) forget(s.id)
+  }
+
+  /** What to run for a session: its conversation again, or a new one. */
+  async function command(a: Actor, s: Kept): Promise<Launch & { enter?: string }> {
+    const area = await getArea(db, a, s.projectId, s.areaId)
+    if (!area?.folder) fail(404, 'area_not_found')
+    const choice = { agent: s.agent, model: s.model }
+    const again = s.conversation
+    if (s.agent === 'shell') {
+      const run = await terminal(area.host, area.folder, choice)
+      // An agent that was running in a shell comes back the same way it was started.
+      const args = s.inside && again ? resume[s.inside]?.(again) : undefined
+      return args ? { ...run, enter: [s.inside, ...args].join(' ') } : run
+    }
+    if (live.has(s.id)) return terminal(area.host, area.folder, choice)
+    const args = again && resume[s.agent]?.(again)
+    if (args) {
+      resumed.set(s.id, Date.now())
+      return terminal(area.host, area.folder, choice, args)
+    }
+    const fresh = begin[s.agent]?.()
+    if (fresh) planned.set(s.id, fresh.id)
+    return terminal(area.host, area.folder, choice, fresh?.args)
+  }
+  function remember(a: Actor, p: string, id: string, choice: AgentChoice, more: Partial<Kept> = {}) {
+    const known = all.get(id)
+    if (known) {
+      if (known.userId !== a.user.id || known.projectId !== p || known.areaId !== (a.areaId ?? 'main'))
+        fail(404, 'unknown_tab')
+      if (known.hidden) known.hidden = undefined
+      return known
+    }
+    const now = new Date().toISOString()
+    const s: Kept = {
+      id,
+      userId: a.user.id,
+      workspaceId: a.workspaceId,
+      projectId: p,
+      areaId: a.areaId ?? 'main',
+      agent: choice.agent,
+      model: choice.model,
+      used: false,
+      startedAt: now,
+      changedAt: now,
+      ...more
+    }
+    all.set(id, s)
+    return s
+  }
+  function find(a: Actor, id: string) {
+    const s = all.get(id)
+    if (!s || s.userId !== a.user.id || s.workspaceId !== a.workspaceId) fail(404, 'unknown_session')
+    return s
+  }
+  const visible = (s: Kept) =>
+    !s.hidden &&
+    ((s.inside ?? s.agent) === 'shell'
+      ? // Nothing runs on the PC unseen. A terminal a phone has started has no tab there.
+        s.by === 'phone' && live.has(s.id) && !shown.has(s.id)
+      : live.has(s.id) || !!s.news || (s.used && !!s.conversation))
+
+  // A terminal nobody can reach any more ends, unless an agent is in the middle of something.
+  // The short wait leaves room to undo a closed tab.
+  function leave(a: Actor, s: Kept) {
+    setTimeout(() => {
+      const stays = (s.inside ?? s.agent) !== 'shell' && s.used
+      if (shown.has(s.id) || !live.has(s.id) || stays) return
+      void sessionsOnBoard(db, a, s.projectId)
+        .then((kept) => !kept.has(s.id) && ask('end', { target: targetOf(s) }))
+        .catch(() => {})
+    }, 12000).unref()
+  }
+  const phone = phoneAccess(ctx)
+  if (phone) {
+    phone.hooks.atPc = async () => (await ask('looking', {}, 1500).catch(() => false)) === true
+    phone.hooks.waiting.push(
+      (userId) => [...all.values()].filter((s) => s.userId === userId && s.state === 'blocked').length
+    )
+  }
+  onTabsSaved(ctx, (a, p, space) => {
+    const area = a.areaId ?? 'main'
+    const now = new Set(space.tabs.filter((t) => t.kind === 'terminal').map((t) => t.id))
+    let moved = false
+    for (const s of all.values()) {
+      if (s.userId !== a.user.id || s.projectId !== p || s.areaId !== area) continue
+      if (now.has(s.id)) {
+        moved ||= !shown.has(s.id)
+        shown.add(s.id)
+      } else if (shown.delete(s.id)) {
+        moved = true
+        if (live.has(s.id)) leave(a, s)
+      }
+    }
+    if (moved) news()
+  })
+
+  const self = {
+    /** The launch description for a tab, asked for by the window that shows it. */
+    async describe(a: Actor, p: string, id: string, tab?: Tab) {
+      const known = all.get(id)
+      const kept = !tab && !known ? await sessionsOnBoard(db, a, p) : undefined
+      if (kept && !kept.has(id)) fail(404, 'unknown_tab')
+      const s = remember(
+        a,
+        p,
+        id,
+        tab?.launch ?? kept?.get(id) ?? { agent: known?.agent ?? 'shell', model: known?.model }
+      )
+      if (tab) shown.add(id)
+      return command({ ...a, areaId: s.areaId }, s)
+    },
+    async list(a: Actor, p?: string, shells = false) {
+      const kept = await sessionsOnBoard(db, a, p)
+      const listed = (s: Kept) => visible(s) || (live.has(s.id) && kept.has(s.id))
+      const mine = [...all.values()].filter(
+        (s) =>
+          s.userId === a.user.id &&
+          s.workspaceId === a.workspaceId &&
+          (!p || s.projectId === p) &&
+          (listed(s) || (shells && live.has(s.id) && shown.has(s.id)))
+      )
+      const projects = new Set(
+        (
+          await db.rows<{ id: string }>(
+            sql`SELECT id FROM projects WHERE workspace_id=${a.workspaceId} AND archived_at IS NULL`
+          )
+        ).map((row) => row.id)
+      )
+      // After a restart nobody has saved the tabs yet, so look at what is there.
+      const rooms = new Set(mine.map((s) => s.projectId + '\n' + s.areaId))
+      for (const room of rooms) {
+        const [project, areaId] = room.split('\n')
+        const { tabs } = await getTabs(db, { ...a, areaId }, project)
+        const open = new Set(tabs.map((t) => t.id))
+        for (const s of mine)
+          if (s.projectId === project && s.areaId === areaId)
+            if (open.has(s.id)) shown.add(s.id)
+            else shown.delete(s.id)
+      }
+      return mine
+        .filter((s) => projects.has(s.projectId))
+        .sort((x, y) => x.startedAt.localeCompare(y.startedAt))
+        .map((s) => (listed(s) ? view(s) : { ...view(s), plain: true as const }))
+    },
+    async start(
+      a: Actor,
+      p: string,
+      {
+        agent,
+        model,
+        title,
+        task
+      }: { agent: Exclude<Agent, 'shell'>; model?: string; title: string; task: string }
+    ) {
+      const s = remember(
+        a,
+        p,
+        randomUUID(),
+        { agent, model },
+        { by: 'aibo', asked: true, name: line(title, 80) }
+      )
+      try {
+        const spec = await command(a, s)
+        await ask('start', { target: targetOf(s), spec, text: task }, 15000)
+      } catch (error) {
+        planned.delete(s.id)
+        all.delete(s.id)
+        throw error
+      }
+      await save(s)
+      news()
+      return view(s)
+    },
+    /** Something new for a phone, which starts with the first look at it. */
+    async add(a: Actor, choice: AgentChoice & { projectId: string }) {
+      const s = remember({ ...a, areaId: 'main' }, choice.projectId, randomUUID(), choice, {
+        by: 'phone'
+      })
+      await save(s)
+      return view(s)
+    },
+    /** Shows a session on a phone, and starts it when it was put away. */
+    async look(
+      a: Actor,
+      id: string,
+      size: { cols: number; rows: number },
+      tell: (e: Scene) => void,
+      tabOf?: { projectId: string; areaId: string }
+    ) {
+      if (!all.has(id) && tabOf) {
+        // A terminal nobody has looked at yet starts now, as it would on the PC.
+        const place = { ...a, areaId: tabOf.areaId }
+        const { tabs } = await getTabs(db, place, tabOf.projectId)
+        const tab = tabs.find((t) => t.id === id && t.kind === 'terminal')
+        if (tab) remember(place, tabOf.projectId, id, tab.launch ?? { agent: 'shell' })
+        if (tab) shown.add(id)
+      }
+      const s = find(a, id)
+      const spec = await command({ ...a, areaId: s.areaId }, s)
+      const viewer = ++looks
+      viewers.set(viewer, { id, tell })
+      pc.send({ op: 'look', viewer, target: targetOf(s), spec, ...size })
+      news()
+      return (touch: {
+        write?: string
+        ack?: number
+        seen?: true
+        size?: typeof size
+        leave?: true
+      }) => {
+        if (!viewers.has(viewer)) return
+        pc.send({ op: 'touch', viewer, ...touch })
+        if (touch.leave && viewers.delete(viewer)) news()
+      }
+    },
+    get: (a: Actor, id: string) => view(find(a, id)),
+    known(a: Actor, id: string) {
+      const s = all.get(id)
+      return s && s.userId === a.user.id && s.workspaceId === a.workspaceId ? view(s) : undefined
+    },
+    /** Its window was taken from the board. */
+    left(a: Actor, id: string) {
+      const s = all.get(id)
+      if (s && s.userId === a.user.id && live.has(id)) leave(a, s)
+    },
+    /** Tells when any session has changed. The list says how. */
+    onChange(tell: () => void) {
+      onlookers.add(tell)
+      return () => void onlookers.delete(tell)
+    },
+    /** A session that was put away wakes up first. */
+    async tell(a: Actor, id: string, text: string) {
+      const s = find(a, id)
+      // Words typed into a plain shell would run as commands.
+      if ((s.inside ?? s.agent) === 'shell') fail(404, 'unknown_session')
+      if (s.state === 'blocked') fail(409, 'session_blocked')
+      s.asked = true
+      s.news = undefined
+      if (!live.has(id)) {
+        const spec = await command({ ...a, areaId: s.areaId }, s)
+        s.hidden = undefined
+        await ask('start', { target: targetOf(s), spec, text }, 15000)
+        return 'waiting' as const
+      }
+      return (await ask('type', { target: targetOf(s), text })) as 'sent' | 'waiting'
+    },
+    async read(a: Actor, id: string, lines = 120) {
+      const s = find(a, id)
+      if (!live.has(id)) return undefined
+      return String(await ask('read', { target: targetOf(s), lines }))
+    },
+    async end(a: Actor, id: string) {
+      const s = find(a, id)
+      s.asked = s.news = undefined
+      if (live.has(id)) await ask('end', { target: targetOf(s) })
+    },
+    async change(a: Actor, id: string, data: { name?: string | null; hidden?: boolean; seen?: true }) {
+      const s = find(a, id)
+      if (data.name !== undefined) s.name = data.name ? line(data.name, 200) : undefined
+      if (data.hidden !== undefined) s.hidden = data.hidden || undefined
+      if (data.seen && !live.has(id) && s.state === 'done') s.state = undefined
+      await save(s)
+      news()
+      return view(s)
+    },
+    /** What Aibo still has to tell about the sessions it looks after. Said once. */
+    async news(a: Actor, p: string) {
+      const area = a.areaId ?? 'main'
+      const fresh = [...all.values()].filter(
+        (s) => s.news && s.userId === a.user.id && s.projectId === p && s.areaId === area
+      )
+      const told = fresh.map((s) => ({ ...view(s), news: s.news! }))
+      for (const s of fresh) {
+        s.news = undefined
+        await save(s)
+      }
+      if (told.length) news()
+      return told
+    },
+    settled: () => writing
+  }
+  return self
+}
+
+export async function installWorkSessions(ctx: Context) {
+  const { app } = ctx
+  const pc = pcOf(ctx)
+  if (!pc) return
+  const work = await build(ctx, pc)
+  installed.set(ctx, work)
+  app.addHook('onClose', async () => {
+    installed.delete(ctx)
+    await work.settled()
+  })
+  const root = '/api/workspaces/:workspaceId/sessions'
+  const keys = z.object({ workspaceId: Id, id: Id.optional() })
+  async function auth(req: Parameters<Context['security']['actor']>[0]) {
+    const { workspaceId, id = '' } = keys.parse(req.params)
+    const actor = await ctx.security.actor(req, workspaceId, req.method !== 'GET')
+    if (!(await operator(ctx.db, actor))) fail(403, 'operator_only')
+    return { actor, id }
+  }
+  app.get(root, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    // Plain terminals are in the tabs of the window. A phone has no other place to find them.
+    const { shells } = z.object({ shells: z.literal('1').optional() }).parse(req.query)
+    return work.list((await auth(req)).actor, undefined, !!shells)
+  })
+  app.post(root, async (req) => {
+    const { actor } = await auth(req)
+    const choice = AgentChoice.extend({ projectId: Id }).parse(req.body)
+    await ctx.security.actor(req, actor.workspaceId, true, choice.projectId)
+    return work.add(actor, choice)
+  })
+  app.patch(root + '/:id', async (req) => {
+    const { actor, id } = await auth(req)
+    const data = z
+      .strictObject({
+        name: Label.nullable().optional(),
+        hidden: z.boolean().optional(),
+        seen: z.literal(true).optional()
+      })
+      .parse(req.body)
+    return work.change(actor, id, data)
+  })
+  const Size = z.object({
+    cols: z.coerce.number().int().min(20).max(400),
+    rows: z.coerce.number().int().min(5).max(200)
+  })
+  const Look = Size.extend({ project: Id.optional(), area: Id.default('main') })
+  const Touch = z.union([
+    z.strictObject({ write: z.string().min(1).max(65536) }),
+    z.strictObject({ ack: z.number().int().positive() }),
+    z.strictObject({ seen: z.literal(true) }),
+    z.strictObject({ size: Size })
+  ])
+  const coming = new WeakMap<object, { actor: Actor; id: string; look: z.infer<typeof Look> }>()
+  app.get(
+    root + '/:id/live',
+    {
+      websocket: true,
+      preValidation: async (req) => {
+        const { actor, id } = await auth(req)
+        const look = Look.parse(req.query)
+        if (look.project) await ctx.security.actor(req, actor.workspaceId, true, look.project)
+        coming.set(req, { actor, id, look })
+      }
+    },
+    (socket, req) => {
+      const about = coming.get(req)
+      if (!about) return socket.close(1008)
+      const { actor, id, look } = about
+      const { cols, rows, project, area } = look
+      const tell = (event: Scene) => {
+        if (socket.readyState !== socket.OPEN) return
+        // Output waits at the session until the phone has shown what it got.
+        socket.send(JSON.stringify(event))
+        if (event.type !== 'ready' && event.type !== 'data') socket.close(1000)
+      }
+      const session = work.look(
+        actor,
+        id,
+        { cols, rows },
+        tell,
+        project ? { projectId: project, areaId: area } : undefined
+      )
+      session.catch(() => tell({ type: 'error' }))
+      // Whoever loses access loses the view, also in the middle of it.
+      const check = setInterval(() => {
+        void ctx.security.actor(req, actor.workspaceId, true).catch(() => socket.close(1008))
+      }, 15000)
+      const leave = () => {
+        clearInterval(check)
+        void session.then((touch) => touch({ leave: true })).catch(() => {})
+      }
+      socket.once('close', leave)
+      socket.once('error', leave)
+      socket.on('message', (raw, binary) => {
+        let value: unknown
+        try {
+          value = binary ? undefined : JSON.parse(raw.toString())
+        } catch {}
+        const { data } = Touch.safeParse(value)
+        if (!data) return socket.close(1008)
+        void session.then((touch) => touch(data)).catch(() => {})
+      })
+    }
+  )
+  app.post(root + '/:id/end', async (req) => {
+    const { actor, id } = await auth(req)
+    z.strictObject({}).parse(req.body ?? {})
+    await work.end(actor, id)
+    return { ok: true }
+  })
+}

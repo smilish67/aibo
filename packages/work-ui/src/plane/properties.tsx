@@ -13,17 +13,13 @@ import {
   Ellipsis,
   ExternalLink,
   Link2,
-  Minus,
   Pencil,
-  SignalHigh,
-  SignalLow,
-  SignalMedium,
-  TriangleAlert,
   Trash2,
   UserRound,
   Tags
 } from 'lucide-react'
 import { StateGroup } from '@aibo/protocol'
+import { levels } from './level.tsx'
 import { person, stamp, type Person } from '../shared.tsx'
 import { Pop, usePlane } from './context.tsx'
 import {
@@ -43,13 +39,7 @@ export const symbols = {
   completed: CircleCheck,
   cancelled: CircleX
 }
-export const priorityIcons = {
-  urgent: TriangleAlert,
-  high: SignalHigh,
-  medium: SignalMedium,
-  low: SignalLow,
-  none: Minus
-}
+export const priorityIcons = levels
 export function Options({ items }: { items: Person[] }) {
   return (
     <>
@@ -94,7 +84,7 @@ export function Multi({
           {values.includes(x.id) && <Check />}
         </button>
       ))}
-      {!filtered.length && <small>선택할 항목이 없습니다.</small>}
+      {!filtered.length && <small>선택할 항목이 없어요.</small>}
     </div>
   )
 }

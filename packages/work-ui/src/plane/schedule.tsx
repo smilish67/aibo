@@ -44,7 +44,7 @@ export function Calendar() {
     setDrag(undefined)
     if (!drag || drag.dueDate === destinationDate) return
     if (drag.startDate && days(drag.startDate, destinationDate) < 0) {
-      setError('마감일은 시작일보다 빠를 수 없습니다.')
+      setError('마감일은 시작일보다 빠를 수 없어요.')
       return
     }
     void patch(drag, { dueDate: destinationDate })

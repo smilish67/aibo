@@ -1,15 +1,36 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { mountBoard } from '@aibo/canvas-bridge'
-import { post } from '@aibo/client'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { mountBoard, windowKind, type CardLink, type WindowKind } from '@aibo/canvas-bridge'
+import { doing, post } from '@aibo/client'
 import type { BoardCard, CanvasToAiboEvent } from '@aibo/protocol'
-import { FileText, LayoutGrid, NotebookPen, Upload } from 'lucide-react'
-import { Status, titleOf, updated, useEvents, useHost, type Spotlight } from './shared'
+import { LayoutGrid, List, Maximize, Minus, NotebookPen, Paperclip, Plus } from 'lucide-react'
+import './board.css'
+import {
+  Status,
+  localReview,
+  string,
+  titleOf,
+  updated,
+  useEvents,
+  useHost,
+  webUrl,
+  type Spotlight
+} from './shared'
 import { matchesManifest, useCatalog } from './artifact'
 import { Documents, flushDocuments } from './documents/workspace'
 import { scopePath } from './areas'
+import { carried, dropped, sizes, type Carried, type Place } from './carry'
+import { useSessions } from './sessions'
+import { useEntered, Windows } from './windows'
 import type { DocumentTarget } from './links'
+import { isView, LargeView, useViews, viewAddress } from './views'
 
+export type BoardCommand = { type: 'document' | 'file' | 'memo' }
 type Props = {
+  /** Something chosen from the new-tab menu. Each choice is a new object. */
+  command?: BoardCommand
+  openPage?: (url: string) => void
+  /** Show a part of the app on the canvas. */
+  takeOut?: (what: Carried, at?: Place) => void
   p: string
   areaId: string
   path: string
@@ -25,6 +46,21 @@ type Props = {
   clear: () => void
 }
 type Handle = Awaited<ReturnType<typeof mountBoard>>
+/** How far below the top edge of a window the pointer holds it. */
+const grab = 16
+/** A picture lies on the board in its own shape. */
+async function shapeOf(file: File) {
+  if (!/^image\//.test(file.type)) return
+  const picture = await createImageBitmap(file).catch(() => undefined)
+  if (!picture) return
+  const { width, height } = picture
+  picture.close()
+  const scale = Math.min(1, 460 / width, 460 / height)
+  return {
+    width: Math.max(210, Math.round(width * scale)),
+    height: Math.max(96, Math.round(height * scale))
+  }
+}
 const isDrive = (c: BoardCard) => c.cardType === 'live_ref' && c.payload.refType === 'drive'
 
 export function Board({
@@ -44,13 +80,15 @@ export function Board({
       reload={props.reload}
       spot={props.spot}
       cards={props.cards}
+      command={props.command}
     >
       {(tools, showing) => <Canvas {...props} active={props.active && showing} tools={tools} />}
     </Documents>
   )
 }
 function Canvas(props: Props & { tools: ReactNode }) {
-  const { client, writable, notify, run, ask, insert, chooseRefs, forgetRefs, user } = useHost()
+  const { client, writable, notify, run, ask, insert, chooseRefs, forgetRefs, user, open, workspace } =
+    useHost()
   const { p, areaId, path, active, reload, highlight, spot } = props
   const [removed, hide] = useState(() => new Map<string, number>())
   const cards = useMemo(
@@ -85,7 +123,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       try {
         if (!(await flushDocuments(user.id, p, list))) {
           reveal()
-          notify('저장하지 못한 문서가 있어 삭제하지 않았습니다.')
+          notify('저장하지 못한 문서가 있어 삭제하지 않았어요.')
           return
         }
         const items = await Promise.all(
@@ -98,13 +136,15 @@ function Canvas(props: Props & { tools: ReactNode }) {
         const label =
           list.length === 1
             ? list[0].payload.documentId
-              ? '문서를 휴지통으로 옮겼습니다.'
+              ? '문서를 휴지통으로 옮겼어요.'
               : list[0].cardType === 'anchor'
-                ? '홈에서만 삭제했습니다. 세션은 유지됩니다.'
-                : list[0].cardType === 'live_ref'
-                  ? '홈에서 링크만 삭제했습니다.'
-                  : '홈에서 삭제했습니다.'
-            : '홈에서 ' + list.length + '개를 삭제했습니다.'
+                ? '홈에서만 삭제했어요. 세션은 유지돼요.'
+                : windowKind(list[0])
+                  ? '캔버스에서 치웠어요.'
+                  : list[0].cardType === 'live_ref'
+                    ? '홈에서 링크만 삭제했어요.'
+                    : '홈에서 삭제했어요.'
+            : '홈에서 ' + list.length + '개를 삭제했어요.'
         notify(label, () =>
           run(async () => {
             try {
@@ -113,7 +153,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
             } finally {
               reload()
             }
-          }, '복원했습니다.')
+          }, '복원했어요.')
         )
       } catch (e) {
         reveal()
@@ -130,13 +170,23 @@ function Canvas(props: Props & { tools: ReactNode }) {
   const [attempt, retry] = useState(0)
   const [error, fail] = useState(false)
   const [drop, drag] = useState(false)
+  // The outline of a window that is being brought here.
+  const [ghost, shadow] = useState<WindowKind>()
+  useEffect(() => {
+    if (!ghost) return
+    const over = () => shadow(undefined)
+    window.addEventListener('dragend', over)
+    return () => window.removeEventListener('dragend', over)
+  }, [ghost])
   const [busy, uploading] = useState(false)
-  const [memo, setMemo] = useState(false)
+  // Where the memo being written will lie, or anywhere there is room.
+  const [memo, setMemo] = useState<boolean | (Place & { left: number; top: number })>(false)
+  const pointer = useRef<{ x: number; y: number }>(undefined)
   const [draft, changeDraft] = useState('')
   const [writing, write] = useState(false)
   const hasTools = cards.some((c) => c.cardType === 'artifact' && c.payload.manifest)
   const catalog = useCatalog(writable && hasTools, p)
-  const hasDrive = cards.some(isDrive)
+  const hasDrive = !localReview && cards.some(isDrive)
   const previousActive = useRef(active)
   useEffect(() => {
     const resumed = active && !previousActive.current
@@ -161,7 +211,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
   const [recent, setRecent] = useState<WeakMap<BoardCard, string>>()
   useEffect(() => {
     const unresolved = cards.filter((c) => isDrive(c) && c.payload.refId && !c.payload.url)
-    if (!active || !unresolved.length) return
+    if (localReview || !active || !unresolved.length) return
     const controller = new AbortController()
     client
       .request<{ id: string; name: string }[]>('/api/google/drive', { signal: controller.signal })
@@ -177,9 +227,20 @@ function Canvas(props: Props & { tools: ReactNode }) {
       .catch(() => {})
     return () => controller.abort()
   }, [client, cards, active])
+  const sessions = useSessions().list
   const rendered = useMemo(
     () =>
       cards.map((c) => {
+        if (windowKind(c) === 'session') {
+          const s = sessions.find((s) => s.id === c.payload.refId)
+          if (!s) return c
+          const title = s.agent === 'shell' && !s.named ? c.payload.title : s.title
+          const status = s.alive || s.state === 'done' ? doing(s) : undefined
+          return { ...c, payload: { ...c.payload, title, status } }
+        }
+        const { attachmentId, mimeType, summary } = c.payload
+        if (attachmentId && /^image\//.test(string(mimeType) || string(summary)))
+          return { ...c, payload: { ...c.payload, image: path + '/files/' + attachmentId } }
         // Keep unregistered manifests available in the file preview only.
         if (
           c.cardType === 'artifact' &&
@@ -189,9 +250,28 @@ function Canvas(props: Props & { tools: ReactNode }) {
           return { ...c, payload: { ...c.payload, manifest: undefined } }
         }
         const title = recent?.get(c)
-        return title ? { ...c, payload: { ...c.payload, title } } : c
+        if (title) return { ...c, payload: { ...c.payload, title } }
+        if (isView(c)) return { ...c, payload: { ...c.payload, frame: viewAddress(path, c) } }
+        type Pages = { image?: string }[] | undefined
+        const sources = c.payload.sources as Pages
+        const map = c.payload.map as { branches: { sources: Pages }[] } | undefined
+        if (!map && !sources?.some((page) => page.image)) return c
+        const shown = (pages: Pages) =>
+          pages?.map((s) =>
+            s.image ? { ...s, image: '/api/workspaces/' + workspace.id + '/previews/' + s.image } : s
+          )
+        return {
+          ...c,
+          payload: {
+            ...c.payload,
+            sources: shown(sources),
+            ...(map && {
+              map: { ...map, branches: map.branches.map((b) => ({ ...b, sources: shown(b.sources) })) }
+            })
+          }
+        }
       }),
-    [cards, recent, catalog.data]
+    [cards, recent, catalog.data, workspace.id, path, sessions]
   )
   function emit(event: CanvasToAiboEvent) {
     if (event.projectId !== p) return
@@ -208,7 +288,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
         try {
           client.send({ ...event, summaries, areaId })
         } catch {
-          notify('선택한 자료는 이 창에서만 참조합니다.')
+          notify('선택한 자료는 이 창에서만 참조해요.')
         }
     } else if (event.type === 'canvas:ask_amadeus') {
       // This button submits a turn directly. Its retry keeps these ids on
@@ -220,7 +300,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       try {
         // The project default is implicit in the three-hook bridge.
         client.send(areaId === 'main' ? event : { ...event, areaId })
-        notify('전역 앱 승격을 요청했습니다.')
+        notify('전역 앱 승격을 요청했어요.')
       } catch {
         notify('연결을 복구한 후 승격하세요.')
       }
@@ -229,7 +309,10 @@ function Canvas(props: Props & { tools: ReactNode }) {
   function moved(next: BoardCard[]) {
     const changed = next.filter((c) => {
       const before = cards.find((v) => v.id === c.id)
-      return before && (before.x !== c.x || before.y !== c.y)
+      return (
+        before &&
+        (before.x !== c.x || before.y !== c.y || before.width !== c.width || before.height !== c.height)
+      )
     })
     run(async () => {
       try {
@@ -244,6 +327,8 @@ function Canvas(props: Props & { tools: ReactNode }) {
                   payload: isDrive(before) ? { refType: 'drive' } : before.payload,
                   x: c.x,
                   y: c.y,
+                  width: c.width,
+                  height: c.height,
                   revision: previous?.revision ?? c.revision
                 })
               )
@@ -262,8 +347,23 @@ function Canvas(props: Props & { tools: ReactNode }) {
       }
     })
   }
-  const live = useRef({ props, emit, moved, rendered, remove })
-  live.current = { props, emit, moved, rendered, remove }
+  const follow = (link: CardLink) => {
+    if (link.kind === 'page') props.openPage?.(link.url)
+    else window.dispatchEvent(new CustomEvent('aibo:say', { detail: link.text }))
+  }
+  const [scale, rescale] = useState(1)
+  const [enlarged, enlarge] = useState<string>()
+  const large = useRef<HTMLIFrameElement>(null)
+  const whole = cards.find((c) => c.id === enlarged && isView(c))
+  useViews({ path, cards, handle, large, opened: whole?.id, openPage: props.openPage })
+  const inside = useEntered(handle, active && !page)
+  function blank(at: Place) {
+    const box = root.current!.getBoundingClientRect()
+    const { x, y } = pointer.current ?? { x: box.left + 40, y: box.top + 40 }
+    if (writable) setMemo({ ...at, left: x - box.left, top: y - box.top })
+  }
+  const live = useRef({ props, emit, moved, rendered, remove, follow, inside, blank })
+  live.current = { props, emit, moved, rendered, remove, follow, inside, blank }
   useEffect(() => {
     let disposed = false,
       board: Handle | undefined
@@ -282,10 +382,20 @@ function Canvas(props: Props & { tools: ReactNode }) {
       onChange: (list) => live.current.moved(list),
       onOpen: (c) => {
         if (isDrive(c) && !c.payload.url)
-          return notify('받은 편지함에서 Google 계정을 다시 연결하거나 문서 접근 권한을 확인하세요.')
-        live.current.props.open(c)
+          return notify(
+            localReview
+              ? '이 PC에서는 Google Drive 문서를 불러올 수 없어요.'
+              : '받은 편지함에서 Google 계정을 다시 연결하거나 문서 접근 권한을 확인하세요.'
+          )
+        if (isView(c)) enlarge(c.id)
+        else live.current.props.open(c)
       },
       onGuide: (detail) => window.dispatchEvent(new CustomEvent('aibo:look', { detail })),
+      onLink: (link) => live.current.follow(link),
+      onEnter: (c) => void live.current.inside.enter(c),
+      onMove: () => live.current.inside.moved(),
+      onBlank: (at) => live.current.blank(at),
+      onZoom: rescale,
       onHighlight: (id) => live.current.props.onHighlight(id),
       onCloseTabs: (id) => live.current.props.closeOwned(id)
     }).then(
@@ -305,6 +415,14 @@ function Canvas(props: Props & { tools: ReactNode }) {
     }
   }, [p, writable, page, attempt])
   useEffect(() => handle?.setCards(rendered), [handle, rendered])
+  const done = useRef<BoardCommand | undefined>(undefined)
+  const { command } = props
+  useEffect(() => {
+    if (!command || command === done.current || !active) return
+    done.current = command
+    if (command.type === 'file') file.current?.click()
+    if (command.type === 'memo') setMemo(true)
+  }, [command, active])
   useEffect(() => handle?.highlightAnchor(highlight), [handle, highlight])
   useEvents((e) => {
     // Desk reloads all inserted cards. Show artifacts only after the catalog check above.
@@ -321,7 +439,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
     if (spot.blockId && !cards.some((c) => c.id === spot.blockId)) {
       const t = setTimeout(() => {
         props.clear()
-        notify('보드에서 해당 카드를 찾지 못했습니다.')
+        notify('보드에서 해당 카드를 찾지 못했어요.')
       }, 4000)
       return () => clearTimeout(t)
     }
@@ -331,12 +449,51 @@ function Canvas(props: Props & { tools: ReactNode }) {
     })
     return () => cancelAnimationFrame(frame)
   }, [active, handle, spot, cards])
-  function upload(files: File[]) {
+  /** Where the pointer is, if it is over the canvas. */
+  const here = (): Place | undefined => pointer.current && handle?.at(pointer.current)
+  async function memorize(text: string, at?: Place) {
+    const [heading, ...body] = text.trim().split('\n')
+    const rest = body.join('\n').trim() || heading
+    const title = heading.replace(/^#+\s*/, '').slice(0, 200) || '메모'
+    await insert(p, 'material', { title, text: rest, summary: rest.slice(0, 360) }, at)
+    reload()
+  }
+  const pasted = useRef((_: ClipboardEvent) => {})
+  pasted.current = (e) => {
+    const from = e.target
+    if (
+      !e.clipboardData ||
+      page ||
+      !writable ||
+      document.querySelector('dialog[open]') ||
+      (from instanceof Element && from.closest('input, textarea, [contenteditable=true], .cw'))
+    )
+      return
+    const files = Array.from(e.clipboardData.files)
+    const text = e.clipboardData.getData('text/plain').trim()
+    if (!files.length && !text) return
+    e.preventDefault()
+    if (files.length) return upload(files, here())
+    const url = /^https?:\/\/\S+$/i.test(text) ? webUrl(text) : undefined
+    const host = url && new URL(url).hostname
+    run(async () => {
+      if (!url) return memorize(text.slice(0, 32768), here())
+      await insert(p, 'material', { url, title: host!, summary: host! }, here())
+      reload()
+    })
+  }
+  useEffect(() => {
+    if (!active) return
+    const paste = (e: ClipboardEvent) => pasted.current(e)
+    document.addEventListener('paste', paste)
+    return () => document.removeEventListener('paste', paste)
+  }, [active])
+  function upload(files: File[], at?: Place) {
     if (!writable || busy || page || !files.length) return
     uploading(true)
     run(async () => {
       try {
-        for (const f of files) {
+        for (const [i, f] of files.entries()) {
           const form = new FormData()
           form.set('file', f)
           const a = await client.request<{
@@ -345,92 +502,100 @@ function Canvas(props: Props & { tools: ReactNode }) {
             mimeType: string
             sizeBytes: number
           }>(path + '/files', { method: 'POST', body: form })
-          await insert(p, 'material', {
-            title: a.filename,
-            attachmentId: a.id,
-            summary: a.mimeType + ' · ' + Math.ceil(a.sizeBytes / 1024) + ' KB'
-          })
+          await insert(
+            p,
+            'material',
+            {
+              title: a.filename,
+              attachmentId: a.id,
+              mimeType: a.mimeType,
+              summary: a.mimeType + ' · ' + Math.ceil(a.sizeBytes / 1024) + ' KB'
+            },
+            { ...(at && { x: at.x + i * 28, y: at.y + i * 28 }), ...(await shapeOf(f)) }
+          )
         }
       } finally {
         uploading(false)
         reload()
       }
-    }, '파일을 보드에 추가했습니다.')
+    }, '파일을 보드에 추가했어요.')
   }
   return (
     <section
       className="d-board"
+      data-list={page || undefined}
+      onPointerMove={(e) => {
+        pointer.current = { x: e.clientX, y: e.clientY }
+      }}
+      onPointerLeave={() => {
+        pointer.current = undefined
+      }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
           drag(writable && !page)
         }
+        const kind = !page && props.takeOut && carried(e, p)
+        if (!kind) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        shadow(kind)
+        const box = e.currentTarget.getBoundingClientRect()
+        const x = e.clientX - box.left - (sizes[kind].width / 2) * scale
+        e.currentTarget.style.setProperty('--carried', `${x}px ${e.clientY - box.top - grab * scale}px`)
       }}
       onDragLeave={(e) => {
-        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) drag(false)
+        if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+        drag(false)
+        shadow(undefined)
       }}
       onDrop={(e) => {
         e.preventDefault()
         drag(false)
-        upload(Array.from(e.dataTransfer.files))
+        shadow(undefined)
+        const what = dropped(e, p)
+        const at = handle && !page ? handle.at({ x: e.clientX, y: e.clientY }) : undefined
+        if (!what) return upload(Array.from(e.dataTransfer.files), at)
+        const size = sizes[what.window]
+        props.takeOut?.(what, at && { x: at.x - size.width / 2, y: at.y - grab, ...size })
       }}
     >
-      <div className="d-row d-toolbar">
-        <button onClick={() => toggle(!page)} title="보드 보기 전환">
-          {page ? <FileText /> : <LayoutGrid />}
-          {page ? '자료 목록' : '캔버스'}
-        </button>
-        <small>{cards.length}개</small>
-        {props.tools}
-        <span className="d-end" />
-        {writable && !page ? (
-          <>
-            <input
-              type="file"
-              multiple
-              hidden
-              ref={file}
-              onChange={(e) => {
-                upload(Array.from(e.target.files || []))
-                e.target.value = ''
-              }}
-            />
-            <button title="파일 업로드" disabled={busy} onClick={() => file.current?.click()}>
-              <Upload />
-              {busy ? '업로드 중' : '파일'}
-            </button>
-            <button onClick={() => setMemo(!memo)} aria-pressed={memo}>
-              <NotebookPen />
-              메모
-            </button>
-          </>
-        ) : (
-          <small>읽기 전용</small>
-        )}
-      </div>
+      <input
+        type="file"
+        multiple
+        hidden
+        ref={file}
+        onChange={(e) => {
+          upload(Array.from(e.target.files || []))
+          e.target.value = ''
+        }}
+      />
       {error && <Status error={true} reload={() => retry((n) => n + 1)} />}
       {!!catalog.error && hasTools && (
         <div className="d-row d-warning">
-          도구의 실행 권한을 확인하지 못했습니다. <button onClick={catalog.reload}>다시 시도</button>
+          도구의 실행 권한을 확인하지 못했어요. <button onClick={catalog.reload}>다시 시도</button>
         </div>
       )}
       {memo && active && writable && !page && (
         <form
           className="d-quick-memo"
+          style={
+            typeof memo === 'object'
+              ? {
+                  left: `min(${memo.left}px, 100% - 376px)`,
+                  top: `min(${memo.top}px, 100% - 230px)`,
+                  bottom: 'auto',
+                  translate: 'none'
+                }
+              : undefined
+          }
           onSubmit={(e) => {
             e.preventDefault()
             if (!draft.trim() || writing) return
             write(true)
             run(async () => {
               try {
-                const [heading, ...body] = draft.trim().split('\n')
-                const text = body.join('\n').trim() || heading
-                await insert(p, 'material', {
-                  title: heading.slice(0, 200),
-                  text,
-                  summary: text.slice(0, 360)
-                })
-                reload()
+                await memorize(draft, typeof memo === 'object' ? { x: memo.x, y: memo.y } : undefined)
                 changeDraft('')
                 setMemo(false)
               } finally {
@@ -444,7 +609,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
             autoFocus
             maxLength={32768}
             rows={3}
-            placeholder="메모를 입력하세요. 첫 줄이 제목이 됩니다."
+            placeholder="메모"
             value={draft}
             onChange={(e) => changeDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -461,16 +626,106 @@ function Canvas(props: Props & { tools: ReactNode }) {
           />
           <div className="d-row">
             <button className="d-end" type="button" onClick={() => setMemo(false)}>
-              접기
+              닫기
             </button>
             <button type="submit" disabled={writing || !draft.trim()} className="d-primary">
-              메모 추가
+              추가
             </button>
           </div>
         </form>
       )}
       <div className="d-flex" ref={root} />
+      {handle && !props.cards.length && !memo && !drop && (
+        <div className="b-empty">
+          <LayoutGrid />
+          <span>아이보에게 말을 걸면 하는 일이 여기에 펼쳐져요</span>
+        </div>
+      )}
+      <div className="b-tools" role="toolbar" aria-label="보드 도구">
+        {props.tools}
+        {writable && !page && (
+          <>
+            <button
+              title="파일 업로드"
+              aria-label="파일 업로드"
+              disabled={busy}
+              onClick={() => file.current?.click()}
+            >
+              <Paperclip />
+            </button>
+            <button title="메모" aria-label="메모" onClick={() => setMemo(!memo)} aria-pressed={!!memo}>
+              <NotebookPen />
+            </button>
+          </>
+        )}
+        <hr />
+        <button
+          title="보드 보기 전환"
+          aria-label={page ? '카드 보기' : '목록 보기'}
+          onClick={() => toggle(!page)}
+        >
+          {page ? <LayoutGrid /> : <List />}
+        </button>
+        {!page && (
+          <>
+            <button title="작게" aria-label="작게" onClick={() => handle?.zoom('out')}>
+              <Minus />
+            </button>
+            <button
+              className="b-scale"
+              title="원래 크기"
+              aria-label="원래 크기"
+              onClick={() => handle?.zoom('reset')}
+            >
+              {Math.round(scale * 100)}%
+            </button>
+            <button title="크게" aria-label="크게" onClick={() => handle?.zoom('in')}>
+              <Plus />
+            </button>
+            <button title="모두 보기" aria-label="모두 보기" onClick={() => handle?.zoom('fit')}>
+              <Maximize />
+            </button>
+          </>
+        )}
+      </div>
+      {whole && (
+        <LargeView
+          card={whole}
+          path={path}
+          frame={large}
+          close={() => {
+            // The small one shows what was done in the large one.
+            handle?.refresh(whole.id)
+            enlarge(undefined)
+          }}
+        />
+      )}
       {drop && <div className="d-drop">보드에 파일 놓기</div>}
+      {ghost && (
+        <div className="cw-carry">
+          <i
+            style={
+              {
+                width: sizes[ghost].width * scale,
+                height: sizes[ghost].height * scale
+              } as CSSProperties
+            }
+          />
+        </div>
+      )}
+      {handle && !page && (
+        <Windows
+          cards={rendered}
+          handle={handle}
+          entered={inside.entered}
+          leave={inside.leave}
+          p={p}
+          path={path}
+          scale={scale}
+          active={active}
+          openPage={(url) => props.openPage?.(url)}
+        />
+      )}
     </section>
   )
 }

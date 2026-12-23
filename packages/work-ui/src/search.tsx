@@ -66,7 +66,7 @@ export function SearchView(p: Props & { query?: string }) {
           <Empty>검색할 단어를 입력하세요.</Empty>
         ) : !data?.length ? (
           <Empty error={error} loading={!data}>
-            검색 결과가 없습니다.
+            검색 결과가 없어요.
           </Empty>
         ) : (
           data.map((hit) => (

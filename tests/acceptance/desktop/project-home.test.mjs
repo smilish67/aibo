@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
+import { assistant } from '../../../apps/core/src/assistant/index.ts'
 import { checkShell, desktop } from './fixture.mjs'
 
 function controls(page) {
@@ -30,7 +31,16 @@ async function create({ page, root, response }, name) {
 }
 
 test('빈 보드에서 한 문서를 홈으로 지정하고 페이지와 캔버스에서 같은 원고를 편집한다', async (t) => {
-  const host = await desktop(t)
+  const companion = assistant(
+    {},
+    async (_, request) => request.references.join(' · '),
+    async (_, turn) => {
+      assert.equal(turn.selected, 1)
+      await turn.execute({ name: 'review', args: { source: 'selection' } })
+      return { name: 'show', args: { index: 1 } }
+    }
+  )
+  const host = await desktop(t, undefined, { companion })
   const { page, root, api, project, tab, freeTab } = host
   const { editor, title, saved, button, back, home, command, unset } = controls(page)
   await expect(home).toHaveCount(0)
@@ -66,7 +76,6 @@ test('빈 보드에서 한 문서를 홈으로 지정하고 페이지와 캔버�
   await expect(page.locator('article[data-card-id="' + id + '"]')).toBeVisible()
   await expect(home).toBeInViewport()
   await expect(button('메모')).toBeInViewport()
-  await expect(page.locator('.d-toolbar:visible').filter({ has: home })).toHaveCount(1)
   await home.press('Enter')
   await expect(note).toContainText('기록 수정')
   await expect(page.locator('.dp-page')).toHaveCount(1)
@@ -137,7 +146,7 @@ test('다른 창에서 홈 변경과 해제를 반영하고 실패한 저장과 
   await page.route('**' + path, deny)
   await title.fill('연결이 끊긴 동안 쓴 제목')
   await title.press('Control+s')
-  await expect(editor.locator('.dp-notice')).toContainText('저장하지 못했습니다')
+  await expect(editor.locator('.dp-notice')).toContainText('저장하지 못했어요')
   await remote.set()
   await expect(editor.getByTitle('프로젝트 홈', { exact: true })).toHaveCount(0)
   await expect(home).toHaveAttribute('title', /조사 계획/)
@@ -169,7 +178,7 @@ test('홈 설정 저장이 거부되면 원래 홈과 편집 중인 문서를 �
     }
   })
   await set()
-  await expect(page.locator('.d-toast')).toContainText('홈 설정을 저장하지 못했습니다')
+  await expect(page.locator('.d-toast')).toContainText('홈 설정을 저장하지 못했어요')
   await expect(title).toHaveValue('지금 쓰는 원고')
   await expect(home).toHaveAttribute('title', /원래 홈/)
   await home.click()

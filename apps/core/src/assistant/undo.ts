@@ -1,0 +1,92 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { Id } from '@aibo/protocol'
+import { fail, type Actor, type Context } from '../contract.ts'
+import { seat, type Emit } from './progress.ts'
+
+/** One change to things of the same kind, and how it is taken back. */
+export type Change = { what: string; ids: string[]; verb: string; back: () => Promise<unknown> }
+type Kept = {
+  id: string
+  /** How Aibo refers to it. */
+  n: number
+  owner: string
+  scope: string
+  changes: Change[]
+  at: number
+  undone?: (summary: string) => unknown
+}
+
+const owner = (a: Actor) => JSON.stringify([a.workspaceId, a.user.id, seat(a)])
+const minute = 60000
+
+/** 이슈 3개, 카드 1개를 바꿨어요 */
+function summary(changes: Change[]) {
+  const things = new Map<string, Set<string>>()
+  for (const { what, ids } of changes) things.set(what, new Set([...(things.get(what) ?? []), ...ids]))
+  const verbs = new Set(changes.map((c) => c.verb))
+  return (
+    [...things].map(([what, ids]) => what + ' ' + ids.size + '개').join(', ') +
+    '를 ' +
+    (verbs.size === 1 ? changes[0].verb : '바꿨어요')
+  )
+}
+
+// Aibo does what it is asked without asking back. So whatever it changed goes back with one tap,
+// or with a word: everything of one request at once, latest first.
+export function installUndo(ctx: Context) {
+  const kept: Kept[] = []
+  let count = 0
+  const age = ({ at }: Kept) => Math.floor((Date.now() - at) / minute)
+  function of(a: Actor, scope?: string) {
+    for (const old of kept.filter((k) => age(k) >= 60)) kept.splice(kept.indexOf(old), 1)
+    return kept.filter((k) => k.owner === owner(a) && (!scope || k.scope === scope))
+  }
+  async function back(entry: Kept) {
+    kept.splice(kept.indexOf(entry), 1)
+    let left = 0
+    for (const change of [...entry.changes].reverse())
+      await change.back().catch((error) => {
+        left++
+        ctx.app.log.warn({ code: error?.code }, 'Could not take a change back')
+      })
+    return { text: summary(entry.changes), left }
+  }
+  ctx.app.post('/api/workspaces/:workspaceId/assistant/undo/:id', async (req, reply) => {
+    const { workspaceId, id } = z.object({ workspaceId: Id, id: z.uuid() }).parse(req.params)
+    const a = await ctx.security.actor(req, workspaceId, true)
+    const entry = of(a).find((k) => k.id === id) ?? fail(410, 'undo_unavailable')
+    const { text, left } = await back(entry)
+    await entry.undone?.(text)
+    if (left) fail(409, 'undo_incomplete')
+    return reply.code(204).send()
+  })
+  return {
+    /** Collects what one request changes. The person sees the way back at once. What comes after it
+     * was taken back is a change of its own. */
+    begin(a: Actor, scope: string, emit?: Emit, undone?: Kept['undone']) {
+      let entry: Kept | undefined
+      return (change: Change) => {
+        if (!change.ids.length) return
+        if (!entry || !kept.includes(entry)) {
+          const about = { owner: owner(a), scope, at: Date.now(), undone }
+          entry = { id: randomUUID(), n: ++count, changes: [], ...about }
+          kept.push(entry)
+          if (kept.length > 100) kept.shift()
+        }
+        entry.changes.push(change)
+        emit?.({ type: 'undo', id: entry.id, text: summary(entry.changes) })
+      }
+    },
+    /** What a conversation can still take back, for Aibo to know. */
+    list: (a: Actor, scope: string) =>
+      of(a, scope)
+        .slice(-5)
+        .map((k) => ({ n: k.n, 한_일: summary(k.changes), 분_전: age(k) })),
+    /** At a word of the person. Without a number only what was done just now is meant. */
+    async take(a: Actor, scope: string, n?: number) {
+      const entry = of(a, scope).findLast((k) => (n === undefined ? age(k) < 10 : k.n === n))
+      return entry && back(entry)
+    }
+  }
+}

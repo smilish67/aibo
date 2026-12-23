@@ -1,0 +1,383 @@
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { Id } from '@aibo/protocol'
+import { sql } from '../../db/connect.ts'
+import { localDay } from '../apps/clock.ts'
+import { states } from '../work/catalog.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
+import { embedded } from '../desktop/host.ts'
+import { access, lockProject, projectKeys, projectRoot } from './access.ts'
+import { announceCard, insertCard, occupied, vacant, visibleCard, type Bounds } from './board.ts'
+import { currentWindow } from './windows.ts'
+
+// A view is a small page Aibo writes on request and puts on the canvas. It
+// runs in a frame of its own without an origin, a network or the app around
+// it. Project data comes in through a few questions the app answers.
+const policy = [
+  'sandbox allow-scripts',
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  'img-src data: blob:',
+  "font-src 'self' data:",
+  "connect-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'self'"
+].join('; ')
+export const largest = 400_000
+
+// The roles of packages/client/src/look.css, by the names that views use.
+const style = `
+@font-face{font-family:'Pretendard Variable';src:url(/PretendardVariable.woff2) format('woff2');font-weight:45 920}
+:root{color-scheme:dark;--text:#f2f2f5;--soft:#c3c3ca;--faint:#9c9ca5;--panel:#212128;--line:#ffffff17;
+--blue:#8fb2f2;--green:#68d7a1;--yellow:#f1c961;--red:#fd7273;--pink:#e79dc2;--teal:#6fcfc6;--purple:#b7a3ee}
+*{box-sizing:border-box}
+html{padding:4px 16px 16px;background:transparent;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff2e transparent}
+body{margin:0;background:transparent;color:var(--text);
+font:14px/1.55 -apple-system,'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;letter-spacing:-.01em;word-break:keep-all;overflow-wrap:break-word}
+h1,h2,h3{margin:0 0 8px;font-weight:650;line-height:1.35}h1{font-size:18px}h2{font-size:15px}h3{font-size:14px}
+p{margin:0 0 8px}small{color:var(--soft)}a{color:#8ec5ec}
+button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:#ffffff0d;padding:5px 11px}
+select option{background:#212128}
+button{cursor:pointer}button:hover{background:#ffffff1f}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+:focus-visible{outline:2px solid #f2f2f5;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`
+// This runs before anything Aibo wrote. It keeps the only line to the app to
+// itself and says with every message whether the person has just pressed
+// something in here, so what a page does alone is never taken for a wish. The
+// prototypes it depends on are frozen, or the page could take the line over.
+// No policy covers peer connections, so they are taken away.
+// The key shows that a line comes from here and not from the page. It works once
+// and is gone from the document before the page can read it.
+const bridge = (key: string) => `(()=>{
+document.currentScript.remove()
+for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])delete window[k]
+const {port1:line,port2}=new MessageChannel(),press=navigator.userActivation
+for(const o of [press,UserActivation.prototype,MessagePort.prototype,MessageEvent.prototype,Event.prototype,EventTarget.prototype])Object.freeze(o)
+parent.postMessage({aibo:'line',key:'${key}'},'*',[port2])
+const waiting=new Map(),heard=[];let n=0,height=0
+const post=m=>line.postMessage({...m,pressed:press.isActive})
+const call=(type,value)=>new Promise((yes,no)=>{const id=++n;waiting.set(id,[yes,no]);post({id,type,value})})
+line.onmessage=e=>{const m=e.data
+if(m.type==='changed'){for(const f of heard)try{f()}catch(x){report(x)}return}
+const w=waiting.get(m.id);if(!w)return;waiting.delete(m.id);m.error?w[1](Error(m.error)):w[0](m.value)}
+const report=x=>post({type:'problem',value:String(x&&x.stack||x&&x.message||x).slice(0,1500)})
+addEventListener('error',e=>report(e.error||e.message));addEventListener('unhandledrejection',e=>report(e.reason))
+window.aibo=Object.freeze({data:k=>call('data',k),load:()=>call('load'),save:v=>call('save',v),
+open:t=>call('open',t),ask:t=>call('ask',String(t)),change:(id,v)=>call('change',{id,...v}),onchange:f=>{heard.push(f)}})
+const measure=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&Math.abs(h-height)>1)post({type:'size',value:height=h})}
+addEventListener('load',()=>{new ResizeObserver(measure).observe(document.documentElement);measure();setTimeout(()=>{measure();post({type:'ready'})},350)})
+addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a)return;e.preventDefault();if(/^https?:/.test(a.href))window.aibo.open({url:a.href})})
+addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();post({type:'zoom',value:{by:e.deltaY,x:e.clientX,y:e.clientY}})},{passive:false})
+})()`
+
+const keysOut = new Map<string, string>()
+function newKey(id: string) {
+  const key = randomBytes(24).toString('base64url')
+  keysOut.set(key, id)
+  if (keysOut.size > 500) keysOut.delete(keysOut.keys().next().value!)
+  return key
+}
+
+const folder = (ctx: Context, id: string) => join(ctx.dataRoot, 'views', id)
+async function put(path: string, data: string) {
+  const tmp = path + '.' + randomUUID()
+  await writeFile(tmp, data, { mode: 0o600 })
+  await rename(tmp, path)
+}
+type Seen = { problem?: string; height?: number }
+const watching = new Map<string, (seen: Seen) => void>()
+/** What the person's window says about a version it has just drawn. */
+function drawn(id: string, version: number, ms: number, signal?: AbortSignal) {
+  const key = id + '/' + version
+  return new Promise<Seen | undefined>((resolve) => {
+    const end = (seen?: Seen) => {
+      clearTimeout(timer)
+      watching.delete(key)
+      resolve(seen)
+    }
+    const timer = setTimeout(end, ms)
+    signal?.addEventListener('abort', () => end(), { once: true })
+    watching.set(key, end)
+  })
+}
+
+type Card = Bounds & { payload: string; title: string }
+async function find(ctx: Context, actor: Actor, project: string, id: string) {
+  const row = await ctx.db.one<Card>(
+    sql`SELECT b.payload_json AS payload,b.x,b.y,b.width,b.height FROM board_cards b WHERE b.id=${id}
+      AND b.project_id=${project} AND b.removed_at IS NULL AND ${visibleCard(actor)}`
+  )
+  const payload = row && JSON.parse(row.payload)
+  return payload?.artifactType === 'view'
+    ? { ...row!, view: payload.view as number, payload }
+    : undefined
+}
+export async function viewsOf(ctx: Context, actor: Actor, project: string) {
+  const rows = await ctx.db.rows<{ id: string; payload: string }>(
+    sql`SELECT b.id,b.payload_json AS payload FROM board_cards b WHERE b.project_id=${project}
+      AND b.removed_at IS NULL AND b.card_type='artifact' AND ${visibleCard(actor)} ORDER BY b.updated_at DESC`
+  )
+  return rows
+    .map((r) => ({ id: r.id, ...(JSON.parse(r.payload) as { title: string; artifactType: string }) }))
+    .filter((r) => r.artifactType === 'view')
+    .map(({ id, title }) => ({ id, title }))
+}
+export async function readView(ctx: Context, actor: Actor, project: string, id: string) {
+  const card = await find(ctx, actor, project, id)
+  if (!card) return
+  const html = await readFile(join(folder(ctx, id), card.view + '.html'), 'utf8')
+  return { title: String(card.payload.title), width: card.width, version: card.view, html }
+}
+export async function saveView(
+  ctx: Context,
+  actor: Actor,
+  project: string,
+  id: string,
+  input: { title: string; html: string; width?: number },
+  signal?: AbortSignal
+): Promise<{ version: number; seen?: Seen }> {
+  if (Buffer.byteLength(input.html) > largest) fail(413, 'view_too_large')
+  await mkdir(folder(ctx, id), { recursive: true, mode: 0o700 })
+  const existing = await find(ctx, actor, project, id)
+  const kept = (await readdir(folder(ctx, id))).flatMap((f) => /^(\d+)\.html$/.exec(f)?.[1] ?? [])
+  const version = Math.max(0, ...kept.map(Number)) + 1
+  await put(join(folder(ctx, id), version + '.html'), input.html)
+  const payload = { artifactType: 'view', title: input.title, summary: input.title, view: version }
+  // Nobody waits for it when the work is called off already.
+  const seen = drawn(id, version, signal?.aborted ? 0 : 9000, signal)
+  if (existing) {
+    const width = input.width ?? existing.width
+    await ctx.db.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},width=${width},
+      revision=revision+1,updated_at=${new Date().toISOString()} WHERE id=${id} AND project_id=${project}`)
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId: project, blockId: id }
+    )
+  } else {
+    const card = await ctx.db.transaction(async (tx) => {
+      await lockProject(tx, project)
+      return insertCard(tx, actor, project, {
+        id,
+        cardType: 'artifact',
+        payload,
+        width: input.width ?? 640,
+        height: 360
+      })
+    })
+    await announceCard(ctx, actor, card)
+  }
+  return { version, seen: await seen }
+}
+
+/** Every card as Aibo needs it to think about the canvas as a whole. */
+export async function layoutOf(ctx: Context, actor: Actor, project: string) {
+  const rows = await ctx.db.rows<Bounds & { id: string; type: string; payload: string }>(
+    sql`SELECT b.id,b.card_type AS type,b.payload_json AS payload,b.x,b.y,b.width,b.height FROM board_cards b
+      LEFT JOIN project_documents d ON b.id=d.card_id WHERE b.project_id=${project} AND b.removed_at IS NULL
+      AND d.archived_at IS NULL AND ${visibleCard(actor)} ORDER BY b.created_at,b.id LIMIT 200`
+  )
+  return rows.map((r) => {
+    const stored = JSON.parse(r.payload)
+    const window = r.type === 'live_ref' && stored.refType === 'window'
+    const data = window ? currentWindow(ctx, actor, stored) : stored
+    return {
+      id: r.id,
+      kind: window
+        ? data.window
+        : data.documentId
+          ? 'document'
+          : data.artifactType === 'view'
+            ? 'view'
+            : /^image\//.test(String(data.mimeType))
+              ? 'picture'
+              : data.mimeType === 'application/pdf'
+                ? 'pdf'
+                : r.type,
+      title: String(data.title ?? data.refId ?? ''),
+      about: window
+        ? String((data.window === 'session' ? data.status : (data.url ?? data.path)) ?? '')
+        : String(data.summary ?? data.text ?? '').slice(0, 160),
+      ...(data.window === 'session' ? { session: String(data.refId) } : {}),
+      x: Math.round(r.x),
+      y: Math.round(r.y),
+      width: Math.round(r.width ?? 300),
+      height: Math.round(r.height ?? 176)
+    }
+  })
+}
+
+export const kinds = ['project', 'issues', 'documents', 'cards'] as const
+/** What a view can ask about its project, in words its writer can rely on. */
+async function dataOf(ctx: Context, actor: Actor, project: string, kind: (typeof kinds)[number]) {
+  if (kind === 'cards') return layoutOf(ctx, actor, project)
+  if (kind === 'documents')
+    return ctx.db.rows(
+      sql`SELECT d.card_id AS id,d.title,substr(d.plain_text,1,4000) AS text,d.updated_at AS updated
+        FROM project_documents d JOIN board_cards b ON b.id=d.card_id WHERE b.project_id=${project}
+        AND b.removed_at IS NULL AND d.archived_at IS NULL AND ${visibleCard(actor)}
+        ORDER BY d.updated_at DESC LIMIT 100`
+    )
+  if (kind === 'project') {
+    const row = await ctx.db.one<{ name: string; key: string }>(
+      sql`SELECT name,key_prefix AS key FROM projects WHERE id=${project}`
+    )
+    const steps = await ctx.db.transaction((tx) => states(tx, project))
+    return {
+      ...row,
+      today: localDay(new Date()),
+      states: steps.map((s) => ({ id: s.id, name: s.name, stage: s.stateGroup }))
+    }
+  }
+  const labels = await ctx.db.rows<{ id: string; name: string }>(
+    sql`SELECT l.issue_id AS id,n.name FROM issue_labels l JOIN labels n ON n.id=l.label_id
+      WHERE l.project_id=${project} ORDER BY n.name`
+  )
+  const rows = await ctx.db.rows<{ id: string }>(
+    sql`SELECT i.id,i.issue_key AS key,i.title,substr(i.description_md,1,1000) AS description,
+      i.state_id AS "stateId",s.name AS state,s.state_group AS stage,i.priority,i.due_date AS due,
+      u.name AS assignee,i.created_at AS created,i.updated_at AS updated FROM active_issues i
+      JOIN issue_states s ON s.id=i.state_id LEFT JOIN users u ON u.id=i.assignee_id
+      WHERE i.project_id=${project} ORDER BY i.sequence_id LIMIT 1000`
+  )
+  return rows.map((r) => ({ ...r, labels: labels.filter((l) => l.id === r.id).map((l) => l.name) }))
+}
+export type Place = {
+  id: string
+  x: number
+  y: number
+  width?: number | null
+  height?: number | null
+}
+export async function arrange(ctx: Context, actor: Actor, project: string, places: Place[]) {
+  const before = await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, project)
+    const old: (Bounds & { id: string })[] = []
+    for (const place of places) {
+      const now = await tx.one<Bounds & { id: string }>(
+        sql`SELECT b.id,b.x,b.y,b.width,b.height FROM board_cards b WHERE b.id=${place.id}
+          AND b.project_id=${project} AND b.removed_at IS NULL AND ${visibleCard(actor)}`
+      )
+      if (!now) continue
+      old.push(now)
+      const { x, y, width, height } = { ...now, ...place }
+      await tx.rows(sql`UPDATE board_cards SET x=${x},y=${y},width=${width},height=${height},
+        revision=revision+1,updated_at=${new Date().toISOString()} WHERE id=${place.id} AND project_id=${project}`)
+    }
+    return old
+  })
+  if (before.length)
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId: project, blockId: before[0].id }
+    )
+  return before
+}
+
+const keys = projectKeys.extend({ id: Id })
+export function installViews(ctx: Context) {
+  const { app } = ctx
+  const path = projectRoot + '/views/:id'
+  // Only the PC app closes the last way out, a frame that opens another page.
+  const local = () => embedded() || fail(404, 'not_found')
+  app.get(path + '/:version', async (req, reply) => {
+    local()
+    const { actor, projectId } = await access(ctx, req)
+    const { id, version } = keys
+      .extend({ version: z.coerce.number().int().positive() })
+      .parse(req.params)
+    if (!(await find(ctx, actor, projectId, id))) fail(404, 'unknown_card')
+    const html = await readFile(join(folder(ctx, id), version + '.html'), 'utf8').catch(() =>
+      fail(404, 'not_found')
+    )
+    return reply
+      .header('Content-Security-Policy', policy)
+      .header('Cache-Control', 'no-store')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('X-DNS-Prefetch-Control', 'off')
+      .header('Referrer-Policy', 'no-referrer')
+      .type('text/html; charset=utf-8')
+      .send(
+        `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${style}</style><script>${bridge(newKey(id))}</script></head><body>${html}</body></html>`
+      )
+  })
+  app.post(path + '/line', async (req) => {
+    local()
+    await access(ctx, req)
+    const { id } = keys.parse(req.params)
+    const { key } = z.strictObject({ key: z.string().max(64) }).parse(req.body)
+    return { ok: keysOut.get(key) === id && keysOut.delete(key) }
+  })
+  app.get(path + '/data/:kind', async (req) => {
+    local()
+    const { actor, projectId } = await access(ctx, req)
+    const { id, kind } = keys.extend({ kind: z.enum(kinds) }).parse(req.params)
+    if (!(await find(ctx, actor, projectId, id))) fail(404, 'unknown_card')
+    return { value: await dataOf(ctx, actor, projectId, kind) }
+  })
+  // What the person did in it: a vote, an order, a filter.
+  app.get(path + '/state', async (req) => {
+    local()
+    const { actor, projectId } = await access(ctx, req)
+    const { id } = keys.parse(req.params)
+    if (!(await find(ctx, actor, projectId, id))) fail(404, 'unknown_card')
+    const saved = await readFile(join(folder(ctx, id), 'state.json'), 'utf8').catch(() => 'null')
+    return { value: JSON.parse(saved) }
+  })
+  app.put(path + '/state', async (req) => {
+    local()
+    const { actor, projectId } = await access(ctx, req, '뷰 상태 저장')
+    const { id } = keys.parse(req.params)
+    const { value } = z.strictObject({ value: z.json() }).parse(req.body)
+    const data = JSON.stringify(value)
+    if (data.length > 200_000) fail(413, 'view_too_large')
+    if (!(await find(ctx, actor, projectId, id))) fail(404, 'unknown_card')
+    await put(join(folder(ctx, id), 'state.json'), data)
+    return { ok: true }
+  })
+  app.post(path + '/drawn', async (req) => {
+    local()
+    const { actor, projectId } = await access(ctx, req)
+    const { id } = keys.parse(req.params)
+    const seen = z
+      .strictObject({
+        version: z.int().positive(),
+        problem: z.string().max(2000).optional(),
+        height: z.number().positive().max(20000).optional()
+      })
+      .parse(req.body)
+    const card = await find(ctx, actor, projectId, id)
+    if (!card || card.view !== seen.version) return { ok: false }
+    watching.get(id + '/' + seen.version)?.(seen)
+    if (!seen.height || card.payload.fitted === seen.version) return { ok: true }
+    // Fit the card to what was drawn, once for each version. Later the size
+    // belongs to the person.
+    const height = Math.round(Math.min(Math.max(seen.height + 52, 120), 1600))
+    await ctx.db.transaction(async (tx) => {
+      await lockProject(tx, projectId)
+      let { x, y } = card
+      const others = (await occupied(tx, actor, projectId)).filter((r) => r.x !== x || r.y !== y)
+      const width = card.width ?? 640
+      const clash = others.some(
+        (r) =>
+          r.x < x + width &&
+          r.x + (r.width ?? 300) > x &&
+          r.y < y + height &&
+          r.y + (r.height ?? 176) > y
+      )
+      if (clash && card.view === 1) ({ x, y } = vacant(others, { width, height }))
+      await tx.rows(sql`UPDATE board_cards SET x=${x},y=${y},height=${height},
+        payload_json=${JSON.stringify({ ...card.payload, fitted: seen.version })},revision=revision+1
+        WHERE id=${id} AND project_id=${projectId}`)
+    })
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId, blockId: id }
+    )
+    return { ok: true }
+  })
+}

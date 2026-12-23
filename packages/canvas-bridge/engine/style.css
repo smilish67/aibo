@@ -1,14 +1,9 @@
 :host {
   color-scheme: dark;
-  font:
-    14px/1.5 Pretendard,
-    'Apple SD Gothic Neo',
-    'Malgun Gothic',
-    system-ui,
-    sans-serif;
-  color: #f2f4fa;
+  font: 14px/1.5 var(--words);
+  color: var(--ink);
   text-align: left;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.008em;
 }
 * {
   box-sizing: border-box;
@@ -18,13 +13,34 @@ section {
   height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-color: #393e49 transparent;
-  scrollbar-width: thin;
-  background: #111319;
+  background: var(--sheet);
+  outline: 0;
+}
+/* Slim bars, without the arrows at their ends. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: var(--lifted) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #ffffff57;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: #ffffff2e transparent;
+    scrollbar-width: thin;
+  }
 }
 .edgeless {
-  background-image: radial-gradient(#2a2e37 0.95px, transparent 1px);
-  background-size: 20px 20px;
+  background-image: radial-gradient(#ffffff1a 1px, transparent 1.2px);
+  background-size: var(--grid, 20px) var(--grid, 20px);
   background-attachment: local;
 }
 .edgeless:not([data-readonly]) {
@@ -58,18 +74,30 @@ aibo-card {
   width: 100%;
   margin: 0;
   text-align: center;
-  color: #9da6b6;
+  color: var(--muted);
+}
+[data-hand],
+[data-hand] article {
+  cursor: grab !important;
+}
+svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 article {
-  --accent: #91bcff;
+  --accent: var(--muted);
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 15px 17px 12px;
-  background: #1d2029;
-  border: 1px solid #353945;
-  box-shadow: 0 4px 12px #0002;
-  border-radius: 14px;
+  padding: 14px 16px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px #0003;
+  border-radius: 16px;
   transition:
     border-color 0.12s,
     box-shadow 0.12s;
@@ -88,47 +116,33 @@ article {
 .edgeless[data-dragging] article {
   cursor: grabbing;
 }
-article[data-kind='anchor'] {
-  --accent: #c4a3ff;
-  border-top: 3px solid var(--accent);
-  padding-top: 13px;
-}
-article[data-kind='live_ref'] {
-  --accent: #76dfbe;
-}
 [data-open] article[data-kind='live_ref'] {
   cursor: pointer;
 }
-article[data-kind='artifact'] {
-  --accent: #ffc887;
-}
 article:hover {
-  border-color: var(--accent);
+  border-color: var(--line-strong);
 }
 article[data-highlight],
 article[data-selected] {
-  border-color: var(--accent);
+  border-color: var(--ink);
   box-shadow:
-    0 0 0 2px var(--accent),
-    0 6px 24px #0004;
+    0 0 0 1px var(--ink),
+    0 10px 30px #0006;
   z-index: 1;
 }
 article[data-spotlight] {
-  border-color: #fff2ac;
+  border-color: var(--aibo);
   box-shadow:
-    0 0 0 3px #ffe792,
-    0 0 0 10px #ffd36825,
-    0 0 40px #ffc34c3a;
+    0 0 0 1px var(--aibo),
+    0 0 0 9px var(--aibo-wash),
+    0 0 60px var(--aibo-line);
   z-index: 2;
-}
-article[data-kind='anchor'][data-spotlight] {
-  border-top-color: var(--accent);
 }
 header,
 footer {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   color: var(--accent);
   font-size: 12px;
   font-weight: 600;
@@ -152,40 +166,48 @@ small {
   text-overflow: ellipsis;
 }
 .waiting {
-  color: #ffce82;
+  color: var(--warn);
 }
 strong {
   display: block;
-  margin: 10px 0 4px;
-  font-size: 16px;
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
   font-weight: 650;
-  line-height: 1.4;
+  line-height: 22px;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .edgeless strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex: none;
 }
 p {
-  margin: 0;
+  margin: 8px 0 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  color: #adb5c5;
+  color: var(--soft);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 20px;
 }
 .edgeless p {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 footer {
   margin-top: auto;
-  justify-content: space-between;
-  padding-top: 9px;
+  justify-content: flex-end;
+  position: absolute;
+  inset: auto 10px 9px auto;
+}
+.edgeless article:not(:hover, :focus-within, [data-selected]) footer {
+  opacity: 0;
+}
+.page footer {
+  position: static;
 }
 footer:empty {
   display: none;
@@ -200,36 +222,32 @@ button {
   border-radius: 6px;
   white-space: nowrap;
 }
-button[data-action='open'] {
-  margin-left: -7px;
-  color: #b9c1d1;
-}
-button[data-action='promote'],
-button[data-action='close'] {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+footer button {
+  padding: 4px 11px;
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--lifted);
 }
 button:hover {
-  background: #ffffff13;
-  color: white;
+  background: var(--fill-hover);
+  color: var(--ink);
 }
-[data-action='promote']:hover,
-[data-action='close']:hover {
-  background: var(--accent);
-  color: #151821;
+footer button:hover {
+  background: var(--lifted);
 }
 section:not([data-open]) [data-action='open'],
 section:not([data-close]) [data-action='close'] {
   display: none;
 }
 :focus-visible {
-  outline: 2px solid #d5ccff;
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 .band {
   position: absolute;
   z-index: 3;
-  border: 1px solid #a5b8ff;
-  background: #96aaff24;
+  border: 1px solid #ffffff8c;
+  background: var(--fill-hover);
   border-radius: 4px;
   pointer-events: none;
 }
@@ -243,13 +261,13 @@ section:not([data-close]) [data-action='close'] {
   border-radius: 22px;
   font-size: 13px;
   font-weight: 650;
-  background: #d2c6ff;
-  color: #201a39;
-  box-shadow: 0 4px 16px #0006;
+  background: var(--aibo);
+  color: var(--on-aibo);
+  box-shadow: var(--float);
 }
 .ask:hover {
-  background: #e5dfff;
-  color: #161130;
+  background: color-mix(in srgb, var(--aibo) 85%, #fff);
+  color: var(--on-aibo);
 }
 @media (prefers-reduced-motion: reduce) {
   article {
@@ -271,7 +289,7 @@ header [data-action='remove'] {
   flex-shrink: 0;
   border: 0;
   background: transparent;
-  color: #adb5c9;
+  color: var(--soft);
   border-radius: 6px;
   cursor: pointer;
 }
@@ -279,8 +297,8 @@ header small + [data-action='remove'] {
   margin-left: 0;
 }
 header [data-action='remove']:is(:hover, :focus-visible) {
-  color: #ffaba3;
-  background: #9f453c33;
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
 }
 @media (hover: hover) and (pointer: fine) {
   article:not(:hover, :focus-within, [data-selected]) [data-action='remove'] {
@@ -293,4 +311,641 @@ article[data-report] strong {
 }
 article[data-report] strong:hover {
   text-decoration: underline;
+}
+
+/* A document, a memo or a report, readable where it lies */
+.md {
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  color: var(--soft);
+  font-size: 13.5px;
+  line-height: 22px;
+}
+.edgeless .md {
+  mask-image: linear-gradient(#000 calc(100% - 34px), transparent);
+}
+.edgeless article[data-fits] .md {
+  mask-image: none;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md p,
+.edgeless .md p {
+  display: block;
+  margin: 0 0 8px;
+  font: inherit;
+  color: inherit;
+}
+.md b,
+.md th {
+  font-weight: 650;
+  color: var(--ink);
+}
+.md h3,
+.md h4 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+  color: var(--ink);
+}
+.md h4 {
+  font-size: 13.5px;
+  color: var(--soft);
+}
+.md ul,
+.md ol {
+  margin: 0 0 8px;
+  padding-left: 19px;
+}
+.md li > :is(ul, ol),
+.md li > div > :is(ul, ol) {
+  margin: 2px 0 0;
+}
+.md li::marker {
+  color: var(--muted);
+}
+.md .task {
+  display: flex;
+  gap: 9px;
+  margin-left: -19px;
+}
+.md .task > div {
+  min-width: 0;
+}
+.md em {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 4px;
+  border: 1.5px solid var(--muted);
+  border-radius: 4.5px;
+}
+.md [data-done] > em {
+  border-color: var(--ok);
+  background: var(--ok)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23122019' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
+.md [data-done] > div {
+  color: var(--muted);
+}
+.md code,
+.md pre {
+  font: 12px/19px var(--mono);
+  background: var(--fill);
+  border-radius: 5px;
+}
+.md code {
+  padding: 1px 5px;
+}
+.md pre {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.md blockquote {
+  margin: 0 0 8px;
+  padding-left: 11px;
+  border-left: 2.5px solid var(--line-strong);
+  color: var(--muted);
+}
+.md hr {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.md table {
+  overflow-wrap: break-word;
+  width: 100%;
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 19px;
+}
+.md :is(th, td) {
+  padding: 5px 10px 5px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.md .link {
+  display: inline;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  color: var(--link);
+}
+.md .link:hover {
+  background: none;
+  text-decoration: underline;
+}
+.pages {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  height: 92px;
+  margin: 12px -16px 0;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pages button {
+  flex: none;
+  width: 116px;
+  padding: 0;
+  text-align: left;
+}
+.pages button:hover {
+  background: none;
+}
+.shot {
+  display: grid;
+  place-items: center;
+  height: 70px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  font-size: 22px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.pages button:hover .shot {
+  border-color: var(--line-strong);
+}
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.shot img[data-icon] {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+.pages span:last-child {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pages span:last-child {
+  height: 20px;
+  font-size: 11.5px;
+  line-height: 22px;
+  color: var(--muted);
+}
+/* How something was looked into: branches that grow while it happens */
+.edgeless article[data-map] {
+  width: max(var(--w), 720px);
+  height: auto;
+  min-height: 132px;
+  cursor: default;
+  z-index: 4;
+}
+article[data-map='looking'],
+article[data-map='weighing'] {
+  border-color: var(--aibo-line);
+}
+.fold {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 11.5px;
+  color: var(--soft);
+  background: var(--fill-hover);
+}
+.map {
+  --wire: #ffffff33;
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+.root {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--soft);
+  background: var(--lifted);
+}
+[data-map='looking'] .root,
+[data-map='weighing'] .root {
+  color: var(--aibo);
+  background: color-mix(in srgb, var(--aibo) 18%, var(--raised));
+  animation: breathe 2s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    box-shadow: 0 0 0 8px var(--aibo-wash);
+  }
+}
+.map ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.branches {
+  flex: 1;
+  min-width: 0;
+  margin-left: 52px !important;
+}
+.branches > li {
+  position: relative;
+  padding: 6px 0;
+}
+/* From the question to each branch: straight in the middle, curved outwards. */
+.branches > li::before,
+.branches > li::after {
+  content: '';
+  position: absolute;
+  left: -30px;
+  width: 30px;
+  border: 0 solid var(--wire);
+}
+.branches > li::before {
+  top: 50%;
+  border-top-width: 2px;
+}
+.branches > li:first-child:not(:only-child)::before {
+  bottom: 0;
+  border-left-width: 2px;
+  border-top-left-radius: 18px;
+}
+.branches > li:last-child:not(:only-child)::before {
+  top: 0;
+  bottom: 50%;
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 18px;
+}
+.branches > li:not(:first-child, :last-child)::after {
+  inset: 0 auto 0 -30px;
+  border-left-width: 2px;
+}
+.map {
+  position: relative;
+}
+.map::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 40px;
+  width: 27px;
+  border-top: 2px solid var(--wire);
+}
+.under {
+  margin: 0 0 0 18px !important;
+}
+.under > li {
+  position: relative;
+  padding: 8px 0 0 22px;
+}
+.under > li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 30px;
+  border: solid var(--wire);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 14px;
+}
+.under > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-left: 2px solid var(--wire);
+}
+.branch {
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+[data-state='looking'] > .branch {
+  border-color: var(--aibo-line);
+}
+[data-state='waiting'] > .branch {
+  opacity: 0.6;
+}
+[data-kept='true'] > .branch {
+  border-color: color-mix(in srgb, var(--ok) 42%, transparent);
+}
+[data-kept='false'] > .branch > :not(.why, details[open]) {
+  opacity: 0.55;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.top b {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 20px;
+  color: var(--ink);
+}
+.top small {
+  flex: none;
+  color: var(--muted);
+}
+[data-state='looking'] > .branch .top small {
+  color: var(--aibo);
+}
+[data-kept='true'] > .branch .top small {
+  color: var(--ok);
+}
+.map p.why {
+  display: block;
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--soft);
+}
+.edgeless .map .md {
+  mask-image: none;
+  overflow: visible;
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 20.5px;
+}
+.map .md > :last-child {
+  margin-bottom: 0;
+}
+.seen {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.seen button {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 34px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--lifted);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.seen button:hover {
+  border-color: var(--line-strong);
+}
+.seen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.way {
+  margin-top: 5px !important;
+}
+.way li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--muted);
+}
+.way svg {
+  flex: none;
+  width: 14px;
+  height: 19px;
+  color: var(--muted);
+}
+.way span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* What it thought weighs more than where it clicked. */
+.way [data-look='note'] {
+  color: var(--ink);
+}
+.way [data-look='note'] svg {
+  color: var(--aibo);
+}
+.way [data-failed] {
+  text-decoration: line-through;
+}
+.way button {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  color: var(--link);
+}
+.way button:hover {
+  background: none;
+  text-decoration: underline;
+}
+[data-state='looking'] > .branch > .way li:last-child {
+  color: var(--ink);
+}
+details {
+  margin-top: 6px;
+}
+summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+}
+summary:hover {
+  color: var(--ink);
+}
+.more {
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--soft);
+  background: var(--fill-hover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    animation: none !important;
+  }
+}
+
+article[data-view] {
+  padding: 12px 0 0;
+}
+article[data-view] header {
+  padding: 0 10px 6px 16px;
+}
+article[data-view] footer {
+  display: none;
+}
+article iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  color-scheme: dark;
+}
+/* A screen must not swallow the pointer while something is carried over it. */
+.edgeless[data-dragging] iframe,
+[data-hand] iframe {
+  pointer-events: none;
+}
+
+/* A window: a session, a page or a file as it is now. The app fills it. */
+article[data-window] {
+  padding: 8px 0 0;
+}
+article[data-window] header {
+  padding: 0 12px;
+  min-height: 26px;
+}
+article[data-window] strong {
+  font-size: 13px;
+}
+article[data-window] header [data-action] {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  color: var(--soft);
+}
+article[data-window] header {
+  gap: 4px;
+}
+article[data-window] strong {
+  margin-left: 4px;
+}
+/* A window can always be closed, like any other. */
+article[data-window] header [data-action='remove'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+article[data-window] header [data-action='remove']:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: var(--fill-hover);
+}
+.pane {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+  overflow: hidden;
+  background: var(--sheet);
+}
+::slotted([slot^='window-']) {
+  position: absolute;
+  inset: 0;
+}
+.glass {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+[data-dragging] .glass {
+  cursor: grabbing;
+}
+article[data-entered] {
+  border-color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--ink),
+    0 10px 34px #0006;
+  z-index: 3;
+}
+article[data-entered] .glass {
+  display: none;
+}
+.page .pane {
+  display: none;
+}
+.page article[data-window] {
+  padding: 12px 4px;
+}
+
+/* A picture is its own card. Its name only shows when someone points at it. */
+article[data-picture] {
+  padding: 0;
+}
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.edgeless article[data-picture] header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  padding: 10px 14px 22px;
+  background: linear-gradient(#17171dd9, transparent);
+  transition: opacity 0.12s;
+}
+.edgeless article[data-picture]:not(:hover, :focus-within, [data-selected]) header {
+  opacity: 0;
+}
+.page article[data-picture] {
+  padding: 14px 16px;
+  gap: 10px;
+}
+.page .picture {
+  height: auto;
+  max-height: 60vh;
+  border-radius: 10px;
+}
+
+.grip {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+}
+.grip::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--line-strong);
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 6px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+article:hover .grip::after,
+article:is([data-selected], [data-entered]) .grip::after {
+  opacity: 1;
+}
+/* A page that someone is in lies over its whole card. */
+article[data-entered][data-window='page'] .grip,
+.page .grip,
+[data-readonly] .grip {
+  display: none;
 }

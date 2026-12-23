@@ -76,7 +76,7 @@ try {
   await page.getByLabel('미안함 모션').fill('BowOnce')
   await page.getByLabel('표시 이름').fill('아마데우스 테스트')
   await page.getByRole('button', { name: '변경 저장' }).click()
-  await page.getByText('설정을 저장했습니다.').waitFor()
+  await page.getByText('설정을 저장했어요.').waitFor()
   await page.reload()
   await page.waitForSelector('.studio-preview[data-stage=ready]')
   assert.equal(await page.getByLabel('미안함 모션').inputValue(), 'BowOnce')

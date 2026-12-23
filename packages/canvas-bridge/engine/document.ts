@@ -20,7 +20,7 @@ export function boardDocument(id: string): Doc {
   const awarenessStore = new AwarenessStore(new Awareness(spaceDoc))
   const meta = { id, title: '보드', tags: [], createDate: Date.now() }
   const unsupported = (): never => {
-    throw new Error('프로젝트 보드만 사용할 수 있습니다.')
+    throw new Error('프로젝트 보드만 사용할 수 있어요.')
   }
   const workspace: Workspace = {
     id,

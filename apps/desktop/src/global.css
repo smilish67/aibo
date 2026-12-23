@@ -15,14 +15,14 @@
 }
 
 .d-overview .d-request {
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--aibo);
 }
 
 .d-overview .d-state,
 .d-overview summary,
 .d-overview > p svg,
 .d-overview .d-request > svg {
-  color: var(--accent);
+  color: var(--aibo);
 }
 
 .d-overview .d-state {

@@ -42,6 +42,11 @@ export async function fixture(t: TestContext, modules: Module[], directory?: str
           actor: async (_req, id, write, pid) => {
             if (id !== w || (write && actor.role === 'guest') || (pid && pid !== p))
               fail(403, 'forbidden')
+            // A scoped test actor can move to another simulated device. Give
+            // each such device a revocable session like a production login.
+            await db.rows(sql`INSERT INTO auth_sessions(token_hash,user_id,device_id,expires_at)
+              VALUES(${'fixture-' + actor.deviceId},${actor.user.id},${actor.deviceId},${new Date(Date.now() + 3600000).toISOString()})
+              ON CONFLICT(token_hash) DO NOTHING`)
             return actor
           },
           publish: async (_audience, event) => {

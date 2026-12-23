@@ -6,6 +6,8 @@ import type { BoardCard, ServerEvent } from '@aibo/protocol'
 import { connect, sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import { assistant } from '../src/assistant/index.ts'
+import type { Planner } from '../src/assistant/brain-tools.ts'
+import type { Decision } from '../src/assistant/toolkit.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installSecurity } from '../src/security/index.ts'
 
@@ -33,14 +35,24 @@ async function fixture(t: TestContext) {
   })
   const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
   let modelCalls = 0
+  const script: Decision[] = []
+  const decide: Planner = async (_actor, turn) => {
+    assert.equal(turn.selected, 1)
+    assert.equal(turn.history.length, 0)
+    assert(!/private|old_1-Ab|legacy|secret/.test(JSON.stringify(turn)))
+    const decision = script.shift()
+    assert(decision, 'Unexpected planner call')
+    return decision
+  }
+  const synth = async () => {
+    modelCalls++
+    return 'model'
+  }
   const events: ServerEvent[] = []
   const app = await createApp(db, [
     installSecurity,
     installDesk,
-    assistant({}, async () => {
-      modelCalls++
-      return 'model'
-    }),
+    assistant({}, synth, decide),
     async ({ security }) => {
       const publish = security.publish
       security.publish = async (to, event) => {
@@ -174,12 +186,14 @@ async function fixture(t: TestContext) {
     author,
     google,
     calls,
+    script,
     stats: () => ({ modelCalls, peak, refreshes })
   }
 }
 
 test('Drive board protects stored, broadcast, selected, legacy and moved metadata across readers', async (t) => {
-  const { db, events, account, ws, root, path, id, pin, author, google, calls, stats } = await fixture(t)
+  const { db, events, account, ws, root, path, id, pin, author, google, calls, stats, script } =
+    await fixture(t)
   const member = await account('member')
   const saved = await pin(legacy)
   assert.deepEqual(saved.payload, ref)
@@ -229,13 +243,17 @@ test('Drive board protects stored, broadcast, selected, legacy and moved metadat
   unavailable(moved)
   assert.equal(moved.x, 313)
   assert.deepEqual(await stored(), ref)
+  script.push({ name: 'review', args: { source: 'selection' } })
   const reply = await author.api(root + '/instructions', {
     id: randomUUID(),
     projectId: id,
     prompt: '선택한 자료',
     blockIds: [saved.id]
   })
-  assert.doesNotMatch(reply.text, /private|old_1-Ab|legacy/)
+  assert.equal(script.length, 0)
+  assert.equal(reply.links[0].id, saved.id)
+  assert.match(reply.text, /Google Drive 문서/)
+  assert.doesNotMatch(reply.text, /private|old_1-Ab|legacy|secret/)
   assert.equal(stats().modelCalls, 0)
   assert.deepEqual(calls, ['member/' + ref.refId, 'author/' + ref.refId])
   google.file = async (name, id) =>

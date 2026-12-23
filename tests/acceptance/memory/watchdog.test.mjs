@@ -2,12 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { sql } from '../../../apps/core/db/connect.ts'
 import { runScheduledApps } from '../../../apps/core/src/apps/runtime.ts'
-import { fixture, button, client, submitted } from './fixture.mjs'
+import { fixture, button, client, submitted, watchdog } from './fixture.mjs'
 
 test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 및 즉시 점검', async (t) => {
-  const { api, root, project, projectId, ctx, home, day, at, desktop, mobile, visitor } =
-    await fixture(t)
+  const { api, root, project, projectId, ctx, home, day, at, desktop, mobile, visitor } = await fixture(
+    t,
+    [watchdog]
+  )
   const spec = await readFile(new URL('../../../docs/AIBO-HANDOVER-SPEC.md', import.meta.url), 'utf8')
   const manifest = JSON.parse(spec.split('## 7. ')[1].split('```')[1])
   const { page, ws } = await desktop()
@@ -21,10 +24,16 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
   }
   const input = page.getByLabel('아이보에게 질문')
   await input.fill('“' + manifest.name + '”이라는 이름으로 5분마다 API 비용을 확인하는 도구를 만들어 줘')
-  await submitted(page, project + '/instructions', () => input.press('Enter'))
-  const [card] = await api(project + '/board')
+  const created = await submitted(page, project + '/instructions', () => input.press('Enter'))
+  const board = await api(project + '/board')
+  assert.equal(board.length, 1)
+  const [card] = board
   assert.equal(card.cardType, 'artifact')
   assert.deepEqual(card.payload.manifest, manifest)
+  assert.ok(
+    created.links?.some((l) => l.kind === 'board' && l.projectId === projectId && l.id === card.id)
+  )
+  await page.locator('[data-result=board]').waitFor()
   assert.deepEqual(await list(), [])
   assert.deepEqual((await rpc('tools/list')).tools, [])
   const [sent, changed] = await Promise.all([
@@ -86,10 +95,11 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
 
   t.mock.timers.setTime(+at('02:57'))
   const { page: phone } = await mobile()
-  await button(phone, '전역 앱').tap()
+  await button(phone, '오늘').tap()
   await phone.getByRole('button', { name: /API 비용 워치독/ }).tap()
-  const sheet = phone.getByRole('dialog', { name: manifest.name })
-  const slider = sheet.getByRole('slider', { name: 'daily_limit_usd' })
+  const sheet = phone.locator('.sheet')
+  await sheet.getByRole('heading', { name: manifest.name }).waitFor()
+  const slider = sheet.getByRole('slider', { name: '일일 한도 (USD)' })
   await sheet.getByText('90%', { exact: true }).waitFor()
   assert.equal(await slider.inputValue(), '50')
   // Tap one step below the midpoint of the §7 range (20..80, step 5).
@@ -107,10 +117,18 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
     button(sheet, '지금 즉시 비용 점검 실행').tap()
   )
   assert.equal(result.status, 'over_limit')
-  await sheet.getByText('실행 요청을 보냈어요.').waitFor()
+  await sheet.getByRole('status').filter({ hasText: '한도 도달' }).waitFor()
   const [manual] = await list()
   assert.equal(manual.lastStatus, 'over_limit')
   assert.equal(manual.lastRunAt, at('02:57').toISOString())
+  const stored = await ctx.db.one(sql`SELECT source_artifact_id, manifest_json, last_status,
+    last_run_at, value_json FROM global_apps JOIN global_app_kv ON app_id = id
+    WHERE id = ${appId} AND key = 'daily_limit_usd'`)
+  assert.equal(stored.source_artifact_id, card.id)
+  assert.deepEqual(JSON.parse(stored.manifest_json), manifest)
+  assert.equal(stored.last_status, manual.lastStatus)
+  assert.equal(stored.last_run_at, manual.lastRunAt)
+  assert.equal(JSON.parse(stored.value_json), 45)
   const transcript = await readFile(join(home, 'transcripts', day, appId + '.jsonl'), 'utf8')
   assert.ok(!transcript.includes('sample_a'))
   assert.deepEqual(

@@ -1,0 +1,370 @@
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChevronRight, Smartphone, X } from 'lucide-react'
+import { doing, post, projectPath, RequestError, workspacePath } from '@aibo/client'
+import { TabSpace, type AgentChoice } from '@aibo/protocol'
+import { AgentIcon } from './agent-icon'
+import { scopeKey, scopePath } from './areas'
+import { carry } from './carry'
+import { PopupMenu } from './popup-menu'
+import { failure, localReview, updated, useHost, useResource } from './shared'
+import './sessions.css'
+
+type Doing = 'idle' | 'working' | 'done' | 'blocked' | 'error'
+/** An agent at work in a project, whether or not a tab shows it. */
+export type Session = {
+  id: string
+  projectId: string
+  areaId: string
+  agent: AgentChoice['agent']
+  model?: string
+  title: string
+  named: boolean
+  state?: Doing
+  kind?: 'permission' | 'question' | 'auth'
+  say?: string
+  parts: { id: string; state: Doing; kind?: Session['kind']; title?: string; say?: string }[]
+  alive: boolean
+  open: boolean
+  by?: 'aibo' | 'phone'
+  /** Someone looks at it on their phone right now. */
+  phone?: boolean
+  /** A terminal without an agent, which its tab shows. */
+  plain?: true
+  /** Something Aibo wants to tell about it. */
+  news?: 'done' | 'error' | 'blocked' | 'ended'
+  startedAt: string
+  changedAt: string
+}
+/** What it takes to show a session, also one that has ended and is on no list. */
+export type SessionRef = Pick<Session, 'id' | 'agent' | 'model' | 'title'>
+type Store = {
+  list: Session[]
+  /** Also the plain terminals, which are not worth a list. */
+  all: Session[]
+  /** The list has been read. */
+  ready: boolean
+  refresh: () => void
+  /** The session on screen, if one is. */
+  current?: string
+  look: (id?: string) => void
+  open: (session: Session) => void
+  /** Show it on the canvas. */
+  takeOut: (session: Session) => void
+  rename: (session: Session, name: string | null) => void
+  end: (session: Session) => void
+  putAway: (session: Session) => void
+}
+const none: Session[] = []
+const Sessions = createContext<Store>({
+  list: [],
+  all: [],
+  ready: false,
+  refresh() {},
+  look() {},
+  open() {},
+  takeOut() {},
+  rename() {},
+  end() {},
+  putAway() {}
+})
+export const useSessions = () => useContext(Sessions)
+export const useSession = (id?: string) => useSessions().all.find((s) => s.id === id)
+
+/** Tells the desk that shows this session to close its tab. */
+export type CloseTab = { slot: string; id: string; done?: boolean }
+
+export function SessionStore({
+  open,
+  takeOut,
+  place,
+  hear,
+  children
+}: {
+  open: (session: Session) => void
+  takeOut: (session: Session) => void
+  /** Whose conversation is on screen. Absent while Aibo is busy with a request. */
+  place?: { project: string; area: string }
+  hear: (project: string, area: string) => Promise<void>
+  children: ReactNode
+}) {
+  const { client, workspace, notify } = useHost()
+  const path = workspacePath(workspace.id) + '/sessions'
+  const watch = localReview ? window.aiboTerminal?.watch : undefined
+  const { data, reload } = useResource<Session[]>(watch ? path + '?shells=1' : undefined)
+  // A list that could not be read for a moment is better than none.
+  const [known, keep] = useState<Session[]>()
+  useEffect(() => data && keep(data), [data])
+  const all = known ?? none
+  const list = useMemo(() => all.filter((s) => !s.plain), [all])
+  const ready = !!known
+  const wanted = useRef<string>(undefined)
+  useEffect(
+    () =>
+      watch?.((id) => {
+        wanted.current = id ?? wanted.current
+        reload()
+      }),
+    [watch, reload]
+  )
+  useEffect(() => {
+    // Aibo or a notification of the computer points at a session.
+    const show = (e: Event) => {
+      wanted.current = (e as CustomEvent<string>).detail
+      reload()
+    }
+    window.addEventListener('aibo:session', show)
+    return () => window.removeEventListener('aibo:session', show)
+  }, [reload])
+  useEffect(() => {
+    const session = data?.find((s) => s.id === wanted.current)
+    if (!session) return
+    wanted.current = undefined
+    open(session)
+  }, [data, open])
+  const [current, look] = useState<string>()
+  // Aibo tells how the work went that it gave away, once it has time. What someone
+  // is just looking at, they see for themselves.
+  const { project, area } = place ?? {}
+  const news = list
+    .filter(
+      (s) =>
+        s.news &&
+        s.projectId === project &&
+        s.areaId === area &&
+        !(s.id === current && s.news === 'blocked')
+    )
+    .map((s) => s.id + s.news)
+    .join()
+  const [again, retry] = useState(0)
+  useEffect(() => {
+    if (!news || !project || !area) return
+    let timer = setTimeout(() => {
+      hear(project, area).catch((e) => {
+        if (e instanceof RequestError && e.code === 'conversation_busy')
+          timer = setTimeout(() => retry((n) => n + 1), 8000)
+      })
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [news, project, area, again, hear])
+  const store = useMemo<Store>(() => {
+    const change = (id: string, body: object) =>
+      client.request(path + '/' + encodeURIComponent(id), updated('PATCH', body)).then(reload)
+    const say = (work: Promise<unknown>) => void work.catch((e) => notify(failure(e)))
+    async function closeTab({ id, projectId, areaId }: Session) {
+      const detail: CloseTab = { slot: scopeKey(projectId, areaId), id }
+      window.dispatchEvent(new CustomEvent('aibo:close-tab', { detail }))
+      if (detail.done) return
+      // No desk of this window holds the tab, for example right after a start.
+      const tabs = scopePath(projectPath(workspace.id, projectId) + '/tabs', areaId)
+      const space = TabSpace.parse(await client.request(tabs))
+      const rest = space.tabs.filter((t) => t.id !== id)
+      if (rest.length === space.tabs.length) return
+      const activeTabId = space.activeTabId === id ? rest[0].id : space.activeTabId
+      await client.request(tabs, updated('PUT', { ...space, tabs: rest, activeTabId }))
+    }
+    return {
+      list,
+      all,
+      ready,
+      refresh: reload,
+      current,
+      look,
+      open,
+      takeOut,
+      rename: (s, name) => say(change(s.id, { name })),
+      end: (s) =>
+        say(
+          (async () => {
+            if (s.open) await closeTab(s)
+            if (s.alive) await client.request(path + '/' + encodeURIComponent(s.id) + '/end', post())
+            notify('‘' + s.title + '’ 세션을 끝냈어요', () => open(s))
+            reload()
+          })()
+        ),
+      putAway: (s) =>
+        say(
+          change(s.id, { hidden: true }).then(() =>
+            notify('‘' + s.title + '’ 세션을 목록에서 지웠어요', () =>
+              say(change(s.id, { hidden: false }))
+            )
+          )
+        )
+    }
+  }, [client, path, list, all, ready, current, open, takeOut, reload, notify, workspace.id])
+  return <Sessions.Provider value={store}>{children}</Sessions.Provider>
+}
+
+export function SessionIcon({
+  session,
+  agent = 'shell'
+}: {
+  session?: Pick<Session, 'state' | 'kind' | 'agent' | 'alive'>
+  agent?: AgentChoice['agent']
+}) {
+  const state = session && (session.alive || session.state === 'done') ? session.state : undefined
+  return (
+    <span className="ws-icon" data-state={state}>
+      <AgentIcon agent={session?.agent ?? agent} />
+      {state && state !== 'idle' && <span className="d-sr">{doing(session!)}</span>}
+    </span>
+  )
+}
+
+function since(iso: string) {
+  const at = new Date(iso)
+  const minutes = Math.round((Date.now() - at.getTime()) / 60000)
+  if (minutes < 1) return '방금'
+  if (minutes < 60) return minutes + '분 전'
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5)
+  if (!days) return Math.round(minutes / 60) + '시간 전'
+  if (days === 1) return '어제'
+  if (days < 7) return days + '일 전'
+  return at.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
+}
+
+function Row({ session: s, past, mini }: { session: Session; past?: boolean; mini?: boolean }) {
+  const { current, open, takeOut, rename, end, putAway } = useSessions()
+  const [editing, edit] = useState(false)
+  const [menu, show] = useState<{ x: number; y: number }>()
+  const label = doing(s)
+  const input = useRef<HTMLInputElement>(null)
+  if (editing)
+    return (
+      <input
+        ref={input}
+        className="ws-rename"
+        aria-label="세션 이름"
+        defaultValue={s.title}
+        maxLength={200}
+        autoFocus
+        onFocus={(e) => e.target.select()}
+        onBlur={(e) => {
+          const name = e.target.value.trim()
+          if (name !== s.title) rename(s, name || null)
+          edit(false)
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Escape') e.currentTarget.value = s.title
+          if (e.key === 'Escape' || e.key === 'Enter') e.currentTarget.blur()
+          e.stopPropagation()
+        }}
+      />
+    )
+  return (
+    <div
+      className="ws-row"
+      data-state={s.state}
+      data-rest={!s.alive || undefined}
+      data-testid="session"
+      onContextMenu={(e) => {
+        e.preventDefault()
+        show({ x: e.clientX, y: e.clientY })
+      }}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move'
+        carry(e, s.projectId, { window: 'session', refId: s.id })
+      }}
+    >
+      <button
+        title={[s.title, label, s.say].filter(Boolean).join('\n')}
+        aria-label={[s.title, label].filter(Boolean).join(' · ')}
+        aria-current={current === s.id || undefined}
+        onClick={() => open(s)}
+      >
+        <SessionIcon session={s} />
+        {!mini && (
+          <>
+            <span className="d-truncate">{s.title}</span>
+            {s.phone && (
+              <Smartphone className="ws-phone" role="img" aria-label="휴대폰에서 보는 중">
+                <title>휴대폰에서 보는 중</title>
+              </Smartphone>
+            )}
+            {past ? <small>{since(s.changedAt)}</small> : s.state === 'blocked' && <em>{label}</em>}
+          </>
+        )}
+      </button>
+      {!mini && (
+        <button
+          className="ws-close"
+          title={past ? '목록에서 지우기' : '세션 끝내기'}
+          aria-label={s.title + (past ? ' 목록에서 지우기' : ' 세션 끝내기')}
+          onClick={() => (past ? putAway(s) : end(s))}
+        >
+          <X />
+        </button>
+      )}
+      {menu && (
+        <PopupMenu
+          {...menu}
+          close={() => show(undefined)}
+          rows={[
+            ['캔버스에 꺼내기', () => takeOut(s)],
+            ['이름 바꾸기', () => edit(true)],
+            past ? ['목록에서 지우기', () => putAway(s)] : ['세션 끝내기', () => end(s)]
+          ]}
+        />
+      )}
+    </div>
+  )
+}
+
+/** The agents of a project, under its name. `brief` shows only those that go on without you. */
+export function SessionList({
+  project,
+  area,
+  mini,
+  brief
+}: {
+  project: string
+  area?: string
+  mini?: boolean
+  brief?: boolean
+}) {
+  const { list } = useSessions()
+  const [unfolded, unfold] = useState(false)
+  const mine = list.filter(
+    (s) => s.agent !== 'shell' && s.projectId === project && (!area || s.areaId === area)
+  )
+  const now = mine.filter((s) => (brief ? s.alive && s.state !== 'idle' && s.state : s.alive || s.open))
+  const past = brief || mini ? [] : mine.filter((s) => !now.includes(s)).reverse()
+  if (!now.length && !past.length) return null
+  return (
+    <div className="ws-list" role="group" aria-label="세션">
+      {now.map((s) => (
+        <div key={s.id}>
+          <Row session={s} mini={mini} />
+          {!mini &&
+            s.parts.slice(0, 8).map((part) => (
+              <button
+                key={part.id}
+                className="ws-part"
+                data-state={part.state}
+                title={[part.title, doing(part), part.say].filter(Boolean).join('\n')}
+              >
+                <i />
+                <span className="d-truncate">{part.title ?? part.id}</span>
+              </button>
+            ))}
+        </div>
+      ))}
+      {past.length > 0 && (
+        <button className="ws-past" aria-expanded={unfolded} onClick={() => unfold(!unfolded)}>
+          <ChevronRight />
+          지난 세션 <small>{past.length}</small>
+        </button>
+      )}
+      {unfolded && past.map((s) => <Row key={s.id} session={s} past />)}
+    </div>
+  )
+}
+
+/** On a folded sidebar, the one thing worth knowing about a project. */
+export function ProjectMark({ project }: { project: string }) {
+  const { list } = useSessions()
+  const mine = list.filter((s) => s.projectId === project && s.alive)
+  const state = (['blocked', 'error', 'done'] as const).find((v) => mine.some((s) => s.state === v))
+  return state ? <i className="ws-dot" data-state={state} /> : null
+}

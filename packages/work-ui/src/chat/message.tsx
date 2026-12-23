@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted message actions, reactor order, focus handoff and summaries to Aibo channel permissions, native dialogs and REST.
+ * 2026-12-20: Use the current companion for authors, quotes and pending replies.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageActionBar.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageReactions.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageRow.tsx
@@ -26,7 +27,7 @@ import {
 import type { Issue } from '@aibo/protocol'
 import { Overlay, stamp } from '../shared.tsx'
 import { roomMutation, type Chat, type Row, type useFeed } from '../feed.ts'
-import { Avatar, clock, DeliveryNotice, nameOf, ReplySummary } from './timeline.tsx'
+import { Avatar, clock, DeliveryNotice, ReplySummary } from './timeline.tsx'
 import { Attachment } from './attachments.tsx'
 import { Markdown } from './markdown.tsx'
 import { useBuzz } from './context.ts'
@@ -105,7 +106,7 @@ export function MessageItem({
   root?: boolean
 }) {
   const { p, w, room, parent, path, project } = chat
-  const { prefs, update, rooms, notify } = useBuzz()
+  const { prefs, update, rooms, notify, nameOf, companionName } = useBuzz()
   const [action, show] = useState<Action>()
   const [point, at] = useState({ x: 0, y: 0 })
   const [busy, lock] = useState(false)
@@ -130,7 +131,7 @@ export function MessageItem({
   }, [action])
   const [filter, find] = useState('')
   const url = path + '/messages/' + m.id
-  const author = nameOf(w.people, m.authorId)
+  const author = nameOf(m.authorId)
   const thread = m.parentMessageId ?? m.id
   const hasDraft = useHasDraft(draftKey(p, room, thread)) || !!chat.outbox.pending(thread)
   const muted = prefs.mutedThreads[thread]
@@ -187,7 +188,7 @@ export function MessageItem({
       try {
         await navigator.clipboard.writeText(content)
         if (action) dismiss()
-        notify('클립보드에 복사했습니다.')
+        notify('클립보드에 복사했어요.')
       } catch {
         setManualCopy(content)
         show('copy')
@@ -274,9 +275,7 @@ export function MessageItem({
         )}
         {m.replyToId && (
           <div className="bz-context">
-            {m.quote
-              ? nameOf(w.people, m.quote.authorId) + ' · ' + m.quote.excerpt
-              : '원래 답글을 볼 수 없습니다.'}
+            {m.quote ? nameOf(m.quote.authorId) + ' · ' + m.quote.excerpt : '원래 답글을 볼 수 없어요.'}
           </div>
         )}
         {action === 'edit' && owner && allowed ? (
@@ -293,7 +292,7 @@ export function MessageItem({
               </small>
             ))}
             {chat.outbox.recovery.temporary.has(m.id) && (
-              <small role="status">이 글은 이 창에서만 보관됩니다. 새로고침하면 사라집니다.</small>
+              <small role="status">이 글은 이 창에서만 보관돼요. 새로고침하면 사라져요.</small>
             )}
             <DeliveryNotice
               row={m}
@@ -310,9 +309,7 @@ export function MessageItem({
               {[...reactions].map(([symbol, ids]) => {
                 const mine = ids.includes(p.userId)
                 const authors = mine ? [p.userId, ...ids.filter((id) => id !== p.userId)] : ids
-                const names = authors
-                  .map((id) => (id === p.userId ? '나' : nameOf(w.people, id)))
-                  .join(', ')
+                const names = authors.map((id) => (id === p.userId ? '나' : nameOf(id))).join(', ')
                 return (
                   <button
                     className="bz-reaction"
@@ -332,14 +329,13 @@ export function MessageItem({
                 )
               })}
               {m.authorId === p.userId && m.clientMsgId && feed.waiting.has(m.clientMsgId) && (
-                <small role="status">아이보 응답 대기 중…</small>
+                <small role="status">{companionName} 응답 대기 중…</small>
               )}
               {hasSummary && (
                 <button className="aw-reply" onClick={reply}>
                   <ReplySummary
                     count={m.replyCount}
                     participants={m.participants?.map((r) => r.author) ?? []}
-                    people={w.people}
                     unread={summaryUnread}
                     draft={hasDraft}
                   />
@@ -478,15 +474,16 @@ export function MessageItem({
                     보드에 참조 추가
                   </button>
                 )}
-                {p.onDelegate && (
+                {(p.onReview || p.onDelegate) && (
                   <button
                     onClick={() => {
                       show(undefined)
-                      p.onDelegate?.('스레드 위임: ' + m.id, project)
+                      if (p.onReview) p.onReview({ kind: 'thread', id: m.id }, project)
+                      else p.onDelegate?.('이 스레드를 검토해 줘.', project)
                     }}
                   >
                     <Sparkles />
-                    아이보에게 위임
+                    {companionName}에게 위임
                   </button>
                 )}
                 {owner && allowed && (
@@ -501,7 +498,7 @@ export function MessageItem({
                           run(async () => {
                             await roomMutation(p, room, url, 'DELETE')
                             feed.remove(m.id)
-                            notify('메시지를 삭제했습니다.', async () =>
+                            notify('메시지를 삭제했어요.', async () =>
                               feed.upsert(await roomMutation<Row>(p, room, url + '/restore', 'POST', {}))
                             )
                           })
@@ -523,8 +520,8 @@ export function MessageItem({
         <Overlay title="직접 복사" close={dismiss}>
           <div className="aw-pad bz-copy">
             <p>
-              클립보드 접근이 차단됐습니다. 아래 내용을 선택해 Ctrl+C 또는 ⌘C를 누르세요. 휴대폰에서는
-              길게 눌러 복사하세요.
+              클립보드 접근이 차단됐어요. 아래 내용을 선택해 Ctrl+C 또는 ⌘C를 누르세요. 휴대폰에서는 길게
+              눌러 복사하세요.
             </p>
             <textarea
               data-autofocus=""

@@ -2,61 +2,42 @@
   container: studio / inline-size;
   height: 100%;
   overflow: auto;
-  color: #e6e8ee;
-  background: #10131a;
-  font:
-    14px/1.55 Inter,
-    'Pretendard',
-    system-ui,
-    sans-serif;
-  padding: clamp(14px, 2vw, 32px);
+  color: var(--ink);
+  background: var(--sheet);
+  font: 13.5px/1.55 var(--words);
+  padding: 0 clamp(16px, 3cqw, 40px);
   overflow-wrap: anywhere;
-  scroll-padding: 58px 0 18px;
+  scroll-padding: 20px 0 90px;
   box-sizing: border-box;
   color-scheme: dark;
 }
 .aibo-studio * {
   box-sizing: border-box;
 }
-.aibo-studio
-  :is(
-    header,
-    nav,
-    footer,
-    .studio-row,
-    .studio-mounts,
-    .studio-emotes,
-    .studio-mounts span,
-    small,
-    .studio-feedback span
-  ) {
+.aibo-studio :is(header, nav, footer, .studio-row, .studio-mounts, .studio-emotes, .studio-mounts span) {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .aibo-studio > * {
-  max-width: 1060px;
-  margin: auto;
+  max-width: 1080px;
+  margin-inline: auto;
 }
 .aibo-studio header {
   justify-content: space-between;
-  padding-bottom: 14px;
+  padding: 22px 0 14px;
 }
 .aibo-studio h1 {
-  font-size: 18px;
-  letter-spacing: -0.04em;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
   margin: 0;
 }
 .aibo-studio :is(p, small, code) {
-  color: #98a5ba;
-  margin: 4px 0;
-  font-size: 13px;
-}
-.aibo-studio small {
-  color: #5eead4;
-  gap: 2px;
-  font-size: 11px;
+  color: var(--soft);
+  margin: 0;
+  font-size: 12.5px;
 }
 .aibo-studio button {
   max-width: 100%;
@@ -65,176 +46,324 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  color: #e0e6f2;
-  background: #1c2230;
-  border: 1px solid #303847;
-  border-radius: 8px;
-  min-height: 35px;
-  padding: 6px 11px;
+  gap: 7px;
+  color: var(--ink);
+  background: var(--fill);
+  border: 0;
+  border-radius: 9px;
+  min-height: 34px;
+  padding: 6px 12px;
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background var(--quick);
 }
 .aibo-studio button:hover:not(:disabled) {
-  background: #272f40;
+  background: var(--fill-hover);
+}
+.aibo-studio button:active:not(:disabled) {
+  background: var(--fill-press);
+}
+.aibo-studio .studio-quiet {
+  width: 34px;
+  padding: 0;
+  background: none;
+  color: var(--soft);
 }
 .aibo-studio button[aria-pressed='true'] {
-  border-color: #737bde;
-  color: #c6cbff;
-  background: #202343;
+  background: var(--fill-press);
+  font-weight: 600;
 }
 .aibo-studio .studio-apply {
-  background: #545bc7;
-  border-color: #6b75eb;
-  color: white;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+.aibo-studio .studio-apply:hover:not(:disabled) {
+  background: #fff;
 }
 .aibo-studio button:disabled {
-  opacity: 0.53;
+  opacity: 0.42;
   cursor: default;
 }
 .aibo-studio :focus-visible {
-  outline: 2px solid #a5b4fc;
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* Who there is to choose from. */
+.aibo-studio nav {
+  gap: 4px;
+  padding-bottom: 18px;
+}
+.aibo-studio nav button {
+  min-height: 36px;
+  padding-inline: 14px;
+  border-radius: 18px;
+}
+.aibo-studio nav button:not([aria-pressed='true']) {
+  background: none;
+  color: var(--soft);
+}
+.aibo-studio nav small {
+  font-size: 11.5px;
+  font-weight: 450;
+}
+.aibo-studio nav .studio-active {
+  color: var(--aibo);
 }
 .aibo-studio .studio-feedback {
   position: sticky;
   top: 0;
-  z-index: 1;
-  background: #10131a;
-  color: #b9c4fa;
-  padding: 10px 0;
+  z-index: 2;
+  background: var(--sheet);
+  color: var(--soft);
+  padding: 8px 0;
+}
+.aibo-studio .studio-feedback span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .aibo-studio [role='alert'] {
-  color: #ffb9a5;
+  color: var(--bad);
 }
-.aibo-studio .studio-guide {
-  padding: 10px 0 16px;
-  color: #b1bdd3;
-  font-size: 13px;
+.aibo-studio .studio-mounts {
+  padding: 0 0 16px;
+  color: var(--soft);
 }
-.aibo-studio summary {
+
+/* The character stands in the same light as next to the work. */
+.aibo-studio .studio-editor {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.85fr) minmax(316px, 1.15fr);
+  gap: clamp(18px, 3.5cqw, 40px);
+  align-items: start;
+}
+.aibo-studio aside {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding-bottom: 20px;
+  text-align: center;
+}
+.aibo-studio .studio-preview {
+  width: 100%;
+  height: clamp(220px, 58dvh, 640px);
+  border-radius: 20px;
+  background: radial-gradient(96% 84% at 50% 56%, var(--her-light));
+}
+.aibo-studio .studio-preview > * {
+  mask-image: linear-gradient(#000 86%, transparent);
+}
+.aibo-studio aside > p:first-of-type {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.aibo-studio aside > small {
+  color: var(--muted);
+}
+.aibo-studio .studio-emotes {
+  justify-content: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--fill);
+}
+.aibo-studio .studio-emotes button {
+  min-height: 30px;
+  padding-inline: 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.aibo-studio .studio-emotes button:not([aria-pressed='true']) {
+  background: none;
+  color: var(--soft);
+}
+.aibo-studio blockquote {
+  margin: 4px;
+  font-size: 14px;
+  max-height: 15dvh;
+  overflow: auto;
+}
+
+/* What one can change about them, a card for each side of a person. */
+.aibo-studio .studio-fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.aibo-studio fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin: 0;
+  padding: 18px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--fill);
+  min-width: 0;
+}
+.aibo-studio legend {
+  /* Out of the border, so that it is the first line of the card. */
+  float: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-size: 14.5px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+}
+.aibo-studio .studio-agent {
+  background: var(--aibo-wash);
+}
+.aibo-studio .studio-agent legend svg {
+  color: var(--aibo);
+}
+.aibo-studio .studio-agent .studio-row button:first-child {
+  background: var(--aibo);
+  color: var(--on-aibo);
+  font-weight: 600;
+}
+.aibo-studio label {
+  display: grid;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 12.5px;
+  min-width: 0;
+}
+.aibo-studio :is(input:not([type='file'], [type='range']), textarea, select) {
+  background-color: var(--fill);
+  border: 1px solid transparent;
+  color: var(--ink);
+  border-radius: 10px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 11px;
+  font: inherit;
+  font-size: 14px;
+  width: 100%;
+  resize: vertical;
+}
+.aibo-studio :is(input:not([type='file'], [type='range']), textarea, select):focus {
+  outline: 0;
+  border-color: var(--line-strong);
+  background-color: var(--fill-hover);
+}
+.aibo-studio textarea {
+  line-height: 1.6;
+  field-sizing: content;
+  max-height: 40dvh;
+}
+.aibo-studio select {
+  appearance: none;
+  padding-right: 32px;
+  background: var(--fill) var(--opens) no-repeat right 10px center / 16px;
+  text-overflow: ellipsis;
+}
+.aibo-studio ::placeholder {
+  color: var(--muted);
+}
+.aibo-studio input[type='range'] {
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: linear-gradient(var(--lifted), var(--lifted)) center / 100% 4px no-repeat;
   cursor: pointer;
 }
-.aibo-studio .studio-guide p {
+.aibo-studio input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 1px 4px #00000080;
+}
+.aibo-studio .studio-voice {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.aibo-studio .studio-voice label {
+  flex: 1;
+}
+.aibo-studio .studio-voice button {
+  flex: none;
+  min-height: 36px;
+}
+.aibo-studio .studio-dials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.aibo-studio fieldset > [role='status']:empty {
+  display: none;
+}
+.aibo-studio .studio-map {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 92px repeat(2, minmax(0, 1fr));
+}
+.aibo-studio .studio-map input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.aibo-studio .studio-map button {
+  justify-content: flex-start;
+  min-height: 36px;
+  background: none;
+}
+.aibo-studio .studio-captions {
+  margin-bottom: -6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.aibo-studio .studio-captions span:not(:first-child) {
+  padding-left: 11px;
+}
+.aibo-studio .studio-captions span:first-child {
+  padding-left: 12px;
+}
+
+.aibo-studio .studio-more {
+  display: grid;
+  gap: 12px;
+  padding: 6px 4px 14px;
+}
+.aibo-studio summary {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.aibo-studio .studio-guide > p {
   max-width: 62ch;
   line-height: 1.7;
   margin-top: 10px;
 }
 .aibo-studio .studio-guide[open] summary {
-  font-size: 15px;
-  font-weight: 600;
+  color: var(--ink);
 }
-.aibo-studio .studio-mounts {
-  margin-top: 12px;
-  color: #a9b6c8;
-}
-.aibo-studio > .pc-setup {
-  margin-bottom: 16px;
-}
-.aibo-studio .studio-editor {
-  display: grid;
-  grid-template-columns: minmax(270px, 0.9fr) minmax(316px, 1.1fr);
-  gap: clamp(18px, 4cqw, 50px);
-  align-items: start;
-}
-.aibo-studio aside {
-  position: sticky;
-  top: 44px;
-  text-align: center;
-}
-.aibo-studio .studio-preview {
-  height: clamp(220px, 45dvh, 600px);
-  background: radial-gradient(ellipse at 50% 48%, #303953, #151925 76%);
-  border-radius: 10px;
-}
-.aibo-studio .studio-emotes {
-  justify-content: center;
-  margin-top: 14px;
-  gap: 5px;
-}
-.aibo-studio .studio-emotes button {
-  font-size: 12px;
-  padding-inline: 8px;
-}
-.aibo-studio aside p {
-  margin-top: 9px;
-}
-.aibo-studio blockquote {
-  margin: 14px 4px;
-  font-size: 14px;
-  max-height: 15dvh;
-  overflow: auto;
-}
-.aibo-studio .studio-compatibility {
-  margin-top: 16px;
-}
-.aibo-studio .studio-fields {
-  min-width: 0;
-}
-.aibo-studio legend svg {
-  margin-right: 7px;
-  vertical-align: -2px;
-  color: #a8afff;
-}
-.aibo-studio fieldset {
-  padding: 0 0 22px;
-  margin: 0 0 18px;
-  border: 0;
-  border-bottom: 1px solid #293040;
-  min-width: 0;
-}
-.aibo-studio legend {
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-.aibo-studio label {
-  display: grid;
-  gap: 6px;
-  color: #adb8cc;
-  font-size: 12px;
-  margin: 12px 0;
-}
-.aibo-studio :is(input:not([type='file']), textarea, select) {
-  background: #171b24;
-  border: 1px solid #303744;
-  color: #e6eaff;
-  border-radius: 7px;
-  min-width: 0;
-  padding: 8px 10px;
-  font: inherit;
-  font-size: 14px;
-  width: 100%;
-  resize: vertical;
-  accent-color: #878df3;
-}
-.aibo-studio input[type='range'] {
-  padding: 0;
-  cursor: pointer;
-}
-.aibo-studio .studio-map {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: 76px repeat(2, minmax(0, 1fr));
-  margin: 8px 0;
-}
-.aibo-studio .studio-map input[aria-invalid='true'] {
-  border-color: #ffb9a5;
-}
-.aibo-studio .studio-map button {
-  padding-inline: 3px;
-  font-size: 12px;
-}
-.aibo-studio .studio-captions {
-  font-size: 12px;
-  color: #adb8cc;
-}
+
+/* Always within reach, however long the page is. */
 .aibo-studio footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   justify-content: flex-end;
+  padding: 12px 0 18px;
+  background: linear-gradient(transparent, var(--sheet) 14px);
 }
 .aibo-studio footer p {
   flex-basis: 100%;
+  padding-top: 8px;
+  text-align: right;
 }
 @container studio (max-width:690px) {
   .aibo-studio .studio-editor {
@@ -245,6 +374,6 @@
     top: 0;
   }
   .aibo-studio .studio-preview {
-    height: 32dvh;
+    height: 38dvh;
   }
 }

@@ -4,12 +4,13 @@
  * 2026-12-20: Resolve direct room navigation against Core membership before showing a composer.
  * 2026-12-20: Keep the previous grant across thread jumps and recheck invalidated links.
  * 2026-12-20: Preserve foreground reply routing and project context during a private membership check.
+ * 2026-12-20: Resolve the shared assistant identity from the host's active character.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/notifications/messages.ts
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessagesSquare, Plus, X } from 'lucide-react'
-import { type Props, type Person, root, useData, useWork } from './shared.tsx'
+import { type Props, type Person, person, root, useData, useWork } from './shared.tsx'
 import { mentionsName, type Room, type Row } from './feed.ts'
 import { Context, type Workspace } from './chat/context.ts'
 import { useTransfers } from './chat/transfers.ts'
@@ -22,6 +23,7 @@ import { Activity } from './chat/activity.tsx'
 import { useDialogBounds } from './chat/surface.ts'
 import './chat/style.css'
 type ChannelProps = Props & {
+  companionName?: string
   initialChannelId?: string
   workspaceWide?: boolean
   onChannelLink?: (id?: string, workspaceWide?: boolean) => void
@@ -83,7 +85,7 @@ function useLookup<T>(
 type Dialog =
   | { type: 'create'; kind: string; group?: string }
   | { type: 'options'; id: string }
-  | { type: 'activity' | 'search'; id?: string }
+  | { type: 'activity' | 'search'; id?: string; query?: string }
   | { type: 'settings' }
 type Notification = { label: string; roomId?: string; messageId?: string; undo?: () => Promise<unknown> }
 export function ChannelsView(p: ChannelProps) {
@@ -293,7 +295,7 @@ function Channels(p: ChannelProps) {
       session.remember(previous)
       link({ id: previous.id, projectId: previous.projectId, grant: grantKey(previous) })
       if (source === 'channel')
-        notify({ label: '이전 대화로 돌아왔습니다. 방금 본 채널에 더 이상 접근할 수 없습니다.' })
+        notify({ label: '이전 대화로 돌아왔어요. 방금 본 채널에 더 이상 접근할 수 없어요.' })
       p.onChannelLink?.(previous.id, !w.scope)
     } else {
       link('missing')
@@ -394,8 +396,8 @@ function Channels(p: ChannelProps) {
     jumpTo((prev) => ({ message, firstUnread, version: prev.version + 1 }))
     open(false)
   }
-  function explore(view: 'activity' | 'search', id?: string) {
-    show({ type: view, id })
+  function explore(view: 'activity' | 'search', id?: string, query?: string) {
+    show({ type: view, id, query })
   }
   useEffect(() => {
     const echo = reported.current
@@ -478,7 +480,7 @@ function Channels(p: ChannelProps) {
           messageId: m.id,
           label:
             target.name +
-            (mentioned ? ' · 나를 멘션했습니다.' : m.parentMessageId ? ' · 새 답글' : ' · 새 메시지')
+            (mentioned ? ' · 나를 멘션했어요.' : m.parentMessageId ? ' · 새 답글' : ' · 새 메시지')
         })
       }),
     [
@@ -532,8 +534,12 @@ function Channels(p: ChannelProps) {
     return () => document.removeEventListener('keydown', key)
   }, [room?.id, sidebar])
   const options = dialog?.type === 'options' ? rooms.find((r) => r.id === dialog.id) : undefined
+  // Core stores a single assistant ID. Character switches only change its display name.
+  const companionName = p.companionName?.trim() || '아이보'
   const value: Workspace = {
     ...settings,
+    companionName,
+    nameOf: (id) => (id === 'aibo' ? companionName : person(w.people, id)),
     p,
     w,
     rooms,
@@ -563,16 +569,16 @@ function Channels(p: ChannelProps) {
         data-density={prefs.compact ? 'compact' : prefs.narrow ? 'narrow' : 'wide'}
       >
         {!dialog && w.notice}
-        {settings.unsaved && <small role="alert">설정을 저장할 수 없어 이 창에만 적용합니다.</small>}
+        {settings.unsaved && <small role="alert">설정을 저장할 수 없어 이 창에만 적용해요.</small>}
         {jump.missing && channel !== 'missing' && (
           <div className="aw-alert" role="alert">
-            연결된 메시지를 찾을 수 없습니다.
+            연결된 메시지를 찾을 수 없어요.
             <button onClick={() => jumpTo({ version: jump.version })}>닫기</button>
           </div>
         )}
         {focused.error === 'offline' && (
           <div className="aw-alert" role="alert">
-            연결된 메시지를 불러오지 못했습니다.
+            연결된 메시지를 불러오지 못했어요.
             <button onClick={() => jumpTo({ ...jump, version: jump.version + 1 })}>다시 시도</button>
             <button onClick={() => changeFocus()}>닫기</button>
           </div>
@@ -596,8 +602,8 @@ function Channels(p: ChannelProps) {
                 <>
                   <strong role="alert">
                     {jump.missing
-                      ? '연결된 메시지를 찾을 수 없습니다.'
-                      : '채널을 찾을 수 없거나 접근 권한이 없습니다.'}
+                      ? '연결된 메시지를 찾을 수 없어요.'
+                      : '채널을 찾을 수 없거나 접근 권한이 없어요.'}
                   </strong>
                   <button
                     onClick={() => {
@@ -612,8 +618,8 @@ function Channels(p: ChannelProps) {
                 <>
                   <strong role="alert">
                     {error === 'missing'
-                      ? '대화 목록을 볼 권한이 없습니다.'
-                      : '대화 목록을 불러오지 못했습니다.'}
+                      ? '대화 목록을 볼 권한이 없어요.'
+                      : '대화 목록을 불러오지 못했어요.'}
                   </strong>
                   <button onClick={w.reload}>다시 시도</button>
                 </>
@@ -622,7 +628,7 @@ function Channels(p: ChannelProps) {
               ) : (
                 <>
                   <MessagesSquare />
-                  <strong>아직 대화가 없습니다.</strong>
+                  <strong>아직 대화가 없어요.</strong>
                   {!guest && (
                     <button className="aw-primary" onClick={() => value.create()}>
                       <Plus />새 대화
@@ -642,7 +648,12 @@ function Channels(p: ChannelProps) {
         {dialog?.type === 'settings' && <Preferences close={close} />}
         {options && <RoomOptions key={options.id} room={options} close={close} />}
         {(dialog?.type === 'search' || dialog?.type === 'activity') && (
-          <Activity search={dialog.type === 'search'} initial={dialog.id} close={close} />
+          <Activity
+            search={dialog.type === 'search'}
+            initial={dialog.id}
+            words={dialog.query}
+            close={close}
+          />
         )}
         {toast && (!toast.roomId || source) && (
           <div className="bz-toast" role="status">

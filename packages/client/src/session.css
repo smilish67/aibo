@@ -1,19 +1,20 @@
+/* Before anything else is there: the same dark room, with her light at the far side. */
 .aibo-gate {
   position: fixed;
   inset: 0;
   overflow: auto;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at 50% -10%, #1a2444 0, transparent 62%), #0d0f13;
-  color: #e7e9ef;
+  background: radial-gradient(74% 62% at 50% 112%, var(--her-light)), var(--ground);
+  color: var(--ink);
   padding: 28px 22px;
   box-sizing: border-box;
-  font:
-    14px/1.5 Inter,
-    Pretendard,
-    system-ui,
-    sans-serif;
+  font: 14px/1.5 var(--words);
   color-scheme: dark;
+  -webkit-app-region: drag;
+}
+.aibo-gate :is(button, input, a, label) {
+  -webkit-app-region: no-drag;
 }
 .aibo-gate .aibo-access {
   display: flex;
@@ -28,7 +29,11 @@
   gap: 8px;
   font-size: 22px;
   font-weight: 650;
-  letter-spacing: -0.9px;
+  letter-spacing: -0.03em;
+}
+.aibo-brand svg {
+  width: 30px;
+  height: 30px;
 }
 .aibo-access h1 {
   margin: 18px 0 4px;
@@ -39,23 +44,23 @@
 .aibo-access label {
   display: grid;
   gap: 8px;
-  color: #b7bfd1;
+  color: var(--soft);
   font-size: 13px;
 }
 .aibo-access input {
   padding: 11px 13px;
   font-size: 16px;
-  background: #141923;
-  border: 1px solid #333b4e;
-  border-radius: 9px;
-  color: #f6f7fa;
+  background: var(--fill);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--ink);
   min-width: 0;
 }
 .aibo-access button {
   border: 0;
-  border-radius: 9px;
-  background: #6468df;
-  color: #fff;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--on-ink);
   cursor: pointer;
   padding: 13px;
   font: inherit;
@@ -67,16 +72,20 @@
 }
 .aibo-access button[type='button'] {
   background: none;
-  color: #a6adef;
+  color: var(--soft);
   font-size: 13px;
 }
 .aibo-access button:hover {
-  filter: brightness(1.12);
+  background: #fff;
+}
+.aibo-access button[type='button']:hover {
+  background: var(--fill);
+  color: var(--ink);
 }
 .aibo-access :focus-visible {
-  outline: 2px solid #9da8fc;
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 .aibo-access [role='alert'] {
-  color: #fca5a5;
+  color: var(--bad);
 }

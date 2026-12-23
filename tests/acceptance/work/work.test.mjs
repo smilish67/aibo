@@ -136,7 +136,7 @@ test('T2.2 · private membership, unread cursors, revoked history, live feed and
   assert.equal(await room(peer, lobby.name).getAttribute('aria-pressed'), 'true')
   await search(peer, source.contentMd)
   await api(member, undefined, 'DELETE')
-  await peer.getByText('검색 결과가 없습니다.').waitFor()
+  await peer.getByText('찾은 것이 없어요').waitFor()
   assert.deepEqual(await request(ws + '/search?q=비밀문서'), [])
 })
 

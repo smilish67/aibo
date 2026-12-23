@@ -60,12 +60,12 @@ export function Trash({ projectId }: { projectId: string }) {
         <Alert />
         {data.error ? (
           <p role="alert">
-            휴지통을 불러올 수 없습니다. <button onClick={c.reload}>다시 시도</button>
+            휴지통을 불러올 수 없어요. <button onClick={c.reload}>다시 시도</button>
           </p>
         ) : !items ? (
           <p role="status">불러오는 중…</p>
         ) : !items.length ? (
-          <p role="status">{query.trim() ? '일치하는 항목이 없습니다.' : '휴지통이 비어 있습니다.'}</p>
+          <p role="status">{query.trim() ? '일치하는 항목이 없어요.' : '휴지통이 비어 있어요.'}</p>
         ) : (
           <ul>
             {items.map((r) => (

@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
+import { InstructionResult } from '@aibo/protocol'
 import { connect } from '../../../apps/core/db/connect.ts'
 import { createApp } from '../../../apps/core/src/app.ts'
 import { installShell } from '../../../apps/core/src/shell.ts'
@@ -11,16 +12,54 @@ import { installSecurity } from '../../../apps/core/src/security/index.ts'
 import { installWork } from '../../../apps/core/src/work/index.ts'
 import { installDesk } from '../../../apps/core/src/desk/index.ts'
 import { installCharacters } from '../../../apps/core/src/characters/index.ts'
-import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
+import { assistant, installAssistant } from '../../../apps/core/src/assistant/index.ts'
 import { installApps } from '../../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
 
 // This suite runs in a dedicated node --test process. Never inherit service endpoints.
-for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'AIBO_MODEL_URL', 'GOOGLE_CLIENT_ID'])
+for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'AIBO_MODEL_URL', 'AIBO_MODEL_KEY', 'GOOGLE_CLIENT_ID'])
   delete process.env[key]
 process.env.AIBO_TIMEZONE = 'Asia/Seoul'
 
 export const button = (surface, name) => surface.getByRole('button', { name, exact: true })
+
+/** @type {import('../../../apps/core/src/assistant/toolkit.ts').Decision} */
+export const watchdog = {
+  name: 'artifact',
+  args: { kind: 'tool', title: 'API 비용 워치독', metric: 'spend', cron: '*/5 * * * *' }
+}
+
+/** @typedef {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} Planner */
+/** @typedef {import('../../../apps/core/src/assistant/toolkit.ts').Decision} Decision */
+
+/**
+ * @param {string} topic
+ * @param {string} text
+ * @returns {Planner}
+ */
+export function nominate(topic, text) {
+  return async (_actor, turn) => {
+    assert.ok(turn.execute)
+    const result = await turn.execute({ name: 'remember', args: { topic } })
+    assert.equal(result.status, 'result')
+    return { name: 'reply', text }
+  }
+}
+
+/**
+ * @param {import('node:test').TestContext} t
+ * @param {(Decision | Planner)[]} decisions
+ * @returns {Planner}
+ */
+export function script(t, decisions) {
+  let calls = 0
+  t.after(() => assert.equal(calls, decisions.length, 'Unexpected planner call count'))
+  return async (actor, turn) => {
+    const decision = decisions[calls++]
+    assert.ok(decision, 'Unexpected planner turn')
+    return typeof decision === 'function' ? decision(actor, turn) : decision
+  }
+}
 
 export async function submitted(page, path, action, method = 'POST') {
   const [response] = await Promise.all([
@@ -28,6 +67,18 @@ export async function submitted(page, path, action, method = 'POST') {
     action()
   ])
   assert.equal(response.status(), 200, method + ' ' + path)
+  if (response.headers()['content-type']?.startsWith('application/x-ndjson')) {
+    const frames = (await response.text())
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    const last = frames.pop()
+    assert.equal(last.type, 'result', last.code)
+    assert.ok(frames.every((f) => ['speak', 'show', 'release', 'tab'].includes(f.type)))
+    const result = InstructionResult.parse(last.result)
+    assert.equal(result.id, response.request().postDataJSON().id)
+    return result
+  }
   return response.json()
 }
 
@@ -46,7 +97,7 @@ export const register = (api) =>
     password: randomUUID()
   })
 
-export async function fixture(t) {
+export async function fixture(t, decisions) {
   // Start outside a scheduled minute even if the host is just crossing midnight.
   const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
   const at = (time) => new Date(day + 'T' + time + ':00+09:00')
@@ -78,7 +129,7 @@ export async function fixture(t) {
       installShell,
       installApps,
       installArcadia,
-      installAssistant,
+      decisions ? assistant({}, async () => null, script(t, decisions)) : installAssistant,
       async (context) => {
         ctx = context
       }
@@ -112,10 +163,10 @@ export async function fixture(t) {
     await page.clock.setFixedTime(new Date())
     const socket = page.waitForEvent('websocket', (ws) => new URL(ws.url()).pathname === '/api/ws')
     await page.goto(path)
-    await page.getByText(ready, { exact: true }).waitFor()
+    await ready(page).waitFor()
     return { page, ws: await socket }
   }
-  const desktop = () => open(owner, '/', '연결됨')
+  const desktop = () => open(owner, '/', (page) => page.getByText('연결됨', { exact: true }))
   async function mobile() {
     // Only Core's HttpOnly cookie crosses to the emulated phone, never local storage.
     const cookies = await owner.cookies()
@@ -130,7 +181,7 @@ export async function fixture(t) {
     })
     const me = await client(phone)('/api/auth/me')
     assert.ok(me.user.id === user.id && me.deviceId === deviceId)
-    return open(phone, '/mobile/', 'Aibo Core · 연결됨')
+    return open(phone, '/mobile/', (page) => page.getByRole('navigation', { name: '주 메뉴' }))
   }
   const visitor = () => browser.newContext(options)
   return { api, root, project, projectId, home, ctx, day, at, desktop, mobile, visitor }

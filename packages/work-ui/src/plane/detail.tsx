@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  * Adapted by Aibo contributors on 2026-12-18. Scoped peek modes, Core autosave and subscription, merged activity and comment history.
  * 2026-12-20 Aibo contributors: share pending edits and recover failed comments and file links. Track the open issue’s project for the assistant.
+ * 2026-12-21 Aibo contributors: preserve keyboard focus while recovering a failed deletion.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/view.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/header.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/title-input.tsx
@@ -221,7 +222,7 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
           </button>
         </div>
       </BodyInput>
-      {volatile && <small role="alert">댓글을 이 창에서만 보존합니다.</small>}
+      {volatile && <small role="alert">댓글을 이 창에서만 보존해요.</small>}
     </form>
   )
   return (
@@ -382,11 +383,11 @@ function InlineText({
         </div>
       )}
       {saving && <small>저장 중…</small>}
-      {volatile && <small role="alert">이 창에서만 입력을 보존합니다. 저장 결과를 확인하세요.</small>}
+      {volatile && <small role="alert">이 창에서만 입력을 보존해요. 저장 결과를 확인하세요.</small>}
       {draft && (failed || (!editing && error)) && (
         <div className="pl-recover" role="alert">
           <strong>
-            {conflict ? '다른 변경이 먼저 저장됐습니다.' : error || '저장되지 않은 입력이 있습니다.'}
+            {conflict ? '다른 변경이 먼저 저장됐어요.' : error || '저장되지 않은 입력이 있어요.'}
           </strong>
           {!editing && (
             <>
@@ -409,7 +410,7 @@ function InlineText({
             onClick={() => {
               writer.discard()
               setInput(undefined)
-              notify('입력한 변경을 취소했습니다.', () => writer.restore(draft))
+              notify('입력한 변경을 취소했어요.', () => writer.restore(draft))
             }}
           >
             내 변경 취소
@@ -575,8 +576,8 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
           <p>
             {transfer.file.name} ·{' '}
             {transfer.id
-              ? '프로젝트에 업로드했지만 이슈에 연결하지 못했습니다.'
-              : '파일을 업로드하지 못했습니다.'}
+              ? '프로젝트에 업로드했지만 이슈에 연결하지 못했어요.'
+              : '파일을 업로드하지 못했어요.'}
           </p>
           <button onClick={() => void attach(transfer)}>첨부 다시 시도</button>
           <button onClick={() => setTransfer(row.id)}>첨부 취소</button>
@@ -723,7 +724,7 @@ function Origin({ url }: { url: string }) {
   if (error)
     return (
       <div role="alert" className="pl-line">
-        연결된 대화를 확인하지 못했습니다.
+        연결된 대화를 확인하지 못했어요.
         <button onClick={() => refresh((n) => n + 1)}>다시 시도</button>
       </div>
     )
@@ -755,15 +756,15 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
   const lib = row && library(row.projectId)
   const Icon = peekOptions[mode].icon
   const ref = useRef<HTMLElement>(null)
-  useEffect(() => {
-    ref.current?.focus({ preventScroll: true })
+  useLayoutEffect(() => {
+    c.focusDetail(id, ref.current)
   }, [id])
   function handleSubscription(r: Row) {
     setLoading(true)
     void c
       .run(async () => {
         await write(client, url + '/subscription', { subscribed: !r.subscribed }, 'PUT')
-        c.notify(r.subscribed ? '구독을 해제했습니다.' : '이슈를 구독합니다.')
+        c.notify(r.subscribed ? '구독을 해제했어요.' : '이슈를 구독해요.')
         c.reload()
       })
       .finally(() => setLoading(false))
@@ -874,7 +875,7 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
               {p.onOpen && <Origin url={url} />}
               {data.error ? (
                 <div role="alert">
-                  본문을 불러오지 못했습니다. <button onClick={() => again(retry + 1)}>다시 시도</button>
+                  본문을 불러오지 못했어요. <button onClick={() => again(retry + 1)}>다시 시도</button>
                 </div>
               ) : !data.data ? (
                 <small>본문 불러오는 중…</small>
@@ -882,9 +883,13 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
                 <InlineText row={row} field="descriptionMd" disabled={disabled} />
               )}
               <div className="aw-actions">
-                {canWrite && p.onDelegate && (
+                {canWrite && (p.onReview || p.onDelegate) && (
                   <button
-                    onClick={() => p.onDelegate?.(row.issueKey + ' 이슈를 맡아 줘', row.projectId)}
+                    onClick={() =>
+                      p.onReview
+                        ? p.onReview({ kind: 'issue', id: row.id }, row.projectId, row.issueKey)
+                        : p.onDelegate?.(row.issueKey + ' 이슈를 맡아 줘', row.projectId)
+                    }
                   >
                     <Sparkles />
                     아이보에게 위임

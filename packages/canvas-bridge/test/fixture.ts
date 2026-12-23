@@ -49,18 +49,31 @@ const changes: BoardCard[][] = []
 const highlights: (string | null)[] = []
 const opened: BoardCard[] = []
 const closed: string[] = []
+const links: unknown[] = []
+const entered: string[] = []
+const blanks: { x: number; y: number }[] = []
+let moves = 0
 let board: BoardHandle
 async function start(options: Partial<BoardOptions> = {}) {
   board?.destroy()
-  for (const list of [events, changes, highlights, opened, closed]) list.length = 0
+  for (const list of [events, changes, highlights, opened, closed, links, entered, blanks])
+    list.length = 0
+  moves = 0
   board = await mountBoard(document.querySelector('main')!, {
     projectId,
     cards,
     emit: (e) => events.push(CanvasToAiboEvent.parse(e)),
     onChange: (c) => changes.push(c),
     onOpen: (c) => opened.push(c),
+    onLink: (link) => links.push(link),
     onCloseTabs: (id) => closed.push(id),
     onHighlight: (id) => highlights.push(id),
+    onEnter: (c) => {
+      entered.push(c.id)
+      board.enter(c.id)
+    },
+    onMove: () => moves++,
+    onBlank: (at) => blanks.push(at),
     ...options
   })
 }
@@ -72,6 +85,12 @@ const fixture = {
   highlights,
   opened,
   closed,
+  links,
+  entered,
+  blanks,
+  get moves() {
+    return moves
+  },
   get board() {
     return board
   }

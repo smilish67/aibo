@@ -1,0 +1,1028 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  AppWindow,
+  ArrowUp,
+  FileText,
+  Globe,
+  History,
+  LayoutGrid,
+  LoaderCircle,
+  MousePointer2,
+  Mic,
+  Search,
+  Settings2,
+  SquareTerminal,
+  Pencil,
+  Trash2,
+  Volume2,
+  VolumeX,
+  X
+} from 'lucide-react'
+import {
+  Portrait,
+  askTitle,
+  enableAudio,
+  instructionLabel,
+  post,
+  unbroken,
+  useEars,
+  usePerformance,
+  useSpeech,
+  type WorkStep
+} from '@aibo/client'
+import type { AssistantLink, Emotion } from '@aibo/protocol'
+import { useReportMarkdown } from '@aibo/work-ui'
+import { scopeKey, useAreas } from './areas'
+import { HandCard, useHolding } from './hand'
+import { useCompanionFiles, maxRefs } from './companion-files'
+import { ConnectAgent, usePC } from './machine'
+import { ReadPrompt } from './read-access'
+import { StyleProposal } from './reply-style'
+import { useGaze } from './guidance'
+import { questionTargets } from './subject'
+import { failure, localReview, updated, useHost, type Section } from './shared'
+import { useDisplayHistory, type Line, type Trail } from './conversation'
+import type { AskFrame, Conversation, createDraftStore, Doing } from './assistant'
+import { LinkIcon } from './link-icon'
+import { Hold, useOutside, writes, type Comes } from './outside'
+import { sit, sizeOf, sizes, useSeat, type Size } from './seat'
+import './stage.css'
+
+type Language = 'ko' | 'ja' | 'en'
+type Subtitles = 'both' | 'korean' | 'original' | 'off'
+type Style = { language: Language; subtitles: Subtitles }
+type Voice = { engine?: boolean; speaks?: boolean; workerSttReady?: boolean; workerReady?: boolean }
+
+const icons = {
+  search: Search,
+  page: Globe,
+  read: FileText,
+  edit: Pencil,
+  run: SquareTerminal,
+  app: LayoutGrid,
+  hand: MousePointer2
+}
+/** A row of buttons where exactly one is on. */
+function Pick<T extends string>({
+  label,
+  value,
+  options,
+  change
+}: {
+  label: string
+  value: T
+  options: Record<T, string>
+  change: (v: T) => void
+}) {
+  return (
+    <div className="st-pick" role="radiogroup" aria-label={label}>
+      {(Object.keys(options) as T[]).map((key) => (
+        <button key={key} role="radio" aria-checked={key === value} onClick={() => change(key)}>
+          {options[key]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Ask({ frame, answer }: { frame: AskFrame; answer: (value: string) => void }) {
+  const first = useRef<HTMLButtonElement>(null)
+  const title = askTitle(frame)
+  return (
+    <div className="st-ask" role="group" aria-label={title} data-kind={frame.kind}>
+      <b>{title}</b>
+      {frame.detail && (frame.code ? <code>{frame.detail}</code> : <p>{frame.detail}</p>)}
+      <div>
+        {frame.options.map((o, i) => (
+          <button key={o.id} ref={i ? undefined : first} onClick={() => answer(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Step({ step }: { step: Pick<WorkStep, 'kind' | 'label' | 'failed'> & { done?: boolean } }) {
+  const Icon = icons[step.kind]
+  return (
+    <li data-failed={step.failed} data-now={step.done === false || undefined}>
+      <Icon />
+      <span className="d-truncate">{step.label.replace(/^https?:\/\/(www\.)?/, '')}</span>
+    </li>
+  )
+}
+
+/** What Aibo is doing now. The steps before it are one click away. */
+function Working({ doing }: { doing: Doing }) {
+  const [all, show] = useState(false)
+  const step: WorkStep | undefined = doing.steps.findLast((s) => !s.done) ?? doing.steps.at(-1)
+  if (!step)
+    return (
+      <span className="st-thinking" role="status" aria-label="생각하고 있어요">
+        <i />
+        <i />
+        <i />
+      </span>
+    )
+  const Icon = icons[step.kind]
+  const more = doing.steps.length > 1
+  return (
+    <div className="st-doing">
+      {all && more && (
+        <ol className="st-steps" aria-label="지금까지 한 일">
+          {doing.steps.slice(-9).map((s) => (
+            <Step key={s.id} step={s} />
+          ))}
+        </ol>
+      )}
+      <button
+        className="st-working"
+        role="status"
+        disabled={!more}
+        aria-expanded={more ? all : undefined}
+        onClick={() => show(!all)}
+      >
+        <Icon />
+        <span className="d-truncate">{step.label.replace(/^https?:\/\/(www\.)?/, '')}</span>
+        {more && <small>{doing.steps.length}</small>}
+      </button>
+    </div>
+  )
+}
+
+/** Opens a page or a file of the past in the project on screen. */
+const Said = ({ text }: { text: string }) => (
+  <div className="d-spoken st-said">{useReportMarkdown(text).content}</div>
+)
+const revisit = (detail: { url?: string; path?: string }) =>
+  window.dispatchEvent(new CustomEvent('aibo:open', { detail }))
+
+/** The way to an answer, folded under it. */
+function Way({
+  trail,
+  visit
+}: {
+  trail: Trail
+  visit: (link: { url?: string; path?: string }) => void
+}) {
+  return (
+    <details className="st-way">
+      <summary>작업 과정 {trail.steps.length}</summary>
+      <ol className="st-steps">
+        {trail.steps.map((s, i) => (
+          <Step key={i} step={s} />
+        ))}
+      </ol>
+      {trail.files.map((f) => (
+        <button key={f.path} onClick={() => visit({ path: f.path })}>
+          <span className="d-truncate">{f.path}</span>
+          <b>+{f.added}</b>
+          <i>−{f.removed}</i>
+        </button>
+      ))}
+      {trail.pages.map((page) => (
+        <button key={page.url} title={page.url} onClick={() => visit({ url: page.url })}>
+          <span className="d-truncate">{page.title}</span>
+        </button>
+      ))}
+    </details>
+  )
+}
+
+export function Assistant({
+  section,
+  lines: live,
+  draftStore,
+  visit,
+  settings,
+  first,
+  pending,
+  answer
+}: {
+  section?: Section
+  sight: string
+  lines: Conversation | []
+  draftStore: ReturnType<typeof createDraftStore>
+  visit: (link: AssistantLink) => void
+  settings?: Extract<AssistantLink, { kind: 'settings' }>
+  first: string | null
+  pending: boolean
+  answer: (slot: string, doing: Doing, frame: AskFrame, value: string) => Promise<unknown>
+}) {
+  const host = useHost()
+  const {
+    client,
+    root,
+    workspace,
+    character,
+    projectId: p,
+    chooseRefs,
+    focus,
+    ask,
+    writable,
+    notify,
+    go
+  } = host
+  const pc = usePC()
+  const lookAt = useGaze()
+  const [open, toggle] = useState<'history' | 'settings'>()
+  useEffect(() => {
+    if (!settings) return
+    if (localReview) pc.open(settings.page)
+    else go('studio')
+  }, [settings])
+  const { selected } = useAreas()
+  const area = p ? selected(p) : 'main'
+  const slot = p ? scopeKey(p, area) : ''
+  const batch = Array.isArray(live) ? undefined : live
+  const display = useDisplayHistory(area, live)
+  const { lines } = display
+  const last = lines.at(-1)
+  const requests = writable ? batch?.requests : undefined
+  const doing = pending ? batch?.doing : undefined
+  const question = doing?.asks[0]
+  useHolding(slot, doing?.hand)
+  const name = character?.manifest.displayName || '아이보'
+
+  // --- Voice, language and subtitles ----------------------------------------
+  const [style, setStyle] = useState<Style>({ language: 'ko', subtitles: 'both' })
+  const [voice, setVoice] = useState<Voice>({})
+  const [joining, join] = useState(false)
+  const look = useCallback(async () => {
+    const [s, v] = await Promise.all([
+      client.request<Style>(root + '/assistant/speaking').catch(() => undefined),
+      client.request<Voice>(root + '/voice/health').catch(() => undefined)
+    ])
+    if (s) setStyle(s)
+    if (v) setVoice(v)
+    return v
+  }, [client, root])
+  useEffect(() => {
+    void look()
+  }, [look, character?.id, pc.status?.settings.voicePort])
+  const engine = useCallback(
+    (action: 'connect' | 'prepare') =>
+      client.request<{ connected: boolean }>(root + '/voice/engine', post({ action })),
+    [client, root]
+  )
+  async function restyle(next: Style) {
+    const before = style
+    setStyle(next)
+    try {
+      await client.request(root + '/assistant/speaking', updated('PUT', next))
+    } catch (e) {
+      setStyle(before)
+      notify(failure(e))
+      return
+    }
+    if (next.language !== before.language) {
+      performance.interrupt()
+      const v = await look()
+      if (next.language !== 'ko' && !v?.engine) await connect()
+      else if (next.language !== 'ko') void engine('prepare').catch(() => {})
+    }
+  }
+  async function connect() {
+    join(true)
+    try {
+      if ((await engine('connect')).connected) await engine('prepare')
+      else notify('이 PC에서 설치된 목소리를 찾지 못했어요.')
+    } catch {
+      notify('목소리를 켜지 못했어요. 다시 시도해 주세요.')
+    } finally {
+      join(false)
+      await look()
+    }
+  }
+  const [muted, mute] = useState(() => localStorage.getItem('aibo-muted') === '1')
+  const audio = useSpeech(workspace.id)
+  const performance = usePerformance(
+    client,
+    slot,
+    character?.manifest.handle,
+    !muted && voice.speaks !== false,
+    audio
+  )
+  useLayoutEffect(() => performance.interrupt, [slot, workspace.id, character?.id])
+  const talking = useRef(false)
+  talking.current = audio.playing
+  const send = useRef<(text: string, place: string) => void>(() => {})
+  const ears = useEars(workspace.id, {
+    talking: () => talking.current,
+    heard: () => performance.interrupt(),
+    place: slot,
+    said: (text, place) => send.current(text, place)
+  })
+  const listening = ears.state !== 'off'
+  const outside = useOutside({
+    busy: pending || listening || audio.playing || performance.talking || !!requests?.length,
+    asks: !!question || !!requests?.length,
+    news: pending
+  })
+  // A microphone nobody can see must not stay open. Outside her window she shows that it is.
+  const resume = useRef(false)
+  const unseen = outside.hidden && !outside.shown
+  const cover = useCallback(() => {
+    resume.current = true
+    ears.stop()
+  }, [ears.stop])
+  useEffect(() => {
+    if (!unseen && resume.current) {
+      resume.current = false
+      void ears.start()
+    }
+    if (!unseen || !listening) return
+    if (!outside.able) return cover()
+    // She is on her way out.
+    const timer = setTimeout(cover, 4000)
+    return () => clearTimeout(timer)
+  }, [outside.able, unseen, listening, ears.start, cover])
+  useEffect(() => {
+    const secret = (e: FocusEvent) => {
+      if (e.target instanceof HTMLInputElement && e.target.type === 'password') ears.stop()
+    }
+    document.addEventListener('focusin', secret)
+    return () => document.removeEventListener('focusin', secret)
+  }, [ears.stop])
+  async function microphone() {
+    resume.current = false
+    if (listening) return ears.stop()
+    void enableAudio().catch(() => {})
+    let v = voice
+    if (!v.workerSttReady) {
+      await connect()
+      v = (await look()) ?? v
+    } else if (v.engine) void engine('prepare').catch(() => {})
+    if (v.workerSttReady) await ears.start()
+  }
+
+  // --- Expression -----------------------------------------------------------
+  const [emotion, express] = useState<Emotion>('neutral')
+  useEffect(() => {
+    if (!last || last.mine || last.restored) return
+    express(last.error ? 'apologetic' : 'happy')
+    const id = setTimeout(() => express('neutral'), 2500)
+    return () => clearTimeout(id)
+  }, [last?.id])
+  const activity =
+    ears.state === 'hearing'
+      ? 'listening'
+      : audio.playing || performance.talking
+        ? 'speaking'
+        : lookAt
+          ? 'guiding'
+          : pending
+            ? 'thinking'
+            : listening
+              ? 'listening'
+              : emotion === 'happy'
+                ? 'reporting'
+                : 'idle'
+
+  // --- Words from the user --------------------------------------------------
+  const { write, subscribe, snapshot } = draftStore
+  const drafts = useSyncExternalStore(subscribe, snapshot)
+  const draft = drafts[slot]
+  const text = draft?.text ?? ''
+  const refs = draft?.refs ?? []
+  const viewed = useRef<{ slot: string; anchor: string } | undefined>(undefined)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const inputOutside = useRef<HTMLTextAreaElement>(null)
+  const edit = (value: string) =>
+    write((all) => ({ ...all, [slot]: { text: value, refs: all[slot]?.refs ?? [] } }))
+  const files = useCompanionFiles(slot, refs, input, () =>
+    write((all) => {
+      const before = all[slot]
+      if (!before?.sending && !before?.retryId) return all
+      return { ...all, [slot]: { text: before.text, refs: before.refs } }
+    })
+  )
+  const opening = drafts['']
+  useEffect(() => {
+    if (!first || !opening?.text) return
+    write((all) =>
+      all[''] !== opening ? all : { ...all, [first]: all[first] ?? opening, '': { text: '', refs: [] } }
+    )
+  }, [first, opening, write])
+  useLayoutEffect(() => {
+    for (const box of [input.current, inputOutside.current]) {
+      if (!box) continue
+      box.style.height = 'auto'
+      box.style.height = Math.min(box.scrollHeight, 132) + 'px'
+    }
+  }, [text, outside.place])
+  const disabled = !writable || display.busy
+  function submit(said?: string, previous?: Line['retry']) {
+    const spoken = said !== undefined
+    const retry =
+      previous ??
+      (!spoken && draft?.retryId
+        ? lines.findLast((l) => l.retry?.id === draft.retryId)?.retry
+        : undefined)
+    const body = retry?.text ?? (said ?? text).trim()
+    if (!body || disabled || (!previous && files.pending)) return
+    performance.clear()
+    if (!muted) void enableAudio().catch(() => {})
+    // A waiting question takes the next words as its answer.
+    if (question && doing && !retry) {
+      if (!spoken) edit('')
+      const choice = question.options.find((o) => o.label === body)?.id ?? body
+      if (question.kind === 'question')
+        return void answer(slot, doing, question, choice).catch(() => notify('답을 전하지 못했어요.'))
+    }
+    const target = viewed.current
+    const { subject, ids } =
+      retry ?? questionTargets(section, refs, target?.slot === slot ? target.anchor : undefined, !!p)
+    if (ids.length > maxRefs)
+      return notify(`열린 자료를 포함해 ${maxRefs}개까지 한 번에 보낼 수 있어요.`)
+    const id = retry?.id ?? crypto.randomUUID()
+    const owns = !spoken && (!previous || draft?.retryId === previous.id)
+    if (!retry) viewed.current = undefined
+    if (owns || (spoken && refs.length)) {
+      const attached = refs.filter((r) => ids.includes(r.id))
+      write((all) => ({
+        ...all,
+        [slot]: {
+          text: owns ? '' : (all[slot]?.text ?? ''),
+          refs: refs.filter((r) => !attached.includes(r)),
+          ...(owns ? { sending: { id, refs: attached } } : {})
+        }
+      }))
+    }
+    void ask(retry?.project ?? p ?? '', body, ids, {
+      id,
+      retry: !!retry,
+      subject,
+      delegation: retry?.delegation
+    }).then((ok) => {
+      if (!owns) return
+      write((all) => {
+        const now = all[slot]
+        if (now?.sending?.id !== id) return all
+        return {
+          ...all,
+          [slot]: ok ? { text: '', refs: now.refs } : { text: instructionLabel(body), refs, retryId: id }
+        }
+      })
+    })
+  }
+  // Words that cannot go out here and now wait in the bar instead of vanishing.
+  send.current = (said, place) =>
+    place !== slot || disabled || files.pending
+      ? edit(text ? text.trimEnd() + ' ' + said : said)
+      : submit(said)
+  // Something on the canvas asked for more, such as a branch of a research map.
+  useEffect(() => {
+    const say = (e: Event) => send.current((e as CustomEvent<string>).detail, slot)
+    window.addEventListener('aibo:say', say)
+    return () => window.removeEventListener('aibo:say', say)
+  }, [slot])
+  function stop() {
+    performance.clear()
+    if (p && pending)
+      void client.request(`${root}/projects/${p}/companion`, post({ action: 'stop' })).catch(() => {})
+  }
+  // The voice is put away when nobody has spoken for a while. It wakes as soon as someone is about to.
+  const wakeVoice = useCallback(() => {
+    if (localReview && voice.engine && style.language !== 'ko' && !muted)
+      void engine('prepare').catch(() => {})
+  }, [engine, voice.engine, style.language, muted])
+  // The first word should not wait for a process to start.
+  useEffect(() => {
+    if (!p || !writable || !localReview) return
+    const timer = setTimeout(() => {
+      void client.request(`${root}/projects/${p}/companion`, post({ action: 'warm' })).catch(() => {})
+      wakeVoice()
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [client, root, p, writable, wakeVoice])
+
+  // --- What is on stage -----------------------------------------------------
+  const log = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLElement>(null)
+  // Someone working by keyboard is handed the next control when one disappears.
+  const keyed = useRef(false)
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [open, lines.length])
+  useEffect(() => {
+    if (!open) return
+    const key = (e: KeyboardEvent) => {
+      // Beside the work it only answers its own Escape. Over the work it goes first.
+      const mine = stage.current?.contains(document.activeElement) || innerWidth <= 700
+      if (e.key !== 'Escape' || !mine) return
+      e.preventDefault()
+      e.stopPropagation()
+      toggle(undefined)
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [open])
+  const { line } = performance
+  const foreign = style.language !== 'ko'
+  const main = !line
+    ? ''
+    : foreign && style.subtitles === 'original'
+      ? (line.original ?? line.text)
+      : line.text
+  const under =
+    foreign && style.subtitles === 'both' && line?.original !== line?.text ? line?.original : undefined
+  // Someone who only reads still sees the answer, even with subtitles off.
+  const captions = style.subtitles !== 'off' || !!line?.silent
+  const results = !pending && last && !last.mine ? last.links : undefined
+  const fault = !pending && last?.error ? last : undefined
+  const seat = useSeat()
+  const shown = pc.status?.settings.portraitVisible ?? true
+  // On the board Aibo stands in front of the canvas. The pointer goes through,
+  // and whatever it reaches for behind Aibo shows.
+  useEffect(() => {
+    const el = stage.current!
+    const move = (e: PointerEvent) => {
+      const r = el.querySelector('.st-figure')?.getBoundingClientRect()
+      const near =
+        !!r &&
+        e.clientX > r.left &&
+        e.clientX < r.right &&
+        e.clientY > r.top &&
+        e.clientY < r.bottom &&
+        !el.contains(e.target as Node)
+      el.toggleAttribute('data-peek', near)
+    }
+    // A file on its way may be meant for Aibo, so then Aibo can be hit.
+    const carry = (e: DragEvent) =>
+      el.toggleAttribute('data-carry', e.type === 'dragenter' || e.type === 'dragover')
+    const leave = () => el.removeAttribute('data-peek')
+    window.addEventListener('pointermove', move)
+    document.documentElement.addEventListener('pointerleave', leave)
+    for (const name of ['dragenter', 'dragover', 'dragend', 'drop'] as const)
+      window.addEventListener(name, carry, true)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      document.documentElement.removeEventListener('pointerleave', leave)
+      for (const name of ['dragenter', 'dragover', 'dragend', 'drop'] as const)
+        window.removeEventListener(name, carry, true)
+    }
+  }, [])
+
+  function hush() {
+    if (!muted) audio.stop()
+    else void enableAudio().catch(() => {})
+    localStorage.setItem('aibo-muted', muted ? '0' : '1')
+    mute(!muted)
+  }
+
+  // --- What she says and where one answers, here and outside her window ------
+  const words = (out = false) => (
+    <>
+      {requests?.map((request) => (
+        <ReadPrompt key={request.frame.id} request={request} />
+      ))}
+      {captions && line && (
+        <div className="st-subtitle" key={line.text} role="status">
+          <span>{unbroken(main)}</span>
+          {under && (
+            <small lang={style.language} aria-hidden="true">
+              {unbroken(under)}
+            </small>
+          )}
+        </div>
+      )}
+      {fault && (
+        <div className="st-fault" role="alert">
+          <span>{fault.recovery?.reason ?? fault.text}</span>
+          {fault.retry && (
+            <button disabled={disabled} onClick={() => submit(undefined, fault.retry)}>
+              다시 보내기
+            </button>
+          )}
+          {fault.recovery && (
+            <>
+              <button disabled={disabled || !fault.recovery.online} onClick={fault.recovery.retry}>
+                다시 보내기
+              </button>
+              <button onClick={fault.recovery.dismiss}>닫기</button>
+            </>
+          )}
+        </div>
+      )}
+      {doing?.hand && p && (
+        <HandCard
+          workspaceId={workspace.id}
+          project={p}
+          area={area}
+          hand={doing.hand}
+          front={out ? outside.front : undefined}
+        />
+      )}
+      {question && doing && (
+        <Ask
+          key={question.id}
+          frame={question}
+          answer={(value) =>
+            void answer(slot, doing, question, value).catch(() => notify('답을 전하지 못했어요.'))
+          }
+        />
+      )}
+      {!pending && !out && <StyleProposal />}
+      {!pending && !out && <ConnectAgent />}
+      {!question && doing && <Working doing={doing} />}
+      {!!results?.length && !pending && (
+        <Results
+          links={results.slice(0, 4)}
+          visit={(link) => {
+            if (out) outside.front()
+            visit(link)
+          }}
+        />
+      )}
+    </>
+  )
+  const trouble = ears.problem && (
+    <div className="st-fault" role="alert">
+      {ears.problem === 'permission'
+        ? '마이크를 쓸 수 없어요. 연결과 권한을 확인해 주세요.'
+        : '방금 말을 받아쓰지 못했어요.'}
+    </div>
+  )
+  const bar = (out = false) => (
+    <div
+      className="st-bar"
+      data-ears={ears.state}
+      ref={out === !!outside.place ? (ears.level as React.RefObject<HTMLDivElement>) : undefined}
+    >
+      <button
+        className="st-mic"
+        title={listening ? '마이크 끄기' : '말로 대화하기'}
+        aria-label={listening ? '마이크 끄기' : '음성 입력'}
+        aria-pressed={listening}
+        disabled={disabled || joining || ears.state === 'opening'}
+        onClick={() => void microphone()}
+      >
+        {joining || ears.state === 'opening' ? <LoaderCircle className="st-spin" /> : <Mic />}
+      </button>
+      <textarea
+        ref={out ? inputOutside : input}
+        onPointerDown={out ? writes : undefined}
+        rows={1}
+        aria-label="아이보에게 질문"
+        data-aibo-composer=""
+        maxLength={32768}
+        disabled={disabled}
+        value={text}
+        onChange={(e) => edit(e.target.value)}
+        onFocus={wakeVoice}
+        placeholder={
+          joining
+            ? '목소리를 켜는 중'
+            : ears.state === 'hearing'
+              ? '듣고 있어요'
+              : ears.state === 'writing'
+                ? '받아쓰는 중'
+                : listening
+                  ? '편하게 말하세요'
+                  : question?.kind === 'question'
+                    ? '다르게 답하기'
+                    : '말 걸기'
+        }
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            submit()
+          }
+        }}
+      />
+      {!out && files.button}
+      {text.trim() ? (
+        <button
+          className="st-send"
+          title="보내기"
+          aria-label="질문 전송"
+          disabled={disabled || files.pending}
+          onClick={() => submit()}
+        >
+          <ArrowUp />
+        </button>
+      ) : (
+        (pending || performance.talking) && (
+          <button className="st-stop" title="멈추기" aria-label="멈추기" onClick={stop}>
+            <i />
+          </button>
+        )
+      )}
+    </div>
+  )
+  const mood = pending && !performance.talking ? 'thinking' : emotion
+
+  return (
+    <aside
+      ref={stage}
+      {...files.panel}
+      className="d-assistant st"
+      data-activity={activity}
+      data-open={open}
+      data-away={outside.shown || undefined}
+      data-at={seat.at}
+      data-hidden={shown ? undefined : ''}
+      aria-label={name}
+      data-testid="right-amadeus-panel"
+    >
+      {open === 'settings' && (
+        <div className="st-sheet" role="dialog" aria-label="말하기 설정">
+          <label>말하는 언어</label>
+          <Pick
+            label="말하는 언어"
+            value={style.language}
+            options={{ ko: '한국어', ja: '日本語', en: 'English' }}
+            change={(language) => void restyle({ ...style, language })}
+          />
+          <label>자막</label>
+          {foreign ? (
+            <Pick
+              label="자막"
+              value={style.subtitles}
+              options={{ both: '둘 다', korean: '한국어', original: '원문', off: '없음' }}
+              change={(subtitles) => void restyle({ ...style, subtitles })}
+            />
+          ) : (
+            <Pick
+              label="자막"
+              value={style.subtitles === 'off' ? 'off' : 'both'}
+              options={{ both: '보기', off: '없음' }}
+              change={(subtitles) => void restyle({ ...style, subtitles })}
+            />
+          )}
+          <label>크기</label>
+          <Pick
+            label="크기"
+            value={sizeOf(seat.width)}
+            options={{ small: '작게', medium: '보통', large: '크게' }}
+            change={(size: Size) => sit({ width: sizes[size] })}
+          />
+          <label>자리</label>
+          <Pick
+            label="자리"
+            value={seat.at}
+            options={{ bottom: '오른쪽 아래', top: '오른쪽 위' }}
+            change={(at) => sit({ at })}
+          />
+          {window.aiboOutside && (
+            <>
+              <label>창 밖으로 나오기</label>
+              <Pick
+                label="창 밖으로 나오기"
+                value={outside.comes}
+                options={{ work: '일할 때', always: '늘', never: '안 함' }}
+                change={(comes: Comes) => outside.choose(comes)}
+              />
+            </>
+          )}
+          {joining ? (
+            <p>
+              <LoaderCircle className="st-spin" /> 목소리를 켜는 중
+            </p>
+          ) : (
+            voice.speaks === false && (
+              <button className="st-row" onClick={() => void connect()}>
+                이 PC에 있는 목소리 찾기
+              </button>
+            )
+          )}
+          <button className="st-row" onClick={() => go('studio')}>
+            캐릭터 바꾸기
+          </button>
+          <button
+            className="st-row"
+            onClick={() => {
+              toggle(undefined)
+              pc.open()
+            }}
+          >
+            모든 설정
+          </button>
+        </div>
+      )}
+
+      <div className="st-foot">
+        <div className="st-say">
+          {open === 'history' && (
+            <div className="st-history" data-aibo-web-overlay="">
+              <div className="d-discussion" role="log" ref={log} tabIndex={0}>
+                {display.error && (
+                  <button className="d-history-error" onClick={display.reload}>
+                    다시 불러오기
+                  </button>
+                )}
+                {lines.map((l) => (
+                  <div key={l.id} className={'d-message' + (l.mine ? ' d-mine' : '')}>
+                    {l.mine ? <div className="d-spoken">{l.text}</div> : <Said text={l.text} />}
+                    {!!l.links?.length && (
+                      <Results
+                        links={l.links}
+                        visit={(link) => {
+                          // Over the work, the history must not hide what was just opened.
+                          if (innerWidth <= 700) toggle(undefined)
+                          visit(link)
+                        }}
+                      />
+                    )}
+                    {l.trail && <Way trail={l.trail} visit={revisit} />}
+                    {l.anchorId && p && (
+                      <button
+                        onClick={() => {
+                          viewed.current = { slot, anchor: l.anchorId! }
+                          focus(p, l.anchorId)
+                        }}
+                      >
+                        세션 보기
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {!lines.length && <p className="st-quiet">아직 나눈 대화가 없어요</p>}
+              </div>
+              {display.canClear && (
+                <button
+                  className="st-clear"
+                  title="대화 기록 지우기"
+                  aria-label="대화 기록 지우기"
+                  disabled={pending || disabled || display.clearing}
+                  onClick={(e) => {
+                    keyed.current = !e.detail
+                    void display.clear()
+                  }}
+                >
+                  <Trash2 />
+                </button>
+              )}
+              {display.undo && (
+                <div className="st-undo" role="status">
+                  지웠어요{' '}
+                  <button
+                    ref={(el) => {
+                      if (el && keyed.current) el.focus()
+                    }}
+                    onClick={() => {
+                      void display.undo?.()
+                      if (keyed.current) log.current?.focus()
+                      keyed.current = false
+                    }}
+                  >
+                    실행 취소
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {words()}
+        </div>
+        <div className="st-figure">
+          {!shown ? null : character ? (
+            <Portrait
+              workspaceId={workspace.id}
+              character={character}
+              crop={pc.status?.settings.portraitCrop ?? 'bust'}
+              frame={audio.frame}
+              lookAt={lookAt}
+              activity={activity}
+              emotion={mood}
+              className="st-portrait"
+            />
+          ) : (
+            <button className="st-portrait st-nobody" onClick={() => go('studio')}>
+              캐릭터 고르기
+            </button>
+          )}
+          <div className="st-tools">
+            <button
+              title="지난 대화"
+              aria-label="지난 대화"
+              aria-pressed={open === 'history'}
+              onClick={() => toggle(open === 'history' ? undefined : 'history')}
+            >
+              <History />
+            </button>
+            <button
+              title={muted ? '소리 켜기' : '소리 끄기'}
+              aria-label="소리"
+              aria-pressed={!muted}
+              onClick={hush}
+            >
+              {muted ? <VolumeX /> : <Volume2 />}
+            </button>
+            <button
+              title="말하기 설정"
+              aria-label="말하기 설정"
+              aria-pressed={open === 'settings'}
+              onClick={() => toggle(open === 'settings' ? undefined : 'settings')}
+            >
+              <Settings2 />
+            </button>
+          </div>
+        </div>
+        {(refs.length > 0 || files.pending) && (
+          <div className="st-refs" aria-live="polite">
+            {files.rows}
+            {refs.map((r) => (
+              <span key={r.id}>
+                <button onClick={() => focus(p!, r.id)} className="d-truncate">
+                  {r.title}
+                </button>
+                <button
+                  aria-label={r.title + ' 참조 해제'}
+                  onClick={() =>
+                    chooseRefs(
+                      p!,
+                      refs.filter((t) => t.id !== r.id)
+                    )
+                  }
+                >
+                  <X />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        {trouble}
+        {bar()}
+      </div>
+      {outside.place &&
+        createPortal(
+          <aside
+            className="d-assistant st"
+            data-activity={activity}
+            data-hidden={shown && character ? undefined : ''}
+            data-shown={outside.shown || undefined}
+            aria-label={name}
+            style={{ '--figure': Math.min(330, seat.width * 1.2) + 'px' } as React.CSSProperties}
+          >
+            <div className="st-foot">
+              <div className="st-say">{words(true)}</div>
+              <div className="st-figure">
+                {shown && character && (
+                  <Portrait
+                    workspaceId={workspace.id}
+                    character={character}
+                    crop="bust"
+                    frame={audio.frame}
+                    activity={activity}
+                    emotion={mood}
+                    paused={!outside.shown}
+                    className="st-portrait"
+                  />
+                )}
+                <Hold />
+                <div className="st-tools">
+                  <button title="아이보 창 열기" aria-label="아이보 창 열기" onClick={outside.front}>
+                    <AppWindow />
+                  </button>
+                  <button
+                    title={muted ? '소리 켜기' : '소리 끄기'}
+                    aria-label="소리"
+                    aria-pressed={!muted}
+                    onClick={hush}
+                  >
+                    {muted ? <VolumeX /> : <Volume2 />}
+                  </button>
+                  <button
+                    title="들여보내기"
+                    aria-label="들여보내기"
+                    onClick={() => {
+                      if (listening) cover()
+                      outside.dismiss()
+                    }}
+                  >
+                    <X />
+                  </button>
+                </div>
+              </div>
+              {trouble}
+              {bar(true)}
+            </div>
+          </aside>,
+          outside.place
+        )}
+    </aside>
+  )
+}
+
+export function Results({
+  links,
+  visit
+}: {
+  links: AssistantLink[]
+  visit: (l: AssistantLink) => void
+}) {
+  return (
+    <div className="d-assistant-results">
+      {links.map((link, i) => (
+        <button key={i} title={link.label} data-result={link.kind} onClick={() => visit(link)}>
+          <LinkIcon kind={link.kind} />
+          <span className="d-truncate">{link.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}

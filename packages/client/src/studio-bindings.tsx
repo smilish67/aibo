@@ -63,19 +63,13 @@ export function Bindings({
       setError('')
     } catch {
       setError(
-        '이 모델의 표정과 모션으로 만든 다섯 감정의 JSON 파일을 선택하세요. 기존 설정을 유지했습니다.'
+        '이 모델의 표정과 모션으로 만든 다섯 감정의 JSON 파일을 선택하세요. 기존 설정을 유지했어요.'
       )
     }
   }
   return (
     <fieldset disabled={disabled}>
       <legend>감정별 표정과 모션</legend>
-      {catalog && (
-        <p>
-          모델에 표정 {catalog.expressions.length}개와 모션 그룹 {catalog.motions.length}개가 있습니다.
-          목록에는 패키지의 기본 설정도 포함됩니다.
-        </p>
-      )}
       {keys.map((k) => (
         <datalist key={k} id={id + k}>
           {allowed?.[k].map((name) => (
@@ -116,7 +110,7 @@ export function Bindings({
       ))}
       {catalog && !known && (
         <p>
-          목록에 없는 이름은 재생을 확인할 수 없습니다. 감정 설정을 저장할 때는 목록의 이름을 사용하세요.
+          목록에 없는 이름은 재생을 확인할 수 없어요. 감정 설정을 저장할 때는 목록의 이름을 사용하세요.
         </p>
       )}
       {catalog && (

@@ -7,10 +7,21 @@
   ipcRenderer.on(channel, (_event, id, message) => {
     const callback = subscribers.get(id)
     if (!callback) return
-    if (message.type !== 'ready' && message.type !== 'data') subscribers.delete(id)
+    if (!['ready', 'data', 'paste'].includes(message.type)) subscribers.delete(id)
     callback(message)
   })
+  const watchers = new Set()
+  ipcRenderer.on('aibo:sessions', (_event, id) => {
+    for (const callback of watchers) callback(typeof id === 'string' ? id : undefined)
+  })
   contextBridge.exposeInMainWorld('aiboTerminal', {
+    /** Called whenever the list of sessions, or what one of them says, has changed.
+     * With an id someone clicked a notification and wants to see that session. */
+    watch(callback) {
+      if (typeof callback !== 'function') throw new TypeError()
+      watchers.add(callback)
+      return () => void watchers.delete(callback)
+    },
     open({ projectId, areaId, tabId }, cols, rows, callback) {
       if (typeof callback !== 'function') throw new TypeError()
       const id = crypto.randomUUID()
@@ -22,7 +33,9 @@
       return {
         write: (text) => send('write', text),
         resize: (cols, rows) => send('resize', cols, rows),
+        paste: () => send('paste'),
         ack: (count) => send('ack', count),
+        seen: () => send('seen'),
         close() {
           send('close')
           subscribers.delete(id)

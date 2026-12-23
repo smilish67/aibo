@@ -1,6 +1,6 @@
 # 핸드오버 검증표
 
-> 이 문서는 첫 핸드오버 당시의 기록입니다. 이후 [통합판 화면과 검증 결과](ux/verification.md), [Windows에서 시작하기](../README.md)를 확인하세요.
+> 이 문서는 첫 핸드오버 당시의 기록입니다. 이후 [통합판 화면과 검증 결과](ux/verification.md), [Windows에서 시작하기](../README.md)를 확인하세요. 휴대폰 앱은 그 뒤에 [새로 만들어](ux/mobile.md) 저장소에 합쳤습니다. T4.3의 후보와 수치는 예전 앱의 것입니다.
 
 2026-12-18 · [제품 명세 9장](AIBO-HANDOVER-SPEC.md) · [운영](operations.md) · [휴대폰 시험 절차](field.md)
 
@@ -49,20 +49,19 @@ Drive의 오래된 문서, 권한이 없는 사용자, 응답 지연 중 멤버 
 Linux의 Node.js 22.17 이상, npm, Git, Docker Compose v2, OpenSSL, Playwright Chromium headless shell을 준비합니다. Windows용 패키지와 데스크톱 호스트 시험은 [네이티브 안내](../apps/desktop/native/README.md)를 참조하세요.
 
 ```sh
-git fetch origin smilish67/aibo-ux-field
 npm ci
 npx playwright install --only-shell chromium
 npm run verify:release
 ```
 
-[검사 스크립트](../scripts/verify-release.sh)는 **커밋된 HEAD**를 임시 복제해 로그인과 계약 검사, 실제 120초 경과, 빌드, 화면 조작, 오디오 변환, 임시 PostgreSQL, 아르카디아 상한, 모바일 후보와 교차 검사, 외부망 없는 Python 시험을 차례로 실행합니다. 네이티브 호스트까지 검사하려면 Xvfb와 사용자 네트워크 네임스페이스를 지원하는 환경에서 `AIBO_VERIFY_NATIVE=1 npm run verify:release`를 사용합니다. `npm run verify`는 빠른 계약·형·서버 단위 검사입니다.
+[검사 스크립트](../scripts/verify-release.sh)는 **커밋된 HEAD**를 임시 복제해 로그인과 계약 검사, 실제 120초 경과, 빌드, 화면 조작, 오디오 변환, 임시 PostgreSQL, 아르카디아 상한, 휴대폰 앱과 교차 검사, 외부망 없는 Python 시험을 차례로 실행합니다. 네이티브 호스트까지 검사하려면 Xvfb와 사용자 네트워크 네임스페이스를 지원하는 환경에서 `AIBO_VERIFY_NATIVE=1 npm run verify:release`를 사용합니다. `npm run verify`는 빠른 계약·형·서버 단위 검사입니다.
 
 ### 실제 리소스를 사용하는 별도 시험
 
 [캐릭터와 GPU 장착](operations.md)을 완료한 전용 시험 환경에서 실행합니다. 오르카 선택자는 시험용 워크트리 경로로 바꿉니다. Linux의 `/dev/net/tun`과 컨테이너 내부 가상 네트워크를 사용할 수 있어야 합니다.
 
 ```sh
-npm run preview:mobile
+npm run build -w @aibo/mobile
 npm run test:stage
 AIBO_PREVIEW=1 AIBO_LAB_FULL=1 AIBO_SPEECH_SPOTLIGHT=1 \
   AIBO_ORCA_TEST_WORKTREE=path:/absolute/test-tree npm run test:tailnet

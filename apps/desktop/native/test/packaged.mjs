@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { once } from 'node:events'
-import { randomUUID } from 'node:crypto'
 import { readFile, cp, mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { expect } from 'playwright/test'
@@ -38,7 +37,7 @@ test(
     const launch = async () => {
       const host = await _electron.launch({
         executablePath: electron,
-        args: ['--ozone-platform=x11', bundle],
+        args: ['--ozone-platform=x11', '--disable-gpu', bundle],
         chromiumSandbox: true,
         timeout: 20000
       })
@@ -48,6 +47,8 @@ test(
       })
       const page = await host.firstWindow({ timeout: 15000 })
       page.setDefaultTimeout(13000)
+      // The window is there first. What it shows comes from the server behind it.
+      await page.waitForURL(origin + '/', { timeout: 30000 })
       assert.equal(
         await host.evaluate(({ app }) => app.getPath('userData')),
         join(process.env.HOME, '.config', 'AiboLocalReview')
@@ -63,12 +64,10 @@ test(
     }
 
     const { host, page, closeLast } = await launch()
-    await page.getByRole('button', { name: /처음이신가요/ }).click()
-    await page.locator('input[name=name]').fill('로컬 검수자')
-    await page.locator('input[name=email]').fill(randomUUID() + '@example.invalid')
-    await page.locator('input[name=password]').fill(randomUUID())
-    await page.keyboard.press('Enter')
-    await page.locator('.d-network.online').filter({ hasText: '이 PC' }).waitFor()
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    await page.locator('.d-network.online').waitFor()
+    await expect(page.locator('input[type=password]')).toHaveCount(0)
+    t.diagnostic('A fresh PC opens straight into the workspace')
     await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
     const field = (name) => page.getByLabel(name, { exact: true }).filter({ visible: true })
     await field('프로젝트 이름').fill('기록실')
@@ -82,7 +81,6 @@ test(
     t.diagnostic('Document, canvas, channel and linked issue restored from trash with comment')
 
     await page.getByTestId('nav-issues').click()
-    const button = (name) => page.getByRole('button', { name, exact: true })
     await button('새 이슈').click()
     await field('제목').fill('검토 파일')
     await button('이슈 생성').click()
@@ -142,19 +140,10 @@ async function nativeJourney(t, page, host) {
   const field = (name) => page.getByLabel(name, { exact: true }).filter({ visible: true })
   const tab = (name) => page.getByRole('tab', { name, exact: true })
   const plus = () => page.getByTitle('새 탭', { exact: true }).click()
-  const settings = page.getByRole('dialog', { name: '아이보 설정' })
-  await page.keyboard.press('Control+,')
-  await settings.getByRole('button', { name: '캐릭터 표시' }).click()
-  const range = settings.getByRole('slider')
-  await range.fill('410')
-  await settings.getByRole('button', { name: '저장', exact: true }).click()
-  await settings.waitFor({ state: 'detached' })
-  await expect(page.locator('.d-assistant')).toHaveCSS('--pc-portrait', '410px')
-  await plus()
   const newTab = page.getByRole('dialog', { name: '새 탭' })
-  assert.equal(await newTab.getByText(/보드에서 자료 추가|파일 \/ 미디어/).count(), 0)
-  const cwd = await newTab.locator('.pc-location small').textContent()
-  assert.ok(cwd.startsWith(process.env.HOME + '/') && cwd.endsWith('/main'))
+  // Projects made here work in a folder the owner can find.
+  const cwd = join(process.env.HOME, 'Aibo', '기록실')
+  await plus()
   await button('터미널').click()
   const term = page.locator('.d-local-terminal:visible')
   const screen = term.locator('.xterm-rows')
@@ -164,6 +153,7 @@ async function nativeJourney(t, page, host) {
     await page.keyboard.type(text)
     await page.keyboard.press('Enter')
   }
+  await expect(term.getByLabel('터미널 입력')).toBeFocused()
   await enter('pwd > workspace.txt; export AIBO_TEST_VALUE=317; echo $((317 * 7))')
   await expect(screen).toContainText('2219')
   await expect
@@ -197,30 +187,34 @@ async function nativeJourney(t, page, host) {
   await expect.poll(guest).toEqual(null)
   await enter('echo $((AIBO_TEST_VALUE*9))')
   await expect(screen).toContainText('2853')
-  await button('작업공간 추가').click()
+  await page.locator('.d-rail [aria-current=true]').first().hover()
+  await button('작업공간 추가').first().click()
   await field('작업공간 이름').fill('자료')
   await page.getByRole('dialog').getByRole('button', { name: '추가', exact: true }).click()
   await expect(tab('터미널')).toHaveCount(0)
   await plus()
-  const folder = await newTab.locator('.pc-location small').textContent()
-  assert.notEqual(folder, cwd)
-  await button('터미널').click()
+  await newTab.getByRole('button', { name: '터미널', exact: true }).click()
   await expect(screen).toBeVisible()
   await expect(term.locator('.d-local-terminal-status')).toHaveCount(0)
-  await enter('pwd > workspace.txt; echo $((AIBO_TEST_VALUE+930))')
-  await expect(screen).toContainText('930')
+  await expect(term.getByLabel('터미널 입력')).toBeFocused()
+  await enter('pwd > "$HOME/second.txt"; echo $((317+930))')
+  await expect(screen).toContainText('1247')
+  const second = join(process.env.HOME, 'second.txt')
   await expect
-    .poll(async () => readFile(join(folder, 'workspace.txt'), 'utf8').catch(() => ''))
-    .toBe(folder + '\n')
-  await button('기본 작업공간').click()
+    .poll(async () => (await readFile(second, 'utf8').catch(() => '')).trim())
+    .toMatch(new RegExp('^' + join(process.env.HOME, 'Aibo') + '/'))
+  assert.notEqual((await readFile(second, 'utf8')).trim(), cwd)
+  await page.locator('.pc-area > button').first().click()
   await expect(screen).toContainText('2853')
   await page.reload()
-  await expect(term.getByRole('button', { name: '실행', exact: true })).toBeVisible()
-  await expect(term.locator('.xterm-rows')).toHaveCount(0)
-  await expect(page.locator('.d-assistant')).toHaveCSS('--pc-portrait', '410px')
+  // A reload only looks away for a moment. The shell went on and is there as it was.
+  await expect(screen).toContainText('2853')
+  await term.locator('.xterm-screen').click()
+  await enter('echo $((AIBO_TEST_VALUE*2))')
+  await expect(screen).toContainText('634')
   await tab('보드').click()
   t.diagnostic(
-    'Local settings and two PTYs use independent folders. Native web hides under modals. Reload does not relaunch the PTY.'
+    'Two PTYs use independent folders. Native web hides under menus. A reload keeps the shell.'
   )
 }
 
@@ -255,7 +249,7 @@ async function localModelJourney(t, page, host) {
   const studio = page.locator('.aibo-studio')
   await studio.getByRole('button', { name: 'Live2D 폴더 가져오기' }).click()
   await expect(studio.getByLabel('표시 이름', { exact: true })).toHaveValue(/.+/)
-  await expect(studio.getByText(/모델을 가져왔습니다/)).toBeVisible()
+  await expect(studio.getByText(/모델을 가져왔어요/)).toBeVisible()
   await expect(studio.getByRole('button', { name: '활성 캐릭터로 지정' })).toBeEnabled()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('tab', { name: '보드', exact: true })).toBeVisible()

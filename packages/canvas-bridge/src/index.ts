@@ -1,3 +1,4 @@
+import type { CardLink } from './cards.ts'
 import type { BoardCard, AiboToCanvasEvent, CanvasToAiboEvent } from '@aibo/protocol'
 
 export interface BoardOptions {
@@ -10,15 +11,40 @@ export interface BoardOptions {
   onSelectionPruned?: (cards: BoardCard[]) => void
   onRemove?: (cards: BoardCard[]) => void
   onOpen?: (card: BoardCard) => void
-  onGuide?: (point:{x:number;y:number})=>void
+  onGuide?: (point: { x: number; y: number }) => void
+  /** A page, issue, channel or file inside the record of one request. */
+  onLink?: (link: CardLink) => void
+  /** Someone clicked into a window on the board. The app decides whether to let them in. */
+  onEnter?: (card: BoardCard) => void
+  /** The board or a card is on the move under whatever the app draws over it. */
+  onMove?: () => void
+  /** A double click on the bare board, in board coordinates. */
+  onBlank?: (at: { x: number; y: number }) => void
+  onZoom?: (scale: number) => void
   onHighlight?: (anchorId: string | null) => void
   onCloseTabs?: (anchorId: string) => void
 }
 
 export interface BoardHandle {
+  /** A child of this with the slot `window-`, `icon-` or `tools-<card>` is drawn inside that card. */
+  readonly host: HTMLElement
   receive(event: AiboToCanvasEvent): void
   setCards(cards: BoardCard[]): void
   highlightAnchor(id: string | null): void
+  /** Bring a card into view without taking the keyboard. */
+  reveal(id: string): void
+  /** The card whose built screen this window is. */
+  frame(source: MessageEventSource | null): string | undefined
+  refresh(id: string): void
+  /** Hand pointer and keyboard to the contents of a window, or take them back. */
+  enter(id: string | null): void
+  /** Bring all of a card into the free part of the board, smaller if it has to be. */
+  show(id: string): Promise<void>
+  /** Board coordinates of a point in the window of the app. */
+  at(point: { x: number; y: number }): { x: number; y: number }
+  /** Zooming with the pointer over a built screen. */
+  pinch(source: MessageEventSource | null, move: { by: number; x: number; y: number }): void
+  zoom(action: 'in' | 'out' | 'reset' | 'fit'): void
   destroy(): void
 }
 
@@ -27,6 +53,8 @@ export async function mountBoard(container: HTMLElement, options: BoardOptions):
   return mount(container, options)
 }
 
+export { windowKind } from './cards.ts'
+export type { CardLink, WindowKind } from './cards.ts'
 export { mountDocument } from './editor.ts'
 export type {
   DocumentChoice,

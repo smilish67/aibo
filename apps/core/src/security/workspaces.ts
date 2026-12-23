@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Id, Project, type Workspace } from '@aibo/protocol'
 import { z } from 'zod'
-import { sql } from '../../db/connect.ts'
+import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Context, type Actor } from '../contract.ts'
 import { newWorkspace, workspaceInput } from './identity.ts'
 import { firstArea, prepareFirst } from '../desk/areas.ts'
@@ -38,41 +38,50 @@ async function update<T>(job: Promise<T | undefined>, conflict: string) {
   }
 }
 
-export async function createProject(
-  { db, security, dataRoot }: Pick<Context, 'db' | 'security' | 'dataRoot'>,
+export async function addProject(
+  tx: Query,
+  dataRoot: string,
   actor: Actor,
   input: unknown,
   id: string = randomUUID()
 ) {
-  const workspaceId = actor.workspaceId
   const { name, keyPrefix, description, area } = projectInput
     .extend({
       keyPrefix: Project.shape.keyPrefix.optional(),
       area: firstArea.optional()
     })
     .parse(input)
-  const created = await db.transaction(async (tx) => {
-    const base = keyPrefix ?? prefixFor(name)
-    for (let attempt = 0; attempt < 32; attempt++) {
-      const prefix =
-        attempt === 0
-          ? base
-          : attempt < 10
-            ? base + (attempt + 1)
-            : base.slice(0, 4) + randomUUID().slice(0, 6).toUpperCase()
-      const row =
-        await tx.one<Project>(sql`INSERT INTO projects(id,workspace_id,name,key_prefix,description)
-          VALUES(${id},${workspaceId},${name},${prefix},${description})
-          ON CONFLICT DO NOTHING RETURNING ${projectFields}`)
-      if (row) {
-        await prepareFirst(tx, dataRoot, actor, row.id, area)
-        return row
-      }
-      if (keyPrefix) break
+  const base = keyPrefix ?? prefixFor(name)
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const prefix =
+      attempt === 0
+        ? base
+        : attempt < 10
+          ? base + (attempt + 1)
+          : base.slice(0, 4) + randomUUID().slice(0, 6).toUpperCase()
+    const row =
+      await tx.one<Project>(sql`INSERT INTO projects(id,workspace_id,name,key_prefix,description)
+        VALUES(${id},${actor.workspaceId},${name},${prefix},${description})
+        ON CONFLICT DO NOTHING RETURNING ${projectFields}`)
+    if (row) {
+      await prepareFirst(tx, dataRoot, actor, row.id, area)
+      return row
     }
-    return fail(409, 'key_taken')
-  })
-  await security.publish({ workspaceId }, { type: 'project:changed', projectId: created.id })
+    if (keyPrefix) break
+  }
+  return fail(409, 'key_taken')
+}
+export async function createProject(
+  { db, security, dataRoot }: Pick<Context, 'db' | 'security' | 'dataRoot'>,
+  actor: Actor,
+  input: unknown,
+  id?: string
+) {
+  const created = await db.transaction((tx) => addProject(tx, dataRoot, actor, input, id))
+  await security.publish(
+    { workspaceId: actor.workspaceId },
+    { type: 'project:changed', projectId: created.id }
+  )
   return created
 }
 

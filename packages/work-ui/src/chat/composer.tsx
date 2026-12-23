@@ -2,6 +2,7 @@
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted composition, shortcut order, send guards, conflict controls and explicit invitations to an Aibo textarea and a single assistant.
  * 2026-12-20: Allow choosing channel sharing before typing a direct reply.
+ * 2026-12-20: Show the active companion alongside the existing mention and Solo controls.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageComposer.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/useOutsideMentions.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -34,7 +35,6 @@ import { useData } from '../shared.tsx'
 import { draftKey, useDraft } from './preferences.ts'
 import { useBuzz } from './context.ts'
 import { Markdown } from './markdown.tsx'
-import { nameOf } from './timeline.tsx'
 import { useUploads } from './attachments.tsx'
 
 export const emoji = [
@@ -81,7 +81,7 @@ const formats: [string, ReactNode, string, string, string?][] = [
   ['글머리 목록', <List />, '- ', ''],
   ['번호 목록', <ListOrdered />, '1. ', '']
 ]
-type Choice = { value: string; label: string; hint: string }
+type Choice = { value: string; label: string; hint: string; companion?: string }
 export function Composer({
   chat,
   feed,
@@ -94,7 +94,8 @@ export function Composer({
   consume: () => void
 }) {
   const { p, w, room, parent, members } = chat
-  const { prefs } = useBuzz()
+  const { prefs, nameOf, companionName } = useBuzz()
+  const companion = companionName === '아이보' ? undefined : companionName
   const editor = useDraft(draftKey(p, room, parent))
   const { draft, change, conflict } = editor
   const text = draft.text
@@ -135,6 +136,7 @@ export function Composer({
     choices.push({
       value: '@아이보',
       label: '@아이보',
+      companion,
       hint: room.projectId ? '스레드 정리와 이슈 조회' : '스레드 정리'
     })
     for (const person of w.people) {
@@ -149,8 +151,15 @@ export function Composer({
   } else if (trigger === ':') {
     for (const [value, hint] of emoji) choices.push({ value, label: value, hint })
   } else if (trigger === '/' && text.trimStart().startsWith('/')) {
-    for (const [value, hint] of commands)
-      if (!(value === 'pins' && room.isSolo)) choices.push({ value, label: '/' + value, hint })
+    for (const [value, hint] of commands) {
+      if (value === 'pins' && room.isSolo) continue
+      choices.push({
+        value,
+        label: '/' + value,
+        hint,
+        companion: value === 'agent' ? companion : undefined
+      })
+    }
   }
   const matches = choices
     .filter((c) => (c.label + ' ' + c.hint).toLowerCase().includes(query))
@@ -404,11 +413,13 @@ export function Composer({
               key={i}
               role="option"
               aria-label={m.label}
+              aria-description={m.companion}
               aria-selected={i === picked}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => complete(m)}
             >
               {m.label}
+              {m.companion && ' · ' + m.companion}
               <small>{m.hint}</small>
             </button>
           ))}
@@ -417,14 +428,14 @@ export function Composer({
       <div className="bz-tray">
         {conflict && (
           <div role="alert">
-            다른 창에서 초안이 변경되었습니다.<button onClick={editor.load}>저장본 불러오기</button>
+            다른 창에서 초안이 변경됐어요.<button onClick={editor.load}>저장본 불러오기</button>
             <button onClick={editor.keep}>내 초안 유지</button>
           </div>
         )}
-        {editor.temporary && <small>이 초안은 현재 창에서만 유지됩니다.</small>}
+        {editor.temporary && <small>이 초안은 현재 창에서만 유지돼요.</small>}
         {room.isSolo && (
           <small>
-            <Sparkles /> 아이보에게 보내기
+            <Sparkles /> 아이보에게 보내기{companion && ' · ' + companion}
           </small>
         )}
         {draft.target && (
@@ -432,10 +443,10 @@ export function Composer({
             <div>
               {replying ? (
                 <>
-                  {nameOf(w.people, replying.authorId)} 님에게 답글<p>{replying.contentMd}</p>
+                  {nameOf(replying.authorId)} 님에게 답글<p>{replying.contentMd}</p>
                 </>
               ) : targetData.error ? (
-                '답글 대상을 찾을 수 없습니다.'
+                '답글 대상을 찾을 수 없어요.'
               ) : (
                 '대상 확인 중…'
               )}
@@ -448,8 +459,8 @@ export function Composer({
         {outside.map((x) => (
           <div key={x.id}>
             <span>
-              {x.name} 님은 미가입 상태라 알림을 받지 못합니다.{' '}
-              {canInvite && room.kind === 'private' && '초대하면 이전 기록도 공개됩니다.'}
+              {x.name} 님은 미가입 상태라 알림을 받지 못해요.{' '}
+              {canInvite && room.kind === 'private' && '초대하면 이전 기록도 공개돼요.'}
             </span>
             {canInvite && (
               <label>
@@ -472,7 +483,7 @@ export function Composer({
               checked={includeAgent}
               onChange={(e) => allowAgent(e.target.checked)}
             />
-            이 메시지를 아이보에게 보내고 대화에 답글 받기
+            이 메시지를 아이보에게 보내고 대화에 답글 받기{companion && ' · ' + companion}
           </label>
         )}
         {uploads.tray}
@@ -511,7 +522,7 @@ export function Composer({
           parent
             ? '스레드에 답장'
             : room.isSolo
-              ? '아이보에게 요청하기'
+              ? companionName + '에게 요청하기'
               : (dm ? '' : '#') + room.name + '에 메시지 보내기'
         }
         onChange={(e) => {

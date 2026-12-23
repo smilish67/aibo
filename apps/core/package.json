@@ -16,12 +16,21 @@
     "cron-parser": "^5.4.0",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-gfm-strikethrough": "2.0.1",
+    "mdast-util-gfm-table": "2.0.1",
+    "mdast-util-gfm-task-list-item": "2.0.1",
+    "micromark-extension-cjk-friendly": "^2.0.3",
+    "micromark-extension-cjk-friendly-gfm-strikethrough": "^2.0.2",
+    "micromark-extension-gfm-strikethrough": "2.1.0",
+    "micromark-extension-gfm-table": "2.1.2",
+    "micromark-extension-gfm-task-list-item": "2.1.0",
     "pg": "^8.16.0",
     "playwright": "1.66.1",
     "tsx": "^4.20.0",
     "ws": "^8.18.3",
-    "yjs": "^13.6.33",
     "yauzl": "^3.4.0",
+    "yjs": "^13.6.33",
     "zod": "^4.2.0"
   }
 }

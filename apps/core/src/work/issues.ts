@@ -117,12 +117,82 @@ export async function createIssue(
   await recordChanges(tx, a, saved)
   return saved
 }
-export async function changed(ctx: Context, a: Actor, row: Issue) {
+export async function changed<T extends Issue>(ctx: Context, a: Actor, row: T) {
   await ctx.security.publish(
     { workspaceId: a.workspaceId },
     { type: 'issue:changed', projectId: row.projectId, issueId: row.id }
   )
   return row
+}
+// A server-side caller can require its pre-guard snapshot to still match.
+// The public PATCH payload and its field-specific expectations stay unchanged.
+const snapshotFields = [
+  'projectId',
+  'issueKey',
+  'updatedAt',
+  'stateId',
+  'startDate',
+  'dueDate',
+  'priority'
+] as const
+export async function editIssue(
+  ctx: Context,
+  a: Actor,
+  id: string,
+  body: unknown,
+  snapshot?: Pick<RecordRow, (typeof snapshotFields)[number]>
+) {
+  const { expected, attachmentChange, ...patch } = input
+    .partial()
+    .extend({
+      attachmentChange: z.strictObject({ id: Id, action: z.enum(['add', 'remove']) }).optional(),
+      archived: z.boolean().optional(),
+      expected: z
+        .strictObject({
+          deviceId: Id,
+          title: z.string().max(255).optional(),
+          descriptionMd: z.string().max(100000).optional()
+        })
+        .optional()
+    })
+    .parse(body)
+  if (expected && expected.deviceId !== a.deviceId) fail(403, 'login_changed')
+  const row = await ctx.db.transaction(async (tx) => {
+    await lockIssueProject(tx, a, id)
+    const prev = await issue(tx, a, id, true)
+    if (snapshot && snapshotFields.some((field) => snapshot[field] !== prev[field]))
+      fail(409, 'edit_conflict')
+    // A file upload can outlive another editor's changes. Merge the one
+    // link under the issue lock, keeping the existing file checks below.
+    if (attachmentChange) {
+      if (patch.attachmentIds) fail(400, 'ambiguous_attachments')
+      const ids = new Set(prev.attachments.map((file) => file.id))
+      if (attachmentChange.action === 'add') ids.add(attachmentChange.id)
+      else ids.delete(attachmentChange.id)
+      patch.attachmentIds = attributes.attachmentIds.parse([...ids])
+    }
+    // Compare the edited fields under the same lock as the update. A
+    // parallel priority or label edit need not invalidate a title change.
+    if (expected)
+      for (const field of ['title', 'descriptionMd'] as const) {
+        if (expected[field] !== undefined && expected[field] !== prev[field]) fail(409, 'edit_conflict')
+      }
+    if (prev.archivedAt && (patch.archived !== false || Object.keys(patch).length !== 1))
+      fail(409, 'issue_archived')
+    const i = { ...prev, ...patch }
+    if (patch.assigneeIds) i.assigneeId = patch.assigneeIds[0] ?? null
+    await validate(tx, a, i.projectId, patch)
+    await tx.rows(
+      sql`UPDATE issues SET title=${i.title},description_md=${i.descriptionMd},state_id=${i.stateId},priority=${i.priority},assignee_id=${i.assigneeId},cycle_id=${i.cycleId},module_id=${i.moduleId},due_date=${i.dueDate},updated_at=${now()} WHERE id=${i.id}`
+    )
+    await forgetMemberships(tx, i.projectId, i.id, patch)
+    if (patch.labelIds) await setLabels(tx, i.projectId, i.id, patch.labelIds)
+    await saveDetails(tx, a, i.projectId, i.id, patch, prev)
+    const saved = await issue(tx, a, i.id)
+    await recordChanges(tx, a, saved, await hydrateVisible(tx, prev))
+    return saved
+  })
+  return changed(ctx, a, row)
 }
 const commentFields = sql`id,issue_id AS "issueId",author_id AS "authorId",author_type AS "authorType",body_md AS "bodyMd",created_at AS "createdAt"`
 export function issues(ctx: Context) {
@@ -196,59 +266,7 @@ export function issues(ctx: Context) {
     )
     return { source: row.messageId ? row : null }
   })
-  app.patch(path, async (req) => {
-    const a = await actor(ctx, req)
-    const { expected, attachmentChange, ...patch } = input
-      .partial()
-      .extend({
-        attachmentChange: z.strictObject({ id: Id, action: z.enum(['add', 'remove']) }).optional(),
-        archived: z.boolean().optional(),
-        expected: z
-          .strictObject({
-            deviceId: Id,
-            title: z.string().max(255).optional(),
-            descriptionMd: z.string().max(100000).optional()
-          })
-          .optional()
-      })
-      .parse(req.body)
-    if (expected && expected.deviceId !== a.deviceId) fail(403, 'login_changed')
-    const row = await db.transaction(async (tx) => {
-      await lockIssueProject(tx, a, params(req).issueId)
-      const prev = await issue(tx, a, params(req).issueId, true)
-      // A file upload can outlive another editor's changes. Merge the one
-      // link under the issue lock, keeping the existing file checks below.
-      if (attachmentChange) {
-        if (patch.attachmentIds) fail(400, 'ambiguous_attachments')
-        const ids = new Set(prev.attachments.map((file) => file.id))
-        if (attachmentChange.action === 'add') ids.add(attachmentChange.id)
-        else ids.delete(attachmentChange.id)
-        patch.attachmentIds = attributes.attachmentIds.parse([...ids])
-      }
-      // Compare the edited fields under the same lock as the update. A
-      // parallel priority or label edit need not invalidate a title change.
-      if (expected)
-        for (const field of ['title', 'descriptionMd'] as const) {
-          if (expected[field] !== undefined && expected[field] !== prev[field])
-            fail(409, 'edit_conflict')
-        }
-      if (prev.archivedAt && (patch.archived !== false || Object.keys(patch).length !== 1))
-        fail(409, 'issue_archived')
-      const i = { ...prev, ...patch }
-      if (patch.assigneeIds) i.assigneeId = patch.assigneeIds[0] ?? null
-      await validate(tx, a, i.projectId, patch)
-      await tx.rows(
-        sql`UPDATE issues SET title=${i.title},description_md=${i.descriptionMd},state_id=${i.stateId},priority=${i.priority},assignee_id=${i.assigneeId},cycle_id=${i.cycleId},module_id=${i.moduleId},due_date=${i.dueDate},updated_at=${now()} WHERE id=${i.id}`
-      )
-      await forgetMemberships(tx, i.projectId, i.id, patch)
-      if (patch.labelIds) await setLabels(tx, i.projectId, i.id, patch.labelIds)
-      await saveDetails(tx, a, i.projectId, i.id, patch, prev)
-      const saved = await issue(tx, a, i.id)
-      await recordChanges(tx, a, saved, await hydrateVisible(tx, prev))
-      return saved
-    })
-    return changed(ctx, a, row)
-  })
+  app.patch(path, async (req) => editIssue(ctx, await actor(ctx, req), params(req).issueId, req.body))
   app.delete(path, async (req) => {
     const a = await actor(ctx, req)
     z.strictObject({}).parse(req.query)
@@ -308,23 +326,40 @@ export function issues(ctx: Context) {
     const { bodyMd, clientCommentId } = z
       .strictObject({ bodyMd: bodyText, clientCommentId: z.uuid().optional() })
       .parse(req.body)
-    const { row, comment } = await db.transaction(async (tx) => {
-      await lockIssueProject(tx, a, params(req).issueId)
-      const row = await issue(tx, a, params(req).issueId, true)
-      if (row.archivedAt) fail(409, 'issue_archived')
-      const id = clientCommentId ?? randomUUID()
-      const comment = await tx.one(
-        sql`INSERT INTO issue_comments(id,issue_id,author_id,author_type,body_md) VALUES(${id},${row.id},${a.user.id},'user',${bodyMd}) ON CONFLICT(id) DO NOTHING RETURNING ${commentFields}`
-      )
-      if (comment) return { row, comment }
-      // A lost response must not duplicate the post or replay a different
-      // user's content. The issue and membership checks still run on retry.
-      const previous = await tx.one(
-        sql`SELECT ${commentFields} FROM issue_comments WHERE id=${id} AND issue_id=${row.id} AND author_id=${a.user.id} AND author_type='user' AND body_md=${bodyMd}`
-      )
-      return { row, comment: previous ?? fail(409, 'comment_conflict') }
-    })
-    await changed(ctx, a, row)
-    return comment
+    return addComment(ctx, a, params(req).issueId, bodyMd, 'user', clientCommentId)
   })
+}
+type Comment = {
+  id: string
+  issueId: string
+  authorId: string
+  authorType: 'user' | 'aibo'
+  bodyMd: string
+  createdAt: string
+}
+export async function addComment(
+  ctx: Context,
+  a: Actor,
+  issueId: string,
+  bodyMd: string,
+  author: 'user' | 'aibo',
+  id: string = randomUUID()
+) {
+  const { row, comment } = await ctx.db.transaction(async (tx) => {
+    await lockIssueProject(tx, a, issueId)
+    const row = await issue(tx, a, issueId, true)
+    if (row.archivedAt) fail(409, 'issue_archived')
+    const comment = await tx.one<Comment>(
+      sql`INSERT INTO issue_comments(id,issue_id,author_id,author_type,body_md) VALUES(${id},${row.id},${a.user.id},${author},${bodyMd}) ON CONFLICT(id) DO NOTHING RETURNING ${commentFields}`
+    )
+    if (comment) return { row, comment }
+    // A lost response must not duplicate the post or replay a different
+    // user's content. The issue and membership checks still run on retry.
+    const previous = await tx.one<Comment>(
+      sql`SELECT ${commentFields} FROM issue_comments WHERE id=${id} AND issue_id=${row.id} AND author_id=${a.user.id} AND author_type=${author} AND body_md=${bodyMd}`
+    )
+    return { row, comment: previous ?? fail(409, 'comment_conflict') }
+  })
+  await changed(ctx, a, row)
+  return comment
 }

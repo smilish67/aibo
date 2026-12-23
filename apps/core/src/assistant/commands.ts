@@ -6,10 +6,10 @@ import { createDocument } from '../desk/documents.ts'
 import { board } from '../desk/board.ts'
 import { createProject } from '../security/workspaces.ts'
 import { ensureAssistantChannel, listAssistantChannels } from '../work/channel-service.ts'
-import { addIssue } from './actions.ts'
+import { addIssue, assistantIssueTitle, issueLink } from './actions.ts'
 import type { Answer } from './grounding.ts'
-import { intent, type Intent } from './intent.ts'
-import { scrub } from './model.ts'
+import type { Arguments } from './toolkit.ts'
+type Intent = Arguments<'create'> & { verb: 'create' | 'open' | 'list' }
 
 const noun = {
   project: '프로젝트',
@@ -35,7 +35,11 @@ function choose(i: Intent, rows: Entry[], empty?: AssistantLink): Answer {
       : rows
   if (!found.length)
     return {
-      text: name ? '“' + i.name + '” 검색 결과가 없어요.' : '아직 등록된 항목이 없어요.',
+      text: !name
+        ? '아직 등록된 항목이 없어요.'
+        : i.resource === 'issue'
+          ? '일치하는 이슈가 없어요.'
+          : '“' + i.name + '” 검색 결과가 없어요.',
       links: empty ? [empty] : undefined
     }
   const links = found.slice(0, 12).map((row) => row.link)
@@ -80,78 +84,14 @@ export async function projectNeeded(ctx: Context, a: Actor): Promise<Answer> {
     : { text: '먼저 프로젝트 이름을 알려 주세요. 폴더도 함께 준비할게요.' }
 }
 
-const sections = [
-  ['studio', '캐릭터 제작소', /^(?:캐릭터\s*)?제작소$|^스튜디오$/u],
-  ['arcadia', '아르카디아', /^(?:아르카디아|지식\s*기반|지식\s*저장소)$/u],
-  ['apps', '전역 앱', /^(?:내\s*앱|전역\s*앱|자동화)$/u],
-  ['inbox', '받은 편지함', /^(?:받은\s*편지함|알림|승인함)$/u],
-  ['search', '통합 검색', /^(?:통합\s*)?검색(?:창)?$/u]
-] as const
-const preferences = [
-  ['voice', '음성 설정', /^(?:음성|목소리|보이스)(?:\s*모델)?\s*설정$/u],
-  ['appearance', '캐릭터 표시', /^(?:외형|외관|크기|캐릭터|화면)\s*설정$/u],
-  ['agents', '세션 에이전트', /^(?:세션|에이전트)(?:\s*에이전트)?\s*설정$/u],
-  ['brain', '아이보 설정', /^(?:(?:아이보|브레인|모델)\s*)?설정(?:창)?$/u]
-] as const
-function navigation(input: string, p?: string): Answer | undefined {
-  const key = input
-    .trim()
-    .replace(/^(?:아이보|아마데우스|크리스)(?:야|아)?[,\s]+/u, '')
-    .replace(
-      /(?:을|를|으로|로|에)?\s*(?:열어|보여|띄워|이동해|데려가|가자|어디야|어디\s*있어)\s*(?:줘|주세요|줄래|봐)?[?!.~]*$/u,
-      ''
-    )
-    .trim()
-  if (key === input.trim()) return
-  const section = sections.find(([, , re]) => re.test(key))
-  const setting = preferences.find(([, , re]) => re.test(key))
-  const link: AssistantLink | undefined = section
-    ? { kind: 'section', section: section[0], label: section[1] }
-    : setting
-      ? { kind: 'settings', page: setting[0], label: setting[1] }
-      : p && /^(?:프로젝트\s*)?(?:홈|보드)$/u.test(key)
-        ? { kind: 'board', projectId: p, label: '프로젝트 홈' }
-        : undefined
-  if (link) return { text: link.label + '에서 볼 수 있어요.', links: [link], reveal: true }
-}
-export async function command(
+export async function resourceAction(
   ctx: Context,
   a: Actor,
   p: string | undefined,
   id: string,
-  text: string,
-  writeMemo: (project: string, title: string) => Promise<Answer>,
-  recent?: AssistantLink
-): Promise<Answer | undefined> {
-  const view = navigation(text, p)
-  if (view) return view
-  // A follow-up can point back to the last actual result. It never repeats the action.
-  if (
-    recent &&
-    /^(?:(?:방금|아까)\s*(?:만든|얘기한)?\s*(?:거|것|채널|문서|이슈|보고서)?\s*)?(?:거기|그거|그걸|그것|그\s*결과|다시|좀)?\s*(?:다시\s*)?(?:열어|보여|어디야|어디\s*있어|됐어|만들었어|생성했어|띄워)\s*(?:줘|봐|줄래|주세요)?[?!.~]*$/u.test(
-      text
-    )
-  )
-    return { text: '여기서 확인할 수 있어요.', links: [recent], reveal: true }
-  if (
-    recent?.kind === 'channel' &&
-    (/^(?:ㅇㅇ|응|네|좋아|그래|오케이|알겠어|그래요)[.~!]*$/u.test(text) ||
-      (text.length < 50 &&
-        /(?:아무렇게나|아무거나|상관\s*없|아무\s*이름|채널\s*있잖|채널\s*말이야)/u.test(text) &&
-        !intent(text)))
-  ) {
-    const rooms = [
-      ...(await listAssistantChannels(ctx.db, a, p)),
-      ...(p ? await listAssistantChannels(ctx.db, a) : [])
-    ]
-    const previous = rooms.find((c) => c.id === recent.id)
-    return previous
-      ? { text: '#' + previous.name + '에서 바로 대화하면 돼요.', links: [linkToRoom(previous)] }
-      : { text: '지금은 그 채널을 열 수 없어요.' }
-  }
-  const i = intent(text)
-  if (!i) return
-  if (scrub(text) !== text) return { text: '인증 정보처럼 보이는 부분을 빼고 다시 알려 주세요.' }
+  i: Intent,
+  writeMemo: (project: string, title: string) => Promise<Answer>
+): Promise<Answer> {
   const name = i.name
   const create = i.verb === 'create'
   const guard = (action: string, label: string, projectId?: string) =>
@@ -225,13 +165,6 @@ export async function command(
     }
   }
   if (i.resource === 'document') {
-    if (
-      /(?:최근\s*문서|드라이브|구글|자료로|정리|내용으로|요약|초안|작성해|마크다운|템플릿|보고서)/u.test(
-        text
-      ) &&
-      !/[“"'‘「]/u.test(text)
-    )
-      return
     const rows = await ctx.db.rows<{ id: string; name: string; mode: 'page' | 'edgeless' }>(
       sql`SELECT d.card_id AS id,d.title AS name,d.default_mode AS mode FROM project_documents d JOIN board_cards b ON d.card_id=b.id
       WHERE b.project_id=${p} AND d.archived_at IS NULL ORDER BY d.updated_at DESC,d.card_id`
@@ -248,7 +181,11 @@ export async function command(
       ctx,
       a,
       p,
-      { title: name || unused('새 문서', rows), mode: i.canvas ? 'edgeless' : 'page' },
+      {
+        title: name || unused('새 문서', rows),
+        mode: i.canvas ? 'edgeless' : 'page',
+        markdown: i.content
+      },
       id
     )
     return {
@@ -258,7 +195,8 @@ export async function command(
     }
   }
   if (i.resource === 'memo') {
-    if (create) return name ? writeMemo(p, name) : { text: '어떤 내용을 메모할까요?' }
+    if (create)
+      return i.content || name ? writeMemo(p, i.content || name!) : { text: '어떤 내용을 메모할까요?' }
     const cards = await board(ctx, a, p)
     return choose(
       i,
@@ -277,17 +215,21 @@ export async function command(
         }))
     )
   }
-  if (i.resource === 'issue') {
+  {
     if (create) return addIssue(ctx, a, p, id, name || '새 이슈')
-    if (!name || /^(?:남은|진행|미완료|마감|오늘|예정|완료)|\b[A-Z][A-Z0-9]*-\d+/i.test(name)) return
-    const rows = await ctx.db.rows<{ id: string; name: string; key: string }>(
-      sql`SELECT id,title AS name,issue_key AS key FROM active_issues WHERE project_id=${p} ORDER BY sequence_id DESC`
+    // Match the authorized user's search locally. Only the projected title
+    // can enter the link, the open receipt or subsequent conversation.
+    const rows = await ctx.db.rows<{ id: string; name: string; issueKey: string; title: string | null }>(
+      sql`SELECT i.id,i.title AS name,i.issue_key AS "issueKey",${assistantIssueTitle} AS title
+        FROM active_issues i WHERE i.project_id=${p}
+        AND NOT EXISTS (SELECT 1 FROM issue_details d WHERE d.issue_id=i.id AND d.archived_at IS NOT NULL)
+        ORDER BY i.sequence_id DESC`
     )
     return choose(
       i,
       rows.map((r) => ({
         name: r.name,
-        link: { kind: 'issue', id: r.id, label: r.key + ' · ' + r.name.slice(0, 200) }
+        link: issueLink(r, r.title)
       }))
     )
   }

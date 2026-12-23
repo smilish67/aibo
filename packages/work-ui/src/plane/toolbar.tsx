@@ -336,7 +336,7 @@ export function SaveView() {
               !shared
             )
             if (!shared && !stored) {
-              setError('개인 보기를 저장할 수 없습니다. 브라우저 저장 공간을 확인하세요.')
+              setError('개인 보기를 저장할 수 없어요. 브라우저 저장 공간을 확인하세요.')
               return
             }
             setSaveView(undefined)
@@ -370,7 +370,7 @@ export function SaveView() {
             <input type="checkbox" checked={locked} onChange={() => lock(!locked)} /> 보기 잠금
           </label>
         ) : (
-          <small>이 기기의 내 계정에 저장됩니다.</small>
+          <small>이 기기의 내 계정에 저장돼요.</small>
         )}
         <button className="aw-primary" disabled={busy}>
           보기 저장
@@ -421,10 +421,10 @@ export function Toolbar() {
             className="pl-scope"
             aria-pressed={scope === current}
             onClick={() => setScope(scope ? '' : current)}
-            title={scope ? '전체 워크스페이스로 전환' : '현재 프로젝트만 보기'}
+            title={scope ? '모든 프로젝트 보기' : '현재 프로젝트만 보기'}
           >
             <Folder />
-            {scope === current ? '현재 프로젝트' : scope ? '전체로 전환' : '전체 워크스페이스'}
+            {scope === current ? '현재 프로젝트' : scope ? '모든 프로젝트' : '모든 프로젝트'}
           </button>
         )}
         <Pop
@@ -445,7 +445,7 @@ export function Toolbar() {
                 }}
                 aria-pressed={!scope}
               >
-                전체 워크스페이스
+                모든 프로젝트
               </button>
               {catalog.projects.map((x) => (
                 <button

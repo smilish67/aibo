@@ -5,7 +5,9 @@ import { driveId } from '../../../../packages/adapters/src/google/index.ts'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { readPersonal } from '../security/google.ts'
+import { embedded } from '../desktop/host.ts'
 import { access, audience, projectKeys, projectRoot, lockProject } from './access.ts'
+import { currentWindow } from './windows.ts'
 
 const path = projectRoot + '/board'
 const input = z.strictObject({
@@ -70,8 +72,8 @@ export async function personalMaterial(tx: Query, actor: Actor, projectId: strin
   if (row?.removed_at != null) fail(409, 'idempotency_conflict')
   return row && card(row)
 }
-type Bounds = Pick<Row, 'x' | 'y' | 'width' | 'height'>
-async function occupied(tx: Query, actor: Actor, project: string) {
+export type Bounds = Pick<Row, 'x' | 'y' | 'width' | 'height'>
+export async function occupied(tx: Query, actor: Actor, project: string) {
   return tx.rows<Bounds>(sql`SELECT b.x,b.y,b.width,b.height FROM board_cards b
     LEFT JOIN project_documents d ON b.id=d.card_id
     WHERE b.project_id=${project} AND b.removed_at IS NULL AND d.archived_at IS NULL
@@ -79,10 +81,12 @@ async function occupied(tx: Query, actor: Actor, project: string) {
 }
 // Find the first open row in each column. Skip even very tall cards in one
 // step. Archived cards leave no holes and user-chosen positions are preserved.
-function vacant(rows: Bounds[], size: Partial<Bounds>) {
+export function vacant(rows: Bounds[], size: Partial<Bounds>) {
   const w = size.width ?? 300,
     h = size.height ?? 176
-  const options = [32, 362, 692].map((x) => {
+  // Next to what is there, whatever its width, before going further down.
+  const beside = rows.map((r) => r.x + (r.width ?? 300) + 30).filter((x) => x > 32 && x <= 1100)
+  const options = [...new Set([32, 362, 692, ...beside])].map((x) => {
     let y = 36
     for (const r of rows) {
       if (r.y >= y + h) break
@@ -179,22 +183,41 @@ async function validate(
 // Only the reader's board response needs Google metadata. Assistant selection
 // and other internal reads never contact Drive or receive even a legacy title.
 // Reuse the same visibility rule for reads and edits. An anchor contains
-// a private goal and belongs to exactly one user's working folder.
+// a private goal and belongs to exactly one user's working folder. Records of
+// how a request was carried out ('work-') belong to the conversation. Earlier
+// builds put them on the board. They stay stored but are not drawn.
+// The PC app lists its sessions beside the canvas. Cards for them, which earlier versions put on
+// it, stay out of sight there.
 export const visibleCard = (
   actor: Actor
-) => sql`(b.personal=0 OR b.created_by=${actor.user.id}) AND (b.card_type <> 'anchor' OR EXISTS(
+) => sql`(b.personal=0 OR b.created_by=${actor.user.id}) AND (b.card_type <> 'anchor' ${
+  embedded()
+    ? sql.empty()
+    : sql`OR EXISTS(
   SELECT 1 FROM session_anchors s WHERE s.id=b.id AND s.project_id=b.project_id
-  AND s.area_id=${actor.areaId ?? 'main'} AND s.user_id=${actor.user.id}))`
+  AND s.area_id=${actor.areaId ?? 'main'} AND s.user_id=${actor.user.id})`
+})
+  AND b.id NOT LIKE 'work-%'`
 export async function board(
   ctx: Context,
   actor: Actor,
   p: string,
-  hydrateDrive = false
+  hydrateDrive = false,
+  ids?: readonly string[]
 ): Promise<BoardCard[]> {
+  if (ids && !ids.length) return []
   const stored = await ctx.db.rows<Row>(
     sql`SELECT b.* FROM board_cards b LEFT JOIN project_documents d ON b.id=d.card_id
       WHERE b.project_id=${p} AND b.removed_at IS NULL AND d.archived_at IS NULL
       AND ${visibleCard(actor)}
+      ${
+        ids
+          ? sql`AND b.id IN (${sql.join(
+              ids.map((id) => sql`${id}`),
+              sql`,`
+            )})`
+          : sql.empty()
+      }
       ORDER BY b.created_at,b.id`
   )
   const rows = stored.map(card)
@@ -282,7 +305,8 @@ export async function board(
         )
           c.payload.refId = d.refId
       }
-    } else if (d.refType === 'thread') {
+    } else if (d.refType === 'window') c.payload = currentWindow(ctx, actor, d)
+    else if (d.refType === 'thread') {
       const msg = messageMap.get(d.refId)
       c.payload = msg
         ? {

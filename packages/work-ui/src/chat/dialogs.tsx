@@ -6,11 +6,10 @@ import { roomMutation, type Room, type Chat } from '../feed.ts'
 import { useBuzz } from './context.ts'
 import { kindOf } from './conversation.tsx'
 import { MoveToSubmenu } from './sidebar.tsx'
-import { nameOf } from './timeline.tsx'
 
 type Close = { close: () => void }
 export function CreateRoom({ initial, group, close }: { initial: string; group?: string } & Close) {
-  const { p, w, select, prefs, update } = useBuzz()
+  const { p, w, select, prefs, update, nameOf, companionName } = useBuzz()
   const [kind, choose] = useState(initial)
   const [busy, lock] = useState(false)
   const [project, setProject] = useState(w.scope ?? w.current ?? '')
@@ -19,14 +18,8 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
   const solo = kind === 'solo',
     dm = kind.endsWith('dm')
   const recipients = w.people.filter((x) => x.id !== p.userId)
-  const auto = solo
-    ? '아이보와 대화'
-    : dm
-      ? people
-          .map((id) => nameOf(w.people, id))
-          .join(', ')
-          .slice(0, 200)
-      : ''
+  // The default room name is saved and must survive active character changes.
+  const auto = solo ? '아이보와 대화' : dm ? people.map(nameOf).join(', ').slice(0, 200) : ''
   return (
     <Overlay title="새 대화" close={close}>
       {w.notice}
@@ -75,7 +68,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
             <option value="private">비공개 채널</option>
             <option value="dm">다이렉트 메시지</option>
             <option value="group_dm">그룹 대화</option>
-            <option value="solo">Solo · 아이보</option>
+            <option value="solo">Solo · {companionName}</option>
           </select>
         </label>
         <label>
@@ -119,7 +112,9 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
         {solo ? (
           <small className="aw-wide">
             {w.projects.length
-              ? '나만 볼 수 있습니다. 메시지를 보내면 아이보가 스레드에 답합니다.'
+              ? companionName === '아이보'
+                ? '나만 볼 수 있어요. 메시지를 보내면 아이보가 스레드에 답해요.'
+                : '나만 볼 수 있어요. ' + companionName + ' 님의 답글은 스레드에 표시돼요.'
               : '먼저 프로젝트를 만드세요.'}
           </small>
         ) : (
@@ -149,7 +144,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
                 </label>
               ))
             ) : (
-              <small>다른 워크스페이스 멤버가 없습니다.</small>
+              <small>다른 워크스페이스 멤버가 없어요.</small>
             )}
           </fieldset>
         )}
@@ -210,12 +205,12 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
             }}
           >
             <Link />
-            {copy === 'copied' ? '대화 링크를 복사했습니다.' : '대화 링크 복사'}
+            {copy === 'copied' ? '대화 링크를 복사했어요.' : '대화 링크 복사'}
           </button>
         )}
         {copy === 'manual' && (
           <label>
-            클립보드에 접근할 수 없습니다. 링크를 직접 복사하세요.
+            클립보드에 접근할 수 없어요. 링크를 직접 복사하세요.
             <input readOnly value={href} autoFocus onFocus={(e) => e.currentTarget.select()} />
           </label>
         )}
@@ -297,10 +292,8 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
                         const url = path + '/members/' + x.userId
                         const { undo } = await roomMutation<{ undo?: string }>(p, room, url, 'DELETE')
                         if (undo)
-                          notify('멤버를 제외했습니다.', () =>
-                            roomMutation(p, room, url, 'PUT', { undo })
-                          )
-                        else notify('이미 대화에서 나간 멤버입니다.')
+                          notify('멤버를 제외했어요.', () => roomMutation(p, room, url, 'PUT', { undo }))
+                        else notify('이미 대화에서 나간 멤버예요.')
                       }, true)
                     }}
                   >
@@ -313,7 +306,7 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
         )}
         {manageable && room.canWrite && members.data && candidates.length > 0 && (
           <>
-            {room.kind === 'private' && <small>멤버를 초대하면 이전 기록도 볼 수 있습니다.</small>}
+            {room.kind === 'private' && <small>멤버를 초대하면 이전 기록도 볼 수 있어요.</small>}
             <div className="bz-filter">
               <select aria-label="초대할 멤버" value={selection} onChange={(e) => pick(e.target.value)}>
                 <option value="">멤버 선택</option>
@@ -349,7 +342,7 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
                   const url = path + '/members/' + p.userId
                   await roomMutation(p, room, url, 'DELETE')
                   notify(
-                    '대화에서 나왔습니다.',
+                    '대화에서 나왔어요.',
                     room.kind === 'public'
                       ? () => roomMutation(p, room, url, 'PUT', { notifyLevel: room.notifyLevel })
                       : undefined
@@ -370,7 +363,7 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
             onClick={() => {
               action(async () => {
                 await roomMutation(p, room, path, 'PATCH', { archived: !room.archivedAt })
-                notify(room.archivedAt ? '보관을 해제했습니다.' : '대화를 보관했습니다.', () =>
+                notify(room.archivedAt ? '보관을 해제했어요.' : '대화를 보관했어요.', () =>
                   roomMutation(p, room, path, 'PATCH', { archived: !!room.archivedAt })
                 )
               }, true)
@@ -446,9 +439,7 @@ export function Preferences({ close }: Close) {
           보고 있는 대화도 알림 받기
         </label>
         <strong>집중 모드</strong>
-        <small>
-          Solo만 목록에 남기고 다른 대화 알림을 잠시 끕니다. 검색과 미확인 기록은 유지됩니다.
-        </small>
+        <small>Solo만 목록에 남기고 다른 대화 알림을 잠시 꺼요. 검색과 미확인 기록은 유지돼요.</small>
         {focusing ? (
           <button onClick={() => update({ focusUntil: 0 })}>집중 종료</button>
         ) : (

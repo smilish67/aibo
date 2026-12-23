@@ -3,7 +3,24 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { request } from 'playwright'
 import { expect } from 'playwright/test'
-import { desktop } from './fixture.mjs'
+import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { transcript, desktop } from './fixture.mjs'
+
+transcript.open = true
+
+function memoDesktop(t, content) {
+  let decisions = 0
+  const companion = assistant(
+    {},
+    async () => null,
+    async () => {
+      decisions++
+      return { name: 'create', args: { resource: 'memo', content } }
+    }
+  )
+  t.after(() => assert.equal(decisions, 1))
+  return desktop(t, undefined, { companion })
+}
 
 async function queue({ page, field }, text, next = '') {
   const input = field('아이보에게 질문')
@@ -20,7 +37,7 @@ async function queue({ page, field }, text, next = '') {
 }
 
 test('Rejected offline instruction survives another failure and retries once without replacing new work', async (t) => {
-  const env = await desktop(t)
+  const env = await memoDesktop(t, '회의 준비')
   const { page, field, button, api, root } = env
   const input = field('아이보에게 질문')
   const retry = button('다시 보내기')
@@ -42,7 +59,7 @@ test('Rejected offline instruction survives another failure and retries once wit
   await page.setViewportSize({ width: 600, height: 400 })
   await retry.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('log')).toContainText('충돌')
+  await expect(page.getByRole('alert')).toContainText('충돌')
   await expect(input).toHaveValue(draft)
   await page.context().setOffline(true)
   await expect(page.locator('.d-network.offline')).toHaveCount(1)
@@ -52,7 +69,7 @@ test('Rejected offline instruction survives another failure and retries once wit
   assert.equal(ids.length, 2)
   await env.response(root + '/instructions', () => retry.click())
   await expect(retry).toHaveCount(0)
-  await expect(page.locator('.d-message [data-result=board]')).toHaveCount(1)
+  await expect(page.locator('[data-result=board]')).toHaveCount(1)
   await expect(input).toHaveValue(draft)
   assert.equal(ids.length, 3)
   assert.equal(new Set(ids).size, 1)
@@ -64,7 +81,12 @@ test('Rejected offline instruction survives another failure and retries once wit
 })
 
 test('A failed instruction stays in its own area through reload and can be dismissed without sending', async (t) => {
-  const env = await desktop(t)
+  const companion = assistant(
+    {},
+    async () => null,
+    async () => assert.fail('Unexpected decision')
+  )
+  const env = await desktop(t, undefined, { companion })
   const { page, button, field, dialog, response, root, active } = env
   await button('작업공간 추가').click()
   await field('작업공간 이름').fill('검토')
@@ -94,7 +116,7 @@ test('A failed instruction stays in its own area through reload and can be dismi
   await expect(page.getByRole('log')).toContainText(prompt)
   await expect(page.getByRole('log').locator('.d-message')).toHaveCount(1)
   await field('아이보에게 질문').fill('이어서 쓸 질문')
-  await page.getByRole('log').getByRole('button', { name: '닫기' }).click()
+  await page.getByRole('alert').getByRole('button', { name: '닫기' }).click()
   await expect(retry).toHaveCount(0)
   await expect(page.getByRole('log')).not.toContainText(prompt)
   await expect(field('아이보에게 질문')).toHaveValue('이어서 쓸 질문')
@@ -105,7 +127,7 @@ test('A failed instruction stays in its own area through reload and can be dismi
 })
 
 test('Core rejects a queued write for a new guest and restored membership alone cannot send it', async (t) => {
-  const { page, field, button, api, active, response } = await desktop(t)
+  const { page, field, button, api, active, response } = await memoDesktop(t, '검토 자료')
   const origin = new URL(page.url()).origin
   const owner = await request.newContext({ baseURL: origin, extraHTTPHeaders: { origin } })
   t.after(() => owner.dispose())
@@ -155,11 +177,11 @@ test('Core rejects a queued write for a new guest and restored membership alone 
   assert.equal(denied.status(), 403)
   const retry = button('다시 보내기')
   await expect(retry).toBeDisabled()
+  await button('지난 대화').click()
   await expect(page.getByRole('log')).toContainText(prompt)
   await page.goto(origin)
   await page.locator('.d-network.online').waitFor()
   await expect(retry).toHaveCount(0)
-  await expect(page.getByRole('log')).not.toContainText(prompt)
   await role('member')
   await page.goto(shared)
   await expect(retry).toBeEnabled()

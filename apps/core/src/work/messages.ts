@@ -104,16 +104,17 @@ async function send(
   a: Actor,
   c: Channel,
   d: z.infer<typeof sendInput>,
-  assistantReply = false
+  assistant?: { messageId?: string }
 ) {
   const clientId = d.clientMsgId ?? d.client_msg_id ?? randomUUID()
-  const sender = assistantReply ? 'aibo' : a.user.id
+  const sender = assistant ? 'aibo' : a.user.id
   const prior = await tx.one<{ id: string }>(
     sql`SELECT id FROM messages WHERE channel_id=${c.id} AND author_id=${sender} AND client_msg_id=${clientId}`
   )
   if (prior) {
     const row = await message(tx, a, prior.id, c.id)
     if (
+      (assistant?.messageId && row.id !== assistant.messageId) ||
       row.contentMd !== d.contentMd ||
       row.replyToId !== (d.replyToId ?? null) ||
       row.sharedToChannel !== !!d.sharedToChannel ||
@@ -149,15 +150,32 @@ async function send(
   const stamp = new Date(
     Math.max(Date.now(), latest?.stamp ? Date.parse(latest.stamp) + 1 : 0)
   ).toISOString()
-  const id = randomUUID()
+  const id = assistant?.messageId ?? randomUUID()
   await tx.rows(sql`INSERT INTO messages(id,channel_id,parent_message_id,author_id,author_type,client_msg_id,content_md,created_at,reply_to_id,shared_to_channel)
- VALUES(${id},${c.id},${d.parentMessageId ?? null},${sender},${assistantReply ? 'aibo' : 'user'},${clientId},${d.contentMd},${stamp},${d.replyToId ?? null},${Number(!!d.sharedToChannel)})`)
+ VALUES(${id},${c.id},${d.parentMessageId ?? null},${sender},${assistant ? 'aibo' : 'user'},${clientId},${d.contentMd},${stamp},${d.replyToId ?? null},${Number(!!d.sharedToChannel)})`)
   await claimFiles(tx, a, c.id, id, d.attachmentIds)
   await tx.rows(sql`INSERT INTO read_cursors(user_id,channel_id,unread_count)
  SELECT w.user_id,${c.id},1 FROM workspace_members w WHERE w.workspace_id=${a.workspaceId} AND w.user_id<>${sender}
  AND (${c.kind}='public' OR EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=${c.id} AND cm.user_id=w.user_id))
  ON CONFLICT(user_id,channel_id) DO UPDATE SET unread_count=read_cursors.unread_count+1,updated_at=${now()}`)
   return { row: await message(tx, a, id, c.id), inserted: true }
+}
+// Internal only. Caller owns the channel lock and checks the actor's grant.
+// Use Buzz persistence and counters without running the user mention dispatcher.
+export function sendAssistantMessage(
+  tx: Query,
+  a: Actor,
+  c: Channel,
+  input: { clientMsgId: string; contentMd: string; parentMessageId?: string },
+  messageId?: string
+) {
+  return send(
+    tx,
+    a,
+    c,
+    { ...input, contentMd: bodyText.parse(input.contentMd), attachmentIds: [] },
+    { messageId }
+  )
 }
 export async function replyToMention(
   ctx: Context,
@@ -190,18 +208,11 @@ export async function replyToMention(
     )
       fail(403, 'membership_changed')
     const text = typeof answer === 'string' ? answer : await answer(tx)
-    return send(
-      tx,
-      actor,
-      c,
-      {
-        contentMd: bodyText.parse(text),
-        clientMsgId: source.id,
-        parentMessageId: parent.parentMessageId ?? parent.id,
-        attachmentIds: []
-      },
-      true
-    )
+    return sendAssistantMessage(tx, actor, c, {
+      contentMd: text,
+      clientMsgId: source.id,
+      parentMessageId: parent.parentMessageId ?? parent.id
+    })
   })
   if (inserted)
     await announce(ctx, actor, { type: 'channel:message', channelId: row.channelId, message: row })
@@ -327,7 +338,7 @@ export function messages(ctx: Context) {
       await announce(ctx, a, { type: 'channel:message', channelId: c.id, message: row })
       const projectId = c.projectId ?? d.projectId
       if (!d.forwardFrom && assistantMention.test(row.contentMd)) {
-        const prompt = c.kind === 'public' ? row.contentMd : '비공개 대화에서 위임 요청이 도착했습니다.'
+        const prompt = c.kind === 'public' ? row.contentMd : '비공개 대화에서 위임 요청이 도착했어요.'
         try {
           if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')
           // Match the assistant's workspace-only scope. Reading the conversation
@@ -336,7 +347,7 @@ export function messages(ctx: Context) {
         } catch {
           await ctx.security.publish(
             { workspaceId: a.workspaceId, userId: a.user.id },
-            { type: 'auth:notice', label: '메시지를 전송했지만 위임하지 못했습니다.' }
+            { type: 'auth:notice', label: '메시지를 전송했지만 위임하지 못했어요.' }
           )
         }
       }

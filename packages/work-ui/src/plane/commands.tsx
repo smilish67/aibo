@@ -345,7 +345,7 @@ export function Commands() {
         ))}
         {!shown.length && (
           <small>
-            {hits.error ? '검색 실패' : url && !hits.data ? '검색 중…' : '검색 결과가 없습니다.'}
+            {hits.error ? '검색 실패' : url && !hits.data ? '검색 중…' : '검색 결과가 없어요.'}
           </small>
         )}
         <small>↑ ↓ 이동 · Enter 선택 · Esc 닫기 · J K 이슈 탐색</small>

@@ -8,32 +8,8 @@ import { installCharacters } from '../src/characters/index.ts'
 import { inspectMount, installZip } from '../src/characters/mount.ts'
 import { voiceStream } from '../src/characters/stream.ts'
 import { fixture } from './fixture.ts'
+import { resources } from './character-files.ts'
 
-function resources(handle: string) {
-  const state = { expression: 'shy', motion: 'waves' }
-  const manifest = {
-    handle,
-    displayName: handle,
-    live2d: {
-      modelJsonPath: '/data/characters/' + handle + '/model3.json',
-      idleMotion: 'Idle',
-      lipSyncParam: 'ParamMouthOpenY'
-    },
-    voice: { provider: 'local-tts', voiceId: 'fixture', speed: 1, pitch: 0 },
-    personaPrompt: 'Test',
-    emotionMap: { neutral: state, happy: state, alert: state, thinking: state, apologetic: state }
-  }
-  // Only boundary-test bytes. The real render test requires a separately mounted package.
-  return {
-    'manifest.json': JSON.stringify(manifest),
-    'model3.json': JSON.stringify({
-      Version: 3,
-      FileReferences: { Moc: 'model.moc3', Textures: ['face.png'] }
-    }),
-    'model.moc3': 'MOC3 test marker',
-    'face.png': 'example'
-  }
-}
 async function archive(files: Record<string, string>) {
   const zip = new ZipFile()
   for (const [name, text] of Object.entries(files)) zip.addBuffer(Buffer.from(text), name)

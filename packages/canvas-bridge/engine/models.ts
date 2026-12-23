@@ -76,7 +76,7 @@ export const extensions = [
           revision: -1,
           personal: false,
           index: 'a0',
-          xywh: '[0,0,280,176]'
+          xywh: '[0,0,280,132]'
         }),
         toModel: () => new models[kind]()
       })
@@ -91,7 +91,7 @@ export function geometry(card: BoardCard) {
     clamp(card.x, -1e6, 1e6),
     clamp(card.y, -1e6, 1e6),
     clamp(card.width ?? 280, 210, 4096),
-    clamp(card.height ?? 176, 154, 4096)
+    clamp(card.height ?? 132, 96, 4096)
   )
 }
 

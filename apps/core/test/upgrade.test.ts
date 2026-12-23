@@ -91,8 +91,10 @@ test('upgrade a populated v1 database twice without changing messages, cursors, 
       if (run === 2) {
         await db.rows(sql`DELETE FROM work_trash WHERE id='event'`)
         assert.equal(
-          (await db.one(sql`SELECT i.issue_key FROM active_issues i JOIN messages m
-            ON m.linked_issue_id=i.id WHERE m.id='m'`))?.issue_key,
+          (
+            await db.one(sql`SELECT i.issue_key FROM active_issues i JOIN messages m
+            ON m.linked_issue_id=i.id WHERE m.id='m'`)
+          )?.issue_key,
           'TE-7'
         )
       }

@@ -11,9 +11,9 @@
   place-items: center;
   text-align: center;
   padding: 12px;
-  background: #181d29ed;
-  color: #e2e4ff;
-  border: 2px dashed var(--accent);
+  background: #212128ed;
+  color: var(--ink);
+  border: 2px dashed var(--aibo);
   border-radius: 10px;
 }
 .d-file-transfer {
@@ -26,7 +26,7 @@
   flex: 1;
 }
 .d-file-transfer small[role='alert'] {
-  color: #ffb7af;
+  color: var(--bad);
 }
 .d-file-transfer button {
   padding: 5px;

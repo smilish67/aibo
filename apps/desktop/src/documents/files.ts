@@ -25,7 +25,7 @@ export async function loadAsset(
     cache: 'no-store',
     signal
   })
-  if (!received.ok) throw new Error('문서 첨부를 열 수 없습니다.')
+  if (!received.ok) throw new Error('문서 첨부를 열 수 없어요.')
   return received.blob()
 }
 export type Format = 'markdown' | 'html' | 'snapshot'
@@ -54,7 +54,7 @@ export async function exportDocument(
     )
     ext = 'aibo.json'
   } else {
-    if (!editor.exportFile) throw new Error('문서 변환을 지원하지 않습니다.')
+    if (!editor.exportFile) throw new Error('문서 변환을 지원하지 않아요.')
     blob = await editor.exportFile(format)
     const magic = new Uint8Array(await blob.slice(0, 4).arrayBuffer())
     ext =

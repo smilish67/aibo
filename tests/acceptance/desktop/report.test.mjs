@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
+import { assistant } from '../../../apps/core/src/assistant/index.ts'
 import { checkShell, desktop } from './fixture.mjs'
 
 test('T3.2 · open a saved agent report, navigate, copy and download the exact source', async (t) => {
-  const { page, api, id, root, active, button, field, response, tab } = await desktop(t)
   const name = '주간 검토.md'
   const text = [
     '# 검토 결과',
@@ -40,15 +40,25 @@ test('T3.2 · open a saved agent report, navigate, copy and download the exact s
     '마지막 항목',
     ''
   ].join('\n')
-  // Seed through the local assistant's explicit document command. No model connection.
+  /** @type {import('../../../apps/core/src/assistant/toolkit.ts').Call[]} */
+  const steps = [{ name: 'artifact', args: { kind: 'document', title: name, body: text } }]
+  /** @type {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} */
+  const planner = async () => steps.shift()
+  const companion = assistant({}, async () => null, planner)
+  const { page, api, id, root, active, button, field, response, tab } = await desktop(t, undefined, {
+    companion
+  })
   await api(root + '/instructions', {
     id: randomUUID(),
     projectId: id,
     prompt: '“' + name + '” 보고서를 만들어 줘\n```md\n' + text + '\n```'
   })
+  assert.equal(steps.length, 0)
   const cards = await api(root + '/board')
   assert.equal(cards.length, 1)
   const [card] = cards
+  assert.equal(card.cardType, 'artifact')
+  assert.equal(card.payload.title, name)
   assert.equal(card.payload.artifactType, 'document')
   assert.equal(card.payload.text, text)
   const preview = active.getByRole('article', { name }).getByRole('button', { name: /미리보기/ })
@@ -73,7 +83,7 @@ test('T3.2 · open a saved agent report, navigate, copy and download the exact s
   await toc.press('Enter')
   const search = field('제목 찾기')
   await search.fill('없는 제목')
-  await page.getByText('일치하는 제목이 없습니다.').waitFor()
+  await page.getByText('일치하는 제목이 없어요.').waitFor()
   await search.fill('결과')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')

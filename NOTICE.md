@@ -9,6 +9,7 @@ Copyright (c) 2026 Aibo contributors. 2026-12-18부터 이 UX 브랜치의 통�
 | 채널 | [Buzz App](https://github.com/block/buzz-app/tree/2ecd784879b0f5cfadf6aef8688822404c5395dd)의 대화 배치, 멘션, 초안, 첨부 처리 등 일부를 아이보 전송 계층에 맞춰 변경합니다. Buzz 서버는 배포하지 않습니다. | [Apache-2.0](LICENSES/Buzz-App-Apache-2.0.txt) · [원문 NOTICE](LICENSES/Buzz-App-NOTICE.md) |
 | 문서 | [AFFiNE](https://github.com/toeverything/AFFiNE/tree/133be91a5d7131b8a5126e94f2b1ff5278b06bb3) 웹 코드의 문서 추가, 제목 이동과 모드 변환 일부를 호스트에 맞게 조정합니다. npm의 BlockSuite 0.22.4 편집기와 빌드 시 적용하는 수정 내역은 `packages/canvas-bridge`에 있습니다. | [경로별 고지](LICENSES/AFFiNE-LICENSE.txt) · [MIT](LICENSES/AFFiNE-MIT.txt) |
 | 편집기 테마 | 변경하지 않은 [@toeverything/theme 1.1.23](https://registry.npmjs.org/@toeverything/theme/-/theme-1.1.23.tgz) 배포본을 사용합니다. 배포본 소스맵의 원본 TypeScript와 고지를 소스 ZIP에 포함합니다. | [MPL-2.0](LICENSES/Toeverything-Theme-MPL-2.0.txt) |
+| 화면 글꼴 | 변경하지 않은 [Pretendard 1.3.9](https://github.com/orioncactus/pretendard/tree/v1.3.9)의 가변 글꼴 파일 하나를 PC 화면과 아이보가 만든 화면에 사용합니다. | [OFL-1.1](LICENSES/Pretendard-OFL-1.1.txt) |
 
 [통합 기준과 고정 원본](docs/ux/upstream.md)에서 출처와 사용 범위를 확인할 수 있습니다. 파일별 주석과 `docs/ux`의 구현 기록에서 이식한 코드와 동작만 참고한 부분을 구분합니다. 원문 고지에는 원본 앱에서만 사용하는 항목도 있습니다. 제3자의 로고, 캐릭터, 음성 모델 또는 Cubism 런타임을 배포할 권한은 이 고지에서 부여하지 않습니다.
 

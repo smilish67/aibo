@@ -1,0 +1,216 @@
+.ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 1px 0 6px;
+  min-width: 0;
+}
+.ws-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.ws-row:hover {
+  background: var(--fill);
+}
+.desktop .ws-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 4px 10px 4px 26px;
+  font-size: 12.5px;
+  color: var(--soft);
+  background: none;
+  border: 0;
+}
+.desktop .ws-row:hover > button:first-child,
+.desktop .ws-row[data-state='blocked'] > button:first-child {
+  color: var(--ink);
+}
+.ws-row[data-rest] :is(.d-agent, svg) {
+  opacity: 0.5;
+}
+.ws-row > button > .d-truncate {
+  flex: 1;
+  text-align: left;
+}
+.ws-row .ws-phone {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  opacity: 1;
+}
+.ws-row small,
+.ws-past small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.desktop .ws-row em {
+  position: static;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  background: none;
+  color: var(--warn);
+}
+.desktop .ws-row:is(:hover, :focus-within) > button:first-child:not(:last-child) {
+  padding-right: 28px;
+}
+.ws-row:is(:hover, :focus-within) :is(small, em) {
+  display: none;
+}
+.desktop .ws-row > button[aria-current='true'] {
+  color: var(--ink);
+  background: var(--fill-hover);
+}
+.desktop .ws-close {
+  position: absolute;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  opacity: 0;
+}
+.ws-close svg {
+  width: 13px;
+}
+.ws-row:is(:hover, :focus-within) .ws-close {
+  opacity: 0.8;
+}
+.desktop .ws-rename {
+  height: 28px;
+  margin: 1px 6px 1px 24px;
+  padding: 2px 8px;
+  font-size: 12.5px;
+}
+.desktop .ws-past {
+  min-height: 26px;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 3px 10px 3px 26px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.ws-past svg {
+  width: 13px;
+  transition: transform 0.16s;
+}
+.ws-past[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.desktop .ws-part {
+  width: 100%;
+  min-height: 24px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 2px 10px 2px 52px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.ws-part i,
+.ws-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6f6f79;
+}
+
+/* One mark for one state, wherever an agent appears: list, tab, canvas. */
+.ws-icon {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+.ws-icon[data-state]::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ground);
+  background: var(--state, transparent);
+}
+[data-state='blocked'] {
+  --state: var(--warn);
+}
+[data-state='done'] {
+  --state: var(--ok);
+}
+[data-state='error'] {
+  --state: var(--bad);
+}
+:is(.ws-part, .ws-dot)[data-state] i,
+.ws-dot[data-state] {
+  background: var(--state, #6f6f79);
+}
+.ws-icon[data-state='idle']::after {
+  display: none;
+}
+.ws-icon[data-state='working']::after {
+  inset: -4px;
+  width: auto;
+  height: auto;
+  border-radius: 8px;
+  background: conic-gradient(from var(--turn, 0deg), transparent 40%, var(--ink) 92%) border-box;
+  mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  border: 2px solid transparent;
+  box-shadow: none;
+  animation: ws-turn 1.3s linear infinite;
+}
+.ws-part[data-state='working'] i {
+  background: var(--ink);
+  animation: ws-pulse 1.3s ease-in-out infinite;
+}
+@property --turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes ws-turn {
+  to {
+    --turn: 360deg;
+  }
+}
+@keyframes ws-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-icon[data-state='working']::after {
+    animation: none;
+    background: var(--ink) border-box;
+  }
+  .ws-part i {
+    animation: none !important;
+  }
+}
+.ws-dot {
+  position: absolute;
+  right: 5px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.d-mini .ws-list {
+  align-items: center;
+}
+.d-mini .ws-row > button:first-child {
+  padding: 5px;
+}

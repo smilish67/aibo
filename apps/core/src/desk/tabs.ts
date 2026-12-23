@@ -143,6 +143,13 @@ export async function changeStatus(
   await ctx.security.publish(owner, { type: 'board:changed', projectId: p, areaId, blockId: id })
   return result
 }
+/** Called after a person saved the tabs of a project. */
+type Saved = (a: Actor, p: string, space: TabSpace) => void
+const listeners = new WeakMap<Context, Saved[]>()
+/** Hears which tabs a person keeps, each time a window saves them. */
+export function onTabsSaved(ctx: Context, listener: Saved) {
+  listeners.set(ctx, [...(listeners.get(ctx) ?? []), listener])
+}
 export function installTabs(ctx: Context) {
   const { app, db } = ctx
   app.get(projectRoot + '/tabs', async (req) => {
@@ -153,10 +160,12 @@ export function installTabs(ctx: Context) {
     const { actor, projectId } = await access(ctx, req)
     // Tab layouts only affect their owner, including a read-only workspace guest.
     const value = TabSpace.parse(req.body)
-    return db.transaction(async (tx) => {
+    const saved = await db.transaction(async (tx) => {
       await lockProject(tx, projectId)
       return saveTabs(tx, actor, projectId, value)
     })
+    for (const tell of listeners.get(ctx) ?? []) tell(actor, projectId, saved)
+    return saved
   })
   app.get(path, async (req) => {
     const { actor, projectId } = await access(ctx, req)

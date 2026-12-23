@@ -12,6 +12,15 @@ export function localDay(now: Date) {
   }).format(now)
 }
 
+/** The wall clock of the person, as 09:05. */
+export const localTime = (now: Date) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: timeZone(),
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).format(now)
+
 export function cron(schedule: string, now: Date) {
   return CronExpressionParser.parse(schedule, { currentDate: now, tz: timeZone() })
 }

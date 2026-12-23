@@ -58,7 +58,7 @@ export function controls(
   function present(mode?: NavigatorMode) {
     if (!active?.host.isConnected || root.closest('[hidden]')) return
     if (!active.store.getBlocksByFlavour('affine:frame').length) {
-      notice('프레임을 먼저 추가하세요. F 키를 누르고 영역을 드래그하면 됩니다.')
+      notice('프레임을 먼저 추가하세요. F 키를 누르고 영역을 드래그하면 돼요.')
       return
     }
     const gfx = active.get(GfxController)
@@ -393,7 +393,7 @@ export function controls(
           void importFile(file, () => std.host.isConnected && !root.closest('[hidden]')).catch(
             (error) => {
               if (std.host.isConnected) {
-                notice('파일을 가져올 수 없습니다.')
+                notice('파일을 가져올 수 없어요.')
                 report(error)
               }
             }

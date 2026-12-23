@@ -118,7 +118,7 @@ function IssueBlock({ row, axes, depth = 0, drag }: BlockProps) {
                         ? !row.labelIds.length
                         : name === 'assignee'
                           ? !row.assigneeIds.length
-                          : false
+                          : name === 'priority' && row.priority === 'none'
                 }
               >
                 <Property row={row} name={name} />
@@ -278,6 +278,7 @@ export function ListBoard() {
     <>
       <div
         className={'aw-scroll ' + (board ? 'aw-kanban' : 'pl-list')}
+        data-by={group || undefined}
         style={
           board
             ? {
@@ -314,7 +315,7 @@ export function ListBoard() {
         })}
         {!groups.length && (
           <div className="pl-empty">
-            표시할 이슈가 없습니다.
+            표시할 이슈가 없어요.
             <QuickAdd />
           </div>
         )}

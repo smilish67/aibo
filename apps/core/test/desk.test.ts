@@ -43,7 +43,14 @@ test('uploaded bytes are project-scoped, never active HTML or unclaimed private 
 })
 
 test('pinned board, independent tabs, scoped takeover, return and completed-only batch close', async (t) => {
-  const { app, base, p, events } = await fixture(t, [installDesk, assistant({}, async () => null)])
+  const { app, base, p, events } = await fixture(t, [
+    installDesk,
+    assistant(
+      {},
+      async () => null,
+      async () => ({ name: 'work', args: { action: 'start' } })
+    )
+  ])
   const root = base + '/projects/' + p
   const read = async (path: string) => (await app.inject({ url: root + path })).json()
   const post = async (path: string, payload: object = {}) =>

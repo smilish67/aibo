@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import struct
 import subprocess
 import tempfile
 import urllib.request
@@ -18,8 +19,15 @@ ARCHIVE = f'electron-v{VERSION}-win32-x64.zip'
 DIGEST = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
 APP = 'resources/app/'
 FILES = ('main.cjs', 'orca.cjs', 'policy.cjs', 'ORCA-LICENSE.txt')
-LOCAL = ('core.cjs', 'local.cjs', 'desktop.cjs', 'web.cjs', 'terminal.cjs')
 PRELOADS = ('desktop-preload.cjs', 'web-preload.cjs', 'terminal-preload.cjs')
+# The rest of this folder belongs to the edition with its own Core.
+LOCAL = (*sorted(file.name for file in HERE.glob('*.cjs') if file.name not in (*FILES, *PRELOADS)),
+         # What Windows compiles and runs itself while Aibo uses a program of the PC.
+         *sorted('windows/' + file.name for file in (HERE / 'windows').iterdir()),
+         'terminal-theme.json', 'icon.ico')
+# The screen of a session without a window, and how it is handed to the next one.
+SCREENS = {'headless': 'lib-headless/xterm-headless.js', 'addon-serialize': 'lib/addon-serialize.js',
+           'addon-unicode11': 'lib/addon-unicode11.js'}
 
 
 def sha256(path):
@@ -43,12 +51,69 @@ def runtime():
     return source
 
 
+def named(program):
+    """Electron's program with the sign and the name of Aibo, as the taskbar and Task Manager show it.
+
+    Everything is written over what is there, never moved. What cannot be found or has no room stops the build.
+    """
+    data = bytearray(program)
+    (header,) = struct.unpack_from('<I', data, 0x3c)
+    (count,), (optional,) = struct.unpack_from('<H', data, header + 6), struct.unpack_from('<H', data, header + 20)
+    sections = [struct.unpack_from('<8sIIII', data, header + 24 + optional + 40 * i) for i in range(count)]
+    _, _, address, _, base = next(s for s in sections if s[0].rstrip(b'\0') == b'.rsrc')
+    found = {}
+
+    def walk(offset, path):
+        names, ids = struct.unpack_from('<HH', data, base + offset + 12)
+        for i in range(names + ids):
+            key, target = struct.unpack_from('<II', data, base + offset + 16 + 8 * i)
+            if target & 0x80000000:
+                walk(target & 0x7fffffff, (*path, key))
+            else:
+                # Where the entry itself is, where its content is, and how long that is.
+                place, size = struct.unpack_from('<II', data, base + target)
+                found[path] = (base + target, place - address + base, size)
+
+    walk(0, ())
+    icon = (HERE / 'icon.ico').read_bytes()
+    pictures = {}
+    for i in range(struct.unpack_from('<H', icon, 4)[0]):
+        width, *_, size, start = struct.unpack_from('<BBBBHHII', icon, 6 + 16 * i)
+        pictures[width] = icon[start:start + size]
+    (_, group, _), = (entry for path, entry in found.items() if path[0] == 14)
+    for i in range(struct.unpack_from('<H', data, group + 4)[0]):
+        line = group + 6 + 14 * i
+        width, *_, number = struct.unpack_from('<BBBBHHIH', data, line)
+        entry, start, room = found[(3, number)]
+        picture = pictures.get(width)
+        if picture is None or len(picture) > room:
+            raise SystemExit(f'icon.ico has no picture of {width or 256} px that fits. Run scripts/draw-icons.mjs.')
+        data[start:start + room] = picture.ljust(room, b'\0')
+        struct.pack_into('<I', data, entry + 4, len(picture))
+        struct.pack_into('<I', data, line + 8, len(picture))
+    (_, start, size), = (entry for path, entry in found.items() if path[0] == 16)
+    for key, old, new in (('FileDescription', 'Electron', 'Aibo'), ('ProductName', 'Electron', 'Aibo'),
+                          ('InternalName', 'electron.exe', 'Aibo.exe'), ('OriginalFilename', 'electron.exe', 'Aibo.exe')):
+        at = data.find((key + '\0').encode('utf-16le'), start, start + size)
+        # The value begins at the next whole double word, counted from the start of the block.
+        value = start + (at - start + 2 * len(key) + 2 + 3 & ~3)
+        was = (old + '\0').encode('utf-16le')
+        if at < 0 or data[value:value + len(was)] != was:
+            raise SystemExit(f'Unexpected {key} in the Electron program')
+        data[value:value + len(was)] = (new + '\0').encode('utf-16le').ljust(len(was), b'\0')
+        struct.pack_into('<H', data, at - 4, len(new) + 1)
+    return bytes(data)
+
+
 def add_local(add):
     root = HERE.parents[2]
     dist = root / 'apps/desktop/dist'
+    phone = root / 'apps/mobile/dist'
     for name in ('index.html', 'aibo-source.zip', 'notices.txt', 'license.txt', 'source.html'):
         if not (dist / name).is_file():
             raise SystemExit('Build the desktop and source release first.')
+    if not (phone / 'sw.js').is_file():
+        raise SystemExit('Build the phone app first.')
     # Stage exclusively from the corresponding source offer, not untracked files.
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(dist / 'aibo-source.zip') as src:
         stage = Path(tmp)
@@ -82,7 +147,7 @@ def add_local(add):
                 if file.suffix == '.node':
                     raise SystemExit('Unexpected native dependency')
                 add(APP + file.relative_to(stage).as_posix(), file.read_bytes())
-    for file in sorted(dist.rglob('*')):
+    for file in sorted([*dist.rglob('*'), *phone.rglob('*')]):
         if file.is_file() and not file.is_symlink():
             data = file.read_bytes()
             # Only this private edition lacks a remote runtime. Its UI hint
@@ -113,6 +178,12 @@ def add_local(add):
                     rel.startswith('prebuilds/win32-x64/') and file.suffix in ('.exe','.node','.dll') or \
                     rel in ('package.json','LICENSE','LICENSE.txt','deps/winpty/LICENSE','ThirdPartyNotices.txt'):
                 add(APP + 'node_modules/node-pty/' + rel, file.read_bytes())
+        # Two of these three come without the text of the licence that all of xterm.js shares.
+        licence = (root / 'node_modules/@xterm/xterm/LICENSE').read_bytes()
+        for name, main in SCREENS.items():
+            for path in ('package.json', main):
+                add(f'{APP}node_modules/@xterm/{name}/{path}', (stage / 'node_modules/@xterm' / name / path).read_bytes())
+            add(f'{APP}node_modules/@xterm/{name}/LICENSE', licence)
 
 
 def build(local):
@@ -131,7 +202,10 @@ def build(local):
 
         for path in sorted(source.namelist()):
             if path != 'resources/default_app.asar':
-                add('Aibo.exe' if path == 'electron.exe' else path, source.read(path))
+                if path == 'electron.exe':
+                    add('Aibo.exe', named(source.read(path)))
+                else:
+                    add(path, source.read(path))
         for path in FILES:
             add(APP + path, (HERE / path).read_text(encoding='utf-8').encode())
         if local:
@@ -150,7 +224,8 @@ def build(local):
             required.update(APP + name for name in (
                 *LOCAL, 'preload.cjs', 'node_modules/node-pty/prebuilds/win32-x64/conpty.node', 'apps/core/src/main.js', 'node_modules/@aibo/protocol/src/index.js',
                 'apps/desktop/dist/index.html', 'apps/desktop/dist/aibo-source.zip',
-                'apps/desktop/dist/notices.txt'))
+                'apps/desktop/dist/notices.txt', 'apps/mobile/dist/index.html', 'apps/mobile/dist/sw.js',
+                *(f'node_modules/@xterm/{name}/{path}' for name, path in SCREENS.items())))
         if not required.issubset(bundle.namelist()) or bundle.testzip() is not None:
             raise SystemExit('Portable archive failed validation')
     temporary.replace(target)

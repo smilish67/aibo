@@ -187,7 +187,7 @@ export class DocumentSync {
       store.setItem(key, JSON.stringify(local))
       this.#warning = undefined
     } catch {
-      this.#warning = '이 탭에 임시 보관할 공간이 부족합니다. 저장 전까지 창을 열어 두세요.'
+      this.#warning = '이 탭에 임시 보관할 공간이 부족해요. 저장 전까지 창을 열어 두세요.'
     }
   }
   async start(local?: Local, included: string[] = []) {
@@ -256,10 +256,10 @@ export class DocumentSync {
     this.#state(
       'error',
       tooLarge
-        ? '문서나 첨부가 저장 한도를 넘었습니다. 파일로 보관하거나 크기를 줄이세요.'
+        ? '문서나 첨부가 저장 한도를 넘었어요. 파일로 보관하거나 크기를 줄이세요.'
         : this.#dirty !== this.#ack
-          ? '변경 사항을 저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
-          : '다른 사람의 변경 사항을 가져오지 못했습니다.'
+          ? '변경 사항을 저장하지 못했어요. 연결을 확인하고 다시 시도하세요.'
+          : '다른 사람의 변경 사항을 가져오지 못했어요.'
     )
     if (retryable && this.#dirty !== this.#ack && this.#retries < 4) {
       clearTimeout(this.#timer)

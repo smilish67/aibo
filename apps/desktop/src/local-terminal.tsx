@@ -1,114 +1,185 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Tab } from '@aibo/protocol'
 import { Terminal, type IWindowsPty } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { SearchAddon } from '@xterm/addon-search'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
+import { FindBar } from './find-bar'
+import theme from '../native/terminal-theme.json'
+import { useSession } from './sessions'
 import './local-terminal.css'
 
-type Props = { tab: Tab; active: boolean; p: string; areaId: string; autoStart: boolean }
+type Props = {
+  tab: Tab
+  active: boolean
+  p: string
+  areaId: string
+  openLink: (url: string) => void
+  /** On the canvas, at its zoom. The keyboard only goes in once someone does. */
+  card?: { entered: boolean; scale: number }
+}
 type Target = { projectId: string; areaId: string; tabId: string }
 type Status =
-  | { type: 'idle' | 'opening' | 'error' | 'busy' | 'stopped' }
+  | { type: 'opening' | 'error' | 'moved' | 'stopped' }
   | { type: 'ready'; windowsPty?: IWindowsPty }
   | { type: 'exit'; exitCode?: number; signal?: number }
-type Message = Status | { type: 'data'; data: string }
+type Message = Status | { type: 'data'; data: string } | { type: 'paste'; text: string }
 type Session = {
   write(text: string): void
   resize(cols: number, rows: number): void
   ack(count: number): void
+  paste?(): void
+  seen?(): void
   close(): void
 }
 declare global {
   interface Window {
     aiboTerminal?: {
       open(target: Target, cols: number, rows: number, receive: (event: Message) => void): Session
+      /** `open` names a session to show, after a click on a notification of the computer. */
+      watch?(changed: (open?: string) => void): () => void
     }
   }
 }
-
-function description(state: Status) {
-  switch (state.type) {
-    case 'idle':
-      return '탭을 복원했어요. 실행하면 새 프로세스가 시작돼요.'
-    case 'opening':
-      return '터미널을 여는 중이에요.'
-    case 'busy':
-      return '다른 창에서 실행 중이에요. 그 창에서 프로세스를 종료한 뒤 다시 시도하세요.'
-    case 'error':
-      return '터미널을 열거나 연결을 유지할 수 없어요. 작업 폴더와 실행 프로그램을 확인하세요.'
-    case 'stopped':
-      return '연결을 종료했어요.'
-    case 'exit':
-      if (state.signal) return '프로세스가 신호 ' + state.signal + '을 받고 종료됐어요.'
-      return (
-        '프로세스가 종료됐어요.' + (state.exitCode == null ? '' : ' (종료 코드 ' + state.exitCode + ')')
-      )
-  }
+const ended: Record<Exclude<Status['type'], 'ready' | 'opening'>, string> = {
+  moved: '다른 곳에서 보고 있어요',
+  error: '터미널을 열지 못했어요',
+  stopped: '연결이 끊겼어요',
+  exit: '끝났어요'
 }
+const colours = {
+  ...theme,
+  overviewRulerBorder: theme.background,
+  scrollbarSliderBackground: '#ffffff1f',
+  scrollbarSliderHoverBackground: '#ffffff38',
+  scrollbarSliderActiveBackground: '#ffffff4d'
+}
+const sizeKey = 'aibo-terminal-size'
+
+/** Words meant for Aibo must never land in a shell that just opened. */
+const talking = () => !!document.activeElement?.closest('[data-aibo-composer]')
 
 export function LocalTerminal(props: Props) {
   return <Pane key={JSON.stringify([props.p, props.areaId, props.tab.id])} {...props} />
 }
 
-// Undo reinserts the original tab. A late save of the new tab can still set
-// autoStart after Undo, but only its first mounted pane may use that launch.
-const mountedTabs = new WeakSet<Tab>()
-
-function Pane({ tab, p, areaId, active, autoStart }: Props) {
+function Pane({ tab, p, areaId, active, openLink, card }: Props) {
   const host = useRef<HTMLDivElement>(null)
-  const action = useRef<HTMLButtonElement>(null)
   const terminal = useRef<Terminal | null>(null)
-  const [restored] = useState(() => mountedTabs.has(tab))
-  const launch = autoStart && !restored
-  const [run, setRun] = useState(0)
-  const [status, setStatus] = useState<Status>({ type: 'idle' })
-  // Destroy the in-memory scrollback on logout, including in other open windows.
-  const attempt = status.type === 'stopped' ? 0 : run
+  const search = useRef<SearchAddon | null>(null)
+  // A shell starts when its tab is first looked at, like any terminal app.
+  const [run, start] = useState(0)
+  const [status, setStatus] = useState<Status>({ type: 'opening' })
+  const [finding, find] = useState<string>()
+  const [count, tally] = useState<{ at: number; of: number }>()
+  const bond = useRef<Session>(undefined)
+  const work = useSession(tab.id)
+  const link = useRef(openLink)
+  link.current = openLink
   const tabId = tab.id
   const bridge = window.aiboTerminal
+  const place = useRef(card)
+  place.current = card
+  const refit = useRef(() => {})
+  const typing = card ? card.entered : true
 
-  function start() {
+  // One place shows a session at a time. Coming back to this one brings it here again, and so
+  // does putting the phone away.
+  const lent = status.type === 'moved' && !!work?.phone
+  const lending = useRef(false)
+  useLayoutEffect(() => {
+    if (active && (!run || status.type === 'moved')) start(run + 1)
+  }, [active])
+  useLayoutEffect(() => {
+    if (lending.current && !lent && active && status.type === 'moved') start(run + 1)
+    lending.current = lent
+  }, [lent, active, status.type])
+  useLayoutEffect(() => {
+    if (!active || !typing) terminal.current?.blur()
+    else if (run && !talking()) terminal.current?.focus()
+  }, [active, typing])
+  useLayoutEffect(() => refit.current(), [card?.scale])
+
+  // Looking at what an agent finished with is what makes it old news.
+  const fresh = active && typing && work?.state === 'done'
+  useEffect(() => {
+    if (!fresh) return
+    const look = () => document.hasFocus() && bond.current?.seen?.()
+    look()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [fresh, status.type])
+
+  useLayoutEffect(() => {
+    if (!run || !bridge) return
     setStatus({ type: 'opening' })
-    setRun(run + 1)
-  }
-
-  // A restored tab stays dormant. Visibility changes never own the PTY lifetime.
-  useLayoutEffect(() => {
-    mountedTabs.add(tab)
-    if (!active) {
-      terminal.current?.blur()
-      return
-    }
-    if (!run && launch && bridge) start()
-    else if (action.current) action.current.focus({ preventScroll: true })
-    else terminal.current?.focus()
-  }, [active, launch])
-
-  useLayoutEffect(() => {
-    if (!attempt || !bridge) return
     const element = host.current!
+    const size = Number(localStorage.getItem(sizeKey)) || 13
     const term = new Terminal({
-      scrollback: 10000,
-      fontFamily: 'Consolas, "D2Coding", "DejaVu Sans Mono", monospace',
-      fontSize: 14,
-      lineHeight: 1.2,
+      allowProposedApi: true,
+      scrollback: 20000,
+      fontFamily:
+        '"Cascadia Mono", "JetBrains Mono", Consolas, "D2Coding", "DejaVu Sans Mono", "Malgun Gothic", monospace',
+      fontSize: size * (place.current?.scale ?? 1),
+      lineHeight: 1.25,
       cursorBlink: true,
+      cursorStyle: 'bar',
+      cursorWidth: 2,
+      minimumContrastRatio: 3,
+      rescaleOverlappingGlyphs: true,
+      rightClickSelectsWord: false,
       logLevel: 'off',
-      theme: {
-        background: '#0e1118',
-        foreground: '#e7eaf3',
-        cursor: '#b5beff',
-        selectionBackground: '#384679'
-      },
-      disableStdin: true
+      // This is the width of the scroll bar.
+      overviewRuler: { width: 10 },
+      theme: colours
     })
     terminal.current = term
     const fit = new FitAddon()
+    const seek = (search.current = new SearchAddon())
     term.loadAddon(fit)
+    term.loadAddon(seek)
+    term.loadAddon(new Unicode11Addon())
+    term.unicode.activeVersion = '11'
+    term.loadAddon(
+      new WebLinksAddon((event, url) => (event.ctrlKey || event.metaKey) && link.current(url))
+    )
+    seek.onDidChangeResults(({ resultIndex, resultCount }) =>
+      tally({ at: resultIndex + 1, of: resultCount })
+    )
     term.open(element)
+    try {
+      // Only a few of these can exist at once, and a canvas can hold many terminals.
+      if (!place.current) {
+        const gl = new WebglAddon()
+        gl.onContextLoss(() => gl.dispose())
+        term.loadAddon(gl)
+      }
+    } catch {
+      // The DOM renderer shows the same text without a GPU.
+    }
     term.textarea?.setAttribute('aria-label', '터미널 입력')
-    // Consume hyperlink and clipboard control sequences without invoking any host actions.
+    // Programs may not write to the clipboard or create links behind the text.
     for (const code of [8, 52]) term.parser.registerOscHandler(code, () => true)
+    // What a program asks its terminal is answered where the session lives, so
+    // the answer also comes when no tab shows it. A second one would be typed in.
+    const silent = () => true
+    for (const id of [
+      { final: 'c' },
+      { prefix: '>', final: 'c' },
+      { prefix: '=', final: 'c' },
+      { final: 'n' },
+      { prefix: '?', final: 'n' },
+      { intermediates: '$', final: 'p' },
+      { prefix: '?', intermediates: '$', final: 'p' }
+    ])
+      term.parser.registerCsiHandler(id, silent)
+    term.parser.registerDcsHandler({ intermediates: '$', final: 'q' }, silent)
+    term.parser.registerOscHandler(7501, silent)
+    for (const code of [4, 10, 11, 12])
+      term.parser.registerOscHandler(code, (data) => data.split(';').includes('?'))
     // xterm 6 finalizes composition in a timer. An immediate Enter can read the old
     // composition range and lose the last syllable. Preserve the commit order.
     let committing = false
@@ -119,6 +190,12 @@ function Pane({ tab, p, areaId, active, autoStart }: Props) {
         committing = false
       }, 0)
     })
+    const resize = (change: number) => {
+      const size = change ? Math.max(9, Math.min(26, (term.options.fontSize ?? 13) + change)) : 13
+      term.options.fontSize = size
+      localStorage.setItem(sizeKey, String(size))
+      fit.fit()
+    }
     term.attachCustomKeyEventHandler((e) => {
       if (
         committing &&
@@ -135,17 +212,57 @@ function Pane({ tab, p, areaId, active, autoStart }: Props) {
       }
       if (e.isComposing || e.keyCode === 229 || !(e.ctrlKey || e.metaKey) || e.altKey) return true
       const key = e.key.toLowerCase()
-      if (key === 'c' && e.shiftKey && term.hasSelection()) {
-        if (e.type === 'keydown') document.execCommand('copy')
+      const down = e.type === 'keydown'
+      // Ctrl+C copies a selection and interrupts otherwise, as Windows Terminal does.
+      if (key === 'c' && term.hasSelection()) {
+        if (down) {
+          document.execCommand('copy')
+          term.clearSelection()
+          e.preventDefault()
+        }
+        return false
+      }
+      if (key === 'f') {
+        if (down) {
+          e.preventDefault()
+          find((q) => q ?? term.getSelection().split('\n')[0] ?? '')
+        }
+        return false
+      }
+      if (['=', '+', '-', '0'].includes(key)) {
+        if (down && !place.current) {
+          e.preventDefault()
+          resize(key === '-' ? -1 : key === '0' ? 0 : 1)
+        }
         return false
       }
       // Let paste use xterm's bracketed paste handler and keep desktop tab shortcuts.
       return !['v', 'tab', 't', 'w', 'k', 'n'].includes(key) && !/^[1-9]$/.test(key)
     })
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || place.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      resize(e.deltaY < 0 ? 1 : -1)
+    }
+    const context = (e: MouseEvent) => {
+      e.preventDefault()
+      if (term.hasSelection()) {
+        document.execCommand('copy')
+        term.clearSelection()
+      } else session?.paste?.()
+    }
+    element.addEventListener('wheel', wheel, { capture: true, passive: false })
+    element.addEventListener('contextmenu', context)
     let session: Session | undefined
     let connected = false
+    // What someone types while the program is still starting is not lost.
+    let early = ''
     term.onData((text) => {
-      if (!connected || !session) return
+      if (!connected || !session) {
+        early = (early + text).slice(0, 4096)
+        return
+      }
       // Bound IPC messages without splitting a surrogate pair during a large paste.
       for (let i = 0; i < text.length;) {
         let end = Math.min(i + 65536, text.length)
@@ -163,11 +280,39 @@ function Pane({ tab, p, areaId, active, autoStart }: Props) {
         })
         return
       }
+      if (event.type === 'paste') {
+        term.paste(event.text)
+        return
+      }
       connected = event.type === 'ready'
-      term.options.disableStdin = !connected
+      term.options.disableStdin = !connected && event.type !== 'opening'
+      if (connected && early) session?.write(early)
+      early = ''
       if (event.type === 'ready' && event.windowsPty) term.options.windowsPty = event.windowsPty
+      if (event.type === 'stopped') term.clear()
       setStatus(event)
     }
+
+    // Zooming the canvas makes the text larger or smaller. It must not change the rows and
+    // columns, or every program in there would draw itself anew.
+    let room: { w: number; h: number } | undefined
+    function adjust() {
+      const scale = place.current?.scale
+      if (!scale) return fit.fit()
+      const now = { w: element.clientWidth / scale, h: element.clientHeight / scale }
+      term.options.fontSize = size * scale
+      const rounding = 2 + 2 / scale
+      if (!room || Math.abs(room.w - now.w) > rounding || Math.abs(room.h - now.h) > rounding) {
+        room = now
+        return fit.fit()
+      }
+      for (let i = 0; i < 12; i++) {
+        const most = fit.proposeDimensions()
+        if (!most || (most.cols >= term.cols && most.rows >= term.rows)) return
+        term.options.fontSize! *= 0.98
+      }
+    }
+    refit.current = () => element.clientWidth && !element.closest('[hidden]') && adjust()
 
     // Fit only visible panes. Deferral also cancels React's development setup/cleanup probe.
     let frame = 0
@@ -177,12 +322,17 @@ function Pane({ tab, p, areaId, active, autoStart }: Props) {
       frame = requestAnimationFrame(() => {
         if (disposed || !element.clientWidth || !element.clientHeight || element.closest('[hidden]'))
           return
-        fit.fit()
+        adjust()
         if (attempted) return
         attempted = true
         try {
-          session = bridge!.open({ projectId: p, areaId, tabId }, term.cols, term.rows, receive)
-          term.focus()
+          session = bond.current = bridge!.open(
+            { projectId: p, areaId, tabId },
+            term.cols,
+            term.rows,
+            receive
+          )
+          if ((place.current?.entered ?? true) && !talking()) term.focus()
         } catch {
           receive({ type: 'error' })
         }
@@ -195,32 +345,74 @@ function Pane({ tab, p, areaId, active, autoStart }: Props) {
       disposed = true
       cancelAnimationFrame(frame)
       observer.disconnect()
+      element.removeEventListener('wheel', wheel, true)
+      element.removeEventListener('contextmenu', context)
       session?.close()
       term.dispose()
-      terminal.current = null
+      terminal.current = search.current = null
+      bond.current = undefined
+      refit.current = () => {}
     }
-  }, [attempt, bridge, p, areaId, tabId])
+  }, [run, bridge, p, areaId, tabId])
 
+  const over = status.type !== 'ready' && status.type !== 'opening' ? status : undefined
+  const again = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
-    if (active && action.current && document.activeElement === terminal.current?.textarea)
-      action.current.focus({ preventScroll: true })
-  }, [status, active])
-
+    if (over && active && host.current?.contains(document.activeElement))
+      again.current?.focus({ preventScroll: true })
+  }, [over, active])
+  function seek(query: string, back = false) {
+    find(query)
+    if (!query) {
+      search.current?.clearDecorations()
+      return
+    }
+    const options = {
+      incremental: query !== finding,
+      decorations: {
+        matchBackground: '#5a5230',
+        matchOverviewRuler: '#f5cf83',
+        activeMatchBackground: '#b98c1f',
+        activeMatchColorOverviewRuler: '#ffffff'
+      }
+    }
+    if (back) search.current?.findPrevious(query, options)
+    else search.current?.findNext(query, options)
+  }
   return (
     <section className="d-local-terminal" aria-label={tab.title} hidden={!active}>
-      {status.type !== 'ready' && (
-        <div className="d-local-terminal-status">
+      <div className="d-local-terminal-screen" ref={host} />
+      {finding !== undefined && (
+        <FindBar
+          query={finding}
+          count={count}
+          find={seek}
+          close={() => {
+            search.current?.clearDecorations()
+            find(undefined)
+            terminal.current?.focus()
+          }}
+        />
+      )}
+      {(over || !bridge) && (
+        <div className="d-local-terminal-end">
           <span role="status">
-            {bridge ? description(status) : '로컬 데스크톱에서 터미널을 열어 주세요.'}
+            {bridge
+              ? (lent ? '휴대폰에서 보고 있어요' : ended[over!.type as keyof typeof ended]) +
+                (over!.type === 'exit' && over!.exitCode ? ' · ' + over!.exitCode : '')
+              : '터미널은 PC 앱에서 열려요'}
           </span>
-          {bridge && status.type !== 'opening' && (
-            <button type="button" className="d-primary" ref={action} onClick={start}>
-              {status.type === 'idle' ? '실행' : status.type === 'exit' ? '다시 실행' : '다시 시도'}
+          {bridge && (
+            <button ref={again} onClick={() => start(run + 1)}>
+              {over!.type === 'moved'
+                ? '여기서 보기'
+                : over!.type === 'exit' && (work?.agent ?? 'shell') !== 'shell'
+                  ? '이어서 열기'
+                  : '다시 열기'}
             </button>
           )}
         </div>
       )}
-      <div className="d-local-terminal-screen" ref={host} />
     </section>
   )
 }

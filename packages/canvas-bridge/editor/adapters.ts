@@ -71,7 +71,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     const job = store.getTransformer([titleMiddleware(store.workspace.meta.docMetas)])
     try {
       const snapshot = job.docToSnapshot(store)
-      if (!snapshot) throw Error('문서를 변환할 수 없습니다.')
+      if (!snapshot) throw Error('문서를 변환할 수 없어요.')
       // Keep both forms as a literal label in the export copy. In particular,
       // never follow a synced reference through the adapter's document CRUD.
       job.walk(snapshot, (block) => {
@@ -129,7 +129,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     for (const id of ids) {
       if (assets.has(id)) continue
       const blob = await store.blobSync.get(id)
-      if (!blob) throw Error('이미지를 불러오지 못했습니다.')
+      if (!blob) throw Error('이미지를 불러오지 못했어요.')
       assets.set(id, blob)
     }
     const type = 'text/' + format
@@ -140,7 +140,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     for (const { sourceId, name } of attachments) {
       lifetime.throwIfAborted()
       const blob = await store.blobSync.get(sourceId)
-      if (!blob) throw Error('첨부 파일을 불러오지 못했습니다.')
+      if (!blob) throw Error('첨부 파일을 불러오지 못했어요.')
       const filename = archiveName(name, names)
       await zip.folder('attachments').file(filename, blob)
       const path =
@@ -172,7 +172,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     if (store.readonly || lifetime.aborted || !isCurrentView()) return
     const job = store.getTransformer()
     try {
-      if (file.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있습니다.')
+      if (file.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있어요.')
       const Adapter = /\.html?$/i.test(file.name)
         ? HtmlAdapter
         : /\.txt$/i.test(file.name)
@@ -186,7 +186,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
         workspaceId: store.workspace.id,
         pageId: store.id
       })
-      if (!slice) throw Error('가져올 내용이 없습니다.')
+      if (!slice) throw Error('가져올 내용이 없어요.')
       lifetime.throwIfAborted()
       if (!isCurrentView()) return
       const note = pageNote(store)
@@ -200,7 +200,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
       for (const block of slice.content.flatMap((node) => node.children)) {
         lifetime.throwIfAborted()
         if (!(await job.snapshotToBlock(block, store, note.id)))
-          throw Error('일부 블록을 가져오지 못했습니다.')
+          throw Error('일부 블록을 가져오지 못했어요.')
         if (!isCurrentView()) return
       }
       if (blank && !first.text?.length && note.children.length > 1) store.deleteBlock(first)

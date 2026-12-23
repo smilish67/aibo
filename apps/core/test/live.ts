@@ -53,8 +53,8 @@ export async function live(t: TestContext, modules: Module[], database = 'sqlite
     const account = await res.json()
     async function api(path: string, method = 'GET', body?: object, status = 200) {
       const response = await fetchAs(path, method, body, cookie)
-      const value = await response.json()
-      assert.equal(response.status, status, path + ' ' + String(value.code ?? ''))
+      const value = response.status === 204 ? undefined : await response.json()
+      assert.equal(response.status, status, path + ' ' + String(value?.code ?? ''))
       return value
     }
     return { api, cookie, deviceId: account.deviceId as string, userId: account.user.id as string }

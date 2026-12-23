@@ -1,0 +1,86 @@
+/* Contents of the windows on the canvas. The card around them belongs to the board. */
+.cw {
+  overflow: hidden;
+  user-select: text;
+  background: var(--sheet);
+  color: var(--text, var(--ink));
+}
+.cw-fill {
+  position: absolute;
+  inset: 0;
+}
+.cw .sf header {
+  display: none;
+}
+.cw .sf pre {
+  padding-top: 6px;
+}
+.cw-edge {
+  position: absolute;
+  inset: 2px 0 4px 10px;
+}
+.cw .d-local-terminal-screen {
+  margin: 0;
+}
+.cw-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.cw-icon > * {
+  max-width: 17px;
+  max-height: 17px;
+}
+.cw-tools {
+  display: flex;
+  margin-left: auto;
+}
+.desktop .cw-tools button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--soft);
+}
+.desktop .cw-tools button svg {
+  width: 15px;
+  height: 15px;
+}
+.cw-rest {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* Usable without going into the window first. */
+.desktop .cw-rest button {
+  position: relative;
+  z-index: 1;
+}
+
+/* Something is being brought to the canvas. Its outline shows where it will lie. The layer also
+   keeps built screens from swallowing the drag. */
+.cw-carry {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+}
+.cw-carry i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: var(--carried);
+  border-radius: 16px;
+  border: 2px dashed var(--line-strong);
+  background: var(--fill-hover);
+}

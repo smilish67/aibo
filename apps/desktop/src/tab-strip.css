@@ -1,0 +1,224 @@
+/* The tabs stand on the floor, above the sheet they show. */
+.ts {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: var(--top);
+  /* Windows keeps its three buttons in the corner. Mostly that is beside Aibo's place. */
+  padding: 0 max(4px, calc(var(--controls) - var(--side))) 0 0;
+  gap: 2px;
+  min-width: 0;
+}
+.ts-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.d-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  /* As wide as its name. They give way evenly once there are many. */
+  flex: 0 1 auto;
+  min-width: 92px;
+  max-width: 208px;
+  height: 30px;
+  border-radius: 9px;
+  transition: background var(--quick);
+}
+.d-tab[data-kind='board'] {
+  min-width: 0;
+  flex: none;
+}
+.d-tab::before {
+  content: '';
+  position: absolute;
+  inset: auto 10px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--owner, transparent);
+}
+.d-tab:hover {
+  background: var(--fill);
+}
+.d-tab:has([aria-selected='true']) {
+  background: var(--fill-hover);
+}
+/* A hairline between two that rest, as between words. */
+.d-tab + .d-tab::after {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px -1.5px;
+  width: 1px;
+  background: var(--line);
+  transition: opacity var(--quick);
+}
+.d-tab:is(:hover, :has([aria-selected='true']))::after,
+.d-tab:is(:hover, :has([aria-selected='true'])) + .d-tab::after {
+  opacity: 0;
+}
+.d-tab[data-lit] {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+/* Aibo is at work in there. */
+.d-tab[data-hand] {
+  background: var(--aibo-wash);
+  box-shadow: inset 0 0 0 1px var(--aibo-line);
+}
+.d-tab[data-hand] [role='tab'] :is(svg, img) {
+  color: var(--aibo);
+  animation: st-breathe 1.5s ease-in-out infinite;
+}
+.d-tab[data-dragging] {
+  opacity: 0.4;
+}
+.d-tab[data-drop]::after {
+  inset: 4px auto 4px -2px;
+  width: 2px;
+  border-radius: 2px;
+  opacity: 1;
+  background: var(--ink);
+}
+.desktop .d-tab [role='tab'] {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  justify-content: flex-start;
+  padding: 0 28px 0 10px;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.desktop .d-tab[data-kind='board'] [role='tab'] {
+  padding-right: 12px;
+}
+.desktop .d-tab:hover [role='tab'] {
+  color: var(--soft);
+}
+.desktop .d-tab [aria-selected='true'] {
+  color: var(--ink);
+}
+.ts :is(svg, img, .d-agent) {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.ts img,
+.desktop-menu img {
+  border-radius: 4px;
+}
+.desktop .ts-close {
+  position: absolute;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  opacity: 0;
+}
+.ts-close svg {
+  width: 13px !important;
+}
+.d-tab:is(:hover, :focus-within) .ts-close,
+.d-tab:has([aria-selected='true']) .ts-close {
+  opacity: 0.8;
+}
+.desktop .ts-plus {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 9px;
+}
+.desktop .ts-rename {
+  width: 200px;
+  height: 26px;
+  margin: 0 2px;
+  padding: 2px 8px;
+  font-size: 12.5px;
+}
+.d-agent {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  font: 700 9px/1 var(--words);
+  color: oklch(0.95 0.04 var(--hue));
+  background: oklch(0.47 0.09 var(--hue));
+}
+.desktop-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 168px;
+  padding: 5px;
+  border-radius: 13px;
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--float);
+  overflow: auto;
+  animation: menu-in 0.12s ease-out;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.desktop .desktop-menu > button {
+  display: flex;
+  width: 100%;
+  height: 32px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--ink);
+  border-radius: 8px;
+}
+.desktop .desktop-menu > button:is([data-chosen], :focus-visible, [role='menuitem']:hover) {
+  background: var(--fill-hover);
+  outline: 0;
+}
+.desktop-menu :is(svg, img) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+.desktop-menu small {
+  margin-left: auto;
+  max-width: 42%;
+}
+.desktop-menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 6px;
+}
+.plus-menu {
+  width: 288px;
+}
+.plus-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.desktop .plus-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+}

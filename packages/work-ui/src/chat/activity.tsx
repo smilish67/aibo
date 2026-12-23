@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted filter combinations and empty states to paginated, scoped activity from Core.
+ * 2026-12-20: Resolve activity authors through the channel workspace.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/inbox/InboxFilters.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/inbox/InboxPage.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -9,7 +10,6 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Overlay, useData, stamp } from '../shared.tsx'
 import { useBuzz } from './context.ts'
-import { nameOf } from './timeline.tsx'
 
 type ActivityFilter = 'all' | 'threads' | 'mentions' | 'dms' | 'reactions'
 type SenderFilter = 'everyone' | 'humans' | 'agents'
@@ -39,18 +39,20 @@ type Event = {
 export function Activity({
   search,
   initial,
+  words = '',
   close
 }: {
   search: boolean
   initial?: string
+  words?: string
   close: () => void
 }) {
-  const { p, w, rooms, prefs, select } = useBuzz()
+  const { p, w, rooms, prefs, select, nameOf } = useBuzz()
   const [view, show] = useState<ActivityFilter>('all')
   const [sender, from] = useState<SenderFilter>('everyone')
   const [unreadOnly, only] = useState(false)
   const [channel, limit] = useState(initial ?? '')
-  const [query, find] = useState('')
+  const [query, find] = useState(words)
   const [offset, page] = useState(0)
   const params = new URLSearchParams({ kind: search ? 'search' : view, sender, offset: String(offset) })
   if (w.scope) params.set('projectId', w.scope)
@@ -148,7 +150,7 @@ export function Activity({
             <small role="status">불러오는 중…</small>
           ) : !rows.length ? (
             <>
-              <p>{caughtUp ? '모두 읽었습니다.' : '조건에 맞는 결과가 없습니다.'}</p>
+              <p>{caughtUp ? '모두 읽었어요.' : '조건에 맞는 결과가 없어요.'}</p>
               <button
                 onClick={() => {
                   only(false)
@@ -177,9 +179,8 @@ export function Activity({
                   }}
                 >
                   <small>
-                    {!!row.unread && <i className="bz-dot" />} {room.name} ·{' '}
-                    {nameOf(w.people, row.authorId)} · {stamp(row.createdAt)}{' '}
-                    {row.parentMessageId ? '· 답글' : ''}
+                    {!!row.unread && <i className="bz-dot" />} {room.name} · {nameOf(row.authorId)} ·{' '}
+                    {stamp(row.createdAt)} {row.parentMessageId ? '· 답글' : ''}
                   </small>
                   <span>
                     {row.emoji && row.emoji + ' '}

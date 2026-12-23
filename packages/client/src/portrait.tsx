@@ -34,7 +34,8 @@ async function loadRuntime(workspace: string, host: WindowRuntime) {
   const load = (src: string) =>
     new Promise<void>((ok, fail) => {
       const script = host.document.createElement('script')
-      script.src = workspacePath(workspace) + '/characters/runtime/assets/' + src
+      const path = workspacePath(workspace) + '/characters/runtime/assets/' + src
+      script.src = new URL(path, location.href).href
       script.onload = () => ok()
       script.onerror = () => {
         script.remove()
@@ -56,7 +57,12 @@ export interface PortraitProps extends PortraitInput {
   workspaceId: string
   character?: Character | null
   className?: string
-  crop?: 'full' | 'bust'
+  /** `stage` fills a tall screen as in a video call, with a little room above the head. */
+  crop?: 'full' | 'bust' | 'stage'
+  /** Out of sight. She holds still and costs nothing. */
+  paused?: boolean
+  /** The most pictures a second, for a phone that lies on the table. */
+  rate?: number
   onReady?: () => void
   onStats?: (metrics: { frames: number; fps: number; mouth: number; emotion: string }) => void
 }
@@ -72,7 +78,10 @@ export function Portrait(props: PortraitProps) {
     // The mounted renderer keeps its WebGL shader state per window. The studio
     // preview and the assistant must never bind resources from each other's GL
     // contexts. Keep the primary stage direct and give the preview a blank realm.
-    const host = props.studioPreview ? preview.current?.contentWindow : window
+    // Outside the window of the app, she draws in the clock of the window she stands in.
+    const host = props.studioPreview
+      ? preview.current?.contentWindow
+      : canvas.current?.ownerDocument.defaultView
     setError(false)
     setReady(false)
     if (!host || !m) return
@@ -121,7 +130,7 @@ export function Portrait(props: PortraitProps) {
         view: element,
         width: 2,
         height: 2,
-        resolution: Math.min(devicePixelRatio || 1, 1.75),
+        resolution: Math.min(host.devicePixelRatio || 1, 1.75),
         autoStart: false,
         backgroundAlpha: 0,
         // Live2D draws textured meshes with alpha edges. Keep the high-DPI
@@ -141,18 +150,29 @@ export function Portrait(props: PortraitProps) {
         const w = Math.max(1, Math.floor(rect.width)),
           h = Math.max(1, Math.floor(rect.height))
         app.renderer.resize(w, h)
+        if (crop === 'stage') {
+          // Nothing below her may show, whatever the screen's shape.
+          const scale = h / (inner.height * 1.08)
+          model.scale.set(scale)
+          return model.position.set(w / 2, h * 0.105)
+        }
         const factor = crop === 'bust' ? 0.54 : 0.96
         const scale = Math.min(w / (inner.width * 0.74), h / (inner.height * factor))
         model.scale.set(scale)
         model.position.set(w / 2, Math.max(0, h - inner.height * scale))
       }
-      const observer = new ResizeObserver(fit)
+      const observer = new (host as Window & typeof globalThis).ResizeObserver(fit)
       let raf = 0,
         elapsed = 0,
         count = 0,
         record = 0,
         started = -1,
-        slow = 0
+        slow = 0,
+        last = 0
+      // A screen that saves power shows 30 pictures a second however small they are. Then a
+      // coarser picture helps nobody.
+      let tried: { fps: number; resolution: number } | undefined
+      let capped = false
       const cadence = new AnimationClock()
       function visibility() {
         cadence.reset()
@@ -160,7 +180,7 @@ export function Portrait(props: PortraitProps) {
         record = 0
         slow = 0
       }
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+      const reduced = host.matchMedia('(prefers-reduced-motion: reduce)')
       const move = (e: PointerEvent) => {
         const rect = element.getBoundingClientRect()
         if (!rect.width || !rect.height) return
@@ -176,8 +196,12 @@ export function Portrait(props: PortraitProps) {
       }
       function draw(now: number) {
         if (cancelled) return
-        raf = requestAnimationFrame(draw)
-        if (document.hidden) return
+        raf = host!.requestAnimationFrame(draw)
+        const { rate, paused } = latest.current
+        if (host!.document.hidden) return
+        if (paused) return visibility()
+        if (rate && now - last < 1000 / rate - 4) return
+        last = now
         elapsed = cadence.tick(now)
         if (!elapsed) return
         try {
@@ -197,8 +221,13 @@ export function Portrait(props: PortraitProps) {
         }
         if (now - started >= 1000) {
           const fps = (record * 1000) / (now - started)
-          slow = fps < 57 ? slow + 1 : 0
-          if (slow >= 2 && app.renderer.resolution > 1) {
+          slow = !capped && fps < Math.min(60, rate ?? 60) * 0.95 ? slow + 1 : 0
+          if (slow >= 2 && tried && fps < tried.fps * 1.1) {
+            app.renderer.resolution = tried.resolution
+            capped = true
+            fit()
+          } else if (slow >= 2 && app.renderer.resolution > 1) {
+            tried ??= { fps, resolution: app.renderer.resolution }
             app.renderer.resolution = Math.max(1, app.renderer.resolution - 0.25)
             fit()
             slow = 0
@@ -214,8 +243,8 @@ export function Portrait(props: PortraitProps) {
         }
       }
       dispose = () => {
-        cancelAnimationFrame(raf)
-        document.removeEventListener('visibilitychange', visibility)
+        host.cancelAnimationFrame(raf)
+        host.document.removeEventListener('visibilitychange', visibility)
         observer.disconnect()
         element.removeEventListener('pointermove', move)
         element.removeEventListener('pointerleave', leave)
@@ -225,12 +254,12 @@ export function Portrait(props: PortraitProps) {
       }
       fit()
       observer.observe(element)
-      document.addEventListener('visibilitychange', visibility)
+      host.document.addEventListener('visibilitychange', visibility)
       element.addEventListener('pointermove', move)
       element.addEventListener('pointerleave', leave)
       element.addEventListener('pointercancel', leave)
       inner.on('beforeModelUpdate', pose)
-      raf = requestAnimationFrame(draw)
+      raf = host.requestAnimationFrame(draw)
     }
     void mount().catch(fail)
     return () => {
@@ -268,7 +297,7 @@ export function Portrait(props: PortraitProps) {
             display: 'grid',
             placeItems: 'center',
             fontSize: 13,
-            color: '#a7b0c4',
+            color: 'var(--soft, #c3c3ca)',
             textAlign: 'center',
             padding: 16
           }}

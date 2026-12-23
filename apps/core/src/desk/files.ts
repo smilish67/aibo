@@ -61,7 +61,7 @@ async function fileDirectory(ctx: Context) {
 }
 
 // Callers authorize the scope. Only the server-generated UUID determines the path.
-async function readProjectFile(ctx: Context, row: ProjectFile, limit = uploadLimit) {
+export async function readProjectFile(ctx: Context, row: ProjectFile, limit = uploadLimit) {
   const size = Number(row.size_bytes)
   if (
     !z.uuid().safeParse(row.id).success ||

@@ -1,192 +1,81 @@
 // Navigation row and local address handling adapted from Orca 2f5fbb38.
 // Copyright (c) 2026 Lovecast Inc. See public/ORCA-LICENSE.txt and docs/ux/local-web.md.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Copy, Globe, Pin, RefreshCw, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Ellipsis,
+  Globe,
+  PictureInPicture2,
+  RefreshCw,
+  Search,
+  Smartphone,
+  X
+} from 'lucide-react'
+import { Favicon } from './agent-icon'
 import type { Tab } from '@aibo/protocol'
-import { useHost, webUrl } from './shared'
+import { useHost, useResource } from './shared'
+import { projectPath } from '@aibo/client'
+import { hue } from './shared'
+import { scopeKey, scopePath } from './areas'
+import { FindBar } from './find-bar'
+import { address, favourites, forget, matching, plain, useVisits, type Visit } from './web-history'
+import {
+  obscured,
+  PagePicture,
+  track,
+  useAddress,
+  usePage,
+  type Command,
+  type Message,
+  type Shortcut
+} from './web-page'
 import './local-web.css'
-
-type Bounds = Pick<DOMRect, 'x' | 'y' | 'width' | 'height'>
-type Command = 'back' | 'forward' | 'stop' | 'reload' | 'hardReload' | 'focus'
-type Page = {
-  type: 'state'
-  url: string
-  back: boolean
-  forward: boolean
-  loading: boolean
-  error: '' | 'load' | 'blocked'
-}
-type Shortcut = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>
-type Message = Page | { type: 'rejected' } | ({ type: 'key' } & Shortcut)
-declare global {
-  interface Window {
-    aiboWeb?: {
-      listen(id: string, callback: (message: Message) => void): () => void
-      navigate(id: string, url: string): void
-      command(id: string, action: Command): void
-      place(id: string, rect: Bounds | null): void
-      close(id: string): void
-    }
-  }
-}
-
-const overlays = [
-  'dialog[open]',
-  ':popover-open',
-  '[aria-modal=true]',
-  '[role=dialog]',
-  '[role=menu]',
-  '[role=listbox]',
-  '[data-aibo-web-overlay]',
-  '.aibo-gate',
-  '.d-global'
-].join(',')
-
-function obscured() {
-  return Array.from(document.querySelectorAll(overlays)).some((el) => el.getClientRects().length)
-}
-
-// Native child views paint above the entire renderer. Reserve resize handles and
-// the bottom of the pane for messages, and detach entirely for transient UI.
-function track(slot: HTMLElement, place: (rect: Bounds | null) => void) {
-  let dragging = false
-  let captured = false
-  let previous = ''
-  let frame = 0
-  function measure(): Bounds | null {
-    if (
-      dragging ||
-      captured ||
-      slot.closest('[inert],[hidden]') ||
-      obscured() ||
-      !slot.checkVisibility()
-    )
-      return null
-    const box = slot.getBoundingClientRect()
-    const x = Math.max(0, box.left),
-      y = Math.max(0, box.top)
-    let right = Math.min(innerWidth, box.right),
-      bottom = Math.min(innerHeight, box.bottom)
-    for (const el of document.querySelectorAll('.d-resize,.d-toast,[role=separator],[role=tooltip]')) {
-      const r = el.getBoundingClientRect()
-      if (r.right <= x || r.left >= right || r.bottom <= y || r.top >= bottom) continue
-      if (r.height > r.width) {
-        if (r.left > x) right = r.left
-        else return null
-      } else bottom = r.top
-    }
-    if (right - x < 2 || bottom - y < 2) return null
-    for (const px of [x + 1, (x + right) / 2, right - 1])
-      for (const py of [y + 1, (y + bottom) / 2, bottom - 1])
-        if (document.elementFromPoint(px, py) !== slot) return null
-    return { x, y, width: right - x, height: bottom - y }
-  }
-  function update() {
-    const rect = measure()
-    const key = JSON.stringify(rect)
-    if (key === previous) return
-    previous = key
-    place(rect)
-  }
-  function schedule() {
-    if (!frame)
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        update()
-      })
-  }
-  function interaction(event: Event) {
-    if (event.type === 'gotpointercapture') captured = true
-    if (event.type === 'lostpointercapture') captured = false
-    if (event.type.startsWith('drag') || event.type === 'drop') {
-      if (event.type === 'dragleave' && (event as DragEvent).relatedTarget) return
-      dragging = ['dragstart', 'dragenter', 'dragover'].includes(event.type)
-    }
-    update()
-  }
-  const events = [
-    'gotpointercapture',
-    'lostpointercapture',
-    'dragstart',
-    'dragenter',
-    'dragover',
-    'dragleave',
-    'dragend',
-    'drop',
-    'toggle'
-  ]
-  const resize = new ResizeObserver(update)
-  resize.observe(slot)
-  const mutations = new MutationObserver(schedule)
-  mutations.observe(document.body, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: [
-      'hidden',
-      'open',
-      'inert',
-      'class',
-      'style',
-      'aria-expanded',
-      'data-aibo-web-overlay'
-    ]
-  })
-  for (const name of events) document.addEventListener(name, interaction, true)
-  window.addEventListener('scroll', schedule, true)
-  window.addEventListener('resize', schedule)
-  update()
-  return () => {
-    cancelAnimationFrame(frame)
-    mutations.disconnect()
-    resize.disconnect()
-    for (const name of events) document.removeEventListener(name, interaction, true)
-    window.removeEventListener('scroll', schedule, true)
-    window.removeEventListener('resize', schedule)
-    place(null)
-  }
-}
-
-function address(value: string) {
-  const raw = value.trim()
-  if (!raw || /[\\\u0000-\u001f]/.test(raw)) return
-  if (/^https?:\/\//i.test(raw)) return webUrl(raw)
-  const local = /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])(?::\d+)?(?:[/?#]|$)/i
-  if (/^[a-z][\w+.-]*:/i.test(raw) && !/^[\w.-]+:\d+(?:[/?#]|$)/.test(raw)) return
-  return webUrl((local.test(raw) ? 'http://' : 'https://') + raw)
-}
-
-type Props = {
-  tab: Tab
-  patch: (data: Partial<Tab>) => void
-  active: boolean
-  p: string
-  requestId?: string
-}
 
 // Desk.restore reinserts the exact closed Tab object. Its identity belongs to
 // one user's project area in this window, even if other tabs have the same ID.
 // Let the Undo snapshot own the lifetime of the edit. Never serialize it.
 const addressEdits = new WeakMap<Tab, { text: string; start: number; end: number }>()
 
-export function LocalWeb({ tab, patch, active, p, requestId }: Props) {
+type Props = {
+  tab: Tab
+  patch: (data: Partial<Tab>) => void
+  active: boolean
+  p: string
+  areaId: string
+  requestId?: string
+  openTab: (url: string) => void
+  /** Show this page on the canvas as well. */
+  takeOut?: (url: string, title: string) => void
+}
+
+export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, takeOut }: Props) {
   const { notify, run, writable, insert } = useHost()
   const api = window.aiboWeb
-  const [id] = useState(() => crypto.randomUUID())
-  const [page, setPage] = useState<Page>()
+  const { state: page, page: web } = usePage(scopeKey(p, areaId) + '/' + tab.id, receive)
+  useAddress(page, tab, patch)
   const [draft, edit] = useState(() => addressEdits.get(tab)?.text)
   const submitted = useRef<string | undefined>(undefined)
   const [invalid, reject] = useState(false)
-  const [pinning, setPinning] = useState(false)
+  const [menu, show] = useState(false)
+  const [finding, find] = useState<string>()
+  const [count, tally] = useState<{ at: number; of: number }>()
+  const [chosen, choose] = useState(-1)
+  const [focused, focus] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const slot = useRef<HTMLDivElement>(null)
+  const more = useRef<HTMLDivElement>(null)
   const started = useRef(false)
   const handled = useRef<string | undefined>(undefined)
+  const visits = useVisits()
   const current = page?.url ?? tab.url ?? ''
-  const ready = !!page && !page.error && !page.loading
+  // Keep the page on screen while the next one loads, as every browser does.
+  const [seen, see] = useState(false)
+  const ready = !!page && !page.error && !page.afar && (seen || !page.loading)
   const editing = draft !== undefined
-  const currentShown = ready && (!editing || draft === current)
-  const command = (action: Command) => api?.command(id, action)
+  const command = (action: Command) => web.command(action)
+  const suggestions = focused && draft?.trim() ? matching(visits, draft) : []
   useLayoutEffect(() => {
     const field = input.current!
     if (!editing) {
@@ -207,70 +96,70 @@ export function LocalWeb({ tab, patch, active, p, requestId }: Props) {
     input.current?.focus()
     input.current?.select()
   }
-  function submit() {
-    const url = address(draft ?? current)
+  function go(value: string) {
+    const url = address(value)
     reject(!url)
     if (!url) return select()
     submitted.current = url
-    api?.navigate(id, url)
+    choose(-1)
+    focus(false)
+    if (!api) patch({ url: plain(url), title: new URL(url).hostname.slice(0, 200) })
+    web.navigate(url)
   }
   function reload(hard = false) {
-    if (page?.error) api?.navigate(id, current)
+    if (page?.error) web.navigate(current)
     else if (page) command(hard ? 'hardReload' : 'reload')
+  }
+  function search(query: string, back = false) {
+    find(query)
+    if (!query) tally(undefined)
+    web.find(query, back)
   }
   function shortcut(event: Shortcut) {
     const key = event.key.toLowerCase()
+    const mod = event.ctrlKey || event.metaKey
     if (event.altKey && key === 'arrowleft') command('back')
     else if (event.altKey && key === 'arrowright') command('forward')
-    else if (event.altKey || (!(event.ctrlKey || event.metaKey) && key !== 'f5')) return false
+    else if (key === 'f12') command('inspect')
+    else if (event.altKey || (!mod && key !== 'f5')) return false
     else if (key === 'l') select()
+    else if (key === 'f') find((q) => q ?? '')
     else if (key === 'r' || key === 'f5') reload(event.shiftKey)
+    else if (key === '=' || key === '+') command('zoomIn')
+    else if (key === '-') command('zoomOut')
+    else if (key === '0') command('zoomReset')
     else return false
     return true
   }
 
-  // Keep the window subscription stable when patch() updates the parent's tab list.
-  const receive = useRef<(m: Message) => void>(() => {})
-  receive.current = (m) => {
+  function receive(m: Message) {
     if (m.type === 'rejected') {
       submitted.current = undefined
       reject(true)
       if (active) select()
       return
     }
+    if (m.type === 'open') return openTab(m.url)
+    if (m.type === 'found') return tally(m)
     if (m.type === 'key') {
       if (active && !obscured() && !shortcut(m))
         window.dispatchEvent(new KeyboardEvent('keydown', { ...m, cancelable: true }))
       return
     }
-    setPage(m)
+    if (m.error) see(false)
+    else if (!m.loading) see(true)
     // A retry, redirect or late response must not consume a newer edit.
-    if (submitted.current === m.url) {
+    if (submitted.current === m.url || (submitted.current && !m.loading && !m.error)) {
       submitted.current = undefined
       edit(undefined)
     }
-    if (m.loading || m.error) return
-    // Query strings and fragments can contain sign-in responses. Keep them
-    // within the live tab instead of automatically syncing them to Core.
-    const url = new URL(m.url)
-    const saved = url.origin + url.pathname
-    if (saved !== tab.url) patch({ url: saved, title: url.hostname.slice(0, 200) })
   }
-  useLayoutEffect(() => {
-    if (!api) return
-    const stop = api.listen(id, (m) => receive.current(m))
-    return () => {
-      stop()
-      api.close(id)
-      started.current = false
-    }
-  }, [api, id])
   useEffect(() => {
     if (!active || started.current) return
     started.current = true
     if (tab.url) {
       const url = address(tab.url)
-      if (url) api?.navigate(id, url)
+      if (url) web.start(url)
       else reject(true)
     }
     const restored = addressEdits.get(tab)
@@ -284,11 +173,19 @@ export function LocalWeb({ tab, patch, active, p, requestId }: Props) {
     handled.current = requestId
     // An explicit repeat can recover a failed navigation. Never submit an
     // address edit, reload a working page or retry a blocked redirect.
-    if (page?.error === 'load' && page.url === tab.url) api?.navigate(id, page.url)
-  }, [active, requestId, page, tab.url, api, id])
+    if (page?.error === 'load' && page.url === tab.url) web.navigate(page.url)
+  }, [active, requestId, page, tab.url, web])
   useLayoutEffect(() => {
-    if (api && active && ready && slot.current) return track(slot.current, (rect) => api.place(id, rect))
-  }, [id, api, active, ready])
+    if (api && active && ready && slot.current)
+      return track(
+        slot.current,
+        (rect, covered) => {
+          if (covered) web.command('cover')
+          else web.place(rect)
+        },
+        8
+      )
+  }, [web, api, active, ready])
   useEffect(() => {
     if (!active) return
     function key(event: KeyboardEvent) {
@@ -304,17 +201,58 @@ export function LocalWeb({ tab, patch, active, p, requestId }: Props) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
+  useEffect(() => {
+    if (!menu) return
+    const away = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !more.current?.contains(e.target as Node))
+        show(false)
+    }
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('keydown', away, true)
+    return () => {
+      document.removeEventListener('pointerdown', away, true)
+      document.removeEventListener('keydown', away, true)
+    }
+  }, [menu])
 
   const reloadLabel = page?.loading ? '중지' : page?.error ? '다시 시도' : '새로고침'
-  const pin = '보드에 링크 카드로 저장'
-  const copy = '주소 복사'
+  const out = '캔버스에 꺼내기'
+  const name = () => (page?.title || new URL(current).hostname).slice(0, 200)
+  const zoom = Math.round((page?.zoom ?? 1) * 100)
+  const actions: [string, () => void][] = [
+    ['페이지에서 찾기', () => find('')],
+    [
+      '주소 복사',
+      () => void navigator.clipboard.writeText(current).then(() => notify('주소를 복사했어요.'), select)
+    ],
+    ['기본 브라우저로 열기', () => command('external')],
+    ...(writable
+      ? [
+          [
+            '링크만 캔버스에 남기기',
+            () =>
+              run(
+                () =>
+                  insert(p, 'material', {
+                    url: current,
+                    title: name(),
+                    summary: new URL(current).hostname
+                  }),
+                '캔버스에 링크를 남겼어요.'
+              )
+          ] satisfies [string, () => void]
+        ]
+      : []),
+    ['인쇄', () => command('print')],
+    ['개발자 도구', () => command('inspect')]
+  ]
   return (
     <section className="d-browser d-local-web" aria-label="웹 브라우저">
       <form
-        className="d-row d-toolbar"
+        className="d-web-bar"
         onSubmit={(event) => {
           event.preventDefault()
-          submit()
+          go(suggestions[chosen]?.url ?? draft ?? current)
         }}
       >
         <button
@@ -344,82 +282,143 @@ export function LocalWeb({ tab, patch, active, p, requestId }: Props) {
         >
           {page?.loading ? <X /> : <RefreshCw />}
         </button>
-        <input
-          ref={input}
-          aria-label="웹 주소"
-          aria-invalid={invalid}
-          placeholder="웹 주소 입력"
-          autoComplete="off"
-          spellCheck={false}
-          className="d-grow"
-          value={draft ?? current}
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => {
-            submitted.current = undefined
-            edit(event.target.value)
-            reject(false)
-          }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              submitted.current = undefined
-              edit(undefined)
-              reject(false)
-              if (draft === undefined && ready) command('focus')
+        <div className="d-web-address">
+          <input
+            ref={input}
+            aria-label="웹 주소"
+            aria-invalid={invalid}
+            placeholder="검색하거나 주소 입력"
+            autoComplete="off"
+            spellCheck={false}
+            value={
+              draft ??
+              (focused ? current : current.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))
             }
-          }}
-        />
-        <button type="submit" title="이동" aria-label="이동" disabled={!api}>
-          <ArrowRight />
-        </button>
-        <button
-          type="button"
-          title={copy}
-          aria-label={copy}
-          disabled={!currentShown}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(current)
-              notify('주소를 복사했습니다.')
-            } catch {
-              if (input.current?.value === current && input.current.checkVisibility()) {
-                select()
-                notify('선택한 주소를 직접 복사하세요.')
-              } else notify('주소를 복사할 수 없습니다.')
-            }
-          }}
-        >
-          <Copy />
-        </button>
-        {writable && (
-          <button
-            type="button"
-            title={pin}
-            aria-label={pin}
-            disabled={!currentShown || pinning}
-            onClick={() => {
-              setPinning(true)
-              run(
-                () =>
-                  insert(p, 'material', {
-                    url: current,
-                    title: new URL(current).hostname.slice(0, 200),
-                    summary: current
-                  }).finally(() => setPinning(false)),
-                '보드에 링크를 저장했습니다.'
+            onFocus={(event) => {
+              const field = event.target
+              // Selected at once, so the first key replaces the address, and again
+              // after a click has put its caret down.
+              flushSync(() => focus(true))
+              field.select()
+              const whole = field.value
+              requestAnimationFrame(
+                () => document.activeElement === field && field.value === whole && field.select()
               )
             }}
+            onBlur={() => focus(false)}
+            onChange={(event) => {
+              submitted.current = undefined
+              edit(event.target.value)
+              choose(-1)
+              reject(false)
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
+              const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+              if (step && suggestions.length) {
+                event.preventDefault()
+                choose((n) => ((n + 1 + step + suggestions.length + 1) % (suggestions.length + 1)) - 1)
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                submitted.current = undefined
+                edit(undefined)
+                reject(false)
+                if (draft === undefined && ready) command('focus')
+              }
+            }}
+          />
+          {suggestions.length > 0 && (
+            <div className="d-web-suggest" role="listbox">
+              {suggestions.map((v, i) => (
+                <button
+                  key={v.url}
+                  type="button"
+                  role="option"
+                  aria-selected={i === chosen}
+                  onPointerDown={(e) => {
+                    e.preventDefault()
+                    go(v.url)
+                  }}
+                >
+                  <SiteIcon visit={v} />
+                  <span className="d-truncate">{v.title}</span>
+                  <small className="d-truncate">{v.url.replace(/^https?:\/\/(www\.)?/, '')}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {page?.loading && <i className="d-web-progress" />}
+        </div>
+        {takeOut && (
+          <button
+            type="button"
+            title={out}
+            aria-label={out}
+            disabled={!ready}
+            onClick={() => takeOut(current, name())}
           >
-            <Pin />
+            <PictureInPicture2 />
           </button>
         )}
+        <div className="d-web-more" ref={more}>
+          <button
+            type="button"
+            title="더 보기"
+            aria-label="더 보기"
+            aria-expanded={menu}
+            disabled={!ready}
+            onClick={() => show(!menu)}
+          >
+            <Ellipsis />
+          </button>
+          {menu && (
+            <div className="desktop-menu" role="menu">
+              <div className="d-web-zoom">
+                크기
+                <button type="button" aria-label="작게" onClick={() => command('zoomOut')}>
+                  −
+                </button>
+                <button type="button" aria-label="원래 크기" onClick={() => command('zoomReset')}>
+                  {zoom}%
+                </button>
+                <button type="button" aria-label="크게" onClick={() => command('zoomIn')}>
+                  +
+                </button>
+              </div>
+              <hr />
+              {actions.map(([label, act]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    show(false)
+                    act()
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </form>
-      {invalid && (
-        <p role="alert">
-          사용자 정보가 없는 HTTP 또는 HTTPS 주소를 입력하세요. 아이보 내부 주소는 열 수 없습니다.
-        </p>
+      {finding !== undefined && (
+        <div className="d-web-find">
+          <FindBar
+            query={finding}
+            count={count}
+            find={search}
+            close={() => {
+              search('')
+              find(undefined)
+              command('focus')
+            }}
+          />
+        </div>
       )}
+      {invalid && <p role="alert">열 수 없는 주소예요.</p>}
       {ready ? (
         <div
           className="d-web-slot"
@@ -428,21 +427,91 @@ export function LocalWeb({ tab, patch, active, p, requestId }: Props) {
           aria-label="웹 페이지"
           tabIndex={0}
           onFocus={() => command('focus')}
-        />
-      ) : (
-        <div className="d-empty" role={page?.error ? 'alert' : 'status'}>
+        >
+          <PagePicture page={web} />
+        </div>
+      ) : page?.error || (!api && tab.url) ? (
+        <div className="d-empty" role="alert">
           <Globe />
           {!api
-            ? '로컬 브라우저를 시작할 수 없습니다.'
+            ? '웹 페이지는 PC 앱에서 열려요'
             : page?.error === 'blocked'
-              ? '이 주소로 이동할 수 없습니다. 다른 주소를 입력하세요.'
-              : page?.error
-                ? '페이지를 열 수 없습니다. 주소와 연결을 확인한 후 다시 시도하세요.'
-                : page?.loading
-                  ? '페이지를 여는 중…'
-                  : '주소를 입력해 웹 페이지를 여세요.'}
+              ? '열 수 없는 주소예요'
+              : '페이지에 연결하지 못했어요'}
+          {api && page?.error === 'load' && <button onClick={() => reload()}>다시 시도</button>}
         </div>
+      ) : page?.afar ? (
+        <div className="d-empty" role="status">
+          <Smartphone />
+          휴대폰에서 쓰고 있어요
+          <button onClick={() => command('fetch')}>여기서 하기</button>
+        </div>
+      ) : page?.loading || tab.url ? (
+        <div className="d-empty" role="status" aria-label="여는 중" />
+      ) : (
+        <Start p={p} areaId={areaId} go={go} />
       )}
     </section>
+  )
+}
+
+function SiteIcon({ visit }: { visit: Pick<Visit, 'url' | 'icon'> }) {
+  const { host } = new URL(visit.url)
+  return (
+    <Favicon src={visit.icon}>
+      <i className="d-site" style={{ '--hue': hue(host) } as CSSProperties}>
+        {host.replace(/^www\./, '')[0]?.toUpperCase()}
+      </i>
+    </Favicon>
+  )
+}
+
+type Server = { url: string; name: string }
+/** A new tab offers where people actually go next. Layout after Orca v1.4.318. */
+function Start({ p, areaId, go }: { p: string; areaId: string; go: (url: string) => void }) {
+  const { workspace, notify } = useHost()
+  const visits = useVisits()
+  const servers = useResource<Server[]>(scopePath(projectPath(workspace.id, p) + '/servers', areaId))
+  const top = favourites(visits)
+  return (
+    <div className="d-web-start">
+      {!!servers.data?.length && (
+        <div className="d-web-servers" role="group" aria-label="실행 중인 개발 서버">
+          {servers.data.map((s) => (
+            <button key={s.url} onClick={() => go(s.url)}>
+              <i />
+              <span className="d-truncate">{s.name}</span>
+              <small>{new URL(s.url).host}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {top.length > 0 ? (
+        <div className="d-web-tiles">
+          {top.map((v) => (
+            <div key={v.url}>
+              <button title={v.title} onClick={() => go(v.url)}>
+                <SiteIcon visit={v} />
+                <span className="d-truncate">{v.title}</span>
+              </button>
+              <button
+                className="d-web-forget"
+                title="지우기"
+                aria-label={v.title + ' 지우기'}
+                onClick={() => notify('지웠어요.', forget(v.url))}
+              >
+                <X />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        !servers.data?.length && (
+          <div className="d-empty">
+            <Search />
+          </div>
+        )
+      )}
+    </div>
   )
 }

@@ -1,0 +1,558 @@
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
+import { CalendarCheck2, ChevronDown, CircleDot, LayoutDashboard, SquareTerminal } from 'lucide-react'
+import {
+  post,
+  projectPath,
+  request,
+  useReadRequests,
+  workspacePath,
+  type ShellProps
+} from '@aibo/client'
+import type { AssistantLink } from '@aibo/protocol'
+import {
+  failure,
+  HostProvider,
+  useLatest,
+  useRead,
+  type Host,
+  type Page,
+  type Place,
+  type Route,
+  type Session,
+  type Subject
+} from './host'
+import { Mark } from './mark'
+import { Capsule, Figure, Words } from './stage'
+import { Sheet, useLeaving } from './sheet'
+import { useTalk } from './talk'
+import { useVoice } from './voice'
+import { Today, useToday } from './today'
+import { ToolPage } from './apps'
+import { Issue, Issues, NewIssue } from './issues'
+import { Work } from './work'
+import { Board } from './board'
+import { Paper } from './paper'
+import { Memory, Menu, Settings, Talks } from './menu'
+import HandPage from './hand'
+
+const Terminal = lazy(() => import('./terminal'))
+const View = lazy(() => import('./view'))
+const Channels = lazy(() => import('./original').then((m) => ({ default: m.Channels })))
+const AllIssues = lazy(() => import('./original').then((m) => ({ default: m.AllIssues })))
+
+const first: Route = { place: 'aibo', pages: [] }
+type Kept = { aibo?: Route; depth?: number } | null
+/** Where the person is, kept in the history of the page so that a swipe back works. */
+function useRoute() {
+  const [route, set] = useState<Route>(() => (history.state as Kept)?.aibo ?? first)
+  useEffect(() => {
+    const pop = (e: PopStateEvent) => set((e.state as Kept)?.aibo ?? first)
+    window.addEventListener('popstate', pop)
+    return () => window.removeEventListener('popstate', pop)
+  }, [])
+  const current = useLatest(route)
+  return useMemo(() => {
+    const depth = () => (history.state as Kept)?.depth ?? 0
+    const to = (next: Route, deeper = true) => {
+      const state = { aibo: next, depth: depth() + Number(deeper) }
+      if (deeper) history.pushState(state, '')
+      else history.replaceState(state, '')
+      set(next)
+    }
+    return {
+      route,
+      go: (place: Place, ...pages: Page[]) => to({ place, pages }),
+      push(page: Page) {
+        const { place, pages } = current.current
+        if (JSON.stringify(pages.at(-1)) !== JSON.stringify(page)) to({ place, pages: [...pages, page] })
+      },
+      back() {
+        const { place, pages } = current.current
+        if (depth()) history.back()
+        else to(pages.length ? { place, pages: pages.slice(0, -1) } : first, false)
+      }
+    }
+  }, [route, current])
+}
+
+/** Tells the PC that someone looks here, so that nothing is announced to a phone in hand. */
+function useHere(pc: boolean) {
+  useEffect(() => {
+    if (!pc) return
+    const tell = () => {
+      void fetch('/api/phone/here', {
+        ...post({ visible: !document.hidden }),
+        headers: { 'content-type': 'application/json' },
+        keepalive: true
+      }).catch(() => {})
+      if (document.hidden) return
+      void navigator.clearAppBadge?.().catch(() => {})
+      void navigator.serviceWorker?.ready
+        .then((r) => r.getNotifications())
+        .then((all) => all.forEach((n) => n.close()))
+        .catch(() => {})
+    }
+    tell()
+    const timer = setInterval(() => document.hidden || tell(), 25000)
+    document.addEventListener('visibilitychange', tell)
+    window.addEventListener('pagehide', tell)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tell)
+      window.removeEventListener('pagehide', tell)
+    }
+  }, [pc])
+}
+/** Where a notification that was touched leads. */
+function useLetters(open: (to: string) => void) {
+  const latest = useLatest(open)
+  useEffect(() => {
+    if (!('caches' in window)) return
+    async function look() {
+      if (document.hidden) return
+      const cache = await caches.open('aibo-to')
+      const note = await cache.match('to')
+      if (!note) return
+      await cache.delete('to')
+      latest.current(await note.text())
+    }
+    const read = () => void look().catch(() => {})
+    read()
+    document.addEventListener('visibilitychange', read)
+    navigator.serviceWorker?.addEventListener('message', read)
+    return () => {
+      document.removeEventListener('visibilitychange', read)
+      navigator.serviceWorker?.removeEventListener('message', read)
+    }
+  }, [latest])
+}
+/** The keyboard of the phone covers the page instead of making it smaller. */
+function useKeyboard() {
+  useEffect(() => {
+    const view = window.visualViewport
+    if (!view) return
+    const root = document.documentElement
+    let full = view.height
+    const fit = () => {
+      full = Math.max(full, view.height, window.innerHeight)
+      root.style.setProperty('--high', view.height + 'px')
+      root.style.setProperty('--shift', view.offsetTop + 'px')
+      root.toggleAttribute('data-typing', full - view.height > 120)
+      if (window.scrollY) window.scrollTo(0, 0)
+    }
+    const turned = () => {
+      full = view.height
+      fit()
+    }
+    fit()
+    view.addEventListener('resize', fit)
+    view.addEventListener('scroll', fit)
+    window.addEventListener('orientationchange', turned)
+    return () => {
+      view.removeEventListener('resize', fit)
+      view.removeEventListener('scroll', fit)
+      window.removeEventListener('orientationchange', turned)
+    }
+  }, [])
+}
+
+const titles: Record<Exclude<Place, 'aibo'>, string> = {
+  today: '오늘',
+  issues: '이슈',
+  work: '작업',
+  project: '프로젝트'
+}
+const names: Partial<Record<Page['at'], string>> = {
+  talks: '지난 대화',
+  menu: '메뉴',
+  memory: '기억',
+  settings: '설정',
+  app: '전역 앱'
+}
+/** These need the whole screen. */
+const whole = new Set<Page['at']>(['session', 'view', 'channels', 'all-issues', 'hand'])
+type Toast = { text: string; undo?: () => void; id: number }
+
+export function App(props: ShellProps & { pc?: boolean }) {
+  const { client, workspace, projects, projectId, character, network, selectProject } = props
+  const pc = props.pc ?? false
+  const root = workspacePath(workspace.id)
+  const { route, go, push, back } = useRoute()
+  const { place, pages } = route
+  const slot = projectId ?? ''
+  const [toast, tell] = useState<Toast>()
+  const notify = useCallback(
+    (text: string, undo?: () => void) => tell({ text, undo, id: Math.random() }),
+    []
+  )
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => tell(undefined), toast.undo ? 7000 : 4000)
+    return () => clearTimeout(timer)
+  }, [toast])
+  const run = useCallback(
+    async (work: () => Promise<unknown>, done?: string) => {
+      try {
+        await work()
+        if (done) notify(done)
+        return true
+      } catch (error) {
+        notify(failure(error))
+        return false
+      }
+    },
+    [notify]
+  )
+  useKeyboard()
+  useHere(pc)
+  useEffect(
+    () =>
+      client.subscribe((e) => {
+        // A shared server also names every routine change.
+        if (e.type === 'auth:notice' && pc) notify(e.label)
+      }),
+    [client, pc, notify]
+  )
+
+  const show = useCallback(
+    (link: AssistantLink) => {
+      if ('projectId' in link && link.projectId !== projectId) selectProject(link.projectId)
+      if (link.kind === 'issue') return go('issues', { at: 'issue', id: link.id })
+      if (link.kind === 'document' || link.kind === 'report')
+        return go('project', { at: 'paper', project: link.projectId, id: link.id })
+      if (link.kind === 'board')
+        return link.id
+          ? go('project', { at: 'paper', project: link.projectId, id: link.id })
+          : go('project')
+      if (link.kind === 'channel') return push({ at: 'channels', id: link.id })
+      if (link.kind === 'thread') return push({ at: 'channels', thread: link.id })
+      if (link.kind === 'section') {
+        if (link.section === 'issues') return go('issues')
+        if (link.section === 'inbox' || link.section === 'apps') return go('today')
+        if (link.section === 'channels') return push({ at: 'channels' })
+        if (link.section === 'arcadia') return push({ at: 'memory' })
+      }
+      if (link.kind === 'settings') return push({ at: 'settings' })
+      go('project')
+    },
+    [projectId, selectProject, go, push]
+  )
+
+  const sessions = useRead<Session[]>(client, pc ? root + '/sessions?shells=1' : undefined)
+  const { today, count } = useToday(props, root, pc, sessions)
+  const reading = useReadRequests(props)
+  const speech = useRef<Pick<Host, 'say'>['say']>(() => {})
+  const voice = useVoice(props, root, slot, (text) => speech.current(text), notify)
+  const talk = useTalk(props, slot, {
+    quiet: voice.performance.say,
+    show,
+    reading: (turn, frame) => reading.receive(slot, turn, frame),
+    released: reading.finish,
+    changed: (at) => (at === 'sessions' ? sessions : today.asks).reload(),
+    undo: ({ id, text }) =>
+      notify(
+        text,
+        () => void run(() => client.request(root + '/assistant/undo/' + id, post({})), '되돌렸어요.')
+      ),
+    notify
+  })
+  // On her stage her question stands in front of her, so only what else waits is counted there.
+  const waiting = count - Number(!!talk.turn?.asks.length)
+  // Aibo tells how the work went that she gave away, once she has time.
+  const news = sessions.data
+    ?.filter((s) => s.news && s.projectId === projectId && s.areaId === 'main')
+    .map((s) => s.id + s.news)
+    .join()
+  const [again, retry] = useState(0)
+  useEffect(() => {
+    if (!news || !projectId || talk.turn || !talk.linked) return
+    const timer = setTimeout(() => {
+      if (document.hidden) return
+      client
+        .request(
+          projectPath(workspace.id, projectId) + '/companion',
+          post({ action: 'news', id: crypto.randomUUID() })
+        )
+        .catch((e) => e?.code === 'conversation_busy' && setTimeout(() => retry((n) => n + 1), 8000))
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [client, workspace.id, projectId, news, again, !talk.turn, talk.linked])
+
+  const [subject, about] = useState<Subject>()
+  const input = useRef<HTMLTextAreaElement>(null)
+  const say = useCallback(
+    (text: string, on?: Subject) => {
+      voice.performance.clear()
+      talk.say(text, on ?? subject)
+    },
+    [voice.performance.clear, talk.say, subject]
+  )
+  speech.current = say
+
+  useLetters((to) => {
+    const [kind, id = ''] = to.split('/')
+    if (kind === 'work') return go('work', { at: 'session', id })
+    if (kind !== 'aibo') return
+    if (projects.some((p) => p.id === id) && id !== projectId) selectProject(id)
+    go('aibo')
+  })
+  // A request on the home screen of the phone may reach a PC that knows it as somebody else by now.
+  useEffect(() => {
+    if (network !== 'offline') return
+    const timer = setInterval(() => void request('/health').catch(() => {}), 15000)
+    return () => clearInterval(timer)
+  }, [network])
+
+  const host: Host = {
+    ...props,
+    pc,
+    root,
+    route,
+    go,
+    push,
+    back,
+    show,
+    about,
+    say,
+    write: () => input.current?.focus(),
+    notify,
+    run,
+    sessions
+  }
+  const page = pages.at(-1)
+  const over = page && whole.has(page.at) ? page : undefined
+  // What lies under a page that covers everything stays as it was.
+  const under = pages.findLast((p) => !whole.has(p.at))
+  const open = place !== 'aibo' || !!under
+  const [tall, grow] = useState(false)
+  const key = JSON.stringify([place, under])
+  useEffect(() => grow(under?.at === 'paper' || under?.at === 'talks'), [key])
+  // On her stage a result stays at hand. Over a list it is there until one moves on.
+  const [old, settle] = useState<string>()
+  useEffect(() => settle(talk.answer?.id), [key])
+  const title = under
+    ? (names[under.at] ?? titles[place as 'today'] ?? '')
+    : (titles[place as 'today'] ?? '')
+  const content = under ? (
+    under.at === 'issue' ? (
+      <Issue key={under.id} id={under.id} />
+    ) : under.at === 'app' ? (
+      <ToolPage key={under.id} id={under.id} />
+    ) : under.at === 'paper' ? (
+      <Paper key={under.id} project={under.project} id={under.id} />
+    ) : under.at === 'talks' ? (
+      <Talks />
+    ) : under.at === 'memory' ? (
+      <Memory />
+    ) : under.at === 'settings' ? (
+      <Settings voice={voice} />
+    ) : (
+      <Menu />
+    )
+  ) : place === 'today' ? (
+    <Today today={today} reply={talk.reply} />
+  ) : place === 'issues' ? (
+    <Issues />
+  ) : place === 'work' ? (
+    <Work />
+  ) : (
+    <Board tall={() => grow(true)} />
+  )
+  const sheet = useLeaving(open ? { title, content, key } : undefined, 340)
+  const [face, picture] = useState<string>()
+  // Whatever stands above the dock keeps clear of it, also while it grows with the words in it.
+  const frame = useRef<HTMLDivElement>(null)
+  const dock = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() =>
+      // From the lower edge of the screen up to where the dock ends.
+      frame.current?.style.setProperty(
+        '--dock',
+        frame.current.offsetHeight - dock.current!.offsetTop + 'px'
+      )
+    )
+    observer.observe(dock.current!)
+    return () => observer.disconnect()
+  }, [])
+  const blocked = sessions.data?.some((s) => s.state === 'blocked')
+  const busy = sessions.data?.some((s) => s.alive && s.state === 'working')
+  const project = projects.find((p) => p.id === projectId)
+  const tab = (to: Place) => () =>
+    pages.length ? go(to) : place === to && to !== 'aibo' ? go('aibo') : place !== to && go(to)
+
+  return (
+    <HostProvider value={host}>
+      <div className="app" ref={frame} data-open={open ? (tall ? 'tall' : 'half') : undefined}>
+        <Figure
+          view={over || (open && tall) ? 'away' : open ? 'face' : 'whole'}
+          voice={voice}
+          turn={talk.turn}
+          onFace={picture}
+        />
+        {/* A touch on her leads back to her. */}
+        {open && <button className="her" aria-label="무대로 돌아가기" onClick={() => go('aibo')} />}
+        <header className="hud">
+          <button
+            className="glass"
+            aria-label={(project?.name ?? workspace.name) + ', 메뉴 열기'}
+            onClick={() => push({ at: 'menu' })}
+          >
+            <span>{project?.name ?? workspace.name}</span>
+            <ChevronDown />
+          </button>
+          {network !== 'online' ? (
+            <span className="glass off" role="status">
+              연결 중…
+            </span>
+          ) : (
+            // Once a sheet is up, the number is on its tab.
+            !!waiting &&
+            !open && (
+              <button className="glass due" onClick={() => go('today')}>
+                확인할 것 <b>{waiting}</b>
+              </button>
+            )
+          )}
+          {today.next && !open && (
+            <button className="next" onClick={() => go('today')}>
+              {today.next}
+            </button>
+          )}
+        </header>
+        <Words
+          talk={talk}
+          voice={voice}
+          requests={reading.requests}
+          quiet={place === 'today' && !under}
+          results={!open || talk.answer?.id !== old}
+        />
+        {sheet && (
+          <div className="shelf" data-leaving={!open || undefined}>
+            <Sheet
+              title={sheet.title}
+              scrollKey={sheet.key}
+              tall={tall}
+              onTall={grow}
+              close={() => go('aibo')}
+              back={under ? back : undefined}
+              action={!under && place === 'issues' ? <NewIssue /> : undefined}
+            >
+              {sheet.content}
+            </Sheet>
+          </div>
+        )}
+        <footer className="dock" ref={dock}>
+          <Capsule voice={voice} subject={subject} input={input} />
+          <nav aria-label="주 메뉴">
+            <Tab
+              label="오늘"
+              icon={<CalendarCheck2 />}
+              on={place === 'today'}
+              open={tab('today')}
+              mark={count && open ? String(count) : undefined}
+              hint={count ? `오늘, 확인할 것 ${count}개` : undefined}
+            />
+            <Tab label="이슈" icon={<CircleDot />} on={place === 'issues'} open={tab('issues')} />
+            <Tab
+              label="아이보"
+              icon={
+                face ? <img src={face} alt="" /> : <span className="noface" children={<Mark calm />} />
+              }
+              on={place === 'aibo'}
+              open={tab('aibo')}
+            />
+            <Tab
+              label="작업"
+              icon={<SquareTerminal />}
+              on={place === 'work'}
+              open={tab('work')}
+              state={blocked ? 'blocked' : busy ? 'working' : undefined}
+              hint={blocked ? '작업, 확인 필요' : busy ? '작업, 일하는 중' : undefined}
+            />
+            <Tab
+              label="프로젝트"
+              icon={<LayoutDashboard />}
+              on={place === 'project'}
+              open={tab('project')}
+            />
+          </nav>
+        </footer>
+        {over && (
+          <div className="whole" key={JSON.stringify(over)}>
+            <Suspense fallback={<div className="waiting" role="status" aria-label="여는 중" />}>
+              {over.at === 'session' ? (
+                <Terminal page={over} />
+              ) : over.at === 'view' ? (
+                <View project={over.project} id={over.id} />
+              ) : over.at === 'hand' ? (
+                <HandPage talk={talk} start={!!over.mine} />
+              ) : over.at === 'channels' ? (
+                <Channels page={over} />
+              ) : (
+                <AllIssues />
+              )}
+            </Suspense>
+          </div>
+        )}
+        {toast && (
+          <div className="toast" role="status" key={toast.id}>
+            <span>{toast.text}</span>
+            {toast.undo && (
+              <button
+                onClick={() => {
+                  tell(undefined)
+                  toast.undo!()
+                }}
+              >
+                되돌리기
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </HostProvider>
+  )
+}
+
+function Tab({
+  label,
+  icon,
+  on,
+  open,
+  mark,
+  state,
+  hint
+}: {
+  label: string
+  icon: ReactNode
+  on: boolean
+  open: () => void
+  mark?: string
+  state?: string
+  hint?: string
+}) {
+  return (
+    <button
+      aria-label={hint ?? label}
+      aria-current={on ? 'page' : undefined}
+      data-state={state}
+      onClick={open}
+    >
+      <i>
+        {icon}
+        {mark && <b>{mark}</b>}
+      </i>
+      <span>{label}</span>
+    </button>
+  )
+}

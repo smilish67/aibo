@@ -16,6 +16,8 @@ import { fail, type Module } from '../contract.ts'
 import { Handle, asset, inspectMount, installZip } from './mount.ts'
 import { inspectStudio } from './studio-assets.ts'
 import { voiceStream } from './stream.ts'
+import { engineOf, installVoiceEngine } from '../desktop/voice-engine.ts'
+import { speaking as speakingStyle } from '../assistant/language.ts'
 
 const base = '/api/workspaces/:workspaceId'
 const path = base + '/characters'
@@ -49,6 +51,7 @@ async function worker(url: string | undefined, endpoint: string, init: RequestIn
 export const installCharacters: Module = async (ctx) => {
   const { app, db } = ctx
   const voiceLifetime = new AbortController()
+  installVoiceEngine(ctx)
   let speaking = 0
   app.addHook('preClose', async () => voiceLifetime.abort())
   function voiceSignal(reply: FastifyReply) {
@@ -259,7 +262,18 @@ export const installCharacters: Module = async (ctx) => {
       } catch {
         /* A disconnected optional worker does not disable installed local voices. */
       }
+    // An installed engine starts on demand, so connected already means ready.
+    const engine = pc && !!(await engineOf(ctx)?.connected())
+    if (engine) workerSttReady = true
+    const { language } = await speakingStyle(ctx, actor)
+    const speaks =
+      language === 'ko'
+        ? workerTtsReady || voiceIds.length > 0
+        : engine || workerTtsReady || !!local?.[0].some((v) => v.culture.startsWith(language))
     return {
+      engine,
+      language,
+      speaks,
       workerReady,
       workerSttReady,
       workerTtsReady,
@@ -275,8 +289,48 @@ export const installCharacters: Module = async (ctx) => {
     const signal = voiceSignal(reply)
     const voice = data.voice ?? manifest.voice
     const { text, sessionId, emotion } = data
-    const { voiceId, speed, pitch } = voice
+    const { speed, pitch } = voice
+    let { voiceId } = voice
     let res: Response
+    const { language } = await speakingStyle(ctx, actor)
+    const pc = await operator(db, actor)
+    const remote = await localVoice(ctx, actor)
+    if (pc && !data.voice) {
+      // A character that speaks Japanese needs a Japanese voice, whatever voice
+      // its Korean profile names. The installed engine is its own voice.
+      if (language !== 'ko') {
+        const engine = engineOf(ctx)
+        const awake = await engine?.awake()
+        // The words are read meanwhile. A stranger's voice for the first few would be worse than none.
+        if (awake === 'soon') fail(503, 'voice_waking')
+        const spoken =
+          awake === 'yes'
+            ? await engine!
+                .request('/speak', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ text, sessionId, emotion }),
+                  signal
+                })
+                .catch(() => undefined)
+            : undefined
+        signal.throwIfAborted()
+        if (spoken?.ok)
+          return reply
+            .header('Cache-Control', 'no-store')
+            .type('application/x-ndjson')
+            .send(Readable.from(voiceStream(spoken, sessionId), { objectMode: false }))
+        await spoken?.body?.cancel()
+      }
+      const installed = !/^(Windows|Piper) · /.test(voiceId) ? !remote : language !== 'ko'
+      if (installed) {
+        const match = (await systemVoices(signal).catch(() => [])).find((v) =>
+          v.culture.startsWith(language)
+        )
+        if (match) voiceId = 'Windows · ' + match.name
+        else if (language !== 'ko' || !remote) fail(503, 'voice_language_missing')
+      }
+    }
     if (voiceId.startsWith('Windows · ') || voiceId.startsWith('Piper · ')) {
       if (!(await operator(db, actor))) fail(403, 'operator_only')
       if (speaking >= 2) fail(429, 'voice_busy')
@@ -296,7 +350,7 @@ export const installCharacters: Module = async (ctx) => {
         speaking--
       }
     } else
-      res = await worker(await localVoice(ctx, actor), '/speak', {
+      res = await worker(remote, '/speak', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...data, voice }),
@@ -319,6 +373,14 @@ export const installCharacters: Module = async (ctx) => {
       new Blob([Uint8Array.from(await file.toBuffer())], { type: file.mimetype }),
       'speech.' + file.mimetype.split('/')[1]
     )
+    if (await operator(db, actor)) {
+      const heard = await engineOf(ctx)
+        ?.request('/transcribe', { method: 'POST', body: form, signal })
+        .catch(() => undefined)
+      signal.throwIfAborted()
+      if (heard?.ok) return z.object({ text: z.string().max(32768) }).parse(await heard.json())
+      await heard?.body?.cancel()
+    }
     const res = await worker(await localVoice(ctx, actor), '/transcribe', {
       method: 'POST',
       body: form,

@@ -2,7 +2,7 @@
   --affine-editor-width: 900px;
   --affine-editor-side-padding: 68px;
   --affine-editor-bottom-padding: 30vh;
-  --affine-font-family: 'Pretendard', 'Noto Sans KR', system-ui, sans-serif;
+  --affine-font-family: var(--words);
   --affine-font-base: 16px;
   --affine-line-height: 1.72;
   position: relative;
@@ -18,10 +18,10 @@
   isolation: isolate;
 }
 .aibo-document[data-theme='dark'] {
-  --affine-background-primary-color: #12151b;
-  --affine-background-secondary-color: #1a1f29;
-  --affine-text-primary-color: #e2e6ef;
-  --affine-edgeless-grid-color: #383e4a;
+  --affine-background-primary-color: var(--sheet);
+  --affine-background-secondary-color: var(--raised);
+  --affine-text-primary-color: #e6e6ea;
+  --affine-edgeless-grid-color: #3a3a43;
 }
 .aibo-document *,
 .aibo-document *::before,

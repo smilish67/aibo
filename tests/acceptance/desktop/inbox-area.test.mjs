@@ -6,7 +6,7 @@ import { sql } from '../../../apps/core/db/connect.ts'
 import { button, client, fixture, register, submitted } from '../memory/fixture.mjs'
 
 async function request(t, main = false) {
-  const f = await fixture(t)
+  const f = await fixture(t, [{ name: 'work', args: { action: 'start', title: '문서 점검' } }])
   const { api, root, ctx, project, projectId } = f
   const actor = { ...(await api('/api/auth/me')), workspaceId: root.split('/').at(-1), role: 'owner' }
   const areaId = main ? 'main' : (await api(project + '/areas', 'POST', { name: '검토' })).id
@@ -37,8 +37,7 @@ async function inbox(t, main = false) {
   await page.setViewportSize({ width: 600, height: 400 })
   const active = page.locator('.d-desk:visible')
   await expect(active).toHaveAttribute('data-area', 'main')
-  await page.keyboard.press('Control+t')
-  await submitted(page, f.project + '/tabs', () => button(page, '웹 브라우저').click(), 'PUT')
+  await submitted(page, f.project + '/tabs', () => page.keyboard.press('Control+t'), 'PUT')
   const draft = active.getByLabel('웹 주소', { exact: true })
   await draft.fill('작성 중인 주소')
   const original = await f.api(f.project + '/tabs')
@@ -98,8 +97,7 @@ test('Retry from a second area reveals an approved main session and preserves th
   const area = await api(project + '/areas', 'POST', { name: '편집' })
   await button(page, '편집 작업공간').click()
   await expect(active).toHaveAttribute('data-area', area.id)
-  await page.keyboard.press('Control+t')
-  await submitted(page, project + '/tabs', () => button(page, '웹 브라우저').click(), 'PUT')
+  await submitted(page, project + '/tabs', () => page.keyboard.press('Control+t'), 'PUT')
   await draft.fill('편집 중인 주소')
   await submitted(page, path, () => nav.press('Enter'), 'GET')
   await page.route('**' + path, (r) => r.fulfill({ status: 503, json: { code: 'unavailable' } }), {
@@ -120,7 +118,7 @@ test('A stale archived anchor cannot send the user to an unrelated board', async
   // Normal archival rejects pending challenges. Simulate an inconsistent older row without a WS event.
   await ctx.db.rows(sql`UPDATE session_anchors SET status='archived' WHERE id=${anchorId}`)
   await link.click()
-  await expect(stage).toContainText('처리할 요청이 없습니다.')
+  await expect(stage).toContainText('기다리는 일이 없어요')
   await expect(nav.locator('em')).toHaveCount(0)
   assert.deepEqual(await api(path), [])
   await page.keyboard.press('Escape')
@@ -153,7 +151,7 @@ test('A late session lookup cannot undo rejection and archive', { timeout: 30000
     assert.equal(blocked.code, 'challenge_pending')
     await api(approval, 'POST', { decision: 'reject' })
     await api(archive, 'PATCH', { status: 'archived' })
-    await expect(stage).toContainText('처리할 요청이 없습니다.')
+    await expect(stage).toContainText('기다리는 일이 없어요')
   } finally {
     release.resolve()
   }

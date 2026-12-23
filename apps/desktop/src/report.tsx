@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Id, type BoardCard } from '@aibo/protocol'
 import { useReportMarkdown } from '@aibo/work-ui'
 import { saveFile } from './documents/files'
@@ -58,7 +58,7 @@ function Contents({ headings, jump }: { headings: string[]; jump: (index: number
               {label || '제목 없음'}
             </button>
           ))}
-          {!matches.length && <small role="status">일치하는 제목이 없습니다.</small>}
+          {!matches.length && <small role="status">일치하는 제목이 없어요.</small>}
         </nav>
       )}
     </div>
@@ -123,18 +123,46 @@ type Props = {
 }
 
 export function Report({ id, title, source, download, children, result }: Props) {
-  const { notify } = useHost()
+  const { notify, open } = useHost()
   const article = useRef<HTMLElement>(null)
-  const { content, headings, ready } = useReportMarkdown(source)
+  // Only a native, private project report has a trusted, ordered source list.
+  // Text from arbitrary Markdown cannot direct navigation or supply an ID.
+  const issueCell = useCallback(
+    (text: string, index: number) => {
+      if (!result?.personal || result.payload.basis !== 'project') return
+      const sources = result.payload.sources
+      const item = Array.isArray(sources) ? sources[index] : undefined
+      if (
+        item?.kind !== 'issue' ||
+        typeof item.title !== 'string' ||
+        !/^[A-Z][A-Z0-9]{0,9}-[1-9]\d{0,8}$/u.test(text) ||
+        !item.title.startsWith(text + ' · ') ||
+        !Id.safeParse(item.id).success
+      )
+        return
+      return (
+        <button
+          type="button"
+          className="d-report-issue"
+          aria-label={text + ' 이슈 열기'}
+          onClick={() => open('issue', item.id, result.projectId)}
+        >
+          {text}
+        </button>
+      )
+    },
+    [result, open]
+  )
+  const { content, headings, ready } = useReportMarkdown(source, issueCell)
   const [manual, setManual] = useState(false)
   const copyField = useRef<HTMLTextAreaElement>(null)
   const copyButton = useRef<HTMLButtonElement>(null)
   function jump(index: number) {
     const target = article.current?.querySelectorAll<HTMLElement>('[data-heading]')[index]
-    if (!target) return notify('해당 제목을 찾지 못했습니다.')
+    if (!target) return notify('해당 제목을 찾지 못했어요.')
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: 'start' })
-    target.animate([{ backgroundColor: '#554c98' }, { backgroundColor: 'transparent' }], {
+    target.animate([{ backgroundColor: '#ffffff24' }, { backgroundColor: 'transparent' }], {
       duration: 2500
     })
   }
@@ -159,7 +187,7 @@ export function Report({ id, title, source, download, children, result }: Props)
     try {
       await navigator.clipboard.writeText(source)
       setManual(false)
-      notify('마크다운을 복사했습니다.')
+      notify('마크다운을 복사했어요.')
     } catch {
       setManual(true)
       copyField.current?.select()

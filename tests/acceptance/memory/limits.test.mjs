@@ -9,7 +9,13 @@ import { fixture } from './fixture.mjs'
 // Exercise the real file writer past both limits. Advance only the scheduler date
 // so the test account's short-lived session stays valid throughout the run.
 test('T6.1 · 승인한 규칙이 25,000바이트와 200줄을 넘으면 온전한 최신 줄만 유지', async (t) => {
-  const { api, root, project, projectId, home, ctx, at } = await fixture(t)
+  const { api, root, project, projectId, home, ctx, at } = await fixture(
+    t,
+    Array.from({ length: 440 }, (_, i) => ({
+      name: 'remember',
+      args: { topic: 'item_' + Math.floor(i / 2) }
+    }))
+  )
   const questions = root + '/arcadia/questions'
   const night = at('03:00')
   const short = (i) => '항상 항목' + i + ' 요약'

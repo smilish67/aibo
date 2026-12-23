@@ -75,10 +75,10 @@ function consentError(reply: FastifyReply, status: number, mobile = false) {
   // Only fixed, same-origin links. Do not reflect codes, state or provider messages.
   const message =
     status === 400
-      ? '연결 요청이 만료되었거나 로그인한 기기가 다릅니다.'
+      ? '연결 요청이 만료되었거나 로그인한 기기가 달라요.'
       : status === 503
-        ? 'Google에 연결할 수 없습니다. 잠시 후 다시 시도하세요.'
-        : 'Google 계정을 연결하지 못했습니다.'
+        ? 'Google에 연결할 수 없어요. 잠시 후 다시 시도하세요.'
+        : 'Google 계정을 연결하지 못했어요.'
   return reply
     .code(status)
     .header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")

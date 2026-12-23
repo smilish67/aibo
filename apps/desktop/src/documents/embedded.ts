@@ -79,7 +79,7 @@ export function linkedPage(options: Options) {
       targetId !== parentId &&
       Id.safeParse(targetId).success &&
       documents().some((doc) => doc.id === targetId)
-    if (!allowed()) throw Error('연결된 문서를 열 수 없습니다.')
+    if (!allowed()) throw Error('연결된 문서를 열 수 없어요.')
     const key = prefix(scope, targetId) + crypto.randomUUID()
     if (closing.has(targetId)) await closing.get(targetId)
     if (signal.aborted) return
@@ -87,7 +87,7 @@ export function linkedPage(options: Options) {
     const first = await client.request<PageData>(detail, { signal })
     if (signal.aborted) return
     if (!allowed() || first.id !== targetId || first.archivedAt)
-      throw Error('연결된 문서를 열 수 없습니다.')
+      throw Error('연결된 문서를 열 수 없어요.')
     const wrap = document.createElement('section')
     wrap.dataset.aiboEmbedded = targetId
     wrap.ariaLabel = '포함된 문서'
@@ -126,7 +126,7 @@ export function linkedPage(options: Options) {
       const finish = async () => {
         try {
           if (session.dirty && !(await session.flush()) && !lifetime.aborted)
-            notify('포함한 문서를 저장하지 못했습니다. 이 창에서 원본을 다시 열어 확인하세요.')
+            notify('포함한 문서를 저장하지 못했어요. 이 창에서 원본을 다시 열어 확인하세요.')
         } finally {
           session.dispose()
           children.delete(session)
@@ -146,12 +146,12 @@ export function linkedPage(options: Options) {
       note.hidden = !lost && !state.message && state.phase === 'ready'
       if (lost) {
         note.textContent =
-          state.phase === 'archived' ? '휴지통에 있는 문서입니다.' : '문서를 볼 수 없습니다.'
+          state.phase === 'archived' ? '휴지통에 있는 문서예요.' : '문서를 볼 수 없어요.'
         stop()
         return
       }
       if (state.phase === 'error') {
-        note.textContent = state.message || '원본을 저장하지 못했습니다.'
+        note.textContent = state.message || '원본을 저장하지 못했어요.'
         const retry = document.createElement('button')
         retry.textContent = '다시 시도'
         retry.onclick = () => void sync?.pull()
@@ -181,8 +181,7 @@ export function linkedPage(options: Options) {
         getBlob: (key) => loadAsset(client, path, key, signal),
         onAttachment: (pending) => sync?.trackAttachment(pending),
         onAttachmentMoved: () => {
-          if (!lifetime.aborted)
-            notify('첨부할 문단이 사라져 원본 문서에서 가장 가까운 곳에 넣었습니다.')
+          if (!lifetime.aborted) notify('첨부할 문단이 사라져 원본 문서에서 가장 가까운 곳에 넣었어요.')
         },
         putBlob: readOnly
           ? undefined

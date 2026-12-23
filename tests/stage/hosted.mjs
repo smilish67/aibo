@@ -1,5 +1,6 @@
 // Optional acceptance test against an isolated instance of the built Core image.
-// Uses a real externally mounted model, GPU worker and, when configured, an Orca test shell.
+// Uses an externally mounted character, GPU voice worker and optional Orca test shell.
+// Assistant decisions and speech text are synthetic throughout.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
@@ -13,6 +14,7 @@ import { orcaHost, pair } from '../../scripts/orca.ts'
 import { throughLab } from './lab-transport.mjs'
 import { startVerification, verificationSite as site } from './verification.mjs'
 import { firstUse } from './onboard.mjs'
+import { authAnchor, checkPlanner, fixtureCommand, syntheticVoice } from './planner-fixture.ts'
 
 const docker = (...args) =>
   execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 1024 * 1024 }).trim()
@@ -23,6 +25,7 @@ const image = process.env.AIBO_STAGE_IMAGE ?? 'aibo-aibo-core'
 const target = process.env.AIBO_ORCA_TEST_WORKTREE
 const preview = process.env.AIBO_PREVIEW === '1'
 const spokenIssue = process.env.AIBO_SPEECH_SPOTLIGHT === '1'
+const scene = spokenIssue ? 'issue' : 'voice'
 const lab = process.env.AIBO_TEST_LAB
 const ip = process.env.AIBO_TEST_IP
 if (lab) {
@@ -60,9 +63,7 @@ const cid = docker(
   ...(preview
     ? [
         '--mount',
-        'type=bind,source=' +
-          resolve('.cache/mobile-preview') +
-          ',target=/aibo/apps/mobile/dist,readonly'
+        'type=bind,source=' + resolve('apps/mobile/dist') + ',target=/aibo/apps/mobile/dist,readonly'
       ]
     : []),
   ...(lab ? [] : ['-p', '127.0.0.1::4310']),
@@ -76,7 +77,7 @@ const cid = docker(
   'HOST=' + (lab ? ip : '0.0.0.0'),
   '-e',
   'VOICE_URL=http://aibo-voice-worker:8000',
-  image
+  ...fixtureCommand(image, scene)
 )
 let browser, socket, host, tunnel
 try {
@@ -100,6 +101,7 @@ try {
   async function call(url, body, method = body ? 'POST' : 'GET') {
     const r = await fetch(address + url, {
       method,
+      redirect: 'error',
       headers: { origin: address, cookie, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body && JSON.stringify(body)
     })
@@ -126,7 +128,11 @@ try {
     cardType: 'material',
     payload: { title: '표기 원칙', summary: '지명은 제작진이 확정한 표기로 통일해요.' }
   })
-  if (spokenIssue) await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
+  const issue = spokenIssue
+    ? await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
+    : undefined
+  if (spokenIssue) assert.equal(issue.issueKey, 'DR-1')
+  const anchor = await authAnchor(api, base, p, scene)
   const sound = await call(base + '/voice/speak', {
     sessionId: randomUUID(),
     text: spokenIssue ? '지금 남은 이슈를 확인해 주세요.' : '안녕하세요. 오늘 회의 일정을 확인합니다.',
@@ -175,7 +181,7 @@ try {
       )
         logs.push(msg.text().slice(0, 220))
     })
-    await page.goto(mobile ? '/mobile/?field=1' : '/')
+    await page.goto(mobile ? '/mobile/' : '/')
     return { page, deviceId }
   }
   async function shot(page, name) {
@@ -215,48 +221,64 @@ try {
   console.log('Mounted external character in desktop + mobile')
   await desktop.close()
 
-  // Count each actual speaking sample once. Re-reading a 1 Hz meter on a
-  // shorter polling interval would include repeated and post-playback values.
+  // One value for each whole second in which she speaks: pictures drawn, and how loud she got.
   await phone.evaluate(() => {
-    const meter = document.querySelector('.field-meter')
-    const model = document.querySelector('.model')
+    const figure = document.querySelector('.figure')
     const values = []
-    let count = 0
-    const observer = new MutationObserver(() => {
-      const match = meter.textContent.match(/대화 중 평균 [\d.]+ \((\d+)회\)/)
-      if (match && Number(match[1]) > count) {
-        count = Number(match[1])
-        values.push({ fps: Number(model.dataset.fps), mouth: Number(model.dataset.mouth) })
+    let [frames, loud, since, on] = [0, 0, 0, true]
+    requestAnimationFrame(function draw(now) {
+      if (figure.dataset.activity !== 'speaking') since = 0
+      else if (!since) [frames, loud, since] = [0, 0, now]
+      else {
+        frames++
+        loud = Math.max(loud, Number(figure.style.getPropertyValue('--voice')))
+        if (now - since >= 1000) {
+          values.push({ fps: (frames * 1000) / (now - since), mouth: loud })
+          since = 0
+        }
       }
+      if (on) requestAnimationFrame(draw)
     })
-    observer.observe(meter, { childList: true, subtree: true, characterData: true })
     window.measuredSpeech = () => {
-      observer.disconnect()
+      on = false
       return values
     }
   })
-  const micButton = button(phone, '음성 대화 시작')
-  await micButton.click()
-  await button(phone, '녹음 끝내기').waitFor()
-  await delay(Math.floor(1500 + (1000 * (wav.length - 44)) / wav.readUInt32LE(28)))
+  const micButton = button(phone, '마이크 켜기')
+  const selection = await phone.request.get(base + '/assistant/read-access', { maxRedirects: 0 })
+  assert.equal(selection.status(), 200)
+  checkPlanner((await selection.json()).provider, scene)
+  console.log(
+    'Synthetic assistant rehearsal. Real language understanding requires a separate live model test.'
+  )
   const transcript = phone.waitForResponse((r) => r.url().endsWith('/voice/transcribe'), {
     timeout: 50000
   })
+  const turn = phone.waitForResponse((r) => new URL(r.url()).pathname === root + '/instructions', {
+    timeout: 65000
+  })
   const speech = phone.waitForResponse((r) => r.url().endsWith('/voice/speak'), { timeout: 65000 })
-  await button(phone, '녹음 끝내기').click()
+  // She hears by herself when a sentence is over.
+  await micButton.click()
   const stt = await transcript
   assert.equal(stt.status(), 200)
   const words = (await stt.json()).text
-  assert.match(words, spokenIssue ? /이슈|티켓/ : /(일정|회의|확인)/)
+  // Check the known microphone recording only. The transcript never selects a tool.
+  assert.ok(spokenIssue ? /이슈|티켓/.test(words) : /(일정|회의|확인)/.test(words), 'STT mismatch')
   await shot(phone, 'transcribed')
+  const response = await turn
+  assert.equal(response.status(), 200)
+  const reply = await response.json()
+  assert.ok(reply.text === syntheticVoice, 'Expected the synthetic voice reply from Core')
+  if (spokenIssue)
+    assert.ok(
+      reply.links?.some((link) => link.kind === 'issue' && link.id === issue.id),
+      'Missing issue receipt'
+    )
   assert.equal((await speech).status(), 200)
-  await phone.locator('p.caption').waitFor({ timeout: 20000 })
-  await phone
-    .getByText(/대화 중 평균/)
-    .first()
-    .waitFor()
+  await phone.locator('.subtitle').waitFor({ timeout: 20000 })
   await shot(phone, 'speech')
-  await phone.locator('p.caption').waitFor({ state: 'hidden', timeout: 60000 })
+  await phone.locator('.subtitle').waitFor({ state: 'hidden', timeout: 60000 })
   const values = await phone.evaluate(() => window.measuredSpeech())
   assert.ok(values.length > 0)
   const fps = values.map((m) => m.fps)
@@ -267,22 +289,16 @@ try {
     average: Number((fps.reduce((a, b) => a + b, 0) / fps.length).toFixed(2)),
     peak: Math.max(...values.map((m) => m.mouth))
   }
-  console.log('Browser microphone recording → GPU STT → assistant → GPU voice with Live2D', measurements)
+  console.log('Test recording → GPU STT → synthetic reply → GPU voice with Live2D', measurements)
   assert.ok(measurements.peak > 0.015)
   if (spokenIssue) {
-    await phone.getByRole('complementary', { name: '이슈 상세' }).waitFor({ timeout: 30000 })
-    assert.equal(await phone.locator('p.caption').count(), 0)
+    await phone.locator('.sheet').getByText('DR-1').first().waitFor({ timeout: 30000 })
+    assert.equal(await phone.locator('.subtitle').count(), 0)
     await shot(phone, 'spoken-issue')
-    console.log('Complete spoken issue reply → selected issue in compact work screen')
+    console.log('Synthetic spoken reply → fixture issue in compact work screen')
     await button(phone, '아이보').click()
     await phone.locator('[data-stage=ready]').first().waitFor()
   }
-  const { anchorId } = await api(root + '/instructions', {
-    id: randomUUID(),
-    projectId: p,
-    prompt: '실습용 페이지 확인 작업을 시작해 줘'
-  })
-  const anchor = { id: anchorId }
   const board = { kind: 'board', id: 'board', title: '보드' }
   await api(
     root + '/tabs',
@@ -299,17 +315,16 @@ try {
   const path = root + '/anchors/' + anchor.id + '/browser'
   const result = await api(path, { tabId: 'auth', deviceId: mobile.deviceId })
   assert(result.challengeId)
-  await button(phone, '긴급 확인').click()
-  await button(phone, '인증 승인').waitFor()
+  await phone.getByRole('button', { name: /확인할 것/ }).click()
+  await button(phone, '허용').waitFor()
   await shot(phone, 'approval')
-  await button(phone, '인증 승인').click()
-  const otp = phone.getByLabel('6자리 인증 코드')
-  await otp.fill(randomInt(100000, 1000000).toString())
+  await button(phone, '허용').click()
+  // The sixth digit sends it.
   const posted = phone.waitForResponse((r) => r.url().includes('/api/auth/2fa/'))
-  await button(phone, '코드 전송').click()
+  await phone.getByLabel('인증번호').fill(randomInt(100000, 1000000).toString())
   assert.equal((await posted).status(), 200)
   assert.equal((await api(path)).state, 'injected')
-  assert.equal((await api(root + '/anchors'))[0].status, 'active')
+  assert.equal((await api(root + '/anchors')).find((a) => a.id === anchor.id)?.status, 'active')
   for (let i = 0; i < 12 && confirmed() === 0; i++) await delay(150)
   assert.equal(confirmed(), 1, 'one six-digit DOM event followed by an empty field')
   console.log('Mobile approval → isolated server DOM injection → confirmed input cleared')
@@ -318,24 +333,16 @@ try {
     const secret = docker('exec', cid, 'cat', '/data/.secrets/relay')
     socket = pair(address, secret, p, host)
     await once(socket, 'open')
-    await phone.goto('/mobile/')
-    await button(phone, '프로젝트').click()
-    await button(phone, '오르카 터미널').click()
-    await button(phone, '새 세션').click()
-    const input = phone.getByLabel('명령 입력')
-    await input.fill('git status --short')
-    await button(phone, '명령 전송').click()
-    await phone
-      .getByLabel('터미널 출력')
-      .filter({ hasText: /git status|git:/ })
-      .waitFor()
-    await input.fill('pwd')
-    await button(phone, '명령 전송').click()
-    await phone
-      .getByLabel('터미널 출력')
-      .filter({ hasText: /\/[a-zA-Z0-9._-]+\// })
-      .waitFor()
-    console.log('Real Orca terminal executed commands from the mobile UI')
+    const sessions = root + '/terminal/sessions'
+    const { id } = await api(sessions, {})
+    await api(sessions + '/' + id + '/input', { text: 'pwd', enter: true })
+    let text = ''
+    for (let i = 0; i < 40 && !/\/[a-zA-Z0-9._-]+\//.test(text); i++) {
+      await delay(400)
+      text = (await api(sessions + '/' + id)).text
+    }
+    assert.match(text, /\/[a-zA-Z0-9._-]+\//)
+    console.log('Real Orca terminal executed a command through Core')
   }
   assert.deepEqual(logs, [])
   console.log(

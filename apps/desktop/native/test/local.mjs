@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { connect } from 'node:net'
-import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -55,6 +54,14 @@ test(
       }
       return {
         ...ready[0],
+        async signIn() {
+          // The channel also carries what Core has to say about terminals.
+          const reply = new Promise((resolve) =>
+            child.on('message', (message) => message.id === 1 && resolve(message))
+          )
+          child.send({ id: 1, proof: ready[0].proof, action: 'create' })
+          return reply
+        },
         async close() {
           child.send('close')
           assert.deepEqual(await exit, [0, null])
@@ -70,7 +77,7 @@ test(
     assert.equal((await fetch(origin + '/api/auth/me')).status, 403)
     const response = await fetch(origin, { headers: header(first) })
     assert.equal(response.status, 200)
-    assert.match(response.headers.get('content-security-policy'), /frame-src 'none'/)
+    assert.match(response.headers.get('content-security-policy'), /frame-src 'self';/)
     assert.match(await response.text(), /<html lang="ko" data-aibo-edition="local">/)
     assert.equal(await launch(first.port, join(profile, 'other')), null)
     assert.equal((await fetch(origin + '/health', { headers: header(first) })).status, 200)
@@ -92,20 +99,13 @@ test(
     )
     const page = await context.newPage()
     page.setDefaultTimeout(8000)
+    // The desktop shell opens the owner's session over the private channel.
+    const { token } = await first.signIn()
+    await context.addCookies([
+      { name: 'aibo_session', value: token, url: origin, httpOnly: true, sameSite: 'Lax' }
+    ])
     await page.goto(origin)
-    await page.getByRole('button', { name: /처음이신가요/ }).click()
-    await page.locator('input[name=name]').fill('검수자')
-    await page.locator('input[name=email]').fill(randomUUID() + '@example.invalid')
-    await page
-      .locator('input[name=password]')
-      .fill(randomUUID())
-      .catch(() => {
-        throw Error('Cannot fill password')
-      })
-    await page.keyboard.press('Enter')
     await page.locator('.d-network.online').waitFor()
-    assert.equal(await page.locator('.d-network.online').innerText(), '이 PC')
-    assert.equal(await page.getByTitle('음성 입력', { exact: true }).count(), 0)
     await page.locator('.d-rail').getByTitle('프로젝트 만들기').click()
     await page.getByLabel('프로젝트 이름', { exact: true }).fill('기록실')
     await page.getByText('고급 옵션', { exact: true }).click()

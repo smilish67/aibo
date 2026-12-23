@@ -113,7 +113,7 @@ test('T1.3 · hosted inbox follows the agenda clock and discards obsolete Google
   await started.promise
   mode = 'empty'
   await button('다음 주').click()
-  await view.getByText('예정된 일정이 없습니다.').waitFor()
+  await view.getByText('예정된 일정이 없어요.').waitFor()
   release.resolve()
   await row('첫 계정 문서').waitFor()
   assert.doesNotMatch(await view.innerText(), /늦게 도착한 일정|첫 계정 회의/)

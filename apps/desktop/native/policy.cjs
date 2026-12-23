@@ -41,6 +41,18 @@ function desktop(url, origin) {
   )
 }
 
+// A view Aibo built for the canvas. Core serves it with a policy of its own
+// that takes away its origin and its network.
+function view(url, origin) {
+  return (
+    typeof url === 'string' &&
+    url.startsWith(origin + '/api/workspaces/') &&
+    /^\/api\/workspaces\/[\w.:-]+\/projects\/[\w.:-]+\/views\/[\w.:-]+\/[1-9]\d*$/.test(
+      url.slice(origin.length)
+    )
+  )
+}
+
 function preview(url, origin) {
   if (!URL.canParse(url)) return false
   const target = new URL(url)
@@ -86,4 +98,4 @@ function canCopy(origin, contents, permission, details) {
   )
 }
 
-module.exports = { coreOrigin, desktop, preview, microphone, canCopy }
+module.exports = { coreOrigin, desktop, view, preview, microphone, canCopy }

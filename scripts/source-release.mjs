@@ -39,6 +39,9 @@ const approvedRoot = new Set([
   'LICENSE',
   'NOTICE.md',
   'README.md',
+  'README.ko.md',
+  'README.ja.md',
+  'README.zh.md',
   'compose.yaml',
   'package.json',
   'package-lock.json',
@@ -46,8 +49,11 @@ const approvedRoot = new Set([
   'deploy/.env.example',
   'apps/voice-worker/.dockerignore'
 ])
+/** The icons, drawn by scripts/draw-icons.mjs, and the typeface of the interface with its licence. */
+const pictures =
+  /^apps\/(?:mobile\/public\/icon-\d+\.png|desktop\/native\/icon\.ico|desktop\/public\/PretendardVariable\.woff2)$/
 export function eligible(path) {
-  if (approvedRoot.has(path)) return true
+  if (approvedRoot.has(path) || pictures.test(path)) return true
   if (!/^(apps|deploy|docs|LICENSES|packages|scripts|tests)\/[A-Za-z0-9_@+./-]+$/.test(path))
     return false
   if (
@@ -62,10 +68,12 @@ export function eligible(path) {
   )
     return false
   if (/cubism|\.model3\.|\.motion3\.|\.exp3\.|\.moc3|\.local\.|\.env\b/i.test(path)) return false
-  return /(?:^|\/)LICENSE$|(?:^|[./])Dockerfile(?:\.gpu)?$|\.(?:cjs|mjs|js|css|tsx?|md|txt|sql|py|sh|json|ya?ml|html|webmanifest|svg)$/.test(
+  return /(?:^|\/)LICENSE$|(?:^|[./])Dockerfile(?:\.gpu)?$|\.(?:cjs|mjs|js|css|tsx?|cs|ps1|md|txt|sql|py|sh|json|ya?ml|html|webmanifest|svg)$/.test(
     path
   )
 }
+/** Screenshots for the front page of the repository. Nothing is built from them. */
+const shown = /^docs\/brand\/[A-Za-z0-9.-]+\.(?:png|webp)$/
 function checkedFile(name) {
   const file = resolve(root, name)
   const stat = lstatSync(file)
@@ -82,7 +90,7 @@ function sourceList(useGit) {
   const files = useGit
     ? execFileSync('git', ['ls-files', '--cached', '-z'], { cwd: root, encoding: 'utf8' }).split('\0')
     : checkedFile(manifest).toString().split(/\r?\n/)
-  const list = [...new Set([...files.filter(Boolean), manifest])].sort()
+  const list = [...new Set([...files.filter((name) => name && !shown.test(name)), manifest])].sort()
   for (const name of list) assert(eligible(name), 'Review this source file before distribution: ' + name)
   for (const name of [
     'LICENSE',

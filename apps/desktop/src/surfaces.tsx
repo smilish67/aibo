@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RequestError, post } from '@aibo/client'
 import { WebLink } from '@aibo/work-ui'
 import { Report } from './report'
+import { DraftReport } from './draft'
 import type { BoardCard, Tab } from '@aibo/protocol'
 import {
   ArrowRight,
@@ -92,7 +93,7 @@ export function Browser({
                 onClick={() =>
                   run(
                     () => insert(p, 'material', { title: tab.title, url, summary: url }),
-                    '보드에 링크를 저장했습니다.'
+                    '보드에 링크를 저장했어요.'
                   )
                 }
               >
@@ -124,7 +125,7 @@ export function Browser({
         <div className="d-empty">
           <Icon />
           {vm ? '원격 VM 웹 콘솔의 주소를 입력하세요.' : '주소를 입력해 웹 페이지를 여세요.'}
-          <small>이곳에서 열리지 않는 사이트는 외부 브라우저로 열 수 있습니다.</small>
+          <small>이곳에서 열리지 않는 사이트는 외부 브라우저로 열 수 있어요.</small>
         </div>
       )}
       {manage && (
@@ -204,7 +205,7 @@ function Worker({
 
 // Bound the matrix on large files, retaining unchanged context at both ends.
 export function changes(before: string, after: string) {
-  if (before === after) return '변경된 내용이 없습니다.'
+  if (before === after) return '변경된 내용이 없어요.'
   const a = before.split('\n'),
     b = after.split('\n')
   let first = 0,
@@ -251,7 +252,7 @@ export function Viewer({
   refresh,
   drafts
 }: Surface & { card?: BoardCard; refresh: () => void; drafts: Map<string, TabDraft> }) {
-  const { client, run, writable } = useHost()
+  const { client, run, writable, workspace } = useHost()
   const report = card?.cardType === 'artifact' && card.payload.artifactType === 'document'
   const attachment = report ? '' : string(card?.payload.attachmentId)
   const url = attachment ? path + '/files/' + encodeURIComponent(attachment) : undefined
@@ -321,7 +322,7 @@ export function Viewer({
       if (object) URL.revokeObjectURL(object)
     }
   }, [url, retry])
-  if (!card) return <div className="d-empty">자료가 없거나 접근할 수 없습니다.</div>
+  if (!card) return <div className="d-empty">자료가 없거나 접근할 수 없어요.</div>
   const d = card.payload
   const saved = report
     ? string(d.text)
@@ -353,6 +354,28 @@ export function Viewer({
     </button>
   )
   if (!tab.viewChanges && showReport) {
+    if (
+      report &&
+      card.personal &&
+      d.draft === true &&
+      workspace.role === 'owner' &&
+      card.revision &&
+      typeof d.text === 'string' &&
+      typeof d.title === 'string'
+    )
+      return (
+        <DraftReport
+          key={card.id}
+          card={card}
+          path={path}
+          refresh={refresh}
+          edit={edit}
+          write={write}
+          rename={(title) => patch({ title })}
+        >
+          {changesButton}
+        </DraftReport>
+      )
     return (
       <Report
         result={report ? card : undefined}
@@ -400,7 +423,7 @@ export function Viewer({
                 } finally {
                   refresh()
                 }
-              }, '노트를 저장했습니다.')
+              }, '노트를 저장했어요.')
             }
           >
             <Save />
@@ -436,7 +459,7 @@ export function Viewer({
       )}
       {edit && edit.revision !== card.revision && (
         <button className="d-warning" onClick={() => write(undefined)}>
-          다른 변경이 있습니다 · 내 편집을 버리고 최신 내용 보기
+          다른 변경이 있어요 · 내 편집을 버리고 최신 내용 보기
         </button>
       )}
       {url && !media ? (
@@ -448,7 +471,7 @@ export function Viewer({
       ) : media?.kind === 'video' ? (
         <video src={media.src} controls />
       ) : media?.kind === 'binary' ? (
-        <div className="d-empty">다운로드하여 확인할 수 있는 형식입니다.</div>
+        <div className="d-empty">다운로드하여 확인할 수 있는 형식이에요.</div>
       ) : tab.viewChanges ? (
         <ChangeView before={before} after={body} />
       ) : editable ? (
@@ -584,7 +607,7 @@ export function Terminal({
           const approvalId = e.details.approvalId
           pending.current.set(approvalId, { url: endpoint, body })
           window.setTimeout(() => pending.current.delete(approvalId), 900000)
-          notify('명령 실행은 승인 후 진행됩니다.')
+          notify('명령 실행은 승인 후 진행돼요.')
           go('inbox')
         } else throw e
       }

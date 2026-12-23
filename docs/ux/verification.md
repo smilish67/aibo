@@ -2,13 +2,52 @@
 
 [처음부터 사용해 보기](workflow.md) · [공개 소스 기준](upstream.md) · [핸드오버 13개 과제](../verification.md) · [휴대폰 검증](../field.md)
 
+## 2026년 12월 23일 함께 일하는 화면과 휴대폰
+
+실제 앱을 임시 홈, 루프백만 있는 네트워크, 보이지 않는 화면에서 열어 확인했다. 에이전트는 시험용 프로그램이고, 모델까지 쓴 항목은 따로 적었다.
+
+| 흐름 | 확인한 결과 |
+| --- | --- |
+| [탭과 터미널](../../apps/desktop/native/test/local-tabs.mjs) | 새 탭 메뉴, 웹 로그인 유지, 쓰던 주소와 쓰던 명령의 보존, 자모부터 조합한 한글, 다시 켠 뒤 같은 탭. 조합한 한글의 첫 글자가 사라지던 문제를 여기서 찾아 고쳤다. |
+| [세션](../../apps/desktop/native/test/local-sessions.mjs) | 탭을 닫아도 이어지고, 다시 켜면 나누던 대화로 돌아온다. 아이보가 맡긴 일이 끝나면 알려 준다. |
+| [캔버스](../../apps/desktop/native/test/local-canvas.mjs) | 아이보가 쓴 문서, 스스로 그리는 뷰, 자라는 조사 지도와 접힌 문서. 뷰는 바깥과 통신하지 못한다. |
+| [살아 있는 창](../../apps/desktop/native/test/local-windows.mjs) | 웹, 터미널, 파일을 캔버스에 꺼내고 다시 켜도 같은 자리에 있다. |
+| [휴대폰과 PC](../../apps/desktop/native/test/local-phone.mjs) | QR로 연결하고, 터미널을 휴대폰에서 이어 쓰고 돌려준다. 창을 닫아도 계속되고, 끄면 주소가 사라진다. |
+| [웹 페이지를 대신 쓰기](../../apps/desktop/native/test/local-hand.mjs) | 다른 탭을 보는 동안 페이지를 읽고 쓰고, 보내기 직전에 묻고, 사람이 누르면 손을 뗀다. |
+| [Windows 프로그램을 대신 쓰기](../../apps/desktop/native/test/windows.sh) | 실제 Windows의 보이지 않는 바탕화면에서 시험용 장부, 웹 기술로 만든 채팅 프로그램, 문자표를 읽고 썼다. 마우스와 키보드는 쓰지 않았다. |
+| [창 밖의 아이보](../../apps/desktop/native/test/local-outside.mjs) | 창을 접으면 구석에 나와 답하고 멈추고, 돌아오면 들어간다. 화면을 채운 프로그램 위에는 나오지 않는다. |
+| [휴대폰 앱](../../tests/acceptance/mobile/phone.test.mjs) | 아이폰 크기의 Chromium에서 대화, 이슈, 작업, 문서와 뷰, 알림 신청, 오프라인 전달. |
+
+Gemini Neon (High)으로는 조사 지도, 뷰 만들기, 사진과 PDF 읽기, 웹 페이지와 Windows 프로그램 대신 쓰기를 따로 해 보았다. [실제 아이폰](../field.md), Windows의 알림과 한글 입력기는 아직 확인하지 않았다.
+
+## 2026년 12월 21일 대화에서 저장까지
+
+로그인된 AGY의 `gemini-4-neon-high`와 검수용 계정·임시 DB를 사용했다. 각 시간은 특정 실행에서 요청을 보낸 뒤 잰 값이다. 사용자 파일이나 실제 채널에는 접근하지 않았다. 저장 내용은 화면과 Core에서 다시 확인했다.
+
+| 부탁 | 확인한 결과 |
+| --- | --- |
+| [이슈와 파일을 대조해 발표 초안 열기](../../tests/stage/agent-comparison.mjs) | 이슈가 먼저 강조되고, 사용자가 허용한 뒤 파일 내용이 같은 요청의 모델에 전달됐다. 별도 검수자가 다른 표현과 숫자로 요청했을 때 131개와 46개의 차이 85개를 먼저 말했다. 약 34초에 두 장소와 두 출처를 담은 개인 초안이 열렸다. 키보드로 고친 내용이 저장됐고 공유 문서는 0개였다. |
+| [문서 수정과 스레드에 답하기](../../tests/stage/document-channel.mjs) | 기존 문서의 특정 문구를 고치면서 같은 문서의 버전이 한 번 증가했다. 수정까지 50.4초, 이어서 채널 글에 21.9초, 답글에 11.8초가 걸렸다. 다른 멤버의 권한으로 글과 답글이 각각 한 건인지 확인했다. |
+| [오르카와 새 터미널](../../tests/stage/agent-terminal.mjs) | 실제 오르카에 연결한 검수용 워크트리와 연결하지 않은 임시 폴더를 별도로 확인했다. 연결 상태를 조회한 뒤 발화하고 Linux Electron에서 한 번만 셸을 열었다. 자동 입력은 없었고 다시 불러와도 셸이 중복 실행되지 않았다. |
+| [자막과 재생 중단](../../tests/stage/spoken-turn.mjs) | 모델 발화, Windows 한국어 합성, 브라우저 오디오 신호, 자막, 정지, 서버의 재생 위치 수신과 후속 질문을 확인했다. 한 실행에서는 5.08초 중 1.41초에 끊었다. 출력은 음소거했고 600×400 자막 배치는 고정된 도구 호출로 별도 검사했다. |
+
+위 실험은 지정한 장면을 확인한 기록이다. 실제 스피커·마이크와 GPU, 실제 Google 계정, 5G 휴대폰은 각각 [#17](https://github.com/smilish67/aibo/issues/17), [#20](https://github.com/smilish67/aibo/issues/20), [#21](https://github.com/smilish67/aibo/issues/21)에서 추적한다.
+
+데스크톱을 빌드한 WSL에서 아래 명령을 개별 실행한다. 각 명령은 선택한 모델의 사용량을 소모한다. 터미널 검사는 네이티브 앱 의존성과 런타임, 오르카에 등록한 전용 검수 워크트리가 필요하다. 발화 검사는 Windows 한국어 음성을 사용한다.
+
+```sh
+node --import tsx tests/stage/agent-comparison.mjs --generate
+node --import tsx tests/stage/document-channel.mjs --generate
+xvfb-run -a node --import tsx tests/stage/agent-terminal.mjs --generate-linked
+node --import tsx tests/stage/spoken-turn.mjs --generate
+```
+
 ## 2026년 12월 20일 연결과 복구 검사
 
 - **대화 모델과 제작소** · 로그인된 WSL의 AGY에서 Gemini Neon (High)을 선택해 [두 가지 요청](../../tests/stage/brain.mjs)을 보냈다. 짧은 한국어 응답이 왔다. 제작소에서는 이름·말투·첫인사와 다섯 감정의 연결 초안을 받았고 저장 전 캐릭터가 그대로 남았다. 모델을 잘못 고른 뒤 다시 연결해도 터미널 설정을 유지했다.
 - **음성 입력** · [시험 마이크와 임시 서버](../../tests/acceptance/desktop/voice-recovery.test.mjs)를 사용했다. 음성 합성 없이도 받아쓰기가 됐다. 입력 중 다른 작업공간으로 이동하거나 직접 글을 고치면 늦은 결과를 버렸다. 창을 숨긴 뒤 권한이 도착했을 때와 마이크 연결이 끊겼을 때 녹음이 종료됐다.
 - **Windows 음성 출력** · 임시 프로필에서 Windows 한국어 음성으로 짧은 문장을 합성했다. 22,050Hz 오디오를 디코딩하고 자막 복원과 표정 값, 65개 프레임 순서를 확인했다. 설치된 캐릭터로 답변을 재생하고 중지한 다음 다시 재생해 렌더러에 적용된 입 모양 값과 무음 복귀를 확인했다. 출력은 음소거했다. 개인 음성 모델의 음질과 실물 마이크는 이 시험에 포함하지 않았다.
 - **Google** · [모의 계정으로 연결을 바꿔](../../apps/core/test/security.test.ts) 이전에 요청한 일정이 새 받은 편지함과 비서 답변에 남지 않는지 확인했다. 아이보 로그인이 바뀌면 이전 계정의 일정·문서와 Google 연결 안내를 함께 숨긴다. 실제 동의 화면과 Drive 권한은 시험용 Google 계정으로 확인해야 한다.
-- **모바일 후보** · [휴대폰 확인 절차](../field.md)에 따라 확인할 사항 중 받아쓰기 취소, 인증 요청 만료와 화면 복귀는 격리한 Chromium에서 시험했다. 실제 망과 기기 성능은 [실환경 검증 보드](https://github.com/users/smilish67/projects/7/views/3)에서 추적한다.
 
 ## 먼저 볼 곳
 

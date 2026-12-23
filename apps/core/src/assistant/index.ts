@@ -1,4 +1,8 @@
-import { randomUUID } from 'node:crypto'
+import { visibility, type ScopeProof } from './source-history.ts'
+import { installDrafts } from './drafts.ts'
+import { installReadAccess } from './read-access.ts'
+import { createHash, randomUUID } from 'node:crypto'
+import { PassThrough } from 'node:stream'
 import { z } from 'zod'
 import {
   Id,
@@ -12,30 +16,33 @@ import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
 import { access, projectRoot, audience, lockProject, inArea } from '../desk/access.ts'
 import { announceCard, board, insertCard } from '../desk/board.ts'
-import { sessionIntent, runSession } from './sessions.ts'
 import { digest, membership } from '../security/identity.ts'
-import { embedded } from '../desktop/host.ts'
 import { message, replyToMention } from '../work/messages.ts'
 import { mentionAnswer } from './mentions.ts'
-import { inference, modelMayRead, projectRules, scrub, type Inference, type Dialogue } from './model.ts'
-import { summary, projectIssues, quoted, type Answer } from './grounding.ts'
-import { personal } from './personal.ts'
-import {
-  findReport,
-  StaleReview,
-  presentation,
-  substantial,
-  localReport,
-  localReview,
-  report,
-  contentForModel
-} from './reports.ts'
-import { command } from './commands.ts'
-import { resolveSubject } from './subject.ts'
-import { workAction, isIssueReview } from './actions.ts'
-import { browse, browserRequest } from '../browser/index.ts'
-import { selectedMaterials } from './materials.ts'
-import { produce } from './artifacts.ts'
+import { inference, scrub, type Inference, type Dialogue } from './model.ts'
+import type { Answer } from './grounding.ts'
+import { StaleReview } from './reports.ts'
+import type { IssuePage } from './issue-briefing.ts'
+import { planner, type Planner } from './brain-tools.ts'
+import { answered, earlierTurns, installConversation, saveTurn } from './conversation.ts'
+import { perform, activeSession } from './perform.ts'
+import { feedback, conversationKey, respond, seat, type Emit } from './progress.ts'
+import { onlookers, type Seen } from './onlookers.ts'
+import { conversationTurns, type TurnControl } from './turns.ts'
+import { runDelegation } from './delegation.ts'
+import { embedded, operator } from '../desktop/host.ts'
+import { PcError } from '../desktop/pc.ts'
+import { viaPhone } from '../desktop/door.ts'
+import { phoneAccess } from '../desktop/phone.ts'
+import { workSessions } from '../desktop/work-sessions.ts'
+import { addressesIn } from '../browser/addresses.ts'
+import { installStyle } from './style.ts'
+import { installAsks } from './asks.ts'
+import { installLanguage } from './language.ts'
+import { installPreviews } from './page-preview.ts'
+import { Touch } from './hands.ts'
+import { live } from './live.ts'
+import { handedOver } from './subject.ts'
 
 const prompt = z
   .string()
@@ -48,34 +55,15 @@ const request = z.strictObject({
   projectId: Id,
   prompt,
   blockIds: z.array(Id).max(256).default([]),
-  subject: AssistantSubject.optional()
+  subject: AssistantSubject.optional(),
+  delegation: z.strictObject({ kind: z.enum(['issue', 'thread']), id: Id }).optional()
 })
-type Input = z.infer<typeof request>
-export type AssistantTools = {
-  read?: (a: Actor, p: string, prompt: string) => Promise<Answer | undefined>
+type Input = z.infer<typeof request> & {
+  /** The app speaks to Aibo about something it looks after. Nobody asked anything. */
+  news?: true
 }
-const scope = (a: Actor, p: string) =>
-  digest(JSON.stringify([a.workspaceId, a.user.id, p, ...(a.areaId ? [a.areaId] : [])]))
-const memoStart = /^(?:메모|보드(?:에)?\s*(?:추가|저장|메모)|노트)\s*[:：]\s*([\s\S]+)/u
-const memoEnd =
-  /^([\s\S]{1,4096}?)(?:을|를)?\s*(?:보드에\s*(?:저장|남겨|추가)|메모해)\s*(?:해)?\s*(?:줘|주세요|둬)?[.!?]?$/u
-function memo(s: string) {
-  const value = (
-    memoStart.exec(s)?.[1] ??
-    memoEnd.exec(s)?.[1] ??
-    (/^https?:\/\/[^\s]+$/.test(s) ? s : undefined)
-  )?.trim()
-  if (!value) return
-  const link = z
-    .url({ protocol: /^https?$/ })
-    .max(4096)
-    .safeParse(value)
-  if (link.success) {
-    const u = new URL(link.data)
-    if (u.username || u.password) fail(400, 'private_link')
-    return { title: u.hostname, url: u.href }
-  }
-  return { title: value.split('\n')[0].slice(0, 80), text: value }
+export type AssistantTools = Partial<import('./terminal.ts').TerminalTools> & {
+  read?: (a: Actor, p: string, task: 'status') => Promise<Answer | undefined>
 }
 async function writeMemo(
   ctx: Context,
@@ -117,7 +105,11 @@ async function select(ctx: Context, a: Actor, p: string, ids: string[]) {
 }
 async function notify(ctx: Context, a: Actor, p: string, answer: Answer, requestId?: string) {
   const { text, anchorId, target } = answer
-  await ctx.security.publish(audience(a), {
+  // The words reach every place where the person has this conversation open. Only the
+  // place they were asked at follows Aibo around.
+  const device = { ...audience(a), deviceId: a.deviceId }
+  const everywhere = seat(a) === a.deviceId ? device : audience(a)
+  await ctx.security.publish(everywhere, {
     type: 'aibo:reply',
     requestId,
     links: answer.links,
@@ -127,7 +119,7 @@ async function notify(ctx: Context, a: Actor, p: string, answer: Answer, request
     anchorId
   })
   if (target)
-    await ctx.security.publish(audience(a), {
+    await ctx.security.publish(device, {
       type: 'aibo:spotlight',
       ...(requestId ? { requestId } : {}),
       areaId: a.areaId ?? 'main',
@@ -136,326 +128,355 @@ async function notify(ctx: Context, a: Actor, p: string, answer: Answer, request
       durationMs: spotlightDuration
     })
 }
+const signalled = (error: unknown) => (error as Error | undefined)?.name === 'AbortError'
 function prune<K, V>(map: Map<K, V>, max: number) {
   while (map.size > max) map.delete(map.keys().next().value!)
 }
-export function assistant(tools: AssistantTools = {}, engine?: Inference): Module {
+export function assistant(tools: AssistantTools = {}, engine?: Inference, decide?: Planner): Module {
   return async (ctx) => {
     const model = engine ?? inference(ctx)
+    const choose: Planner =
+      decide ??
+      (engine
+        ? async (a, d) => {
+            const text = await engine(a, {
+              prompt: d.prompt,
+              history: d.history,
+              context: d.style ?? '',
+              fallback: '',
+              references: []
+            })
+            return text ? { name: 'reply', text } : null
+          }
+        : planner(ctx))
+    const readSession = installReadAccess(ctx)
+    const playback = feedback(ctx)
+    const pages = new Map<string, { page: IssuePage; at: number }>()
+    const pageKey = (sid: string, reportId: string) => sid + '/report/' + reportId
     const history = new Map<string, Dialogue['history']>()
-    const last = new Map<string, { link: AssistantLink; at: number }>()
-    const cache = new Map<string, { hash: string; work: Promise<Answer>; expires: number }>()
-    const pending = new Map<string, Promise<unknown>>()
+    const last = new Map<string, { link?: AssistantLink; page?: IssuePage; at: number }>()
+    const cache = new Map<
+      string,
+      { sid: string; hash: string; work?: Promise<Answer>; proof?: ScopeProof; expires: number }
+    >()
+    const turns = conversationTurns()
+    const ask = installAsks(ctx)
+    const looking = onlookers()
+    installLanguage(ctx)
+    installPreviews(ctx)
+    // A test or a hosted model supplies its own planner. On a PC with an agent
+    // installed, the agent itself is Aibo.
+    const companion = !decide && !engine && embedded() ? live(ctx) : undefined
+    const closing = new Set<() => void>()
+    ctx.app.addHook('preClose', async () => {
+      for (const over of closing) over()
+      turns.close()
+    })
+    installStyle(ctx)
+    installDrafts(ctx)
+    installConversation(
+      ctx,
+      (actor, project) => {
+        const sid = conversationKey(actor, project)
+        turns.clear(sid)
+        choose.clear?.(sid)
+        companion?.clear(sid)
+        playback.clear(sid)
+        for (const v of cache.values()) if (v.sid === sid) v.work = undefined
+        history.delete(sid)
+        last.delete(sid)
+        for (const key of pages.keys()) if (key.startsWith(pageKey(sid, ''))) pages.delete(key)
+      },
+      readSession.settings
+    )
     async function answer(
       a: Actor,
       data: Input,
       sessionId: string,
-      foreground: boolean
+      foreground: boolean,
+      control: TurnControl,
+      emit?: Emit
     ): Promise<Answer> {
+      const { signal } = control
+      const reading = readSession(a, signal, emit)
+      const foregroundStream: Emit | undefined = emit
+        ? (frame) => {
+            if (
+              control.current() ||
+              frame.type === 'release' ||
+              frame.type === 'read-access' ||
+              frame.type === 'answered'
+            )
+              emit(frame)
+          }
+        : undefined
+      const scopedModel: Inference = async (actor, dialogue) => {
+        signal.throwIfAborted()
+        await activeSession(ctx, a, data.projectId)
+        if (!(await reading.valid())) return null
+        const response = await model(actor, { ...dialogue, recipient: await reading.destination() })
+        if (!(await reading.valid())) return null
+        signal.throwIfAborted()
+        await activeSession(ctx, a, data.projectId)
+        return response
+      }
       const { projectId: p, prompt: text, blockIds } = data
-      const sid = scope(a, p) + '/' + a.deviceId,
-        topic = history.get(sid) ?? []
-      let cards: BoardCard[] = []
-      let excerpts = false
-      let rememberDialogue = false
-      let privateReply = false
-      let spokenContext: string | undefined
+      const sid = conversationKey(a, p)
+      const topic = (history.get(sid) ?? []).slice()
+      const previous = control.overlapping ? undefined : last.get(sid)
+      const prior = previous && Date.now() - previous.at < 900000 ? previous : undefined
+      const visible = data.subject?.kind === 'report' ? data.subject.id : undefined
+      const stored = visible ? pages.get(pageKey(sid, visible)) : undefined
+      const issuePage = visible
+        ? stored && Date.now() - stored.at < 900000
+          ? stored.page
+          : undefined
+        : prior?.page
       const record = async (role: 'user' | 'assistant' | 'tool', body: string) =>
         p && ctx.hooks.transcript?.(a, sessionId, { role, text: scrub(body), projectId: p })
-      const web = browserRequest(text)
-      await record('user', web ? '브라우저에서 웹 주소 확인 요청' : text)
-      async function resolve(): Promise<Answer> {
-        // Explicit navigation never becomes a material prompt or model input.
-        // This also protects a URL when the client still has a previous selection.
-        if (web) {
-          if (!p) return { text: '웹 탭을 열 프로젝트를 먼저 열어 주세요.' }
-          await record('tool', '허용된 브라우저 주소와 세션 확인')
-          return browse(ctx, a, p, sessionId, web)
-        }
-        // A concrete issue key names the target of the review. An older
-        // selection from another view must not substitute a different task.
-        if (p && isIssueReview(text)) {
-          const action = await workAction(ctx, a, p, sessionId, text)
-          if (action) {
-            privateReply = true
-            await record('tool', '지정한 이슈 검토')
-            return action
-          }
-        }
-        const context =
-          p && data.subject && !blockIds.length
-            ? await resolveSubject(ctx, a, p, sessionId, text, data.subject)
-            : undefined
-        if (context && 'answer' in context) {
-          await record('tool', '함께 보는 항목을 확인')
-          return context.answer
-        }
-        const prior = last.get(sid)
-        const nearby = prior && Date.now() - prior.at < 900000 ? prior.link : undefined
-        if (!context && p) {
-          const found = await findReport(ctx, a, p, text, nearby)
-          if (found) return found
-        }
-        const native =
-          !context &&
-          (await command(
+      await activeSession(ctx, a, p)
+      if (blockIds.length) await select(ctx, a, p, blockIds)
+      const { masked, addresses } = addressesIn(text)
+      let nominate: ((topic: string) => Promise<boolean>) | undefined
+      const bindCandidate = (offer: NonNullable<typeof nominate>) => {
+        nominate = offer
+      }
+      if (p)
+        await ctx.hooks.transcript?.(a, sessionId, {
+          // Nobody's words. They must not teach Aibo anything about the person.
+          role: data.news ? 'tool' : 'user',
+          text: scrub(masked),
+          projectId: p,
+          ...(!data.news && !data.delegation && !blockIds.length && !addresses.length
+            ? { bindCandidate }
+            : {})
+        })
+      let resolved: Answer
+      let restricted = true
+      let display: ScopeProof | undefined
+      let finalContext: string | undefined
+      let link: AssistantLink | undefined
+      let page: IssuePage | undefined
+      let clearReference = false
+      let own: Awaited<ReturnType<NonNullable<typeof companion>['run']>>
+      try {
+        if (
+          (own = await companion?.run(a, p, {
+            id: sessionId,
+            text,
+            news: data.news,
+            addresses,
+            tools,
+            // The agent itself looks into what is handed to it, and says what it found.
+            subject: data.delegation ? await handedOver(ctx.db, a, data.delegation) : data.subject,
+            blockIds,
+            last: prior?.link,
+            page: issuePage,
+            model: scopedModel,
+            scope: sid,
+            history: topic,
+            signal,
+            emit: foregroundStream,
+            feedback: playback,
+            ask,
+            reading,
+            record: (name) => record('tool', '아이보 도구 · ' + name),
+            saveMemo: (id, project, value) =>
+              writeMemo(ctx, a, project, id, { title: value.slice(0, 80), text: value }),
+            recall: () => earlierTurns(ctx, a, p)
+          }))
+        ) {
+          resolved = own.answer
+          restricted = false
+          link = own.link
+          page = own.page
+        } else if (data.news) fail(409, 'companion_unavailable')
+        else if (data.delegation) {
+          control.release()
+          resolved = await runDelegation(
             ctx,
             a,
-            p || undefined,
+            p,
             sessionId,
-            text,
-            (project, value) =>
-              writeMemo(ctx, a, project, sessionId, { title: value.slice(0, 80), text: value }),
-            nearby
-          ))
-        if (native) {
-          await record('tool', '아이보에서 확인한 결과')
-          return native
-        }
-        if (!p) {
-          const result = await model(a, {
-            prompt: text,
-            references: [],
-            fallback: '',
-            context: '',
-            history: topic
-          })
-          rememberDialogue = !!result
-          return {
-            text:
-              result ||
-              '아이보에서 프로젝트나 채널을 만들 수 있어요. 대화 모델은 아이보 설정에서 연결할 수 있어요.'
-          }
-        }
-        if (context) {
-          cards = [context.card]
-          excerpts = !!context.card.personal
-        } else if (blockIds.length) {
-          const originals = await select(ctx, a, p, blockIds)
-          cards = await selectedMaterials(ctx, a, p, originals)
-          // Personal results can contain excerpts from local attachments even when
-          // the user is selecting a report a second time.
-          excerpts = cards.some((card, i) => card !== originals[i] || !!card.personal)
-        }
-        const note = memo(text)
-        if (note && !context && !blockIds.length) return writeMemo(ctx, a, p, sessionId, note)
-        const task = sessionIntent(text)
-        if (task) {
-          // A resumed turn can read private material that was never in this request.
-          // Keep the recap out of subsequent model history and memory indexing.
-          privateReply = true
-          const result = await runSession(ctx, a, p, sessionId, task, cards, excerpts, model, tools.read)
-          if (result.anchorId)
-            await record('tool', result.links?.[0]?.kind === 'report' ? '세션 결과 확인' : '세션 확인')
-          return result
-        }
-        const form = presentation(text)
-        const structured = form === 'report'
-        const output =
-          form === 'speech' ||
-          (structured && !text.includes('\n') && !/(?:저장|올려|붙여|아티팩트|도구|앱|자막)/u.test(text))
-            ? undefined
-            : await produce(ctx, a, p, sessionId, text, cards, model, excerpts)
-        if (output) {
-          if (output.target) await record('tool', '작업 결과를 보드에 저장')
-          return output
-        }
-        if (!cards.length) {
-          const action = await workAction(ctx, a, p, sessionId, text)
-          if (action) {
-            await record(
-              'tool',
-              action.anchorId
-                ? '세션에서 후속 작업 검토'
-                : text.startsWith('스레드 위임:')
-                  ? '스레드 검토'
-                  : '이슈 작업 확인'
-            )
-            return action
-          }
-          // A new turn can still locate a previously discussed item by
-          // name, without carrying private selections across messages.
-          const title = /^(.+?)\s+자료(?:를)?\s*찾아\s*(?:줘|주세요|줄래)[?.!]?$/u.exec(text)?.[1].trim()
-          if (title) {
-            privateReply = true
-            const matches = (await select(ctx, a, p, [])).filter((c) => c.payload.title === title)
-            if (!matches.length) return { text: '이 프로젝트에서 그 제목의 자료를 찾지 못했어요.' }
-            const result = quoted(matches, text)
-            if (matches.length === 1) return result
-            return {
-              text: '같은 제목의 자료가 여러 개 있어요. 열어 볼 자료를 골라 주세요.',
-              links: result.links
-            }
-          }
-          const personalReply = await personal(ctx, a, p, text)
-          if (personalReply) {
-            privateReply = true
-            await record('tool', '개인 Google 자료 조회 요청')
-            return personalReply
-          }
-          const read = await tools.read?.(a, p, text)
-          if (read) return read
-          const issue = await projectIssues(ctx, p, text)
-          if (issue) {
-            if (form !== 'speech' && issue.links?.length && (structured || issue.links.length >= 4)) {
-              const rows = issue.text.split('\n')
-              const lines = rows.map((s) => s.replace(/\|/gu, '\\|'))
-              return report(
-                ctx,
-                a,
-                p,
-                sessionId,
-                text,
-                '# 이슈 현황\n\n' +
-                  rows.length +
-                  '건의 이슈를 확인했어요.\n\n' +
-                  lines.map((l) => '- ' + l).join('\n'),
-                [],
-                'project',
-                issue.links
-              )
-            }
-            return issue
-          }
-          if (
-            /(?:내|이|전체)?\s*보드|카드|자료\s*목록/.test(text) ||
-            (structured && /(?:자료|메모|문서|노트|비교표)/u.test(text))
-          ) {
-            const all = await select(ctx, a, p, [])
-            const matches = all.filter(
-              (c) =>
-                typeof c.payload.title === 'string' &&
-                c.payload.title.length > 1 &&
-                text.includes(c.payload.title)
-            )
-            const available = all.filter((c) => !c.personal && c.cardType !== 'anchor')
-            cards.push(...(matches.length ? matches : structured ? available : all))
-            excerpts ||= cards.some((c) => c.personal)
-            if (!cards.length) return quoted([], text)
-          }
-        }
-        const fallback = cards.length
-          ? quoted(cards, text)
-          : {
-              text: embedded()
-                ? '아이보의 브레인에서 답변을 받지 못했어요. 아이보 설정에서 대화 에이전트와 모델을 확인하고, 선택한 환경의 터미널에서 로그인 상태를 확인해 주세요.'
-                : '지금은 보드와 이슈를 직접 조회할 수 있어요. “남은 이슈 알려 줘” 또는 “메모: 회의 준비”처럼 요청해 보세요. 자유 대화에는 서버의 대화 모델 연결이 필요해요.'
-            }
-        // Only material the requester can read is eligible. Private channels,
-        // Drive and character-owned session goals never enter a report adapter.
-        if (
-          cards.some(
-            (c) => ['thread', 'drive'].includes(String(c.payload.refType)) || c.cardType === 'anchor'
+            { ...data.delegation, instruction: masked },
+            scopedModel,
+            sessionId,
+            reading
           )
-        )
-          return fallback
-        async function local() {
-          const extractTasks =
-            form !== 'speech' &&
-            blockIds.length > 0 &&
-            /(?:질문|남은\s*일|해야\s*할\s*일|미완료|할\s*일|TODO|체크리스트)/iu.test(text) &&
-            /(?:정리|추려|뽑아|모아|찾아|확인|알려|보여)/u.test(text)
-          const body = extractTasks
-            ? localReview(cards, text)
-            : structured || (form === 'auto' && substantial(fallback.text) && cards.length > 1)
-              ? localReport(cards, text)
-              : undefined
-          return body ? report(ctx, a, p, sessionId, text, body, cards, 'selection') : fallback
+          link = resolved.links?.[0]
+          await record('tool', '검토 결과 확인')
+        } else {
+          const outcome = await perform(ctx, a, p, sessionId, {
+            text: masked,
+            addresses,
+            tools,
+            gitStatus: tools.read,
+            subject: data.subject,
+            blockIds,
+            last: prior?.link,
+            page: issuePage,
+            model: scopedModel,
+            control,
+            scope: sid,
+            history: topic,
+            signal,
+            emit: foregroundStream,
+            feedback: playback,
+            choose,
+            reading,
+            nominate: async (topic) => control.current() && !!nominate && (await nominate(topic)),
+            record: (name) => record('tool', '아이보 도구 · ' + name),
+            saveMemo: (id, project, value) =>
+              writeMemo(ctx, a, project, id, { title: value.slice(0, 80), text: value })
+          })
+          resolved = outcome.answer
+          restricted = outcome.restricted || addresses.length > 0
+          if (!addresses.length) display = outcome.display
+          const pending = cache.get(sessionId)
+          if (pending && outcome.scopeProof) pending.proof = outcome.scopeProof
+          finalContext = outcome.finalContext
+          link = outcome.link
+          page = outcome.page
+          clearReference = outcome.clearReference
         }
-        if (!modelMayRead(cards, excerpts)) return local()
-        const references = cards
-          .slice(0, 24)
-          .map((c) => (structured ? contentForModel(c) : summary(c).slice(0, 1200)))
-        const rules = await projectRules(ctx, a, p)
-        const result = await model(a, {
-          prompt: text,
-          references,
-          fallback: fallback.text,
-          ...(structured ? { purpose: 'report' as const } : {}),
-          context: rules,
-          history: topic
-        })
-        if (!result) return local()
-        rememberDialogue = !excerpts
-        const clarification =
-          result.trim().length < 175 &&
-          /(?:[?？]$|알려\s*주세요|확인할 수 없|보내\s*주세요|필요해요|검색하지 못)/u.test(result.trim())
-        if (
-          form !== 'speech' &&
-          (substantial(result) || (structured && !clarification && result.trim().length > 90))
-        ) {
-          spokenContext = result
-          return report(ctx, a, p, sessionId, text, result, cards, 'model')
-        }
-        const target = cards.find(
-          (c) =>
-            typeof c.payload.title === 'string' &&
-            c.payload.title.length > 1 &&
-            result.includes(c.payload.title)
-        )
-        return {
-          text: result,
-          target: target ? { tabId: 'board', blockId: target.id } : fallback.target
+      } catch (error) {
+        if (!(error instanceof StaleReview)) throw error
+        resolved = {
+          text: '검토 중에 자료나 세션이 바뀌어 결과를 저장하지 않았어요. 현재 자료를 확인해 주세요.'
         }
       }
-      const resolved: Answer = await resolve().catch((error) => {
-        if (error instanceof StaleReview)
-          return {
-            text: '검토 중에 자료나 세션이 바뀌어 결과를 저장하지 않았어요. 현재 자료를 확인해 주세요.'
-          }
-        throw error
-      })
-      await membership(ctx.db, a, a.workspaceId, true, p || undefined)
-      if (resolved.links?.length === 1 || resolved.links?.[0]?.kind === 'report') {
-        last.set(sid, { link: resolved.links[0], at: Date.now() })
+      signal.throwIfAborted()
+      await activeSession(ctx, a, p)
+      if (page?.reportId) {
+        pages.set(pageKey(sid, page.reportId), { page, at: Date.now() })
+        prune(pages, 200)
+      }
+      if (control.current() && (link || page)) {
+        last.set(sid, { link, page, at: Date.now() })
         prune(last, 200)
-      } else last.delete(sid)
+      } else if (control.current() && clearReference) last.delete(sid)
+      // Streaming clients opt into live guidance. Other API consumers still
+      // receive one scoped spotlight per request and decide which to follow.
+      if (emit && !control.current()) resolved = { ...resolved, target: undefined, reveal: false }
       if (resolved.target)
         await record('tool', '참조 ' + resolved.target.tabId + ' ' + (resolved.target.blockId ?? ''))
-      const restricted =
-        privateReply ||
-        !!resolved.anchorId ||
-        excerpts ||
-        cards.some((c) => ['thread', 'drive'].includes(String(c.payload.refType)))
-      await record('assistant', restricted ? '선택한 자료를 확인하고 답변했습니다.' : resolved.text)
-      // Retain only turns already shared with the answer model. A later question
-      // must never export terminal output, notes, lookups or delegated work.
-      if (rememberDialogue && !restricted) {
-        topic.push(
-          { role: 'user', content: scrub(text) },
-          { role: 'assistant', content: scrub(spokenContext ?? resolved.text).slice(0, 8000) }
-        )
+      if (!own) restricted ||= !!resolved.anchorId
+      await record('assistant', restricted ? '선택한 자료를 확인하고 답변했어요.' : resolved.text)
+      if (!restricted && control.current()) {
+        topic.push(...(data.news ? [] : [{ role: 'user' as const, content: scrub(text) }]), {
+          role: 'assistant',
+          content: scrub(finalContext ?? resolved.text).slice(0, 8000)
+        })
         history.set(sid, topic.slice(-10))
         prune(history, 200)
       }
+      signal.throwIfAborted()
+      try {
+        await saveTurn(
+          ctx,
+          a,
+          p,
+          {
+            id: data.id,
+            prompt: data.news ? '' : text,
+            reply: resolved,
+            restricted: restricted && !display,
+            access: display,
+            own: !!own,
+            trail: own?.trail
+          },
+          signal
+        )
+      } catch {
+        await ctx.security
+          .publish(
+            { ...audience(a), ...{ deviceId: a.deviceId } },
+            {
+              type: 'auth:notice',
+              label: '새 대화 기록을 저장하지 못했어요. 저장 공간을 확인해 주세요.'
+            }
+          )
+          .catch(() => {})
+      }
+      signal.throwIfAborted()
       if (p) await notify(ctx, a, p, resolved, foreground ? data.id : undefined)
       return resolved
     }
-    async function dispatch(a: Actor, d: Input, foreground = false) {
-      const sid = scope(a, d.projectId)
+    // A person who put the PC and the phone away hears from Aibo on the phone.
+    const phone = phoneAccess(ctx)
+    phone?.hooks.waiting.push((userId) => looking.asking(userId).length)
+    async function write(a: Actor, p: string, tag: string, body: string) {
+      if (!phone?.on) return
+      const row = await ctx.db
+        .one<{ name: string }>(
+          sql`SELECT name FROM characters WHERE workspace_id=${a.workspaceId} AND is_active=1`
+        )
+        .catch(() => undefined)
+      await phone.notify(a.user.id, { title: row?.name ?? '아이보', body, tag, to: 'aibo/' + p })
+    }
+    const carry =
+      (a: Actor, p: string, emit: Emit): Emit =>
+      (frame) => {
+        emit(frame)
+        if (frame.type !== 'ask' || !phone?.on) return
+        const { id, title, detail } = frame
+        // Whoever is there answers within a moment.
+        setTimeout(() => {
+          if (looking.waits(id))
+            void write(a, p, 'ask-' + id, [title, detail].filter(Boolean).join('\n'))
+        }, 2500).unref()
+      }
+    async function dispatch(a: Actor, d: Input, foreground = false, emit?: Emit) {
+      const sid = conversationKey(a, d.projectId)
       const id = 'turn-' + digest(sid + '\\n' + d.id)
       const hash = digest(JSON.stringify(d))
       const existing = cache.get(id)
       if (existing && existing.expires > Date.now()) {
-        if (existing.hash !== hash) fail(409, 'idempotency_conflict')
-        return existing.work
+        if (!existing.work || existing.hash !== hash) fail(409, 'idempotency_conflict')
+        const result = await existing.work
+        if (
+          existing.proof &&
+          !(await visibility(ctx, a, d.projectId, readSession.settings)(existing.proof))
+        )
+          fail(409, 'idempotency_conflict')
+        return result
       }
-      const job = async () => answer(a, d, id, foreground)
-      const work = (pending.get(sid) ?? Promise.resolve()).then(job, job)
-      cache.set(id, { hash, work, expires: Date.now() + 900000 })
+      const about = {
+        id: d.id,
+        prompt: d.news ? '' : d.prompt,
+        by: a.deviceId,
+        workspaceId: a.workspaceId,
+        userId: a.user.id,
+        projectId: d.projectId,
+        areaId: a.areaId
+      }
+      const shown = companion && looking.begin(sid, about, emit)
+      const work = turns.run(sid, (control) =>
+        answer(a, d, id, foreground, control, shown ? carry(a, d.projectId, shown.emit) : emit)
+      )
+      void work.then(
+        (result) => {
+          shown?.end(result)
+          // What the app itself brought up has a notification of its own.
+          if (shown && !d.news && result.text) void write(a, d.projectId, 'turn-' + sid, result.text)
+        },
+        (error) =>
+          shown?.end({
+            failed:
+              typeof error?.code === 'string' ? error.code : signalled(error) ? 'stopped' : 'failed'
+          })
+      )
+      cache.set(id, { sid, hash, work, expires: Date.now() + 900000 })
       prune(cache, 1000)
-      pending.set(sid, work)
       try {
         return await work
       } catch (error) {
-        cache.delete(id)
+        if (cache.get(id)?.work === work) cache.delete(id)
         throw error
-      } finally {
-        if (pending.get(sid) === work) pending.delete(sid)
       }
     }
-    async function deliver(a: Actor, d: Input) {
-      const { text, anchorId, links, reveal } = await dispatch(a, d, true)
+    async function deliver(a: Actor, d: Input, emit?: Emit) {
+      const { text, anchorId, links, reveal } = await dispatch(a, d, true, emit)
       return InstructionResult.parse({
         id: d.id,
         text,
@@ -464,20 +485,134 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         reveal
       })
     }
-    ctx.app.post('/api/workspaces/:workspaceId/instructions', async (req) => {
+    ctx.app.post('/api/workspaces/:workspaceId/instructions', async (req, res) => {
       const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
       const a = await ctx.security.actor(req, workspaceId, true)
       if (a.role === 'guest') fail(403, 'forbidden')
       const data = request.pick({ id: true, prompt: true }).strict().parse(req.body)
-      return deliver(a, { ...data, projectId: '', blockIds: [] })
+      return respond(req, res, (emit) => deliver(a, { ...data, projectId: '', blockIds: [] }, emit))
     })
-    ctx.app.post(projectRoot + '/instructions', async (req) => {
+    ctx.app.post(projectRoot + '/instructions', async (req, res) => {
       const { actor, projectId } = await access(ctx, req)
       if (actor.role === 'guest') fail(403, 'forbidden')
       const input = request.parse(req.body)
       if (input.projectId !== projectId) fail(400, 'wrong_project')
-      if (input.subject && input.blockIds.length) fail(400, 'conflicting_subject')
-      return deliver(actor, input)
+      // Open issues and conversations are independent from the attached cards.
+      // Open pages and reports are cards already, so the client includes them once.
+      if (
+        input.blockIds.length &&
+        (input.subject?.kind === 'document' || input.subject?.kind === 'report')
+      )
+        fail(400, 'conflicting_subject')
+      if (input.delegation && (input.subject || input.blockIds.length)) fail(400, 'conflicting_subject')
+      return respond(req, res, (emit) => deliver(actor, input, emit))
+    })
+    ctx.app.post(projectRoot + '/companion', async (req, res) => {
+      const { actor, projectId } = await access(ctx, req)
+      if (actor.role === 'guest') fail(403, 'forbidden')
+      const { action, id, ...said } = z
+        .union([
+          z.strictObject({ action: z.enum(['warm', 'stop', 'news']), id: Id.optional() }),
+          request.omit({ projectId: true, delegation: true }).extend({ action: z.literal('say') })
+        ])
+        .parse(req.body)
+      const sid = conversationKey(actor, projectId)
+      if (action === 'say') {
+        // For whoever watches: the answer comes there, so the line need not stay open. A phone may
+        // sleep meanwhile, and may ask again when it does not know whether it was heard.
+        if (!companion || !id || !('prompt' in said)) fail(409, 'no_companion')
+        if (!(await answered(ctx, actor, projectId, id)))
+          void deliver(actor, { ...said, id, projectId } as Input).catch(() => {})
+        return { ok: true }
+      }
+      if (action === 'news') {
+        if (!companion || !id) fail(400, 'invalid_action')
+        // Aibo speaks up where the person is.
+        const away = !viaPhone(req.raw) && phone?.present() && !(await phone.hooks.atPc())
+        if (away || companion.busy(sid)) fail(409, 'conversation_busy')
+        const prompt = await companion.news(actor, projectId)
+        if (!prompt) fail(404, 'no_news')
+        return respond(req, res, (emit) =>
+          deliver(actor, { id, projectId, prompt, blockIds: [], news: true }, emit)
+        )
+      }
+      if (action === 'stop') return { ok: !!companion?.interrupt(sid) }
+      return { ok: !!(await companion?.warm(actor, projectId, sid).catch(() => false)) }
+    })
+    ctx.app.get('/api/workspaces/:workspaceId/assistant/asks', async (req, res) => {
+      const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
+      res.header('cache-control', 'no-store')
+      const { user } = await ctx.security.actor(req, workspaceId)
+      return looking.asking(user.id, workspaceId)
+    })
+    // How the page looks that Aibo has in hand.
+    ctx.app.get(projectRoot + '/companion/sight', async (req, res) => {
+      const { actor, projectId } = await access(ctx, req)
+      if (actor.role === 'guest') fail(403, 'forbidden')
+      const { width, last } = z
+        .object({
+          width: z.coerce.number().int().min(160).max(1600).default(640),
+          last: z.string().max(80).optional()
+        })
+        .parse(req.query)
+      const seen = await companion?.sight(conversationKey(actor, projectId), width)
+      res.header('cache-control', 'no-store')
+      const name = seen && createHash('sha256').update(seen.image).digest('base64url')
+      // A phone on the road need not load what it shows already.
+      if (!seen || name === last) return res.code(204).send()
+      res.header('x-aibo-sight', name)
+      if (seen.at) res.header('x-aibo-hand', seen.at.x + ',' + seen.at.y)
+      return res.type('image/jpeg').send(seen.image)
+    })
+    // The person does something on it themself, on the picture they have of it on their phone.
+    ctx.app.post(projectRoot + '/companion/hand', async (req, res) => {
+      const { actor, projectId } = await access(ctx, req)
+      if (!(await operator(ctx.db, actor))) fail(403, 'operator_only')
+      const step = Touch.parse(req.body)
+      res.header('cache-control', 'no-store')
+      const done = companion?.touch(conversationKey(actor, projectId), step)
+      if (!done) fail(409, 'nothing_in_hand')
+      try {
+        return (await done) ?? {}
+      } catch (error) {
+        if (!(error instanceof PcError)) throw error
+        fail(409, error.message === 'closed' ? 'nothing_in_hand' : error.message)
+      }
+    })
+    // What Aibo is doing in this project, for every device the person looks from.
+    ctx.app.get(projectRoot + '/companion/watch', async (req, res) => {
+      const { actor, projectId } = await access(ctx, req)
+      if (actor.role === 'guest') fail(403, 'forbidden')
+      const stream = new PassThrough()
+      const write = (text: string) => {
+        if (!stream.destroyed && !stream.writableEnded) stream.write(text)
+      }
+      const show = (frame: Seen) => write(JSON.stringify(frame) + '\n')
+      const leaving = [
+        looking.watch(conversationKey(actor, projectId), actor.deviceId, show),
+        looking.onAsks(actor.user.id, () => show({ type: 'changed', at: 'asks' })),
+        workSessions(ctx)?.onChange(() => show({ type: 'changed', at: 'sessions' }))
+      ]
+      // An empty line shows both ends that the other one is still there.
+      const pulse = setInterval(() => {
+        write('\n')
+        void activeSession(ctx, actor, projectId).catch(() => stream.end())
+      }, 15000)
+      const over = () => {
+        closing.delete(over)
+        clearInterval(pulse)
+        for (const leave of leaving) leave?.()
+        stream.end()
+      }
+      req.raw.once('close', over)
+      stream.once('close', over)
+      closing.add(over)
+      write('\n')
+      return res
+        .type('application/x-ndjson')
+        .header('cache-control', 'no-store')
+        .header('x-accel-buffering', 'no')
+        .send(stream)
     })
     ctx.hooks.canvas = async (a, event) => {
       const p = event.projectId
@@ -518,7 +653,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference): Modul
         projectId: p || undefined,
         label: '아이보가 스레드에 답장'
       })
-      const answer = await mentionAnswer(ctx, a, p, source)
+      const answer = await mentionAnswer(ctx, a, p, source, model)
       const posted = await replyToMention(ctx, a, source, p, answer)
       // The channel has already received its message. Workspace-only recaps
       // have no project for a spotlight, session or project transcript.

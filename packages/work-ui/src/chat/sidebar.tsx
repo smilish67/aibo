@@ -97,7 +97,7 @@ function GroupForm({ close, room }: { close: () => void; room?: Room }) {
           폴더 이름
           <input name="name" data-autofocus required maxLength={50} />
         </label>
-        <small>이 기기에서만 보이는 폴더입니다. 대화 멤버는 그대로 유지됩니다.</small>
+        <small>이 기기에서만 보이는 폴더예요. 대화 멤버는 그대로 유지돼요.</small>
         <button className="aw-primary">만들기</button>
       </form>
     </Overlay>
@@ -198,7 +198,7 @@ function Group({
       sections: Object.fromEntries(Object.entries(prefs.sections).filter(([key]) => key !== id)),
       placement: Object.fromEntries(Object.entries(prefs.placement).filter(([, value]) => value !== id))
     })
-    notify(name + ' 폴더를 해제했습니다. 대화는 그대로 남아 있습니다.', async () => {
+    notify(name + ' 폴더를 해제했어요. 대화는 그대로 남아 있어요.', async () => {
       update((current) => {
         if (current.groups.some((g) => g.id === id)) return {}
         const groups = current.groups.slice()
@@ -401,6 +401,9 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
         { id: 'dm', name: '다이렉트 메시지' },
         { id: 'solo', name: 'Solo' }
       ]
+  // An empty section is a heading with nothing under it. New conversations of any
+  // kind start from one button.
+  const always = (id: string) => focusing || id === 'channel' || id.startsWith('group:')
   const place = (r: Room) => (focusing ? home(r) : prefs.placement[r.id] || home(r))
   const matches = rooms.filter(
     (r) =>
@@ -427,6 +430,16 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
       <div className="bz-side-head">
         <div>
           <strong>대화</strong>
+          {!focusing && (
+            <button
+              className="bz-end"
+              aria-label="대화 폴더 만들기"
+              title="대화 폴더 만들기"
+              onClick={() => show(true)}
+            >
+              <FolderPlus />
+            </button>
+          )}
           <button aria-label="대화 환경설정" title="대화 환경설정" onClick={settings}>
             <Settings2 />
           </button>
@@ -482,34 +495,29 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
             {matches.map((r) => (
               <RoomButton room={r} key={r.id} />
             ))}
-            {!matches.length && <small>일치하는 대화가 없습니다.</small>}
+            {query && (
+              <button onClick={() => explore('search', undefined, query)}>
+                <Search />
+                메시지에서 ‘{query}’ 찾기
+              </button>
+            )}
           </>
         ) : (
-          sections.map((g) => (
-            <Group
-              key={g.id}
-              {...g}
-              all={rooms.filter(
-                (r) => !r.archivedAt && place(r) === g.id && (!prefs.hidden[r.id] || r.unreadCount)
-              )}
-              expand={() => expand(g.id)}
-            />
-          ))
-        )}
-        {!focusing && !expanded && !query && (
-          <button onClick={() => show(true)}>
-            <FolderPlus />
-            대화 폴더 만들기
-          </button>
+          sections.map((g) => {
+            const all = rooms.filter(
+              (r) => !r.archivedAt && place(r) === g.id && (!prefs.hidden[r.id] || r.unreadCount)
+            )
+            return all.length || always(g.id) ? (
+              <Group key={g.id} {...g} all={all} expand={() => expand(g.id)} />
+            ) : null
+          })
         )}
       </div>
-      <div className="bz-side-foot">
-        <button onClick={() => expand('all')}>모든 대화 · {rooms.length}</button>
-        <button onClick={() => explore('search')}>
-          <Search />
-          메시지 검색
-        </button>
-      </div>
+      {rooms.some((r) => r.archivedAt || prefs.hidden[r.id]) && (
+        <div className="bz-side-foot">
+          <button onClick={() => expand('all')}>모든 대화 · {rooms.length}</button>
+        </div>
+      )}
       {group && <GroupForm close={() => show(false)} />}
     </nav>
   )

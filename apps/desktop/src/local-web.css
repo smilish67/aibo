@@ -1,37 +1,225 @@
-.d-local-web .d-toolbar {
+.d-local-web {
+  position: relative;
+  background: var(--sheet);
+}
+.d-web-bar {
+  display: flex;
+  align-items: center;
   gap: 2px;
-  padding: 5px 8px;
+  flex: none;
+  height: 42px;
+  padding: 0 8px;
 }
-.d-local-web .d-toolbar button {
-  padding: 5px;
+.desktop .d-web-bar > button,
+.desktop .d-web-more > button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
 }
-.d-local-web .d-toolbar input {
-  margin: 0 3px;
-  padding-inline: 9px;
-  min-width: 60px;
-  direction: ltr;
+.d-web-address {
+  position: relative;
+  flex: 1;
+  min-width: 90px;
+  margin: 0 6px;
 }
-.d-local-web .d-toolbar input[aria-invalid='true'] {
-  border-color: #ffcb83;
+.desktop .d-web-address input {
+  width: 100%;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 15px;
+  border: 1px solid transparent;
+  background: var(--fill);
+  font-size: 13px;
 }
-.d-local-web > p {
-  padding: 5px 10px;
+.desktop .d-web-address input:focus {
+  background: var(--sheet);
+  border-color: var(--line-strong);
+  outline: 0;
 }
-.d-local-web > .d-empty {
-  min-height: 0;
-  padding: 8px;
-  gap: 6px;
-  overflow: auto;
+.desktop .d-web-address input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.d-web-progress {
+  position: absolute;
+  inset: auto 14px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--ink), transparent) 0 0 / 40% 100% no-repeat;
+  animation: web-progress 1.1s linear infinite;
+}
+@keyframes web-progress {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
+}
+.d-web-suggest {
+  position: absolute;
+  z-index: 8;
+  inset: 36px 0 auto;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--float);
+}
+.desktop .d-web-suggest button {
+  display: flex;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  gap: 10px;
+  justify-content: flex-start;
+}
+.desktop .d-web-suggest button:is([aria-selected='true'], :hover) {
+  background: var(--fill-hover);
+}
+.d-web-suggest small {
+  margin-left: auto;
+  max-width: 45%;
+}
+.d-web-suggest :is(img, .d-site),
+.d-web-tiles :is(img, .d-site) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+.d-site {
+  display: inline-grid;
+  place-items: center;
+  font: 650 10px/1 system-ui;
+  color: hsl(var(--hue) 85% 88%);
+  background: hsl(var(--hue) 40% 32%);
+}
+.d-web-more {
+  position: relative;
+}
+.d-web-more .desktop-menu {
+  position: absolute;
+  inset: 34px 0 auto auto;
+  width: 208px;
+}
+.d-web-zoom {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 10px;
+  height: 34px;
+}
+.d-web-zoom button:first-of-type {
+  margin-left: auto;
+}
+.d-web-find {
+  position: relative;
+  flex: none;
+  height: 42px;
+}
+.d-web-find .d-find {
+  inset: 4px 10px auto auto;
+  box-shadow: none;
 }
 .d-web-slot {
   flex: 1;
   min-height: 0;
+  /* The page is a card in the sheet. The native view over it is as round (web.cjs). */
+  margin: 0 6px 6px;
+  border-radius: 8px;
+  outline: none;
+  background: var(--raised);
+  overflow: hidden;
 }
-@container (max-width: 300px) {
-  .d-local-web .d-toolbar {
-    padding: 3px;
-  }
-  .d-local-web .d-toolbar button {
-    padding: 3px;
-  }
+/* The page itself lies over it. This is seen while a menu is open, and on the canvas. */
+.d-web-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+  pointer-events: none;
+}
+.d-local-web > [role='alert'] {
+  padding: 8px 16px;
+}
+.d-web-start {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 26px;
+  padding: 32px 24px 12vh;
+}
+.d-web-start > * {
+  width: 100%;
+  max-width: 680px;
+}
+.d-web-servers {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.desktop .d-web-servers button {
+  justify-content: flex-start;
+  height: 44px;
+  padding: 0 16px;
+  gap: 11px;
+  border-radius: 0;
+}
+.d-web-servers i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.d-web-servers small {
+  margin-left: auto;
+}
+.d-web-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+.d-web-tiles > div {
+  position: relative;
+}
+.desktop .d-web-tiles button:first-child {
+  width: 100%;
+  height: 106px;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 16px;
+  background: var(--fill);
+  font-size: 12.5px;
+}
+.desktop .d-web-tiles button:first-child:hover {
+  background: var(--fill-hover);
+}
+.d-web-tiles span {
+  max-width: 100%;
+}
+.d-web-tiles :is(img, .d-site) {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+.desktop .d-web-forget {
+  position: absolute;
+  inset: 5px 5px auto auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  opacity: 0;
+}
+.d-web-tiles > div:is(:hover, :focus-within) .d-web-forget {
+  opacity: 1;
+}
+.d-web-forget svg {
+  width: 13px;
 }

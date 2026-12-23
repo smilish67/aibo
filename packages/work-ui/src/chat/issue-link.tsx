@@ -109,9 +109,7 @@ export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
         <Trash2 aria-hidden />
         <span>
           {value.issueKey} 삭제됨 · {value.projectName} 프로젝트 휴지통
-          {chat.room.viewerGuest
-            ? '에 있습니다. 멤버에게 복원을 요청하세요.'
-            : '에서 복원할 수 있습니다.'}
+          {chat.room.viewerGuest ? '에 있어요. 멤버에게 복원을 요청하세요.' : '에서 복원할 수 있어요.'}
         </span>
       </span>
     )
@@ -129,7 +127,7 @@ export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
     return (
       <span className="bz-issue" data-issue-status="unavailable">
         <Link2Off aria-hidden />
-        연결된 이슈를 볼 수 없습니다.
+        연결된 이슈를 볼 수 없어요.
       </span>
     )
 

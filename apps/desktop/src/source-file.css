@@ -1,0 +1,52 @@
+.sf {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet);
+}
+.sf header {
+  flex: none;
+  padding: 9px 18px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.sf pre {
+  flex: 1;
+  margin: 0;
+  padding: 10px 0 40vh;
+  overflow: auto;
+  outline: 0;
+  tab-size: 2;
+  font:
+    13px/1.6 'Cascadia Mono',
+    'JetBrains Mono',
+    Consolas,
+    D2Coding,
+    monospace;
+  letter-spacing: normal;
+}
+.sf code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  font: inherit;
+  padding-right: 24px;
+  white-space: pre;
+}
+.sf i {
+  display: inline-block;
+  width: 58px;
+  padding-right: 18px;
+  text-align: right;
+  font-style: normal;
+  color: #6f6f79;
+  user-select: none;
+  border-left: 3px solid transparent;
+}
+.sf [data-changed] i {
+  border-color: var(--ok);
+}
+.sf [data-changed] {
+  background: color-mix(in srgb, var(--ok) 8%, transparent);
+}

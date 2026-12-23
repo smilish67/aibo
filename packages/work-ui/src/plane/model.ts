@@ -166,7 +166,7 @@ export type Editor = {
   accept?: { id: string; done?: () => void }
 }
 export const validTitle = (value: string) =>
-  !value.trim() ? '제목을 입력하세요.' : value.length > 255 ? '제목은 255자까지 입력할 수 있습니다.' : ''
+  !value.trim() ? '제목을 입력하세요.' : value.length > 255 ? '제목은 255자까지 입력할 수 있어요.' : ''
 export const day = (date = new Date(), timeZone?: string) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone }).format(date)
 export const plusDays = (iso: string, n: number) =>

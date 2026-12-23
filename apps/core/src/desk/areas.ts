@@ -62,6 +62,37 @@ async function insert(tx: Query, a: Actor, p: string, area: ProjectArea) {
 function base(dataRoot: string, a: Actor, p: string, id: string) {
   return resolve(dataRoot, 'projects', a.user.id, p, id)
 }
+// A project's folder is something its owner opens in other apps, so it carries the
+// project's name. An existing folder of that name is left alone.
+async function claim(dataRoot: string, a: Actor, p: string, id: string, names: string[]) {
+  const root = process.env.AIBO_WORK_ROOT
+  if (!root || !isAbsolute(root)) {
+    const path = base(dataRoot, a, p, id)
+    await mkdir(path, { recursive: true, mode: 0o700 })
+    return path
+  }
+  const name =
+    names
+      .join(' ')
+      .normalize('NFC')
+      .replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[. ]+|[. ]+$/g, '')
+      .slice(0, 60) || '프로젝트'
+  await mkdir(root, { recursive: true })
+  for (let n = 1; n < 1000; n++) {
+    const path = join(root, n === 1 ? name : name + ' ' + n)
+    try {
+      await mkdir(path)
+      return path
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+  fail(409, 'folder_exists')
+}
+const projectName = async (tx: Query, p: string) =>
+  String((await tx.one(sql`SELECT name FROM projects WHERE id=${p}`))?.name ?? '')
 async function validateHost(id: string, folder?: string) {
   const linux = folder && /^\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)(\\|$)/i.exec(folder)
   if (linux) id = 'wsl:' + linux[1]
@@ -82,9 +113,9 @@ export async function prepareFirst(
   const current = await getArea(tx, a, p, 'main')
   if (current) return current
   const directory = input?.directory
-  const folder = directory ? await selectedFolder(directory) : base(root, a, p, 'main')
-  const host = await validateHost(input?.host ?? 'local', folder)
-  if (!directory) await mkdir(folder, { recursive: true, mode: 0o700 })
+  const chosen = directory && (await selectedFolder(directory))
+  const host = await validateHost(input?.host ?? 'local', chosen)
+  const folder = chosen ?? (await claim(root, a, p, 'main', [await projectName(tx, p)]))
   const area: ProjectArea = { ...plain, folder, host, kind: directory ? 'folder' : 'managed' }
   await insert(tx, a, p, area)
   return area
@@ -113,7 +144,9 @@ export async function createArea(
     branch: null
   }
   if (pc) {
-    area.folder = input.directory ? await selectedFolder(input.directory) : base(dataRoot, a, p, id)
+    area.folder = input.directory
+      ? await selectedFolder(input.directory)
+      : await claim(dataRoot, a, p, id, [await projectName(db, p), input.name])
     area.host = await validateHost(source?.host ?? input.host ?? 'local', area.folder)
     if (source) {
       area.kind = 'worktree'
@@ -135,8 +168,6 @@ export async function createArea(
       } catch {
         fail(422, 'worktree_failed')
       }
-    } else if (area.kind === 'managed') {
-      await mkdir(area.folder, { recursive: true, mode: 0o700 })
     }
   })
   await ctx.security.publish(

@@ -314,7 +314,7 @@ class PageCard extends BlockComponent<EmbedLinkedDocModel | EmbedSyncedDocModel>
       this.status === 'loading'
         ? '문서를 불러오는 중…'
         : html`
-            ${failed ? '문서를 열 수 없습니다.' : nothing}
+            ${failed ? '문서를 열 수 없어요.' : nothing}
             <button type="button" @click=${this.show}>${failed ? '다시 시도' : '문서 표시'}</button>
           `
     return html`<div

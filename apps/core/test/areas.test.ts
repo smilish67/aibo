@@ -25,7 +25,11 @@ async function local(t: TestContext) {
     installDesk,
     installDesktop,
     installCharacters,
-    assistant({}, async () => null),
+    assistant(
+      {},
+      async () => null,
+      async () => ({ name: 'work', args: { action: 'start' } })
+    ),
     async (ctx) => workspaces(ctx, () => {})
   ])
   const pick = (path: string) => ({
@@ -104,8 +108,15 @@ test('Aibo desktop · isolated workspaces share documents, never tab layouts or 
   assert.deepEqual(await api(root + '/tabs' + suffix), tabs)
   assert.deepEqual(await api(root + '/anchors'), [])
   assert.deepEqual((await api(root + '/anchors' + suffix))[0].ownedTabIds, ['terminal'])
-  assert.equal((await api(root + '/board')).length, 1)
-  assert.equal((await api(root + '/board' + suffix)).length, 2)
+  // Sessions have their own list on the PC. The canvas keeps to the documents, in every area.
+  assert.deepEqual(
+    (await api(root + '/board')).map((c: { id: string }) => c.id),
+    [home.id]
+  )
+  assert.deepEqual(
+    (await api(root + '/board' + suffix)).map((c: { id: string }) => c.id),
+    [home.id]
+  )
   const anchor = root + '/anchors/' + answer.anchorId
   await api(anchor + '/takeover', 'POST', { tabId: 'terminal' }, 404)
   await api(anchor + '/takeover' + suffix, 'POST', { tabId: 'terminal' })

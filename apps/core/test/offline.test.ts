@@ -2,12 +2,24 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { ServerEvent, backoffMs } from '@aibo/protocol'
-import { WorkspaceClient, instructionLabel, post } from '../../../packages/client/src/transport.ts'
+import {
+  WorkspaceClient,
+  instructionLabel,
+  post,
+  watchInstruction,
+  type Delegation
+} from '../../../packages/client/src/transport.ts'
 import { fixture } from './fixture.ts'
 import { assistant } from '../src/assistant/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 
-type Item = { id: string; prompt: string; projectId: string; blockIds: string[] }
+type Item = {
+  id: string
+  prompt: string
+  projectId: string
+  blockIds: string[]
+  delegation?: Delegation
+}
 const key = 'aibo:queue:user:work'
 const ok = ({ id }: Item) => Response.json({ id, text: '완료' })
 const fail = (status: number) => Response.json({ code: 'private_server_detail' }, { status })
@@ -162,7 +174,18 @@ test('reconnect backs off, reload keeps project order and permanent failures not
 })
 
 test('lost HTTP acknowledgement retries the same ID on an open socket and creates one Core memo', async (t) => {
-  const f = await fixture(t, [installDesk, assistant({}, async () => null)])
+  let decisions = 0
+  const f = await fixture(t, [
+    installDesk,
+    assistant(
+      {},
+      async () => null,
+      async () => {
+        decisions++
+        return { name: 'create', args: { resource: 'memo', content: '회의 준비' } }
+      }
+    )
+  ])
   const b = browser(t)
   const client = b.start(f.w, f.u)
   b.api.profile = () => Response.json({ user: { id: f.u } })
@@ -187,9 +210,11 @@ test('lost HTTP acknowledgement retries the same ID on an open socket and create
   assert(b.posted.every((item) => item.id === result.id))
   assert.equal(client.queued, 0)
   assert.equal(b.sockets.length, 1)
+  assert.equal(decisions, 1)
   assert.equal(f.events.filter((e) => e.type === 'aibo:reply').length, 1)
   const cards = await f.app.inject({ url: f.base + '/projects/' + f.p + '/board' })
   assert.equal(cards.json().length, 1)
+  assert.equal(cards.json()[0].payload.text, '회의 준비')
 })
 
 test('transient HTTP retries are bounded while online, then reconnect resumes FIFO', async (t) => {
@@ -330,6 +355,7 @@ test('malformed data, credentials, approval actions and challenge calls never en
     '승인해 줘'
   ]
   const good = { id: crypto.randomUUID(), projectId: 'p', prompt: '메모: 일정 정리', blockIds: [] }
+  const delegation: Delegation = { kind: 'thread', id: crypto.randomUUID() }
   b.data.set(
     key,
     JSON.stringify([
@@ -348,6 +374,7 @@ test('malformed data, credentials, approval actions and challenge calls never en
       { ...good, blockIds: Array(257).fill('a') },
       { ...good, approvalId: 'ignored' },
       { ...good, userId: 'other' },
+      { ...good, id: crypto.randomUUID(), delegation },
       ...blocked.map((prompt) => ({ ...good, id: crypto.randomUUID(), prompt })),
       good,
       good
@@ -366,15 +393,24 @@ test('malformed data, credentials, approval actions and challenge calls never en
     /private_server_detail/
   )
   assert.equal(client.queued, 1)
-  const thread = '스레드 위임: ' + crypto.randomUUID()
-  assert.equal(instructionLabel(thread), '이 대화에서 후속 작업을 정리해 줘.')
-  await client.instruct('p', thread)
+  const prompt = '이 대화에서 후속 작업을 정리해 줘.'
+  const id = crypto.randomUUID()
+  t.after(watchInstruction(id, () => {}, delegation))
+  await assert.rejects(client.instruct('p', prompt, [], undefined, id), /cannot_queue/)
+  assert.equal(client.queued, 1)
+  await client.instruct('p', prompt)
   assert.equal(JSON.parse(b.data.get(key)!).length, 2)
+  assert.ok(!b.data.get(key)!.includes(delegation.id))
   b.socket().ready()
   await setImmediate()
   assert.equal(b.posted.length, 2)
   assert.equal(b.posted[0].id, good.id)
-  assert.equal(b.posted[1].prompt, thread)
+  assert.equal(b.posted[1].prompt, prompt)
+  assert.equal(b.posted[1].delegation, undefined)
+  await client.instruct('p', prompt, [], undefined, id)
+  assert.equal(b.posted.length, 3)
+  assert.deepEqual(b.posted[2].delegation, delegation)
+  assert.equal(instructionLabel(b.posted[2].prompt), '이 대화에서 후속 작업을 정리해 줘.')
   assert.equal(b.data.size, 0)
 })
 

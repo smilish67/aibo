@@ -30,7 +30,8 @@ npm run test:work
 npm run test:microphone
 npm run test:postgres
 npm run test:limits
-npm run preview:mobile
+npm run test:mobile
+npm run test:cross
 # Only the synthetic voice tests run here. The two real overlays are independent.
 docker build --quiet --target test -t "$voice" apps/voice-worker
 docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \

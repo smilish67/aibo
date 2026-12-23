@@ -5,7 +5,8 @@ import React, {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentType
+  type ComponentType,
+  type ReactNode
 } from 'react'
 import type { Project, User, Workspace } from '@aibo/protocol'
 import { ArrowRight, LoaderCircle } from 'lucide-react'
@@ -19,6 +20,7 @@ import {
 } from './transport.ts'
 import { useActiveCharacter } from './studio.tsx'
 import type { Character } from './portrait.tsx'
+import { Mark } from './mark.tsx'
 import './session.css'
 
 export interface ShellProps {
@@ -44,35 +46,80 @@ export interface ShellProps {
   logout: () => Promise<void>
 }
 type Login = { user: User; deviceId: string }
-type GateProps = { shell: ComponentType<ShellProps> }
-function Mark() {
+type GateProps = {
+  shell: ComponentType<ShellProps>
+  /** Shown instead of words while something is still being read. */
+  waiting?: ReactNode
+  /** Shown to someone who is not signed in, instead of the form for an email and a password. */
+  outside?: ReactNode
+}
+function Brand() {
   return (
     <div className="aibo-brand">
-      <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" fill="none">
-        <path
-          d="M3 25 14 5a2 2 0 0 1 4 0l11 20M10 20h12"
-          stroke="#a8b5ff"
-          strokeWidth="3.6"
-          strokeLinecap="round"
-        />
-        <path d="m24 2 1.25 4L29 7.5l-3.75 1L24 13l-1.4-4.5L19 7.5 22.6 6Z" fill="#7ff6ea" />
-      </svg>
-      Aibo
+      <Mark />
+      아이보
     </div>
   )
 }
+type PcWelcome = (action: 'status' | 'create' | 'continue') => Promise<string>
 function LoginForm({ enter }: { enter: (me: Login) => void }) {
+  const pc = (window as Window & { aiboPC?: { welcome?: PcWelcome } }).aiboPC?.welcome
+  const [mode, setMode] = useState(pc ? 'checking' : 'unavailable')
+  const [email, setEmail] = useState(false)
   const [signup, change] = useState(false)
   const [error, message] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!pc) return
+    let current = true
+    void pc('status')
+      .catch(() => 'error')
+      .then((state) => {
+        if (current) setMode(state)
+      })
+    return () => {
+      current = false
+    }
+  }, [pc])
+  // On the owner's own PC there is nothing to log in to. Open the room directly
+  // and only show a form when that fails or a hosted server asks for one.
+  const [direct, openDirectly] = useState(true)
+  const enterPC = useCallback(async () => {
+    if (!pc) return
+    setBusy(true)
+    message('')
+    try {
+      const state = await pc(mode === 'new' ? 'create' : 'continue')
+      if (state !== 'ready') throw Error()
+      enter(await request<Login>('/api/auth/me'))
+    } catch {
+      setMode(await pc('status').catch(() => 'error'))
+      message('이 PC의 작업실을 열지 못했어요. 다시 시도해 주세요.')
+      openDirectly(false)
+    } finally {
+      setBusy(false)
+    }
+  }, [pc, mode, enter])
+  const entering = direct && (mode === 'new' || mode === 'returning')
+  const attempted = useRef(false)
+  useEffect(() => {
+    if (!entering || attempted.current) return
+    attempted.current = true
+    void enterPC()
+  }, [entering, enterPC])
+  const available = mode === 'new' || mode === 'returning'
+  const local = available && !email
+  if (mode === 'checking' || entering) return <div role="status" aria-label="여는 중" />
   return (
     <form
       className="aibo-access"
       onSubmit={async (e) => {
         e.preventDefault()
-        const values = Object.fromEntries(new FormData(e.currentTarget))
+        if (busy) return
         message('')
         setBusy(true)
+        if (local && pc) return enterPC()
+        const values = Object.fromEntries(new FormData(e.currentTarget))
         try {
           enter(await request<Login>('/api/auth/' + (signup ? 'register' : 'login'), post(values)))
         } catch (e) {
@@ -81,59 +128,85 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
             status === 401
               ? '이메일과 비밀번호를 확인하세요.'
               : status === 409
-                ? '이미 등록된 이메일입니다.'
+                ? '이미 등록된 이메일이에요.'
                 : status === 429
                   ? '잠시 후 다시 시도하세요.'
                   : status === 400
                     ? '입력한 정보를 확인하세요.'
-                    : '서버와 연결할 수 없습니다. 주소와 연결을 확인하세요.'
+                    : '서버와 연결할 수 없어요. 주소와 연결을 확인하세요.'
           )
         } finally {
           setBusy(false)
         }
       }}
     >
-      <Mark />
-      <h1>{signup ? '내 계정 만들기' : '로그인'}</h1>
-      {signup && (
-        <label>
-          이름
-          <input name="name" autoComplete="name" required maxLength={200} />
-        </label>
+      <Brand />
+      {local ? (
+        <div style={{ color: 'var(--soft)', wordBreak: 'keep-all' }}>자료는 이 PC에만 저장돼요.</div>
+      ) : (
+        <>
+          <h1>{signup ? '내 계정 만들기' : '로그인'}</h1>
+          {signup && (
+            <label>
+              이름
+              <input name="name" autoComplete="name" required maxLength={200} />
+            </label>
+          )}
+          <label>
+            이메일
+            <input name="email" type="email" autoComplete="email" required maxLength={254} />
+          </label>
+          <label>
+            비밀번호
+            <input
+              name="password"
+              type="password"
+              autoComplete={signup ? 'new-password' : 'current-password'}
+              placeholder={signup ? '8자 이상' : ''}
+              minLength={8}
+              required
+              maxLength={1024}
+            />
+          </label>
+        </>
       )}
-      <label>
-        이메일
-        <input name="email" type="email" autoComplete="email" required maxLength={254} />
-      </label>
-      <label>
-        비밀번호
-        <input
-          name="password"
-          type="password"
-          autoComplete={signup ? 'new-password' : 'current-password'}
-          placeholder={signup ? '8자 이상' : ''}
-          minLength={8}
-          required
-          maxLength={1024}
-        />
-      </label>
       {error && <div role="alert">{error}</div>}
-      <button type="submit" disabled={busy}>
-        {signup ? '계정 만들기' : '로그인'}
+      {!error && mode === 'error' && (
+        <div role="alert">
+          이 PC의 로그인 정보를 읽지 못했어요. 처음 사용한 운영체제 계정으로 앱을 다시 열어 주세요.
+        </div>
+      )}
+      <button type="submit" disabled={busy} data-pc-welcome={local ? 'open' : undefined}>
+        {local ? '작업실 열기' : signup ? '계정 만들기' : '로그인'}
         {busy ? <LoaderCircle size={17} /> : <ArrowRight size={17} />}
       </button>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          change(!signup)
-          message('')
-        }}
-      >
-        {signup ? '기존 계정으로 로그인' : '처음이신가요? 계정 만들기'}
-      </button>
+      {available && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setEmail(!email)
+            change(false)
+            message('')
+          }}
+        >
+          {local ? '이메일로 로그인' : '이 PC의 작업실로 돌아가기'}
+        </button>
+      )}
+      {!local && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            change(!signup)
+            message('')
+          }}
+        >
+          {signup ? '기존 계정으로 로그인' : '처음이신가요? 계정 만들기'}
+        </button>
+      )}
       <a
-        href="./source.html"
+        href="/source.html"
         rel="noopener noreferrer"
         target="_blank"
         style={{ color: 'inherit', fontSize: 13, textAlign: 'center' }}
@@ -143,7 +216,12 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
     </form>
   )
 }
-function Authenticated({ me, leave, shell: Shell }: { me: Login; leave: () => void } & GateProps) {
+function Authenticated({
+  me,
+  leave,
+  shell: Shell,
+  waiting
+}: { me: Login; leave: () => void } & GateProps) {
   const [workspaces, setSpaces] = useState<Workspace[]>([])
   const [workspaceId, switchTo] = useState<string | null>(null)
   const [error, show] = useState(false)
@@ -180,12 +258,13 @@ function Authenticated({ me, leave, shell: Shell }: { me: Login; leave: () => vo
     },
     [me.user.id]
   )
+  if (waiting && !error && !workspace) return waiting
   if (error || !workspace)
     return (
       <div className="aibo-gate">
         <div className="aibo-access">
-          <Mark />
-          {error ? '워크스페이스를 불러오지 못했습니다.' : '워크스페이스를 확인하고 있습니다.'}
+          <Brand />
+          {error ? '워크스페이스를 불러오지 못했어요.' : '워크스페이스를 확인하고 있어요.'}
           <button onClick={reload}>다시 연결</button>
           <button onClick={logout}>로그아웃</button>
         </div>
@@ -202,6 +281,7 @@ function Authenticated({ me, leave, shell: Shell }: { me: Login; leave: () => vo
       logout={logout}
       reload={reload}
       leave={leave}
+      waiting={waiting}
     />
   )
 }
@@ -209,7 +289,12 @@ function Connected(
   props: Pick<
     ShellProps,
     'workspace' | 'workspaces' | 'user' | 'deviceId' | 'selectWorkspace' | 'logout'
-  > & { Shell: ComponentType<ShellProps>; reload: () => Promise<void>; leave: () => void }
+  > & {
+    Shell: ComponentType<ShellProps>
+    reload: () => Promise<void>
+    leave: () => void
+    waiting?: ReactNode
+  }
 ) {
   const { workspace, workspaces, selectWorkspace, logout, user, deviceId, Shell, reload, leave } = props
   const client = useMemo(() => new WorkspaceClient(workspace.id, user.id), [workspace.id, user.id])
@@ -266,11 +351,12 @@ function Connected(
     },
     [client, workspace.id, refresh, selectProject]
   )
+  if (!projects && !error && props.waiting) return props.waiting
   if (!projects)
     return (
       <div className="aibo-gate">
         <div className="aibo-access">
-          <Mark />
+          <Brand />
           {error ? (
             <button onClick={() => void refresh()}>연결 다시 시도</button>
           ) : (
@@ -301,7 +387,7 @@ function Connected(
     />
   )
 }
-export function WorkspaceGate({ shell }: GateProps) {
+export function WorkspaceGate({ shell, waiting, outside }: GateProps) {
   const [me, setMe] = useState<Login | null>()
   const [retry, show] = useState(false)
   const leave = useCallback(() => setMe(null), [])
@@ -316,14 +402,16 @@ export function WorkspaceGate({ shell }: GateProps) {
   useEffect(() => {
     void init()
   }, [init])
-  if (me) return <Authenticated me={me} leave={leave} shell={shell} />
+  if (me) return <Authenticated me={me} leave={leave} shell={shell} waiting={waiting} />
+  if (me === null && outside) return outside
+  if (me === undefined && waiting && !retry) return waiting
   return (
     <main className="aibo-gate">
       {me === null ? (
         <LoginForm enter={setMe} />
       ) : (
         <div className="aibo-access">
-          <Mark />
+          <Brand />
           {retry ? <button onClick={init}>서버에 다시 연결</button> : '연결 중'}
         </div>
       )}

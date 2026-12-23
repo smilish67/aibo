@@ -5,11 +5,15 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
-import { connect } from '../../core/db/connect.ts'
+import { connect, sql } from '../../core/db/connect.ts'
 import { createApp } from '../../core/src/app.ts'
 import { installSecurity } from '../../core/src/security/index.ts'
 import { installDesk } from '../../core/src/desk/index.ts'
 import { installApps } from '../../core/src/apps/index.ts'
+import { installArcadia } from '../../core/src/arcadia/index.ts'
+import { runDreaming } from '../../core/src/arcadia/memory.ts'
+import type { Planner } from '../../core/src/assistant/brain-tools.ts'
+import { nominate, script, submitted, watchdog } from '../../../tests/acceptance/memory/fixture.mjs'
 import { assistant as assistantModule } from '../../core/src/assistant/index.ts'
 import { installWork } from '../../core/src/work/index.ts'
 import { installCharacters } from '../../core/src/characters/index.ts'
@@ -17,20 +21,44 @@ import type { Context, Actor } from '../../core/src/contract.ts'
 import { AppManifest, type BoardCard } from '@aibo/protocol'
 
 test('§9 · desktop production build, Core and native BlockSuite', { timeout: 60000 }, async (t) => {
-  for (const name of ['PUBLIC_ORIGIN', 'GOOGLE_CLIENT_ID', 'VOICE_URL']) delete process.env[name]
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(day + 'T02:51:00+09:00') })
   const data = await mkdtemp(join(tmpdir(), 'aibo-desktop-'))
   let selectionReady!: () => void
   const selection = new Promise<void>((resolve) => {
     selectionReady = resolve
   })
-  let received!: () => void
-  const promotion = new Promise<void>((resolve) => {
-    received = resolve
-  })
-  let core!: Context,
-    actor!: Actor,
-    selected = 0,
-    promoted = false
+  let core!: Context, actor!: Actor
+  let selected: string[] = []
+  const review = '두 자료 모두 첫 줄과 다음 줄이 같아요.'
+  let scope: string | undefined
+  const inspectSelection: Planner = async (user, turn) => {
+    actor = user
+    scope = turn.scope
+    assert.ok(scope)
+    assert.equal(turn.selected, 2)
+    assert.ok(turn.execute)
+    const reviewed = await turn.execute({ name: 'review', args: { source: 'selection' } })
+    assert.equal(reviewed.status, 'result')
+    assert.equal(reviewed.evidence?.excerpts.length, 2)
+    assert.ok(reviewed.evidence.excerpts.every((s) => s.includes('첫 줄')))
+    await turn.execute({ name: 'show', args: { index: 2 } })
+    return { name: 'reply', text: review }
+  }
+  const start: Planner = async (_, turn) => {
+    assert.equal(turn.scope, scope)
+    assert.ok(turn.execute)
+    const progress = await turn.execute({ name: 'speak', args: { text: '문서 점검을 시작할게요.' } })
+    assert.equal(progress.status, 'playing')
+    return { name: 'work', args: { action: 'start', source: 'latest' } }
+  }
+  const decide = script(t, [
+    inspectSelection,
+    start,
+    watchdog,
+    nominate('length', '짧게 답할게요.'),
+    nominate('length', '짧은 문장으로 이어 갈게요.')
+  ])
   const app = await createApp(
     await connect('sqlite::memory:'),
     [
@@ -39,18 +67,20 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
       installCharacters,
       installDesk,
       installApps,
-      assistantModule({}, async () => null),
+      installArcadia,
+      assistantModule(
+        {},
+        async () => assert.fail('The agent should compare both sources itself'),
+        decide
+      ),
       async (ctx) => {
         core = ctx
+        const canvas = ctx.hooks.canvas!
         ctx.hooks.canvas = async (a, event) => {
-          actor = a
-          if (event.type === 'canvas:selection_changed') {
-            selected = event.blockIds.length
-            if (selected === 2) selectionReady()
-          }
-          if (event.type === 'canvas:promote_artifact') {
-            promoted = true
-            received()
+          await canvas(a, event)
+          if (event.type === 'canvas:selection_changed' && event.blockIds.length === 2) {
+            selected = event.blockIds
+            selectionReady()
           }
         }
       }
@@ -72,10 +102,6 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
   const page = await browser.newPage({ viewport: { width: 1460, height: 880 }, locale: 'ko-KR' })
   page.setDefaultTimeout(4500)
-  async function shot(label: string) {
-    if (process.env.DESKTOP_SHOTS)
-      await page.screenshot({ path: join(process.env.DESKTOP_SHOTS, label + '.png') })
-  }
   t.after(async () => {
     await browser.close()
     await app.close()
@@ -83,13 +109,8 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.name))
-  let asked = 0,
-    projectId = '',
+  let projectId = '',
     terminalActions = 0
-  let manifest: AppManifest | undefined,
-    limit = 30,
-    executions = 0,
-    decision = ''
   await page.route('**/*', async (route) => {
     const req = route.request(),
       url = new URL(req.url())
@@ -98,40 +119,6 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
       return route.fulfill({
         json: [{ id: 'source', name: '격리 문서', url: 'https://example.invalid/sheet' }]
       })
-    if (url.pathname.endsWith('/apps'))
-      return route.fulfill({
-        json: manifest ? [{ id: 'watch', name: manifest.name, enabled: true, manifest }] : []
-      })
-    if (url.pathname.endsWith('/apps/watch/kv')) {
-      if (req.method() === 'PATCH') limit = req.postDataJSON().daily_limit_usd
-      return route.fulfill({ json: { daily_limit_usd: limit, spend_ratio: 0.2 } })
-    }
-    if (url.pathname.endsWith('/apps/watch/tools/run_cost_check')) {
-      executions++
-      return route.fulfill({ json: { ok: true } })
-    }
-    if (url.pathname.endsWith('/arcadia/questions'))
-      return route.fulfill({
-        json: decision
-          ? []
-          : [
-              {
-                id: 'q',
-                patternSummary: '테스트 질문',
-                proposedRuleMd: '테스트 규칙',
-                status: 'pending',
-                evidenceTranscriptIds: [],
-                shownDate: '2026-01-01'
-              }
-            ]
-      })
-    if (url.pathname.endsWith('/arcadia/index'))
-      return route.fulfill({ json: { contentMd: decision === 'accept' ? '승인된 규칙' : '' } })
-    if (url.pathname.endsWith('/arcadia/notes')) return route.fulfill({ json: [] })
-    if (url.pathname.endsWith('/arcadia/questions/q')) {
-      decision = req.postDataJSON().decision
-      return route.fulfill({ json: { ok: true } })
-    }
     if (url.pathname.endsWith('/terminal/sessions'))
       return route.fulfill({ json: [{ id: 'local', title: '격리 세션' }] })
     if (url.pathname.endsWith('/terminal/sessions/local'))
@@ -154,24 +141,6 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
       terminalActions++
       return route.fulfill({ json: { ok: true } })
     }
-    if (
-      url.pathname.endsWith('/instructions') &&
-      req.postDataJSON().blockIds?.length === 2 &&
-      !/만들어|시작해/.test(req.postDataJSON().prompt)
-    ) {
-      const { blockIds, id } = req.postDataJSON()
-      asked = blockIds.length
-      const text = '선택한 두 자료를 확인했습니다.'
-      await core.security.publish(
-        { workspaceId: actor.workspaceId, userId: actor.user.id },
-        { type: 'aibo:reply', text, projectId }
-      )
-      await core.security.publish(
-        { workspaceId: actor.workspaceId, userId: actor.user.id },
-        { type: 'aibo:spotlight', projectId, tabId: 'board', blockId: blockIds[1], durationMs: 2500 }
-      )
-      return route.fulfill({ json: { id, text } })
-    }
     return route.continue()
   })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -193,7 +162,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   async function note(name: string) {
     await button('메모').click()
     await field('메모 내용').fill(name + '\n첫 줄\n다음 줄')
-    await button('메모 추가').click()
+    await button('추가').click()
     await cards.getByText(name, { exact: true }).waitFor()
   }
   const password = randomUUID(),
@@ -204,6 +173,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
     payload: { email, password, name: '로컬' }
   })
   assert.equal(seed.statusCode, 200)
+  const connected = page.waitForEvent('websocket', (ws) => new URL(ws.url()).pathname === '/api/ws')
   await page.goto(origin)
   await page.locator('input[name=email]').fill(email)
   await page.locator('input[name=password]').fill(password)
@@ -213,7 +183,6 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   projectId = (await active.getAttribute('data-project'))!
   await note('작업 초안')
   await note('검토 기록')
-  await shot('board')
   t.diagnostic('Real session login, WS ready, project and two persisted materials')
   const box = (await active.locator('.edgeless').boundingBox())!
   await page.mouse.move(box.x + 8, box.y + 15)
@@ -222,7 +191,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await page.mouse.up()
   const ask = page.getByRole('button', { name: /아이보에게 묻기/ })
   await ask.waitFor()
-  await page.locator('.d-context span').nth(1).waitFor()
+  await page.locator('.st-refs > span').nth(1).waitFor()
   await cards.evaluateAll((list) =>
     list.forEach((el) => {
       let start = 0
@@ -233,23 +202,26 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
     })
   )
   assert.equal(await active.locator('[data-selected]').count(), 2)
-  assert.equal(await page.locator('.d-context span').count(), 2)
+  assert.equal(await page.locator('.st-refs > span').count(), 2)
   await selection
   await ask.click()
   await active.locator('[data-spotlight]').waitFor()
   const lit = active.locator('[data-spotlight]')
   assert(await lit.evaluate((el) => el.matches(':focus')))
-  assert.equal(selected, 2)
-  assert.equal(asked, 2)
-  await shot('ask')
+  assert.equal(selected.length, 2)
+  assert.equal(await lit.getAttribute('data-card-id'), selected[1])
   await active.locator('[data-spotlight]').waitFor({ state: 'detached' })
   const elapsed = Math.round(
     Number(await active.locator('[data-duration]').getAttribute('data-duration'))
   )
   assert(elapsed >= 2480 && elapsed < 2900)
-  assert.equal(await page.locator('.d-message:not(.d-mine)').count(), 1)
+  await button('지난 대화').click()
+  const replies = page.locator('.d-message:not(.d-mine)')
+  assert.equal(await replies.count(), 1)
+  await replies.getByText(review, { exact: true }).waitFor()
+  await button('지난 대화').click()
   t.diagnostic(
-    'Native rubber-band selection, HTTP assistant fixture, real WS spotlight ' +
+    'Native rubber-band selection, real assistant with scripted planner, WS spotlight ' +
       elapsed +
       ' ms and one deduplicated reply'
   )
@@ -264,7 +236,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await field('웹 주소').fill('draft.invalid')
   await create('도구', 'OPS')
   assert.equal(await page.getByRole('tab').count(), 1)
-  assert.equal(await page.locator('.d-context span').count(), 0)
+  assert.equal(await page.locator('.st-refs > span').count(), 0)
   await create('디자인', 'UX')
   await title('문서 작업').click()
   assert.equal(await field('웹 주소').inputValue(), 'draft.invalid')
@@ -272,8 +244,8 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await tab('작업 초안').click()
   assert.equal(await field('노트 편집').inputValue(), '첫 줄\n수정한 줄')
   const assistant = await page.locator('.d-assistant').elementHandle()
-  await title('레일 접기').click()
-  assert.equal((await page.locator('.d-rail').boundingBox())!.width, 50)
+  await title('메뉴 접기').click()
+  assert.equal((await page.locator('.d-rail').boundingBox())!.width, 54)
   await page.keyboard.press('Control+k')
   await page.getByRole('textbox', { name: '통합 검색' }).waitFor()
   await page.keyboard.press('Escape')
@@ -285,31 +257,34 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
     await field('노트 편집').waitFor()
   }
   t.diagnostic(
-    'Three isolated projects, background web and note state, inline changes, 50px rail, six global routes, search and Escape'
+    'Three isolated projects, background web and note state, inline changes, 54px rail, six global routes, search and Escape'
   )
   await tab('보드').click()
   const instruction = field('아이보에게 질문')
   await instruction.fill('문서 점검 작업을 시작해 줘')
-  await instruction.press('Enter')
-  await page.locator('.d-desk:visible article[data-anchor] [data-action=open]').click()
+  const ws = '/api/workspaces/' + actor.workspaceId
+  const root = ws + '/projects/' + projectId
+  const started = await submitted(page, root + '/instructions', () => instruction.press('Enter'))
+  assert.ok(started.anchorId)
+  await page
+    .locator('.d-desk:visible article[data-anchor="' + started.anchorId + '"] [data-action=open]')
+    .click()
   await dialog.getByRole('button', { name: '작업 초안' }).click()
   await button('제어권 인수').click()
   await button('제어권 반환').waitFor()
   const panels = page.getByRole('tabpanel')
   assert.equal(await panels.count(), 2)
   assert.equal((await panels.first().boundingBox())!.width, (await panels.last().boundingBox())!.width)
-  await shot('split')
   await button('제어권 반환').click()
   await button('메모').waitFor()
-  const ws = '/api/workspaces/' + actor.workspaceId
-  const root = ws + '/projects/' + projectId
   const [anchor] = await (await page.request.get(origin + root + '/anchors')).json()
+  assert.equal(anchor.id, started.anchorId)
   assert.equal(anchor.status, 'active')
   const owner = await page
     .getByRole('tab', { name: '작업 초안' })
     .last()
-    .evaluate((el) => getComputedStyle(el.parentElement!).borderTopColor)
-  assert.equal(owner, 'rgb(129, 140, 248)')
+    .evaluate((el) => getComputedStyle(el.parentElement!).getPropertyValue('--owner'))
+  assert.equal(owner, anchor.colorAccent)
   let injected = false
   await core.security.challenge(actor, {
     projectId,
@@ -340,19 +315,32 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   )
   await tab('보드').click()
   await instruction.fill('5분마다 API 비용을 확인하는 도구를 만들어 줘')
-  await instruction.press('Enter')
-  await button('전역 앱 승격').click()
+  const session = await core.db.one<{ status: string }>(
+    sql`SELECT status FROM session_anchors WHERE id=${anchor.id}`
+  )
+  assert.equal(session?.status, 'completed')
+  const created = await submitted(page, root + '/instructions', () => instruction.press('Enter'))
+  const socket = await connected
+  const [promotion] = await Promise.all([
+    socket.waitForEvent('framereceived', (f) => JSON.parse(String(f.payload)).type === 'app:changed'),
+    button('전역 앱 승격').click()
+  ])
   const snapshot = await (await page.request.get(origin + root + '/board')).json()
   const tools = (snapshot as BoardCard[]).filter(
     (c) => c.cardType === 'artifact' && c.payload.artifactType === 'tool'
   )
   assert.equal(tools.length, 1)
-  manifest = AppManifest.parse(tools[0].payload.manifest)
+  assert.equal(created.links[0].id, tools[0].id)
+  const manifest = AppManifest.parse(tools[0].payload.manifest)
   assert.equal(manifest.id, 'api-cost-watchdog')
-  await promotion
-  assert.equal(promoted, true)
+  const appId = JSON.parse(String(promotion.payload)).appId
+  const appPath = ws + '/apps/' + appId
+  const promoted = await core.db.one<{ source_artifact_id: string }>(
+    sql`SELECT source_artifact_id FROM global_apps WHERE id=${appId}`
+  )
+  assert.equal(promoted?.source_artifact_id, tools[0].id)
   t.diagnostic(
-    'Real anchor takeover, return, completion, bulk close and persisted §7 manifest. Promotion receiver is a fixture.'
+    'Real anchor takeover, return, completion, bulk close and persisted §7 manifest promoted through Core.'
   )
   await page.reload()
   await tab('보드').waitFor()
@@ -375,7 +363,6 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await active.locator('[data-kind=live_ref]').waitFor()
   await active.locator('[data-kind=live_ref]').click()
   await page.locator('h3.aw-focus').waitFor()
-  await shot('issue')
   const room = await post(ws + '/channels', { kind: 'public', projectId, name: 'qa' })
   const msg = await post(ws + '/channels/' + room.id + '/messages', {
     client_msg_id: randomUUID(),
@@ -383,8 +370,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   })
   await spotlight('channels', msg.id)
   await page.locator('.aw-focus:visible').first().waitFor()
-  await shot('thread')
-  await page.locator('.d-top [aria-keyshortcuts="Escape"]').getByText('Esc', { exact: true }).click()
+  await title('문서 작업').click()
   await page.getByTestId('project-tab-bar').waitFor()
   await title('새 탭').click()
   await button('터미널').click()
@@ -394,23 +380,58 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   await button('승인').waitFor()
   assert.equal(terminalActions, 0)
   await button('승인').click()
-  await page.getByText('처리할 요청이 없습니다.').waitFor()
+  await page.getByText('기다리는 일이 없어요').waitFor()
   assert.equal(terminalActions, 1)
   t.diagnostic(
     'Real challenge with ephemeral injection callback, issue and message deep links, approval guard with simulated terminal adapter'
   )
+  let executions = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url() === origin + appPath + '/tools/run_cost_check')
+      executions++
+  })
+  const seedLimit = await page.request.patch(origin + appPath + '/kv', {
+    data: { daily_limit_usd: 30 },
+    headers: { origin }
+  })
+  assert.equal(seedLimit.status(), 200)
+  const costs = await page.request.put(origin + appPath + '/spend', {
+    data: { date: day, providers: { sample: 6 } },
+    headers: { origin }
+  })
+  assert.equal(costs.status(), 200)
   await title('전역 앱').click()
+  await page.getByText('오늘 누적 사용량 20%').waitFor()
   await page.getByRole('slider').press('ArrowRight')
-  await button('저장').click()
-  await page.getByText('설정을 저장했습니다.').waitFor()
-  assert.equal(limit, 35)
-  await button('지금 즉시 비용 점검 실행').click()
-  await page.locator('.d-card pre').waitFor()
+  const values = await submitted(page, appPath + '/kv', () => button('저장').click(), 'PATCH')
+  await page.getByText('설정을 저장했어요.').waitFor()
+  assert.equal(values.daily_limit_usd, 35)
+  const checked = await submitted(page, appPath + '/tools/run_cost_check', () =>
+    button('지금 즉시 비용 점검 실행').click()
+  )
+  assert.equal(checked.status, 'ok')
+  assert.equal(checked.totalUsd, 6)
+  assert.equal(checked.daily_limit_usd, 35)
+  await page.getByText('정상', { exact: true }).waitFor()
+  await page.getByText(/사용액 6달러/).waitFor()
   assert.equal(executions, 1)
+  const rule = '항상 문장을 짧게 써 줘'
+  for (let i = 0; i < 2; i++) {
+    t.mock.timers.tick(1000)
+    await post(root + '/instructions', { id: randomUUID(), projectId, prompt: rule })
+  }
+  assert.equal(await runDreaming(core, new Date(day + 'T03:00:00+09:00')), true)
+  const questions = ws + '/arcadia/questions'
+  const [question] = await (await page.request.get(origin + questions)).json()
+  assert.equal(question.proposedRuleMd, rule)
   await title('아르카디아').click()
-  await button('규칙으로 저장').click()
-  await page.getByText('승인된 규칙').waitFor()
-  assert.equal(decision, 'accept')
+  const accepted = await submitted(page, questions + '/' + question.id, () =>
+    button('규칙으로 저장').click()
+  )
+  assert.equal(accepted.status, 'accepted')
+  await page.getByText('문서 작업 · ' + rule, { exact: true }).waitFor()
+  const index = await (await page.request.get(origin + ws + '/arcadia/index')).json()
+  assert.equal(index.contentMd, '- [프로젝트 ' + projectId + '] ' + rule)
   await title('받은 편지함').click()
   await button('보드에 참조').click()
   await cards.getByText('격리 문서').waitFor()
@@ -425,27 +446,26 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   )
   assert(!('url' in fileCard.payload))
   await title('새 탭').click()
-  await button('원격 VM').click()
-  await field('원격 VM 주소').fill('https://console.invalid/')
-  await field('원격 VM 주소').press('Enter')
+  await button('웹 브라우저').click()
+  const address = field('웹 주소').filter({ visible: true })
+  await address.fill('https://console.invalid/')
+  await address.press('Enter')
   await title('보드에 링크 카드로 저장').waitFor()
   const beforePin = (await (await page.request.get(origin + root + '/board')).json()).length
   await title('보드에 링크 카드로 저장').click()
-  await page.getByText('보드에 링크를 저장했습니다.').waitFor()
+  await page.getByText('보드에 링크를 저장했어요.').waitFor()
   assert.equal((await (await page.request.get(origin + root + '/board')).json()).length, beforePin + 1)
   await tab('보드').click()
   await title('보드 보기 전환').click()
   await active.locator('.page').waitFor()
   await page.setViewportSize({ width: 960, height: 720 })
-  await shot('narrow')
-  assert.equal((await page.locator('.d-rail').boundingBox())!.width, 50)
+  assert.equal((await page.locator('.d-rail').boundingBox())!.width, 54)
   assert(await page.locator('.d-assistant').isVisible())
   await page.setViewportSize({ width: 560, height: 720 })
-  await shot('small')
   assert(await page.locator('.d-assistant').isVisible())
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 560)
   t.diagnostic(
-    'Fixture Drive, app controls and Arcadia, real attachment transport and board writes, VM pin, document view, 960 and 560 px layouts'
+    'Fixture Drive, real app controls, Arcadia and attachment transport and board writes, link pin, document view, 960 and 560 px layouts'
   )
   assert.deepEqual(errors, [])
 })

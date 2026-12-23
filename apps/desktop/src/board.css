@@ -1,0 +1,90 @@
+.b-tools {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 16px;
+  margin: auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 17px;
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--float);
+}
+.desktop .b-tools button {
+  height: 34px;
+  min-width: 34px;
+  padding: 0 9px;
+  border-radius: 11px;
+}
+.b-tools hr {
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  border: 0;
+  background: var(--fill-hover);
+}
+.b-tools :is(.dp-home, .dp-create, button[aria-label='문서함']) span {
+  display: none;
+}
+.b-tools .dp-create > button:last-of-type {
+  min-width: 20px;
+  padding: 0 2px;
+}
+.b-tools .dp-menu {
+  top: auto;
+  bottom: 44px;
+  left: 0;
+}
+.desktop .b-tools .b-scale {
+  min-width: 50px;
+  padding: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.b-empty {
+  position: absolute;
+  inset: 0 0 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.b-empty svg {
+  width: 30px;
+  height: 30px;
+  color: var(--muted);
+}
+@container (max-width: 470px) {
+  .b-tools :is(hr, [aria-label='작게'], [aria-label='크게'], .b-scale) {
+    display: none;
+  }
+}
+
+.d-large-view {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg, var(--sheet));
+}
+.d-large-view header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 6px 18px;
+}
+.d-large-view iframe {
+  flex: 1;
+  width: calc(100% - var(--aibo-cover, 0px));
+  border: 0;
+  color-scheme: dark;
+}

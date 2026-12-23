@@ -32,6 +32,7 @@ test('Core startup triggers both background jobs in the configured local minute'
     await ctx.hooks.transcript!(actor, session, {
       role: 'user',
       projectId: p,
+      bindCandidate: (offer: import('../src/arcadia/files.ts').Nominate) => offer('summary'),
       text: '항상 문장을 짧게 써 줘'
     })
   await app.ready()

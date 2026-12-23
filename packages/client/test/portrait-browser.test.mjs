@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
 import { expect } from 'playwright/test'
@@ -101,7 +102,7 @@ test('mounted Portrait follows input, resizes, recovers and releases a late mode
   const built = await build({
     configFile: false,
     logLevel: 'error',
-    build: { write: false, rollupOptions: { input: 'packages/client/test/portrait-fixture.tsx' } }
+    build: { write: false, rollupOptions: { input: join(import.meta.dirname, 'portrait-fixture.tsx') } }
   })
   const browser = await chromium.launch({
     headless: true,

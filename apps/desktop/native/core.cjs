@@ -14,6 +14,20 @@ async function boot() {
     DATABASE_URL !== 'sqlite:' + require('node:path').join(DATA_ROOT, 'aibo.sqlite')
   )
     throw Error()
+  const pcWelcome = {}
+  // Terminals live in the window's process. Core reaches them over the same private channel.
+  // The first message there says who Core is, so anything else waits for it.
+  let early = []
+  const pcTerminals = {
+    // Only Windows lets the app into the windows of other programs (programs.cjs).
+    programs: process.platform === 'win32',
+    send(terminals) {
+      if (early) early.push(terminals)
+      else process.parentPort.postMessage({ terminals })
+    },
+    receive() {}
+  }
+  const proof = randomBytes(32).toString('hex')
   const key = randomBytes(32).toString('hex')
   // Generated here, never configured by a project or delivered to page JS.
   process.env.AIBO_DESKTOP_TOKEN = key
@@ -21,9 +35,19 @@ async function boot() {
   let app
   function guard({ fastify }) {
     app = fastify
+    app.decorate('pcWelcome', pcWelcome)
+    app.decorate('pcTerminals', pcTerminals)
     app.addHook('onRequest', async (req, reply) => {
+      // Core's own door for the person's phone has looked at this request already.
+      if (app.hasDecorator('viaPhone') && app.viaPhone(req.raw)) {
+        delete req.headers['x-aibo-local']
+        return
+      }
+      // Aibo's own agent is a program of its own and has no key to this window. Its one
+      // route takes nothing but the token of a running conversation, never from a page.
+      const agent = req.url === '/api/companion/tools' && !req.headers.origin
       if (
-        req.headers['x-aibo-local'] !== key ||
+        (req.headers['x-aibo-local'] !== key && !agent) ||
         req.headers.host !== '127.0.0.1:' + app.server.address()?.port
       )
         return reply.code(403).send()
@@ -34,7 +58,7 @@ async function boot() {
       if (policy)
         reply.header(
           'Content-Security-Policy',
-          policy.replace('frame-src https: http:', "frame-src 'none'")
+          policy.replace("frame-src 'self' https: http:", "frame-src 'self'")
         )
       return body
     })
@@ -49,7 +73,13 @@ async function boot() {
   const denied = await app.inject({ url: '/health', headers: { host: headers.host } })
   if (health.statusCode !== 200 || health.json().database !== 'sqlite' || denied.statusCode !== 403)
     throw Error()
-  process.parentPort.once('message', async ({ data }) => {
+  // The ordinary enclosure key is sent on every renderer request. Keep
+  // welcome on a separate authenticated parent channel, off HTTP entirely.
+  function receive({ data }) {
+    process.parentPort.once('message', receive)
+    void handle(data).catch(() => process.exit(7))
+  }
+  async function handle(data) {
     if (data === 'close') {
       // All renderer windows have gone away. A Chromium preconnect (or a
       // partial HTTP request) may never reach Fastify's idle connection list.
@@ -60,8 +90,16 @@ async function boot() {
       clearTimeout(drain)
       process.exit(0)
     }
-  })
-  process.parentPort.postMessage({ port, key })
+    if (data?.proof !== proof) return
+    if (data.terminals) return pcTerminals.receive(data.terminals)
+    if (!Number.isSafeInteger(data.id)) return
+    const result = await pcWelcome.run(data.action).catch(() => ({ state: 'error' }))
+    process.parentPort.postMessage({ id: data.id, ...result })
+  }
+  process.parentPort.once('message', receive)
+  process.parentPort.postMessage({ port, key, proof })
+  for (const terminals of early) process.parentPort.postMessage({ terminals })
+  early = undefined
 }
 
 boot().catch(() => process.exit(7))

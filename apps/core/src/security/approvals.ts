@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Audience, type Context, type GuardInput } from '../contract.ts'
 import { digest, membership, now } from './identity.ts'
+import { embedded } from '../desktop/host.ts'
 
 export type Publish = (target: Audience & { deviceId?: string }, event: ServerEvent) => Promise<void>
 export const injection = 'auth.2fa.inject'
@@ -56,6 +57,8 @@ export function approvals(ctx: Context, publish: Publish, onReject: (id: string)
     Label.parse(label)
     const target = { workspaceId, userId: user.id }
     if (tier === 1) {
+      // On the person's own PC everything routine is seen where it happens.
+      if (embedded()) return
       // Only hint at known UI surfaces. Never expose an arbitrary guard
       // action, which can contain deployment-specific identifiers.
       const notice = { type: 'auth:notice', label } as const

@@ -1,6 +1,17 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bot, ChevronRight, FolderOpen, RefreshCw, Settings2, Terminal, X } from 'lucide-react'
-import { post, RequestError } from '@aibo/client'
+import {
+  AudioLines,
+  Bot,
+  ChevronRight,
+  Drama,
+  FolderOpen,
+  RefreshCw,
+  Settings2,
+  Smartphone,
+  SquareTerminal,
+  X
+} from 'lucide-react'
+import { Mark, post, RequestError } from '@aibo/client'
 import {
   AgentChoice,
   type DesktopSettings,
@@ -8,15 +19,20 @@ import {
   type ExecutionMachine,
   type FolderSelection
 } from '@aibo/protocol'
+import { PhoneSettings } from './phones'
 import { VoiceLibrary } from './voice-library'
-import { Dialog, Entry, failure, localReview, updated, useHost } from './shared'
+import { ReadSettings } from './read-access'
+import { HandSites } from './hand-sites'
+import { Dialog, Entry, failure, Group, localReview, updated, useHost } from './shared'
 
 declare global {
   interface Window {
     aiboPC?: {
       pickDirectory: (purpose?: 'voice' | 'model') => Promise<FolderSelection | null>
       revealArea: (workspace: string, project: string, area: string) => Promise<boolean>
-      revealLibrary: (type: 'characters' | 'voices') => Promise<boolean>
+      revealLibrary: (type: 'characters' | 'voices' | 'memory', workspaceId?: string) => Promise<boolean>
+      /** One of the few pages of the web the app itself points to, in the person's own browser. */
+      openPage?: (name: 'tailscale' | 'tailscale-dns') => Promise<boolean>
     }
   }
 }
@@ -46,7 +62,7 @@ export function brainLabel(status?: DesktopStatus, showHost = false) {
     .filter(Boolean)
     .join(' · ')
 }
-type Tab = 'brain' | 'agents' | 'appearance' | 'voice'
+type Tab = 'brain' | 'agents' | 'appearance' | 'voice' | 'phone'
 type Controller = {
   dialog?: ReactNode
   status?: DesktopStatus
@@ -105,7 +121,11 @@ export function Machine({ children }: { children: ReactNode }) {
   const control: Controller = {
     dialog: tab && (
       <Dialog title="아이보 설정" close={() => show(undefined)}>
-        {status ? (
+        {!localReview ? (
+          <ReadSettings />
+        ) : !status && tab === 'phone' ? (
+          <PhoneSettings />
+        ) : status ? (
           <Settings
             key={status.character}
             page={tab}
@@ -117,10 +137,11 @@ export function Machine({ children }: { children: ReactNode }) {
           <div className="d-stack">
             <p role="status">
               {pending
-                ? '이 PC에서 에이전트를 찾고 있습니다.'
-                : error || '이 PC의 최초 계정에서 설정할 수 있습니다.'}
+                ? '이 PC에서 에이전트를 찾고 있어요.'
+                : error || '이 PC의 최초 계정에서 설정할 수 있어요.'}
             </p>
             {!pending && <button onClick={() => load(true)}>다시 찾기</button>}
+            {!pending && workspace.role !== 'guest' && <ReadSettings />}
           </div>
         )}
       </Dialog>
@@ -142,7 +163,7 @@ export function Machine({ children }: { children: ReactNode }) {
         if (key !== index.current) return
         set(result)
         failed(undefined)
-        notify('이 PC에 설정을 저장했습니다.')
+        notify('이 PC에 설정을 저장했어요.')
       } catch (e) {
         if (key === index.current && e instanceof RequestError && e.code === 'character_changed') {
           notify(failure(e))
@@ -209,15 +230,15 @@ function BrainCheck({ host, agent, model }: { host: string; agent: 'agy' | 'code
   const messages = {
     ready:
       agent === 'agy'
-        ? 'AGY 연결과 모델 선택을 확인했습니다. 답변은 요청하지 않았습니다.'
-        : 'Codex CLI 로그인을 확인했습니다. 모델은 확인하지 않았습니다.',
+        ? 'AGY 연결과 모델 선택을 확인했어요. 답변은 요청하지 않았어요.'
+        : 'Codex CLI 로그인을 확인했어요. 모델은 확인하지 않았어요.',
     login_required: `선택한 실행 위치에서 ${names[agent]} CLI에 로그인한 뒤 다시 확인하세요.`,
-    unavailable: `${names[agent]}에 연결할 수 없습니다. 실행 위치와 네트워크를 확인하세요.`,
-    failed: '확인 결과를 받지 못했습니다. 네트워크 연결을 확인하고 다시 시도하세요.',
-    unsupported_model: '이 모델을 선택할 수 없습니다. 모델 ID를 확인하거나 목록을 다시 불러오세요.',
-    timeout: '확인 시간이 초과됐습니다. 잠시 후 다시 확인하세요.',
+    unavailable: `${names[agent]}에 연결할 수 없어요. 실행 위치와 네트워크를 확인하세요.`,
+    failed: '확인 결과를 받지 못했어요. 네트워크 연결을 확인하고 다시 시도하세요.',
+    unsupported_model: '이 모델을 선택할 수 없어요. 모델 ID를 확인하거나 목록을 다시 불러오세요.',
+    timeout: '확인 시간이 초과됐어요. 잠시 후 다시 확인하세요.',
     missing_tool: `선택한 실행 위치에 ${names[agent]} CLI를 설치한 뒤 ‘에이전트와 터미널’에서 다시 찾으세요.`,
-    busy: '다른 요청을 처리하고 있습니다. 잠시 후 다시 확인하세요.'
+    busy: '다른 요청을 처리하고 있어요. 잠시 후 다시 확인하세요.'
   }
   type Result = keyof typeof messages
   const [result, setResult] = useState<Result | 'pending'>()
@@ -251,8 +272,8 @@ function BrainCheck({ host, agent, model }: { host: string; agent: 'agy' | 'code
         {result && result !== 'pending'
           ? messages[result]
           : agent === 'agy'
-            ? '저장하거나 질문을 보내지 않고 AGY 연결과 모델 선택만 확인합니다.'
-            : '저장하지 않고 Codex CLI 로그인만 확인합니다. 모델은 확인하지 않습니다.'}
+            ? '질문은 보내지 않고 연결과 모델만 확인해요.'
+            : '로그인만 확인해요. 모델은 확인하지 않아요.'}
       </small>
     </div>
   )
@@ -388,23 +409,23 @@ export function AgentPicker({
       )}
       {agy &&
         (items === undefined ? (
-          <small role="status">모델을 확인하고 있습니다.</small>
+          <small role="status">모델을 확인하고 있어요.</small>
         ) : invalid ? (
           <small role="status">
-            영문 또는 숫자로 시작하는 모델 ID를 입력하세요. 기호는 . _ : / - 만 사용할 수 있습니다.
+            영문 또는 숫자로 시작하는 모델 ID를 입력하세요. 기호는 . _ : / - 만 사용할 수 있어요.
           </small>
         ) : manual ? (
           <small role="status">
-            {items === null ? '모델을 불러오지 못했습니다.' : '모델 목록이 비어 있습니다.'} 모델 ID를
-            직접 입력하거나 목록을 다시 불러오세요.
+            {items === null ? '모델을 불러오지 못했어요.' : '모델 목록이 비어 있어요.'} 모델 ID를 직접
+            입력하거나 목록을 다시 불러오세요.
           </small>
         ) : items === null ? (
-          <small role="status">모델을 불러오지 못했습니다. 해당 환경에서 AGY 로그인을 확인하세요.</small>
+          <small role="status">모델을 불러오지 못했어요. 해당 환경에서 AGY 로그인을 확인하세요.</small>
         ) : !items.length ? (
-          <small role="status">모델 목록이 비어 있습니다. AGY 로그인을 확인한 뒤 다시 불러오세요.</small>
+          <small role="status">모델 목록이 비어 있어요. AGY 로그인을 확인한 뒤 다시 불러오세요.</small>
         ) : stale ? (
           <small role="status">
-            선택한 모델이 목록에 없습니다. 다른 모델을 선택하거나 목록을 다시 불러오세요.
+            선택한 모델이 목록에 없어요. 다른 모델을 선택하거나 목록을 다시 불러오세요.
           </small>
         ) : null)}
       {brain &&
@@ -422,7 +443,20 @@ export function AgentPicker({
     </div>
   )
 }
-const tabs = { brain: '아이보', agents: '에이전트와 터미널', appearance: '캐릭터 표시', voice: '음성' }
+const tabs = {
+  brain: '아이보',
+  agents: '에이전트와 터미널',
+  appearance: '캐릭터 표시',
+  voice: '음성',
+  phone: '휴대폰'
+}
+const signs = {
+  brain: Mark,
+  agents: SquareTerminal,
+  appearance: Drama,
+  voice: AudioLines,
+  phone: Smartphone
+}
 function Settings({
   state,
   page,
@@ -481,250 +515,254 @@ function Settings({
   return (
     <div className="pc-settings" inert={pc.pending}>
       <div className="pc-cats">
-        {(Object.keys(tabs) as Tab[]).map((t) => (
-          <button key={t} aria-pressed={page === t} onClick={() => select(t)}>
-            {tabs[t]}
-          </button>
-        ))}
+        {(Object.keys(tabs) as Tab[]).map((t) => {
+          const Sign = signs[t]
+          return (
+            <button key={t} aria-pressed={page === t} onClick={() => select(t)}>
+              <Sign />
+              {tabs[t]}
+            </button>
+          )
+        })}
+        <a className="pc-source" href="./source.html" target="_blank" rel="noopener noreferrer">
+          소스 코드와 라이선스
+        </a>
       </div>
-      <Entry
-        label="저장"
-        submit={async () => {
-          // The other settings page is unmounted, so native form validation cannot see it.
-          if (!checkChoice('brain', brain.host, brainAgent, brain.model ?? 'gemini-4-neon-high')) return
-          if (!checkChoice('agents', draft.preferredHost, draft.session.agent, draft.session.model))
-            return
-          await pc.save(draft)
-          if (draft.voicePort !== state.settings.voicePort)
-            window.dispatchEvent(new Event('aibo-voices-changed'))
-          if (mounted.current) close()
-        }}
-      >
-        {page === 'brain' && (
-          <>
-            <h3>{profile}의 브레인</h3>
-            <p>대화와 제작소 초안에 쓸 모델을 캐릭터별로 저장합니다.</p>
-            <HostSelect
-              value={brain.host}
-              change={(host) => {
-                brains.current.set(brain.host, brain)
-                patch({ brain: brains.current.get(host) ?? { agent: 'off', host } })
-              }}
-            />
-            <AgentPicker
-              host={brain.host}
-              brain
-              choices={brainModels.current}
-              catalogs={catalogs.current}
-              selected={{ agent: brainAgent, model: brain.model }}
-              label="대화 에이전트"
-              change={(choice) =>
-                patch({
-                  brain: {
-                    host: brain.host,
-                    agent: choice.agent === 'agy' || choice.agent === 'codex' ? choice.agent : 'off',
-                    model: choice.model
-                  }
-                })
-              }
-            />
-            <small>
-              선택한 에이전트의 로그인과 사용량이 적용됩니다. 대화와 선택한 자료의 요약이 해당 서비스로
-              전달될 수 있습니다.
-            </small>
-            <button type="button" onClick={() => select('agents')}>
-              <Terminal />
-              작업에 쓸 에이전트 설정
-              <ChevronRight className="d-end" />
-            </button>
-          </>
-        )}
-        {page === 'agents' && (
-          <>
-            <div className="d-row">
-              <h3>이 PC에서 찾은 에이전트</h3>
-              <button type="button" className="d-end" disabled={pc.pending} onClick={pc.refresh}>
-                <RefreshCw />
-                {pc.pending ? '확인 중…' : '다시 찾기'}
-              </button>
-            </div>
-            {pc.error && <small role="alert">{pc.error}</small>}
-            <div className="pc-agents">
-              {state.machines.map((m) => (
-                <div key={m.id}>
-                  <b>{m.name}</b>
-                  <span>
-                    {m.agents.map(agentLabel).join(' · ') || '설치된 에이전트 없음'}
-                    {m.git ? ' · Git' : ''}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <p>새 작업공간과 에이전트 탭의 기본값입니다. 이미 열린 터미널은 그대로 유지됩니다.</p>
-            <HostSelect
-              value={draft.preferredHost}
-              change={(host) => {
-                sessions.current.set(draft.preferredHost, draft.session)
-                patch({
-                  preferredHost: host,
-                  session:
-                    sessions.current.get(host) ??
-                    defaultSession(state.machines.find((m) => m.id === host))
-                })
-              }}
-            />
-            <AgentPicker
-              host={draft.preferredHost}
-              selected={draft.session}
-              choices={sessionModels.current}
-              catalogs={catalogs.current}
-              change={(session) => patch({ session, preferredHost: draft.preferredHost })}
-              label="작업 에이전트"
-            />
-            {!current?.agents.length && (
-              <small>원하는 환경에 에이전트 CLI를 설치한 뒤 ‘다시 찾기’를 누르세요.</small>
-            )}
-          </>
-        )}
-        {page === 'appearance' && (
-          <>
-            <h3>오른쪽 패널</h3>
-            <label>
-              <select
-                aria-label="캐릭터 표시 방식"
-                value={draft.portraitVisible ? draft.portraitCrop : 'hidden'}
-                onChange={(e) =>
-                  patch({
-                    portraitVisible: e.target.value !== 'hidden',
-                    portraitCrop: e.target.value === 'full' ? 'full' : 'bust'
-                  })
-                }
+      {page === 'phone' ? (
+        <PhoneSettings />
+      ) : (
+        <Entry
+          label="저장"
+          submit={async () => {
+            // The other settings page is unmounted, so native form validation cannot see it.
+            if (!checkChoice('brain', brain.host, brainAgent, brain.model ?? 'gemini-4-neon-high'))
+              return
+            if (!checkChoice('agents', draft.preferredHost, draft.session.agent, draft.session.model))
+              return
+            await pc.save(draft)
+            if (draft.voicePort !== state.settings.voicePort)
+              window.dispatchEvent(new Event('aibo-voices-changed'))
+            if (mounted.current) close()
+          }}
+        >
+          {page === 'brain' && (
+            <>
+              <Group
+                title={profile + '의 대화 모델'}
+                note="대화와 고른 자료의 요약이 이 에이전트의 서비스로 전달돼요. 사용량도 그 계정에 잡혀요."
               >
-                <option value="bust">상반신</option>
-                <option value="full">전체 모습</option>
-                <option value="hidden">숨기기</option>
-              </select>
-            </label>
-            {draft.portraitVisible && (
-              <label>
-                캐릭터 높이 · {draft.portraitHeight}px
-                <input
-                  type="range"
-                  min={140}
-                  max={690}
-                  step={10}
-                  value={draft.portraitHeight}
-                  onChange={(e) => patch({ portraitHeight: Number(e.target.value) })}
-                />
-              </label>
-            )}
-            <p>{state.runtime ? 'Live2D 런타임 설치됨' : '이 PC에 Live2D 런타임이 필요합니다.'}</p>
-            <button
-              type="button"
-              onClick={() => {
-                close()
-                go('studio')
-              }}
-            >
-              캐릭터 제작소 열기
-            </button>
-          </>
-        )}
-        {page === 'voice' && (
-          <>
-            <VoiceLibrary />
-            <details className="pc-advanced">
-              <summary>음성 인식 및 별도 음성 서버 연결</summary>
-              <p>
-                마이크로 받아쓰거나 다른 음성 모델을 쓸 때 이 PC에서 실행 중인 아이보 음성 워커를
-                연결하세요.
-              </p>
-              <label>
-                로컬 음성 포트
-                <input
-                  type="number"
-                  min={1024}
-                  max={65535}
-                  placeholder="연결 안 함"
-                  value={draft.voicePort ?? ''}
-                  onChange={(e) => {
-                    showVoice(undefined)
-                    patch({ voicePort: e.target.value ? Number(e.target.value) : null })
+                <HostSelect
+                  value={brain.host}
+                  change={(host) => {
+                    brains.current.set(brain.host, brain)
+                    patch({ brain: brains.current.get(host) ?? { agent: 'off', host } })
                   }}
                 />
-              </label>
-              <button
-                type="button"
-                disabled={state.settings.voicePort !== draft.voicePort || !draft.voicePort}
-                onClick={async () => {
-                  const health = await client
-                    .request<{
-                      workerReady: boolean
-                      workerSttReady?: boolean
-                      workerTtsReady?: boolean
-                      voices: string[]
-                    }>(root + '/voice/health')
-                    .catch(() => null)
-                  const voices = health?.voices.filter((v) => !/^(Windows|Piper) · /.test(v))
-                  const dictation = health?.workerSttReady ?? health?.workerReady
-                  const playback = health?.workerTtsReady ?? health?.workerReady
-                  showVoice(
-                    playback
-                      ? [
-                          dictation ? '연결됨' : '음성 합성 가능 · 받아쓰기 준비 안 됨',
-                          voices?.length ? voices.join(', ') : '선택할 화자가 없습니다.'
-                        ].join(' · ')
-                      : dictation
-                        ? '받아쓰기 가능 · 음성 합성 준비 안 됨'
-                        : '워커가 준비되지 않았습니다. 포트와 실행 상태를 확인하세요.'
-                  )
-                  window.dispatchEvent(new Event('aibo-voices-changed'))
-                }}
+                <AgentPicker
+                  host={brain.host}
+                  brain
+                  choices={brainModels.current}
+                  catalogs={catalogs.current}
+                  selected={{ agent: brainAgent, model: brain.model }}
+                  label="대화 에이전트"
+                  change={(choice) =>
+                    patch({
+                      brain: {
+                        host: brain.host,
+                        agent: choice.agent === 'agy' || choice.agent === 'codex' ? choice.agent : 'off',
+                        model: choice.model
+                      }
+                    })
+                  }
+                />
+              </Group>
+              <ReadSettings key={JSON.stringify(state.settings.brain)} />
+              <HandSites />
+              <Group>
+                <button type="button" onClick={() => select('agents')}>
+                  작업에 쓸 에이전트 설정
+                  <ChevronRight className="d-end" />
+                </button>
+              </Group>
+            </>
+          )}
+          {page === 'agents' && (
+            <>
+              <Group title="새로 열 때 쓸 에이전트" note="이미 열린 터미널은 그대로예요.">
+                <HostSelect
+                  value={draft.preferredHost}
+                  change={(host) => {
+                    sessions.current.set(draft.preferredHost, draft.session)
+                    patch({
+                      preferredHost: host,
+                      session:
+                        sessions.current.get(host) ??
+                        defaultSession(state.machines.find((m) => m.id === host))
+                    })
+                  }}
+                />
+                <AgentPicker
+                  host={draft.preferredHost}
+                  selected={draft.session}
+                  choices={sessionModels.current}
+                  catalogs={catalogs.current}
+                  change={(session) => patch({ session, preferredHost: draft.preferredHost })}
+                  label="작업 에이전트"
+                />
+              </Group>
+              <Group
+                title="이 PC에서 찾은 에이전트"
+                note={
+                  !current?.agents.length &&
+                  '원하는 환경에 에이전트 CLI를 설치한 뒤 ‘다시 찾기’를 누르세요.'
+                }
               >
-                저장된 연결 확인
-              </button>
-              {voice && <small role="status">{voice}</small>}
-            </details>
-            {draft.voicePort !== state.settings.voicePort && (
-              <small>포트를 저장하면 제작소에서 화자 목록을 다시 확인합니다.</small>
-            )}
-            <button
-              type="button"
-              disabled={draft.voicePort !== state.settings.voicePort}
-              onClick={() => {
-                close()
-                requestAnimationFrame(() => {
-                  const focus = new Event('aibo-select-voice', { cancelable: true })
-                  if (window.dispatchEvent(focus)) go('studio')
-                })
-              }}
-            >
-              캐릭터 제작소에서 목소리 선택
-            </button>
-          </>
-        )}
-      </Entry>
+                {state.machines.map((m) => (
+                  <div className="pc-found" key={m.id}>
+                    <b>{m.name}</b>
+                    <span>
+                      {m.agents.map(agentLabel).join(' · ') || '설치된 에이전트 없음'}
+                      {m.git ? ' · Git' : ''}
+                    </span>
+                  </div>
+                ))}
+                <button type="button" disabled={pc.pending} onClick={pc.refresh}>
+                  <RefreshCw />
+                  {pc.pending ? '확인 중…' : '다시 찾기'}
+                </button>
+              </Group>
+              {pc.error && <small role="alert">{pc.error}</small>}
+            </>
+          )}
+          {page === 'appearance' && (
+            <>
+              <Group note={!state.runtime && '이 PC에 Live2D 런타임이 필요해요.'}>
+                <label>
+                  보이는 모습
+                  <select
+                    aria-label="캐릭터 표시 방식"
+                    value={draft.portraitVisible ? draft.portraitCrop : 'hidden'}
+                    onChange={(e) =>
+                      patch({
+                        portraitVisible: e.target.value !== 'hidden',
+                        portraitCrop: e.target.value === 'full' ? 'full' : 'bust'
+                      })
+                    }
+                  >
+                    <option value="bust">상반신</option>
+                    <option value="full">전체 모습</option>
+                    <option value="hidden">숨기기</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    go('studio')
+                  }}
+                >
+                  캐릭터 제작소 열기
+                  <ChevronRight className="d-end" />
+                </button>
+              </Group>
+            </>
+          )}
+          {page === 'voice' && (
+            <>
+              <VoiceLibrary />
+              <Group>
+                <details className="pc-advanced">
+                  <summary>음성 인식 및 별도 음성 서버 연결</summary>
+                  <div>
+                    <p>
+                      마이크로 받아쓰거나 다른 음성 모델을 쓸 때 이 PC에서 실행 중인 아이보 음성 워커를
+                      연결하세요.
+                    </p>
+                    <label>
+                      로컬 음성 포트
+                      <input
+                        type="number"
+                        min={1024}
+                        max={65535}
+                        placeholder="연결 안 함"
+                        value={draft.voicePort ?? ''}
+                        onChange={(e) => {
+                          showVoice(undefined)
+                          patch({ voicePort: e.target.value ? Number(e.target.value) : null })
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={state.settings.voicePort !== draft.voicePort || !draft.voicePort}
+                      onClick={async () => {
+                        const health = await client
+                          .request<{
+                            workerReady: boolean
+                            workerSttReady?: boolean
+                            workerTtsReady?: boolean
+                            voices: string[]
+                          }>(root + '/voice/health')
+                          .catch(() => null)
+                        const voices = health?.voices.filter((v) => !/^(Windows|Piper) · /.test(v))
+                        const dictation = health?.workerSttReady ?? health?.workerReady
+                        const playback = health?.workerTtsReady ?? health?.workerReady
+                        showVoice(
+                          playback
+                            ? [
+                                dictation ? '연결됨' : '음성 합성 가능 · 받아쓰기 준비 안 됨',
+                                voices?.length ? voices.join(', ') : '선택할 화자가 없어요.'
+                              ].join(' · ')
+                            : dictation
+                              ? '받아쓰기 가능 · 음성 합성 준비 안 됨'
+                              : '워커가 준비되지 않았어요. 포트와 실행 상태를 확인하세요.'
+                        )
+                        window.dispatchEvent(new Event('aibo-voices-changed'))
+                      }}
+                    >
+                      저장된 연결 확인
+                    </button>
+                    {voice && <small role="status">{voice}</small>}
+                  </div>
+                </details>
+              </Group>
+              {draft.voicePort !== state.settings.voicePort && (
+                <small>포트를 저장하면 제작소에서 화자 목록을 다시 확인해요.</small>
+              )}
+              <Group>
+                <button
+                  type="button"
+                  disabled={draft.voicePort !== state.settings.voicePort}
+                  onClick={() => {
+                    close()
+                    requestAnimationFrame(() => {
+                      const focus = new Event('aibo-select-voice', { cancelable: true })
+                      if (window.dispatchEvent(focus)) go('studio')
+                    })
+                  }}
+                >
+                  캐릭터 제작소에서 목소리 선택
+                  <ChevronRight className="d-end" />
+                </button>
+              </Group>
+            </>
+          )}
+        </Entry>
+      )}
     </div>
   )
 }
 export function defaultSession(m?: ExecutionMachine): AgentChoice {
   return m?.agents.includes('agy') ? { agent: 'agy', model: 'gemini-4-neon-high' } : { agent: 'shell' }
 }
-export function DesktopWelcome() {
-  const { status, pending, error, open } = usePC()
-  if (!localReview) return null
-  const brain = status?.settings.brain
+/** Nothing can answer yet. Say so where the person is about to talk. */
+export function ConnectAgent() {
+  const { status, open } = usePC()
+  if (!localReview || !status || status.settings.brain.agent !== 'off') return null
   return (
-    <button className="pc-detected" onClick={() => open()}>
+    <button className="st-working pc-connect" onClick={() => open()}>
       <Bot />
-      <span>
-        {pending
-          ? '설치된 에이전트 확인 중…'
-          : brain && brain.agent !== 'off'
-            ? brainLabel(status, true)
-            : error || '아이보의 브레인 연결'}
-      </span>
-      <Settings2 />
+      대화할 에이전트 연결하기
     </button>
   )
 }
@@ -739,7 +777,7 @@ export function VoiceSetup() {
         음성 모델 관리
       </button>
       <button type="button" onClick={() => pc.open('brain')}>
-        브레인 선택 · {agentLabel(brain.agent)}
+        대화 모델 · {agentLabel(brain.agent)}
       </button>
       {!!window.aiboPC && (
         <button
@@ -748,9 +786,9 @@ export function VoiceSetup() {
             void window
               .aiboPC!.revealLibrary('characters')
               .then((opened) => {
-                if (!opened) notify('캐릭터 폴더를 열지 못했습니다.')
+                if (!opened) notify('캐릭터 폴더를 열지 못했어요.')
               })
-              .catch(() => notify('캐릭터 폴더를 열지 못했습니다.'))
+              .catch(() => notify('캐릭터 폴더를 열지 못했어요.'))
           }
         >
           <FolderOpen />
@@ -780,7 +818,7 @@ export function FolderPicker({
             .then((v) => {
               if (v) change(v)
             })
-            .catch(() => notify('폴더를 선택하지 못했습니다.'))
+            .catch(() => notify('폴더를 선택하지 못했어요.'))
         }
       >
         <FolderOpen />

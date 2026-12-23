@@ -5,19 +5,12 @@
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
 .aibo-work.bz {
-  --aw-base: #17181b;
-  --aw-panel: #1b1c20;
-  --aw-raised: #212328;
-  --aw-line: #31333a;
-  --aw-text: #e9ebee;
-  --aw-muted: #a2a7b2;
-  --aw-accent: #acbeff;
   --gutter: clamp(14px, 2cqi, 30px);
   --measure: 100%;
   --avatar: 38px;
   --text: 15px;
   font-size: 14px;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.006em;
 }
 .aibo-work.bz[data-density='narrow'] {
   --measure: 780px;
@@ -99,19 +92,19 @@
   flex: 1;
 }
 .aibo-work.bz .bz-side-head > div:last-of-type > button:last-child {
-  background: #30323a;
+  background: var(--lifted);
   color: var(--aw-text);
 }
 .aibo-work.bz .bz-sidebar b {
   font-size: 11px;
-  background: #bccbff;
-  color: #19223c;
+  background: var(--ink);
+  color: var(--on-ink);
   min-width: 18px;
   padding: 1px 5px;
   border-radius: 10px;
 }
 .aibo-work.bz .bz-search {
-  border: 1px solid #373940;
+  border: 1px solid var(--line);
   background: var(--aw-base);
   border-radius: 7px;
   padding-left: 9px;
@@ -148,7 +141,7 @@
 }
 .aibo-work.bz .bz-group[data-over='true'] {
   outline: 1px dashed var(--aw-accent);
-  background: #33425c55;
+  background: var(--fill-hover);
 }
 .aibo-work.bz .bz-group-head {
   gap: 0;
@@ -193,19 +186,19 @@
   width: 100%;
   padding: 5px 26px 5px 12px;
   text-align: left;
-  color: #bdc1cb;
+  color: var(--soft);
 }
 .aibo-work.bz .bz-room > span {
   flex: 1;
   font-size: 14px;
 }
 .aibo-work.bz .bz-room[aria-pressed='true'] {
-  background: #343b50;
-  color: #e0e7ff;
+  background: var(--lifted);
+  color: var(--ink);
 }
 .aibo-work.bz .bz-room[data-unread='true'] {
   font-weight: 650;
-  color: white;
+  color: var(--ink);
 }
 .aibo-work.bz .bz-row .bz-more {
   position: absolute;
@@ -261,7 +254,7 @@
 }
 .aibo-work.bz .bz-header button {
   padding: 6px 8px;
-  color: #babfca;
+  color: var(--soft);
 }
 .aibo-work.bz .bz-header .bz-title {
   max-width: 45%;
@@ -285,7 +278,7 @@
   font-size: 13px;
 }
 .aibo-work.bz .bz-header .bz-star[aria-pressed='true'] {
-  color: #ebc273;
+  color: var(--warn);
   background: none;
 }
 .aibo-work.bz .bz-header select.bz-project:not([hidden]) {
@@ -352,7 +345,7 @@
 }
 .aibo-work.bz .bz-begin p {
   font-size: 14px;
-  color: #c5c9d2;
+  color: var(--soft);
   margin-top: 6px;
   max-height: 20dvh;
   overflow: auto;
@@ -362,7 +355,7 @@
 }
 .aibo-work.bz .bz-begin button {
   font-size: 12px;
-  border-color: #393b43;
+  border-color: var(--line);
 }
 .aibo-work.bz .bz-blank,
 .aibo-work.bz .bz-state {
@@ -401,12 +394,12 @@
   background: var(--aw-line);
 }
 .aibo-work.bz .bz-new {
-  color: #f1a695;
+  color: var(--bad);
   margin: 4px auto;
 }
 .aibo-work.bz .bz-new::before,
 .aibo-work.bz .bz-new::after {
-  background: #a35a4d;
+  background: color-mix(in srgb, var(--bad) 55%, transparent);
 }
 .aibo-work.bz .bz-jump {
   position: absolute;
@@ -427,11 +420,11 @@
   transition:
     opacity 0.15s,
     transform 0.15s;
-  background: #353d53;
-  box-shadow: 0 3px 15px #0006;
+  background: var(--lifted);
+  box-shadow: var(--float);
 }
 .aibo-work.bz .bz-jump-surface button {
-  color: #e0e7ff;
+  color: var(--ink);
   border-radius: inherit;
   padding-inline: 14px;
 }
@@ -450,8 +443,8 @@
   outline-offset: -2px;
 }
 .aibo-work.bz .aw-message:focus-visible {
-  outline: 1px solid #859cdd;
-  background: #272d3c;
+  outline: 1px solid var(--ink);
+  background: var(--raised);
 }
 .aibo-work.bz .aw-message:focus-within {
   z-index: 1;
@@ -500,7 +493,7 @@
   letter-spacing: -0.01em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: #e2e4e9;
+  color: var(--ink);
 }
 .aibo-work.bz .bz-markdown p {
   margin: 0;
@@ -518,15 +511,15 @@
 }
 .aibo-work.bz .bz-markdown blockquote {
   padding-left: 10px;
-  border-left: 3px solid #747c8a;
-  color: #bcc1ca;
+  border-left: 3px solid var(--line-strong);
+  color: var(--soft);
 }
 .aibo-work.bz .bz-markdown code {
   font-size: 0.9em;
   font-family: ui-monospace, monospace;
   padding: 2px 4px;
-  background: #2e3036;
-  color: #f1c1ac;
+  background: var(--lifted);
+  color: var(--bad);
   border-radius: 4px;
 }
 .aibo-work.bz .bz-markdown pre,
@@ -534,7 +527,7 @@
   display: block;
   overflow: auto;
   max-height: 35dvh;
-  background: #101114;
+  background: var(--sheet);
   border-radius: 6px;
   padding: 6px;
   white-space: pre;
@@ -546,13 +539,13 @@
 }
 .aibo-work.bz .bz-markdown a,
 .aibo-work.bz .aw-file {
-  color: #a9c8ff;
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .aibo-work.bz .bz-mention {
-  color: #bbceff;
-  background: #303953;
+  color: var(--ink);
+  background: var(--fill-press);
   border-radius: 4px;
   padding-inline: 2px;
 }
@@ -561,14 +554,14 @@
 }
 .aibo-work.bz .aw-content .bz-reaction {
   position: relative;
-  border: 1px solid #373a43;
-  background: #282a31;
+  border: 1px solid var(--line);
+  background: var(--raised);
   min-height: 26px;
   border-radius: 12px;
 }
 .aibo-work.bz .aw-content .bz-reaction[aria-pressed='true'] {
-  border-color: #677abe;
-  background: #303852;
+  border-color: var(--line-strong);
+  background: var(--fill-press);
 }
 .aibo-work.bz .bz-reaction:is(:hover, :focus-visible)::after {
   position: absolute;
@@ -579,11 +572,11 @@
   white-space: normal;
   width: max-content;
   max-width: min(190px, 50cqi);
-  border: 1px solid #494c56;
-  background: #27292e;
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
   border-radius: 6px;
   padding: 6px 8px;
-  color: white;
+  color: var(--ink);
   pointer-events: none;
 }
 .aibo-work.bz .aw-content .aw-reply {
@@ -611,10 +604,10 @@
   top: -5px;
   display: flex;
   padding: 2px;
-  background: #25272d;
-  border: 1px solid #41434c;
+  background: var(--raised);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 3px 9px #0003;
+  box-shadow: var(--float);
   opacity: 0;
   pointer-events: auto;
 }
@@ -629,7 +622,7 @@
   z-index: 2;
 }
 .aibo-work.bz .bz-delivery {
-  color: #ffa998;
+  color: var(--bad);
   font-size: 12px;
 }
 .aibo-work.bz .bz-attachment {
@@ -677,12 +670,12 @@
   width: min(calc(100% - var(--gutter) * 2), var(--measure));
   padding: 7px 9px 8px;
   background: var(--aw-raised);
-  border-color: #404756;
+  border-color: var(--line);
   border-radius: 12px;
   box-shadow: 0 2px 6px #0002;
 }
 .aibo-work.bz .aw-composer:focus-within {
-  border-color: #8295cf;
+  border-color: var(--line-strong);
 }
 .aibo-work.bz .aw-composer textarea {
   padding: 8px 5px 6px;
@@ -703,10 +696,10 @@
   min-height: 29px;
   min-width: 29px;
   padding: 5px;
-  color: #b9bdc7;
+  color: var(--soft);
 }
 .aibo-work.bz .bz-tools button {
-  color: #a3a8b3;
+  color: var(--muted);
 }
 .aibo-work.bz .bz-tools button:nth-child(4),
 .aibo-work.bz .bz-tools button:nth-child(6) {
@@ -719,17 +712,17 @@
 .aibo-work.bz .bz-controls small {
   margin-left: auto;
   font-size: 11px;
-  color: #9297a3;
+  color: var(--muted);
 }
 .aibo-work.bz .bz-controls .aw-primary {
-  color: #161c2e;
+  color: var(--on-ink);
   margin-left: 6px;
   border-radius: 8px;
   padding-inline: 10px;
 }
 .aibo-work.bz .bz-controls .aw-primary:disabled {
-  background: #434753;
-  color: #d6dae7;
+  background: var(--lifted);
+  color: var(--soft);
   opacity: 0.75;
 }
 .aibo-work.bz .bz-share {
@@ -751,7 +744,7 @@
 .aibo-work.bz .bz-tray > div:not(:empty) {
   padding: 5px 6px;
   margin-bottom: 4px;
-  background: #1c1d22;
+  background: var(--raised);
   border-radius: 6px;
 }
 .aibo-work.bz .bz-tray label {
@@ -767,8 +760,8 @@
 .aibo-work.bz .bz-context {
   gap: 8px;
   padding: 5px 8px;
-  color: #acbfff;
-  background: #252935;
+  color: var(--link);
+  background: var(--raised);
   border-radius: 5px;
   font-size: 12px;
 }
@@ -777,14 +770,14 @@
 }
 .aibo-work.bz .bz-context p {
   font-size: 13px;
-  color: #c7cbd4;
+  color: var(--soft);
 }
 .aibo-work.bz .bz-drop {
   position: absolute;
   inset: 0;
   z-index: 5;
-  background: #1e2946f5;
-  color: #c3d4ff;
+  background: #212128f5;
+  color: var(--ink);
   display: grid;
   place-content: center;
   border: 1px dashed var(--aw-accent);
@@ -866,7 +859,7 @@
 }
 .aibo-work.bz .bz-options > button {
   justify-content: start;
-  background: #27292f;
+  background: var(--raised);
 }
 .aibo-work.bz .bz-people,
 .aibo-work.bz .bz-results {
@@ -896,7 +889,7 @@
   width: min(260px, 92vw);
   font-size: 13px;
   border-radius: 9px;
-  background: #24262b;
+  background: var(--raised);
 }
 .aibo-work.bz dialog.bz-popup::backdrop {
   background: transparent;
@@ -919,11 +912,11 @@
   right: 16px;
   top: 62px;
   padding: 6px 9px;
-  border: 1px solid #4a4f5d;
+  border: 1px solid var(--line-strong);
   border-radius: 9px;
-  background: #292c34;
+  background: var(--raised);
   max-width: calc(100% - 32px);
-  box-shadow: 0 8px 24px #0005;
+  box-shadow: var(--float);
 }
 .aibo-work.bz .bz-toast button:first-child {
   overflow-wrap: anywhere;
@@ -951,7 +944,7 @@
     max-height: calc(100% - 72px);
     max-width: calc(var(--measure) + 16px);
     margin-inline: auto;
-    border: 1px solid #434550;
+    border: 1px solid var(--line);
     border-radius: 16px;
     box-shadow: 0 -8px 36px #0004;
   }
@@ -1150,10 +1143,10 @@
   min-height: 28px;
   font-size: 12px;
   line-height: 1.45;
-  border: 1px solid #393e48;
+  border: 1px solid var(--line);
   border-radius: 7px;
-  color: #bdc5d3;
-  background: #22262e;
+  color: var(--soft);
+  background: var(--raised);
   white-space: normal;
   text-align: left;
 }
@@ -1161,7 +1154,7 @@
   flex: none;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #d5defd;
+  color: var(--ink);
 }
 .aibo-work.bz .bz-issue i {
   flex: none;
@@ -1175,8 +1168,8 @@
   height: 14px;
 }
 .aibo-work.bz .aw-content button.bz-issue:is(:hover, :focus-visible) {
-  background: #303745;
-  border-color: #7587af;
+  background: var(--lifted);
+  border-color: var(--line-strong);
 }
 .aibo-work.bz .bz-issue[data-issue-status='active'] span {
   max-width: 16em;
@@ -1186,7 +1179,7 @@
 }
 .aibo-work.bz .aw-content .bz-issue-removed {
   background: transparent;
-  color: #c0b9ae;
+  color: var(--soft);
 }
 @media (pointer: coarse) {
   .aibo-work.bz .aw-content button.bz-issue {

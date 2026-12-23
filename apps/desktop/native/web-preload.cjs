@@ -16,9 +16,11 @@
       listeners.set(id, listener)
       return () => listeners.delete(id)
     },
-    navigate: (id, url) => ipcRenderer.send(channel, id, 'navigate', url),
+    navigate: (id, url, key) => ipcRenderer.send(channel, id, 'navigate', url, key),
     command: (id, action) => ipcRenderer.send(channel, id, action),
     place: (id, bounds) => ipcRenderer.send(channel, id, 'place', bounds),
+    show: (id, size) => ipcRenderer.send(channel, id, 'show', size),
+    find: (id, query, back) => ipcRenderer.send(channel, id, 'find', { query, back }),
     close: (id) => ipcRenderer.send(channel, id, 'close')
   })
 })()

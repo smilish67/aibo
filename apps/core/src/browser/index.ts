@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { challengeTtlMs, Id, TabSpace } from '@aibo/protocol'
@@ -11,6 +12,7 @@ import { membership } from '../security/identity.ts'
 import { scrub } from '../assistant/model.ts'
 import { embedded, operator } from '../desktop/host.ts'
 import { getArea } from '../desk/areas.ts'
+import { pagesOnBoard } from '../desk/windows.ts'
 
 type Session = {
   id: string
@@ -39,20 +41,8 @@ type BrowserTools = {
 }
 const handlers = new WeakMap<Context, BrowserTools>()
 
-export function browserRequest(text: string) {
-  if (embedded()) {
-    // Only a single line and an explicit open verb. Route unsafe schemes to
-    // the local refusal too, so they don't become a model prompt or transcript.
-    return (
-      /^(?:브라우저|웹) *열기 *[:：] *([a-z][\w+.-]*:\S+)$/iu.exec(text)?.[1] ??
-      /^([a-z][\w+.-]*:\S+) +(?:브라우저에서 *)?열어 *(?:줘|주세요|줄래)[.!?]?$/iu.exec(text)?.[1]
-    )
-  }
-  return (
-    /^(?:브라우저|웹)\s*(?:열기|확인)\s*[:：]\s*(https?:\/\/\S+)$/iu.exec(text)?.[1] ??
-    /^(https?:\/\/\S+)\s+(?:브라우저에서\s*)?열어\s*(?:줘|주세요|줄래)[.!?]?$/iu.exec(text)?.[1]
-  )
-}
+// These places are handled by the shell, not by a page of the web.
+const shellTabs = ['board', 'issues', 'channels']
 
 function localAddress(ctx: Context, raw: string) {
   // This URL will be saved and restored. Accept a plain host and path only,
@@ -81,16 +71,88 @@ function localAddress(ctx: Context, raw: string) {
     /token|passw(?:or)?d|secret|credential|(?:api|private|access)[-_]?key/i.test(path) ||
     /\/(?:auth|oauth2?|logout|reset|invite|session|verify|code|bearer|key)(?:[./_-]|$)/i.test(path) ||
     /[a-z0-9_-]{32,}/i.test(path) ||
-    scrub(url.hostname) !== url.hostname ||
+    // A canonical IPv4 host can resemble a separated six-digit code.
+    // The URL never reaches the planner. Continue checking non-IP names and paths.
+    (!isIPv4(url.hostname) && scrub(url.hostname) !== url.hostname) ||
     scrub(path) !== path
   )
     return
   return url
 }
 
-async function localTab(ctx: Context, a: Actor, p: string, raw: string): Promise<Answer> {
+/** The companion opens pages for its own user, so ordinary queries are welcome. */
+function pageAddress(ctx: Context, raw: string) {
+  if (raw.length > 4096 || !URL.canParse(raw)) return
+  const url = new URL(raw)
+  const address = ctx.app.server.address()
+  const port = address && typeof address === 'object' ? String(address.port) : undefined
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return
+  if (url.port && ['4310', '4317', port, process.env.PORT].includes(url.port)) return
+  return url
+}
+export const openPage = (ctx: Context, a: Actor, p: string, raw: string) =>
+  localTab(ctx, a, p, raw, pageAddress)
+/** A tab beside the one the person looks at, which stays where it is. */
+export const addPage = (ctx: Context, a: Actor, p: string, raw: string) =>
+  localTab(ctx, a, p, raw, pageAddress, true)
+
+/** The pages a person has open in this project, in a tab or on the canvas. */
+export async function pagesOf(ctx: Context, a: Actor, p: string) {
+  const { tabs, activeTabId } = await getTabs(ctx.db, a, p)
+  const canvas = await pagesOnBoard(ctx.db, a, p)
+  const onCanvas = new Set(canvas.map((page) => page.id))
+  const open = tabs.flatMap(({ id, url, title, kind, anchorId }) =>
+    kind === 'web' && !anchorId && url && !shellTabs.includes(id)
+      ? [{ id, url, title, front: id === activeTabId, canvas: onCanvas.has(id) }]
+      : []
+  )
+  const inTabs = new Set(open.map((page) => page.id))
+  return [
+    ...open,
+    ...canvas.flatMap((page) => (inTabs.has(page.id) ? [] : [{ ...page, front: false, canvas: true }]))
+  ]
+}
+/** Takes a tab away again, unless the person is looking at it. */
+export function dropPage(ctx: Context, a: Actor, p: string, id: string) {
+  return ctx.db.transaction(async (tx) => {
+    await lockProject(tx, p)
+    const space = await getTabs(tx, a, p)
+    const tabs = space.tabs.filter((t) => t.id !== id)
+    if (tabs.length === space.tabs.length || space.activeTabId === id) return false
+    await saveTabs(tx, a, p, TabSpace.parse({ ...space, tabs }))
+    return true
+  })
+}
+/** Where a page is now, for a tab that no window follows. */
+export function movePage(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  id: string,
+  { url, title }: { url: string; title: string }
+) {
+  return ctx.db.transaction(async (tx) => {
+    await lockProject(tx, p)
+    const space = await getTabs(tx, a, p)
+    const tab = space.tabs.find((t) => t.id === id && t.kind === 'web')
+    const name = title.trim().slice(0, 160) || new URL(url).hostname
+    if (!tab || url.length > 4096 || (tab.url === url && tab.title === name)) return
+    Object.assign(tab, { url, title: name })
+    await saveTabs(tx, a, p, TabSpace.parse(space))
+    return { url, title: name }
+  })
+}
+
+async function localTab(
+  ctx: Context,
+  a: Actor,
+  p: string,
+  raw: string,
+  accept = localAddress,
+  quiet = false
+): Promise<Answer> {
   if (!(await operator(ctx.db, a))) fail(403, 'operator_only')
-  const url = localAddress(ctx, raw)
+  const url = accept(ctx, raw)
   if (!url)
     return {
       text: '이 주소는 열 수 없어요. 인증 정보와 쿼리가 없는 일반 HTTP 또는 HTTPS 외부 주소 하나를 보내 주세요.'
@@ -111,8 +173,7 @@ async function localTab(ctx: Context, a: Actor, p: string, raw: string): Promise
       fail(404, 'area_not_found')
     const space = await getTabs(tx, a, p)
     const existing = space.tabs.find((t) => {
-      // These spotlight destinations are handled by the shell, not a web tab.
-      if (t.kind !== 'web' || t.anchorId || ['board', 'issues', 'channels'].includes(t.id)) return false
+      if (t.kind !== 'web' || t.anchorId || shellTabs.includes(t.id)) return false
       return t.url && URL.canParse(t.url) && new URL(t.url).href === url.href
     })
     const tabId = existing?.id ?? randomUUID()
@@ -121,7 +182,7 @@ async function localTab(ctx: Context, a: Actor, p: string, raw: string): Promise
         return { text: '탭이 가득 찼어요. 사용하지 않는 탭을 닫고 다시 요청해 주세요.' }
       space.tabs.push({ id: tabId, kind: 'web', url: url.href, title: url.hostname.slice(0, 160) })
     }
-    space.activeTabId = tabId
+    if (!quiet) space.activeTabId = tabId
     await saveTabs(tx, a, p, TabSpace.parse(space))
     return {
       text: existing ? '열려 있는 웹 탭을 선택했어요.' : '이 PC에 웹 탭을 추가했어요.',
@@ -130,7 +191,7 @@ async function localTab(ctx: Context, a: Actor, p: string, raw: string): Promise
   })
 }
 
-/** Only a direct, exact user command can open an isolated read-only page. */
+/** The web tool resolves a numbered reference from the current turn before calling here. */
 export async function browse(
   ctx: Context,
   a: Actor,
@@ -145,8 +206,17 @@ export async function browse(
       text: '서버에 브라우저 워커용 주소가 등록되어 있지 않아요. 탭의 + 메뉴에서 웹을 직접 열 수 있어요.'
     }
   await tools.verifyOwner(a)
-  const u = URL.canParse(raw) ? new URL(raw) : null
-  if (!u || u.search || u.hash || u.username || u.password || raw.length > 4096)
+  // Check the original authority too. URL drops empty userinfo and blob: can
+  // inherit an allowlisted origin without being a navigable HTTP(S) address.
+  const u = raw.length <= 4096 ? URL.parse(raw) : null
+  if (
+    !u ||
+    !/^https?:\/\/[^/@?#\\]+(?:\/|$)/i.test(raw) ||
+    /[?#\\\s\p{Cc}]/u.test(raw) ||
+    u.username ||
+    u.password ||
+    u.href.length > 4096
+  )
     return { text: '로그인 정보나 검색 매개변수가 없는 웹 주소를 사용해 주세요.' }
   if (!tools.allowed.has(u.origin))
     return { text: '브라우저 워커에 허용된 사이트가 아니어서 열지 않았어요.' }
@@ -164,7 +234,7 @@ export async function browse(
     ctx,
     a,
     p,
-    { title: '웹 페이지 확인', goalPrompt: '허용된 사이트의 페이지와 로그인 필요 여부를 확인합니다.' },
+    { title: '웹 페이지 확인', goalPrompt: '허용된 사이트의 페이지와 로그인 필요 여부를 확인해요.' },
     id
   )
   await ctx.db.transaction(async (tx) => {
@@ -473,7 +543,7 @@ export const installBrowser: Module = async (ctx) => {
               await changeStatus(ctx, actor, projectId, anchorId, 'active')
               await ctx.security.publish(audience(actor), {
                 type: 'auth:notice',
-                label: '인증번호를 입력했습니다. 브라우저에서 결과를 확인하세요.'
+                label: '인증번호를 입력했어요. 브라우저에서 결과를 확인하세요.'
               })
             } catch (error) {
               live.state = 'failed'

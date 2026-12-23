@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { ServerEvent } from '@aibo/protocol'
 import { voiceRecord } from '../../apps/core/src/characters/stream.ts'
+import { checkPlanner, syntheticSelection } from './planner-fixture.ts'
 
 assert.equal(process.env.AIBO_ISOLATED_LAB, '1', 'Use a disposable Core with an empty database')
 const origin = new URL(process.env.AIBO_TEST_ORIGIN!)
@@ -80,7 +81,7 @@ try {
         }
       }
     }
-    assert.equal(caption, text)
+    assert.ok(caption === text, 'Caption mismatch')
     assert(count > 10 && peak > 0.04 && chunks.length)
     console.log(
       JSON.stringify({
@@ -98,29 +99,41 @@ try {
     wav.writeUInt32LE(wav.length - 44, 40)
     return wav
   }
+  console.log(
+    'Synthetic selection rehearsal. A separate live model test is required for language validation.'
+  )
   const file = await speak('안녕하세요. 오늘 회의 일정을 확인합니다.', 'thinking')
   const form = new FormData()
   form.set('file', new Blob([Uint8Array.from(file)], { type: 'audio/wav' }), 'probe.wav')
   const { text } = await json(base + '/voice/transcribe', form)
-  assert.match(text, /(일정|확인|회의)/)
-  console.log('Korean STT:', text)
+  assert.ok(/(일정|확인|회의)/.test(text), 'STT mismatch for test recording')
   const p = (await json(base + '/projects', { name: '공유 자료', keyPrefix: 'DR' })).id
   const route = base + '/projects/' + p
   const note = await json(route + '/board', {
     cardType: 'material',
     payload: { title: '회의 일정', text: '회의는 오후 세 시입니다.' }
   })
+  checkPlanner((await json(base + '/assistant/read-access')).provider, 'selection')
+  const id = randomUUID()
   const response = await json(route + '/instructions', {
-    id: randomUUID(),
+    id,
     prompt: text,
     projectId: p,
     blockIds: [note.id]
   })
-  assert.match(response.text, /회의/)
+  assert.equal(response.id, id)
+  assert.ok(response.text === syntheticSelection, 'Expected the synthetic card reply from Core')
+  assert.ok(
+    response.links?.some(
+      (link: { kind: string; id?: string }) => link.kind === 'board' && link.id === note.id
+    )
+  )
   await speak(response.text, 'happy')
-  assert.ok(events.some((e) => e.type === 'aibo:spotlight' && e.blockId === note.id))
+  assert.ok(
+    events.some((e) => e.type === 'aibo:spotlight' && e.requestId === id && e.blockId === note.id)
+  )
   console.log(
-    'Tailscale private round trip passed. Verified session, attachment, STT, grounded response, synchronized voice and board events.'
+    'Private Tailscale round trip passed. Verified session, STT, synthetic reply playback and selected card spotlight.'
   )
 } finally {
   ws.terminate()

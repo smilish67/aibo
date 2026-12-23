@@ -3,6 +3,9 @@ import { Id, Label, Slug, type Role, type User } from '@aibo/protocol'
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
+import { installPcWelcome } from './pc-welcome.ts'
+import { viaPhone } from '../desktop/door.ts'
+import { phoneAccess } from '../desktop/phone.ts'
 import { fail, type Actor, type Context, type Principal } from '../contract.ts'
 
 const cookieName = 'aibo_session'
@@ -33,6 +36,15 @@ export async function newWorkspace(tx: Query, userId: string, name: string, slug
     sql`INSERT INTO workspace_members(workspace_id,user_id,role) VALUES (${id},${userId},'owner')`
   )
   return { id, name, slug, role: 'owner' }
+}
+
+export async function startSession(tx: Query, userId: string, seconds = lifetime) {
+  const token = nonce()
+  const deviceId = randomUUID()
+  await tx.rows(sql`DELETE FROM auth_sessions WHERE expires_at<=${now()}`)
+  await tx.rows(sql`INSERT INTO auth_sessions(token_hash,user_id,device_id,expires_at)
+           VALUES (${digest(token)},${userId},${deviceId},${new Date(Date.now() + seconds * 1000).toISOString()})`)
+  return { token, deviceId }
 }
 
 function sessionHash(req: FastifyRequest) {
@@ -66,7 +78,9 @@ export async function membership(
   return { user: p.user, deviceId: p.deviceId, workspaceId, role: member.role }
 }
 
-export function identity({ app, db }: Context, revoke: (deviceId: string) => void) {
+export function identity({ app, db, dataRoot }: Context, revoke: (deviceId: string) => void) {
+  installPcWelcome({ app, db, dataRoot }, revoke)
+  app.addHook('onReady', async () => phoneAccess({ app })?.onRevoke(revoke))
   const origin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN).origin : undefined
   if (origin && !/^https?:\/\//.test(origin)) throw Error('Invalid PUBLIC_ORIGIN')
   const cookie = (token: string) =>
@@ -81,15 +95,20 @@ export function identity({ app, db }: Context, revoke: (deviceId: string) => voi
     if (!req.routeOptions.url?.startsWith('/api/')) return
     reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')
     const incoming = req.headers.origin
-    const ws = req.routeOptions.url === '/api/ws'
+    const { ws } = req
     const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
     const site = req.headers['sec-fetch-site']
-    const expected = origin ?? 'http://' + req.headers.host
+    // Over the private network the page has a secure address of its own.
+    const phone = viaPhone(req.raw)?.origin
+    const expected = phone ?? origin ?? 'http://' + req.headers.host
     if (
       (incoming !== undefined &&
         (incoming !== expected ||
-          (!origin && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(expected)))) ||
-      (ws && !incoming) ||
+          (!phone &&
+            !origin &&
+            !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(expected)))) ||
+      // A browser always says where it comes from. Only a program can bring a key instead.
+      (ws && !incoming && !req.headers.authorization) ||
       (unsafe &&
         ((site && site !== 'same-origin' && site !== 'none') ||
           (!incoming && req.headers.referer && !req.headers.referer.startsWith(expected + '/')) ||
@@ -108,6 +127,8 @@ export function identity({ app, db }: Context, revoke: (deviceId: string) => voi
       WHERE s.token_hash=${hash} AND s.expires_at>${now()}`)
     if (!row) fail(401, 'unauthenticated')
     const { deviceId, ...user } = row
+    // The sign-in of a window is of no use at the phone's door.
+    if (viaPhone(req.raw) && !phoneAccess({ app })?.knows(deviceId)) fail(401, 'unauthenticated')
     return { user, deviceId }
   }
   async function actor(req: FastifyRequest, workspaceId: string, write = false, projectId?: string) {
@@ -163,10 +184,8 @@ export function identity({ app, db }: Context, revoke: (deviceId: string) => voi
               fail(401, 'invalid_credentials')
             user = { id: row.id, name: row.name, email, avatarUrl: row.avatarUrl }
           }
-          const token = nonce()
-          const deviceId = randomUUID()
           const old = sessionHash(req)
-          const previous = await db.transaction(async (tx) => {
+          const { previous, token, deviceId } = await db.transaction(async (tx) => {
             if (register) {
               if (
                 !(await tx.one(sql`INSERT INTO users(id,email,name,password_hash) VALUES (${user.id},${email},${user.name},${passwordHash})
@@ -180,10 +199,7 @@ export function identity({ app, db }: Context, revoke: (deviceId: string) => voi
                   sql`DELETE FROM auth_sessions WHERE token_hash=${old} RETURNING device_id`
                 )
               : undefined
-            await tx.rows(sql`DELETE FROM auth_sessions WHERE expires_at<=${now()}`)
-            await tx.rows(sql`INSERT INTO auth_sessions(token_hash,user_id,device_id,expires_at)
-           VALUES (${digest(token)},${user.id},${deviceId},${new Date(Date.now() + lifetime * 1000).toISOString()})`)
-            return previous
+            return { previous, ...(await startSession(tx, user.id)) }
           })
           if (previous) revoke(previous.device_id)
           reply.header('Set-Cookie', cookie(token))
@@ -197,12 +213,12 @@ export function identity({ app, db }: Context, revoke: (deviceId: string) => voi
   app.get('/api/auth/me', (req) => principal(req))
   app.post('/api/auth/logout', async (req, reply) => {
     const hash = sessionHash(req)
-    if (hash) {
-      const row = await db.one<{ device_id: string }>(
-        sql`DELETE FROM auth_sessions WHERE token_hash=${hash} RETURNING device_id`
-      )
-      if (row) revoke(row.device_id)
-    }
+    const row = hash
+      ? await db.one<{ device_id: string }>(
+          sql`DELETE FROM auth_sessions WHERE token_hash=${hash} RETURNING device_id`
+        )
+      : undefined
+    if (row) revoke(row.device_id)
     reply.header('Set-Cookie', cookie(''))
     return { ok: true }
   })

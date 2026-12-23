@@ -1,0 +1,524 @@
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import {
+  ArrowUp,
+  CircleDot,
+  FileText,
+  FolderClosed,
+  Globe,
+  Hash,
+  LayoutGrid,
+  MessageSquare,
+  Mic,
+  MousePointer2,
+  Newspaper,
+  Pencil,
+  Plus,
+  Search,
+  Square,
+  SquareTerminal,
+  X
+} from 'lucide-react'
+import {
+  askTitle,
+  HandSight,
+  Portrait,
+  projectPath,
+  unbroken,
+  type HandNow,
+  type ReadRequest
+} from '@aibo/client'
+import type { AssistantLink, BoardCard } from '@aibo/protocol'
+import { failure, useHost, type Subject } from './host'
+import { Mark } from './mark'
+import { plainPicture } from './picture'
+import type { Ask, Talk, Turn } from './talk'
+import type { Voice } from './voice'
+
+const steps = {
+  search: Search,
+  page: Globe,
+  read: FileText,
+  edit: Pencil,
+  run: SquareTerminal,
+  app: LayoutGrid,
+  hand: MousePointer2
+}
+const links: Partial<Record<AssistantLink['kind'], typeof FileText>> = {
+  issue: CircleDot,
+  channel: Hash,
+  thread: MessageSquare,
+  document: FileText,
+  report: Newspaper,
+  project: FolderClosed
+}
+const plain = (label: string) => label.replace(/^https?:\/\/(www\.)?/, '')
+
+/** She stands behind everything. The places of the app slide up in front of her. */
+export function Figure({
+  view,
+  voice,
+  turn,
+  onFace
+}: {
+  view: 'whole' | 'face' | 'away'
+  voice: Voice
+  turn?: Turn
+  onFace: (picture: string) => void
+}) {
+  const { workspace, character } = useHost()
+  const { audio, performance, ears, listening } = voice
+  const box = useRef<HTMLDivElement>(null)
+  const taken = useRef<string>(undefined)
+  const speaking = audio.playing || performance.talking
+  const activity =
+    ears.state === 'hearing'
+      ? 'listening'
+      : speaking
+        ? 'speaking'
+        : turn
+          ? 'thinking'
+          : listening
+            ? 'listening'
+            : 'idle'
+  // Her voice moves the light behind her.
+  useEffect(() => {
+    box.current?.style.setProperty('--voice', String(audio.frame?.rms ?? 0))
+  }, [audio.frame])
+  /** Her face for the button that leads back to her. */
+  function picture() {
+    const id = character?.id
+    const canvas = box.current?.querySelector('canvas')
+    if (!id || !canvas || taken.current === id) return
+    const small = document.createElement('canvas')
+    small.width = small.height = 132
+    const { width: w, height: h } = canvas
+    const side = Math.min(w, h * 0.36)
+    small.getContext('2d')!.drawImage(canvas, (w - side) / 2, h * 0.13, side, side, 0, 0, 132, 132)
+    taken.current = id
+    onFace(small.toDataURL('image/png'))
+  }
+  return (
+    <div className="figure" ref={box} data-view={view} data-activity={activity}>
+      <i className="light" />
+      {character ? (
+        <Portrait
+          workspaceId={workspace.id}
+          character={character}
+          crop="stage"
+          frame={audio.frame}
+          activity={activity}
+          emotion={turn && !speaking ? 'thinking' : 'neutral'}
+          paused={view === 'away'}
+          rate={activity === 'idle' ? 30 : undefined}
+          onStats={picture}
+          className="portrait"
+        />
+      ) : (
+        <div className="nobody">
+          <Mark calm />
+          <p>PC의 캐릭터제작소에서 캐릭터를 고를 수 있어요</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Subtitle({ voice, open }: { voice: Voice; open: () => void }) {
+  const { style, performance } = voice
+  const { line } = performance
+  if (!line) return null
+  // Someone who only reads still sees the answer, even with subtitles off.
+  if (style.subtitles === 'off' && !line.silent) return null
+  const foreign = style.language !== 'ko'
+  const main = foreign && style.subtitles === 'original' ? (line.original ?? line.text) : line.text
+  const under =
+    foreign && style.subtitles === 'both' && line.original !== line.text ? line.original : undefined
+  return (
+    <button className="subtitle" key={line.text} onClick={open} title="지난 대화">
+      <span role="status">{unbroken(main)}</span>
+      {under && (
+        <small lang={style.language} aria-hidden="true">
+          {unbroken(under)}
+        </small>
+      )}
+    </button>
+  )
+}
+
+export function AskCard({
+  ask,
+  about,
+  here,
+  answer
+}: {
+  ask: Pick<Ask, 'id' | 'kind' | 'title' | 'detail' | 'code' | 'options'>
+  about?: string
+  /** Leads to where the person can do it themself. */
+  here?: () => void
+  answer: (value: string) => void
+}) {
+  const title = askTitle(ask)
+  return (
+    <div className="card ask" role="group" aria-label={title} data-kind={ask.kind}>
+      {about && <small>{about}</small>}
+      <b>{title}</b>
+      {ask.detail && (ask.code ? <code>{ask.detail}</code> : <p>{ask.detail}</p>)}
+      <div className="choices">
+        {here && (
+          <button className="here" onClick={here}>
+            여기서 하기
+          </button>
+        )}
+        {ask.options.map((o) => (
+          <button key={o.id} onClick={() => answer(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Whether something of the person's own may go to the model she thinks with. */
+function Permit({ request: { frame, status, decide } }: { request: ReadRequest }) {
+  if (status === 'expired') return null
+  const [model] = frame.provider.split(' · ')
+  return (
+    <div className="card ask" role="group" aria-label="보여 줄까요?" aria-busy={status === 'sending'}>
+      <small>{frame.subject}</small>
+      <b>{model}에 보여 줄까요?</b>
+      {status === 'failed' && <small role="alert">전하지 못했어요. 다시 골라 주세요.</small>}
+      <div className="choices">
+        <button onClick={() => decide('once')}>이번만</button>
+        <button onClick={() => decide('allow')}>앞으로도</button>
+        <button onClick={() => decide('skip')}>아니요</button>
+      </div>
+    </div>
+  )
+}
+
+export function Steps({ steps: all }: { steps: Turn['steps'] }) {
+  return (
+    <ol aria-label="지금까지 한 일">
+      {all.slice(-7).map((s) => {
+        const Icon = steps[s.kind]
+        return (
+          <li key={s.id} data-now={!s.done || undefined} data-failed={s.failed}>
+            <Icon />
+            <span>{plain(s.label)}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+/** What she is doing now. A touch shows the steps before it. */
+export function Working({ turn, stop }: { turn: Turn; stop: () => void }) {
+  const [all, show] = useState(false)
+  const step = turn.steps.findLast((s) => !s.done) ?? turn.steps.at(-1)
+  const Icon = step && steps[step.kind]
+  return (
+    <div className="doing" data-all={all || undefined}>
+      {all && <Steps steps={turn.steps} />}
+      <div>
+        <button
+          className="doing-now"
+          role="status"
+          disabled={!step}
+          aria-expanded={step ? all : undefined}
+          aria-label={step ? undefined : '생각하고 있어요'}
+          onClick={() => show(!all)}
+        >
+          {Icon ? (
+            <>
+              <Icon />
+              <span>{plain(step.label)}</span>
+              {turn.steps.length > 1 && <small>{turn.steps.length}</small>}
+            </>
+          ) : (
+            <span className="dots">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+        </button>
+        <button className="stop" aria-label="그만" onClick={stop}>
+          <Square />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function Results({ links: found }: { links: AssistantLink[] }) {
+  const { show } = useHost()
+  return (
+    <div className="results">
+      {found.slice(0, 4).map((link, i) => {
+        const Icon = links[link.kind] ?? LayoutGrid
+        return (
+          <button key={i} onClick={() => show(link)}>
+            <Icon />
+            <span>{link.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** What she has in hand on the PC, close to where her hand is. A touch shows all of it. */
+function HandCard({ hand }: { hand: HandNow }) {
+  const { workspace, projectId, push } = useHost()
+  if (!projectId) return null
+  return (
+    <button
+      className="sight"
+      aria-label={hand.title + ', 크게 보기'}
+      onClick={() => push({ at: 'hand' })}
+    >
+      <HandSight
+        path={projectPath(workspace.id, projectId) + '/companion/sight'}
+        pause={600}
+        zoom={1.9}
+        most={960}
+      />
+    </button>
+  )
+}
+
+/** Everything she says and asks, above the place where people talk to her. */
+export function Words({
+  talk,
+  voice,
+  requests,
+  quiet,
+  results
+}: {
+  talk: Talk
+  voice: Voice
+  requests: ReadRequest[]
+  /** Questions have a card of their own in the list that is open. */
+  quiet: boolean
+  results: boolean
+}) {
+  const { push, notify, projectId, network, route } = useHost()
+  const { turn, answer, unsent } = talk
+  const hand = route.pages.at(-1)?.at === 'hand' ? undefined : turn?.hand
+  const ask = quiet ? undefined : turn?.asks[0]
+  const open = requests.find((r) => r.status !== 'expired')
+  const problem = voice.ears.problem
+  const reasons: Record<string, string> = {
+    lost: '답을 받지 못했어요.',
+    companion_unavailable: 'PC에서 아이보의 두뇌를 먼저 연결해 주세요.'
+  }
+  const fault = unsent
+    ? network === 'online' && talk.linked
+      ? '보내지 못했어요.'
+      : '연결되면 보낼게요.'
+    : answer?.failed
+      ? (reasons[answer.failed] ?? '하지 못했어요.')
+      : undefined
+  return (
+    <div className="words">
+      {!ask && !open && <Subtitle voice={voice} open={() => push({ at: 'talks' })} />}
+      {requests.map((r) => (
+        <Permit key={r.frame.id} request={r} />
+      ))}
+      {hand && <HandCard hand={hand} />}
+      {ask && (
+        <AskCard
+          key={ask.id}
+          ask={ask}
+          here={ask.self && hand ? () => push({ at: 'hand', mine: true }) : undefined}
+          answer={(value) => void talk.reply(ask, value).catch((e) => notify(failure(e)))}
+        />
+      )}
+      {fault && (
+        <div className="fault" role="alert">
+          <span>{fault}</span>
+          {unsent && <button onClick={talk.resend}>다시 보내기</button>}
+          <button aria-label="닫기" onClick={talk.forget}>
+            <X />
+          </button>
+        </div>
+      )}
+      {problem && (
+        <div className="fault" role="alert">
+          <span>
+            {problem === 'permission'
+              ? '마이크를 쓸 수 없어요. 설정에서 허용해 주세요.'
+              : '방금 말을 받아쓰지 못했어요.'}
+          </span>
+        </div>
+      )}
+      {turn && !ask && !open && <Working turn={turn} stop={talk.stop} />}
+      {!turn && results && !!answer?.links.length && projectId && <Results links={answer.links} />}
+    </div>
+  )
+}
+
+type Attached = { id: string; name: string; picture?: string; card?: string; failed?: boolean }
+/** One line to her: a picture or a file, words, or the microphone. */
+export function Capsule({
+  voice,
+  subject,
+  input
+}: {
+  voice: Voice
+  subject?: Subject
+  input: RefObject<HTMLTextAreaElement | null>
+}) {
+  const { say, client, workspace, projectId, notify, character } = useHost()
+  const [text, write] = useState('')
+  const [files, attach] = useState<Attached[]>([])
+  const picker = useRef<HTMLInputElement>(null)
+  const { ears, listening, microphone, performance } = voice
+  const waiting = files.some((f) => !f.card && !f.failed)
+  const ready = !!text.trim() || files.some((f) => f.card)
+  const name = character?.manifest.displayName ?? '아이보'
+  useEffect(() => {
+    const box = input.current
+    if (!box) return
+    box.style.height = 'auto'
+    box.style.height = Math.min(box.scrollHeight, 118) + 'px'
+  }, [text, input])
+  function submit() {
+    if (!ready || waiting) return
+    performance.clear()
+    const ids = files.flatMap((f) => (f.card ? [f.card] : []))
+    say(text.trim() || '이거 봐 줘', {
+      label: '',
+      ...subject,
+      ...(ids.length ? { subject: undefined, ids: [...(subject?.ids ?? []), ...ids] } : {})
+    })
+    write('')
+    attach([])
+    for (const { picture } of files) if (picture) URL.revokeObjectURL(picture)
+    input.current?.blur()
+  }
+  async function add(list: FileList | null) {
+    if (!projectId || !list) return
+    for (const file of Array.from(list).slice(0, 8)) {
+      const id = crypto.randomUUID()
+      const change = (patch: Partial<Attached>) =>
+        attach((all) => all.map((f) => (f.id === id ? { ...f, ...patch } : f)))
+      const picture = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
+      attach((all) => [...all, { id, name: file.name, picture }])
+      plainPicture(file)
+        .then((file) => {
+          const form = new FormData()
+          form.set('file', file)
+          return client.request<BoardCard>(
+            projectPath(workspace.id, projectId) + '/companion-files?requestId=' + id,
+            { method: 'POST', body: form }
+          )
+        })
+        .then(
+          (card) => change({ card: card.id }),
+          (error) => {
+            change({ failed: true })
+            notify(failure(error))
+          }
+        )
+    }
+  }
+  return (
+    <div className="capsule" data-ears={ears.state}>
+      {!!files.length && (
+        <ul className="attached">
+          {files.map((f) => (
+            <li
+              key={f.id}
+              data-picture={!!f.picture || undefined}
+              data-wait={(!f.card && !f.failed) || undefined}
+              data-failed={f.failed}
+            >
+              {f.picture ? <img src={f.picture} alt={f.name} /> : <span>{f.name}</span>}
+              <button
+                aria-label={f.name + ' 빼기'}
+                onClick={() => {
+                  if (f.picture) URL.revokeObjectURL(f.picture)
+                  attach((all) => all.filter((x) => x.id !== f.id))
+                }}
+              >
+                <X />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            void add(e.target.files)
+            e.target.value = ''
+          }}
+        />
+        <button
+          type="button"
+          className="round"
+          aria-label="사진이나 파일 보여 주기"
+          disabled={!projectId}
+          onClick={() => picker.current?.click()}
+        >
+          <Plus />
+        </button>
+        <textarea
+          ref={input}
+          rows={1}
+          value={text}
+          aria-label={name + '에게 말하기'}
+          placeholder={
+            listening
+              ? ears.state === 'opening'
+                ? '마이크 켜는 중'
+                : '듣고 있어요'
+              : subject?.label
+                ? subject.label + '에 대해 말하기'
+                : '말 걸기'
+          }
+          enterKeyHint="send"
+          onChange={(e) => write(e.target.value)}
+          onPaste={(e) => {
+            if (!e.clipboardData.files.length) return
+            e.preventDefault()
+            void add(e.clipboardData.files)
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            submit()
+          }}
+        />
+        {ready ? (
+          <button className="round send" aria-label="보내기" disabled={waiting}>
+            <ArrowUp />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="round mic"
+            aria-label={listening ? '마이크 끄기' : '마이크 켜기'}
+            aria-pressed={listening}
+            ref={ears.level as RefObject<HTMLButtonElement | null>}
+            style={{ '--level': 0 } as CSSProperties}
+            onClick={() => void microphone()}
+          >
+            <Mic />
+          </button>
+        )}
+      </form>
+    </div>
+  )
+}

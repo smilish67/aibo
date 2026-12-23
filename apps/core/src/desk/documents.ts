@@ -4,9 +4,19 @@ import { Id } from '@aibo/protocol'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
+import { membership } from '../security/identity.ts'
 import { access, lockProject, projectKeys, projectRoot, type DeskAction } from './access.ts'
-import { announceCard, insertCard, makeRoom } from './board.ts'
-import { maxSnapshot, snapshotValidator } from './snapshots.ts'
+import {
+  announceCard,
+  insertCard,
+  makeRoom,
+  occupied,
+  vacant,
+  type Bounds,
+  visibleCard
+} from './board.ts'
+import { addresses, compose, parse, plain as linesOf, words } from './markdown.ts'
+import { excerptSize, maxSnapshot, readSnapshot, snapshotReader } from './snapshots.ts'
 
 const base = projectRoot + '/documents'
 const detail = base + '/:documentId'
@@ -46,6 +56,8 @@ const creation = z.strictObject({
   title: title.optional(),
   mode: mode.optional(),
   initialText: plain.optional(),
+  /** Becomes headings, lists, tables and so on, ready to edit. */
+  markdown: plain.optional(),
   fromId: Id.optional(),
   fromRevision: version.optional()
 })
@@ -80,6 +92,12 @@ async function load(db: Query, project: string, id: string) {
   const row = await db.one<Document>(sql`SELECT ${summary},${contents} ${from}
     WHERE b.project_id=${project} AND d.card_id=${id}`)
   return row ?? fail(404, 'document_not_found')
+}
+
+/** The whole words of a page, for a place that only reads it. */
+export async function documentText(ctx: Context, project: string, id: string) {
+  const row = await load(ctx.db, project, id)
+  return (row.snapshot && (await readSnapshot(ctx, row.snapshot, Infinity))) || row.plainText
 }
 
 async function links(db: Query, project: string, id: string) {
@@ -127,17 +145,205 @@ async function index(db: Query, project: string, id: string, ids: string[], loca
     WHERE b.project_id=${project}`)
 }
 
-function material(id: string, name: string, text: string, revision: number, view: string) {
+const cut = (text: string, size: number) => text.slice(0, size).replace(/[\uD800-\uDBFF]$/, '')
+function material(
+  id: string,
+  name: string,
+  text: string,
+  revision: number,
+  view: string,
+  markdown?: string
+) {
   // The card and the assistant see an excerpt, never editor bytes or blobs.
-  const excerpt = text.slice(0, 8192).replace(/[\uD800-\uDBFF]$/, '')
   return {
     documentId: id,
     documentRevision: revision,
     defaultMode: view,
     title: name || '제목 없음',
-    text: excerpt,
-    summary: excerpt.slice(0, 360).replace(/[\uD800-\uDBFF]$/, '')
+    text: cut(markdown || text, excerptSize),
+    summary: cut(text, 360)
   }
+}
+
+// A page that Aibo wrote is meant to be read on the canvas, so its card starts
+// as tall as its text needs. The card fades out at the end of a long page.
+const spread = { width: 400, wide: 600, least: 120, most: 560, sources: 92 }
+function stature(markdown: string, width: number) {
+  const wide = (text: string) =>
+    Array.from(text).reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 0.55 : 1), 0)
+  const rows = (text: string, room: number) => Math.max(1, Math.ceil((wide(text) * 13.5) / room))
+  const room = width - 34
+  let height = 62
+  for (const piece of parse(markdown.slice(0, excerptSize))) {
+    if (piece.kind === 'table')
+      for (const row of piece.rows)
+        height += 11 + 19 * Math.max(...row.map((c) => rows(words(c), room / row.length - 10)))
+    else
+      for (const line of linesOf([piece]))
+        height += piece.kind === 'code' ? 19 * line.split('\n').length : 22 * rows(line, room)
+    height += piece.kind === 'list' ? 3 : piece.kind === 'divider' ? 20 : 10
+    if (height > spread.most) return spread.most
+  }
+  return Math.max(spread.least, Math.round(height))
+}
+const breadth = (markdown: string) =>
+  parse(markdown.slice(0, excerptSize)).some((x) => x.kind === 'table' && x.rows[0].length > 3)
+    ? spread.wide
+    : spread.width
+/** The taller size, if nothing else on the canvas is in the way. */
+async function taller(tx: Query, actor: Actor, project: string, now: Bounds, height: number) {
+  if (now.height == null || height <= now.height) return
+  const taken = await occupied(tx, actor, project)
+  const width = now.width ?? 300
+  const free = taken.every(
+    (r) =>
+      (r.x === now.x && r.y === now.y) ||
+      r.x >= now.x + width ||
+      r.x + (r.width ?? 300) <= now.x ||
+      r.y >= now.y + height + 16 ||
+      r.y + (r.height ?? 176) <= now.y + now.height!
+  )
+  return free ? height : undefined
+}
+
+type Source = { url: string; title: string; image?: string }
+/** The pages a document refers to, shown with it on the canvas. */
+export async function citeSources(
+  ctx: Context,
+  actor: Actor,
+  project: string,
+  id: string,
+  look: (cited: { url: string; title: string }[]) => Promise<Source[]>
+) {
+  const row = await sharedDocument(ctx.db, actor, project, { id })
+  if (!row) return
+  const text = (row.snapshot && (await readSnapshot(ctx, row.snapshot, Infinity))) || row.plainText
+  const links = new Map(addresses(parse(text)).map((link) => [link.url, link]))
+  const pages = links.size ? await look([...links.values()].slice(0, 12)) : []
+  const saved = await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, project)
+    const card = await tx.one<Bounds & { payload: string }>(
+      sql`SELECT payload_json AS payload,x,y,width,height FROM board_cards
+        WHERE id=${id} AND project_id=${project} AND removed_at IS NULL`
+    )
+    if (!card) return false
+    const payload = JSON.parse(card.payload)
+    const known: Source[] = Array.isArray(payload.sources) ? payload.sources : []
+    const next = pages.map(({ url, title, image }) => ({
+      url,
+      title: cut(title, 200),
+      ...(image ? { image } : {})
+    }))
+    if (JSON.stringify(known) === JSON.stringify(next)) return false
+    payload.sources = next
+    const height =
+      (known.length || !next.length
+        ? undefined
+        : await taller(tx, actor, project, card, (card.height ?? 0) + spread.sources)) ?? card.height
+    await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},height=${height},
+      revision=revision+1,updated_at=${new Date().toISOString()} WHERE id=${id} AND project_id=${project}`)
+    return true
+  })
+  if (saved)
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId: project, blockId: id }
+    )
+}
+
+/** How a question was looked into, kept with the page that concludes it. While
+ * it runs the card is as large as the map. Afterwards it folds to the page. */
+export async function drawMap(
+  ctx: Context,
+  actor: Actor,
+  project: string,
+  id: string,
+  map: { state: string; branches: { parent?: string }[] },
+  folded = false
+) {
+  const saved = await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, project)
+    const card = await tx.one<Bounds & { payload: string }>(
+      sql`SELECT payload_json AS payload,x,y,width,height FROM board_cards
+        WHERE id=${id} AND project_id=${project} AND removed_at IS NULL`
+    )
+    if (!card) return false
+    const payload = JSON.parse(card.payload)
+    const started = !folded && payload.map?.state !== map.state && map.state === 'looking'
+    payload.map = map
+    let { x, y, width, height } = card
+    if (started) {
+      width = 760
+      height = 76 + map.branches.length * 124
+      const others = (await occupied(tx, actor, project)).filter((r) => r.x !== x || r.y !== y)
+      const clear = others.every(
+        (r) =>
+          r.x >= x + width! ||
+          r.x + (r.width ?? 300) <= x ||
+          r.y >= y + height! ||
+          r.y + (r.height ?? 176) <= y
+      )
+      if (!clear) ({ x, y } = vacant(others, { width, height }))
+    } else if (folded && payload.text) {
+      width = breadth(payload.text)
+      height = stature(payload.text, width) + (payload.sources?.length ? spread.sources : 0)
+    }
+    // The person may be dragging this very card. Only a new size is a new version.
+    const resized = started || folded ? 1 : 0
+    await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},x=${x},y=${y},
+      width=${width},height=${height},revision=revision+${resized},updated_at=${new Date().toISOString()}
+      WHERE id=${id} AND project_id=${project}`)
+    return true
+  })
+  if (saved)
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId: project, blockId: id }
+    )
+}
+type Mapped = { state: string; branches: { id: string; title: string; state: string }[] }
+/** Pages with a record of how they were researched, latest first. */
+export async function mapsOf(ctx: Context, actor: Actor, project: string) {
+  const rows = await ctx.db.rows<{ id: string; title: string; payload: string }>(
+    sql`SELECT b.id,d.title,b.payload_json AS payload FROM board_cards b
+      JOIN project_documents d ON d.card_id=b.id WHERE b.project_id=${project} AND b.removed_at IS NULL
+      AND d.archived_at IS NULL AND b.payload_json LIKE '%"map":{"state"%' AND ${visibleCard(actor)}
+      ORDER BY b.updated_at DESC LIMIT 20`
+  )
+  return rows.flatMap(({ payload, ...row }) => {
+    const map = JSON.parse(payload).map as Mapped | undefined
+    return map ? [{ ...row, map }] : []
+  })
+}
+/** Nobody works on a map that was still growing when the app closed. */
+export async function haltMaps(ctx: Context) {
+  const rows = await ctx.db.rows<{ id: string; payload: string }>(
+    sql`SELECT id,payload_json AS payload FROM board_cards WHERE payload_json LIKE '%"map":{"state":"looking"%'
+      OR payload_json LIKE '%"map":{"state":"weighing"%'`
+  )
+  for (const { id, payload } of rows) {
+    const next = JSON.parse(payload)
+    next.map.state = 'stopped'
+    for (const b of next.map.branches as Mapped['branches'])
+      if (b.state === 'waiting' || b.state === 'looking') b.state = 'stopped'
+    await ctx.db.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(next)} WHERE id=${id}`)
+  }
+}
+/** Put a page nobody wrote on into the trash. */
+export async function withdraw(ctx: Context, actor: Actor, project: string, id: string) {
+  const gone = await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, project)
+    const page = await tx.one<{ revision: number }>(
+      sql`SELECT revision FROM project_documents WHERE card_id=${id} AND archived_at IS NULL AND trim(plain_text)=''`
+    )
+    if (page) await archiveFromBoard(tx, actor, project, id, page.revision, true)
+    return !!page
+  })
+  if (gone)
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId: project, blockId: id }
+    )
 }
 
 async function history(db: Query, id: string, revision: number) {
@@ -182,8 +388,8 @@ export async function createDocument(
 ) {
   const db = ctx.db
   const data = creation.parse(input)
-  if ((data.fromRevision && !data.fromId) || (data.fromId && data.initialText !== undefined))
-    fail(400, 'invalid_document_source')
+  const texts = [data.fromId, data.initialText, data.markdown].filter((v) => v !== undefined)
+  if ((data.fromRevision && !data.fromId) || texts.length > 1) fail(400, 'invalid_document_source')
   const result = await db.transaction(async (tx) => {
     await lockProject(tx, projectId)
     const source = data.fromId ? await load(tx, projectId, data.fromId) : undefined
@@ -191,15 +397,24 @@ export async function createDocument(
       source && data.fromRevision ? await history(tx, source.id, data.fromRevision) : undefined
     const origin = saved ?? source
     const name = data.title ?? (origin ? (origin.title || '제목 없음').slice(0, 250) + ' 사본' : '')
-    const text = origin?.plainText ?? data.initialText ?? ''
+    const made = data.markdown?.trim() ? compose(data.markdown, name) : undefined
+    const text = origin?.plainText ?? made?.plainText ?? data.initialText ?? ''
+    const snapshot = origin?.snapshot ?? made?.snapshot ?? null
+    const markdown =
+      made?.markdown ??
+      (snapshot ? await readSnapshot(ctx, snapshot)?.catch(() => undefined) : undefined)
     const view = data.mode ?? origin?.mode ?? 'page'
     const card = await insertCard(tx, actor, projectId, {
       id,
       cardType: 'material',
-      payload: material(id, name, text, 1, view)
+      payload: material(id, name, text, 1, view, markdown),
+      ...(made && {
+        width: breadth(made.markdown),
+        height: stature(made.markdown, breadth(made.markdown))
+      })
     })
     await tx.rows(sql`INSERT INTO project_documents(card_id,title,default_mode,snapshot_b64,plain_text,edited_by)
-        VALUES(${id},${name},${view},${origin?.snapshot ?? null},${text},${actor.user.id})`)
+        VALUES(${id},${name},${view},${snapshot},${text},${actor.user.id})`)
     if (source) {
       const metadata = saved
         ? { references: JSON.parse(saved.refs), locations: JSON.parse(saved.locations) }
@@ -217,7 +432,10 @@ async function updateDocument(
   actor: Actor,
   projectId: string,
   id: string,
-  data: z.infer<typeof edit>
+  data: z.infer<typeof edit>,
+  checkpoint = false,
+  /** The start of the new body, when there is one. */
+  markdown?: string
 ) {
   const current = await load(tx, projectId, id)
   if (current.revision !== data.revision) fail(409, 'stale_document', { revision: current.revision })
@@ -236,16 +454,118 @@ async function updateDocument(
     archivedAt: data.archived ? now : null
   }
   if (current.archivedAt && data.archived === false) await makeRoom(tx, actor, projectId, id)
-  await saveVersion(tx, projectId, current, !!data.archived)
+  await saveVersion(tx, projectId, current, checkpoint || !!data.archived)
   await tx.rows(sql`UPDATE project_documents SET title=${next.title},default_mode=${next.mode},
         snapshot_b64=${next.snapshot},plain_text=${next.plainText},revision=${next.revision},
         is_template=${next.template},edited_by=${next.editedBy},updated_at=${now},archived_at=${next.archivedAt}
         WHERE card_id=${id}`)
   if (data.snapshot) await index(tx, projectId, id, data.references ?? [], data.locations)
-  const payload = material(id, next.title, next.plainText, next.revision, next.mode)
-  await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},revision=revision+1,
+  const card = await tx.one<Bounds & { payload: string }>(
+    sql`SELECT payload_json AS payload,x,y,width,height FROM board_cards WHERE project_id=${projectId} AND id=${id}`
+  )
+  const shown = card ? JSON.parse(card.payload) : {}
+  if (markdown === undefined && !data.snapshot && data.plainText === undefined) markdown = shown.text
+  const payload = {
+    ...material(id, next.title, next.plainText, next.revision, next.mode, markdown),
+    ...(shown.sources?.length ? { sources: shown.sources } : {}),
+    ...(shown.map ? { map: shown.map } : {})
+  }
+  const extra = shown.sources?.length ? spread.sources : 0
+  const height =
+    (card && markdown && !data.archived
+      ? await taller(tx, actor, projectId, card, stature(markdown, card.width ?? 300) + extra)
+      : undefined) ??
+    card?.height ??
+    null
+  await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},height=${height},revision=revision+1,
         updated_at=${now} WHERE project_id=${projectId} AND id=${id}`)
   return { revision: next.revision, updatedAt: now, archivedAt: next.archivedAt }
+}
+
+type Target = { id: string } | { title: string }
+/** A page nobody named is called the way people see it. */
+const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase() || '제목 없음'
+
+// Resolve names against active, shared documents only. A stale card, a private
+// report and a document in another project can never be fallback targets.
+export async function sharedDocument(
+  db: Query,
+  actor: Actor,
+  project: string,
+  target: Target,
+  write = false
+) {
+  const member = await membership(db, actor, actor.workspaceId, write, project)
+  if (member.role !== actor.role) fail(403, 'membership_changed')
+  const scope = sql`${from} JOIN projects p ON p.id=b.project_id
+    JOIN workspace_members m ON m.workspace_id=p.workspace_id AND m.user_id=${actor.user.id}
+    WHERE p.id=${project} AND p.workspace_id=${actor.workspaceId} AND p.archived_at IS NULL
+    AND m.role=${member.role}
+    AND b.card_type='material' AND b.personal=0 AND b.removed_at IS NULL AND d.archived_at IS NULL`
+  let id: string
+  if ('title' in target) {
+    const name = normalize(target.title)
+    const rows = await db.rows<{ id: string; title: string }>(
+      sql`SELECT d.card_id AS id,d.title ${scope}`
+    )
+    const matches = rows.filter((row) => normalize(row.title) === name)
+    if (matches.length !== 1) return
+    id = matches[0].id
+  } else id = target.id
+  const row = await db.one<Document>(sql`SELECT ${summary},${contents} ${scope} AND d.card_id=${id}
+    ${write && db.dialect === 'pg' ? sql`FOR SHARE OF m` : sql.empty()}`)
+  if (row && 'title' in target && normalize(row.title) !== normalize(target.title)) return
+  return row
+}
+
+// Decode outside the lock. Re-resolve the target under the same project lock
+// as manual saves, including title collisions introduced during processing.
+export async function saveDocumentProse(
+  ctx: Context,
+  actor: Actor,
+  project: string,
+  target: Target,
+  before: Document,
+  body: { plainText: string; snapshot: string; markdown: string; previews?: Map<string, string> }
+) {
+  await ctx.security.guard(actor, {
+    tier: 1,
+    action: 'document.edit',
+    label: '공유 문서 본문 편집',
+    projectId: project
+  })
+  const saved = await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, project)
+    const current = await sharedDocument(tx, actor, project, target, true)
+    if (!current || current.id !== before.id || current.revision !== before.revision) return
+    const { id, revision } = current
+    const refs = await outgoing(tx, project, id)
+    for (const location of refs.locations) {
+      const preview = body.previews?.get(location.blockId)
+      if (preview !== undefined) location.preview = preview
+    }
+    const change = edit.parse({
+      revision,
+      plainText: body.plainText,
+      snapshot: body.snapshot,
+      ...refs
+    })
+    const result = await updateDocument(tx, actor, project, id, change, true, body.markdown)
+    const row = await load(tx, project, id)
+    if (
+      row.revision !== result.revision ||
+      row.plainText !== body.plainText ||
+      row.snapshot !== body.snapshot
+    )
+      fail(409, 'document_save_failed')
+    return row
+  })
+  if (saved)
+    await ctx.security.publish(
+      { workspaceId: actor.workspaceId },
+      { type: 'board:changed', projectId: project, blockId: saved.id }
+    )
+  return saved
 }
 
 // Called with the project lock held, after checking both the card revision
@@ -263,7 +583,8 @@ export function archiveFromBoard(
 
 export function installDocuments(ctx: Context) {
   const { app, db } = ctx
-  const inspect = snapshotValidator(app)
+  const inspect = snapshotReader(app)
+  app.addHook('onReady', () => haltMaps(ctx))
   async function resolve(req: FastifyRequest, action?: DeskAction) {
     const { documentId } = docs.parse(req.params)
     return { id: documentId, ...(await access(ctx, req, action)) }
@@ -347,8 +668,9 @@ export function installDocuments(ctx: Context) {
         data.locations.some((v) => !data.references!.includes(v.targetId)))
     )
       fail(400, 'invalid_reference_locations')
+    let markdown: string | undefined
     if (data.snapshot) {
-      await inspect(data.snapshot)
+      markdown = await inspect(data.snapshot)
       // Decoding is asynchronous. Check this session again before committing.
       const current = await ctx.security.actor(req, workspaceId, true, projectId)
       if (current.user.id !== actor.user.id || current.deviceId !== actor.deviceId)
@@ -362,7 +684,7 @@ export function installDocuments(ctx: Context) {
         ))
       )
         fail(404, 'project_not_found')
-      return updateDocument(tx, actor, projectId, id, data)
+      return updateDocument(tx, actor, projectId, id, data, false, markdown)
     })
     // Only a key is broadcast. Readers resolve the snapshot using their own current session.
     await ctx.security.publish({ workspaceId }, { type: 'board:changed', projectId, blockId: id })

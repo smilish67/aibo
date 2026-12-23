@@ -10,28 +10,47 @@ import {
   button,
   client,
   fixture,
+  nominate,
   register,
-  submitted
+  submitted,
+  watchdog
 } from '../../../tests/acceptance/memory/fixture.mjs'
 
 const stage = (page: Page) => page.locator('.d-global')
 const open = (page: Page, name: string) => page.getByTitle(name, { exact: true }).click()
 
 test('아르카디아 · 승인 근거, 프로젝트 범위와 이름, 비공개 기록', async (t) => {
-  const { api, root, projectId, ctx, home, at, desktop, visitor } = await fixture(t)
+  const responses = [
+    '한국어로 답할게요.',
+    '한국어로 이어 갈게요.',
+    '한국어로 답할게요.',
+    '한국어로 이어 갈게요.',
+    '짧게 답할게요.',
+    '한 문장씩 쓸게요.',
+    '먼저 결론을 말할게요.',
+    '결론부터 시작할게요.'
+  ]
+  const { api, root, projectId, ctx, home, at, desktop, visitor } = await fixture(
+    t,
+    responses.map((text, i) =>
+      nominate(['language', 'language', 'length', 'summary'][Math.floor(i / 2)]!, text)
+    )
+  )
   const path = root + '/arcadia'
   const other = await api(root + '/projects', 'POST', { name: '자료실', keyPrefix: 'EX' })
   const night = at('03:00')
   const saved = '앞으로 한국어로 답변해 줘'
   const pending = '항상 문장을 짧게 써 줘'
+  let turn = 0
   async function propose(id: string, prompt: string) {
     for (let i = 0; i < 2; i++) {
       t.mock.timers.tick(60000)
-      await api(root + '/projects/' + id + '/instructions', 'POST', {
+      const result = await api(root + '/projects/' + id + '/instructions', 'POST', {
         projectId: id,
         prompt,
         id: randomUUID()
       })
+      assert.equal(result.text, responses[turn++])
     }
     assert.equal(await runDreaming(ctx, night), true)
     night.setUTCDate(night.getUTCDate() + 1)
@@ -84,7 +103,7 @@ test('아르카디아 · 승인 근거, 프로젝트 범위와 이름, 비공개
   )
   assert.equal(accepted.status, 'accepted')
   await rules.getByText('인수 시험 · ' + pending, { exact: true }).waitFor()
-  await view.getByText('새 질문이 없습니다.').waitFor()
+  await view.getByText('새 질문이 없어요.').waitFor()
   assert.ok(
     (await readFile(join(home, '_index.md'), 'utf8')).includes(
       '- [프로젝트 ' + projectId + '] ' + pending
@@ -121,12 +140,12 @@ test('아르카디아 · 승인 근거, 프로젝트 범위와 이름, 비공개
     await peer.getByTitle('검토실', { exact: true }).waitFor()
     await open(peer, '아르카디아')
     if (role === 'guest') {
-      await stage(peer).getByText('워크스페이스 멤버만 확인할 수 있습니다.').waitFor()
+      await stage(peer).getByText('워크스페이스 멤버만 확인할 수 있어요.').waitFor()
       assert.equal(reads, 0)
     } else {
-      await stage(peer).getByText('아직 기록이 없습니다.').waitFor()
-      await stage(peer).getByText('저장된 규칙이 없습니다.').waitFor()
-      await stage(peer).getByText('새 질문이 없습니다.').waitFor()
+      await stage(peer).getByText('아직 기록이 없어요.').waitFor()
+      await stage(peer).getByText('저장된 규칙이 없어요.').waitFor()
+      await stage(peer).getByText('새 질문이 없어요.').waitFor()
     }
     assert.ok(!(await stage(peer).innerText()).includes(saved))
   }
@@ -173,20 +192,25 @@ test('위키 문서방 · 명시적 허용, 텍스트 전용 열람과 해제', 
 })
 
 test('받은 편지함과 전역 앱 · 프로젝트 전환, 정산 전과 한도 도달', async (t) => {
-  const { root, desktop, api, project, day } = await fixture(t)
+  const { root, desktop, api, project, day, ctx } = await fixture(t, [watchdog])
+  // Narrowing down to one project is only offered where there is more than one.
+  await api(root + '/projects', 'POST', { name: '자료실', keyPrefix: 'EX' })
   const { page, ws } = await desktop()
   const view = stage(page)
   await open(page, '받은 편지함')
-  await view.getByText('처리할 요청이 없습니다.').waitFor()
+  await view.getByText('기다리는 일이 없어요').waitFor()
   await view.getByText('Google 캘린더 및 Drive').waitFor()
-  assert.equal(await view.getByText('서버에 Google 연결 설정이 필요합니다.').count(), 1)
+  assert.equal(await view.getByText('서버에 Google 연결 설정이 필요해요.').count(), 1)
   await button(view, '인수 시험만 보기').click()
   assert.ok(!(await view.innerText()).includes('Google'))
   await open(page, '전역 앱')
-  await button(view, '프로젝트 보드 열기').click()
+  await page.keyboard.press('Escape')
   const request = page.getByLabel('아이보에게 질문')
   await request.fill('5분마다 API 사용 비용을 확인하는 도구를 "API 비용 워치독"으로 만들어 줘')
-  await submitted(page, project + '/instructions', () => request.press('Enter'))
+  const result = await submitted(page, project + '/instructions', () => request.press('Enter'))
+  const [card] = await api(project + '/board')
+  assert.equal(card.cardType, 'artifact')
+  assert.equal(result.links[0].id, card.id)
   const [changed] = await Promise.all([
     ws.waitForEvent(
       'framereceived',
@@ -194,10 +218,11 @@ test('받은 편지함과 전역 앱 · 프로젝트 전환, 정산 전과 한�
     ),
     button(page, '전역 앱 승격').click()
   ])
-  const path = root + '/apps/' + JSON.parse(changed.payload).appId
+  const { appId } = JSON.parse(changed.payload)
+  const path = root + '/apps/' + appId
   await open(page, '전역 앱')
   await view.getByText('첫 예약 실행 대기 중').waitFor()
-  await view.getByText(/오늘 정산 자료를 기다리고 있습니다/).waitFor()
+  await view.getByText(/오늘 정산 자료를 기다리고 있어요/).waitFor()
   assert.equal(await view.getByRole('progressbar').count(), 0)
   const check = () =>
     submitted(page, path + '/tools/run_cost_check', () =>
@@ -218,12 +243,18 @@ test('받은 편지함과 전역 앱 · 프로젝트 전환, 정산 전과 한�
   await submitted(page, path + '/kv', () => button(view, '저장').click(), 'PATCH')
   assert.equal((await check()).status, 'ok')
   await view.getByText('정상', { exact: true }).waitFor()
+  assert.equal((await api(path + '/kv')).daily_limit_usd, 55)
+  const app = await ctx.db.one(
+    sql`SELECT source_artifact_id, last_status FROM global_apps WHERE id=${appId}`
+  )
+  assert.equal(app.source_artifact_id, card.id)
+  assert.equal(app.last_status, 'ok')
   await api(root + '/projects', 'POST', { name: '보관실', keyPrefix: 'NEW' })
   await page.reload()
   await open(page, '보관실')
   await open(page, '전역 앱')
   await view.getByText('API 비용 워치독', { exact: true }).waitFor()
   await button(view, '보관실만 보기').click()
-  await view.getByText('이 프로젝트에서 승격한 앱이 없습니다.').waitFor()
+  await view.getByText('이 프로젝트에는 없어요').waitFor()
   assert.equal(await view.getByRole('slider').count(), 0)
 })

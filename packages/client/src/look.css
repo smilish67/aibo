@@ -1,0 +1,79 @@
+/* What the PC app and the phone share: one set of colours, sizes and movements.
+
+   One colour, one meaning. The room is grey, and the person's own controls are the colour of
+   the words. Only Aibo has a colour of her own: where it shows, she is there, looking,
+   working, asking or speaking. Contrast against --sheet stands beside each colour. */
+:root {
+  /* From the floor of the room up. */
+  --ground: #0f0f14;
+  --sheet: #17171d;
+  --raised: #212128;
+  --lifted: #2e2e36;
+
+  --ink: #f2f2f5; /* 15.9 */
+  --soft: #c3c3ca; /* 10.2 */
+  --muted: #9c9ca5; /* 6.5 */
+  --on-ink: #16161b;
+
+  /* White at a low strength sits on every surface. */
+  --line: #ffffff14;
+  --line-strong: #ffffff2b;
+  --fill: #ffffff0d;
+  --fill-hover: #ffffff17;
+  --fill-press: #ffffff24;
+
+  --aibo: #f9a68c; /* 9.2 */
+  --on-aibo: #2b130b;
+  --dusk: #b3617f; /* where her light ends */
+  /* Her light, from her outwards. It passes through rose, or the coral would turn brown where it
+     meets the dark. */
+  --her-light:
+    color-mix(in srgb, #e8836f 82%, transparent), color-mix(in srgb, #c7647c 66%, transparent) 22%,
+    color-mix(in srgb, var(--dusk) 44%, transparent) 42%,
+    color-mix(in srgb, #7a4468 20%, transparent) 66%, transparent;
+  --aibo-wash: color-mix(in srgb, var(--aibo) 13%, transparent);
+  --aibo-line: color-mix(in srgb, var(--aibo) 45%, transparent);
+
+  --link: #8ec5ec; /* 9.6 */
+  --ok: #68d7a1; /* 10.0 */
+  --warn: #f1c961; /* 11.2 */
+  --bad: #fd7273; /* 6.6 */
+
+  /* Things that float: menus, the talk bar, tools over the canvas. */
+  --glass: #26262ecc;
+  --blur: blur(24px) saturate(1.5);
+  --float: 0 1px 0 #ffffff14 inset, 0 12px 32px #0000006b, 0 2px 6px #0000003d;
+
+  --move: 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  --quick: 0.14s ease-out;
+
+  /* The arrow of a field that opens a list. The system's own is a different one on every PC. */
+  --opens: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239c9ca5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+
+  --words:
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+    'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'Pretendard Variable', monospace;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: #26262e;
+    --blur: none;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --soft: #e4e4e9;
+    --muted: #c9c9d1;
+    --line: #ffffff52;
+    --line-strong: #ffffff8c;
+    --glass: #26262e;
+    --blur: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --move: 0.01ms;
+    --quick: 0.01ms;
+  }
+}

@@ -229,11 +229,10 @@ function ProjectForm({ create }: { create: boolean }) {
         />
       </label>
       {duplicate && !automatic ? (
-        <small role="alert">이미 사용 중인 식별자입니다.</small>
+        <small role="alert">이미 사용 중인 식별자예요.</small>
       ) : (
         <small>
-          {create && '비워 두면 자동으로 생성됩니다. '}영문으로 시작하는 영문 대문자와 숫자 조합, 최대
-          10자
+          {create && '비워 두면 자동으로 생성돼요. '}영문으로 시작하는 영문 대문자와 숫자 조합, 최대 10자
         </small>
       )}
       <button className="aw-primary" disabled={busy || invalid || !name.trim()}>
@@ -360,7 +359,7 @@ export function Intake() {
   }
   function action(job: () => void) {
     if (admin) job()
-    else c.setError('관리자만 접수 건을 처리할 수 있습니다.')
+    else c.setError('관리자만 접수 건을 처리할 수 있어요.')
   }
   function review(data: { action: string; until?: string | null; issueId?: string }) {
     void run(async () => {
@@ -368,7 +367,7 @@ export function Intake() {
       advance()
       if (data.action === 'snooze')
         c.notify(
-          data.until ? '검토를 보류했습니다.' : '보류를 해제했습니다.',
+          data.until ? '검토를 보류했어요.' : '보류를 해제했어요.',
           () =>
             void run(async () => {
               await write(
@@ -408,7 +407,7 @@ export function Intake() {
   if (!lib.settings.intake)
     return (
       <div className="pl-empty">
-        <p>{projectName} 프로젝트에서 접수를 사용하지 않습니다.</p>
+        <p>{projectName} 프로젝트에서 접수를 사용하지 않아요.</p>
         {admin && <button onClick={() => c.setManage('settings')}>기능 설정</button>}
         <button onClick={() => c.setIntake(false)}>이슈로 돌아가기</button>
       </div>
@@ -445,9 +444,9 @@ export function Intake() {
           )}
         </div>
         {tickets.error ? (
-          <p role="alert">접수를 불러오지 못했습니다.</p>
+          <p role="alert">접수를 불러오지 못했어요.</p>
         ) : !rows.length ? (
-          <p className="aw-empty">{tickets.data ? '접수 건이 없습니다.' : '불러오는 중…'}</p>
+          <p className="aw-empty">{tickets.data ? '접수 건이 없어요.' : '불러오는 중…'}</p>
         ) : (
           rows.map((row) => (
             <button

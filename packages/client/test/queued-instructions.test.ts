@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { WorkspaceClient } from '../src/transport.ts'
+import { WorkspaceClient, watchInstruction } from '../src/transport.ts'
 
 function storage() {
   const values = new Map<string, string>()
@@ -81,6 +81,29 @@ function browser(t: TestContext) {
   }
   return { start, ready, api, posts, localStorage, sessionStorage, socket: () => socket }
 }
+
+test('A reply to a server-generated thread containing six digits reaches the intended conversation exactly once', async (t) => {
+  const b = browser(t)
+  const c = b.start()
+  await b.ready()
+  const id = 'post-' + '123456ab'.repeat(8)
+  const thread = { kind: 'thread' as const, id, joinedAt: null }
+  await c.instruct('book', '이 글 밑에 답해 줘', [], undefined, 'follow-up', thread)
+  assert.deepEqual(
+    b.posts.map((p) => p.subject),
+    [thread]
+  )
+  for (const bad of ['post-123456', id + '0', id.slice(0, -1) + 'g']) {
+    await assert.rejects(
+      c.instruct('book', '다시 확인해 줘', [], undefined, 'another', { ...thread, id: bad }),
+      { code: 'invalid_instruction' }
+    )
+  }
+  await assert.rejects(c.instruct('book', '다른 대상', [id], undefined, 'third'), {
+    code: 'invalid_instruction'
+  })
+  assert.equal(b.posts.length, 1)
+})
 
 test('Server report references containing long digit runs survive offline handoff and are never replaced on retry', async (t) => {
   const b = browser(t)
@@ -224,4 +247,57 @@ test('Only a matching socket receipt settles an interrupted replay or manual ret
   b.start()
   await b.ready()
   assert.equal(b.posts.length, 3)
+})
+
+test('Cold replay binds the original request after identity verification, and a lost consent stream stays manual', async (t) => {
+  const b = browser(t)
+  const first = b.start()
+  const prompt = '선택한 자료에서 중요한 약속을 정리해 줘'
+  await first.instruct('book', prompt, ['doc'], 'draft', 'replay-1')
+  await first.instruct('book', '공유 문서 요약', [], undefined, 'replay-2')
+  first.stop()
+  const client = b.start()
+  const events: string[] = []
+  const bindings: unknown[] = []
+  const off = client.observeReplay((item) => {
+    bindings.push(item)
+    const unwatch = watchInstruction(item.id, (frame) => events.push(frame.type))
+    return () => {
+      unwatch()
+      events.push('done/' + item.id)
+    }
+  })
+  b.api.respond = (id) => {
+    if (id === 'replay-2') return Response.json({ id, text: '완료' })
+    const frame = {
+      type: 'read-access',
+      id: crypto.randomUUID(),
+      category: 'file',
+      provider: 'model',
+      subject: '공개 전 자료',
+      expiresAt: new Date(Date.now() + 60000).toISOString()
+    }
+    return new Response(JSON.stringify(frame) + '\n', {
+      headers: { 'content-type': 'application/x-ndjson' }
+    })
+  }
+  assert.deepEqual(bindings, [])
+  await b.ready()
+  assert.deepEqual(bindings[0], { id: 'replay-1', projectId: 'book', areaId: 'draft', prompt })
+  assert.deepEqual(events, ['read-access', 'done/replay-1', 'done/replay-2'])
+  assert.deepEqual(
+    b.posts.map((p) => p.id),
+    ['replay-1', 'replay-2']
+  )
+  assert.equal(client.queued, 0)
+  assert.deepEqual(
+    client.failed.map((i) => i.id),
+    ['replay-1']
+  )
+  assert.ok(!JSON.stringify([...b.sessionStorage.values]).includes('공개 전 자료'))
+  off()
+  b.api.respond = (id) => Response.json({ id, text: '복구' })
+  await client.retryFailed('replay-1')
+  assert.equal(client.failed.length, 0)
+  assert.equal(bindings.length, 2)
 })

@@ -1,6 +1,7 @@
 /*
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted grouping, catch-up, avatar stacking and delivery feedback to Aibo ISO timestamps, transport, Korean labels and Lucide.
+ * 2026-12-20: Resolve reply avatar titles through the channel workspace.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/message-grouping.ts
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/JumpToLatestButton.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ReplySummary.tsx
@@ -11,7 +12,7 @@
 import { ArrowDown, Pencil, Sparkles, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Row } from '../feed.ts'
-import { person, type Person } from '../shared.tsx'
+import { useBuzz } from './context.ts'
 
 export const calendarDay = (at: string) => new Date(at).toDateString()
 export const clock = (at: string) =>
@@ -67,7 +68,6 @@ export function JumpToLatestButton({
     </div>
   )
 }
-export const nameOf = (people: Person[], id: string) => (id === 'aibo' ? '아이보' : person(people, id))
 export function Avatar({ id, name }: { id: string; name: string }) {
   const hue = Array.from(id).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0)
   return (
@@ -85,16 +85,15 @@ const PARTICIPANT_SLOTS = 4
 export function ReplySummary({
   count,
   participants,
-  people,
   unread,
   draft
 }: {
   count: number
   participants: string[]
-  people: Person[]
   unread: boolean
   draft: boolean
 }) {
+  const { nameOf } = useBuzz()
   const newest = [...new Set(participants)]
   const shown = newest.length > PARTICIPANT_SLOTS ? PARTICIPANT_SLOTS - 1 : PARTICIPANT_SLOTS
   const stacked = newest.slice(0, shown).reverse()
@@ -102,7 +101,7 @@ export function ReplySummary({
     <>
       <span className="bz-stack">
         {stacked.map((id) => (
-          <Avatar key={id} id={id} name={nameOf(people, id)} />
+          <Avatar key={id} id={id} name={nameOf(id)} />
         ))}
       </span>
       {count > 0 && <span>답글 {count}</span>}
@@ -138,13 +137,13 @@ export function DeliveryNotice({
   if (row.pending === 'sending') return <small role="status">전송 중…</small>
   const canRetry = retry && !expired && !row.refused
   const feedback =
-    row.pending === 'unknown' ? '전송 여부를 확인하지 못했습니다.' : '메시지를 보내지 못했습니다.'
+    row.pending === 'unknown' ? '전송 여부를 확인하지 못했어요.' : '메시지를 보내지 못했어요.'
   return (
     <div className="bz-delivery">
       <span role="status">
         {feedback}
         {!retry
-          ? ' 대화 보관을 해제하면 다시 보낼 수 있습니다.'
+          ? ' 대화 보관을 해제하면 다시 보낼 수 있어요.'
           : !canRetry && ' 내용을 복사해 새 메시지로 보내세요.'}
       </span>
       {canRetry && (
@@ -155,7 +154,7 @@ export function DeliveryNotice({
       )}
       {discard ? (
         <span>
-          이미 전달된 메시지는 남을 수 있습니다.
+          이미 전달된 메시지는 남을 수 있어요.
           <button onClick={() => remove(row.id)}>이 기기에서 지우기</button>
           <button onClick={() => warn(false)}>유지</button>
         </span>

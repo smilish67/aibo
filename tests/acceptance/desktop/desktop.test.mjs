@@ -1,7 +1,23 @@
 // From the built repository root: node --import tsx --test tests/acceptance/desktop/desktop.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { desktop, checkShell } from './fixture.mjs'
+import { assistant } from '../../../apps/core/src/assistant/index.ts'
+import { desktop, checkShell, transcript } from './fixture.mjs'
+
+transcript.open = true
+
+// The planner is explicit and independent of every sentence in the test.
+// Real HTTP/WS, authorization and persistence are used for each action.
+function desk(t, decisions, synthesize = async () => null) {
+  const companion = assistant({}, synthesize, async (_, turn) => {
+    const steps = decisions.shift()
+    assert.ok(steps, 'unexpected planner turn')
+    for (const op of steps.slice(0, -1)) await turn.execute(op)
+    return steps.at(-1)
+  })
+  t.after(() => assert.equal(decisions.length, 0))
+  return desktop(t, undefined, { companion })
+}
 
 test('T3.1 · isolated project tabs, global navigation and persistent assistant', async (t) => {
   const {
@@ -20,7 +36,7 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
     ws,
     root,
     id
-  } = await desktop(t)
+  } = await desk(t, [[{ name: 'briefing', args: {} }]])
   const draft = '검토 중인 초안'
   await note('회의록', '공유 자료')
   await response(root + '/tabs', () => active.getByRole('button', { name: /열기/ }).click(), 'PUT')
@@ -56,12 +72,12 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
   assert.deepEqual(await tabs.allTextContents(), ['보드'])
   assert.equal(await chat.inputValue(), '')
   assert.equal(await history.count(), 0)
-  await freeTab('원격 VM')
-  await field('원격 VM 주소').fill('연결 전')
+  await freeTab('웹 브라우저')
+  await field('웹 주소').fill('연결 전')
   const other = await api(ws + '/projects/' + second + '/tabs')
   assert.deepEqual(
     other.tabs.map((v) => v.kind),
-    ['board', 'vm']
+    ['board', 'web']
   )
   assert.equal(other.activeTabId, other.tabs[1].id)
   await title('기록실').click()
@@ -72,37 +88,36 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
   await response(root + '/tabs', () => tab('웹 브라우저').click(), 'PUT')
   assert.equal(await field('웹 주소').inputValue(), '미전송 주소')
   await title('설계실').click()
-  assert.deepEqual(await tabs.allTextContents(), ['보드', '원격 VM'])
-  assert.equal(await field('원격 VM 주소').inputValue(), '연결 전')
+  assert.deepEqual(await tabs.allTextContents(), ['보드', '웹 브라우저'])
+  assert.equal(await field('웹 주소').inputValue(), '연결 전')
   await title('기록실').click()
   await response(root + '/tabs', () => tab('회의록').click(), 'PUT')
-  await title('레일 접기').click()
-  assert.equal((await page.locator('.d-rail').boundingBox()).width, 50)
-  const portrait = page.locator('.d-portrait')
-  await title('포트레이트 전환').click()
-  await portrait.waitFor({ state: 'detached' })
-  await title('포트레이트 전환').click()
-  await portrait.waitFor()
+  await title('메뉴 접기').click()
+  assert.equal((await page.locator('.d-rail').boundingBox()).width, 54)
   const panel = await page.locator('.d-assistant').elementHandle()
-  for (const name of ['통합 검색', '받은 편지함', '이슈', '채널', '아르카디아', '캐릭터제작소']) {
-    if (name === '통합 검색') await page.keyboard.press('Control+k')
-    else await title(name).click()
-    await page.locator('.d-top').getByText(name, { exact: true }).waitFor()
+  // The search floats over the work and leaves it in place.
+  await page.keyboard.press('Control+k')
+  assert.equal(await page.locator('.d-finder').getAttribute('aria-label'), '통합 검색')
+  assert.equal(await page.locator('.d-global').count(), 0)
+  assert.equal(await active.getAttribute('data-project'), id)
+  assert(await panel.evaluate((el) => el.isConnected))
+  await page.keyboard.press('Escape')
+  await page.locator('.d-finder').waitFor({ state: 'detached' })
+  for (const name of ['받은 편지함', '이슈', '채널', '아르카디아', '캐릭터제작소']) {
+    await title(name).click()
     assert.equal(await page.locator('.d-global').getAttribute('aria-label'), name)
-    await button('기록실 프로젝트로 돌아가기').waitFor()
     assert.equal(await page.locator('.d-global > .d-toolbar').count(), 0)
     assert.deepEqual(
       await page.locator('.d-global').boundingBox(),
       await page.locator('.d-stage').boundingBox()
     )
     if (name === '이슈' || name === '채널') {
-      await button('전체 워크스페이스').click()
+      await button('모든 프로젝트').click()
       await button('현재 프로젝트').waitFor()
     }
     assert.equal(await active.count(), 0)
     assert.equal(await page.getByRole('dialog').count(), 0)
     assert(await panel.evaluate((el) => el.isConnected))
-    assert(await portrait.isVisible())
     assert(await history.isVisible())
     assert.equal(await chat.inputValue(), '기록실 초안')
     await page.keyboard.press('Escape')
@@ -116,12 +131,22 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
   await field('노트 편집').waitFor()
   assert.deepEqual(await tabs.allTextContents(), ['보드', '회의록', '웹 브라우저'])
   await title('설계실').click()
-  await field('원격 VM 주소').waitFor()
-  assert.deepEqual(await tabs.allTextContents(), ['보드', '원격 VM'])
+  await field('웹 주소').waitFor()
+  assert.deepEqual(await tabs.allTextContents(), ['보드', '웹 브라우저'])
 })
 
 test('T3.2 · BlockSuite marquee → real assistant → WebSocket focus and duration', async (t) => {
-  const { page, active, note, root, frame, api, response, id, field, freeTab } = await desktop(t)
+  const { page, active, note, root, frame, api, response, id, field, freeTab } = await desk(
+    t,
+    [
+      [
+        { name: 'review', args: { source: 'selection' } },
+        { name: 'show', args: { index: 1 } }
+      ],
+      [{ name: 'find', args: { resource: 'memo', name: '저녁 회의', open: true } }]
+    ],
+    async (_, q) => q.references.join(' · ')
+  )
   const a = await note('아침 회의', '검수 대상은 왼쪽 문서')
   const b = await note('저녁 회의', '수정 대상은 오른쪽 문서')
   const excluded = await note('보류함', '선택하지 않은 자료')
@@ -149,7 +174,7 @@ test('T3.2 · BlockSuite marquee → real assistant → WebSocket focus and dura
     'surface'
   ])
   assert.equal(await active.locator('[data-selected]').count(), 2)
-  for (const card of [a, b]) await page.locator('.d-context').getByText(card.payload.title).waitFor()
+  for (const card of [a, b]) await page.locator('.st-refs').getByText(card.payload.title).waitFor()
   await checkShell(page)
 
   // Observe the actual DOM interval on the page clock, independent of transport and Playwright latency.
@@ -207,8 +232,10 @@ test('T3.2 · BlockSuite marquee → real assistant → WebSocket focus and dura
 })
 
 test('T3.2 · issue spotlight, live state badge and deep link', async (t) => {
-  const { page, active, root, ws, api, field, frame, button, id } = await desktop(t)
+  const ops = []
+  const { page, active, root, ws, api, field, frame, button, id } = await desk(t, ops)
   const issue = await api(root + '/issues', { title: '교정 일정 확정' })
+  ops.push([{ name: 'inspect', args: { target: issue.issueKey, fields: ['state'], open: true } }])
   const states = await api(root + '/states')
   const before = states.find((s) => s.id === issue.stateId)
   const after = states.find((s) => s.stateGroup === 'completed')
@@ -239,8 +266,23 @@ test('T3.2 · issue spotlight, live state badge and deep link', async (t) => {
 })
 
 test('T3.2 · @아이보 issue lookup replies inside the originating thread and updates a live reference', async (t) => {
-  const { page, active, root, ws, api, field, frame, title, button, response, id } = await desktop(t)
+  const scripted = []
+  const { page, active, root, ws, api, field, frame, title, button, response, id } = await desk(
+    t,
+    [],
+    async (_, request) => {
+      const respond = scripted.shift()
+      return respond(request)
+    }
+  )
   const issue = await api(root + '/issues', { title: '월요일 대조표' })
+  scripted.push(
+    () => JSON.stringify({ scope: 'issues', key: issue.issueKey }),
+    (q) => {
+      const [record] = JSON.parse(q.references[0]).issues
+      return record.key + ' · ' + record.title
+    }
+  )
   const room = await api(ws + '/channels', { kind: 'public', name: '검수', projectId: id })
   const path = ws + '/channels/' + room.id + '/messages'
   await title('채널').click()
@@ -364,7 +406,7 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
     response,
     frame,
     id
-  } = await desktop(t)
+  } = await desk(t, [[{ name: 'work', args: { action: 'start', title: '문서 비교' } }]])
   await note('첫 문서', '하나')
   await note('둘째 문서', '둘')
   await freeTab('웹 브라우저')
@@ -390,6 +432,11 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
   await openOwned('둘째 문서')
   await response(root + '/tabs', () => tab('보드').click(), 'PUT')
   const card = active.locator('article[data-anchor="' + anchor.id + '"]')
+  // The card and its tabs share one colour, so each can be told from the other.
+  assert.equal(
+    await card.evaluate((el) => getComputedStyle(el).getPropertyValue('--accent')),
+    anchor.colorAccent
+  )
   const color =
     'rgb(' +
     anchor.colorAccent
@@ -398,7 +445,6 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
       .map((v) => parseInt(v, 16))
       .join(', ') +
     ')'
-  assert.equal(await card.evaluate((el) => getComputedStyle(el).borderTopColor), color)
   const owned = (await api(root + '/tabs')).tabs.filter((v) => v.anchorId === anchor.id)
   assert.equal(owned.length, 2)
   const current = async () => (await api(root + '/anchors'))[0]
@@ -408,16 +454,19 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
   )
   for (const file of owned) {
     assert.equal(
-      await tab(file.title).evaluate((el) => getComputedStyle(el.parentElement).borderTopColor),
+      await tab(file.title)
+        .locator('svg')
+        .first()
+        .evaluate((el) => getComputedStyle(el).color),
       color
     )
     await tab(file.title).hover()
     await active.locator('article[data-highlight][data-kind=anchor]').waitFor()
   }
   await card.hover()
-  await active.locator('.d-tab.lit').nth(1).waitFor()
+  await active.locator('.d-tab[data-lit]').nth(1).waitFor()
   assert.deepEqual(
-    await active.locator('.d-tab.lit [role=tab]').allTextContents(),
+    await active.locator('.d-tab[data-lit] [role=tab]').allTextContents(),
     owned.map((v) => v.title)
   )
   await response(root + '/tabs', () => tab('웹 브라우저').click(), 'PUT')

@@ -1,4 +1,3 @@
-// Run separately with the same local candidate as scripts/mobile-preview.sh.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildField, fieldCleanup } from '../../field.ts'
@@ -83,15 +82,22 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
         path: process.env.PLANE_SHOTS + '/' + name + '-' + page.viewportSize().width + '.png'
       })
   }
+  // The quick list of the phone leads to the whole board, and to a new issue right away.
+  const whole = async (page) => {
+    await page.getByRole('button', { name: '이슈', exact: true }).tap()
+    await page.getByRole('button', { name: '보드, 달력, 표로 보기', exact: true }).tap()
+  }
   await page.goto(origin + '/mobile/')
-  await button('업무').tap()
   await button('이슈').tap()
-  await button('새 이슈').tap()
-  await page.getByLabel('제목', { exact: true }).fill('기록 보관 기간 검토')
+  await button('이슈 만들기').tap()
+  await page.getByRole('dialog').getByRole('textbox').fill('기록 보관 기간 검토')
   await shot('mobile-create')
-  await button('이슈 생성').tap()
+  await button('만들기').tap()
+  await button('뒤로').tap()
+  await button('보드, 달력, 표로 보기').tap()
+  await page.locator('.aw-kanban').waitFor()
+  await page.locator('.aw-open').getByText('기록 보관 기간 검토').tap()
   await page.locator('.aw-detail h3').waitFor()
-  await button('알림 닫기').tap()
   assert.equal(
     await page.getByRole('button', { name: /보드에 참조|카드 꽂기|보드 편집|Send to Canvas/ }).count(),
     0
@@ -102,6 +108,9 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   await button('상세 닫기').tap()
   assert.equal(await page.locator('.aw-open').count(), 1)
   await shot('mobile-single')
+  await button('목록 보기').tap()
+  await page.locator('.pl-list').waitFor()
+  await shot('mobile-list')
   await button('칸반 보기').tap()
   await page.locator('.aw-kanban').waitFor()
   await shot('mobile-board')
@@ -153,7 +162,7 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   const box = await restore.boundingBox()
   assert(box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 568)
   await restore.tap()
-  await trash.getByText('휴지통이 비어 있습니다.').waitFor()
+  await trash.getByText('휴지통이 비어 있어요.').waitFor()
   assert.equal((await api(issues)).length, 2)
   // A separate browser context gets a real guest login and cannot inherit the author's controls or drafts.
   const guest = await browser.newPage({
@@ -185,8 +194,7 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
     ['aibo:space:' + user.id, ws.split('/').at(-1)]
   )
   await guest.goto(origin + '/mobile/')
-  await guest.getByRole('button', { name: '업무', exact: true }).tap()
-  await guest.getByRole('button', { name: '이슈', exact: true }).tap()
+  await whole(guest)
   const scope = guest.locator('.plane')
   await scope.locator('.aw-open').getByText('기록 보관 기간 검토').tap()
   await scope.locator('.pl-detail h3').waitFor()

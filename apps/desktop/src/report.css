@@ -11,11 +11,11 @@
     width: min(20rem, 100% - 12px);
     max-height: min(22rem, 65cqh);
     padding: 5px;
-    border: 1px solid #323a50;
+    border: 1px solid var(--line);
     border-radius: 8px;
     overflow: auto;
     background: var(--raised);
-    box-shadow: 0 6px 18px #0006;
+    box-shadow: 0 12px 32px #0006;
   }
   & nav :is(input, button, small) {
     display: block;
@@ -40,7 +40,7 @@
     padding: clamp(12px, 4cqi, 44px);
     font-size: 15px;
     line-height: 1.8;
-    color: #ced6e7;
+    color: var(--soft);
   }
   & article > div {
     max-width: 46rem;
@@ -52,7 +52,7 @@
     color: inherit;
   }
   & article [data-heading] {
-    color: #f3f5ff;
+    color: var(--ink);
     font-size: 1em;
     line-height: 1.45;
     margin: 1.6em 0 0.55em;
@@ -77,9 +77,9 @@
     margin: 0.2em 0;
   }
   & article blockquote {
-    border-left: 3px solid var(--accent);
+    border-left: 3px solid var(--line-strong);
     padding-inline-start: 1em;
-    color: #b7c1d5;
+    color: var(--soft);
   }
   & article hr {
     border: none;
@@ -92,7 +92,7 @@
     text-underline-offset: 0.2em;
   }
   & article code {
-    color: #d8dafa;
+    color: var(--soft);
     background: var(--raised);
     font-size: 0.92em;
     padding: 0.12em 0.35em;
@@ -113,6 +113,19 @@
   & .d-report-table {
     overflow: auto;
   }
+  & .d-report-issue {
+    padding: 0 0.12em;
+    color: var(--link);
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  & .d-report-issue:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
   & table {
     width: 100%;
     border-collapse: collapse;
@@ -122,12 +135,12 @@
   & :is(th, td) {
     min-width: 6em;
     padding: 0.45em 0.8em;
-    border: 1px solid #323a50;
+    border: 1px solid var(--line);
     vertical-align: top;
   }
   & th {
     background: var(--raised);
-    color: #ecefff;
+    color: var(--ink);
   }
 }
 @container (max-width: 480px) {
@@ -138,7 +151,7 @@
 }
 
 .d-evidence {
-  border-top: 1px solid var(--line, #343946);
+  border-top: 1px solid var(--line, var(--line));
   margin-top: 2.2em;
   padding-top: 0.5em;
   font-size: 0.9em;
@@ -150,7 +163,7 @@
   }
   & p span,
   & small {
-    color: var(--muted, #a5afc7);
+    color: var(--muted, var(--muted));
   }
   & button {
     display: flex;

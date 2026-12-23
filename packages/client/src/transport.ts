@@ -1,3 +1,13 @@
+import { observedRequest, streamInstruction, requiresOnline } from './instruction-stream.ts'
+export {
+  askTitle,
+  frame as progressFrame,
+  observedRequest,
+  watchInstruction,
+  type InstructionProgress,
+  type Delegation,
+  type WorkStep
+} from './instruction-stream.ts'
 import {
   backoffMs,
   ClientEvent,
@@ -38,6 +48,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new RequestError(response.status, body?.code ?? 'request_failed', body)
   }
   if (response.status === 204 || response.headers.get('content-length') === '0') return undefined as T
+  const id = headers.get('x-aibo-turn')
+  if (id && response.headers.get('content-type')?.startsWith('application/x-ndjson'))
+    return (await streamInstruction(response, id, (status, code) => new RequestError(status, code))) as T
   return response.json() as Promise<T>
 }
 export const workspacePath = (id: string) => '/api/workspaces/' + encodeURIComponent(id)
@@ -52,6 +65,9 @@ type Instruction = {
   blockIds: string[]
   subject?: AssistantSubject
 }
+type ReplayObserver = (
+  item: Pick<Instruction, 'id' | 'projectId' | 'areaId' | 'prompt'>
+) => void | (() => void)
 type Pending = Instruction & { sending?: true }
 type FailedInstruction = Instruction & { status: number }
 const limit = 100
@@ -102,9 +118,13 @@ function valid(item: Pending) {
     item.blockIds.length <= 256 &&
     item.blockIds.every(safeId) &&
     (item.subject === undefined ||
-      (!item.blockIds.length &&
-        AssistantSubject.safeParse(item.subject).success &&
-        safeId(item.subject.id)))
+      (AssistantSubject.safeParse(item.subject).success &&
+        (!item.blockIds.length ||
+          (item.subject.kind !== 'report' && item.subject.kind !== 'document')) &&
+        // Core creates posts with a fixed digest. Only a thread target may
+        // carry that reference, even if its digest contains six digits.
+        (safeId(item.subject.id) ||
+          (item.subject.kind === 'thread' && /^post-[a-f0-9]{64}$/.test(item.subject.id)))))
   )
 }
 function queueable(item: Instruction) {
@@ -168,6 +188,15 @@ async function exclusive<T>(key: string, work: () => T | Promise<T>): Promise<T>
 
 export type NetState = 'connecting' | 'online' | 'offline' | 'expired'
 export class WorkspaceClient implements AiboClient {
+  #replay?: ReplayObserver
+  // A reloaded shell can answer source access requests for its own pending turns.
+  // Register only after mounting. Delivery is still possible without an interactive shell.
+  observeReplay(listener: ReplayObserver) {
+    this.#replay = listener
+    return () => {
+      if (this.#replay === listener) this.#replay = undefined
+    }
+  }
   #listeners = new Set<(event: ServerEvent) => void>()
   #watch = new Set<() => void>()
   #socket?: WebSocket
@@ -365,7 +394,7 @@ export class WorkspaceClient implements AiboClient {
     }
   }
   #storageFailure() {
-    this.#notice('대기열을 저장할 수 없습니다. 기기 저장 공간과 브라우저 권한을 확인하세요.')
+    this.#notice('대기열을 저장할 수 없어요. 기기 저장 공간과 브라우저 권한을 확인하세요.')
   }
   // Failed sends belong to this tab, separate from the shared automatic replay queue.
   #saveFailed(items: FailedInstruction[]) {
@@ -375,7 +404,7 @@ export class WorkspaceClient implements AiboClient {
       if (items.length) globalThis.sessionStorage?.setItem(key, JSON.stringify(items))
       else globalThis.sessionStorage?.removeItem(key)
     } catch {
-      this.#notice('전송 실패 기록을 저장하지 못했습니다. 새로고침 전에 확인하세요.')
+      this.#notice('전송 실패 기록을 저장하지 못했어요. 새로고침 전에 확인하세요.')
     }
     for (const fn of this.#watch) fn()
   }
@@ -431,7 +460,7 @@ export class WorkspaceClient implements AiboClient {
     if (this.#retry || this.#stopped || this.state !== 'online') return
     const delay = backoffMs[this.#attempts++]
     if (delay === undefined) {
-      this.#notice('지시를 보내지 못했습니다. 대기열에 보관하고 다시 연결되면 전송합니다.')
+      this.#notice('지시를 보내지 못했어요. 대기열에 보관하고 다시 연결되면 전송해요.')
       return
     }
     this.#retry = setTimeout(() => {
@@ -467,7 +496,7 @@ export class WorkspaceClient implements AiboClient {
       signal.throwIfAborted()
       return this.request<InstructionResult & { queued?: false }>(
         workspacePath(this.workspaceId) + '/instructions',
-        { ...post({ id: item.id, prompt: item.prompt }), signal }
+        { ...observedRequest(item.id, { id: item.id, prompt: item.prompt }), signal }
       )
     }
     if (!valid(item)) throw new RequestError(400, 'invalid_instruction')
@@ -480,7 +509,8 @@ export class WorkspaceClient implements AiboClient {
         if (!transient(error)) throw error
       }
     }
-    if (signal.aborted || !queueable(item)) throw new RequestError(409, 'cannot_queue')
+    if (signal.aborted || requiresOnline(item.id) || !queueable(item))
+      throw new RequestError(409, 'cannot_queue')
     try {
       await this.#edit((items) => {
         if (signal.aborted || items.length >= limit) throw new RequestError(409, 'cannot_queue')
@@ -513,7 +543,10 @@ export class WorkspaceClient implements AiboClient {
       projectPath(this.workspaceId, projectId) +
         '/instructions' +
         (areaId ? '?area=' + encodeURIComponent(areaId) : ''),
-      { ...post({ id, projectId, prompt, blockIds, ...(subject ? { subject } : {}) }), signal }
+      {
+        ...observedRequest(id, { id, projectId, prompt, blockIds, ...(subject ? { subject } : {}) }),
+        signal
+      }
     )
   }
   async #flush() {
@@ -532,7 +565,7 @@ export class WorkspaceClient implements AiboClient {
             // An interrupted POST or a failed acknowledgement write has an unknown outcome.
             // Do not replay it after the server's idempotency cache may have expired.
             this.#notice(
-              '이전 지시의 전송 결과를 확인할 수 없습니다. 다시 보내기 전에 프로젝트를 확인하세요.'
+              '이전 지시의 전송 결과를 확인할 수 없어요. 다시 보내기 전에 프로젝트를 확인하세요.'
             )
             continue
           }
@@ -551,15 +584,25 @@ export class WorkspaceClient implements AiboClient {
             return head
           })
           if (!claimed) continue
+          const { id, projectId, areaId, prompt } = claimed
+          let finish: ReturnType<ReplayObserver> = undefined
+          let interactive = false
           let failure: unknown
           try {
+            finish = this.#replay?.({ id, projectId, areaId, prompt })
             await this.#deliver(claimed, signal)
           } catch (error) {
+            interactive = requiresOnline(id)
             failure = error
+          } finally {
+            // A view closing after a receipt must not trigger a second POST.
+            try {
+              finish?.()
+            } catch {}
           }
           const rejected =
             failure instanceof RequestError && failure.status !== 401 && !transient(failure)
-          const keep = failure && !rejected && (signal.aborted || transient(failure))
+          const keep = failure && !interactive && !rejected && (signal.aborted || transient(failure))
           const pending = await this.#edit((items) => {
             const index = items.findIndex((entry) => entry.id === item.id)
             if (index === -1) return false // Already acknowledged over the socket.
@@ -582,8 +625,8 @@ export class WorkspaceClient implements AiboClient {
           if (pending && failure) {
             this.#notice(
               failure instanceof RequestError && failure.status === 409
-                ? '대기 중인 지시가 기존 요청과 충돌했습니다. 프로젝트에서 처리 결과를 확인하세요.'
-                : '대기 중인 지시를 보내지 못했습니다. 프로젝트와 접근 권한을 확인하세요.'
+                ? '대기 중인 지시가 기존 요청과 충돌했어요. 프로젝트에서 처리 결과를 확인하세요.'
+                : '대기 중인 지시를 보내지 못했어요. 프로젝트와 접근 권한을 확인하세요.'
             )
           }
         }
@@ -594,5 +637,5 @@ export class WorkspaceClient implements AiboClient {
   }
 }
 export function instructionLabel(text: string) {
-  return /^스레드 위임: [0-9a-f-]{36}$/i.test(text) ? '이 대화에서 후속 작업을 정리해 줘.' : text
+  return text
 }

@@ -104,6 +104,9 @@ function noteName(n: Note) {
   return String(Date.parse(n.createdAt)) + '_' + Id.parse(n.id) + '.md'
 }
 
+export const topicName = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/)
+export type Nominate = (topic: string) => Promise<boolean>
+
 export async function append(
   parent: string,
   scope: Scope,
@@ -120,18 +123,23 @@ export async function append(
     '\n'
   const position = await write(join(dir, Id.parse(sessionId) + '.jsonl'), line, true)
   if (!candidate) return
-  const note: Note = {
-    id: randomUUID(),
-    projectId: event.projectId,
-    sourceTranscriptId: hash(line),
-    contentMd: candidate,
-    status: 'candidate',
-    createdAt
+  // Bind the proposal to this exact, already appended event. The topic token
+  // is metadata in a versioned opaque note ID. The original digest is unchanged.
+  const digest = hash(line)
+  return async (topic: string): Promise<Note> => {
+    const note: Note = {
+      id: 'a1-' + hash(topicName.parse(topic)).slice(0, 32) + '-' + randomUUID(),
+      projectId: event.projectId,
+      sourceTranscriptId: digest,
+      contentMd: candidate,
+      status: 'candidate',
+      createdAt
+    }
+    const location = JSON.stringify({ sessionId, day, ...position })
+    const folder = await directory(await directory(parent, 'notes'), event.projectId)
+    await write(join(folder, noteName(note)), '<!-- ' + location + ' -->\n' + candidate + '\n')
+    return note
   }
-  const location = JSON.stringify({ sessionId, day, ...position })
-  const folder = await directory(await directory(parent, 'notes'), event.projectId)
-  await write(join(folder, noteName(note)), '<!-- ' + location + ' -->\n' + candidate + '\n')
-  return note
 }
 
 // The evidence reader thread handles one file at a time. Check both path components

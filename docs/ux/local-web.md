@@ -9,34 +9,25 @@
 
 ## 사용 흐름과 보존 범위
 
-주소를 입력하고 Enter를 누르거나 이동 버튼을 누른다. 로컬 개발 주소는 HTTP, 나머지는 HTTPS가 기본이다. Ctrl 또는 Cmd와 L로 주소를 선택하고 Esc로 수정을 취소한다. Alt와 좌우 화살표로 방문 기록을 이동한다. 연결 실패 시 주소를 유지하며 도구 모음에서 다시 시도할 수 있다.
+주소나 찾을 말을 입력하고 Enter를 누른다. 가 본 곳은 입력하는 동안 아래에 나온다. 로컬 개발 주소는 HTTP, 나머지는 HTTPS가 기본이다. Ctrl+L로 주소를, Ctrl+F로 페이지에서 찾기를 연다. Ctrl+T는 새 웹 탭이다. Alt와 좌우 화살표로 방문 기록을 이동한다. 새 탭으로 열리는 링크는 아이보의 탭이 된다. 연결에 실패하면 주소를 유지하고 다시 시도할 수 있다.
 
-탭에는 호스트 이름과 마지막으로 열린 주소의 출처 및 경로를 저장한다. 인증 응답이 섞일 수 있는 쿼리와 프래그먼트는 자동 저장에서 제외한다. 탭을 닫았다가 복원할 때 이 부분, 방문 기록, 사이트 로그인과 폼 입력은 복원되지 않는다. 주소 복사와 **보드에 링크 카드로 저장**은 사용자가 선택한 경우에만 현재 전체 주소를 사용한다. 보드 쓰기 권한이 있어야 저장 버튼이 보인다.
+탭에는 페이지 제목과 주소를 저장한다. 로그인 도중에 잠깐 거치는 주소일 수 있어서, 쿼리가 붙은 주소는 4초 동안 머문 뒤에야 전체를 저장한다. 사이트 로그인은 이 PC에 남아 앱을 다시 켜도 이어진다. 탭 메뉴의 **캔버스에 꺼내기**는 살아 있는 페이지를 캔버스의 창으로 놓고, **링크만 캔버스에 남기기**는 주소를 카드로 둔다.
 
-[Electron의 보안 지침](https://www.electronjs.org/docs/latest/tutorial/security)에 따라 게스트에는 별도 메모리 세션, 샌드박스, 컨텍스트 격리와 웹 보안을 적용한다. 로컬 셸의 쿠키와 요청 헤더를 전달하지 않는다. 게스트의 새 창, 다운로드, 권한 부여와 외부 앱 실행을 허용하지 않는다. HTTP(S) 페이지 및 해당 리소스의 요청에서 호스트 이름과 관계없이 4310, 4317, 현재 Core 포트를 제외한다. 일반 개발 서버의 다른 포트는 사용할 수 있다.
+[Electron의 보안 지침](https://www.electronjs.org/docs/latest/tutorial/security)에 따라 웹 탭은 아이보 창과 분리된 전용 프로필(`persist:aibo-web`)에서 샌드박스, 컨텍스트 격리와 웹 보안을 켜고 연다. 아이보의 쿠키와 요청 헤더를 전달하지 않는다. 전체 화면, 복사, 포인터 잠금만 허용하고 카메라, 마이크, 위치, 알림은 거부한다. 로그인에 필요한 작은 창은 같은 프로필의 일반 창으로 열린다. HTTP(S) 페이지 및 해당 리소스의 요청에서 호스트 이름과 관계없이 4310, 4317, 현재 Core 포트를 제외한다. 일반 개발 서버의 다른 포트는 사용할 수 있다.
 
 ## 원본 대조
 
 2026-12-20 기준 Orca 기반 `smilish67/aibo`의 `2f5fbb386e049c78a6d344535b952dc29abdfdcb`를 사용했다. Copyright (c) 2026 Lovecast Inc. [MIT 원문](../../apps/desktop/public/ORCA-LICENSE.txt)을 유지한다.
 
 - `src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-navigation-control-row.tsx`와 `src/shared/browser/navigation/browser-url.ts`의 이동 버튼 순서와 활성화 조건, 로컬 주소 판별을 `apps/desktop/src/local-web.tsx`의 한국어 도구 모음과 주소 처리에 맞게 변형했다. 기존 React와 lucide-react를 쓴다.
-- 같은 `assemble-chrome` 아래 `address-bar/BrowserAddressBar.tsx`, `address-bar/use-browser-address-bar-shortcut.ts`, `toolbar/browser-reload-control.tsx`는 동작을 대조했다. 게스트 단축키는 Electron의 입력 이벤트에서 받아 처리한다. 검색 엔진, 주소 추천 기록, 프로필 가져오기, 확장 기능과 우클릭 메뉴는 포함하지 않는다.
+- 같은 `assemble-chrome` 아래 `address-bar/BrowserAddressBar.tsx`, `address-bar/use-browser-address-bar-shortcut.ts`, `toolbar/browser-reload-control.tsx`는 동작을 대조했다. 게스트 단축키는 Electron의 입력 이벤트에서 받아 처리한다. 프로필 가져오기와 확장 기능은 포함하지 않는다.
 
-## 검증
+## 확인
 
-루트 및 native에서 각각 `npm ci`를 실행한 뒤 native에서 `npm run runtime`으로 지정 버전을 준비한다. 루트에서 다음 명령으로 숨긴 Linux Electron 창을 검증한다.
+네이티브 디렉터리에서 `node test/local-tabs.mjs`와 `node test/local-windows.mjs`를 실행한다. 임시 홈과 루프백만 있는 네트워크, 보이지 않는 화면에서 실제 앱을 켠다.
 
-```sh
-cd apps/desktop/native
-python3 -c 'import os,subprocess,tempfile
-with tempfile.TemporaryDirectory(prefix="aibo-web.",dir="/tmp") as d:
-  raise SystemExit(subprocess.run(["unshare","--map-current-user","--net","--keep-caps","bash","-ec","ip link set lo up && exec xvfb-run -a -s \"-screen 0 1280x720x24 -nolisten tcp\" node --test test/web-integration.cjs"],env={"HOME":d,"PATH":os.environ["PATH"],"LANG":"C.UTF-8","TMPDIR":d}).returncode)'
-```
+- 새 탭 메뉴에서 주소를 열고, 새 탭으로 열리는 링크를 따라가고, 페이지에서 Ctrl+L로 돌아오고, 쓰던 주소를 두고 다른 탭에 다녀온다. 닫은 탭을 되살리고, 실패한 페이지를 다시 연다.
+- 메뉴가 열리면 페이지가 물러나고 닫으면 돌아온다. 캔버스에 꺼낸 페이지와 탭은 같은 페이지 하나다.
+- 게스트에 Node와 앱의 통로가 없고, 위치 권한과 Core 주소, 파일과 `javascript:` 주소가 막힌다. 앱을 다시 켜도 사이트 로그인이 남는다.
 
-`native/test/web-integration.cjs`는 실제 React 컴포넌트, 프리로드, Electron 45.8.2와 프레임 삽입을 거부하는 로컬 웹 서버를 사용한다. 호스트 셸, Core 응답, 탭 저장과 카드 삽입 콜백은 시험용이다. 별도 X 디스플레이와 임시 홈, 루프백 전용 네트워크에서 실행한다.
-
-- 빈 탭 한 개에서 키보드로 개발 주소를 열고 링크를 따라간 뒤 포인터로 앞뒤 이동과 새로고침을 확인했다. 페이지에서 Ctrl+L, 주소 수정 취소, Alt+왼쪽, 복사 또는 직접 선택, 오류 후 재시도, 명시적 고정 한 건을 확인했다.
-- 600 × 400에서 비서 영역 위, 1000 × 640에서 패널 조절선 왼쪽까지 표시했다. 메뉴, 대화상자, 별도 레이어, 모의 드래그 중 분리와 복귀, 탭 전환 뒤 입력 보존, 닫은 뒤 게스트 해제를 확인했다.
-- 하위 프레임 요청 거부, 게스트의 Node 및 브리지 부재, 쿠키와 전용 헤더 격리, 위치 권한 거부, 팝업과 다운로드 차단, Core 직접 요청 및 리디렉션 차단을 확인했다.
-
-실제 통합 창과 설치 패키지, 외부 사이트, Windows 실행, 고정 UX 테스트와 9절 통합 검수는 별도 확인 대상이다.
+외부 사이트와 Windows 실행은 따로 확인해야 한다. 아이보가 이 탭을 대신 쓰는 것은 [웹과 프로그램을 대신 쓰기](hands.md)에 있다.

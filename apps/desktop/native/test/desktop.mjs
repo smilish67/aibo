@@ -9,15 +9,67 @@ import { createServer } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron } from 'playwright'
 import electron from 'electron'
+import { instruction } from './instruction.mjs'
 
 const origin = 'http://127.0.0.1:4310'
+const update = '검토 세션을 열게요.'
+
+// Only the model endpoint is synthetic. Require both tool observations on
+// the follow-up request, without inspecting or recording user text.
+async function startModel(t) {
+  const calls = [
+    ['speak', { text: update }],
+    ['work', { action: 'start', title: '자료 검토' }]
+  ].map(([name, args]) => ({
+    id: randomUUID(),
+    type: 'function',
+    function: { name, arguments: JSON.stringify(args) }
+  }))
+  const responses = [
+    { message: { content: null, tool_calls: calls }, finish_reason: 'tool_calls' },
+    { message: { content: '검토할 자료를 선택해 주세요.' }, finish_reason: 'stop' }
+  ]
+  const observations = []
+  const server = createServer(async (req, res) => {
+    const choice = responses.shift()
+    try {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      if (choice?.finish_reason === 'stop') {
+        const { messages } = JSON.parse(Buffer.concat(chunks))
+        for (const m of messages.slice(-2))
+          observations.push([m.tool_call_id, JSON.parse(m.content).observation.status])
+      }
+      if (!choice) throw Error()
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ choices: [choice] }))
+    } catch {
+      observations.push(['unexpected request'])
+      res.writeHead(400).end()
+    }
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return {
+    url: 'http://127.0.0.1:' + server.address().port,
+    done: () =>
+      assert.deepEqual(observations, [
+        [calls[0].id, 'playing'],
+        [calls[1].id, 'result']
+      ])
+  }
+}
 
 async function startCore(t) {
+  const model = await startModel(t)
   const core = spawn(process.execPath, ['--import', 'tsx', 'apps/core/src/main.ts'], {
     cwd: '../../..',
     stdio: 'ignore',
     env: {
       ...process.env,
+      AIBO_MODEL_URL: model.url,
+      AIBO_MODEL: 'desktop-fixture',
       DATABASE_URL: 'sqlite:' + join(process.env.HOME, 'core.sqlite'),
       DATA_ROOT: join(process.env.HOME, 'data')
     }
@@ -32,7 +84,7 @@ async function startCore(t) {
         () => false
       )
     )
-      return
+      return model
     await delay(100)
   }
   throw Error('Disposable Core did not start')
@@ -59,7 +111,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   await retry.waitFor()
   const profile = await host.evaluate(({ app }) => app.getPath('userData'))
   assert.equal(profile, join(process.env.HOME, '.config', 'Aibo'))
-  await startCore(t)
+  const model = await startCore(t)
   const password = randomUUID(),
     email = 'native@example.invalid'
   const seed = await fetch(origin + '/api/auth/register', {
@@ -143,35 +195,34 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   }, local)
   await field('웹 주소').fill('기록실 초안')
   await project('설계실', 'UX')
-  await addTab('원격 VM')
-  await field('원격 VM 주소').fill('설계실 초안')
+  await addTab('웹 브라우저')
+  await field('웹 주소').fill('설계실 초안')
   await title('기록실').click()
   assert.equal(await field('웹 주소').inputValue(), '기록실 초안')
   assert.deepEqual(await tabs(), ['보드', '127.0.0.1'])
   await title('설계실').click()
-  assert.equal(await field('원격 VM 주소').inputValue(), '설계실 초안')
-  assert.deepEqual(await tabs(), ['보드', '원격 VM'])
+  assert.equal(await field('웹 주소').inputValue(), '설계실 초안')
+  assert.deepEqual(await tabs(), ['보드', '웹 브라우저'])
   const projectId = await desk.getAttribute('data-project')
   assert.equal(host.windows().length, 1)
-  await title('레일 접기').click()
-  assert.equal((await page.locator('.d-rail').boundingBox()).width, 50)
+  await title('메뉴 접기').click()
+  assert.equal((await page.locator('.d-rail').boundingBox()).width, 54)
   const panel = await page.locator('.d-assistant').elementHandle()
   for (const name of ['받은 편지함', '이슈', '채널', '아르카디아', '전역 앱', '캐릭터제작소']) {
     await title(name).click()
-    await page.locator('.d-top').getByText(name, { exact: true }).waitFor()
-    await button('설계실 프로젝트로 돌아가기').waitFor()
     const scene = page.locator('.d-global')
+    await page.locator('.d-global[aria-label="' + name + '"]').waitFor()
     assert.equal(await scene.getAttribute('aria-label'), name)
     assert.deepEqual(await scene.boundingBox(), await page.locator('.d-stage').boundingBox())
     assert.equal(await page.getByRole('dialog').count(), 0)
     assert(await panel.isVisible())
     assert.equal(await desk.count(), 0)
     await page.keyboard.press('Escape')
-    assert.equal(await field('원격 VM 주소').inputValue(), '설계실 초안')
+    assert.equal(await field('웹 주소').inputValue(), '설계실 초안')
     assert.equal(await desk.getAttribute('data-project'), projectId)
   }
   t.diagnostic(
-    'T3.1 · two project drafts, sandboxed loopback web preview, 50 px rail, six globals, same assistant, Escape'
+    'T3.1 · two project drafts, sandboxed loopback web preview, 54 px rail, six globals, same assistant, Escape'
   )
 
   await tab('보드').click()
@@ -188,12 +239,12 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   await chooser.setFiles({ ...file, name: 'before.txt', buffer: Buffer.from('이전 본문') })
   await viewer.getByText('- 이전 본문', { exact: true }).waitFor()
   await viewer.getByText('+ 최신 본문', { exact: true }).waitFor()
-  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  assert.deepEqual(await tabs(), ['보드', '웹 브라우저', file.name])
   await button('변경점 보기').click()
   await tab('보드').click()
   await button('메모').click()
   await field('메모 내용').fill('검토 자료\n검토할 내용')
-  await button('메모 추가').click()
+  await button('추가').click()
   await desk.getByRole('article', { name: '검토 자료' }).waitFor()
 
   async function read(path) {
@@ -209,12 +260,22 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
       action()
     ])
     assert.equal(res.status(), 200, path)
-    return res.json()
+    return path === '/instructions' ? instruction(res) : res.json()
   }
   const chat = field('아이보에게 질문')
   await chat.fill('자료 검토 작업을 시작해 줘')
-  const reply = await submit('/instructions', () => chat.press('Enter'))
-  const [anchor] = await read(root + '/anchors')
+  const { progress, result: reply } = await submit('/instructions', () => chat.press('Enter'))
+  model.done()
+  assert.deepEqual(
+    progress.map((frame) => frame.type),
+    ['speak']
+  )
+  assert.equal(progress[0].text, update)
+  assert.match(reply.text, /“자료 검토” 세션을 열었어요/)
+  await page.getByTestId('right-amadeus-panel').getByText(update, { exact: true }).waitFor()
+  const anchors = await read(root + '/anchors')
+  assert.equal(anchors.length, 1)
+  const [anchor] = anchors
   assert.equal(anchor.id, reply.anchorId)
   assert.equal(anchor.title, '자료 검토')
   assert.match(anchor.colorAccent, /^#[a-f0-9]{6}$/i)
@@ -224,7 +285,10 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     .map((v) => parseInt(v, 16))
   const color = 'rgb(' + rgb.join(', ') + ')'
   const card = desk.locator('article[data-anchor="' + anchor.id + '"]')
-  assert.equal(await card.evaluate((el) => getComputedStyle(el).borderTopColor), color)
+  assert.equal(
+    await card.evaluate((el) => getComputedStyle(el).getPropertyValue('--accent')),
+    anchor.colorAccent
+  )
   await card.locator('[data-action=open]').click()
   const dialog = page.getByRole('dialog', { name: anchor.title })
   async function openOwned(name) {
@@ -233,10 +297,13 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     const current = space.tabs.find((item) => item.id === space.activeTabId)
     assert.equal(current.title, name)
     assert.equal(current.anchorId, anchor.id)
-    assert.equal(
-      await tab(name).evaluate((el) => getComputedStyle(el.parentElement).borderTopColor),
-      color
-    )
+    // The owner's colour arrives with the session list, shortly after the tab.
+    const accent = () =>
+      desk
+        .locator('.d-tab', { has: page.locator('[aria-selected=true]') })
+        .evaluate((el) => getComputedStyle(el).getPropertyValue('--owner'))
+    for (let i = 0; i < 40 && (await accent()) !== anchor.colorAccent; i++) await page.waitForTimeout(50)
+    assert.equal(await accent(), anchor.colorAccent)
     return current.id
   }
   const webId = await openOwned('웹 브라우저')
@@ -268,7 +335,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   assert.equal(completed.status, 'completed')
   await submit(path + '/close-tabs', () => button('관련 탭 닫기').click())
   await owned.waitFor({ state: 'detached' })
-  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  assert.deepEqual(await tabs(), ['보드', '웹 브라우저', file.name])
   assert.deepEqual((await read(root + '/anchors'))[0].ownedTabIds, [])
   t.diagnostic(
     `T3.3 · upload, inline comparison, agent anchor and two tab accents ${color}, ` +
@@ -285,7 +352,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   const consent = origin + '/api/google/start'
   for (const [launch, destination] of [
     [() => page.keyboard.press('Control+n'), local],
-    [() => title('새 창 (Ctrl+N)').click(), consent]
+    [() => page.keyboard.press('Control+n'), consent]
   ]) {
     const [second] = await Promise.all([host.waitForEvent('window'), launch()])
     await second.locator('.d-network.online').waitFor()
@@ -296,7 +363,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     await second.getByRole('tab', { name: '127.0.0.1', exact: true }).waitFor()
     await second.frameLocator('.d-desk:visible iframe').getByText('Preview').waitFor()
     assert.deepEqual(await second.getByRole('tab').allTextContents(), ['보드', '127.0.0.1'])
-    assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+    assert.deepEqual(await tabs(), ['보드', '웹 브라우저', file.name])
     // Playwright considers a prevented renderer navigation pending. Observe
     // cancellation in the main process, then retire this window.
     const native = await host.browserWindow(second)
@@ -346,7 +413,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   await page.locator('.pl-top').waitFor()
   await page.keyboard.press('Escape')
   await desk.waitFor()
-  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  assert.deepEqual(await tabs(), ['보드', '웹 브라우저', file.name])
   assert.deepEqual(await host.evaluate(() => globalThis.handoffs), [consent])
   t.diagnostic('Created issue opens in an isolated app window and preserves the original project')
   const primary = await host.browserWindow(page)
@@ -372,7 +439,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   await page.evaluate(() => navigator.clipboard.writeText(location.href))
   assert.equal(await host.evaluate(({ clipboard }) => clipboard.readText()), page.url())
   await button('대화 목록 열기').click()
-  await button('전체 워크스페이스').press('Enter')
+  await button('모든 프로젝트').press('Enter')
   await page.waitForURL(address)
   await page.keyboard.press('Escape')
   await composer.waitFor()
@@ -390,7 +457,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   await page.keyboard.press('Escape')
   await desk.waitFor()
   assert.equal(page.url(), origin + '/')
-  assert.deepEqual(await tabs(), ['보드', '원격 VM', file.name])
+  assert.deepEqual(await tabs(), ['보드', '웹 브라우저', file.name])
   t.diagnostic('600 × 400 · channel scope, audio denial and retry, clipboard, Ctrl+N, draft and Escape')
   const bounds = { x: 50, y: 60, width: 1280, height: 810 }
   await primary.evaluate((win, rect) => win.setBounds(rect), bounds)
@@ -398,9 +465,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   const exit = once(child, 'exit', { signal: AbortSignal.timeout(8000) })
   await primary.evaluate((win) => win.close())
   assert.deepEqual(await exit, [0, null])
-  t.diagnostic(
-    'Ctrl+N, new window button, blocked cross-origin navigation, stubbed OAuth handoff and final exit'
-  )
+  t.diagnostic('Ctrl+N, blocked cross-origin navigation, stubbed OAuth handoff and final exit')
   const restarted = await launchHost()
   try {
     const restored = await restarted.firstWindow()
@@ -409,7 +474,11 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     assert.deepEqual(await window.evaluate((win) => win.getBounds()), bounds)
     await restored.getByTitle('설계실', { exact: true }).click()
     await restored.getByRole('tab', { name: file.name }).waitFor({ timeout: 8000 })
-    assert.deepEqual(await restored.getByRole('tab').allTextContents(), ['보드', '원격 VM', file.name])
+    assert.deepEqual(await restored.getByRole('tab').allTextContents(), [
+      '보드',
+      '웹 브라우저',
+      file.name
+    ])
   } finally {
     await restarted.close()
   }

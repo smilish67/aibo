@@ -20,7 +20,7 @@ import { installBrowser } from '../../../apps/core/src/browser/index.ts'
 for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'GOOGLE_CLIENT_ID', 'AIBO_MODEL_URL', 'AIBO_MODEL_KEY'])
   delete process.env[key]
 
-async function core(data, site) {
+async function core(data, site, companion) {
   if (site) {
     assert.match(site, /^http:\/\/127\.0\.0\.1:\d+$/)
     process.env.AIBO_BROWSER_ORIGINS = site
@@ -37,14 +37,23 @@ async function core(data, site) {
       installApps,
       installArcadia,
       ...(site ? [installBrowser] : []),
-      installAssistant
+      companion ?? installAssistant
     ],
     data
   )
   return app
 }
 
-export async function desktop(t, site, { empty = false } = {}) {
+// The stage only shows the current line. A file that reads the whole
+// conversation keeps the history open, also after a reload.
+export const transcript = { open: false }
+export async function showHistory(page) {
+  const history = page.getByRole('button', { name: '지난 대화', exact: true })
+  await history.waitFor()
+  if ((await history.getAttribute('aria-pressed')) !== 'true') await history.click()
+}
+
+export async function desktop(t, site, { empty = false, companion } = {}) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
   let app, browser
   const errors = []
@@ -60,7 +69,7 @@ export async function desktop(t, site, { empty = false } = {}) {
     }
     assert.deepEqual(errors, [])
   })
-  app = await core(data, site)
+  app = await core(data, site, companion)
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   browser = await chromium.launchPersistentContext(join(data, 'profile'), {
     headless: true,
@@ -110,6 +119,25 @@ export async function desktop(t, site, { empty = false } = {}) {
       action()
     ])
     assert.equal(r.status(), 200, method + ' ' + path)
+    if (r.headers()['content-type']?.startsWith('application/x-ndjson')) {
+      return new Proxy(r, {
+        get(target, key) {
+          if (key === 'json')
+            return async () => {
+              const frames = (await target.text())
+                .trim()
+                .split('\n')
+                .map((line) => JSON.parse(line))
+              const last = frames.at(-1)
+              assert.equal(last?.type, 'result', last?.code)
+              assert.equal(last?.result?.id, target.request().postDataJSON().id)
+              return last.result
+            }
+          const v = Reflect.get(target, key)
+          return typeof v === 'function' ? v.bind(target) : v
+        }
+      })
+    }
     return r
   }
 
@@ -135,6 +163,23 @@ export async function desktop(t, site, { empty = false } = {}) {
     response('/api/auth/login', () => button('로그인').click())
   ])
   await page.locator('.d-network.online').waitFor()
+  if (transcript.open) {
+    const reload = page.reload.bind(page)
+    page.reload = async (options) => {
+      const result = await reload(options)
+      await showHistory(page)
+      return result
+    }
+    await showHistory(page)
+    // In the smallest window the history covers the work, so it waits there.
+    const resize = page.setViewportSize.bind(page)
+    page.setViewportSize = async (size) => {
+      await resize(size)
+      const history = page.getByRole('button', { name: '지난 대화', exact: true })
+      const pressed = await history.getAttribute('aria-pressed')
+      if (size.width > 700 !== (pressed === 'true')) await history.click()
+    }
+  }
   const [workspace] = await api('/api/workspaces')
   const ws = '/api/workspaces/' + workspace.id
   async function project(name, key) {
@@ -154,7 +199,7 @@ export async function desktop(t, site, { empty = false } = {}) {
   async function note(name, body) {
     await button('메모').click()
     await field('메모 내용').fill(name + '\n' + body)
-    const res = await response(root + '/board', () => button('메모 추가').click())
+    const res = await response(root + '/board', () => button('추가').click())
     const card = await res.json()
     await active.locator('[data-card-id="' + card.id + '"]').waitFor()
     return card
@@ -206,10 +251,9 @@ export async function checkShell(page) {
   assert.equal(await page.locator('.d-board').getByText(/[☑☐]/).count(), 0)
   assert.equal(await page.getByText(/실행 스트립|실행 바|실행 패널/).count(), 0)
   const panes = await page.locator('.d-desk:visible .d-panes').boundingBox()
-  assert(
-    Math.abs(panes.y + panes.height - page.viewportSize().height) <= 1,
-    'Panes must reach the bottom edge'
-  )
+  // The sheet stands a little off the edge of the window, and nothing lies between them.
+  const below = page.viewportSize().height - panes.y - panes.height
+  assert(below >= 0 && below <= 10, 'Panes must reach the bottom edge')
   const strips = await page.locator('.desktop *:visible').evaluateAll(
     (nodes) =>
       nodes.filter((el) => {

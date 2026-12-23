@@ -16,14 +16,15 @@ import {
 // Load only when reading or writing an issue. Keep the source usable even if
 // an offline client lacks one of the parser chunks.
 async function loadParser() {
-  const [md, table, tasks, strike, tableSyntax, taskSyntax, strikeSyntax] = await Promise.all([
+  const [md, table, tasks, strike, tableSyntax, taskSyntax, strikeSyntax, strong] = await Promise.all([
     import('mdast-util-from-markdown'),
     import('mdast-util-gfm-table'),
     import('mdast-util-gfm-task-list-item'),
     import('mdast-util-gfm-strikethrough'),
     import('micromark-extension-gfm-table'),
     import('micromark-extension-gfm-task-list-item'),
-    import('micromark-extension-gfm-strikethrough')
+    import('micromark-extension-cjk-friendly-gfm-strikethrough'),
+    import('micromark-extension-cjk-friendly')
   ])
   const parse = (source: string) =>
     md.fromMarkdown(source, {
@@ -31,7 +32,9 @@ async function loadParser() {
         { disable: { null: ['autolink', 'definition', 'characterReference'] } },
         tableSyntax.gfmTable(),
         taskSyntax.gfmTaskListItem(),
-        strikeSyntax.gfmStrikethrough({ singleTilde: false })
+        strikeSyntax.gfmStrikethroughCjkFriendly({ singleTilde: false }),
+        // A Korean word goes on right after the bold part of it, which the plain rules do not allow.
+        strong.cjkFriendlyExtension()
       ],
       mdastExtensions: [
         table.gfmTableFromMarkdown(),

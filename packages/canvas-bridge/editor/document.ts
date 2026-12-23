@@ -145,9 +145,9 @@ export function openDocument(
     }
   }
   source.set = async (key, blob) => {
-    if (readOnly || signal.aborted) throw Error('파일을 추가할 수 없습니다.')
-    if (blob.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있습니다.')
-    if (!/^[A-Za-z0-9_-]{43}=$/.test(key)) throw Error('잘못된 파일 키입니다.')
+    if (readOnly || signal.aborted) throw Error('파일을 추가할 수 없어요.')
+    if (blob.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있어요.')
+    if (!/^[A-Za-z0-9_-]{43}=$/.test(key)) throw Error('잘못된 파일 키예요.')
     while (options.putBlob) {
       signal.throwIfAborted()
       try {
@@ -201,7 +201,7 @@ export function openDocument(
     try {
       Y.applyUpdate(check, data)
       if (check.store.pendingStructs || check.store.pendingDs)
-        throw Error('문서의 편집 기록이 불완전합니다.')
+        throw Error('문서의 편집 기록이 불완전해요.')
       const blocks = check.getMap<YBlock>('blocks')
       let roots = 0,
         surfaces = 0
@@ -214,26 +214,26 @@ export function openDocument(
           !store.schema.flavourSchemaMap.has(flavour) ||
           key !== block.get('sys:id')
         )
-          throw Error('지원하지 않는 블록입니다.')
+          throw Error('지원하지 않는 블록이에요.')
         if (flavour === 'affine:page') {
-          if (store.root && store.root.id !== key) throw Error('문서의 편집 기록이 다릅니다.')
+          if (store.root && store.root.id !== key) throw Error('문서의 편집 기록이 달라요.')
           roots++
         }
         if (flavour === 'affine:surface') surfaces++
       }
-      if (roots !== 1 || surfaces !== 1) throw Error('문서를 읽을 수 없습니다.')
+      if (roots !== 1 || surfaces !== 1) throw Error('문서를 읽을 수 없어요.')
       // A pair of concurrent nested moves can introduce a cycle on merge.
       if (store.root) Y.applyUpdate(check, Y.encodeStateAsUpdate(y))
       const active = new Set<string>()
       const visited = new Set<string>()
       const validate = (id: string) => {
         if (visited.has(id)) return
-        if (active.has(id)) throw Error('문서의 블록 구조가 올바르지 않습니다.')
+        if (active.has(id)) throw Error('문서의 블록 구조가 올바르지 않아요.')
         active.add(id)
         const block = blocks.get(id)
         if (block) {
           const children = block.get('sys:children')
-          if (!(children instanceof Y.Array)) throw Error('문서의 하위 블록을 읽을 수 없습니다.')
+          if (!(children instanceof Y.Array)) throw Error('문서의 하위 블록을 읽을 수 없어요.')
           children.forEach(validate)
         }
         visited.add(id)

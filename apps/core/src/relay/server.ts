@@ -12,6 +12,7 @@ import { getArea } from '../desk/areas.ts'
 import { embedded, localGitStatus, operator } from '../desktop/host.ts'
 import { digest } from '../security/identity.ts'
 import type { AssistantTools } from '../assistant/index.ts'
+import { installTerminal, type TerminalTools } from '../assistant/terminal.ts'
 import { Done, Frame, Input, Job, Response, Session } from './schema.ts'
 
 /** Only a host process with direct read access to the private volume can pair. */
@@ -61,7 +62,7 @@ function label(input: Input) {
   )
 }
 
-export async function installRelay(ctx: Context): Promise<AssistantTools> {
+export async function installRelay(ctx: Context): Promise<AssistantTools & TerminalTools> {
   const { app, db } = ctx
   const secret = Buffer.from('Bearer ' + (await hostKey(ctx.dataRoot)))
   const clients = new Map<string, Peer>()
@@ -249,13 +250,24 @@ export async function installRelay(ctx: Context): Promise<AssistantTools> {
     return rpc(c, { op: 'close', id }, Done)
   })
   return {
-    read: async (a, p, text) => {
-      if (
-        !/^(?:git\s+status|(?:git|깃)\s*상태|작업\s*트리\s*상태)(?:\s*(?:알려|보여|확인해)?\s*(?:줘|주세요)?)?[.!?]?$/iu.test(
-          text
-        )
-      )
-        return
+    ...installTerminal(ctx, (a, p) => {
+      if (!clients.has(p)) return
+      const c = peer(a, p)
+      // Pin this connection across list, selection and persistence. A replacement
+      // peer may represent an entirely different worktree for the same project.
+      return {
+        current: () => clients.get(p) === c && c.ws.readyState === WebSocket.OPEN,
+        list: async () => (await rpc(c, { op: 'list' }, z.array(Session).max(16))).map((s) => s.id),
+        create: async () => (await rpc(c, { op: 'create' }, Session)).id,
+        verify: async (id) => {
+          // Only the relay's read operation checks whether a listed shell exited.
+          // Discard the frame here. No terminal output enters assistant context.
+          await rpc(c, { op: 'read', id }, Frame)
+        }
+      }
+    }),
+    read: async (a, p, task) => {
+      if (task !== 'status') return
       const local = embedded()
       if (local && !(await operator(db, a))) fail(403, 'operator_only')
       if (!local && !clients.has(p))

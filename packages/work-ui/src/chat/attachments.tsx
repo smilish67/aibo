@@ -31,7 +31,7 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
     const files = editor.current.current.files
     const added = ready.filter((f) => !files.some((item) => item.id === f.id))
     if (added.length + files.length > 8) {
-      fail('첨부할 자리가 없습니다. 파일을 제거해 주세요.')
+      fail('첨부할 자리가 없어요. 파일을 제거해 주세요.')
       return
     }
     if (added.length) editor.change({ files: [...files, ...added] })
@@ -67,9 +67,9 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
       const status = (e as { status?: number }).status
       const error =
         status === 413
-          ? '32 MB를 초과했습니다.'
+          ? '32 MB를 초과했어요.'
           : status === 403 || status === 404
-            ? '첨부 권한이 없습니다.'
+            ? '첨부 권한이 없어요.'
             : '업로드 실패 · 연결을 확인하세요.'
       tray.items = tray.items.map((u) => (u === item ? { ...u, error } : u))
       outbox.change()
@@ -78,7 +78,7 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
   }
   function add(files: FileList) {
     const free = Math.max(0, 8 - tray.items.length - editor.current.current.files.length)
-    fail(files.length > free ? '한 번에 8개까지 첨부할 수 있습니다.' : '')
+    fail(files.length > free ? '한 번에 8개까지 첨부할 수 있어요.' : '')
     for (const file of Array.from(files).slice(0, free)) void upload(file)
   }
   return {
@@ -101,7 +101,7 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
           </div>
         )}
         {uploads.some((item) => !item.ready) && (
-          <small>업로드가 끝나기 전에 새로고침하면 파일을 다시 첨부해야 합니다.</small>
+          <small>업로드가 끝나기 전에 새로고침하면 파일을 다시 첨부해야 해요.</small>
         )}
         <div className="bz-files">
           {editor.draft.files.map((f) => (

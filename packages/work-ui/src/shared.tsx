@@ -2,6 +2,11 @@ import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { Folder, X } from 'lucide-react'
 import type { WorkViewProps, AiboClient, Project } from '@aibo/protocol'
 export type Props = WorkViewProps & {
+  onReview?: (
+    source: { kind: 'issue' | 'thread'; id: string },
+    projectId?: string,
+    label?: string
+  ) => void
   onFocusChange?: (id?: string) => void
   onSubjectProjectChange?: (projectId?: string) => void
 }
@@ -57,26 +62,26 @@ export function useWork(p: Props) {
     } catch (e) {
       setError(
         (e as { code?: string })?.code === 'approval_required'
-          ? '승인이 필요합니다. 받은 편지함을 확인하세요.'
-          : '작업을 완료하지 못했습니다. 접근 권한과 연결을 확인하세요.'
+          ? '승인이 필요해요. 받은 편지함을 확인하세요.'
+          : '작업을 완료하지 못했어요. 접근 권한과 연결을 확인하세요.'
       )
     }
   }, [])
   const current = p.currentProjectId ?? p.projectId
-  const toggle = current && (
+  const toggle = current && (projects.data?.length ?? 0) > 1 && (
     <button
       type="button"
       aria-pressed={scope === current}
       onClick={() => setScope(scope === current ? undefined : current)}
     >
       <Folder />
-      {scope === current ? '현재 프로젝트' : '전체 워크스페이스'}
+      {scope === current ? '현재 프로젝트' : '모든 프로젝트'}
     </button>
   )
   const notice =
     error || projects.error || people.error ? (
       <p className="aw-alert" role="alert">
-        {error || '워크스페이스를 불러오지 못했습니다.'}
+        {error || '워크스페이스를 불러오지 못했어요.'}
         <button type="button" aria-label="닫기" onClick={() => setError('')}>
           <X />
         </button>
@@ -108,7 +113,7 @@ export function Empty({
 }) {
   return (
     <p role={error ? 'alert' : 'status'} className="aw-empty">
-      {error ? '불러올 수 없습니다. 권한과 연결을 확인하세요.' : loading ? '불러오는 중…' : children}
+      {error ? '불러올 수 없어요. 권한과 연결을 확인하세요.' : loading ? '불러오는 중…' : children}
     </p>
   )
 }
