@@ -5,7 +5,7 @@ import type { Actor, Context } from '../contract.ts'
 import { localDay } from '../apps/clock.ts'
 import { drawMap, withdraw } from '../desk/documents.ts'
 import { addresses, parse } from '../desk/markdown.ts'
-import { createAgentSession, ways, type AgentStep, type Engine } from '../desktop/agents/session.ts'
+import { createAgentSession, ways, type AgentStep, type Engine } from '../agents/session.ts'
 import { lasting, preview } from './page-preview.ts'
 import type { StepKind } from './works.ts'
 

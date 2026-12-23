@@ -12,7 +12,7 @@ import { installSecurity } from '../../apps/core/src/security/index.ts'
 import { installDesktop } from '../../apps/core/src/desktop/index.ts'
 import { installDesk } from '../../apps/core/src/desk/index.ts'
 import { installWork } from '../../apps/core/src/work/index.ts'
-import { defaultModel } from '../../apps/core/src/desktop/brain.ts'
+import { defaultModel } from '../../apps/core/src/agents/choice.ts'
 import { installAssistant } from '../../apps/core/src/assistant/index.ts'
 import { installCharacters } from '../../apps/core/src/characters/index.ts'
 

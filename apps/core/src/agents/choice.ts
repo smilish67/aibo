@@ -2,8 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentChoice, type BrainChoice } from '@aibo/protocol'
-import { createAgentSession, type AgentOptions, type Engine } from './agents/session.ts'
-import { launch, run } from './host.ts'
+import { createAgentSession, type AgentOptions, type Engine } from './session.ts'
+import { launch, run } from '../desktop/host.ts'
 
 export const defaultModel = 'gemini-4-neon-high'
 export type ModelItem = { id: string; name: string }

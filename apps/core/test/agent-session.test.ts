@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { createAgentSession, type AgentEvents, type AgentStep } from '../src/desktop/agents/session.ts'
+import { createAgentSession, type AgentEvents, type AgentStep } from '../src/agents/session.ts'
 
 // A stand-in for the agent CLI. It checks the handshake and plays one scenario
 // per prompt, so the transport is exercised over real pipes.

@@ -10,7 +10,7 @@ import { sql } from '../db/connect.ts'
 import { fixture } from './fixture.ts'
 import { installDesktop, localAnswer } from '../src/desktop/index.ts'
 import { terminal } from '../src/desktop/host.ts'
-import { defaultModel } from '../src/desktop/brain.ts'
+import { defaultModel } from '../src/agents/choice.ts'
 
 // POSIX mock executables only. Never enumerate a Windows user's distributions.
 test(

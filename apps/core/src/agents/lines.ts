@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { cleanEnv, run, type Launch } from '../host.ts'
+import { cleanEnv, run, type Launch } from '../desktop/host.ts'
 import type { Link } from './session.ts'
 
 type Heard = { id?: string | number; method: string; params?: any }

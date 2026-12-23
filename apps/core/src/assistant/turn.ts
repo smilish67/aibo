@@ -1,7 +1,7 @@
 import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
 import type { Language } from '@aibo/words'
 import type { Actor } from '../contract.ts'
-import { ways, type AgentSession, type Engine } from '../desktop/agents/session.ts'
+import { ways, type AgentSession, type Engine } from '../agents/session.ts'
 import type { Ask } from './asks.ts'
 import type { Answer } from './grounding.ts'
 import type { HandTurn } from './hands.ts'

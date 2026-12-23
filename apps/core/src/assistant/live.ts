@@ -13,15 +13,15 @@ import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { citeSources, createDocument, mapsOf } from '../desk/documents.ts'
 import { viewsOf } from '../desk/views.ts'
-import { addresses } from '../desktop/agents/lines.ts'
+import { addresses } from '../agents/lines.ts'
 import {
   createAgentSession,
   ways,
   type AgentEvents,
   type AgentStep,
   type Engine
-} from '../desktop/agents/session.ts'
-import { irreversible } from '../desktop/gate.ts'
+} from '../agents/session.ts'
+import { irreversible } from '../agents/gate.ts'
 import { embedded } from '../desktop/host.ts'
 import { localProvider } from '../desktop/index.ts'
 import { workSessions } from '../desktop/work-sessions.ts'

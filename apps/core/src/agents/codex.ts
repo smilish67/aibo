@@ -1,7 +1,7 @@
 import { mkdir, readlink, rm, symlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import { launch, type Launch } from '../host.ts'
+import { launch, type Launch } from '../desktop/host.ts'
 import { addresses, agentCwd, speaker, type Speaker } from './lines.ts'
 import { UsageLimit, type AgentStep, type AgentUsage, type Way } from './session.ts'
 
@@ -164,6 +164,7 @@ export const codex: Way = {
           cancelled: boolean
           before: Spent
           heard: Set<string>
+          asides: Set<string>
           end: (status: 'done' | 'cancelled') => void
           fail: (error: Error) => void
         }
@@ -210,14 +211,17 @@ export const codex: Way = {
         current.id ??= params.turn?.id
         if (current.cancelled) stopTurn()
       } else if (method === 'item/agentMessage/delta') {
+        if (current.asides.has(params.itemId)) return
         current.heard.add(params.itemId)
         link.text(String(params.delta ?? ''))
       } else if (method === 'item/started' || method === 'item/completed') {
         const { item } = params
         const over = method === 'item/completed'
         if (item?.type === 'agentMessage') {
+          // To a single question, what it says on the way is no answer.
+          if (answers && item.phase === 'commentary') current.asides.add(item.id)
           // One remark ends where the next begins.
-          if (over) link.text((current.heard.has(item.id) ? '' : String(item.text ?? '')) + '\n')
+          else if (over) link.text((current.heard.has(item.id) ? '' : String(item.text ?? '')) + '\n')
           return
         }
         const step = item && stepOf(item, over)
@@ -310,7 +314,7 @@ export const codex: Way = {
       },
       async prompt(input, files) {
         const over = new Promise<'done' | 'cancelled'>((end, fail) => {
-          current = { cancelled: false, before: spent, heard: new Set(), end, fail }
+          current = { cancelled: false, before: spent, heard: new Set(), asides: new Set(), end, fail }
         })
         const mine = current!
         peer

@@ -7,7 +7,7 @@ import { expect } from 'playwright/test'
 import { desktop } from '../acceptance/desktop/fixture.mjs'
 import { installDesktop } from '../../apps/core/src/desktop/index.ts'
 import { installAssistant } from '../../apps/core/src/assistant/index.ts'
-import { defaultModel } from '../../apps/core/src/desktop/brain.ts'
+import { defaultModel } from '../../apps/core/src/agents/choice.ts'
 import { localDay } from '../../apps/core/src/apps/clock.ts'
 
 assert.deepEqual(process.argv.slice(2), ['--generate'], 'This check requires explicit model use')

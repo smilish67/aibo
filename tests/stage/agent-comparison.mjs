@@ -8,7 +8,7 @@ import { desktop } from '../acceptance/desktop/fixture.mjs'
 import { installDesktop } from '../../apps/core/src/desktop/index.ts'
 import { planner } from '../../apps/core/src/assistant/brain-tools.ts'
 import { assistant } from '../../apps/core/src/assistant/index.ts'
-import { defaultModel } from '../../apps/core/src/desktop/brain.ts'
+import { defaultModel } from '../../apps/core/src/agents/choice.ts'
 
 assert.deepEqual(process.argv.slice(2), ['--generate'], 'This check requires explicit model use')
 test(

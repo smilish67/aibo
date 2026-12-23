@@ -14,7 +14,7 @@ import { installPhone } from './phone.ts'
 import { installWorkSessions, workSessions } from './work-sessions.ts'
 import { servers } from './servers.ts'
 import { access as projectAccess, projectRoot } from '../desk/access.ts'
-import { askBrain, catalog, checkBrain, defaultModel, engineOf } from './brain.ts'
+import { askBrain, catalog, checkBrain, defaultModel, engineOf } from '../agents/choice.ts'
 
 const api = '/api/workspaces/:workspaceId/desktop'
 const agentSettings = z.strictObject({

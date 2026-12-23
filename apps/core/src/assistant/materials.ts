@@ -5,7 +5,7 @@ import { board, visibleCard } from '../desk/board.ts'
 import { sql, type Query } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { projectText, readProjectFile, type ProjectFile } from '../desk/files.ts'
-import type { AgentFile } from '../desktop/agents/session.ts'
+import type { AgentFile } from '../agents/session.ts'
 import { scrub } from './model.ts'
 
 const attachment = z.uuid()

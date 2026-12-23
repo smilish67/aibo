@@ -1,6 +1,6 @@
 import { language, named, tr } from '@aibo/words'
-import { gateFolder } from '../gate.ts'
-import { launch } from '../host.ts'
+import { gateFolder } from './gate.ts'
+import { launch } from '../desktop/host.ts'
 import { addresses, agentCwd, difference, speaker, type Speaker } from './lines.ts'
 import { UsageLimit, type AgentFile, type AgentStep, type Way } from './session.ts'
 

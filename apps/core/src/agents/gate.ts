@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { tr, word } from '@aibo/words'
-import { worktreeDestination } from './host.ts'
+import { worktreeDestination } from '../desktop/host.ts'
 
 // The agent CLI runs every command without asking when the user's own settings
 // say so. This folder, passed to our session only, makes it ask Aibo first. The
