@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Id, Label } from '@aibo/protocol'
 import { language, tr, word } from '@aibo/words'
+import { embedded } from '../../desktop/host.ts'
 import { changeLanguage } from '../../language.ts'
 import { listAssistantChannels } from '../../work/channel-service.ts'
 import { unsend } from '../../work/messages.ts'
@@ -56,7 +57,7 @@ export const talkTools = ({ ctx }: Shared) => ({
         .array(z.string().trim().min(1).max(1000))
         .max(8)
         .optional()
-        .describe('Ids of files, or paths inside the project folder')
+        .describe('Ids of files as read shows them, or paths inside a project folder where there is one')
     }),
     async run(run, { channel, reply_to, text, files = [] }, id) {
       const { a, p, input } = run
@@ -109,6 +110,11 @@ export const talkTools = ({ ctx }: Shared) => ({
       subtitles: Styles.optional()
     }),
     async run(run, { app, voice, subtitles }) {
+      // A server speaks to many people, so there the screens of each one follow their own browser.
+      if (app && app !== language() && !embedded())
+        return refused(
+          'The user chooses the language of the screens themself, in the settings. Nothing was changed.'
+        )
       if (voice || subtitles)
         await speakLike(
           ctx,

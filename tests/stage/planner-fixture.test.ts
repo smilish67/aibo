@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import { live } from '../../apps/core/test/live.ts'
-import { installAssistant } from '../../apps/core/src/assistant/index.ts'
+import { olderRoute } from '../../apps/core/test/older-route.ts'
 import { installDesk } from '../../apps/core/src/desk/index.ts'
 import { installWork } from '../../apps/core/src/work/index.ts'
 import {
@@ -28,7 +28,7 @@ async function setup(t: TestContext, scene?: Parameters<typeof startPlanner>[0])
     })
     assert.equal(wrong.status, 400)
   }
-  const app = await live(t, [installDesk, installWork, installAssistant])
+  const app = await live(t, [installDesk, installWork, olderRoute()])
   const api = (path: string, body?: object) => app.owner.api(path, body ? 'POST' : 'GET', body)
   return { ...app, api }
 }

@@ -2697,6 +2697,8 @@ export const zh: Words = {
     '模型中没有这个表情或动作。请从列表重新选择，或重新请求草稿。',
   'The model is in. Give it a name and a personality, then make it active.':
     '模型已导入。请设定名字和性格后启用。',
+  "The model of this server isn't available. Please tell whoever runs the server.":
+    '这台服务器的模型无法使用。请告诉服务器管理员。',
   'The model refers to too many files.': '模型关联的文件过多。',
   'The model returned no report. Tell me more about what to review.':
     '没有收到模型的报告正文，请进一步说明要审阅的内容。',
@@ -2749,6 +2751,8 @@ export const zh: Words = {
   'The title was changed somewhere else too. The text is merged.':
     '标题也在别处被修改，正文会一并合并。',
   'The trash is empty.': '回收站是空的。',
+  'The usage limit of my model is reached for now. Please try again later.':
+    '模型目前已达到使用上限。请稍后再试。',
   'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
     '我的模型已达到使用上限。请等待额度恢复，或选择其他模型。',
   'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
@@ -2871,6 +2875,8 @@ export const zh: Words = {
   'this spot': '此处',
   "This talk wasn't kept as something to remember.": '此对话没有保留为候选记忆。',
   'This text is only kept in this window. Reloading loses it.': '此内容仅保留在当前窗口，刷新后会消失。',
+  'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
+    '这件事超出了我一次能做的步骤，所以停下了。请分成小一点的部分告诉我。',
   'This tool is gone': '此工具已不存在',
   'this week': '本周',
   'This week': '本周',

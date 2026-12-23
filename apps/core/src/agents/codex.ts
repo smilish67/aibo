@@ -2,8 +2,8 @@ import { mkdir, readlink, rm, symlink } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { launch, type Launch } from '../desktop/host.ts'
-import { addresses, agentCwd, speaker, UsageLimit, type Speaker } from './lines.ts'
-import type { AgentStep, AgentUsage, Link, Way } from './session.ts'
+import { addresses, agentCwd, speaker, type Speaker } from './lines.ts'
+import { UsageLimit, type AgentStep, type AgentUsage, type Link, type Way } from './way.ts'
 
 // Codex as an app would run it: `codex app-server`, which has a protocol of its own.
 

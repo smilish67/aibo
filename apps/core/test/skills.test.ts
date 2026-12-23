@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 // @ts-expect-error The script that packs the source is plain JavaScript without types.
@@ -16,7 +16,13 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const shelf = join(root, 'apps/core/skills')
 // Listing the tools asks nothing of the app, so the catalogue can be had without it.
 const catalogue = (skills: Map<string, Skill>, dataRoot = '') =>
-  toolbox({ ctx: { dataRoot } } as Shared, skills, { pages: true, programs: true, google: true })
+  toolbox({ ctx: { dataRoot } } as Shared, skills, {
+    pc: true,
+    own: true,
+    pages: true,
+    programs: true,
+    google: true
+  })
 /** Tools the agent has of its own, which a skill may name as well. */
 const agents = new Set(['run_command', 'search_web', 'read_url_content', 'view_file', 'generate_image'])
 
@@ -40,10 +46,7 @@ test('every skill that is shipped is in order', async () => {
       const path = relative(own, file)
       if (path.startsWith('references')) {
         assert.ok(path.endsWith('.md'), `${skill.name}/${path} can't be read`)
-        assert.ok(
-          main.includes(path.slice('references/'.length, -3)),
-          `${skill.name}/SKILL.md says nothing of ${path}`
-        )
+        assert.ok(main.includes(basename(path, '.md')), `${skill.name}/SKILL.md says nothing of ${path}`)
       }
       if (!file.endsWith('.md')) continue
       for (const [, word] of (await readFile(file, 'utf8')).matchAll(/`([a-z]+(?:_[a-z]+)+)\b[^`\n]*`/g))

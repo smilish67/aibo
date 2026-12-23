@@ -185,8 +185,8 @@ export const showTools = ({ ctx }: Shared) => {
       always: true,
       doing: word('Opening it'),
       about: ({ thing }) => (thing && URL.canParse(thing) ? new URL(thing).hostname : thing),
-      description:
-        'Put something in front of the user because they want to see it, never for your own reading. thing: named as in read, or a web address, a session, another project. place: a part of the app. Give one of the two.',
+      description: ({ pc }) =>
+        `Put something in front of the user because they want to see it, never for your own reading. thing: named as in read, or a web address, ${pc ? 'a session, ' : ''}another project. place: a part of the app. Give one of the two.`,
       args: z.strictObject({
         thing: z.string().trim().min(1).max(4096).optional(),
         place: z.enum(places).optional()

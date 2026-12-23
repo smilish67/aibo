@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
-import { installAssistant } from '../src/assistant/index.ts'
 import { conversationTurns, type TurnControl } from '../src/assistant/turns.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { fixture } from './fixture.ts'
+import { olderRoute } from './older-route.ts'
 import { live } from './live.ts'
 
 function gate() {
@@ -139,7 +139,7 @@ test(
       server.closeAllConnections()
       await closed
     })
-    const { project, p, owner, origin } = await live(t, [installWork, installDesk, installAssistant])
+    const { project, p, owner, origin } = await live(t, [installWork, installDesk, olderRoute()])
     const ask = (prompt: string, id = randomUUID()) =>
       owner.api(project + '/instructions', 'POST', { id, projectId: p, prompt })
     await ask('시작')

@@ -326,9 +326,11 @@ export async function openFiles(
       facts.push({ ref: file.ref, name: scrub(file.name), note: 'made to hold keys, never read' })
     else files.push(file)
   }
-  // What the person brought into the app leaves the PC only with their word.
+  // What the person brought into the app goes to the model only with their word. For what a project
+  // shares, whoever runs a server can give it for everybody.
+  const given = process.env.AIBO_MODEL_FILE_CONTEXT === '1'
   const closed = files.filter((f) => f.closed !== undefined)
-  const brought = files.filter((f) => f.closed === undefined && !f.own)
+  const brought = files.filter((f) => f.closed === undefined && !f.own && !(f.shared && given))
   const denied = new Set<Found>()
   if (closed.length && !(await reading.permit('channel'))) for (const f of closed) denied.add(f)
   if (

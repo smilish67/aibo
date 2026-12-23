@@ -2771,6 +2771,8 @@ export const ko: Words = {
     '모델에 없는 표정이나 모션이에요. 목록에서 다시 선택하거나 초안을 다시 요청하세요.',
   'The model is in. Give it a name and a personality, then make it active.':
     '모델을 가져왔어요. 이름과 성격을 정한 뒤 활성화하세요.',
+  "The model of this server isn't available. Please tell whoever runs the server.":
+    '이 서버의 모델을 쓸 수 없어요. 서버를 관리하는 분께 알려 주세요.',
   'The model refers to too many files.': '모델에 연결된 파일이 너무 많아요.',
   'The model returned no report. Tell me more about what to review.':
     '모델에서 보고서 본문을 받지 못했어요. 검토할 내용을 더 알려 주세요.',
@@ -2826,6 +2828,8 @@ export const ko: Words = {
   'The title was changed somewhere else too. The text is merged.':
     '다른 곳에서도 제목을 수정했어요. 본문은 함께 반영돼요.',
   'The trash is empty.': '휴지통이 비어 있어요.',
+  'The usage limit of my model is reached for now. Please try again later.':
+    '지금은 모델 사용 한도에 닿았어요. 나중에 다시 말해 주세요.',
   'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
     '지금은 제 모델의 사용 한도를 다 썼어요. 한도가 풀릴 때까지 기다리거나 다른 모델을 골라 주세요.',
   'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
@@ -2960,6 +2964,8 @@ export const ko: Words = {
   "This talk wasn't kept as something to remember.": '이 대화는 기억 후보로 남기지 않았어요.',
   'This text is only kept in this window. Reloading loses it.':
     '이 글은 이 창에서만 보관돼요. 새로고침하면 사라져요.',
+  'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
+    '한 번에 할 수 있는 단계를 넘어서 멈췄어요. 조금 더 작게 나눠서 부탁해 주세요.',
   'This tool is gone': '지금은 없는 도구예요',
   'this week': '이번 주',
   'This week': '이번 주',

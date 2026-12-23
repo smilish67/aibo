@@ -14,13 +14,11 @@ import { sessionTools } from './sessions.ts'
 import { showTools } from './show.ts'
 import { skillTools } from './skills.ts'
 import { talkTools } from './talk.ts'
-import type { Shared, Tool, Tools } from './tool.ts'
+import type { Place, Shared, Tool, Tools } from './tool.ts'
 import { undoTools } from './undo.ts'
 import { viewTools } from './views.ts'
 
 // Everything Aibo can do, in one place. The rights to do it are checked where it is done.
-export type Place = { pages: boolean; programs: boolean; google: boolean }
-
 const schema = ({ args }: Tool) => {
   const { $schema, ...parameters } = z.toJSONSchema(args, { io: 'input' })
   return parameters
@@ -49,12 +47,14 @@ export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) 
   )
   for (const [name, spec] of Object.entries(skillTools(shared, skills, signatures)))
     tools.set(name, spec)
+  const about = ({ description }: Tool) =>
+    typeof description === 'string' ? description : description(place)
   /** The definitions of tools the agent has not got in front of it, short but complete. */
   function signatures(names: string[]) {
     const wanted = names.flatMap((name) => {
       const spec = tools.get(name)
       return spec && !spec.always
-        ? [{ function: { name, description: spec.description, parameters: schema(spec) } }]
+        ? [{ function: { name, description: about(spec), parameters: schema(spec) } }]
         : []
     })
     return wanted.length ? localCatalog(wanted as Parameters<typeof localCatalog>[0]) : ''
@@ -74,7 +74,7 @@ export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) 
     list: (atHand?: Record<string, unknown>) =>
       [...tools].map(([name, spec]) => ({
         name,
-        description: spec.description,
+        description: about(spec),
         inputSchema: schema(spec),
         ...(spec.always && atHand ? { _meta: atHand } : {})
       }))

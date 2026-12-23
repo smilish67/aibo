@@ -79,7 +79,8 @@ export function installUndo(ctx: Context) {
           const about = { owner: owner(a), scope, at: Date.now(), undone }
           entry = { id: randomUUID(), n: ++count, changes: [], ...about }
           kept.push(entry)
-          if (kept.length > 100) kept.shift()
+          const own = kept.filter((k) => k.owner === about.owner)
+          if (own.length > 100) kept.splice(kept.indexOf(own[0]), 1)
         }
         entry.changes.push(change)
         emit?.({ type: 'undo', id: entry.id, text: summary(entry.changes) })

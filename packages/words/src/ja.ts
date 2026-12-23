@@ -2784,6 +2784,8 @@ export const ja: Words = {
     'モデルにない表情かモーションです。一覧から選び直すか、下書きを頼み直してください。',
   'The model is in. Give it a name and a personality, then make it active.':
     'モデルを取り込みました。名前と性格を決めてから有効にしてください。',
+  "The model of this server isn't available. Please tell whoever runs the server.":
+    'このサーバーのモデルが使えません。サーバーの管理者に伝えてください。',
   'The model refers to too many files.': 'モデルに関連するファイルが多すぎます。',
   'The model returned no report. Tell me more about what to review.':
     'モデルからレポートの本文を受け取れませんでした。検討する内容をもう少し教えてください。',
@@ -2839,6 +2841,8 @@ export const ja: Words = {
   'The title was changed somewhere else too. The text is merged.':
     '別の場所でもタイトルが変わりました。本文は両方とも反映されます。',
   'The trash is empty.': 'ゴミ箱は空です。',
+  'The usage limit of my model is reached for now. Please try again later.':
+    'いまはモデルの利用上限に達しています。あとでもう一度お願いします。',
   'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.':
     '私のモデルの利用上限に達しました。上限がリセットされるまで待つか、別のモデルを選んでください。',
   'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
@@ -2977,6 +2981,8 @@ export const ja: Words = {
   "This talk wasn't kept as something to remember.": 'この会話は記憶の候補に残しませんでした。',
   'This text is only kept in this window. Reloading loses it.':
     'この文章はこのウィンドウにだけ残ります。再読み込みすると消えます。',
+  'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
+    '一度に進められる手順を超えたので止まりました。もう少し小さく分けて頼んでください。',
   'This tool is gone': '今はないツールです',
   'this week': '今週',
   'This week': '今週',

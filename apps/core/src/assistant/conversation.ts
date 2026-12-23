@@ -8,6 +8,7 @@ import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { access, projectRoot } from '../desk/access.ts'
 import { visibleCard } from '../desk/board.ts'
+import { embedded } from '../desktop/host.ts'
 import { digest, nonce } from '../security/identity.ts'
 import type { Answer } from './grounding.ts'
 import type { Trail } from './works.ts'
@@ -79,7 +80,8 @@ function receipt(
   // The owner's own PC keeps its conversation readable. Only real credentials
   // are left out, not every number or every mention of a channel.
   const hidden = own
-    ? forbidden(prompt + '\n' + reply.text)
+    ? forbidden(prompt + '\n' + reply.text) ||
+      (!embedded() && (restricted || sensitive(prompt) || sensitive(reply.text)))
     : restricted ||
       !!reply.anchorId ||
       (!access?.discussions.length &&

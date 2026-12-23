@@ -1,15 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { cleanEnv, run, type Launch } from '../desktop/host.ts'
-import type { Link } from './session.ts'
-
-/** The allowance of the model is used up. `until` is when it is free again, as far as that is known.
- * It stands here so that a connection can take it without the frame, which takes the connections. */
-export class UsageLimit extends Error {
-  constructor(readonly until?: Date) {
-    super('usage_limit')
-  }
-}
+import type { Link } from './way.ts'
 
 type Heard = { id?: string | number; method: string; params?: any }
 

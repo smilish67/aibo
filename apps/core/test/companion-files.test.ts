@@ -15,6 +15,7 @@ import { installDesk } from '../src/desk/index.ts'
 import { digest } from '../src/security/identity.ts'
 import { installWork } from '../src/work/index.ts'
 import { fixture } from './fixture.ts'
+import { olderRoute } from './older-route.ts'
 import { live } from './live.ts'
 
 const filename = '회의 자료.txt'
@@ -596,7 +597,7 @@ test('Streamed files.read returns local text only to the reader and continues af
   delete process.env.AIBO_MODEL_KEY
   process.env.AIBO_MODEL_URL = 'http://127.0.0.1:' + address.port + '/v1/chat/completions'
   process.env.AIBO_MODEL = 'test-files'
-  const { origin, project, p, owner, ctx } = await live(t, [installDesk, installWork, assistant()])
+  const { origin, project, p, owner, ctx } = await live(t, [installDesk, installWork, olderRoute()])
   const headers = { cookie: owner.cookie, origin }
   const transcript: unknown[] = []
   ctx.hooks.transcript = async (_, __, event) => {

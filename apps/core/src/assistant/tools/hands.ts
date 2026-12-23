@@ -9,7 +9,6 @@ export const handTools = (_shared: Shared): Tools =>
       tool({
         description,
         args,
-        needs: 'pc',
         with: name === 'look_at_app' || name === 'use_app' ? 'programs' : 'pages',
         run: async (run, args) =>
           run.hand?.use({ name, args } as HandCall) ?? refused('Only in the PC app.')

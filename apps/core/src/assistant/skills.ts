@@ -53,9 +53,7 @@ async function readSkill(file: string, folder: string) {
 }
 
 /** Listed at the start, read from disk each time one is asked for. */
-async function referencesIn(folder: string) {
-  // Without a prototype, so that no name finds anything that is not a file.
-  const references: Record<string, string> = Object.create(null)
+async function referencesIn(folder: string, references: Record<string, string>) {
   const files = await readdir(folder).catch((error) => {
     if (error.code !== 'ENOENT') throw error
     return []
@@ -64,12 +62,14 @@ async function referencesIn(folder: string) {
     if (file.endsWith('.md'))
       Object.defineProperty(references, file.slice(0, -3), {
         enumerable: true,
+        configurable: true,
         get: () => readFileSync(join(folder, file), 'utf8').trim()
       })
   return references
 }
 
-export async function loadSkills(folder = home): Promise<Map<string, Skill>> {
+/** On a server, a part that speaks of the PC app gives way to the one in `references/server`. */
+export async function loadSkills(folder = home, server = false): Promise<Map<string, Skill>> {
   const skills = new Map<string, Skill>()
   for (const entry of (await readdir(folder, { withFileTypes: true })).sort((a, b) =>
     a.name < b.name ? -1 : 1
@@ -85,7 +85,11 @@ export async function loadSkills(folder = home): Promise<Map<string, Skill>> {
       skill.tools.push(...here.tools)
       skill.body = here.body + '\n\n' + skill.body
     }
-    skills.set(skill.name, { ...skill, references: await referencesIn(join(own, 'references')) })
+    // Without a prototype, so that no name finds anything that is not a file.
+    const parts = join(own, 'references')
+    const references = await referencesIn(parts, Object.create(null))
+    if (server) await referencesIn(join(parts, 'server'), references)
+    skills.set(skill.name, { ...skill, references })
   }
   return skills
 }

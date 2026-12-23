@@ -7,7 +7,8 @@ import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, membership } from '../security/identity.ts'
 import { localProvider } from '../desktop/index.ts'
-import { connection, scrub, modelKey } from './model.ts'
+import { connection } from '../agents/connection.ts'
+import { scrub, modelKey } from './model.ts'
 import { preferencePath, profileDevice, readPreference, replacePreference } from './preferences.ts'
 import type { Emit } from './progress.ts'
 
@@ -204,7 +205,9 @@ export function installReadAccess(ctx: Context) {
         allowed.set(kind, 'allow')
         return true
       }
-      if (!emit || waiting.size >= 100) return false
+      // One person's open questions must not use up the room for everybody's.
+      const open = [...waiting.values()].filter((ticket) => ticket.owner === principal(a))
+      if (!emit || open.length >= 100) return false
       signal.throwIfAborted()
       const id = randomUUID()
       const choice = await new Promise<'once' | 'allow' | false>((resolve) => {

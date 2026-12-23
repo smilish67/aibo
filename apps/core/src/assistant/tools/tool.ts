@@ -24,19 +24,31 @@ export type Shared = {
   describe: (step: AgentStep, folder: string) => { kind: StepKind; label: string } | undefined
 }
 
+/** What there is where Aibo works. */
+export type Place = {
+  /** The PC app, with its folders and sessions. */
+  pc: boolean
+  /** The agent has a web and a folder of its own. */
+  own: boolean
+  /** Web pages and programs it may use with its own hands. */
+  pages: boolean
+  programs: boolean
+  /** It was set up for the calendar and the files of Google. */
+  google: boolean
+}
 // One thing Aibo can do. The name and the arguments have to explain themselves: of a tool that is
 // not `always` there, the agent sees nothing but the name until it looks closer or a skill brings
 // it along.
 export type Tool<A extends z.ZodType = z.ZodType> = {
   /** What it does and when it is right, in as few words as that takes. For the model, in English. */
-  description: string
+  description: string | ((place: Place) => string)
   args: A
   /** Part of nearly every conversation, so the agent has it at hand from the first word on. */
   always?: true
-  /** It does nothing without an open project, or outside of the PC app. */
-  needs?: 'project' | 'pc'
-  /** Only where the app can lend web pages or programs, or was set up for Google. */
-  with?: 'pages' | 'programs' | 'google'
+  /** It does nothing without an open project. */
+  needs?: 'project'
+  /** It is not there at all where this is missing. */
+  with?: keyof Place
   /** What the person reads while it is at work. Nothing when it is not worth a word. */
   doing?: string | ((args: z.output<A>) => string | undefined)
   /** What it works on, beside that. */
