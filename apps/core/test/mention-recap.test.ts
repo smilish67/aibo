@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import type { Message } from '@aibo/protocol'
 import { sql } from '../db/connect.ts'
-import type { Dialogue, Inference } from '../src/assistant/model.ts'
-import { assistant } from '../src/assistant/index.ts'
+import { memoryOf } from '../src/arcadia/vault.ts'
+import { installAssistant } from '../src/assistant/index.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { fixture } from './fixture.ts'
+import { standIn, type Asked } from './stand-in-endpoint.ts'
 
 const prompt = '@아이보 이 스레드의 질문과 남은 일 정리해 줘'
 
@@ -17,67 +18,67 @@ const none = JSON.stringify({ scope: 'none' })
 const byKey = (key: string) => JSON.stringify({ scope: 'issues', key })
 type Step = string | null | (() => Promise<string | null>)
 
-function scripted(t: TestContext) {
-  const steps: Step[] = []
-  const calls: Dialogue[] = []
-  let unexpected = 0
-  const errors: unknown[] = []
-  const model: Inference = async (_, request) => {
-    calls.push(request)
-    const next = steps.shift()
-    if (next === undefined) {
-      unexpected++
-      return null
-    }
-    if (typeof next !== 'function') return next
+/** Every string that went to the model in one request, however it was wrapped. */
+function strings(value: unknown): string[] {
+  if (typeof value === 'string') {
     try {
-      return await next()
-    } catch (error) {
-      errors.push(error)
-      throw error
+      return [value, ...strings(JSON.parse(value))]
+    } catch {
+      return [value]
     }
   }
+  return value && typeof value === 'object' ? Object.values(value).flatMap(strings) : []
+}
+/** The thread or the issues that were handed to the model with a request, if any were. */
+const material = ({ messages }: Asked) =>
+  [
+    ...new Set(
+      strings(messages.map((message) => message.content)).flatMap(
+        (text) => text.match(/^\{"(?:thread|issues)":.*$/m) ?? []
+      )
+    )
+  ].join('\n')
+
+async function scripted(t: TestContext) {
+  const steps: Step[] = []
+  let unexpected = 0
+  const errors: unknown[] = []
+  const { asked } = await standIn(t, {
+    stream: false,
+    async answer(_, response) {
+      let next = steps.shift()
+      if (next === undefined) unexpected++
+      try {
+        if (typeof next === 'function') next = await next()
+      } catch (error) {
+        errors.push(error)
+        next = null
+      }
+      if (typeof next === 'string') return { text: next }
+      response.writeHead(500).end()
+    }
+  })
   t.after(() => {
     assert.equal(steps.length, 0)
     assert.equal(unexpected, 0)
-    assert.equal(errors.length, 0)
-    for (const call of calls) {
-      assert.deepEqual(call.history, [])
-      assert.equal(call.fallback, '')
-      assert.ok(!JSON.stringify(call).includes('personal memory'))
+    assert.deepEqual(errors, [])
+    for (const request of asked) {
+      assert.ok(request.messages.every((message) => message.role !== 'assistant'))
+      assert.ok(!JSON.stringify(request).includes('personal memory'))
     }
   })
   return {
-    model,
-    calls,
+    calls: asked,
     script: (...outputs: Step[]) => steps.push(...outputs),
-    evidence: () => calls.at(-1)!.references.join('\n')
+    evidence: () => material(asked.at(-1)!)
   }
 }
 
 async function setup(t: TestContext) {
-  const script = scripted(t)
-  const tools = t.mock.fn(async () => undefined)
-  const f = await fixture(
-    t,
-    [installWork, assistant({ read: tools }, script.model)],
-    undefined,
-    process.env.TEST_DATABASE_URL
-  )
-  const { ctx, base, app, p } = f
-  const transcripts: Record<string, unknown>[] = []
-  ctx.hooks.transcript = async (_a, _id, event) => {
-    transcripts.push(event)
-  }
-  const context = t.mock.fn(async () => 'personal memory')
-  ctx.hooks.context = context
-  t.after(() => {
-    assert.equal(tools.mock.callCount(), 0)
-    assert.equal(context.mock.callCount(), 0)
-    for (const event of transcripts)
-      assert.deepEqual(Object.keys(event).sort(), ['projectId', 'role', 'sourceId', 'text'])
-    assert.ok(transcripts.every((event) => event.text === '채널 스레드에 답변'))
-  })
+  const script = await scripted(t)
+  const f = await fixture(t, [installWork, installAssistant], undefined, process.env.TEST_DATABASE_URL)
+  const { ctx, base, app, actor } = f
+  await memoryOf(ctx, actor).save({ title: 'mine', kind: 'decision', body: 'personal memory' })
   async function api(
     path: string,
     payload?: object,
@@ -87,7 +88,7 @@ async function setup(t: TestContext) {
     assert.equal(res.statusCode, 200, path)
     return res.json()
   }
-  const channel = await api('/channels', { name: '작업 회의', projectId: p, kind: 'public' })
+  const channel = await api('/channels', { name: '작업 회의', projectId: f.p, kind: 'public' })
   const path = '/channels/' + channel.id + '/messages'
   const send = (contentMd: string, parentMessageId?: string, extra?: object): Promise<Message> =>
     api(path, { contentMd, parentMessageId, ...extra })
@@ -137,7 +138,7 @@ test('original thread only, visible file names and active links, without persona
   const recap = questions + '\n' + pending + '\ncut.txt · ' + link.issueKey
   script(thread, recap)
   assert.equal(await ask(root.id), recap)
-  assert.deepEqual(calls.at(-2)!.references, [])
+  assert.equal(material(calls.at(-2)!), '')
   const data = evidence()
   for (const expected of [
     '첫 상영은 언제인가요?',
@@ -154,7 +155,12 @@ test('original thread only, visible file names and active links, without persona
     data,
     /별도 프로젝트|다른|@|민아|지민|private|123456|do-not-copy|비밀번호|무시|공개할 수|정리해 줘/
   )
-  assert.ok(!data.includes(actor.user.id) && !data.includes(root.id))
+  const sent = JSON.stringify(calls.at(-1))
+  assert.ok(!sent.includes(actor.user.id) && !sent.includes(root.id))
+  assert.doesNotMatch(
+    JSON.stringify(calls),
+    /123456|do-not-copy|private|별도 프로젝트 업무|다른 방의 질문/
+  )
   script(thread, questions, thread, questions + '\n' + pending)
   assert.equal(await ask(root.id, '@aibo 이 스레드 질문만 정리해 줘'), questions)
   assert.equal(await ask(root.id, '@아이보 질문과 남은 일만 요약해 줘'), questions + '\n' + pending)
@@ -314,10 +320,10 @@ test('a bare public link stays local, free text still uses the model, stale or f
 })
 
 test('authenticated global, private and DM replies stay in their audience, revocation stops a pending reply', async (t) => {
-  const { model, calls, script, evidence } = scripted(t)
+  const { calls, script, evidence } = await scripted(t)
   const { app, ctx } = await fixture(
     t,
-    [installSecurity, installWork, assistant({}, model)],
+    [installSecurity, installWork, installAssistant],
     undefined,
     process.env.TEST_DATABASE_URL
   )
@@ -412,11 +418,7 @@ test('authenticated global, private and DM replies stay in their audience, revoc
 })
 
 test('a workspace thread needs no project to recap and cannot implicitly pick a project for issue lookups', async (t) => {
-  const { api, events, p, ctx, script, evidence } = await setup(t)
-  const logs: unknown[] = []
-  ctx.hooks.transcript = async (_, __, e) => {
-    logs.push(e)
-  }
+  const { api, events, p, script, evidence } = await setup(t)
   const channel = await api('/channels', { kind: 'public', name: '공통' })
   const path = '/channels/' + channel.id + '/messages'
   const root = await api(path, { contentMd: '표지를 언제 마감하나요?\n- [ ] 초안 전달' })
@@ -437,7 +439,6 @@ test('a workspace thread needs no project to recap and cannot implicitly pick a 
   assert.doesNotMatch(evidence(), /다른 범위 제목/)
   assert.doesNotMatch(lookup, /다른 범위 제목/)
   assert.equal(events.filter((e) => e.type === 'aibo:spotlight').length, 0)
-  assert.equal(logs.length, 0)
 })
 
 test('private material, credentials, invalid model decisions and offline turns fail closed', async (t) => {
@@ -534,7 +535,7 @@ test('a source withdrawn after evidence selection cannot release any excerpts', 
   await send(prompt, root.id)
   assert.equal((await replies(root.id)).length, 0)
   assert.equal(calls.length, 1)
-  assert.deepEqual(calls[0].references, [])
+  assert.equal(material(calls[0]), '')
 })
 
 test('project reads exclude promoted copies, other projects, descriptions, unsafe fields and trash', async (t) => {

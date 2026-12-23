@@ -33,6 +33,12 @@ const scheme = /^https?:\/\//i
 const bare = /^(localhost|(\d{1,3}\.){3}\d{1,3}|([\p{L}\p{N}-]+\.)+\p{L}{2,})(:\d{1,5})?([/?#]\S*)?$/iu
 
 const shown: Observation = { status: 'displayed', message: 'It is in front of the user.' }
+/** A page only goes on when the person has done their part. */
+const handedOver = {
+  login:
+    'The page is in front of the user and asks them to log in. They do that there themself and give control back afterwards.',
+  code: 'The page asks for a sign-in code. The request for it waits in the inbox of the user, who enters it there.'
+}
 const noProject = () => refused('Open or create a project first.')
 
 function open(run: Running, link: AssistantLink) {
@@ -113,10 +119,11 @@ export const showTools = ({ ctx }: Shared) => {
   async function page(run: Running, address: string): Promise<Observation> {
     const { a, p, input, work } = run
     if (!p) return refused('A browser tab needs an open project.')
-    const { openPage, pagesOf } = await import('../../browser/index.ts')
-    const answer = await openPage(ctx, a, p, address)
-    work.page(address)
+    const { browse, pagesOf } = await import('../../browser/index.ts')
+    const answer = await browse(ctx, a, p, input.id, address)
     if (!answer.target) return refused(answer.text)
+    work.page(address)
+    if (answer.waits) return { status: 'displayed', message: handedOver[answer.waits] }
     const { tabId } = answer.target
     const tab = (await pagesOf(ctx, a, p)).find(({ id }) => id === tabId)
     // Asked for on a phone, it only appears among the tabs of the PC.

@@ -1,4 +1,3 @@
-import { isIPv4 } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { challengeTtlMs, Id, TabSpace } from '@aibo/protocol'
@@ -8,9 +7,8 @@ import { sql } from '../../db/connect.ts'
 import { fail, type Module, type Actor, type Context } from '../contract.ts'
 import { access, projectKeys, projectRoot, audience, lockProject } from '../desk/access.ts'
 import { getTabs, saveTabs, anchor, createAnchor, changeStatus } from '../desk/tabs.ts'
-import type { Answer } from '../assistant/grounding.ts'
 import { membership } from '../security/identity.ts'
-import { scrub } from '../assistant/model.ts'
+import { scrub } from '../secrets.ts'
 import { embedded, operator } from '../desktop/host.ts'
 import { getArea } from '../desk/areas.ts'
 import { pagesOnBoard } from '../desk/windows.ts'
@@ -27,6 +25,16 @@ type Session = {
   timer?: NodeJS.Timeout
   challengeId?: string
   state: 'loading' | 'ready' | 'challenge' | 'injected' | 'failed'
+  /** Set once the page is there. */
+  waits?: Waits
+}
+/** What the person has to do on a page before it goes on. */
+type Waits = 'login' | 'code' | 'nothing'
+type Opened = {
+  /** Why there is no tab, or what happened to it. */
+  text: string
+  target?: { tabId: string }
+  waits?: Exclude<Waits, 'nothing'>
 }
 const form = z.strictObject({ tabId: Id, deviceId: Id.optional() })
 type BrowserTools = {
@@ -38,50 +46,16 @@ type BrowserTools = {
     anchorId: string,
     tabId: string,
     deviceId: string
-  ) => Promise<{ title: string; challengeId?: string; needsLogin: boolean }>
+  ) => Promise<{ challengeId?: string; needsLogin: boolean }>
+  /** The page of an anchor while it is still there. */
+  waiting: (anchorId: string, url: string) => Waits | undefined
 }
 const handlers = new WeakMap<Context, BrowserTools>()
 
 // These places are handled by the shell, not by a page of the web.
 const shellTabs = ['board', 'issues', 'channels']
 
-function localAddress(ctx: Context, raw: string) {
-  // This URL will be saved and restored. Accept a plain host and path only,
-  // checking the supplied spelling before URL normalizes controls and dot segments.
-  if (raw.length > 4096 || !URL.canParse(raw)) return
-  const match = /^https?:\/\/(?:[\p{L}\p{N}.-]+|\[[:\da-f]+\])(?::\d+)?(\/.*)?$/iu.exec(raw)
-  if (!match) return
-  const url = new URL(raw)
-  const address = ctx.app.server.address()
-  const port = address && typeof address === 'object' ? String(address.port) : undefined
-  // Match Electron's port exclusion on every host, including DNS aliases.
-  if (
-    url.href.length > 4096 ||
-    (url.port && ['4310', '4317', port, process.env.PORT].includes(url.port))
-  )
-    return
-  let path: string
-  try {
-    path = decodeURIComponent(match[1] ?? '/')
-  } catch {
-    return
-  }
-  if (
-    !/^[/\p{L}\p{N}._~-]+$/u.test(path) ||
-    /\/\/|(?:^|\/)\.{1,2}(?:\/|$)/.test(path) ||
-    /token|passw(?:or)?d|secret|credential|(?:api|private|access)[-_]?key/i.test(path) ||
-    /\/(?:auth|oauth2?|logout|reset|invite|session|verify|code|bearer|key)(?:[./_-]|$)/i.test(path) ||
-    /[a-z0-9_-]{32,}/i.test(path) ||
-    // A canonical IPv4 host can resemble a separated six-digit code.
-    // The URL never reaches the planner. Continue checking non-IP names and paths.
-    (!isIPv4(url.hostname) && scrub(url.hostname) !== url.hostname) ||
-    scrub(path) !== path
-  )
-    return
-  return url
-}
-
-/** The companion opens pages for its own user, so ordinary queries are welcome. */
+/** The person asks for the page themself, so ordinary queries are welcome. */
 function pageAddress(ctx: Context, raw: string) {
   if (raw.length > 4096 || !URL.canParse(raw)) return
   const url = new URL(raw)
@@ -91,14 +65,12 @@ function pageAddress(ctx: Context, raw: string) {
   if (url.port && ['4310', '4317', port, process.env.PORT].includes(url.port)) return
   return url
 }
-export const openPage = (ctx: Context, a: Actor, p: string, raw: string) =>
-  localTab(ctx, a, p, raw, pageAddress)
+export const openPage = (ctx: Context, a: Actor, p: string, raw: string) => localTab(ctx, a, p, raw)
 /** A tab beside the one the person looks at, which stays where it is. */
-export const addPage = (ctx: Context, a: Actor, p: string, raw: string) =>
-  localTab(ctx, a, p, raw, pageAddress, true)
+export const addPage = (ctx: Context, a: Actor, p: string, raw: string) => localTab(ctx, a, p, raw, true)
 
 /** A file of the project folder as a tab in front of the person, coloured and with its changes. */
-export async function openFile(ctx: Context, a: Actor, p: string, path: string): Promise<Answer> {
+export async function openFile(ctx: Context, a: Actor, p: string, path: string): Promise<Opened> {
   if (!(await operator(ctx.db, a))) fail(403, 'operator_only')
   // The desktop keeps a file under a host name that can never exist.
   const url = 'http://folder.invalid/' + path.split(/[/\\]/).map(encodeURIComponent).join('/')
@@ -171,16 +143,9 @@ export function movePage(
   })
 }
 
-async function localTab(
-  ctx: Context,
-  a: Actor,
-  p: string,
-  raw: string,
-  accept = localAddress,
-  quiet = false
-): Promise<Answer> {
+async function localTab(ctx: Context, a: Actor, p: string, raw: string, quiet = false): Promise<Opened> {
   if (!(await operator(ctx.db, a))) fail(403, 'operator_only')
-  const url = accept(ctx, raw)
+  const url = pageAddress(ctx, raw)
   if (!url)
     return {
       text: tr(
@@ -221,25 +186,32 @@ async function localTab(
   })
 }
 
-/** The web tool resolves a numbered reference from the current turn before calling here. */
+/** A server has a browser of its own for the sites its owner allowed. Every other address, and
+ * every address on a PC, becomes a tab. The id of the request names what is made. */
 export async function browse(
   ctx: Context,
   a: Actor,
   p: string,
   id: string,
   raw: string
-): Promise<Answer> {
-  const tools = handlers.get(ctx)
-  if (tools && embedded()) return localTab(ctx, a, p, raw)
-  if (!tools?.allowed.size)
-    return {
-      text: tr(
-        'The server has no address for a browser worker. You can open the web yourself in the + menu of the tabs.'
-      )
-    }
-  await tools.verifyOwner(a)
-  // Check the original authority too. URL drops empty userinfo and blob: can
-  // inherit an allowlisted origin without being a navigable HTTP(S) address.
+): Promise<Opened> {
+  const server = handlers.get(ctx)
+  const origin = URL.parse(raw)?.origin
+  if (embedded() || !origin || !server?.allowed.has(origin)) return openPage(ctx, a, p, raw)
+  return ownPage(ctx, server, a, p, id, raw)
+}
+
+async function ownPage(
+  ctx: Context,
+  server: BrowserTools,
+  a: Actor,
+  p: string,
+  id: string,
+  raw: string
+): Promise<Opened> {
+  await server.verifyOwner(a)
+  // Check the spelling too. URL drops empty userinfo, and blob: can inherit an
+  // allowed origin without being a navigable HTTP(S) address.
   const u = raw.length <= 4096 ? URL.parse(raw) : null
   if (
     !u ||
@@ -250,8 +222,6 @@ export async function browse(
     u.href.length > 4096
   )
     return { text: tr('Use a web address without sign-in details or search parameters.') }
-  if (!tools.allowed.has(u.origin))
-    return { text: tr("The browser worker may not open this site, so I didn't.") }
   const tabId = 'web-' + id
   await ctx.security.guard(a, {
     tier: 1,
@@ -289,28 +259,38 @@ export async function browse(
     space.activeTabId = tabId
     await saveTabs(tx, a, p, TabSpace.parse(space))
   })
-  const opened = await tools.open(a, p, entry.id, tabId, a.deviceId)
-  if (opened.needsLogin || opened.challengeId) {
-    if (opened.needsLogin) await changeStatus(ctx, a, p, id, 'waiting_approval')
-    await ctx.security.publish(audience(a), {
-      type: 'anchor:takeover',
-      projectId: p,
-      anchorId: id,
-      tabId,
-      url: u.href
-    })
-    return {
-      anchorId: id,
-      text: opened.challengeId
-        ? tr('A sign-in code is needed. See the request in the inbox or the briefing on this device.')
-        : tr('Opened the login page. Log in yourself in the tab, then give control back.')
-    }
-  }
+  const waits =
+    server.waiting(entry.id, u.href) ?? (await load(ctx, server, a, p, entry.id, tabId, u.href))
   return {
-    anchorId: id,
-    text: tr('Looked at the page “{title}” in the browser.', { title: opened.title }),
-    target: { tabId }
+    // The page speaks for itself. Words are for when there is none.
+    text: '',
+    target: { tabId },
+    ...(waits === 'nothing' ? {} : { waits })
   }
+}
+
+/** Loads the page and hands it to the person when it asks for them. */
+async function load(
+  ctx: Context,
+  server: BrowserTools,
+  a: Actor,
+  p: string,
+  anchorId: string,
+  tabId: string,
+  url: string
+): Promise<Waits> {
+  const { needsLogin, challengeId } = await server.open(a, p, anchorId, tabId, a.deviceId)
+  if (!needsLogin && !challengeId) return 'nothing'
+  if (needsLogin) await changeStatus(ctx, a, p, anchorId, 'waiting_approval')
+  await ctx.security.publish(audience(a), {
+    type: 'anchor:takeover',
+    areaId: a.areaId ?? 'main',
+    projectId: p,
+    anchorId,
+    tabId,
+    url
+  })
+  return challengeId ? 'code' : 'login'
 }
 const passcode = 'input[autocomplete="one-time-code"]:visible:not([disabled]):not([readonly])'
 function origins() {
@@ -591,6 +571,7 @@ export const installBrowser: Module = async (ctx) => {
       session.timer.unref()
       const needsLogin =
         !session.challengeId && (await page.locator('input[type="password"]:visible').count()) > 0
+      session.waits = session.challengeId ? 'code' : needsLogin ? 'login' : 'nothing'
       return { sessionId: session.id, title, challengeId: session.challengeId, needsLogin }
     } catch (error) {
       if (session) await close(session)
@@ -600,5 +581,9 @@ export const installBrowser: Module = async (ctx) => {
       starting.delete(anchorId)
     }
   }
-  handlers.set(ctx, { allowed, verifyOwner, open })
+  const waiting = (anchorId: string, url: string) => {
+    const session = active.get(anchorId)
+    return session?.url === url ? session.waits : undefined
+  }
+  handlers.set(ctx, { allowed, verifyOwner, open, waiting })
 }

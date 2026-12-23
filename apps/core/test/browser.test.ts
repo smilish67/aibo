@@ -1,27 +1,50 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
+import { createServer, type RequestListener } from 'node:http'
 import { once } from 'node:events'
-import { randomInt, createHash, randomUUID } from 'node:crypto'
+import { randomBytes, randomInt, createHash, randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { sql } from '../db/connect.ts'
 import { installDesk } from '../src/desk/index.ts'
+import { createAnchor } from '../src/desk/tabs.ts'
 import { browse, installBrowser } from '../src/browser/index.ts'
 import { addressesIn } from '../src/browser/addresses.ts'
-import { assistant } from '../src/assistant/index.ts'
-import { parseCall, type Decision } from '../src/assistant/toolkit.ts'
+import { installAssistant } from '../src/assistant/index.ts'
+import { installCharacters } from '../src/characters/index.ts'
+import { installDesktop } from '../src/desktop/index.ts'
+import { installWork } from '../src/work/index.ts'
+import { asking } from './asking.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
+import { standIn } from './stand-in-endpoint.ts'
 
-function embedded(t: TestContext) {
-  const before = process.env.AIBO_DESKTOP_TOKEN
-  process.env.AIBO_DESKTOP_TOKEN = randomUUID().replaceAll('-', '').repeat(2)
-  t.after(() => {
-    if (before === undefined) delete process.env.AIBO_DESKTOP_TOKEN
-    else process.env.AIBO_DESKTOP_TOKEN = before
+const modules = [installWork, installCharacters, installDesk, installBrowser, installAssistant]
+
+/** A site of this computer that the server's browser may open, and the paths it was asked for. */
+async function allowedSite(t: TestContext, page: RequestListener) {
+  const paths: string[] = []
+  const server = createServer((req, res) => {
+    paths.push(req.url!)
+    res.setHeader('content-type', 'text/html; charset=utf-8')
+    page(req, res)
   })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address() as { port: number }
+  const origin = 'http://127.0.0.1:' + port
+  const before = process.env.AIBO_BROWSER_ORIGINS
+  process.env.AIBO_BROWSER_ORIGINS = origin
+  t.after(() => {
+    if (before === undefined) delete process.env.AIBO_BROWSER_ORIGINS
+    else process.env.AIBO_BROWSER_ORIGINS = before
+    server.close()
+    server.closeAllConnections()
+  })
+  return { origin, paths }
 }
-
-const web = (address: number) => ({ name: 'web', args: { address } }) as const
 
 test('address references are positional, bounded and mask unsafe and duplicate data', () => {
   const first = 'https://private.invalid/docs'
@@ -50,386 +73,184 @@ test('address references are positional, bounded and mask unsafe and duplicate d
   )
 })
 
-test('embedded owner opens free web tabs only via typed actions, scoped to the active area', async (t) => {
-  embedded(t)
-  const url = 'https://example.invalid'
-  const prompt = url + ' 열어 줘'
-  let decision: Decision = web(1)
-  const seen: unknown[] = []
-  const { owner, w, p, project, ctx, db, origin } = await live(t, [
-    installDesk,
-    installBrowser,
-    assistant(
-      {},
-      async () => assert.fail('unexpected completion'),
-      async (_actor, turn) => {
-        seen.push(turn)
-        return decision
-      }
-    )
-  ])
-  const { api } = owner
-  const area = await api(project + '/areas', 'POST', { name: '자료' })
-  const suffix = '?area=' + area.id
-  const tabs = () => api(project + '/tabs' + suffix)
-  const ask = (prompt: string, id: string = randomUUID(), status = 200) =>
-    api(project + '/instructions' + suffix, 'POST', { projectId: p, prompt, id }, status)
-  const transcripts: unknown[] = []
-  ctx.hooks.transcript = async (_a, _id, entry) => {
-    transcripts.push(entry)
-  }
-  const guards = t.mock.method(ctx.security, 'guard')
-  const events = t.mock.method(ctx.security, 'publish')
-  for (const bad of [
-    'file:///notes',
-    'javascript:alert(1)',
-    'data:text/html,<script>private</script>',
-    'blob:https://example.invalid/private',
-    'intent:private',
-    'file:/private',
-    'https://@example.invalid',
-    'https://private@example.invalid',
-    'https://private:pass@example.invalid',
-    'https://site.invalid:4310/',
-    'http://localhost:4317/',
-    origin,
-    url + '/page?x=private',
-    url + '/page#private',
-    url + '/%74oken/private',
-    url + '/%0Aprivate',
-    url + '/%250Dprivate',
-    url + '/a\\b',
-    url + '/https://other.invalid',
-    url + '/verify/123456',
-    url + '/' + 'a'.repeat(40)
-  ])
-    assert.match((await ask(bad + ' 열어 줘')).text, /일반 HTTP/)
-  decision = { name: 'reply', text: '설명만 할게요.' }
-  for (const text of [
-    prompt,
-    '이 주소를 열어도 될까요? ' + url,
-    '“' + prompt + '”',
-    '문서에서 복사한 예시\n' + prompt,
-    url + '\n열어 줘',
-    url + ' ' + prompt,
-    prompt + ' 말고 설명해 줘'
-  ])
-    assert.equal((await ask(text)).text, decision.text)
-  assert.ok(seen.length > 0)
-  const conversation = await api(project + '/conversation' + suffix)
-  assert.equal(conversation.length, seen.length)
-  assert.ok(conversation.every((row: { restricted: boolean }) => row.restricted))
-  assert.doesNotMatch(
-    JSON.stringify([seen, transcripts, conversation]),
-    /private|example\.invalid|localhost|123456|127\.0\.0\.1/
-  )
-  assert.equal(guards.mock.callCount(), 0)
-  assert.equal((await tabs()).tabs.length, 1)
-  decision = web(1)
-  const id = randomUUID()
-  const [first, duplicate, again] = await Promise.all([
-    ask(prompt, id),
-    ask(prompt, id),
-    ask('웹 열기: HTTPS://EXAMPLE.invalid/')
-  ])
-  assert.deepEqual(first, duplicate)
-  assert.match(first.text, /웹 탭을 추가/)
-  assert.match(again.text, /선택/)
-  assert.equal(first.anchorId, undefined)
-  const space = await tabs()
-  assert.equal(space.tabs.length, 2)
-  assert.deepEqual(space.tabs[1], {
-    id: space.activeTabId,
-    kind: 'web',
-    title: 'example.invalid',
-    url: url + '/'
-  })
-  assert.equal(guards.mock.callCount(), 2)
-  for (const {
-    arguments: [, input]
-  } of guards.mock.calls) {
-    assert.equal(input.tier, 1)
-    assert.equal(input.projectId, p)
-  }
-  const spots = events.mock.calls.filter((c) => c.arguments[1].type === 'aibo:spotlight')
-  assert.equal(spots.length, 2)
-  for (const [
-    index,
-    {
-      arguments: [audience, event]
+test(
+  'on a PC open makes a tab for the owner only, in the work area that is in front',
+  { skip: process.platform === 'win32', timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'aibo-web-'))
+    const restore = await fakeAgent(root)
+    t.after(async () => {
+      restore()
+      await rm(root, { recursive: true, force: true, maxRetries: 3 })
+    })
+    const place = await live(t, [...modules.slice(0, -1), installDesktop, installAssistant])
+    const { owner, w, p, project, ctx, db, origin } = place
+    const { api } = owner
+    const area = await api(project + '/areas', 'POST', { name: '자료' })
+    const tabs = () => api(project + '/tabs?area=' + area.id)
+    const ask = asking({ ...place, project: project })
+    const url = 'https://example.invalid/'
+    const open = async (thing: string) => (await ask([['open', { thing }]])).said[0]
+    const actor = {
+      workspaceId: w,
+      deviceId: owner.deviceId,
+      user: { id: owner.userId, email: '', name: '' },
+      role: 'owner' as const
     }
-  ] of spots.entries()) {
-    assert.equal(event.type, 'aibo:spotlight')
-    assert.deepEqual(audience, { workspaceId: w, userId: owner.userId, deviceId: owner.deviceId })
-    assert.equal(event.areaId, area.id)
-    assert.equal(event.tabId, space.activeTabId)
-    assert.equal(event.requestId, [id, again.id][index])
-  }
-  assert.deepEqual(await api(project + '/anchors' + suffix), [])
-  assert.deepEqual(await api(project + '/board' + suffix), [])
-  assert.equal((await api(project + '/tabs')).tabs.length, 1)
-  const full = {
-    ...space,
-    tabs: [
-      ...space.tabs,
-      ...Array.from({ length: 126 }, () => ({ id: randomUUID(), kind: 'web', title: '웹' }))
-    ]
-  }
-  await api(project + '/tabs' + suffix, 'PUT', full)
-  decision = web(2)
-  assert.match((await ask('https://other.invalid HTTPS://EXAMPLE.invalid/')).text, /선택/)
-  decision = web(1)
-  assert.match((await ask(url + '/more 열어줘')).text, /가득/)
-  assert.deepEqual(await tabs(), full)
-  await api(project + '/tabs' + suffix, 'PUT', space)
-  assert.match((await ask(url + '/123456 열어줘')).text, /추가/)
-  assert.equal((await tabs()).tabs.at(-1).url, url + '/123456')
-  assert.doesNotMatch(JSON.stringify([seen, transcripts]), /123456/)
-  const actor = {
-    workspaceId: w,
-    deviceId: owner.deviceId,
-    user: { id: owner.userId, email: '', name: '' },
-    role: 'owner' as const
-  }
-  await assert.rejects(browse(ctx, actor, randomUUID(), id, url), /project_not_found/)
-  await assert.rejects(browse(ctx, { ...actor, areaId: 'missing' }, p, id, url), /area_not_found/)
-  await assert.rejects(
-    browse(ctx, { ...actor, user: { ...actor.user, id: randomUUID() } }, p, id, url),
-    /operator_only/
-  )
-  await db.rows(sql`UPDATE workspace_members SET role='member' WHERE workspace_id=${w}`)
-  await ask(prompt, randomUUID(), 403)
-  await assert.rejects(browse(ctx, actor, p, id, url), /operator_only/)
-  assert.equal((await api(project + '/tabs')).tabs.length, 1)
-})
+    const here = { ...actor, areaId: area.id }
 
-test('A URL in a navigation request is never sent to a model, even with selections or no project', async (t) => {
-  embedded(t)
-  const seen: string[] = []
-  const { owner, w, p, project, ctx } = await live(t, [
-    installDesk,
-    installBrowser,
-    assistant(
-      {},
-      async () => assert.fail('unexpected completion'),
-      async (_actor, turn) => {
-        seen.push(turn.prompt)
-        return web(1)
-      }
+    for (const bad of [
+      'https://private@example.invalid',
+      'https://private:pass@example.invalid',
+      'https://site.invalid:4310/',
+      'http://localhost:4317/',
+      origin
+    ])
+      assert.equal((await open(bad)).status, 'refused', bad)
+    assert.equal((await api(project + '/tabs')).tabs.length, 1)
+
+    const added = await browse(ctx, here, p, 'first', url)
+    const again = await browse(ctx, here, p, 'second', 'HTTPS://EXAMPLE.invalid')
+    assert.deepEqual(again.target, added.target)
+    const space = await tabs()
+    assert.deepEqual(space.tabs.slice(1), [
+      { id: added.target!.tabId, kind: 'web', title: 'example.invalid', url }
+    ])
+    assert.equal(space.activeTabId, added.target!.tabId)
+    assert.equal((await api(project + '/tabs')).tabs.length, 1)
+    assert.deepEqual(await api(project + '/anchors?area=' + area.id), [])
+    assert.deepEqual(await api(project + '/board?area=' + area.id), [])
+
+    const full = {
+      ...space,
+      tabs: [
+        ...space.tabs,
+        ...Array.from({ length: 126 }, () => ({ id: randomUUID(), kind: 'web', title: '웹' }))
+      ]
+    }
+    await api(project + '/tabs?area=' + area.id, 'PUT', full)
+    assert.deepEqual((await browse(ctx, here, p, 'third', url)).target, added.target)
+    assert.equal((await browse(ctx, here, p, 'fourth', url + 'more')).target, undefined)
+    assert.deepEqual(await tabs(), full)
+
+    await assert.rejects(browse(ctx, actor, randomUUID(), 'x', url), /project_not_found/)
+    await assert.rejects(browse(ctx, { ...actor, areaId: 'missing' }, p, 'x', url), /area_not_found/)
+    const stranger = { ...actor, user: { ...actor.user, id: randomUUID() } }
+    await assert.rejects(browse(ctx, stranger, p, 'x', url), /operator_only/)
+    await db.rows(sql`UPDATE workspace_members SET role='member' WHERE workspace_id=${w}`)
+    await assert.rejects(browse(ctx, actor, p, 'x', url), /operator_only/)
+    assert.equal((await api(project + '/tabs')).tabs.length, 1)
+  }
+)
+
+test('a server opens an allowed site in its own browser and hands a login to its owner', async (t) => {
+  const site = await allowedSite(t, (req, res) =>
+    res.end(
+      '<title>릴리스 확인</title>' + (req.url === '/login' ? '<input type="password">' : '본문 1234')
     )
-  ])
-  const url = 'https://example.invalid'
+  )
+  const { asked } = await standIn(t)
+  const { owner, w, p, project, origin, ctx, db } = await live(t, modules)
   const { api } = owner
-  const suffix = ''
-  const transcripts: unknown[] = []
-  ctx.hooks.transcript = async (_a, _id, entry) => {
-    transcripts.push(entry)
+  const events = t.mock.method(ctx.security, 'publish')
+  const takeovers = () =>
+    events.mock.calls.flatMap(({ arguments: [, event] }) =>
+      event.type === 'anchor:takeover' ? [event] : []
+    )
+  /** What Aibo was told by each call to open. */
+  async function open(things: string[], id: string = randomUUID()) {
+    const { text } = await api(project + '/instructions', 'POST', {
+      id,
+      projectId: p,
+      prompt: JSON.stringify(things.map((thing) => ['open', { thing }]))
+    })
+    return text
+      .split('\n')
+      .filter((row: string) => row.startsWith('{'))
+      .map((row: string) => JSON.parse(row)) as { status: string; message: string }[]
   }
-  const note = await api(project + '/board' + suffix, 'POST', {
-    cardType: 'material',
-    payload: { title: '원고', text: '확인 중' }
-  })
-  const unsafe = url + '/page?x=private 열어 줘'
-  const mixed = await api(project + '/instructions' + suffix, 'POST', {
-    projectId: p,
-    id: randomUUID(),
-    prompt: unsafe,
-    blockIds: [note.id]
-  })
-  assert.match(mixed.text, /일반 HTTP/)
-  const outside = await api('/api/workspaces/' + w + '/instructions', 'POST', {
-    id: randomUUID(),
-    prompt: unsafe
-  })
-  assert.match(outside.text, /프로젝트/)
-  assert.deepEqual(seen, ['[URL 1] 열어 줘', '[URL 1] 열어 줘'])
-  const projectHistory = await api(project + '/conversation')
-  const globalHistory = await api('/api/workspaces/' + w + '/conversation')
-  assert.deepEqual(projectHistory, [{ id: mixed.id, restricted: true }])
-  assert.deepEqual(globalHistory, [{ id: outside.id, restricted: true }])
-  assert.doesNotMatch(JSON.stringify(transcripts), /private|example\.invalid/)
-  assert.equal((await api(project + '/tabs')).tabs.length, 1)
-  assert.deepEqual(await api(project + '/board'), [note])
-})
 
-test('without a model an address never triggers navigation or persists in a conversation', async (t) => {
-  embedded(t)
-  const {
-    owner: { api },
-    project,
-    p,
-    ctx
-  } = await live(t, [
-    installDesk,
-    installBrowser,
-    assistant(
-      {},
-      async () => assert.fail('unexpected completion'),
-      async () => undefined
-    )
+  const [elsewhere, query, secret] = await open([
+    'https://invalid.example/',
+    site.origin + '/docs?q=avoidthis',
+    site.origin.replace('//', '//user:private@') + '/docs'
   ])
-  const guards = t.mock.method(ctx.security, 'guard')
-  const id = 'offline'
-  const response = await api(project + '/instructions', 'POST', {
-    id,
-    projectId: p,
-    prompt: '웹 열기: https://example.invalid/docs'
-  })
-  assert.match(response.text, /연결된 모델이 없어요/)
-  assert.deepEqual(
-    response.links.map((link: { page: string }) => link.page),
-    ['brain']
-  )
-  assert.deepEqual(await api(project + '/conversation'), [{ id, restricted: true }])
-  assert.equal(guards.mock.callCount(), 0)
-  assert.equal((await api(project + '/tabs')).tabs.length, 1)
+  assert.deepEqual([elsewhere.status, query.status, secret.status], ['refused', 'refused', 'refused'])
+  assert.doesNotMatch(query.message + secret.message, /avoidthis|private/)
+  assert.equal(site.paths.length, 0)
   assert.deepEqual(await api(project + '/anchors'), [])
-})
 
-test('web actions cannot supply an address or dereference a missing or stale ordinal', async (t) => {
-  embedded(t)
-  for (const args of [
-    { url: 'https://other.invalid' },
-    { address: 1, url: 'https://other.invalid' },
-    { address: 'https://other.invalid' },
-    { address: '1' },
-    { address: 0 },
-    { address: -1 },
-    { address: 1.5 },
-    { address: 9 }
+  const [first, repeated] = await open([site.origin + '/docs', site.origin + '/docs'], 'inspect')
+  assert.deepEqual(first, { status: 'displayed', message: 'It is in front of the user.' })
+  assert.deepEqual(repeated, first)
+  assert.deepEqual(await open([site.origin + '/docs', site.origin + '/docs'], 'inspect'), [
+    first,
+    repeated
   ])
-    assert.equal(parseCall('web', args), undefined)
-  assert.deepEqual(parseCall('web', { address: 1 }), web(1))
-  const decisions: Decision[] = [web(2), web(1)]
-  const {
-    owner: { api },
-    project,
-    p,
-    ctx
-  } = await live(t, [
-    installDesk,
-    installBrowser,
-    assistant(
-      {},
-      async () => assert.fail('unexpected completion'),
-      async () => {
-        const decision = decisions.shift()
-        assert.ok(decision)
-        return decision
-      }
-    )
-  ])
-  const guards = t.mock.method(ctx.security, 'guard')
-  for (const prompt of ['https://example.invalid', '[URL 1]']) {
-    const result = await api(project + '/instructions', 'POST', {
+  assert.deepEqual(site.paths, ['/docs'])
+  const [row] = await api(project + '/anchors')
+  const space = await api(project + '/tabs')
+  assert.equal(space.tabs.length, 2)
+  assert.equal(space.activeTabId, row.ownedTabIds[0])
+  assert.equal(space.tabs[1].anchorId, row.id)
+  assert.deepEqual(takeovers(), [])
+
+  const [login, still] = await open([site.origin + '/login', site.origin + '/login'])
+  assert.match(login.message, /log in\..*give control back/)
+  assert.deepEqual(still, login)
+  assert.equal(site.paths.filter((path) => path === '/login').length, 1)
+  assert.equal(takeovers().length, 1)
+  const [{ anchorId }] = takeovers()
+  const status = async () =>
+    (await api(project + '/anchors')).find((one: { id: string }) => one.id === anchorId).status
+  assert.equal(await status(), 'waiting_approval')
+  await api(project + '/anchors/' + anchorId + '/return', 'POST', {})
+  assert.equal(await status(), 'active')
+  // Neither the page nor where it was found reaches the model through the tool.
+  const told = asked.flatMap((body) => body.messages.filter((message) => message.role === 'tool'))
+  assert.doesNotMatch(JSON.stringify(told), /127\.0\.0\.1|릴리스 확인|1234|avoidthis/)
+
+  const response = await fetch(origin + '/api/auth/register', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: randomUUID() + '@example.invalid',
+      password: randomBytes(18).toString('hex'),
+      name: '지은'
+    })
+  })
+  const cookie = response.headers.get('set-cookie')!.split(';')[0]
+  const { user } = await response.json()
+  await db.rows(
+    sql`INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(${w},${user.id},'member')`
+  )
+  const theirs = await fetch(origin + project + '/instructions', {
+    method: 'POST',
+    headers: { origin, cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({
       id: randomUUID(),
       projectId: p,
-      prompt
+      prompt: JSON.stringify([['open', { thing: site.origin + '/member' }]])
     })
-    assert.match(result.text, /주소를 알려/)
-  }
-  assert.equal(decisions.length, 0)
-  assert.equal(guards.mock.callCount(), 0)
-  assert.equal((await api(project + '/tabs')).tabs.length, 1)
+  })
+  assert.match((await theirs.json()).text, /"status":"refused"/)
+  assert.ok(!site.paths.includes('/member'))
 })
 
-test('typed browser actions create an owned tab on approved origins and hand off login without credentials', async (t) => {
-  const paths: string[] = []
-  const server = createServer((req, res) => {
-    paths.push(req.url!)
-    res.setHeader('content-type', 'text/html; charset=utf-8')
-    res.end(
-      '<title>릴리스 확인</title>' +
-        (req.url === '/login'
-          ? '<input type="password">'
-          : req.url === '/verify'
-            ? '<input autocomplete="one-time-code">'
-            : '')
-    )
+test('a sign-in code that a page asks for waits in the inbox', async (t) => {
+  const site = await allowedSite(t, (_, res) => res.end('<input autocomplete="one-time-code">'))
+  await standIn(t)
+  const { owner, p, project, base } = await live(t, modules)
+  const { text } = await owner.api(project + '/instructions', 'POST', {
+    id: randomUUID(),
+    projectId: p,
+    prompt: JSON.stringify([['open', { thing: site.origin + '/verify' }]])
   })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const addr = server.address()
-  assert.ok(addr && typeof addr !== 'string')
-  const origin = 'http://127.0.0.1:' + addr.port
-  const seen: unknown[] = []
-  const before = process.env.AIBO_BROWSER_ORIGINS
-  process.env.AIBO_BROWSER_ORIGINS = origin
-  t.after(() => {
-    if (before === undefined) delete process.env.AIBO_BROWSER_ORIGINS
-    else process.env.AIBO_BROWSER_ORIGINS = before
-    server.close()
-    server.closeAllConnections()
-  })
-  const {
-    owner: { api },
-    p,
-    project,
-    base,
-    ctx
-  } = await live(t, [
-    installDesk,
-    installBrowser,
-    assistant(
-      {},
-      async () => assert.fail('unexpected completion'),
-      async (_actor, turn) => {
-        assert.ok(turn.execute)
-        seen.push(turn)
-        await turn.execute({ name: 'speak', args: { text: '주소를 확인할게요.' } })
-        seen.push(await turn.execute(web(1)))
-        // A repeated tool call within this turn must reuse the first result.
-        return web(1)
-      }
-    )
-  ])
-  const transcripts: unknown[] = []
-  ctx.hooks.transcript = async (_actor, _sid, entry) => {
-    transcripts.push(entry)
-  }
-  const ask = (prompt: string, id: string = randomUUID()) =>
-    api(project + '/instructions', 'POST', { projectId: p, id, prompt })
-  assert.match((await ask('https://invalid.example 열어 줘')).text, /허용/)
-  assert.match((await ask('브라우저 열기: ' + origin + '/doc?token=avoidthis')).text, /매개변수/)
-  for (const bad of [
-    'blob:' + origin + '/private',
-    'javascript:alert("private")',
-    origin.replace('//', '//user:private@'),
-    origin.replace('//', '//@'),
-    origin + '/doc#private',
-    origin + '/doc?'
-  ])
-    assert.match((await ask(bad)).text, /매개변수/)
-  assert.deepEqual(paths, [])
-  assert.equal((await api(project + '/anchors')).length, 0)
-  const info = await ask(origin + '/docs 열어 줘', 'inspect')
-  assert.match(info.text, /릴리스 확인/)
-  assert.deepEqual(await ask(origin + '/docs 열어 줘', 'inspect'), info)
-  assert.equal(paths.filter((s) => s === '/docs').length, 1)
-  const tabs = await api(project + '/tabs')
-  const row = (await api(project + '/anchors'))[0]
-  assert.equal(row.id, info.anchorId)
-  assert.equal(tabs.activeTabId, row.ownedTabIds[0])
-  assert.equal(tabs.tabs[1].anchorId, row.id)
-  const login = await ask(origin + '/login 브라우저에서 열어줘')
-  assert.match(login.text, /제어권/)
-  const status = async (id: string) =>
-    (await api(project + '/anchors')).find((e: { id: string }) => e.id === id)?.status
-  assert.equal(await status(login.anchorId), 'waiting_approval')
-  await api(project + '/anchors/' + login.anchorId + '/return', 'POST', {})
-  assert.equal(await status(login.anchorId), 'active')
-  const step = await ask('웹 확인: ' + origin + '/verify')
-  assert.match(step.text, /인증번호/)
-  const queue = await api(base + '/challenges')
-  assert.equal(queue.length, 1)
-  assert.equal(queue[0].anchorId, step.anchorId)
-  const history = await api(project + '/conversation')
-  assert.equal(history.length, seen.length / 2)
-  assert.ok(history.every((row: { restricted: boolean }) => row.restricted))
-  assert.doesNotMatch(
-    JSON.stringify([seen, transcripts, history]),
-    /avoidthis|user:private|alert\(|127\.0\.0\.1|\/docs|\/login|릴리스 확인/
-  )
+  assert.match(text, /sign-in code.*inbox/)
+  const [challenge] = await owner.api(base + '/challenges')
+  const [row] = await owner.api(project + '/anchors')
+  assert.equal(challenge.anchorId, row.id)
+  assert.equal(row.status, 'waiting_approval')
 })
 
 test(
@@ -468,26 +289,22 @@ test(
       server.close()
       server.closeAllConnections()
     })
-    const { owner, create, base, project, p, db } = await live(t, [
-      installDesk,
-      installBrowser,
-      assistant(
-        {},
-        async () => null,
-        async () => ({ name: 'work', args: { action: 'start' } })
-      )
-    ])
+    const { owner, create, base, project, w, p, ctx, db } = await live(t, [installDesk, installBrowser])
     const primary = owner.api
     const secondary = await create()
     const devices = await primary(project + '/devices')
     assert.equal(devices.length, 2)
     assert(devices.some((d: { current: boolean; id: string }) => d.current && d.id === owner.deviceId))
-    const { anchorId } = await primary(project + '/instructions', 'POST', {
-      projectId: p,
-      id: randomUUID(),
-      prompt: '테스트 페이지 확인 작업을 시작해 줘'
+    const actor = {
+      workspaceId: w,
+      deviceId: owner.deviceId,
+      user: { id: owner.userId, email: '', name: '' },
+      role: 'owner' as const
+    }
+    const anchor = await createAnchor(ctx, actor, p, {
+      title: '테스트 페이지 확인',
+      goalPrompt: '테스트 페이지 확인'
     })
-    const anchor = { id: anchorId }
     const browser = project + '/anchors/' + anchor.id + '/browser'
     const board = { id: 'board', kind: 'board', title: '보드' }
     const setTab = (url: string) =>
