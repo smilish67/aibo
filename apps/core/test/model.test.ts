@@ -117,8 +117,6 @@ test('the companion of a server speaks as the persona, apart for each project an
   assert.ok(!/첫 번째 원칙|첫 대화|이어갈게요/.test(JSON.stringify(calls[3].messages)))
 })
 
-const settings = [{ kind: 'settings', page: 'brain', label: '모델 설정' }]
-
 test('the address of a server model is HTTPS or this computer, without credentials in it', (t) => {
   clearModel(t)
   process.env.AIBO_MODEL = 'stand-in'
@@ -133,7 +131,7 @@ test('the address of a server model is HTTPS or this computer, without credentia
   }
 })
 
-test('without a registered model native requests show settings and create no work', async (t) => {
+test('a server without a model says who can connect one, and creates no work', async (t) => {
   clearModel(t)
   const { owner, project, p, base, db } = await live(t, [installDesk, installWork, installAssistant])
   for (const prompt of [
@@ -147,8 +145,9 @@ test('without a registered model native requests show settings and create no wor
       projectId: p,
       prompt
     })
-    assert.match(result.text, /연결된 모델이 없어요.*설정/)
-    assert.deepEqual(result.links, settings)
+    assert.match(result.text, /연결된 모델이 없어요.*서버를 관리하는 분/)
+    // Nobody can choose a model of a server on its settings page.
+    assert.equal(result.links, undefined)
   }
   for (const path of [
     base + '/channels',

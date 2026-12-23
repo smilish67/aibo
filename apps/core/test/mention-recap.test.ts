@@ -20,14 +20,16 @@ type Step = string | null | (() => Promise<string | null>)
 
 /** Every string that went to the model in one request, however it was wrapped. */
 function strings(value: unknown): string[] {
-  if (typeof value === 'string') {
+  if (value && typeof value === 'object') return Object.values(value).flatMap(strings)
+  if (typeof value !== 'string') return []
+  const inside = value.split('\n').flatMap((line) => {
     try {
-      return [value, ...strings(JSON.parse(value))]
+      return strings(JSON.parse(line))
     } catch {
-      return [value]
+      return []
     }
-  }
-  return value && typeof value === 'object' ? Object.values(value).flatMap(strings) : []
+  })
+  return [value, ...inside]
 }
 /** The thread or the issues that were handed to the model with a request, if any were. */
 const material = ({ messages }: Asked) =>

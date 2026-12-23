@@ -1137,7 +1137,7 @@ test('Calendar meeting passcodes never reach synthesis, including after remember
   await r.checkPrivacy()
 })
 
-test('Without a model, a linked calendar stays untouched and the reply points to model settings', async (t) => {
+test('Without a model, a linked calendar stays untouched and the reply says who can connect one', async (t) => {
   const { request, a, google, calls } = await agendaFixture(
     t,
     '2026-03-07T20:00:00Z',
@@ -1147,9 +1147,7 @@ test('Without a model, a linked calendar stays untouched and the reply points to
   assert.equal(google.exchanges, 1)
   const before = google.requests
   const result = await request('내일 일정', a.cookie)
-  assert.match(result.text, /연결된 모델이 없어요/)
-  assert.equal(result.links[0].kind, 'settings')
-  assert.equal(result.links[0].page, 'brain')
+  assert.match(result.text, /연결된 모델이 없어요.*서버를 관리하는 분/)
   assert.equal(google.requests, before)
   assert.equal(calls.length, 0)
 })
