@@ -9,8 +9,6 @@ import { listening, netstat } from '../src/desktop/servers.ts'
 import { changed, source } from '../src/desktop/source.ts'
 import { readable, speakingRules, speech, type Language, type Line } from '../src/assistant/speech.ts'
 import { internal } from '../src/assistant/page-preview.ts'
-import { vault } from '../src/arcadia/vault.ts'
-import { dream } from '../src/arcadia/dream.ts'
 
 function spoken(language: Language, chunks: string[], shown: Language = 'ko') {
   const lines: Line[] = []
@@ -132,77 +130,6 @@ test('every language is spoken sentence by sentence, with subtitles only when th
   assert.match(paired, /You speak Japanese/)
   assert.match(paired, /日本語の文。 ⟦中文字幕⟧/)
   assert.match(paired, /natural Simplified Chinese/)
-})
-
-test('memory is found again, corrected without loss, and improved overnight', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'aibo-vault-'))
-  t.after(() => rm(root, { recursive: true, force: true }))
-  const memory = vault(root, { workspaceId: 'w', userId: 'u' })
-  const project = { id: 'p1', name: '달맞이' }
-  await memory.save(
-    {
-      title: '저장소는 SQLite',
-      kind: 'decision',
-      body: '혼자 쓰니 서버 없이 SQLite로 정함. [[배포 방식]]'
-    },
-    project
-  )
-  await memory.save({ title: '배포 방식', kind: 'decision', body: '설치 파일로 나눠 줌.' }, project)
-  await memory.save(
-    { title: '답은 짧게', kind: 'preference', body: '긴 설명보다 결론부터.', everywhere: true },
-    project
-  )
-  assert.equal(
-    await memory.save({ title: '키', kind: 'fact', body: 'api_key: abcdef123456' }, project),
-    undefined
-  )
-  const found = await memory.recall('데이터베이스를 SQLite로 결정했던 이유가 뭐였지', 'p1')
-  assert.deepEqual(
-    found.map((m) => m.title),
-    ['저장소는 SQLite', '배포 방식']
-  )
-  assert.deepEqual((await memory.recall('SQLite', 'other')).length, 0)
-  assert.match(await memory.brief('other'), /답은 짧게/)
-  assert.doesNotMatch(await memory.brief('other'), /SQLite/)
-
-  await memory.journal('2026-12-21', '## 10:00 달맞이\n- 부탁: 표 말고 글로 써 줘')
-  let asked = ''
-  const result = await dream(memory, '2026-12-22', [project], async (prompt) => {
-    asked = prompt
-    return JSON.stringify({
-      digest: '표 대신 글을 쓰기로 했어요.',
-      changes: [
-        {
-          op: 'save',
-          title: '표보다 글',
-          kind: 'lesson',
-          body: '비교도 문장으로 쓴다. [[답은 짧게]]',
-          project: '달맞이',
-          because: '정정함'
-        },
-        { op: 'archive', title: '배포 방식', because: '더 안 씀' }
-      ],
-      question: {
-        text: '앞으로 표를 쓰지 않을까요?',
-        title: '표 쓰지 않기',
-        body: '표를 쓰지 않는다.',
-        project: null
-      }
-    })
-  })
-  assert.match(asked, /표 말고 글로/)
-  assert.equal(result?.changes.length, 2)
-  assert.equal(result?.question?.status, 'pending')
-  assert.deepEqual((await memory.list()).map((m) => m.title).sort(), [
-    '답은 짧게',
-    '저장소는 SQLite',
-    '표보다 글'
-  ])
-  // Nothing new happened, so the same day is not processed twice.
-  assert.equal(await dream(memory, '2026-12-22', [project], async () => assert.fail()), undefined)
-  // A broken answer changes nothing.
-  assert.equal(await dream(memory, '2026-12-23', [project], async () => '모르겠어요'), undefined)
-  assert.equal((await memory.list()).length, 3)
 })
 
 test('page thumbnails open the public web and never this network', async () => {

@@ -67,7 +67,7 @@ test('memory: read, correct, forget, answer the morning question and take a nigh
     date: '2026-12-21',
     digest: '정리했어요.',
     changes: [
-      { op: 'save', title: '새로 안 것', because: '기록', after: '새 내용', kind: 'fact' },
+      { op: 'save', title: '새로 안 것', because: '기록', after: '새 내용' },
       { op: 'save', title: '배포', because: '기록', before: '금요일에 낸다.', after: '월요일에 낸다.' }
     ],
     question: {

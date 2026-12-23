@@ -1,0 +1,153 @@
+import { z } from 'zod'
+import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
+import { strength } from './journal.ts'
+
+// A memory is a page of Markdown with front matter and [[links]]. The same folder opens in Obsidian
+// as it is, and an edit made there is read back here.
+
+export const Kind = z.enum(['decision', 'preference', 'fact', 'lesson'])
+export type Kind = z.infer<typeof Kind>
+export const NoteInput = z.strictObject({
+  title: z.string().trim().min(1).max(80),
+  kind: Kind,
+  body: z.string().trim().min(1).max(6000),
+  when: z.string().trim().min(1).max(80).optional(),
+  everywhere: z.boolean().optional()
+})
+export type NoteInput = z.infer<typeof NoteInput>
+export type Memory = {
+  id: string
+  title: string
+  kind: Kind
+  project?: string
+  projectId?: string
+  /** The situation it counts for. Without one it always does. */
+  when?: string
+  /** The skill it belongs to. It is read together with it. */
+  skill?: string
+  created: string
+  updated: string
+  /** The person wrote it or said yes to it. */
+  confirmed: boolean
+  /** Nobody said this. It was concluded from what they did. */
+  guess: boolean
+  /** It was held against its evidence by somebody who had not written it. */
+  checked: boolean
+  /** The entries of the journal it rests on, oldest first. */
+  seen: string[]
+  body: string
+  links: string[]
+}
+
+/** A guess is followed once it was seen in this many different things. */
+export const enough = 3
+/** Whether Aibo goes by it. */
+export const followed = (m: Memory) => !m.guess || strength(m.seen) >= enough
+
+/** A title as it is kept. The same words can be spelled in more than one way. */
+export const filename = (title: string) =>
+  title
+    .normalize('NFC')
+    .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+|[. ]+$/g, '')
+    .slice(0, 80) || tr('Memory')
+export const linksIn = (body: string) => [
+  ...new Set([...body.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)].map((m) => m[1].trim()))
+]
+const line = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
+
+export function encode(m: Memory) {
+  return [
+    '---',
+    'id: ' + m.id,
+    'title: ' + line(m.title),
+    'kind: ' + m.kind,
+    ...(m.project ? ['project: ' + line(m.project)] : []),
+    ...(m.projectId ? ['projectId: ' + m.projectId] : []),
+    ...(m.when ? ['when: ' + line(m.when)] : []),
+    ...(m.skill ? ['skill: ' + line(m.skill)] : []),
+    'created: ' + m.created,
+    'updated: ' + m.updated,
+    'confirmed: ' + m.confirmed,
+    ...(m.guess ? ['guess: true'] : []),
+    ...(m.checked ? ['checked: true'] : []),
+    ...(m.seen.length ? ['seen:', ...m.seen.map((s) => '  - ' + JSON.stringify(line(s)))] : []),
+    '---',
+    '',
+    m.body.trim(),
+    ''
+  ].join('\n')
+}
+function unquote(text: string) {
+  try {
+    return text.startsWith('"') ? String(JSON.parse(text)) : text
+  } catch {
+    return text
+  }
+}
+export function decode(title: string, text: string, modified: string): Memory {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
+  const rows = (match?.[1] ?? '').split(/\r?\n/)
+  const seen: string[] = []
+  for (const row of rows.slice(rows.indexOf('seen:') + 1 || rows.length)) {
+    const item = /^\s+- (.*)$/.exec(row)
+    if (!item) break
+    seen.push(unquote(item[1].trim()))
+  }
+  const fields = new Map(
+    rows.flatMap((row): [string, string][] => {
+      const at = row.indexOf(':')
+      return at > 0 ? [[row.slice(0, at).trim(), row.slice(at + 1).trim()]] : []
+    })
+  )
+  const body = text.slice(match?.[0].length ?? 0).trim()
+  const time = (key: string) => {
+    const value = fields.get(key)
+    return value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : modified
+  }
+  return {
+    id: Id.safeParse(fields.get('id')).data ?? title,
+    title,
+    kind: Kind.safeParse(fields.get('kind')).data ?? 'fact',
+    project: fields.get('project') || undefined,
+    projectId: Id.safeParse(fields.get('projectId')).data,
+    when: fields.get('when')?.slice(0, 80) || undefined,
+    skill: fields.get('skill') || undefined,
+    created: time('created'),
+    updated: time('updated'),
+    confirmed: fields.get('confirmed') === 'true',
+    guess: fields.get('guess') === 'true',
+    checked: fields.get('checked') === 'true',
+    seen,
+    body,
+    links: linksIn(body)
+  }
+}
+
+// Only the model reads these.
+const names = { preference: 'taste', lesson: 'lesson', decision: 'decision', fact: 'fact' }
+/** One memory in one line, as Aibo has it in front of itself. */
+export function brief(m: Memory) {
+  const text = Array.from(line(m.body)).slice(0, 160).join('')
+  return `- [${names[m.kind]}${m.guess ? ', a guess' : ''}] ${m.title}${m.when ? ` (${m.when})` : ''}: ${text}`
+}
+/** What stands in front of Aibo when a conversation begins: in full as far as there is room, and the
+ * rest by title, so that it knows what there is to look up. */
+export function inFront(rows: Memory[], room = 6000) {
+  const end = rows.findIndex((m) => (room -= brief(m).length) < 0)
+  const [full, rest] = end < 0 ? [rows, []] : [rows.slice(0, end), rows.slice(end)]
+  return [
+    ...full.map(brief),
+    ...(rest.length
+      ? [
+          'More, by title: ' +
+            rest
+              .slice(0, 300)
+              .map((m) => m.title)
+              .join(' · ')
+        ]
+      : [])
+  ].join('\n')
+}

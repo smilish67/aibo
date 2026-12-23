@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 // @ts-expect-error The script that packs the source is plain JavaScript without types.
 import { eligible } from '../../../scripts/source-release.mjs'
+import { memoryOf } from '../src/arcadia/vault.ts'
 import { loadSkills, parseSkill, skillIndex, type Skill } from '../src/assistant/skills.ts'
 import { toolbox } from '../src/assistant/tools/index.ts'
 import type { Shared } from '../src/assistant/tools/tool.ts'
@@ -14,8 +15,8 @@ import type { Running } from '../src/assistant/turn.ts'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const shelf = join(root, 'apps/core/skills')
 // Listing the tools asks nothing of the app, so the catalogue can be had without it.
-const catalogue = (skills: Map<string, Skill>) =>
-  toolbox({ ctx: {} } as Shared, skills, { pages: true, programs: true, google: true })
+const catalogue = (skills: Map<string, Skill>, dataRoot = '') =>
+  toolbox({ ctx: { dataRoot } } as Shared, skills, { pages: true, programs: true, google: true })
 /** Tools the agent has of its own, which a skill may name as well. */
 const agents = new Set(['run_command', 'search_web', 'read_url_content', 'view_file', 'generate_image'])
 
@@ -113,8 +114,10 @@ test('read_skill brings a skill, its parts and the tools it needs', async (t) =>
     'talk/SKILL.md': page('talk')
   })
   const skills = await loadSkills(made)
-  const read = catalogue(skills).tools.get('read_skill')!
-  const run = { skills: new Set<string>() } as Running
+  const data = await folder(t, {})
+  const read = catalogue(skills, data).tools.get('read_skill')!
+  const a = { workspaceId: 'w', user: { id: 'u' } }
+  const run = { skills: new Set<string>(), a, p: 'p1' } as unknown as Running
   const ask = (name: string, reference?: string) => read.run(run, { name, reference }, 'id')
 
   const whole = await ask('Plan')
@@ -133,6 +136,20 @@ test('read_skill brings a skill, its parts and the tools it needs', async (t) =>
   await writeFile(join(made, 'plan/references/long.md'), 'Second.\n')
   for (const name of ['long', 'references/long.md'])
     assert.deepEqual(await ask('plan', name), { status: 'result', text: 'Second.' })
+
+  // What work of this kind has taught comes along with it, and nothing else that is known.
+  const memory = memoryOf({ dataRoot: data } as Shared['ctx'], run.a)
+  const lesson = (title: string, body: string) => ({ title, body, kind: 'lesson' as const })
+  assert.doesNotMatch((await ask('talk')).text!, /has taught you/)
+  await memory.save({ ...lesson('짧게', '세 줄이면 된다.'), when: '팀 방에서' }, undefined, {
+    skill: 'talk'
+  })
+  await memory.save(lesson('다른 일', '상관없다.'), undefined, { skill: 'plan' })
+  await memory.save(lesson('다른 프로젝트', '상관없다.'), { id: 'p2', name: 'B' }, { skill: 'talk' })
+  assert.match(
+    (await ask('talk')).text!,
+    /\n\n# What working with this user has taught you about it\n- 짧게 \(팀 방에서\): 세 줄이면 된다\.$/
+  )
 
   const unknown = await ask('cook')
   assert.deepEqual(

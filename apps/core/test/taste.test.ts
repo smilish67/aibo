@@ -3,9 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { deeds, difference } from '../src/arcadia/deeds.ts'
-import { dream } from '../src/arcadia/dream.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
-import { followed, type Memory } from '../src/arcadia/vault.ts'
+import { followed, inFront, type Memory } from '../src/arcadia/note.ts'
 import { localDay } from '../src/apps/clock.ts'
 import { editDocument, readDocument } from '../src/assistant/edit-document.ts'
 import { memoryOf } from '../src/arcadia/vault.ts'
@@ -14,6 +13,7 @@ import { createDocument } from '../src/desk/documents.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { compose } from '../src/desk/markdown.ts'
 import { installWork } from '../src/work/index.ts'
+import { aNight, type Script } from './a-night.ts'
 import { live } from './live.ts'
 
 const table = '| 요금제 | 값 |\n| --- | --- |\n| 기본 | 0원 |\n| 달빛 | 4,900원 |'
@@ -111,37 +111,26 @@ test('taste is learned from what a person does, and settled by them', async (t) 
     assert.match(await journal(), /뺀 글: “아이보가 덧붙인 줄”/)
   })
 
-  /** One night with a model that answers this. */
-  const night = async (guesses: object[], changes: object[] = []) => {
-    let asked = ''
-    const result = await dream(
-      memory,
-      today,
-      [{ id: p, name: '검수' }],
-      async (prompt) => {
-        asked = prompt
-        return JSON.stringify({ digest: '정리했어요.', changes, guesses, question: null })
-      },
-      true
-    )
-    const number = (text: string) =>
-      Number(new RegExp('## \\[(\\d+)\\](?:(?!\\n## )[\\s\\S])*?' + text).exec(asked)?.[1])
-    return { asked, result, number }
-  }
+  const night = (script: Script = {}) =>
+    aNight(memory, { today, projects: [{ id: p, name: '검수' }], includeToday: true, ...script })
+  const goesBy = async (projectId?: string) => inFront(await memory.standing(projectId))
   const guess = {
     title: '비교는 표만',
+    kind: 'preference',
     body: '비교는 표로만 보여 주고 풀어 쓴 설명은 뺀다.',
     project: null
   }
 
   await t.test('a guess needs evidence, and three things before Aibo goes by it', async () => {
-    const { number } = await night([])
-    const [cut, gone] = [number('‘요금 비교’ 문서를 고침'), number('‘긴 보고서’ 문서를 지움')]
-    await night([
-      { ...guess, seen: [cut, 999] },
-      { ...guess, title: '근거 없음', seen: [999] },
-      { ...guess, title: '번호 없음' }
-    ])
+    await night({
+      propose: (entry) => ({
+        save: [
+          { ...guess, seen: [entry('‘요금 비교’ 문서를 고침'), 999] },
+          { ...guess, title: '근거 없음', seen: [999] },
+          { ...guess, title: '번호 없음' }
+        ]
+      })
+    })
     assert.deepEqual(
       (await memory.list()).map((m) => m.title),
       ['비교는 표만']
@@ -149,32 +138,35 @@ test('taste is learned from what a person does, and settled by them', async (t) 
     const first = await known('비교는 표만')
     assert.deepEqual([first.guess, first.confirmed, first.times, first.enough], [true, false, 1, 3])
     assert.match(first.seen[0], /^\d{4}-\d\d-\d\d \d\d:\d\d ‘요금 비교’ 문서를 고침 · 뺀 글 /)
-    assert.equal(await memory.brief(p), '')
-    // The same thing again is no more evidence than once.
-    const { number: later } = await night([])
-    await night([{ ...guess, seen: [cut, later('아이보가 덧붙인 줄')] }])
+    assert.equal(await goesBy(p), '')
+    // Another change to the same page is no more evidence than one.
+    await rewrite('turn-a', table + '\n\n더 뺀 뒤')
+    await mine.collect()
+    await night({ propose: (entry) => ({ save: [{ ...guess, seen: [entry('더 뺀 뒤')] }] }) })
     assert.deepEqual(
       [(await known('비교는 표만')).seen.length, (await known('비교는 표만')).times],
       [2, 1]
     )
-    await night([{ ...guess, seen: [gone] }])
-    assert.equal(await memory.brief(p), '')
-    await memory.journal(today, '## 23:59 검수\n- 부탁: 설명 빼고 표만 줘\n- 답: 네')
-    const { number: last } = await night([])
-    const { result } = await night([{ ...guess, seen: [last('설명 빼고 표만')] }])
-    assert.match(await memory.brief(p), /^- \[taste, a guess\] 비교는 표만: /)
+    // What was gone through on an earlier night still counts, next to something new.
+    await memory.journal(today, '## 23:58 검수\n- 부탁: 설명 빼고 표만 줘\n- 답: 네')
+    const { result } = await night({
+      propose: (entry) => ({
+        save: [{ ...guess, seen: [entry('‘긴 보고서’ 문서를 지움'), entry('설명 빼고 표만')] }]
+      })
+    })
+    assert.match(await goesBy(p), /^- \[taste, a guess\] 비교는 표만: /)
     assert.equal(result?.question?.text, '앞으로 늘 이렇게 할까요?')
     assert.equal(result?.question?.note.title, '비교는 표만')
     // Whoever opens the file reads the same.
     const file = await readFile(join(memory.root, '기억', '비교는 표만.md'), 'utf8')
-    assert.match(file, /\nguess: true\nseen:\n  - "\d{4}-\d\d-\d\d /)
+    assert.match(file, /\nguess: true\nchecked: true\nseen:\n  - "\d{4}-\d\d-\d\d /)
   })
   await t.test('a night can be taken back, and the evidence with it', async () => {
     const [last] = (await owner.api(vault)).dreams
-    assert(last.changes.every((c: { seen?: string[] }) => c.seen))
+    assert(last.changes.every((c: { guess?: boolean }) => c.guess))
     await owner.api(vault + '/undo', 'POST', { date: today })
     assert.equal(await known('비교는 표만'), undefined)
-    await memory.guess({ ...guess, kind: 'preference' }, undefined, [
+    await memory.guess({ title: guess.title, body: guess.body, kind: 'preference' }, undefined, [
       '2026-12-01 10:00 ‘A’ 문서를 고침',
       '2026-12-02 10:00 “표만 줘”',
       '2026-12-03 10:00 고름 어떻게 볼까요? → 표',
@@ -185,8 +177,11 @@ test('taste is learned from what a person does, and settled by them', async (t) 
   await t.test('a wrong guess is gone and not made again, unless taken back', async () => {
     const { name } = await owner.api(vault + '/guess', 'POST', { title: '비교는 표만', right: false })
     assert.equal(await known('비교는 표만'), undefined)
-    const { asked } = await night([{ ...guess, seen: [1] }])
-    assert.match(asked, /What the user said no to or had you forget: .*비교는 표만/)
+    await memory.journal(today, '## 23:59 검수\n- 부탁: 이번에도 표만\n- 답: 네')
+    const { asked } = await night({
+      propose: (entry) => ({ save: [{ ...guess, seen: [entry('이번에도 표만')] }] })
+    })
+    assert.match(asked[0], /What the person refused or had forgotten:\n.*비교는 표만/)
     assert.equal(await known('비교는 표만'), undefined)
     await owner.api(vault + '/restore', 'POST', { name })
     assert.deepEqual([(await known('비교는 표만')).guess, await memory.refused()], [true, []])
@@ -196,9 +191,15 @@ test('taste is learned from what a person does, and settled by them', async (t) 
     const settled = await known('비교는 표만')
     assert.deepEqual([settled.guess, settled.confirmed, settled.seen.length], [false, true, 4])
     assert(followed(settled))
-    assert.match(await memory.brief(), /^- \[taste\] 비교는 표만: /)
+    assert.match(await goesBy(), /^- \[taste\] 비교는 표만: /)
     // The night can neither weaken nor remove what the person settled.
-    await night([{ ...guess, body: '다르게', seen: [1] }], [{ op: 'archive', title: '비교는 표만' }])
+    await memory.journal(today, '## 23:59 검수\n- 부탁: 표 없이\n- 답: 네')
+    await night({
+      propose: (entry) => ({
+        save: [{ ...guess, body: '다르게', seen: [entry('표 없이')], quote: '표 없이' }],
+        archive: [{ title: '비교는 표만', seen: [entry('표 없이')], quote: '표 없이' }]
+      })
+    })
     assert.equal((await known('비교는 표만')).body, guess.body)
     await owner.api(vault + '/guess', 'POST', { title: '비교는 표만', right: false }, 404)
   })

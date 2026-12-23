@@ -1,9 +1,14 @@
 import { z } from 'zod'
-import { refused, tool } from './tool.ts'
+import { memoryOf } from '../../arcadia/vault.ts'
 import type { Skill } from '../skills.ts'
+import { refused, tool, type Shared } from './tool.ts'
 
 /** Know-how, read when the work calls for it. */
-export const skillTools = (skills: Map<string, Skill>, definitions: (names: string[]) => string) => ({
+export const skillTools = (
+  { ctx }: Shared,
+  skills: Map<string, Skill>,
+  definitions: (names: string[]) => string
+) => ({
   read_skill: tool({
     always: true,
     description:
@@ -22,10 +27,20 @@ export const skillTools = (skills: Map<string, Skill>, definitions: (names: stri
           : refused('It has these parts: ' + (Object.keys(skill.references).join(', ') || 'none'))
       }
       run.skills.add(skill.name)
+      const learned = (await memoryOf(ctx, run.a).standing(run.p || undefined))
+        .filter((m) => m.skill === skill.name)
+        .slice(0, 12)
+        .map((m) => `- ${m.title}${m.when ? ` (${m.when})` : ''}: ${m.body}`)
       const tools = definitions(skill.tools)
       return {
         status: 'result',
-        text: skill.body + (tools ? '\n\nTools (server aibo), complete definitions:\n' + tools : '')
+        text: [
+          skill.body,
+          ...(learned.length
+            ? ['# What working with this user has taught you about it\n' + learned.join('\n')]
+            : []),
+          ...(tools ? ['Tools (server aibo), complete definitions:\n' + tools] : [])
+        ].join('\n\n')
       }
     }
   })

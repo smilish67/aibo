@@ -88,7 +88,10 @@ test(
     })
 
     await t.test('what the night or the person changed is said once, in the next turn', async () => {
-      await ask(['remember', { title: '보고서는 표로', kind: 'preference', body: '표가 먼저 온다.' }])
+      await ask([
+        'remember',
+        { title: '보고서는 표로', kind: 'preference', body: '표가 먼저 온다.', quote: '표가 먼저 온다' }
+      ])
       const said = await ask(['told', 0])
       assert.doesNotMatch(said, /tidied up|to follow no longer/)
       await memory.save({ title: '배포는 금요일에', kind: 'decision', body: '금요일 오후에 한다.' })

@@ -47,7 +47,8 @@ export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) 
   const skills = new Map(
     [...know].filter(([, skill]) => !skill.tools.length || skill.tools.some((name) => tools.has(name)))
   )
-  for (const [name, spec] of Object.entries(skillTools(skills, signatures))) tools.set(name, spec)
+  for (const [name, spec] of Object.entries(skillTools(shared, skills, signatures)))
+    tools.set(name, spec)
   /** The definitions of tools the agent has not got in front of it, short but complete. */
   function signatures(names: string[]) {
     const wanted = names.flatMap((name) => {

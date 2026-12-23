@@ -5,19 +5,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, before, after, type TestContext } from 'node:test'
 import { sql } from '../db/connect.ts'
-import { dream } from '../src/arcadia/dream.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
-import { noted, vault } from '../src/arcadia/vault.ts'
+import { noted } from '../src/arcadia/journal.ts'
+import { inFront } from '../src/arcadia/note.ts'
+import { vault } from '../src/arcadia/vault.ts'
 import { installAssistant } from '../src/assistant/index.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
+import { aNight, type Script } from './a-night.ts'
 import { fakeAgent } from './fake-agy.ts'
 import { live } from './live.ts'
 
 const note = (title: string, body: string) => ({ title, body, kind: 'preference' as const })
 const date = '2032-03-01'
+const words = '이제 월요일 말고 다른 날로, 표부터 보여 줘.'
+/** The person said it in what was new that night. */
+const said = (change: object) => (entry: (words: string) => number) => ({
+  save: [{ ...change, seen: [entry(words)], quote: words }]
+})
 let root: string
 let restore: () => void
 before(async () => {
@@ -48,21 +55,15 @@ async function setup(t: TestContext) {
         prompt: JSON.stringify(steps)
       })
     ).text as string
-  const night = async (reply: object, beforeReply?: () => Promise<void>) => {
-    await memory.journal(date, '## 09:00 봄\n' + noted('asked', '표부터 보여 줘.'))
-    const result = await dream(
-      memory,
-      date,
-      [],
-      async () => {
-        await beforeReply?.()
-        return JSON.stringify({ digest: '정리함', ...reply })
-      },
-      true
-    )
+  /** What somebody said that day, and the night after it. */
+  let minute = 0
+  const night = async (propose: Script['propose'], meanwhile?: Script['meanwhile']) => {
+    await memory.journal(date, `## 09:${String(minute++).padStart(2, '0')} 봄\n` + noted('asked', words))
+    const { result } = await aNight(memory, { today: date, includeToday: true, propose, meanwhile })
     assert.equal(result?.date, date)
     return result!
   }
+  const goesBy = async (projectId?: string) => inFront(await memory.standing(projectId))
   const attempt = async (action: string, payload: object) => {
     const response = await app.inject({
       url: path + action,
@@ -73,7 +74,7 @@ async function setup(t: TestContext) {
     assert.equal([200, 409].includes(response.statusCode), true)
     return response.statusCode
   }
-  return { memory, night, attempt, ask, path, api: owner.api, db, p, w, user: owner.userId }
+  return { memory, night, goesBy, attempt, ask, path, api: owner.api, db, p, w, user: owner.userId }
 }
 
 test('M1: reopening an empty vault cannot bring back an imported rule the person forgot', async (t) => {
@@ -93,7 +94,7 @@ test('M1: forgetting a preference during the night survives a late reply based o
   const { memory, ask, night } = await setup(t)
   const first = note('보고서 모양', '표부터 보여 줘.')
   await memory.save(first)
-  await night({ changes: [{ op: 'save', ...first, body: '표부터 보여 준다.' }] }, async () => {
+  await night(said({ ...first, body: '표부터 보여 준다.' }), async () => {
     assert.match(await ask(['forget', { title: first.title }]), /Forgotten/)
     assert.equal((await memory.list()).length, 0)
   })
@@ -109,37 +110,36 @@ test('M1: a rejected guess stays gone when the next night spells the same title 
   await memory.guess(first, undefined, ['첫 번째'])
   await api(path + '/guess', 'POST', { title: first.title, right: false })
   assert.equal((await memory.refused())[0].title, first.title)
-  await night({ guesses: [{ ...first, title: first.title.normalize('NFD'), seen: [1] }] })
+  await night(said({ ...first, title: first.title.normalize('NFD') }))
   assert.equal((await memory.list()).length, 0)
 })
 
 test('M1: forgetting a fact also removes an exact copy from recall', async (t) => {
   const { ask } = await setup(t)
   const body = '일정표 색상은 보라색이다.'
-  await ask(['remember', note('일정표', body)], ['remember', note('색상 선택', body)])
+  const fact = (title: string) => ({ title, body, kind: 'fact' })
+  await ask(['remember', fact('일정표')], ['remember', fact('색상 선택')])
   assert.match(await ask(['forget', { title: '일정표' }]), /Forgotten/)
   assert.doesNotMatch(await ask(['recall', { query: '보라색' }]), /보라색/)
 })
 
 test('M2: a guess is marked in both recall and the briefing and yields to a correction', async (t) => {
-  const { memory, ask, path, api } = await setup(t)
+  const { memory, goesBy, ask, path, api } = await setup(t)
   const first = note('도표', '원 그래프')
   await memory.guess(first, undefined, ['하나', '둘', '셋'])
-  assert.match(await memory.brief(), /a guess/)
+  assert.match(await goesBy(), /a guess/)
   assert.match(await ask(['recall', { query: '도표' }]), /The user never said it/)
   await api(path + '/note', 'PUT', { title: first.title, body: '막대 그래프' })
   await memory.guess(first, undefined, ['넷'])
-  assert.match(await memory.brief(), /막대 그래프/)
-  assert.doesNotMatch(await memory.brief(), /a guess|원 그래프/)
+  assert.match(await goesBy(), /막대 그래프/)
+  assert.doesNotMatch(await goesBy(), /a guess|원 그래프/)
 })
 
 test('M2: a night pass cannot replace a confirmed decision by spelling its title differently', async (t) => {
   const { memory, night } = await setup(t)
   const first = note('회신', '전화로만')
-  await memory.save(first, undefined, true)
-  await night({
-    changes: [{ op: 'save', ...first, title: first.title.normalize('NFD'), body: '문자로만' }]
-  })
+  await memory.save(first, undefined, { confirmed: true })
+  await night(said({ ...first, title: first.title.normalize('NFD'), body: '문자로만' }))
   const [saved] = await memory.list()
   assert.deepEqual([saved.body, saved.confirmed], [first.body, true])
 })
@@ -148,7 +148,7 @@ test('M2: saying yes to a displayed guess cannot confirm a different guess under
   const { memory, night, api, path, attempt } = await setup(t)
   const first = note('회의 순서', '발표 먼저')
   await memory.guess(first, undefined, ['하나', '둘', '셋'])
-  await night({})
+  await night(() => ({}))
   assert.equal((await api(path + '/question')).body, first.body)
   await memory.guess({ ...first, body: '질문 먼저' }, undefined, ['넷'])
   const status = await attempt('/question', { date, decision: 'accept' })
@@ -161,7 +161,7 @@ test('C1: taking back two nightly changes to one memory returns it to the start 
   const { memory, night, path, api } = await setup(t)
   const first = note('차례', '월요일')
   await memory.save(first)
-  for (const body of ['화요일', '수요일']) await night({ changes: [{ op: 'save', ...first, body }] })
+  for (const body of ['화요일', '수요일']) await night(said({ ...first, body }))
   assert.equal((await memory.list())[0].body, '수요일')
   await api(path + '/undo', 'POST', { date })
   assert.equal((await memory.list())[0].body, first.body)
@@ -172,20 +172,21 @@ test('C2: restoring an old memory keeps a correction saved under its title since
   const first = note('배포일', '월요일')
   await memory.save(first)
   const { name } = await api(path + '/archive', 'POST', { title: first.title })
-  await memory.save({ ...first, body: '금요일' }, undefined, true)
+  await memory.save({ ...first, body: '금요일' }, undefined, { confirmed: true })
   await attempt('/restore', { name })
   const [saved] = await memory.list()
   assert.deepEqual([saved.body, saved.confirmed], ['금요일', true])
 })
 
 test('C1: undo restores the project boundary of a preference that the night made global', async (t) => {
-  const { memory, night, path, api, p } = await setup(t)
+  const { memory, night, goesBy, path, api, p } = await setup(t)
   const first = note('검토자', '노란 팀만 검토')
   await memory.save(first, { id: p, name: '드래곤' })
   const other = randomUUID()
-  assert.equal(await memory.brief(other), '')
-  await night({ changes: [{ op: 'save', ...first, body: '모든 팀 검토', project: null }] })
+  assert.equal(await goesBy(other), '')
+  await night(said({ ...first, body: '모든 팀 검토', project: null }))
+  assert.match(await goesBy(other), /모든 팀 검토/)
   await api(path + '/undo', 'POST', { date })
-  assert.match(await memory.brief(p), /노란 팀만 검토/)
-  assert.equal(await memory.brief(other), '')
+  assert.match(await goesBy(p), /노란 팀만 검토/)
+  assert.equal(await goesBy(other), '')
 })

@@ -7,7 +7,8 @@ import type { Actor, Context } from '../contract.ts'
 import { readSnapshot } from '../desk/snapshots.ts'
 import { embedded } from '../desktop/host.ts'
 import { scopeOf } from './memory.ts'
-import { noted, vault, type Mark } from './vault.ts'
+import { noted, type Mark } from './journal.ts'
+import { vault } from './vault.ts'
 
 // People seldom say what they like. They show it: they delete a page, shorten a heading, keep the
 // one with the table. Core remembers how Aibo left a thing and compares. What the person did goes

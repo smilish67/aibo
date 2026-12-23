@@ -51,6 +51,8 @@ export type LiveOutcome = {
 /** A request while Aibo is at it: what its tools may know, and what they leave behind. */
 export type Running = {
   entry: Entry
+  /** When the person asked for it. The journal and what is remembered from it carry this time. */
+  at: Date
   a: Actor
   p: string
   input: LiveInput
@@ -108,7 +110,7 @@ export type Entry = {
   used: number
   /** Documents of this conversation, latest first. A next request may carry them on. */
   pages: { id: string; title: string }[]
-  /** The memories the agent has been told about, by title. */
+  /** The memories it goes by, by title, as it last knew them. */
   known: Map<string, string>
   /** What it was told about the project, line by line. */
   glance: Map<string, string>

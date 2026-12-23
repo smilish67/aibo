@@ -8,7 +8,9 @@ import { language, tr, trIn, word, type Language } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { localDay, localTime } from '../apps/clock.ts'
 import { deeds } from '../arcadia/deeds.ts'
-import { followed, memoryOf, noted } from '../arcadia/vault.ts'
+import { noted } from '../arcadia/journal.ts'
+import { brief, followed, inFront } from '../arcadia/note.ts'
+import { memoryOf } from '../arcadia/vault.ts'
 import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { citeSources, createDocument, mapsOf } from '../desk/documents.ts'
@@ -426,6 +428,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     let voice = speech(spokenIn, language(), say)
     const run: Running = {
       entry,
+      at: new Date(),
       a,
       p,
       input,
@@ -487,7 +490,9 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       const maps = (p ? await mapsOf(ctx, a, p) : [])
         .slice(0, 3)
         .map(({ title, map }) => ({ title, branches: map.branches.map((b) => b.id + ' ' + b.title) }))
-      const known = await memory.lines(p || undefined)
+      // What belongs to a skill comes along when the skill is read.
+      const standing = (await memory.standing(p || undefined)).filter((m) => !m.skill)
+      const known = new Map(standing.map((m) => [m.title, brief(m)]))
       if (first) {
         const [approved, saved] = await Promise.all([
           p ? projectRules(ctx, a, p) : '',
@@ -503,9 +508,9 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         if (approved)
           parts.push(`Rules the user set:
 ${approved}`)
-        if (known.size)
-          parts.push(`What you remember (details with recall):
-${[...known.values()].join('\n')}`)
+        if (standing.length)
+          parts.push(`What you remember (more with recall):
+${inFront(standing)}`)
         if (saved.length)
           parts.push(
             `Earlier conversation:
@@ -799,9 +804,9 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         .slice(0, 5)
       await memory
         .journal(
-          localDay(new Date()),
+          localDay(run.at),
           [
-            `## ${localTime(new Date())} ${project?.name ?? tr('No project')}`,
+            `## ${localTime(run.at)} ${project?.name ?? tr('No project')}`,
             input.news
               ? tr('- News from a session: {text}', { text: one(input.text).slice(0, 400) })
               : noted('asked', one(input.text).slice(0, 1200)),

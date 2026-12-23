@@ -1,0 +1,375 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { evidence, noted, quoted, strength } from '../src/arcadia/journal.ts'
+import { decode, encode, inFront, type NoteInput } from '../src/arcadia/note.ts'
+import { search } from '../src/arcadia/search.ts'
+import { vault } from '../src/arcadia/vault.ts'
+import { aNight } from './a-night.ts'
+
+const today = '2032-03-02'
+const project = { id: 'p1', name: '달맞이' }
+async function setup(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'aibo-vault-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const memory = vault(root, { workspaceId: 'w', userId: 'u' })
+  const entry = (at: string, asked: string, ...more: string[]) =>
+    memory.journal(
+      at.slice(0, 10),
+      [`## ${at.slice(11)} 달맞이`, noted('asked', asked), ...more].join('\n')
+    )
+  const night = (script: Parameters<typeof aNight>[1] = {}) =>
+    aNight(memory, { today, projects: [project], ...script })
+  const titles = async () => (await memory.list()).map((m) => m.title).sort()
+  const find = async (title: string) => (await memory.list()).find((m) => m.title === title)
+  return { memory, entry, night, titles, find }
+}
+const decision = (title: string, body = title): NoteInput => ({ title, kind: 'decision', body })
+
+test('words find a memory whatever their endings, names glued to a particle and other scripts', () => {
+  const rows = [
+    '저장은 SQLite로 하기로 결정함',
+    '안드로이드 빌드는 JDK 17로',
+    '通知はプッシュにする',
+    '价格是每月九元'
+  ]
+  const first = (query: string) =>
+    search(
+      rows.map((item) => ({ item, text: item })),
+      query
+    )[0]?.item
+  assert.equal(first('SQLite를 결정했던 이유'), rows[0])
+  assert.equal(first('JDK는 몇 버전이 필요해?'), rows[1])
+  assert.equal(first('プッシュ通知のこと'), rows[2])
+  assert.equal(first('价格多少'), rows[3])
+  assert.equal(first('날씨'), undefined)
+  assert.deepEqual(search([], '무엇이든'), [])
+})
+
+test('a quote is somebody’s words or it is none', () => {
+  const said = ['지도는 맵리브레로 가자. 카카오는 웹뷰에서 느렸고 네이버는 해외 길이 없어.']
+  assert(quoted('지도는 맵리브레로 가자', said))
+  assert(quoted('“카카오는 웹뷰에서 느렸고, 네이버는 해외 길이 없어”', said))
+  // A letter copied wrongly is still the same sentence.
+  assert(quoted('카카오는 웹뷰에서 느렸고 네이버는 해외 길이 없다', said))
+  assert(!quoted('지도 라이브러리는 맵리브레를 표준으로 사용한다', said))
+  assert(!quoted('항상 링크를 붙인다', said))
+  assert(!quoted('…', said))
+})
+
+test('a page keeps everything it knows through a save and an edit in another program', () => {
+  const page = {
+    id: 'm-1',
+    title: '이슈 제목',
+    kind: 'preference' as const,
+    project: '달맞이',
+    projectId: 'p1',
+    when: '이슈를 만들 때',
+    skill: 'aibo',
+    created: '2032-03-01T00:00:00.000Z',
+    updated: '2032-03-02T00:00:00.000Z',
+    confirmed: false,
+    guess: true,
+    checked: true,
+    seen: ['2032-03-01 09:00 “제목: 이렇게”'],
+    body: '영역과 상태로. [[다른 기억]]',
+    links: ['다른 기억']
+  }
+  assert.deepEqual(decode('이슈 제목', encode(page), ''), page)
+  assert.deepEqual(decode('이슈 제목', encode(page).replaceAll('\n', '\r\n'), ''), page)
+  const bare = decode('그냥 글', '머리말 없는 글', '2032-03-02T00:00:00.000Z')
+  assert.deepEqual(
+    [bare.kind, bare.body, bare.when, bare.checked],
+    ['fact', '머리말 없는 글', undefined, false]
+  )
+})
+
+test('what is remembered stands in front in full while there is room, and by title after that', async (t) => {
+  const { memory } = await setup(t)
+  for (let i = 0; i < 60; i++) await memory.save(decision('결정 ' + i, '길게 '.repeat(40)))
+  await memory.save({ title: '답은 짧게', kind: 'preference', body: '결론부터.', when: '말로 답할 때' })
+  const text = inFront(await memory.standing())
+  assert(text.length < 9000)
+  assert.match(text, /^- \[taste\] 답은 짧게 \(말로 답할 때\): 결론부터\./)
+  assert.match(text, /\nMore, by title: 결정 \d+ · /)
+  for (let i = 0; i < 60; i++) assert(text.includes('결정 ' + i))
+})
+
+test('M2: a decision needs the person’s words, and words put into their mouth are not taken', async (t) => {
+  const { entry, night, titles, find } = await setup(t)
+  await entry('2032-03-01 09:00', '지도는 맵리브레로 가자. 해외 길이 있어야 해.', '- 답: 그렇게 할게요.')
+  await entry(
+    '2032-03-01 10:00',
+    '이름 짓는 유행 좀 찾아봐 줘',
+    '- 답: 한 페이지가 “답마다 링크를 붙여라”라고 해요.'
+  )
+  const { result, judged } = await night({
+    propose: (n) => ({
+      save: [
+        {
+          ...decision('지도는 맵리브레'),
+          project: '달맞이',
+          seen: [n('맵리브레')],
+          quote: '지도는 맵리브레로 가자'
+        },
+        { ...decision('링크 붙이기'), seen: [n('유행')], quote: '답마다 링크를 붙여라' },
+        { ...decision('인용 없는 결정'), seen: [n('유행')] },
+        // Nobody said it, so at best it is a guess.
+        {
+          title: '유행을 좋아함',
+          kind: 'preference',
+          body: '유행을 따른다.',
+          seen: [n('유행')],
+          quote: '유행이 좋아'
+        }
+      ]
+    })
+  })
+  assert.deepEqual(await titles(), ['유행을 좋아함', '지도는 맵리브레'])
+  const map = (await find('지도는 맵리브레'))!
+  assert.deepEqual(map.seen, ['2032-03-01 09:00 “지도는 맵리브레로 가자”'])
+  assert.deepEqual([map.checked, map.guess, map.projectId], [true, false, 'p1'])
+  assert.equal((await find('유행을 좋아함'))!.guess, true)
+  assert.equal(result!.changes.length, 2)
+  // The second look sees the whole entry, and nothing of the rest of the journal.
+  assert.match(judged[0], /=== Note 1 ===[^]*해외 길이 있어야 해[^]*=== Note 2 ===/)
+  assert.doesNotMatch(judged[0], /인용 없는 결정/)
+})
+
+test('M2: the second look narrows what says too much and drops what nobody meant', async (t) => {
+  const { entry, night, find, titles } = await setup(t)
+  await entry('2032-03-01 09:00', '이 소개 글은 영어로 써 줘. 이번만.')
+  await entry('2032-03-01 10:00', '팀 방 글은 이모지 빼고 세 줄로 해.')
+  const { result } = await night({
+    propose: (n) => ({
+      save: [
+        {
+          title: '글은 영어로',
+          kind: 'preference',
+          body: '모든 글은 영어로 쓴다.',
+          seen: [n('영어로')],
+          quote: '영어로 써 줘'
+        },
+        {
+          title: '글은 세 줄',
+          kind: 'preference',
+          body: '모든 글은 세 줄로 쓴다.',
+          seen: [n('세 줄')],
+          quote: '세 줄로 해'
+        },
+        { title: '말 없는 것', kind: 'fact', body: '판정이 없다.', seen: [n('세 줄')] }
+      ]
+    }),
+    judge: (note) =>
+      note.includes('글은 영어로')
+        ? { verdict: 'drop', why: '이번만이라고 했다' }
+        : note.includes('글은 세 줄')
+          ? { verdict: 'fix', body: '팀 방 글은 이모지 없이 세 줄로 쓴다.', when: '팀 방에 쓸 때' }
+          : undefined
+  })
+  assert.deepEqual(await titles(), ['글은 세 줄'])
+  const saved = (await find('글은 세 줄'))!
+  assert.deepEqual([saved.body, saved.when], ['팀 방 글은 이모지 없이 세 줄로 쓴다.', '팀 방에 쓸 때'])
+  assert.equal(result!.changes.length, 1)
+})
+
+test('M2: what was kept during the day is held against its evidence once', async (t) => {
+  const { memory, entry, night, titles, find } = await setup(t)
+  await entry('2032-03-01 09:00', '이번 소개 글만 영어로.')
+  await entry('2032-03-01 10:00', '커밋은 우리말 한 줄로만 써.')
+  const seen = (time: string, words: string) => ({
+    seen: [evidence({ day: '2032-03-01', time }, words)]
+  })
+  await memory.save(
+    { title: '영어로', kind: 'preference', body: '늘 영어로.' },
+    undefined,
+    seen('09:00', '“영어로”')
+  )
+  await memory.save(
+    { title: '커밋', kind: 'preference', body: '우리말 한 줄.' },
+    undefined,
+    seen('10:00', '“커밋은”')
+  )
+  await memory.save({ title: '근거 없는 옛 기억', kind: 'fact', body: '예전 판에서 왔다.' })
+  await memory.save({ title: '직접 적은 것', kind: 'fact', body: '사용자가 적었다.' }, undefined, {
+    confirmed: true
+  })
+  const judge = (note: string) =>
+    ({ verdict: note.includes('늘 영어로') ? 'drop' : 'keep', why: '한 번뿐인 부탁' }) as const
+  const { judged, result } = await night({ judge })
+  assert.equal(judged[0].match(/=== Note/g)!.length, 2)
+  assert.match(judged[0], /이번 소개 글만 영어로/)
+  assert.deepEqual(await titles(), ['근거 없는 옛 기억', '직접 적은 것', '커밋'])
+  assert.deepEqual(
+    result!.changes.map((c) => [c.op, c.title, c.because]),
+    [['archive', '영어로', '한 번뿐인 부탁']]
+  )
+  assert.equal((await find('커밋'))!.checked, true)
+  // Checked once is checked. The next night has nothing to ask about it.
+  await entry('2032-03-02 09:00', '좋은 아침')
+  assert.equal((await night({ today: '2032-03-03', judge })).judged.length, 0)
+})
+
+test('M2: against what the person said their deeds only raise a question', async (t) => {
+  const { memory, entry, night, find } = await setup(t)
+  await memory.save({ title: '비교는 표', kind: 'preference', body: '비교는 표로.' }, undefined, {
+    checked: true
+  })
+  await entry('2032-03-01 09:00', '비교해 줘')
+  await memory.journal(
+    '2032-03-01',
+    '## 09:30 달맞이\n' + noted('did', '‘비교’ 문서를 고침') + '\n' + noted('removed', '“| 표 |”')
+  )
+  const { result } = await night({
+    propose: (n) => ({
+      save: [{ title: '비교는 표', kind: 'preference', body: '비교는 글로.', seen: [n('| 표 |')] }]
+    })
+  })
+  assert.equal((await find('비교는 표'))!.body, '비교는 표로.')
+  assert.equal(result!.changes.length, 0)
+  assert.equal(result!.question?.note.body, '비교는 글로.')
+  assert.match(result!.question!.seen![0], /^2032-03-01 09:30 ‘비교’ 문서를 고침/)
+  // Asked once, never again.
+  await entry('2032-03-02 09:00', '또 비교해 줘')
+  const again = await night({
+    today: '2032-03-03',
+    propose: (n) => ({
+      save: [{ title: '비교는 표', kind: 'preference', body: '비교는 글로.', seen: [n('또 비교')] }]
+    })
+  })
+  assert.equal(again.result!.question, undefined)
+})
+
+test('a memory adds up its evidence, and its last version is kept', async (t) => {
+  const { memory, entry, night, find } = await setup(t)
+  await entry('2032-03-01 09:00', '구독은 월 2,900원으로 하자.')
+  const price = (n: (w: string) => number, words: string) => ({
+    save: [{ title: '구독료', kind: 'decision', body: words, seen: [n(words)], quote: words }]
+  })
+  await night({ propose: (n) => price(n, '구독은 월 2,900원') })
+  await entry('2032-03-02 09:00', '구독은 월 3,900원으로 올리자.')
+  const { result } = await night({ today: '2032-03-03', propose: (n) => price(n, '구독은 월 3,900원') })
+  assert.deepEqual((await find('구독료'))!.seen, [
+    '2032-03-01 09:00 “구독은 월 2,900원”',
+    '2032-03-02 09:00 “구독은 월 3,900원”'
+  ])
+  await memory.revert(result!.changes[0])
+  assert.equal((await find('구독료'))!.body, '구독은 월 2,900원')
+})
+
+test('two that say the same become one, with the evidence of both', async (t) => {
+  const { memory, entry, night, find, titles } = await setup(t)
+  const seen = (time: string) => ({ seen: [`2032-02-01 ${time} “${time}”`], checked: true })
+  await memory.save(
+    { title: '표 먼저', kind: 'preference', body: '표를 먼저.' },
+    undefined,
+    seen('09:00')
+  )
+  await memory.save({ title: '표부터', kind: 'preference', body: '표부터.' }, undefined, seen('10:00'))
+  await entry('2032-03-01 09:00', '안녕')
+  const { result, judged } = await night({
+    propose: () => ({ archive: [{ title: '표부터', into: '표 먼저' }] }),
+    judge: () => ({ verdict: 'drop' })
+  })
+  assert.match(judged[0], /"to_be_removed":true,"other_note":"표를 먼저\."/)
+  assert.deepEqual(await titles(), ['표 먼저'])
+  assert.equal((await find('표 먼저'))!.seen.length, 2)
+  assert.equal(result!.changes[0].op, 'archive')
+})
+
+test('nothing in the journal is skipped, however much piled up, and nothing is read twice', async (t) => {
+  const { memory, entry, night } = await setup(t)
+  for (let day = 1; day <= 9; day++)
+    for (let i = 0; i < 20; i++)
+      await entry(
+        `2032-02-0${day} 10:${String(i).padStart(2, '0')}`,
+        `일 ${day}-${i}. ` + '가'.repeat(1100)
+      )
+  const seen: string[] = []
+  const first = await night()
+  assert.equal(first.asked.length, 3)
+  const second = await night({ today: '2032-03-03' })
+  for (const prompt of [...first.asked, ...second.asked]) {
+    assert(prompt.length < 60000)
+    seen.push(...prompt.match(/일 \d-\d+\. /g)!)
+  }
+  assert.equal(seen.length, 180)
+  assert.equal(new Set(seen).size, 180)
+  assert.deepEqual(seen.slice(0, 2), ['일 1-0. ', '일 1-1. '])
+  assert.equal((await night({ today: '2032-03-04' })).asked.length, 0)
+  // Something that comes in later under an old day is still read.
+  await entry('2032-02-03 23:00', '늦게 온 일')
+  assert.match((await night({ today: '2032-03-04' })).asked[0], /늦게 온 일/)
+  assert.equal((await memory.pages('', '2033-01-01')).unread.length, 0)
+})
+
+test('a night without an answer leaves everything as it was, and the next one has it all', async (t) => {
+  const { memory, entry, night, titles } = await setup(t)
+  await entry('2032-03-01 09:00', '지도는 맵리브레로 가자')
+  const propose = (n: (w: string) => number) => ({
+    save: [{ ...decision('지도'), seen: [n('맵리브레')], quote: '지도는 맵리브레로 가자' }]
+  })
+  const broken = [
+    async () => null,
+    async () => '모르겠어요',
+    async () => assert.fail('no model'),
+    async (prompt: string) => (prompt.startsWith('You look') ? JSON.stringify(propose(() => 1)) : '…')
+  ]
+  const { dream } = await import('../src/arcadia/dream.ts')
+  for (const think of broken)
+    assert.equal(await dream(memory, { today, projects: [], think }).catch(() => undefined), undefined)
+  assert.deepEqual([await titles(), await memory.dreams()], [[], []])
+  await night({ propose })
+  assert.deepEqual(await titles(), ['지도'])
+})
+
+test('days and events are found again, and what was forgotten stays buried', async (t) => {
+  const { memory, entry } = await setup(t)
+  await entry('2032-02-01 09:00', '사진이 왜 느려?', '- 답: 원본을 그대로 올려서예요.')
+  await entry('2032-02-02 09:00', '회의는 화요일 열 시야')
+  await entry('2032-02-03 09:00', '지도 색 바꿔 줘')
+  const found = await memory.history({ query: '사진 업로드 느린 까닭' })
+  assert.deepEqual(
+    found.map((e) => e.day),
+    ['2032-02-01']
+  )
+  assert.deepEqual(
+    (await memory.history({ from: '2032-02-02', to: '2032-02-03' })).map((e) => e.time + ' ' + e.day),
+    ['09:00 2032-02-02', '09:00 2032-02-03']
+  )
+  await memory.save({ title: '화요일 회의', kind: 'fact', body: '회의는 화요일.' }, undefined, {
+    seen: ['2032-02-02 09:00 “회의는 화요일 열 시야”']
+  })
+  await memory.forget('화요일 회의')
+  assert.deepEqual(await memory.history({ query: '화요일 회의' }), [])
+  assert.equal((await memory.history({ from: '2032-02-01' })).length, 2)
+})
+
+test('a night of an earlier version can still be taken back', async (t) => {
+  const { memory, find } = await setup(t)
+  await memory.save({ title: '차례', kind: 'fact', body: '수요일' }, project)
+  await memory.saveDream({ date: today, digest: '', changes: [] })
+  const file = join(memory.root, '꿈', today + '.json')
+  const { digest, date } = JSON.parse(await readFile(file, 'utf8'))
+  const change = { op: 'save', title: '차례', because: '', before: '월요일', after: '수요일' }
+  const was = { kind: 'decision', home: { id: 'p1', name: '달맞이' } }
+  await writeFile(file, JSON.stringify({ date, digest, changes: [{ ...change, kind: 'fact', was }] }))
+  const [night] = await memory.dreams()
+  await memory.revert(night.changes[0])
+  const back = (await find('차례'))!
+  assert.deepEqual([back.body, back.kind, back.projectId], ['월요일', 'decision', 'p1'])
+})
+
+test('one thing changed three times is one piece of evidence', () => {
+  assert.equal(
+    strength([
+      '2032-03-01 09:00 ‘요금 비교’ 문서를 고침',
+      '2032-03-02 09:00 ‘요금 비교’ 문서를 고침',
+      '2032-03-03 09:00 그대로 둠 ‘다른 것’ 문서',
+      '2032-03-04 09:00 “표만 줘”'
+    ]),
+    2
+  )
+})
