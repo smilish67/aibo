@@ -61,6 +61,7 @@ async function render(text) {
 
 export async function installSpeaker(server, voiceId) {
   await render('')
+  server.get('/health', async () => ({ ready: true, tts: { ready: true }, voices: [voiceId] }))
   server.post('/speak', async ({ body }, reply) => {
     if (body?.voice?.voiceId !== voiceId || typeof body.text !== 'string' || body.text.length > 2048)
       return reply.code(403).send()

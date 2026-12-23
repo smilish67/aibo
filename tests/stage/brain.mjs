@@ -9,9 +9,10 @@ import { join } from 'node:path'
 import { connect } from '../../apps/core/db/connect.ts'
 import { createApp } from '../../apps/core/src/app.ts'
 import { installSecurity } from '../../apps/core/src/security/index.ts'
-import { installDesktop, localAnswer } from '../../apps/core/src/desktop/index.ts'
+import { installDesktop } from '../../apps/core/src/desktop/index.ts'
+import { askAibo } from '../../apps/core/src/agents/aibo.ts'
 import { defaultModel } from '../../apps/core/src/agents/choice.ts'
-import { assistant } from '../../apps/core/src/assistant/index.ts'
+import { installAssistant } from '../../apps/core/src/assistant/index.ts'
 import { installCharacters } from '../../apps/core/src/characters/index.ts'
 import { installStudio } from '../../apps/core/src/characters/studio.ts'
 
@@ -31,8 +32,8 @@ const app = await createApp(
     installSecurity,
     installDesktop,
     installCharacters,
-    async (ctx) => installStudio(ctx, (actor, prompt) => localAnswer(ctx, actor, prompt)),
-    assistant()
+    async (ctx) => installStudio(ctx, (actor, prompt) => askAibo(ctx, actor, prompt)),
+    installAssistant
   ],
   root
 )

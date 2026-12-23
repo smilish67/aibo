@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
-import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
 import { saveView } from '../../../apps/core/src/desk/views.ts'
 import { desktop } from './fixture.mjs'
 
@@ -12,18 +11,12 @@ process.env.PATH = '/nonexistent'
 process.env.HOME = '/nonexistent'
 
 async function open(t) {
-  let ctx
-  const desk = await desktop(t, undefined, {
-    companion: async (c) => {
-      ctx = c
-      await installAssistant(c)
-    }
-  })
+  const desk = await desktop(t)
   const me = await desk.api('/api/auth/me')
   const [, workspaceId, projectId] = /workspaces\/([^/]+)\/projects\/([^/]+)/.exec(desk.root)
   const actor = { user: me.user, deviceId: me.deviceId, workspaceId, role: 'owner' }
   const id = randomUUID()
-  const show = (html, title = '내 화면') => saveView(ctx, actor, projectId, id, { title, html })
+  const show = (html, title = '내 화면') => saveView(desk.ctx, actor, projectId, id, { title, html })
   const card = desk.active.locator('article[data-card-id="' + id + '"]')
   return { ...desk, id, show, card, view: card.frameLocator('iframe') }
 }

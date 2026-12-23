@@ -1,17 +1,17 @@
 // node --import tsx tests/stage/spoken-turn.mjs --exercise-transport
 // Only --generate opts into the installed local AGY. Both modes need WSL and ko-KR.
-// From a one-issue board, interrupt a spoken update before asking about the
-// same issue. Require the actual subtitle, running audio, Core receipt and follow-up.
+// From a one-issue board, stop Aibo in the middle of a spoken update and ask about the same issue.
+// Require the actual subtitle, running audio, playback receipt and follow-up.
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { channel } from 'node:diagnostics_channel'
 import { test } from 'node:test'
 import Fastify from 'fastify'
 import { sql } from '../../apps/core/db/connect.ts'
-import { installAssistant } from '../../apps/core/src/assistant/index.ts'
 import { installDesktop } from '../../apps/core/src/desktop/index.ts'
 import { defaultModel } from '../../apps/core/src/agents/choice.ts'
 import { spokenAnswer } from '../../packages/client/src/answer-voice.ts'
+import '../../packages/words/test/ko.ts'
 import { desktop } from '../acceptance/desktop/fixture.mjs'
 import { installSpeaker } from './system-speaker.mjs'
 
@@ -21,38 +21,33 @@ if (process.argv.length !== 3 || !['--exercise-transport', '--generate'].include
 const generate = mode === '--generate'
 const dueDate = '2027-03-18'
 
-// Script only the HTTP planner. Keep its first turn open during playback.
-// Decisions are fixed by sequence and never depend on the user's words.
-function rehearsal(server, stopped) {
-  const call = (name, args) => ({
-    id: randomUUID(),
-    type: 'function',
-    function: { name, arguments: JSON.stringify(args) }
-  })
-  const steps = [
-    {
-      tool_calls: [
-        call('speak', {
-          text: '야간 개장을 준비하면서 조명 점검을 언제 할지 정할 수 있게 우선순위를 확인하고 이슈를 화면에 띄울게요.'
-        }),
-        call('inspect', { target: 'DOC-1', fields: ['priority'], open: true })
-      ]
-    },
-    { content: '우선순위가 높아요.' },
-    { tool_calls: [call('inspect', { target: 'recent', fields: ['dueDate'] })] },
-    { content: dueDate }
-  ]
+// Play the model and keep its first turn open during playback. What it does is fixed by sequence
+// and never depends on the words of the person.
+function rehearsal(stopped) {
+  const read = { name: 'read', args: { things: ['DOC-1'] } }
   let feedback
-  server.post('/plan', async ({ body }, reply) => {
-    if (body.model !== 'spoken-test' || !steps.length) return reply.code(400).send()
-    if (steps.length === 3) await stopped.promise
-    if (steps.length === 2) feedback = JSON.parse(body.messages.at(-1).content).playback?.[0]
-    return { choices: [{ message: steps.shift() }] }
-  })
-  return (playedMs, heardCharacters) => {
-    assert.ok(!steps.length && feedback?.state === 'interrupted' && feedback.playedMs === playedMs)
+  const turns = [
+    {
+      text: '야간 개장을 준비하면서 조명 점검을 언제 할지 정할 수 있게 우선순위를 확인하고 이슈를 화면에 띄울게요.',
+      calls: [read, { name: 'open', args: { thing: 'DOC-1' } }]
+    },
+    async () => {
+      await stopped.promise
+      return { text: '우선순위가 높아요.' }
+    },
+    ({ messages }) => {
+      const told = messages.findLast((message) => message.role === 'user').content
+      const cut = told.split('Where your words were cut off: ')[1]
+      feedback = cut && JSON.parse(cut.split('\n')[0]).at(0)
+      return { calls: [read] }
+    },
+    { text: 'DOC-1 마감일은 ' + dueDate + '이에요.' }
+  ]
+  const verify = (playedMs, heardCharacters) => {
+    assert.ok(!turns.length && feedback?.state === 'interrupted' && feedback.playedMs === playedMs)
     assert.ok(heardCharacters > 0 && Array.from(feedback.heardPrefixEstimate).length === heardCharacters)
   }
+  return { turns, verify }
 }
 
 async function setup(t, stopped) {
@@ -63,15 +58,10 @@ async function setup(t, stopped) {
   const server = Fastify({ logger: false, forceCloseConnections: true })
   const voiceId = randomUUID()
   await installSpeaker(server, voiceId)
-  const verify = generate ? undefined : rehearsal(server, stopped)
+  const played = generate ? undefined : rehearsal(stopped)
   const origin = await server.listen({ host: '127.0.0.1', port: 0 })
   if (generate) process.env.AIBO_DESKTOP_TOKEN = randomBytes(32).toString('hex')
-  else {
-    process.env.VOICE_URL = origin
-    process.env.AIBO_MODEL_URL = origin + '/plan'
-    process.env.AIBO_MODEL = 'spoken-test'
-  }
-  let db
+  else process.env.VOICE_URL = origin
   let muted = false
   const launches = channel('child_process')
   const watch = ({ process: child }) =>
@@ -81,16 +71,14 @@ async function setup(t, stopped) {
     })
   launches.subscribe(watch)
   const env = await desktop(t, undefined, {
-    companion: async (ctx) => {
-      db = ctx.db
-      if (generate) await installDesktop(ctx)
-      await installAssistant(ctx)
-    }
+    aibo: played?.turns,
+    modules: generate ? [installDesktop] : []
   }).finally(() => {
     launches.unsubscribe(watch)
     t.after(() => server.close())
   })
   const { page, api, ws } = env
+  const { db } = env.ctx
   assert.ok(muted, 'Refusing unmuted playback')
 
   // Seed only the required character metadata. No mount, model or runtime.
@@ -128,8 +116,7 @@ async function setup(t, stopped) {
   }
   await page.reload()
   await page.locator('.d-network.online').waitFor()
-  await env.button('자동 음성').waitFor()
-  return { ...env, verify }
+  return { ...env, verify: played?.verify }
 }
 
 // Observe the existing WebAudio graph with a parallel, unconnected analyser.
@@ -164,7 +151,7 @@ function observe() {
     { threshold: 0.95 }
   )
   const changes = new MutationObserver(() => {
-    const line = document.querySelector('.d-assistant .d-subtitle')
+    const line = document.querySelector('.d-assistant .st-subtitle')
     if (line?.textContent.trim()) {
       changes.disconnect()
       observer.observe(line)
@@ -184,9 +171,9 @@ async function scene(t, compact) {
     dueDate
   })
   const input = field('아이보에게 질문')
-  const caption = page.locator('.d-assistant .d-subtitle')
-  const stage = page.locator('.d-stage')
-  const bounds = await stage.boundingBox()
+  const caption = page.locator('.d-assistant .st-subtitle')
+  const figure = page.locator('.d-assistant .st-figure')
+  const bounds = await figure.boundingBox()
   assert.equal(await caption.count(), 0)
   const ask = () => response(root + '/instructions', () => input.press('Enter'))
   await input.fill(
@@ -199,45 +186,29 @@ async function scene(t, compact) {
   await page.waitForFunction(() => window.marks.signal && window.marks.played >= 1250, null, {
     timeout: 10000
   })
-  const stop = button('재생 정지')
-  async function checkCaption() {
-    assert.ok(await page.evaluate(() => window.marks.visible), 'Subtitle clipped during speech')
-    assert.ok((await caption.textContent()) === voice.request().postDataJSON().text)
-    assert.deepEqual(await stage.boundingBox(), bounds)
-    for (const node of [caption, stop, input]) {
-      assert.ok(
-        await node.evaluate((el) => {
-          const r = el.getBoundingClientRect()
-          return (
-            r.width > 0 &&
-            r.height > 0 &&
-            r.bottom <= innerHeight &&
-            r.right <= innerWidth &&
-            el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-          )
-        }),
-        'Playback controls must remain inside the viewport and unobstructed'
-      )
-    }
-    return caption.evaluate((el) => {
-      const { top, bottom } = el.getBoundingClientRect()
-      return { top, bottom, overflow: el.scrollHeight - el.clientHeight }
-    })
+  const stop = button('멈추기')
+  assert.ok(await page.evaluate(() => window.marks.visible), 'Subtitle clipped during speech')
+  assert.ok((await caption.textContent()) === voice.request().postDataJSON().text)
+  assert.deepEqual(await figure.boundingBox(), bounds)
+  for (const node of [caption, stop, input]) {
+    assert.ok(
+      await node.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return (
+          r.width > 0 &&
+          r.height > 0 &&
+          r.bottom <= innerHeight &&
+          r.right <= innerWidth &&
+          el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        )
+      }),
+      'Playback controls must remain inside the viewport and unobstructed'
+    )
   }
-  const geometry = await checkCaption()
-  if (compact) {
-    assert.equal(geometry.overflow, 0)
-    await button('포트레이트 전환').click()
-    await page.locator('.d-assistant .d-portrait').waitFor({ state: 'detached' })
-    assert.deepEqual(await checkCaption(), geometry)
-  } else if (!generate && geometry.overflow) {
-    // The tall desktop has a narrower panel. Follow the next spoken line
-    // inside the two-line window without scrolling the rest of the assistant.
-    await page.waitForFunction(() => document.querySelector('.d-subtitle')?.scrollTop > 0, null, {
-      timeout: 7000
-    })
-    assert.deepEqual(await checkCaption(), geometry)
-  }
+  const geometry = await caption.evaluate((el) => {
+    const { top, bottom } = el.getBoundingClientRect()
+    return { top, bottom, overflow: el.scrollHeight - el.clientHeight }
+  })
   await stop.evaluate((el) =>
     el.addEventListener(
       'click',
@@ -262,7 +233,8 @@ async function scene(t, compact) {
   assert.ok(state === 'interrupted' && playedMs > 0 && playedMs < durationMs)
   await page.waitForFunction(() => window.marks.ended, null, { timeout: 3000 })
   await caption.waitFor({ state: 'detached', timeout: 3000 })
-  assert.ok(await input.evaluate((el) => el === document.activeElement))
+  // Judged at the end, so that the rest of the scene is checked as well.
+  const kept = await input.evaluate((el) => el === document.activeElement)
   const frames = (await turn.text())
     .trim()
     .split('\n')
@@ -275,9 +247,8 @@ async function scene(t, compact) {
       .some((e) => e.type === 'show' && e.link.kind === 'issue' && e.link.id === issue.id)
   )
   assert.ok(voice.request().postDataJSON().text === spokenAnswer(speech.text).text)
-  const lines = page.locator('.d-assistant .d-message:not(.d-mine) .d-spoken')
-  assert.ok((await lines.first().textContent()) === speech.text)
   const first = await turn.json()
+  assert.ok(first.text.includes(speech.text), 'What was said before the stop stays')
   await page.locator(`.pl-detail[data-aibo-issue="${issue.id}"]`).waitFor({ timeout: 5000 })
   const times = await page.evaluate(
     ([turn, ack]) => {
@@ -316,15 +287,19 @@ async function scene(t, compact) {
   const second = await reply.json()
   assert.ok(second.id !== first.id && second.links?.some((l) => l.kind === 'issue' && l.id === issue.id))
   assert.ok(second.text.includes(dueDate))
-  await lines.filter({ hasText: dueDate }).last().waitFor({ timeout: 5000 })
-  assert.ok((await lines.last().textContent()) === second.text)
   if (end) {
     assert.equal(end.status(), 204)
-    await caption.waitFor({ state: 'detached', timeout: 3000 })
-    assert.deepEqual(await stage.boundingBox(), bounds)
+    // The line stays for a while after the voice has stopped.
+    await caption.waitFor({ state: 'detached', timeout: 10000 })
+    assert.deepEqual(await figure.boundingBox(), bounds)
   }
+  await button('지난 대화').click()
+  const lines = page.locator('.d-assistant .d-message:not(.d-mine) .d-spoken')
+  await lines.filter({ hasText: dueDate }).last().waitFor({ timeout: 5000 })
+  assert.ok((await lines.last().textContent()).trim() === second.text)
   verify?.(playedMs, heardCharacters)
   console.log({ ...times, playedMs, durationMs, ack: ack.status(), geometry })
+  assert.ok(kept, 'After Stop the keyboard is back in the input')
 }
 
 test('Korean speech and interruption ' + mode, { timeout: 540000 }, (t) => scene(t, false))

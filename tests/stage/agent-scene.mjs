@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
+import '../../packages/words/test/ko.ts'
 import { desktop } from '../acceptance/desktop/fixture.mjs'
 import { installDesktop } from '../../apps/core/src/desktop/index.ts'
-import { installAssistant } from '../../apps/core/src/assistant/index.ts'
 import { defaultModel } from '../../apps/core/src/agents/choice.ts'
 import { localDay } from '../../apps/core/src/apps/clock.ts'
 
@@ -17,10 +17,7 @@ test(
   async (t) => {
     process.env.AIBO_DESKTOP_TOKEN = randomBytes(32).toString('hex')
     const { page, root, ws, api, field, response } = await desktop(t, undefined, {
-      companion: async (ctx) => {
-        await installDesktop(ctx)
-        await installAssistant(ctx)
-      }
+      modules: [installDesktop]
     })
     const config = await api(ws + '/desktop')
     assert.ok(config.machines.some((m) => m.id === 'local' && m.agents.includes('agy')))

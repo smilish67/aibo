@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util'
 import assert from 'node:assert/strict'
 import { orcaHost, pair } from '../../scripts/orca.ts'
 import { startVerification, verificationSite } from './verification.mjs'
-import { authAnchor, fixtureCommand } from './planner-fixture.ts'
+import { authAnchor, fixtureCommand } from './stage-model.ts'
 
 const { values } = parseArgs({
   options: {

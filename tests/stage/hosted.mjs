@@ -14,7 +14,7 @@ import { orcaHost, pair } from '../../scripts/orca.ts'
 import { throughLab } from './lab-transport.mjs'
 import { startVerification, verificationSite as site } from './verification.mjs'
 import { firstUse } from './onboard.mjs'
-import { authAnchor, checkPlanner, fixtureCommand, syntheticVoice } from './planner-fixture.ts'
+import { authAnchor, checkStageModel, fixtureCommand, syntheticVoice } from './stage-model.ts'
 
 const docker = (...args) =>
   execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 1024 * 1024 }).trim()
@@ -128,10 +128,10 @@ try {
     cardType: 'material',
     payload: { title: '표기 원칙', summary: '지명은 제작진이 확정한 표기로 통일해요.' }
   })
-  const issue = spokenIssue
-    ? await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
-    : undefined
-  if (spokenIssue) assert.equal(issue.issueKey, 'DR-1')
+  if (spokenIssue) {
+    const issue = await api(root + '/issues', { title: '첫 장면의 자막과 목소리가 맞는지 검토하기' })
+    assert.equal(issue.issueKey, 'DR-1')
+  }
   const anchor = await authAnchor(api, base, p, scene)
   const sound = await call(base + '/voice/speak', {
     sessionId: randomUUID(),
@@ -195,7 +195,7 @@ try {
   for (const event of ['requestfailed', 'response']) {
     phone.on(event, (item) => {
       const path = new URL(item.url()).pathname.split('/').pop()
-      if (['transcribe', 'speak', 'instructions', 'health'].includes(path)) {
+      if (['transcribe', 'speak', 'companion', 'health'].includes(path)) {
         if (event === 'requestfailed') {
           // Workspace initialization can supersede a readiness request once
           // the socket connects. Fail on actual transport errors.
@@ -247,16 +247,19 @@ try {
   const micButton = button(phone, '마이크 켜기')
   const selection = await phone.request.get(base + '/assistant/read-access', { maxRedirects: 0 })
   assert.equal(selection.status(), 200)
-  checkPlanner((await selection.json()).provider, scene)
+  checkStageModel((await selection.json()).provider, scene)
   console.log(
     'Synthetic assistant rehearsal. Real language understanding requires a separate live model test.'
   )
   const transcript = phone.waitForResponse((r) => r.url().endsWith('/voice/transcribe'), {
     timeout: 50000
   })
-  const turn = phone.waitForResponse((r) => new URL(r.url()).pathname === root + '/instructions', {
-    timeout: 65000
-  })
+  // The phone only hands the words over. The answer is saved in the conversation.
+  const turn = phone.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === root + '/companion' && r.request().postDataJSON().action === 'say',
+    { timeout: 65000 }
+  )
   const speech = phone.waitForResponse((r) => r.url().endsWith('/voice/speak'), { timeout: 65000 })
   // She hears by herself when a sentence is over.
   await micButton.click()
@@ -268,13 +271,14 @@ try {
   await shot(phone, 'transcribed')
   const response = await turn
   assert.equal(response.status(), 200)
-  const reply = await response.json()
-  assert.ok(reply.text === syntheticVoice, 'Expected the synthetic voice reply from Core')
-  if (spokenIssue)
-    assert.ok(
-      reply.links?.some((link) => link.kind === 'issue' && link.id === issue.id),
-      'Missing issue receipt'
-    )
+  const { id } = response.request().postDataJSON()
+  let reply
+  for (let i = 0; i < 120 && !reply; i++) {
+    const saved = await phone.request.get(root + '/conversation')
+    reply = (await saved.json()).find((entry) => entry.id === id)
+    if (!reply) await delay(250)
+  }
+  assert.ok(reply?.text === syntheticVoice, 'Expected the synthetic voice reply from Core')
   assert.equal((await speech).status(), 200)
   await phone.locator('.subtitle').waitFor({ timeout: 20000 })
   await shot(phone, 'speech')
@@ -315,13 +319,13 @@ try {
   const path = root + '/anchors/' + anchor.id + '/browser'
   const result = await api(path, { tabId: 'auth', deviceId: mobile.deviceId })
   assert(result.challengeId)
-  await phone.getByRole('button', { name: /확인할 것/ }).click()
+  await phone.getByRole('button', { name: /^확인할 것 \d/ }).click()
   await button(phone, '허용').waitFor()
   await shot(phone, 'approval')
   await button(phone, '허용').click()
   // The sixth digit sends it.
   const posted = phone.waitForResponse((r) => r.url().includes('/api/auth/2fa/'))
-  await phone.getByLabel('인증번호').fill(randomInt(100000, 1000000).toString())
+  await phone.getByLabel('인증번호', { exact: true }).fill(randomInt(100000, 1000000).toString())
   assert.equal((await posted).status(), 200)
   assert.equal((await api(path)).state, 'injected')
   assert.equal((await api(root + '/anchors')).find((a) => a.id === anchor.id)?.status, 'active')
