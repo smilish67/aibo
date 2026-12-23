@@ -196,6 +196,14 @@ test('What was remembered overnight is asked about, explained, corrected and pri
   await nightEnds()
   await expect(toast).toHaveCount(0)
 
+  // Answered on another device, it is gone here as soon as one comes back.
+  await expect(card).toHaveCount(0)
+  await room.getByRole('button', { name: '닫기' }).click()
+  await expect(card).toBeVisible()
+  await api(vault + '/question', 'POST', { date: '2026-12-23', decision: 'dismiss' })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(card).toHaveCount(0)
+
   // Nothing of it reaches the colleague, who has a memory of their own.
   const seen = await member(vault)
   assert.deepEqual([seen.memories, seen.dreams, seen.days], [[], [], []])

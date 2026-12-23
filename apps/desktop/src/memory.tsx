@@ -79,6 +79,11 @@ export function MemoryRoom() {
     vault.reload()
     morning.reload()
   }
+  // A question answered on the phone is gone here too.
+  useEffect(() => {
+    window.addEventListener('focus', morning.reload)
+    return () => window.removeEventListener('focus', morning.reload)
+  }, [morning.reload])
   function remember() {
     if (!note && !panel) opener.current = document.activeElement as HTMLElement
   }
