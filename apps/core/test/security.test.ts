@@ -12,42 +12,21 @@ import { createApp } from '../src/app.ts'
 import type { Actor, Context } from '../src/contract.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { installDesk } from '../src/desk/index.ts'
-import { assistant } from '../src/assistant/index.ts'
-import type { Planner } from '../src/assistant/brain-tools.ts'
-import { parseCall, type Arguments, type Decision } from '../src/assistant/toolkit.ts'
+import { installAssistant } from '../src/assistant/index.ts'
+import { createAnchor } from '../src/desk/tabs.ts'
+import { standIn } from './stand-in-endpoint.ts'
 import { Project, ServerEvent, Workspace } from '@aibo/protocol'
 
 delete process.env.PUBLIC_ORIGIN
 for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
 
-function calendar(
-  range: Arguments<'calendar'>['range'],
-  options: Omit<Arguments<'calendar'>, 'range'> = {}
-): Decision {
-  return { name: 'calendar', args: { range, ...options } }
-}
-
-const reply = (text: string): Decision => ({ name: 'reply', text })
-
-async function fixture(t: TestContext, mode?: 'scripted' | 'model', includeDesk = false) {
+async function fixture(t: TestContext, assisted = false, includeDesk = false) {
   const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
   let ctx!: Context
-  let next: Decision | undefined
-  const publicHistory: string[] = []
-  const decide: Planner = async (_actor, turn) => {
-    assert(next, 'Unexpected planner call')
-    const decision = next
-    next = undefined
-    assert.equal(turn.history.length, publicHistory.length, 'Private turns must stay out of history')
-    assert(turn.history.every((entry, i) => entry.content === publicHistory[i]))
-    if (decision.name === 'reply') publicHistory.push(turn.prompt, decision.text)
-    return decision
-  }
-  const synth = async () => assert.fail('Unexpected synthesis of private data')
   const app = await createApp(db, [
     installSecurity,
     ...(includeDesk ? [installDesk] : []),
-    ...(mode === 'scripted' ? [assistant({}, synth, decide)] : mode ? [assistant()] : []),
+    ...(assisted ? [installAssistant] : []),
     async (c) => {
       ctx = c
     }
@@ -104,20 +83,29 @@ async function fixture(t: TestContext, mode?: 'scripted' | 'model', includeDesk 
     assert.equal(ready.type, 'ws:ready')
     return ws
   }
-  async function instruct(
-    path: string,
-    cookie: string,
-    projectId: string,
-    prompt: string,
-    decision: Decision
-  ) {
-    assert.equal(next, undefined)
-    next = decision
-    const result = await api(path, cookie, 'POST', { projectId, id: randomUUID(), prompt })
-    assert.equal(next, undefined, 'Expected a planner call')
-    return result
+  return { db, ctx, api, account, login, request, socket, base }
+}
+type Told = { status: string; message?: string; page?: string }
+/** What a tool answers Aibo, asked for through the stand-in for the model of the server. */
+function teller(
+  f: Awaited<ReturnType<typeof fixture>>,
+  path: string,
+  cookie: string,
+  projectId: string
+) {
+  return async (name: string, args: object = {}): Promise<Told> => {
+    const prompt = JSON.stringify([[name, args]])
+    const { text } = await f.api(path, cookie, 'POST', { projectId, id: randomUUID(), prompt })
+    return JSON.parse(text.split('\n')[0])
   }
-  return { db, ctx, api, account, login, request, socket, instruct, base }
+}
+/** The person has said once and for all that the calendar and the files may be read. */
+async function allowReading(f: Awaited<ReturnType<typeof fixture>>, workspace: string, cookie: string) {
+  const access = workspace + '/assistant/read-access'
+  for (const category of ['calendar', 'file']) {
+    const { binding } = await f.api(access, cookie)
+    await f.api(access, cookie, 'PUT', { binding, category, policy: 'allow' })
+  }
 }
 async function message(ws: WebSocket) {
   const [raw] = await once(ws, 'message', { signal: AbortSignal.timeout(3000) })
@@ -485,7 +473,8 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   t.after(() => {
     for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
   })
-  const f = await fixture(t, 'scripted')
+  await standIn(t)
+  const f = await fixture(t, true)
   const a = await f.account()
   const other = await f.login(a.login)
   const original = globalThis.fetch
@@ -581,19 +570,26 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   ])
   const project = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '검토', keyPrefix: 'DR' })
   const path = a.path + '/projects/' + project.id + '/instructions'
-  const ask = async (prompt: string, decision: Decision) =>
-    (await f.instruct(path, a.cookie, project.id, prompt, decision)).text
+  const tell = teller(f, path, a.cookie, project.id)
+  const read = (when: string) => tell('read_calendar', { when })
+  await allowReading(f, a.path, a.cookie)
   range = 'today'
-  assert.match(await ask('오늘 회의 일정 알려 줘', calendar('today')), /오전 10:00 · 일정\n종일/)
+  assert.equal(
+    (await read('today')).page,
+    '=== Calendar 2026-12-17 (Asia/Seoul) ===\n2026-12-17 10:00–11:00 일정\n2026-12-17 all day 제목 없음'
+  )
   range = 'week'
-  assert.match(await ask('이번 주 일정', calendar('week')), /이번 주 일정은 2건/)
-  assert.match(await ask('다음 일정이 언제야?', calendar('next')), /오전 10:00/)
-  assert.match(await ask('최근 Drive 문서 보여줘', calendar('drive')), /1\. 문서/)
+  assert.match((await read('this_week')).page!, /Calendar 2026-12-14 to 2026-12-20[^]*10:00–11:00 일정/)
+  assert.match((await read('next')).page!, /Next on the calendar[^]*2026-12-17 10:00–11:00 일정/)
+  assert.match((await tell('recent_drive_files')).page!, /Google Drive ===\n문서/)
 
   const before = googleRequests
-  assert.equal(parseCall('calendar', { range: 'today', action: 'update' }), undefined)
-  assert.match(await ask('회의 일정 바꿔줘', reply('일정은 읽기 전용이에요.')), /읽기 전용/)
-  assert.equal(await ask('안녕', reply('model response')), 'model response')
+  const hello = await f.api(path, a.cookie, 'POST', {
+    projectId: project.id,
+    id: randomUUID(),
+    prompt: '안녕'
+  })
+  assert.equal(hello.text, '네.')
   assert.equal(googleRequests, before)
   assert.equal(refreshes, 1)
   const row = await f.db.one<{ token_ciphertext: string }>(
@@ -602,7 +598,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
   assert(row && ![access, renewed, refresh].some((raw) => row.token_ciphertext.includes(raw)))
   mode = 'offline'
   await f.api('/google/drive', a.cookie, 'GET', undefined, 503)
-  assert.match(await ask('최근 문서 보여 줘', calendar('drive')), /연결할 수 없어요/)
+  assert.match((await tell('recent_drive_files')).message!, /can't be reached/)
   mode = 'revoked'
   const ws = await f.socket(a.cookie, a.actor.workspaceId)
   const notice = message(ws)
@@ -610,7 +606,7 @@ test('Google fixtures verify PKCE, single use state, encrypted credentials, Cale
     code: 'google_reauth'
   })
   assert.equal((await notice).type, 'google:reauth')
-  assert.match(await ask('다음 회의 알려 줘', calendar('next')), /다시 연결/)
+  assert.match((await read('next')).message!, /isn't connected/)
   await f.api(a.path, a.cookie)
   await f.db.rows(
     sql`UPDATE google_connections SET token_ciphertext='invalid' WHERE user_id=${a.actor.user.id}`
@@ -653,7 +649,8 @@ test('configured HTTPS cookie and CSRF checks reject missing browser origins and
 })
 
 test('workspace members share project notes but never receive another person’s anchor over HTTP or WS', async (t) => {
-  const f = await fixture(t, 'scripted', true)
+  await standIn(t)
+  const f = await fixture(t, true, true)
   const a = await f.account(),
     b = await f.account()
   const p = Project.parse(await f.api(a.path + '/projects', a.cookie, 'POST', { name: '자료 정리' }))
@@ -668,16 +665,17 @@ test('workspace members share project notes but never receive another person’s
   other.on('message', (data) => peer.push(ServerEvent.parse(JSON.parse(data.toString()))))
   for (const areaId of ['main', area.id]) {
     const suffix = areaId === 'main' ? '' : '?area=' + areaId
-    const result = await f.instruct(
-      root + '/instructions' + suffix,
-      a.cookie,
-      p.id,
-      '개인 검토 작업을 시작해 줘',
-      { name: 'work', args: { action: 'start' } }
-    )
-    assert.ok(result.anchorId)
+    await f.api(root + '/instructions' + suffix, a.cookie, 'POST', {
+      projectId: p.id,
+      id: randomUUID(),
+      prompt: '개인 검토 이야기'
+    })
+    const anchor = await createAnchor(f.ctx, { ...a.actor, areaId }, p.id, {
+      title: '개인 검토 작업',
+      goalPrompt: '개인 검토 작업'
+    })
     const card = (await f.api(root + '/board' + suffix, a.cookie)).find(
-      (c: { id: string }) => c.id === result.anchorId
+      (c: { id: string }) => c.id === anchor.id
     )
     assert.equal(card.cardType, 'anchor')
     const target = root + '/board/' + card.id
@@ -712,8 +710,8 @@ test('workspace members share project notes but never receive another person’s
     ['main', area.id]
   )
   assert.deepEqual(
-    own.filter((e) => e.type === 'aibo:spotlight').map((e) => e.areaId),
-    ['main', area.id]
+    own.filter((e) => e.type === 'aibo:reply').map((e) => e.areaId),
+    [undefined, area.id]
   )
   // The member receives generic notices for their own attempted writes.
   const cards = peer.filter((e) => e.type !== 'ws:pong' && e.type !== 'auth:notice')
@@ -814,12 +812,14 @@ async function agendaFixture(
   t.after(() => {
     process.env = env
   })
-  const f = await fixture(t, mode === 'scripted' ? mode : 'model')
+  if (mode === 'scripted') await standIn(t)
+  const f = await fixture(t, true)
   t.after(() => rm(data, { recursive: true, force: true }))
   const a = await f.account()
   const p = await f.api(a.path + '/projects', a.cookie, 'POST', { name: '일정 확인', keyPrefix: 'AG' })
   const path = a.path + '/projects/' + p.id + '/instructions'
-  const ask = (prompt: string, decision: Decision) => f.instruct(path, a.cookie, p.id, prompt, decision)
+  const tell = teller(f, path, a.cookie, p.id)
+  const read = (when: string) => tell('read_calendar', { when })
   const request = (prompt: string, cookie: string, status = 200) =>
     f.api(path, cookie, 'POST', { projectId: p.id, id: randomUUID(), prompt }, status)
   const original = globalThis.fetch
@@ -832,7 +832,7 @@ async function agendaFixture(
   }
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
-    if (url.origin === f.base) return original(input, init)
+    if (url.hostname === '127.0.0.1') return original(input, init)
     if (url.href === endpoint && typeof mode === 'function') return mode(init)
     google.requests++
     assert.equal(init.redirect, 'error')
@@ -852,12 +852,13 @@ async function agendaFixture(
     calls.push(url.searchParams)
     return google.events(url.searchParams)
   })
-  if (mode === 'scripted') assert.match((await ask('내일 일정', calendar('tomorrow'))).text, /다시 연결/)
+  if (mode === 'scripted') assert.match((await read('tomorrow')).message!, /isn't connected/)
   const start = await f.request('/google/start', a.cookie)
   const state = new URL(start.headers.get('location')!).searchParams.get('state')
   const callback = await f.request('/google/callback?code=fixture&state=' + state, a.cookie)
   assert.equal(callback.status, 302)
-  return { ask, request, google, calls, f, a, projectId: p.id }
+  if (mode === 'scripted') await allowReading(f, a.path, a.cookie)
+  return { read, request, google, calls, f, a, projectId: p.id }
 }
 
 // Script only the response order. The companion, its loop against the endpoint and the calendar tool
@@ -1154,7 +1155,11 @@ test('Without a model, a linked calendar stays untouched and the reply points to
 })
 
 test('Hosted agenda uses local windows, completes pagination and isolates sessions and relinks', async (t) => {
-  const { ask, google, calls, f, a } = await agendaFixture(t, '2026-03-07T20:00:00Z', 'America/New_York')
+  const { read, google, calls, f, a } = await agendaFixture(
+    t,
+    '2026-03-07T20:00:00Z',
+    'America/New_York'
+  )
   const path = '/google/agenda?period='
   const tomorrow = path + 'tomorrow'
   await f.api(tomorrow, '', 'GET', undefined, 401)
@@ -1244,7 +1249,7 @@ test('Hosted agenda uses local windows, completes pagination and isolates sessio
     return paused.then((response) => response.clone())
   }
   const pending = f.request(tomorrow, a.cookie)
-  const spoken = ask('내일 일정', calendar('tomorrow'))
+  const spoken = read('tomorrow')
   await started
   const start = await f.request('/google/start', a.cookie)
   const state = new URL(start.headers.get('location')!).searchParams.get('state')
@@ -1254,15 +1259,15 @@ test('Hosted agenda uses local windows, completes pagination and isolates sessio
   const late = await pending
   assert.equal(late.status, 503)
   assert.deepEqual(await late.json(), { code: 'google_unavailable' })
-  const staleAnswer = await spoken
-  assert.doesNotMatch(staleAnswer.text, /휴가/)
-  assert.match(staleAnswer.text, /잠시 뒤 다시/)
+  const stale = await spoken
+  assert.doesNotMatch(JSON.stringify(stale), /휴가/)
+  assert.match(stale.message!, /can't be reached/)
   google.events = () => Response.json({ items: [meeting] })
   assert.deepEqual((await f.api(tomorrow, a.cookie)).items, [result.items[1]])
 })
 
 test('Sunday night: tomorrow, next week and the next start cross a local year boundary', async (t) => {
-  const { ask, google, calls, f, a } = await agendaFixture(t, '2023-12-31T14:59:00Z', 'Asia/Seoul')
+  const { read, google, calls, f, a } = await agendaFixture(t, '2023-12-31T14:59:00Z', 'Asia/Seoul')
   const monday = '2023-12-31T15:00:00.000Z'
   const holiday = {
     id: 'm',
@@ -1295,16 +1300,17 @@ test('Sunday night: tomorrow, next week and the next start cross a local year bo
               }
             ]
     })
-  const tomorrow = await ask('내일 약속 있어?', calendar('tomorrow'))
-  assert.match(tomorrow.text, /내일 일정은 1건.*01\/01\(월\)\n종일 · 휴무/)
-  assert.equal(tomorrow.links, undefined)
-  assert.match(
-    (await ask('다음주 회의 일정', calendar('nextWeek'))).text,
-    /다음 주 일정은 1건.*01\/07\(일\)/
+  assert.equal(
+    (await read('tomorrow')).page,
+    '=== Calendar 2024-01-01 (Asia/Seoul) ===\n2024-01-01 all day 휴무'
   )
-  const next = await ask('다음 일정이 언제야?', calendar('next'))
-  assert.match(next.text, /01\/01\(월\) 종일 · 휴무/)
-  assert.doesNotMatch(next.text, /이미 시작|진행 중/)
+  const week = (await read('next_week')).page!.split('\n')
+  assert.equal(week[0], '=== Calendar 2024-01-01 to 2024-01-07 (Asia/Seoul) ===')
+  assert.equal(week[1], '2024-01-01 all day 휴무')
+  assert.equal(week.filter((line) => line.endsWith(' nothing')).length, 6)
+  const next = (await read('next')).page!
+  assert.match(next, /2024-01-01 all day 휴무/)
+  assert.doesNotMatch(next, /이미 시작|진행 중/)
   assert.deepEqual(
     calls.map((q) => [q.get('timeMin'), q.get('timeMax')]),
     [
@@ -1314,13 +1320,6 @@ test('Sunday night: tomorrow, next week and the next start cross a local year bo
       [monday, '2024-01-07T15:00:00.000Z']
     ]
   )
-  const nextToday = await ask('오늘 남은 일정 중 다음 것은?', calendar('today', { onlyNext: true }))
-  assert.match(nextToday.text, /오늘.*없어요/)
-  assert.equal(calls.length, 5)
-  const today = await ask('오늘 일정', calendar('today'))
-  assert.equal(today.links[0].section, 'inbox')
-  assert.equal(today.links[0].kind, 'section')
-  assert(!today.reveal)
   // A retry after local midnight must keep the original question's date.
   const before = calls.length
   google.events = () => {
@@ -1330,27 +1329,26 @@ test('Sunday night: tomorrow, next week and the next start cross a local year bo
     }
     return Response.json({ items: [holiday] })
   }
-  assert.match((await ask('calendar tomorrow', calendar('tomorrow'))).text, /종일 · 휴무/)
+  assert.match((await read('tomorrow')).page!, /2024-01-01 all day 휴무/)
   assert.deepEqual(
     calls.slice(before).map((q) => q.get('timeMin')),
     [monday, monday]
   )
   assert.equal(google.exchanges, 2)
   await f.api('/google/calendar?range=tomorrow', a.cookie, 'GET', undefined, 400)
-  assert.equal((await ask('안녕', reply('model response'))).text, 'model response')
 })
 
 test('Agenda details refetch every page, bound the reply and recover from denial without stale titles', async (t) => {
-  const { ask, request, google, calls, f } = await agendaFixture(
+  const { read, request, google, calls, f } = await agendaFixture(
     t,
     '2026-03-07T20:00:00Z',
     'America/New_York'
   )
-  const entries = Array.from({ length: 11 }, (_, i) => ({
+  const entries = Array.from({ length: 105 }, (_, i) => ({
     id: String(i),
     summary: '검토 ' + (i + 1),
-    start: { dateTime: new Date(Date.parse('2026-03-08T07:00:00Z') + i * 3600000).toISOString() },
-    end: { dateTime: new Date(Date.parse('2026-03-08T07:30:00Z') + i * 3600000).toISOString() }
+    start: { dateTime: new Date(Date.parse('2026-03-08T07:00:00Z') + i * 600000).toISOString() },
+    end: { dateTime: new Date(Date.parse('2026-03-08T07:05:00Z') + i * 600000).toISOString() }
   }))
   const good = (params: URLSearchParams) =>
     Response.json(
@@ -1362,45 +1360,31 @@ test('Agenda details refetch every page, bound the reply and recover from denial
           }
     )
   google.events = good
-  const brief = await ask('내일 일정', calendar('tomorrow'))
-  assert.match(brief.text, /11건.*03\/08\(일\).*오전 3:00 · 검토 1.*내일 일정 전체/s)
-  assert.doesNotMatch(brief.text, /검토 3/)
+  const brief = (await read('tomorrow')).page!
+  assert.match(brief, /2026-03-08 03:00–03:05 검토 1\n[^]*검토 100\n5 more lines\./)
+  assert.doesNotMatch(brief, /검토 101/)
   assert.equal(calls[0].get('timeMin'), '2026-03-08T05:00:00.000Z')
   assert.equal(calls[0].get('timeMax'), '2026-03-09T04:00:00.000Z')
   assert.equal(calls[1].get('pageToken'), 'more')
   const peer = await f.account()
   await request('내일 일정 전체', peer.cookie, 403)
-  assert.equal(parseCall('calendar', { range: 'tomorrow', action: 'create' }), undefined)
-  assert.equal(parseCall('calendar', { range: 'lastWeek' }), undefined)
-  assert.match((await ask('내일 일정 추가해 줘', reply('일정은 읽기 전용이에요.'))).text, /읽기 전용/)
-  assert.match(
-    (await ask('지난주 일정', reply('오늘, 내일, 이번 주, 다음 주만 확인할 수 있어요.'))).text,
-    /오늘, 내일/
-  )
   assert.equal(calls.length, 2)
   google.events = () => new Response(null, { status: 401 })
-  const full = calendar('tomorrow', { detail: true })
-  assert.match((await ask('내일 일정 전체', full)).text, /다시 연결/)
+  assert.match((await read('tomorrow')).message!, /isn't connected/)
   assert.equal(google.exchanges, 2)
   google.events = (p) => (p.has('pageToken') ? new Response(null, { status: 503 }) : good(p))
-  const failed = await ask('내일 일정 전체', full)
-  assert.match(failed.text, /잠시 뒤/)
-  assert.doesNotMatch(failed.text, /검토/)
+  const failed = await read('tomorrow')
+  assert.match(failed.message!, /can't be reached/)
+  assert.doesNotMatch(JSON.stringify(failed), /검토/)
   entries[0].summary = '변경된 시간표'
   google.events = good
-  const detail = await ask('내일 일정 전체', full)
-  assert.match(detail.text, /오전 3:00 ~ 오전 3:30 · 변경된 시간표.*검토 10.*내일 일정 11번부터/s)
-  assert.match(
-    (await ask('내일 일정 11번부터', calendar('tomorrow', { start: 11 }))).text,
-    /11\. .*검토 11/
-  )
+  assert.match((await read('tomorrow')).page!, /03:00–03:05 변경된 시간표/)
   google.events = () => Response.json({})
-  assert.match((await ask('다음 일정', calendar('next'))).text, /다음 주 일요일까지.*없어요/)
-  assert.equal((await ask('안녕', reply('model response'))).text, 'model response')
+  assert.match((await read('next')).message!, /before the end of next week/)
 })
 
-test('Next week includes the 25-hour Sunday and distinguishes the repeated local hour', async (t) => {
-  const { ask, calls, google } = await agendaFixture(t, '2026-10-25T20:00:00Z', 'America/New_York')
+test('Next week includes the 25-hour Sunday and tells the repeated local hour apart', async (t) => {
+  const { read, calls, google } = await agendaFixture(t, '2026-10-25T20:00:00Z', 'America/New_York')
   google.events = () =>
     Response.json({
       items: [
@@ -1419,12 +1403,14 @@ test('Next week includes the 25-hour Sunday and distinguishes the repeated local
         }
       ]
     })
-  const answer = await ask('다음 주 일정 자세히', calendar('nextWeek', { detail: true }))
-  assert.match(answer.text, /10\/25\(일\) ~ 10\/26\(월\) 종일 · 제목 없음/)
+  const week = (await read('next_week')).page!
+  assert.match(week, /2026-10-26 all day 제목 없음\n2026-10-27 nothing/)
+  assert.match(week, /2026-11-01 01:30–01:45 첫째\n2026-11-01 01:30–01:45 둘째$/)
   assert.equal(calls[0].get('timeMin'), '2026-10-26T04:00:00.000Z')
   assert.equal(calls[0].get('timeMax'), '2026-11-02T05:00:00.000Z')
+  // Between the two, only the second half past one is still to come.
   t.mock.timers.setTime(Date.parse('2026-11-01T05:50:00Z'))
-  const next = await ask('다음 회의', calendar('next'))
-  assert.match(next.text, /11\/01\(일\) 오전 1:30 · 둘째/)
-  assert.doesNotMatch(next.text, /첫째/)
+  const next = (await read('next')).page!
+  assert.match(next, /2026-11-01 01:30–01:45 둘째/)
+  assert.doesNotMatch(next, /첫째/)
 })
