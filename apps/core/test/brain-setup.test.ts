@@ -9,7 +9,7 @@ import type { DesktopStatus } from '@aibo/protocol'
 import { sql } from '../db/connect.ts'
 import { fixture } from './fixture.ts'
 import { installDesktop, localAnswer } from '../src/desktop/index.ts'
-import { terminal } from '../src/desktop/host.ts'
+import { machines, terminal } from '../src/desktop/host.ts'
 import { defaultModel } from '../src/agents/choice.ts'
 
 // POSIX mock executables only. Never enumerate a Windows user's distributions.
@@ -305,5 +305,92 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
     await unlink(path('agy'))
     await probe(agy, 'missing_tool')
     assert.deepEqual((await read()).settings, saved)
+  }
+)
+
+test(
+  'with Codex alone it is Aibo and the usual agent, and lists its own models',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const previous = process.env
+    const home = previous.HOME
+    const data = await mkdtemp(join(tmpdir(), 'aibo-codex-only-'))
+    previous.HOME = data
+    process.env = {
+      HOME: data,
+      PATH: data,
+      TMPDIR: data,
+      AIBO_DESKTOP_TOKEN: randomBytes(32).toString('hex')
+    }
+    const { app, base } = await fixture(t, [installDesktop], data)
+    t.after(async () => {
+      process.env = previous
+      if (home === undefined) delete process.env.HOME
+      else process.env.HOME = home
+      await rm(data, { recursive: true, force: true })
+    })
+    const mode = (s: string) => writeFile(join(data, 'behavior'), s)
+    await mode('ok')
+    await writeFile(
+      join(data, 'codex'),
+      '#!' +
+        process.execPath +
+        '\n' +
+        String.raw`
+const fs = require('node:fs'), path = require('node:path')
+const mode = fs.readFileSync(path.dirname(process.argv[1]) + '/behavior','utf8')
+if(process.env.AIBO_DESKTOP_TOKEN || process.argv.slice(2).join(' ')!=='app-server' || mode==='crash') process.exit(1)
+const model = (id, displayName, hidden = false) => ({id, displayName, hidden})
+require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+  const {id,method,params}=JSON.parse(line)
+  const ok=result=>console.log(JSON.stringify({id,result}))
+  if(method==='initialize') return ok({})
+  if(method==='initialized') return
+  if(method!=='model/list') process.exit(2)
+  if(params.cursor==='next') return ok({data:[model('gpt-b','B'), model('--flag','Invalid')], nextCursor:null})
+  ok({data:[model('gpt-z','Zed'), model('gpt-secret','Secret',true)], nextCursor:'next'})
+})
+`,
+      { mode: 0o700 }
+    )
+    await machines(true)
+    const url = base + '/desktop'
+    const read = async (): Promise<DesktopStatus> =>
+      (await app.inject({ url: url + '?refresh=1' })).json()
+    const first = await read()
+    assert.deepEqual(first.settings.brain, { agent: 'codex', host: 'local' })
+    assert.deepEqual(first.settings.session, { agent: 'codex' })
+    const list = (agent?: string) =>
+      app.inject({ url: url + '/models?host=local' + (agent ? '&agent=' + agent : '') })
+    assert.deepEqual((await list('codex')).json(), [
+      { id: 'gpt-z', name: 'Zed' },
+      { id: 'gpt-b', name: 'B' }
+    ])
+    // Without a word about it the question is about AGY, which is not here.
+    assert.equal((await list()).statusCode, 422)
+    assert.equal((await list('claude')).statusCode, 400)
+    const put = (settings: object) =>
+      app.inject({ method: 'PUT', url, payload: { settings, character: first.character } })
+    const chosen = {
+      ...first.settings,
+      brain: { agent: 'codex', host: 'local', model: 'gpt-b' },
+      session: { agent: 'codex', model: 'gpt-z' }
+    }
+    assert.equal((await put(chosen)).statusCode, 200)
+    for (const bad of [
+      { ...chosen, brain: { ...chosen.brain, model: 'retired' } },
+      { ...chosen, session: { agent: 'codex', model: 'gpt-secret' } }
+    ])
+      assert.equal((await put(bad)).statusCode, 422)
+    assert.deepEqual((await read()).settings, chosen)
+    await mode('crash')
+    const failed = await list('codex')
+    assert.equal(failed.statusCode, 503)
+    // A list that can't be read is no reason to refuse a model.
+    await read()
+    assert.equal(
+      (await put({ ...chosen, brain: { ...chosen.brain, model: 'typed-by-hand' } })).statusCode,
+      200
+    )
   }
 )

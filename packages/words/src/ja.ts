@@ -82,6 +82,7 @@ export const ja: Words = {
     '{name}さんは未参加のため、通知が届きません。{note}',
   "{name} wasn't saved": '{name}を保存できませんでした',
   '{names} · not installed': '{names} · 未インストール',
+  "{names}'s default": '{names}の標準',
   '{newMessageCount} new {newMessageCount/message/messages}': '新しいメッセージ {newMessageCount}件',
   '{note} {value}': '{value}を{note}',
   '{note} copy': '{note} のコピー',
@@ -245,7 +246,6 @@ export const ja: Words = {
   'Agents found on this PC': 'このPCで見つかったエージェント',
   'AGY is connected and the model is available. No answer was asked for.':
     'AGYの接続とモデルの選択を確認しました。返答は求めていません。',
-  "AGY's default": 'AGYの既定値',
   Aibo: 'Aibo',
   'Aibo and me': 'Aiboと自分',
   'Aibo is opening': 'Aiboを開いています',
@@ -860,8 +860,8 @@ export const ja: Words = {
   "Couldn't load the linked message.": 'リンク先のメッセージを読み込めませんでした。',
   "Couldn't load the messages.": 'メッセージを読み込めませんでした。',
   "Couldn't load the models.": 'モデルを読み込めませんでした。',
-  "Couldn't load the models. Check that AGY is logged in there.":
-    'モデルを読み込めませんでした。その環境でAGYにログインしているか確認してください。',
+  "Couldn't load the models. Check that {names} is logged in there.":
+    'モデルを読み込めませんでした。そこで{names}にログインしているか確認してください。',
   "Couldn't load the picture.": '画像を読み込めませんでした。',
   "Couldn't load the requests.": '受付を読み込めませんでした。',
   "Couldn't load the text.": '本文を読み込めませんでした。',
@@ -2769,8 +2769,8 @@ export const ja: Words = {
   'The list changed, so I started again from the first one.':
     '一覧が変わったので、最初から確認し直しました。',
   'The list of models is empty.': 'モデルの一覧が空です。',
-  'The list of models is empty. Check that AGY is logged in, then load it again.':
-    'モデルの一覧が空です。AGYのログインを確認してから、読み込み直してください。',
+  'The list of models is empty. Check that {names} is logged in, then load it again.':
+    'モデルの一覧が空です。{names}にログインしているか確認して、もう一度読み込んでください。',
   'The login of my model has run out. The settings say how to log in again.':
     'モデルのログインが切れています。設定に、もう一度ログインする方法があります。',
   "The material or the session changed during the review, so the result wasn't saved. Look at the material as it is now.":

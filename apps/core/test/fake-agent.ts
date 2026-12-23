@@ -1,12 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-/** Puts the stand-in first on the path and turns the PC features on. */
-export async function fakeAgent(root: string) {
+/** Puts the stand-in first on the path, as the one or the other agent, and turns the PC features on. */
+export async function fakeAgent(root: string, agent: 'agy' | 'codex' = 'agy') {
   const bin = join(root, 'bin')
   await mkdir(bin, { recursive: true })
   const cli = JSON.stringify(join(import.meta.dirname, 'stand-in-aibo.cjs'))
-  await writeFile(join(bin, 'agy'), `#!${process.execPath}\nrequire(${cli})\n`, { mode: 0o700 })
+  await writeFile(join(bin, agent), `#!${process.execPath}\nrequire(${cli})\n`, { mode: 0o700 })
   const previous = process.env
   const home = previous.HOME
   // The home folder of the system is read past a replaced environment. Without

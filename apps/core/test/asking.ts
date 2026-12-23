@@ -19,7 +19,7 @@ export type Frame = {
 }
 type Place = Pick<Awaited<ReturnType<typeof live>>, 'origin' | 'project' | 'owner' | 'base' | 'p'>
 
-/** Someone who asks Aibo. Each step is a tool the stand-in agent uses (fake-agy.ts). */
+/** Someone who asks Aibo. Each step is a tool the stand-in agent uses (fake-agent.ts). */
 export const asking =
   ({ origin, project, owner, base, p }: Place) =>
   /** Answers each question by its title with the first pattern that fits. */

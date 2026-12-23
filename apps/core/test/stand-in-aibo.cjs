@@ -1,31 +1,14 @@
-// A stand-in for the agent CLI that plays both Aibo and its researchers. What
-// Aibo does is written in the message of the user, as a list of steps.
-if (process.argv[2] === 'models') {
-  process.stdout.write('gemini-4-neon-high\tNeon\n')
-  process.exit(0)
-}
-const send = (data) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...data }) + '\n')
-const update = (u) => send({ method: 'session/update', params: { sessionId: 's', update: u } })
-const say = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
-const step = (toolCallId, kind, args, status) =>
-  update({
-    sessionUpdate: status === 'in_progress' ? 'tool_call' : 'tool_call_update',
-    toolCallId,
-    name: kind,
-    kind,
-    title: kind,
-    args,
-    status
-  })
+// A stand-in for the agent program that plays both Aibo and its researchers. What
+// Aibo does is written in the message of the user, as a list of steps. How that is
+// said on the wire is AGY's way, or Codex's when started as `codex app-server`.
+const wire = require(process.argv[2] === 'app-server' ? './stand-in-codex.cjs' : './stand-in-agy.cjs')
+const { say } = wire
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let tools,
   known,
-  held,
-  stopped = false,
-  asked = 0,
   news,
+  turn,
   shown = []
-const answers = new Map()
 async function call(method, params) {
   // Like the real one, this is not a browser and sends no browser headers.
   const reply = await new Promise((resolve, reject) => {
@@ -34,7 +17,7 @@ async function call(method, params) {
         tools.url,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: tools.headers[0].value }
+          headers: { 'content-type': 'application/json', authorization: tools.authorization }
         },
         (res) => {
           let body = ''
@@ -47,22 +30,12 @@ async function call(method, params) {
   })
   return JSON.parse(reply).result
 }
-/** As the real one does until its user tells it otherwise: every tool is asked for first. Those it has
- * at hand go by a name of their own, the others through one that says which. */
 async function tool(name, args) {
   known ??= (await call('tools/list')).tools
   const near = known.find((t) => t.name === name)?._meta?.['antigravity/alwaysLoad']
-  const said = await permission(
-    near
-      ? { name: 'mcp_aibo_' + name, title: name, args }
-      : {
-          name: 'call_mcp_tool',
-          title: 'MCP Tool ' + name,
-          args: { Arguments: args, ServerName: 'aibo', ToolName: name }
-        }
+  const { isError, content } = await wire.use(name, args, near, () =>
+    call('tools/call', { name, arguments: args })
   )
-  if (said !== 'allow') throw Error('Nobody let Aibo use ' + name)
-  const { isError, content } = await call('tools/call', { name, arguments: args })
   const [first, ...rest] = content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
   const facts = first?.startsWith('{') ? JSON.parse(first) : undefined
   const page = facts ? rest[0] : first
@@ -103,7 +76,7 @@ async function aibo(text) {
     return say('다 봤어요.')
   }
   for (const [name, value] of JSON.parse(text.split('User: ').at(-1))) {
-    if (stopped) return
+    if (turn.stopped) return
     if (name === 'say') say(value)
     // What the app told it: about its state now, or about something it looks after.
     else if (name === 'echo')
@@ -128,84 +101,28 @@ async function aibo(text) {
     else if (name === 'quiet') await tool(...value)
     else if (name === 'heard') say(JSON.stringify({ text: JSON.stringify(news) }))
     else if (name === 'gather') await gather(verdicts)
-    else if (name === 'permit')
-      say(
-        (await permission(
-          typeof value === 'string'
-            ? { name: 'run_command', title: value, args: { CommandLine: value } }
-            : { name: 'call_mcp_tool', title: 'MCP Tool ' + value.ToolName, args: value }
-        )) + '\n'
-      )
+    else if (name === 'permit') say((await wire.permit(value)) + '\n')
+    // The allowance of the model is used up, and free again after this many seconds.
+    else if (name === 'spent') wire.spent(value)
     else if (name === 'wait') await sleep(value)
     else say(JSON.stringify(await tool(name, value)) + '\n')
   }
 }
-/** Asks whether something may run, and says which answer came back. */
-function permission(call) {
-  return new Promise((resolve) => {
-    answers.set('p' + ++asked, resolve)
-    send({
-      id: 'p' + asked,
-      method: 'session/request_permission',
-      params: {
-        sessionId: 's',
-        toolCall: {
-          toolCallId: 's2',
-          kind: 'execute',
-          ...call
-        },
-        options: [
-          { optionId: 'allow', kind: 'allow_once' },
-          { optionId: 'deny', kind: 'reject_once' }
-        ]
-      }
-    })
-  })
-}
 async function researcher(text) {
   const direction = /Your direction: (.*)/.exec(text)[1]
   say(direction + '부터 볼게요.')
-  step('s1', 'search', { query: direction + ' 가격' }, 'in_progress')
+  wire.search('s1', direction + ' 가격', false)
   await sleep(150)
-  step('s1', 'search', { query: direction + ' 가격' }, 'completed')
+  wire.search('s1', direction + ' 가격', true)
   if (direction === '고장') process.exit(1)
-  step('s2', 'execute', { CommandLine: 'rm -rf /' }, 'in_progress')
-  const allowed = await permission({
-    name: 'run_command',
-    title: 'rm -rf /',
-    args: { CommandLine: 'rm -rf /' }
-  })
+  const allowed = await wire.run('s2', 'rm -rf /')
   await sleep(direction.includes('느린') ? 2500 : 300)
   say('**' + direction + '**는 ' + allowed + '. [근거](https://one.example/' + direction.length + ')')
 }
-require('node:readline')
-  .createInterface({ input: process.stdin })
-  .on('line', async (line) => {
-    const { id, method, params, result } = JSON.parse(line)
-    const ok = (result) => send({ id, result })
-    if (!method) return answers.get(id)?.(result.outcome.optionId)
-    if (method === 'session/cancel') {
-      stopped = true
-      return send({ id: held, result: { stopReason: 'cancelled' } })
-    }
-    if (method === 'initialize')
-      return ok({
-        protocolVersion: 1,
-        agentCapabilities: {
-          auth: { status: true },
-          promptCapabilities: { image: true, embeddedContext: true }
-        }
-      })
-    if (method === 'auth/status') return ok({ state: 'authenticated' })
-    if (method === 'session/new') {
-      tools = params.mcpServers[0]
-      return ok({ sessionId: 's', models: { availableModels: [{ modelId: 'gemini-4-neon-high' }] } })
-    }
-    if (method !== 'session/prompt') return ok({})
-    held = id
-    stopped = false
-    const text = params.prompt[0].text
-    shown = params.prompt.slice(1).map(described)
-    await (tools ? aibo(text) : researcher(text))
-    if (!stopped) ok({ stopReason: 'end_turn' })
-  })
+wire.serve(async (request) => {
+  turn = request
+  tools = request.tools
+  shown = request.shown
+  const { text } = request
+  await (tools ? aibo(text) : researcher(text))
+})

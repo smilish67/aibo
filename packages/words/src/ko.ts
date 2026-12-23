@@ -82,6 +82,7 @@ export const ko: Words = {
     '{name} 님은 미가입 상태라 알림을 받지 못해요. {note}',
   "{name} wasn't saved": '{name} 저장 실패',
   '{names} · not installed': '{names} · 미설치',
+  "{names}'s default": '{names} 기본값',
   '{newMessageCount} new {newMessageCount/message/messages}': '새 메시지 {newMessageCount}개',
   '{note} {value}': '{value}를 {note}',
   '{note} copy': '{note} 사본',
@@ -245,7 +246,6 @@ export const ko: Words = {
   'Agents found on this PC': '이 PC에서 찾은 에이전트',
   'AGY is connected and the model is available. No answer was asked for.':
     'AGY 연결과 모델 선택을 확인했어요. 답변은 요청하지 않았어요.',
-  "AGY's default": 'AGY 기본값',
   Aibo: '아이보',
   'Aibo and me': '아이보와 나',
   'Aibo is opening': '아이보를 여는 중이에요',
@@ -855,8 +855,8 @@ export const ko: Words = {
   "Couldn't load the linked message.": '연결된 메시지를 불러오지 못했어요.',
   "Couldn't load the messages.": '메시지를 불러오지 못했어요.',
   "Couldn't load the models.": '모델을 불러오지 못했어요.',
-  "Couldn't load the models. Check that AGY is logged in there.":
-    '모델을 불러오지 못했어요. 해당 환경에서 AGY 로그인을 확인하세요.',
+  "Couldn't load the models. Check that {names} is logged in there.":
+    '모델을 불러오지 못했어요. 거기서 {names}에 로그인했는지 확인해 주세요.',
   "Couldn't load the picture.": '이미지를 불러오지 못했어요.',
   "Couldn't load the requests.": '접수를 불러오지 못했어요.',
   "Couldn't load the text.": '본문을 불러오지 못했어요.',
@@ -2756,8 +2756,8 @@ export const ko: Words = {
   'The list changed, so I started again from the first one.':
     '목록이 바뀌어 첫 항목부터 다시 확인했어요.',
   'The list of models is empty.': '모델 목록이 비어 있어요.',
-  'The list of models is empty. Check that AGY is logged in, then load it again.':
-    '모델 목록이 비어 있어요. AGY 로그인을 확인한 뒤 다시 불러오세요.',
+  'The list of models is empty. Check that {names} is logged in, then load it again.':
+    '모델 목록이 비어 있어요. {names}에 로그인했는지 확인한 뒤 다시 불러와 주세요.',
   'The login of my model has run out. The settings say how to log in again.':
     '제 모델의 로그인이 풀렸어요. 설정에서 다시 로그인하는 방법을 볼 수 있어요.',
   "The material or the session changed during the review, so the result wasn't saved. Look at the material as it is now.":

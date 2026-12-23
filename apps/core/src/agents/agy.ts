@@ -1,8 +1,8 @@
 import { language, named, tr } from '@aibo/words'
 import { gateFolder } from './gate.ts'
 import { launch } from '../desktop/host.ts'
-import { addresses, agentCwd, difference, speaker, type Speaker } from './lines.ts'
-import { UsageLimit, type AgentFile, type AgentStep, type Way } from './session.ts'
+import { addresses, agentCwd, difference, speaker, UsageLimit, type Speaker } from './lines.ts'
+import type { AgentFile, AgentStep, Way } from './session.ts'
 
 // Antigravity's command line speaks the Agent Client Protocol. What it does beyond the protocol, or
 // in a way of its own, is dealt with here and nowhere else.
@@ -58,8 +58,8 @@ function stepOf(update: any): AgentStep | undefined {
   return {
     id,
     kind: (path && notebook(path)) || update.kind === 'think' ? 'tool' : kind,
-    // The hook in the folder of ours watches this one tool.
-    ...(name === 'run_command' ? { gated: true } : {}),
+    // The hook in the folder of ours watches this one tool. One that was refused has failed.
+    ...(name === 'run_command' && update.status === 'completed' ? { ran: true } : {}),
     label: text('toolSummary') ?? String(update.title ?? ''),
     ...(kind === 'search' ? { query: text('query', 'Query') ?? '' } : {}),
     ...(url ? { url } : {}),

@@ -1,6 +1,7 @@
 import { AgentChoice, type BrainChoice } from '@aibo/protocol'
 import { agy } from './agy.ts'
 import { codex } from './codex.ts'
+import { UsageLimit } from './lines.ts'
 
 // The agent that plays Aibo can be one of several. What is true of every one of them stands here:
 // one conversation, one thing at a time, and how long silence is borne. How a kind of agent is
@@ -20,8 +21,8 @@ export type AgentStep = {
   pages: string[]
   /** Files it wrote, with the number of lines that came and went. */
   changes: { path: string; added: number; removed: number }[]
-  /** The app has to be asked before it happens. */
-  gated?: boolean
+  /** It is a command that ran, so the app must have been asked about it before. */
+  ran?: true
   done: boolean
   failed?: boolean
 }
@@ -46,12 +47,7 @@ export type AgentEvents = {
   permission: (request: AgentPermission) => Promise<boolean>
 }
 
-/** The allowance of the model is used up. `until` is when it is free again, as far as that is known. */
-export class UsageLimit extends Error {
-  constructor(readonly until?: Date) {
-    super('usage_limit')
-  }
-}
+export { UsageLimit }
 
 /** The agents that can be Aibo. */
 export type AgentKind = Exclude<BrainChoice['agent'], 'off'>
@@ -160,8 +156,7 @@ export function createAgentSession(options: AgentOptions) {
       watch()
       // The gate lives in the agent's own process. If it ever stops asking,
       // do not let a second command through unnoticed.
-      if (step.gated && step.done && !step.failed && !turn.asked.has(step.id))
-        return stop(Error('agent_unguarded'))
+      if (step.ran && !turn.asked.has(step.id)) return stop(Error('agent_unguarded'))
       turn.events.step(step)
     },
     async permission(step, request) {

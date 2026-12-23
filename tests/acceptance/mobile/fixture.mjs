@@ -16,7 +16,7 @@ import { installDesk } from '../../../apps/core/src/desk/index.ts'
 import { installDesktop } from '../../../apps/core/src/desktop/index.ts'
 import { installShell } from '../../../apps/core/src/shell.ts'
 import { installWork } from '../../../apps/core/src/work/index.ts'
-import { fakeAgent } from '../../../apps/core/test/fake-agy.ts'
+import { fakeAgent } from '../../../apps/core/test/fake-agent.ts'
 import { fakeVoice } from '../../../apps/core/test/fake-voice.ts'
 import { live } from '../../../apps/core/test/live.ts'
 

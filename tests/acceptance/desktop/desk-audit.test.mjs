@@ -9,6 +9,7 @@ import { networkInterfaces } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 import { expect } from 'playwright/test'
+import { systemWithoutAgents } from '../../no-agents.mjs'
 import { desktop } from './fixture.mjs'
 
 const localApp = process.argv[2] === '--local-app' && process.argv[3]
@@ -240,7 +241,7 @@ if (!localApp) {
       args: ['--ozone-platform=x11', '--disable-gpu', resolve(localApp)],
       env: {
         HOME: home,
-        PATH: '/usr/bin:/bin',
+        PATH: await systemWithoutAgents(home),
         DISPLAY: process.env.DISPLAY,
         XAUTHORITY: process.env.XAUTHORITY,
         LANG: 'C.UTF-8',

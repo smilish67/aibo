@@ -19,7 +19,7 @@ import { installDesktop } from '../src/desktop/index.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { serveShell } from '../src/shell.ts'
 import { installWork } from '../src/work/index.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 import { windowProcess } from './stand-in-pc.ts'
 

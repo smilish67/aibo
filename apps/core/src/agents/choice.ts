@@ -2,20 +2,33 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentChoice, type BrainChoice } from '@aibo/protocol'
+import { z } from 'zod'
 import { createAgentSession, type AgentOptions, type Engine } from './session.ts'
 import { launch, run } from '../desktop/host.ts'
+import { codexModels } from './codex.ts'
 
 export const defaultModel = 'gemini-4-neon-high'
 export type ModelItem = { id: string; name: string }
-export async function catalog(host: string, signal?: AbortSignal): Promise<ModelItem[]> {
+/** The kinds of agent that can be Aibo, by name. */
+export const AgentName = z.enum(['agy', 'codex'])
+async function agyModels(host: string, signal?: AbortSignal): Promise<ModelItem[]> {
   const raw = await run(await launch(host, 'agy', ['models'], tmpdir()), 22000, signal)
-  const choices = new Map<string, string>()
-  for (const line of raw.split(/\r?\n/)) {
+  return raw.split(/\r?\n/).flatMap((line) => {
     const fields = line.split('\t')
-    if (fields.length !== 2) continue
-    const [key, name] = fields.map((value) => value.trim())
-    if (name && AgentChoice.shape.model.safeParse(key).success) choices.set(key, name.slice(0, 128))
-  }
+    if (fields.length !== 2) return []
+    const [id, name] = fields.map((value) => value.trim())
+    return [{ id, name }]
+  })
+}
+/** The models an agent says it has on that machine. */
+export async function catalog(
+  { agent, host, data }: Pick<Engine, 'agent' | 'host' | 'data'>,
+  signal?: AbortSignal
+): Promise<ModelItem[]> {
+  const listed = agent === 'agy' ? await agyModels(host, signal) : await codexModels(data, host, signal)
+  const choices = new Map<string, string>()
+  for (const { id, name } of listed)
+    if (name && AgentChoice.shape.model.safeParse(id).success) choices.set(id, name.slice(0, 128))
   return [...choices].map(([id, name]) => ({ id, name }))
 }
 

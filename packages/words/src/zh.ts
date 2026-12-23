@@ -81,6 +81,7 @@ export const zh: Words = {
   "{name} isn't in this conversation and won't be told. {note}": '{name} 尚未加入，不会收到通知。{note}',
   "{name} wasn't saved": '{name} 保存失败',
   '{names} · not installed': '{names} · 未安装',
+  "{names}'s default": '{names} 默认',
   '{newMessageCount} new {newMessageCount/message/messages}': '{newMessageCount} 条新消息',
   '{note} {value}': '{note}{value}',
   '{note} copy': '{note} 副本',
@@ -238,7 +239,6 @@ export const zh: Words = {
   'Agents found on this PC': '在这台 PC 上找到的智能体',
   'AGY is connected and the model is available. No answer was asked for.':
     '已确认 AGY 连接和模型选择，没有请求回答。',
-  "AGY's default": 'AGY 默认',
   Aibo: 'Aibo',
   'Aibo and me': 'Aibo 和我',
   'Aibo is opening': '正在打开 Aibo',
@@ -823,8 +823,8 @@ export const zh: Words = {
   "Couldn't load the linked message.": '没能加载关联的消息。',
   "Couldn't load the messages.": '没能加载消息。',
   "Couldn't load the models.": '没能加载模型。',
-  "Couldn't load the models. Check that AGY is logged in there.":
-    '没能加载模型，请检查该环境中的 AGY 登录。',
+  "Couldn't load the models. Check that {names} is logged in there.":
+    '无法加载模型。请检查是否已在那里登录 {names}。',
   "Couldn't load the picture.": '没能加载图片。',
   "Couldn't load the requests.": '没能加载提交。',
   "Couldn't load the text.": '没能加载正文。',
@@ -2683,8 +2683,8 @@ export const zh: Words = {
   'The link is shown as a card.': '链接会显示为卡片。',
   'The list changed, so I started again from the first one.': '列表已更改，因此从第一项重新查看。',
   'The list of models is empty.': '模型列表为空。',
-  'The list of models is empty. Check that AGY is logged in, then load it again.':
-    '模型列表为空，请确认 AGY 已登录后重新加载。',
+  'The list of models is empty. Check that {names} is logged in, then load it again.':
+    '模型列表为空。请确认已登录 {names}，然后重新加载。',
   'The login of my model has run out. The settings say how to log in again.':
     '我的模型登录已失效。设置中有重新登录的方法。',
   "The material or the session changed during the review, so the result wasn't saved. Look at the material as it is now.":

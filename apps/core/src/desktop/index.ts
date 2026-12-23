@@ -14,7 +14,7 @@ import { installPhone } from './phone.ts'
 import { installWorkSessions, workSessions } from './work-sessions.ts'
 import { servers } from './servers.ts'
 import { access as projectAccess, projectRoot } from '../desk/access.ts'
-import { askBrain, catalog, checkBrain, defaultModel, engineOf } from '../agents/choice.ts'
+import { AgentName, askBrain, catalog, checkBrain, defaultModel, engineOf } from '../agents/choice.ts'
 
 const api = '/api/workspaces/:workspaceId/desktop'
 const agentSettings = z.strictObject({
@@ -33,16 +33,16 @@ async function active(ctx: Context, a: Actor) {
   )
   return row?.handle ?? 'amadeus'
 }
+// AGY where it is, otherwise Codex with whatever model it takes by itself.
 function defaults(hosts: Machine[]): DesktopSettings {
-  const agy = hosts.find((m) => m.agents.includes('agy'))
+  const withAgy = hosts.find((m) => m.agents.includes('agy'))
+  const home = withAgy ?? hosts.find((m) => m.agents.includes('codex'))
+  const agent = withAgy ? 'agy' : home ? 'codex' : undefined
+  const model = withAgy ? defaultModel : undefined
   return DesktopSettings.parse({
-    brain: {
-      agent: agy ? 'agy' : 'off',
-      host: agy?.id ?? 'local',
-      model: agy ? defaultModel : undefined
-    },
-    preferredHost: agy?.id ?? 'local',
-    session: agy ? { agent: 'agy', model: defaultModel } : { agent: 'shell' }
+    brain: { agent: agent ?? 'off', host: home?.id ?? 'local', model },
+    preferredHost: home?.id ?? 'local',
+    session: agent ? { agent, model } : { agent: 'shell' }
   })
 }
 async function settings(ctx: Context, a: Actor, hosts?: Machine[]) {
@@ -114,15 +114,16 @@ export const installDesktop: Module = async (ctx) => {
     if (!(await operator(db, actor))) fail(403, 'operator_only')
     return actor
   }
-  // A successful catalog is authoritative for this host. Keep manual IDs
+  // A successful catalog is authoritative for this agent on this host. Keep manual IDs
   // available when the CLI has no catalog. Cache the promise, so a delayed
   // older response cannot overwrite a newer refresh.
   const catalogs = new Map<string, { at: number; reading: ReturnType<typeof catalog> }>()
-  function models(host: string, refresh = false) {
-    const previous = catalogs.get(host)
+  function models(agent: z.output<typeof AgentName>, host: string, refresh = false) {
+    const key = agent + ' ' + host
+    const previous = catalogs.get(key)
     if (!refresh && previous && Date.now() - previous.at < 60000) return previous.reading
-    const reading = catalog(host, lifetime.signal)
-    catalogs.set(host, { at: Date.now(), reading })
+    const reading = catalog({ agent, host, data: ctx.dataRoot }, lifetime.signal)
+    catalogs.set(key, { at: Date.now(), reading })
     return reading
   }
   async function info(a: Actor, hosts: Machine[]): Promise<DesktopStatus> {
@@ -164,7 +165,7 @@ export const installDesktop: Module = async (ctx) => {
       .parse(req.body)
     return importPiper(ctx.dataRoot, await selectedFolder(directory), name, lifetime.signal)
   })
-  const checkChoice = BrainChoice.extend({ host: HostId, agent: z.enum(['agy', 'codex']) })
+  const checkChoice = BrainChoice.extend({ host: HostId, agent: AgentName })
   let checking = false
   app.post(api + '/brain/check', async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
@@ -190,10 +191,10 @@ export const installDesktop: Module = async (ctx) => {
   })
   app.get(api + '/models', async (req) => {
     await auth(req)
-    const { host } = z.object({ host: HostId }).parse(req.query)
+    const { host, agent } = z.object({ host: HostId, agent: AgentName.default('agy') }).parse(req.query)
     const hosts = await machines()
-    if (!hosts.some((m) => m.id === host && m.agents.includes('agy'))) fail(422, 'missing_tool')
-    return models(host, true).catch(() => fail(503, 'catalog_unavailable'))
+    if (!hosts.some((m) => m.id === host && m.agents.includes(agent))) fail(422, 'missing_tool')
+    return models(agent, host, true).catch(() => fail(503, 'catalog_unavailable'))
   })
   app.put(api, async (req) => {
     const a = await auth(req)
@@ -221,9 +222,10 @@ export const installDesktop: Module = async (ctx) => {
           [host.id, session, before.preferredHost, before.session]
         ] as const
       ).map(async ([id, choice, oldHost, previous]) => {
-        if (choice.agent !== 'agy' || !choice.model) return
+        const agent = AgentName.safeParse(choice.agent).data
+        if (!agent || !choice.model) return
         if (id === oldHost && choice.agent === previous.agent && choice.model === previous.model) return
-        const list = await models(id).catch(() => null)
+        const list = await models(agent, id).catch(() => null)
         if (list?.length && !list.some((entry) => entry.id === choice.model))
           fail(422, 'unavailable_model')
       })

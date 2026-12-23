@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
 import { _electron } from 'playwright'
+import { systemWithoutAgents } from '../../../../tests/no-agents.mjs'
 
 const windows = process.platform === 'win32'
 const archive = resolve(process.argv[2])
@@ -30,7 +31,7 @@ if (!windows && process.argv[3] !== '--isolated') {
       ],
       {
         stdio: 'inherit',
-        env: { HOME: home, TMPDIR: home, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }
+        env: { HOME: home, TMPDIR: home, PATH: await systemWithoutAgents(home), LANG: 'C.UTF-8' }
       }
     )
   } finally {

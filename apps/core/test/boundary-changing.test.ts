@@ -15,7 +15,7 @@ import { drawMap } from '../src/desk/documents.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 
 type Step = [string, unknown]

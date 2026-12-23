@@ -7,6 +7,7 @@ import { networkInterfaces } from 'node:os'
 import { join, resolve } from 'node:path'
 import electron from 'electron'
 import { _electron } from 'playwright'
+import { systemWithoutAgents } from '../../../../tests/no-agents.mjs'
 
 export const isolated = process.argv[2] === '--isolated'
 
@@ -31,7 +32,7 @@ export async function isolate(name) {
         env: {
           HOME: home,
           TMPDIR: home,
-          PATH: '/usr/bin:/bin',
+          PATH: await systemWithoutAgents(home),
           SHELL: '/bin/bash',
           LANG: 'C.UTF-8',
           ...(process.env.AIBO_SHOTS && { AIBO_SHOTS: process.env.AIBO_SHOTS })

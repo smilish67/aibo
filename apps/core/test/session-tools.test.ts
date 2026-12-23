@@ -12,7 +12,7 @@ import { installDesktop } from '../src/desktop/index.ts'
 import type { WorkSession } from '../src/desktop/work-sessions.ts'
 import { installWork } from '../src/work/index.ts'
 import { asking } from './asking.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 
 type Message = { op: string; ask: number; target?: { tabId: string }; text?: string; title?: string }

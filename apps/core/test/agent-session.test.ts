@@ -3,7 +3,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { createAgentSession, type AgentEvents, type AgentStep } from '../src/agents/session.ts'
+import {
+  createAgentSession,
+  UsageLimit,
+  type AgentEvents,
+  type AgentStep
+} from '../src/agents/session.ts'
 
 // A stand-in for the agent CLI. It checks the handshake and plays one scenario
 // per prompt, so the transport is exercised over real pipes.
@@ -41,6 +46,10 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   const text = params.prompt[0].text
   if (text === 'crash') process.exit(1)
   if (text === 'refuse') return ok({stopReason:'refusal'})
+  const notice = '⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h50m15s.'
+  // Told by the program itself, a turn has no price. Said by the model, it has one.
+  if (text === 'quota') { say(notice); return ok({stopReason:'end_turn'}) }
+  if (text === 'quoted') { say(notice); return ok({stopReason:'end_turn', usage:{inputTokens:12}}) }
   if (text === 'count') return ok({stopReason:'end_turn', usage:{inputTokens:12, outputTokens:3, cachedReadTokens:8, thoughtTokens:1, totalTokens:16}})
   held = id
   if (text.startsWith('{')) return send({id:'p2', method:'session/request_permission', params:{sessionId:'s', toolCall:{toolCallId:'m1', kind:'other', ...JSON.parse(text)}, options:[
@@ -202,6 +211,20 @@ test('agent session', { skip: process.platform === 'win32' }, async (t) => {
     const session = start()
     await assert.rejects(session.prompt('unasked', listen().events), /agent_unguarded/)
     assert.ok(session.closed)
+  })
+  await t.test('tells a used-up allowance apart from the same words said by the model', async () => {
+    const { heard, events } = listen()
+    const before = Date.now()
+    await assert.rejects(start().prompt('quota', events), (error) => {
+      assert.ok(error instanceof UsageLimit)
+      const wait = error.until!.getTime() - before
+      assert.ok(wait >= 10_215_000 && wait < 10_225_000, String(wait))
+      return true
+    })
+    assert.equal(heard.text, '')
+    const quoted = listen()
+    assert.equal(await start().prompt('quoted', quoted.events), 'done')
+    assert.match(quoted.heard.text, /^⚠ Individual quota reached/)
   })
   await t.test('says why it could not start or go on', async () => {
     await assert.rejects(start('login').prompt('x', listen().events), /login_required/)

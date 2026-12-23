@@ -15,7 +15,7 @@ import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { aNight, type Script } from './a-night.ts'
-import { fakeAgent } from './fake-agy.ts'
+import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 
 const note = (title: string, body: string) => ({ title, body, kind: 'preference' as const })

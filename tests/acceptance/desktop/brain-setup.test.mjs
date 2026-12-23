@@ -21,6 +21,23 @@ const neon = 'gemini-4-neon-high'
 const standard = neon + '\tGemini Neon (High)\n'
 const alternate = 'other:low\tOther (Low)\n'
 
+/** Puts a Codex on this PC that says it has these models. */
+async function codexWith(data, models) {
+  const listed = models.map(([id, displayName]) => ({ id, displayName }))
+  await writeFile(
+    join(data, 'codex'),
+    `#!${process.execPath}
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line)
+  const ok = (result) => console.log(JSON.stringify({ id, result }))
+  if (method === 'initialize') ok({})
+  if (method === 'model/list') ok({ data: ${JSON.stringify(listed)}, nextCursor: null })
+})
+`,
+    { mode: 0o700 }
+  )
+}
+
 // Use the packaged HTML marker with real Core preferences and no Electron IPC.
 async function local(t, installed = false) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
@@ -172,12 +189,24 @@ test(
     await rescan.click()
     await expect(model.locator('option[value="other:low"]')).toHaveCount(1)
     await model.selectOption('other:low')
-    await writeFile(join(data, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
+    await codexWith(data, [
+      ['lab/project-2', 'Project 2'],
+      ['lab/small', 'Small']
+    ])
     await rescan.click()
     await expect(session.locator('option[value="codex"]')).toHaveCount(1)
+    // Its models are chosen like AGY's, and none at all is the first of them.
+    await session.selectOption('codex')
+    await expect(model.locator('option')).toHaveText(['Codex 기본값', 'Project 2', 'Small'])
+    await expect(model).toHaveValue('')
+    await expect(reload).toBeEnabled()
+    await session.selectOption('agy')
+    await expect(model).toHaveValue('other:low')
     await brain.click()
     await select.selectOption('codex')
-    await model.fill('lab/project-2')
+    await expect(model.locator('option')).toHaveText(['Codex 기본값', 'Project 2', 'Small'])
+    await expect(model).toHaveValue('')
+    await model.selectOption('lab/project-2')
     await select.selectOption('agy')
     await agents.click()
     await expect(model).toHaveValue('other:low')
@@ -191,7 +220,7 @@ test(
         return route.fulfill({ status: 503, json: { code: 'unavailable' } })
       return route.continue()
     })
-    await model.press('Enter')
+    await save.press('Enter')
     await expect(dialog.getByRole('alert')).toBeVisible()
     await expect(model).toHaveValue('lab/project-2')
     await save.dblclick()
@@ -444,6 +473,8 @@ test(
     await expect(field('모델').locator('option:checked')).toHaveText('Other (Low)')
     await expect(check).toBeVisible()
     await field('대화 에이전트').selectOption('codex')
+    await expect(dialog).toContainText('모델 ID를 직접 입력')
+    await expect(manual).toHaveAttribute('placeholder', 'Codex 기본값')
     await manual.fill('lab/project-2')
     checks.push({ body: { host: 'local', agent: 'codex' }, status: 'ready' })
     await check.click()
