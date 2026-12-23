@@ -42,7 +42,7 @@ async function model(t, turns) {
   return asked
 }
 
-async function core(data, site, companion) {
+async function core(data, site, modules) {
   if (site) {
     assert.match(site, /^http:\/\/127\.0\.0\.1:\d+$/)
     process.env.AIBO_BROWSER_ORIGINS = site
@@ -60,7 +60,8 @@ async function core(data, site, companion) {
       installApps,
       installArcadia,
       ...(site ? [installBrowser] : []),
-      companion ?? installAssistant,
+      ...modules,
+      installAssistant,
       async (context) => {
         ctx = context
       }
@@ -79,7 +80,8 @@ export async function showHistory(page) {
   if ((await history.getAttribute('aria-pressed')) !== 'true') await history.click()
 }
 
-export async function desktop(t, site, { empty = false, companion, aibo } = {}) {
+/** `modules` are further parts of the Core that a file needs. They are installed before Aibo. */
+export async function desktop(t, site, { empty = false, aibo, modules = [] } = {}) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
   let app, browser, ctx
   const asked = aibo && (await model(t, aibo))
@@ -96,7 +98,7 @@ export async function desktop(t, site, { empty = false, companion, aibo } = {}) 
     }
     assert.deepEqual(errors, [])
   })
-  ;({ app, ctx } = await core(data, site, companion))
+  ;({ app, ctx } = await core(data, site, modules))
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   browser = await chromium.launchPersistentContext(join(data, 'profile'), {
     headless: true,

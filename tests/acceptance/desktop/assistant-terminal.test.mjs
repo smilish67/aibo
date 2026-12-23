@@ -14,9 +14,9 @@ const shell = () => ({
 })
 
 async function scenario(t, local = true) {
-  // Auth, project, area and tab persistence use the real isolated Core. No
-  // assistant endpoint or native bridge is installed in this fixture.
-  const env = await desktop(t, undefined, { companion: async () => {} })
+  // Auth, project, area and tab persistence use the real isolated Core. It has no model and no native
+  // bridge, what Aibo answers is played here.
+  const env = await desktop(t)
   const { page, api, root, field, button, response, tab } = env
   const opened = []
   let writes = 0

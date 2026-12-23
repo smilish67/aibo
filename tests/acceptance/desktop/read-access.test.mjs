@@ -11,21 +11,22 @@ async function setup(t) {
   // route.fulfill buffers the entire reply. Redirect just this route to a loopback
   // stream in the isolated fixture, leaving the real client's reader open during clicks.
   const fixture = await desktop(t, undefined, {
-    companion: async ({ app }) => {
-      app.post('/api/test-stream', (req, reply) => {
-        const stream = new PassThrough()
-        const id = req.headers['x-aibo-turn']
-        streams.push({
-          ask: (frame) => stream.write(JSON.stringify(frame) + '\n'),
-          finish: () => stream.end(JSON.stringify({ type: 'result', result: { id, text: '✓' } }) + '\n'),
-          cancel: () =>
-            stream.end(JSON.stringify({ type: 'error', status: 503, code: 'cancelled' }) + '\n')
+    modules: [
+      async ({ app }) => {
+        app.post('/api/test-stream', (req, reply) => {
+          const stream = new PassThrough()
+          const id = req.headers['x-aibo-turn']
+          streams.push({
+            ask: (frame) => stream.write(JSON.stringify(frame) + '\n'),
+            finish: () =>
+              stream.end(JSON.stringify({ type: 'result', result: { id, text: '✓' } }) + '\n'),
+            cancel: () =>
+              stream.end(JSON.stringify({ type: 'error', status: 503, code: 'cancelled' }) + '\n')
+          })
+          reply.type('application/x-ndjson').send(stream)
         })
-        reply.type('application/x-ndjson').send(stream)
-      })
-      const project = '/api/workspaces/:workspaceId/projects/:projectId'
-      app.get(project + '/conversation', async () => [])
-    }
+      }
+    ]
   })
   const { page, field, ws, root } = fixture
   const origin = new URL(page.url()).origin
