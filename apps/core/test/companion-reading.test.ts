@@ -127,40 +127,44 @@ test(
       )
       const minutes = await upload(project + '/files', '회의록.hwp', hangulFile(['음성은 가 안으로']))
       const one = await issue('비교하기', { attachmentIds: [plan.id, costs.id, minutes.id] })
-      const seen = (await ask([['inspect', { target: one.issueKey }]])).first
+      const seen = (await ask([['read', { things: [one.issueKey] }]])).first
+      const files = [...seen.page.matchAll(/([^:·]+?), [\d.]+ [KM]?B \(([\w-]+)\)/g)]
       assert.deepEqual(
-        new Set(seen.data.files.map((f: { name: string }) => f.name)),
+        new Set(files.map((m) => m[1].trim())),
         new Set(['비밀번호 정책.docx', '비용.xlsx', '회의록.hwp'])
       )
-      const { page, status } = (
-        await ask([['read_files', { files: seen.data.files.map((f: { id: string }) => f.id) }]])
-      ).first
+      const { page, status } = (await ask([['read', { things: files.map((m) => m[2]) }]])).first
       assert.equal(status, 'result')
       assert.match(page, /# 비밀번호 정책\n8자 이상, 예산 350000원/)
       assert.match(page, /2\t서버\t90/)
       assert.match(page, /음성은 가 안으로/)
       assert.equal(asked, 1)
-      const found = (await ask([['find_files', { name: '비용' }]])).first.data
-      assert.deepEqual(found[0].where, ['issue ' + one.issueKey])
+      const found = (await ask([['find', { words: '비용', what: 'files' }]])).first.page
+      assert.match(found, new RegExp(`^file 비용\\.xlsx · .* · issue ${one.issueKey} \\(`))
     })
 
     await t.test('a long file in parts, and never one that holds keys', async () => {
-      const rows = Array.from({ length: 6000 }, (_, i) => `${i}번째 줄에 있는 기록`)
+      const rows = Array.from({ length: 9000 }, (_, i) => `${i}번째 줄에 있는 기록`)
       await writeFile(join(folder, 'log.txt'), rows.join('\n'))
       await writeFile(join(folder, '.env'), 'KEY=markerX3')
       await writeFile(join(folder, 'secrets.ts'), 'export const holdsSecret = 1')
-      const first = (await ask([['read_files', { files: ['log.txt'] }]])).first
-      const next = Number(/from (\d+)/.exec(first.data[0].note)![1])
-      const second = (await ask([['read_files', { files: ['log.txt'], from: next }]])).first
-      const lines = (page: string) => page.split('\n').slice(1).filter(Boolean)
-      assert.deepEqual([...lines(first.page), ...lines(second.page)].slice(0, 3500), rows.slice(0, 3500))
+      const lines = (page: string) => page.split('\n').filter((x) => /번째/.test(x))
+      let from: string | undefined
+      const got: string[] = []
+      do {
+        const { page } = (await ask([['read', { things: ['log.txt'], from }]])).first
+        got.push(...lines(page))
+        from = /with from "(\d+)"/.exec(page)?.[1]
+      } while (from)
+      // Nothing is dropped and nothing comes twice.
+      assert.deepEqual(got, rows)
       const { results } = await ask([
-        ['read_files', { files: ['.env'] }],
-        ['read_files', { files: ['../outside.txt'] }],
-        ['read_files', { files: ['secrets.ts'] }]
+        ['read', { things: ['.env'] }],
+        ['read', { things: ['../outside.txt'] }],
+        ['read', { things: ['secrets.ts'] }]
       ])
-      assert.match(results[0].data[0].note, /never read/)
-      assert.match(results[1].data[0].note, /no such file/)
+      assert.match(results[0].page, /never read/)
+      assert.match(results[1].page, /nothing called that/)
       assert.match(results[2].page, /holdsSecret/)
       assert.ok(!JSON.stringify(results).includes('markerX3'))
     })
@@ -174,7 +178,7 @@ test(
           '금요일까지 결정'
         )
         const { first } = await ask([['papers', '']], { blockIds: [card.id] })
-      assert.match(first.papers, /=== 메모\.txt ===\n금요일까지 결정/)
+        assert.match(first.papers, /=== 메모\.txt ===\n금요일까지 결정/)
         const { results } = await ask([
           ['save_file', { file: card.id, to: '메모.txt' }],
           ['save_file', { file: card.id, to: '메모.txt' }],
@@ -185,7 +189,7 @@ test(
           ['result', 'refused', 'refused']
         )
         assert.equal(await readFile(join(folder, '메모.txt'), 'utf8'), '금요일까지 결정')
-        await ask([['open_file', { path: '메모.txt' }]])
+        await ask([['open', { thing: '메모.txt' }]])
         const space = await api(project + '/tabs')
         assert.equal(
           space.tabs.find((x: { id: string }) => x.id === space.activeTabId).title,
@@ -199,30 +203,30 @@ test(
       async () => {
         const root = await writes(room.id, '시안 두 개 중 어느 쪽이 좋아요?')
         await writes(room.id, '저는 가 안이요', root)
-        const secret = await writes(closed.id, '연봉은 비밀이에요')
+        await writes(closed.id, '연봉은 비밀이에요')
         const { results } = await ask([
-          ['read_channel', { channel: '#디자인' }],
-          ['read_channel', { thread: root }],
-          ['read_channel', { find: '가 안' }],
-          ['read_channel', { find: '비밀' }],
-          ['read_channel', {}]
+          ['read', { things: ['#디자인'] }],
+          ['read', { things: [root] }],
+          ['find', { words: '가 안', what: 'messages' }],
+          ['find', { words: '비밀', what: 'messages' }]
         ])
-        const [all, thread, found, none, open] = results
-        assert.equal(all.data.messages.length, 1)
-        assert.deepEqual(
-          { ...all.data.messages[0], at: 0 },
-          { id: root, from: '지은', at: 0, text: '시안 두 개 중 어느 쪽이 좋아요?', replies: 1 }
+        const [all, thread, found, none] = results
+        assert.match(
+          all.page,
+          new RegExp(
+            `^=== #디자인 ===\n지은 [\\d-]+ [\\d:]+ \\(${root}\\): 시안 두 개 중 .*\n  \\(1 reply\\)$`
+          )
         )
-        assert.equal(thread.data.messages[1].text, '저는 가 안이요')
-        assert.equal(found.data.messages[0].channel, '디자인')
-        assert.deepEqual(none.data.messages, [])
-        assert.ok(open.data.some((c: { channel: string }) => c.channel === '디자인'))
+        assert.match(thread.page, /^=== #디자인, a thread ===\n[^]*시안[^]*\n지은 .*: 저는 가 안이요/)
+        assert.match(found.page, /^message #디자인 · 지은 .*저는 가 안이요 \(/)
+        assert.equal(none.page, undefined)
+        assert.equal(none.status, 'result')
         const before = asked
-        const refused = await ask([['read_channel', { channel: '연봉' }]], {}, 'skip')
+        const refused = await ask([['read', { things: ['#연봉'] }]], {}, 'skip')
         assert.equal(refused.first.status, 'refused')
         assert.ok(!refused.said.includes('비밀이에요'))
-        const allowed = await ask([['read_channel', { channel: '연봉' }]], {}, 'once')
-        assert.equal(allowed.first.data.messages[0].id, secret)
+        const allowed = await ask([['read', { things: ['#연봉'] }]], {}, 'once')
+        assert.match(allowed.first.page, /비밀이에요/)
         assert.equal(asked, before + 2)
         // It read, the person did not.
         const [cursor] = await db.rows<{ n: number }>(
@@ -238,13 +242,12 @@ test(
       await issue('오늘 일', { dueDate: today })
       await issue('언젠가 할 일')
       const { first, said } = await ask([['whats_new', {}]])
-      assert.deepEqual(
-        first.data.issues.map((i: { title: string }) => i.title),
-        ['늦은 일', '오늘 일']
-      )
-      assert.deepEqual([first.data.issues[0].key, first.data.issues[0].overdue], [late.issueKey, true])
-      assert.equal(first.data.unread_messages.length, 2)
-      assert.deepEqual(first.data.unread_in_private_rooms, [{ channel: '연봉', count: 1 }])
+      assert.match(first.page, new RegExp(late.issueKey + ' 늦은 일 · .* · overdue since 2020-01-02'))
+      assert.ok(first.page.indexOf('늦은 일') < first.page.indexOf('오늘 일'))
+      assert.doesNotMatch(first.page, /언젠가/)
+      assert.match(first.page, /open project “드래곤”/)
+      assert.match(first.page, /Unread messages:\n#디자인 지은/)
+      assert.match(first.page, /Unread in private rooms:\n#연봉 · 1 unread/)
       assert.ok(!said.includes('비밀이에요'))
     })
 
@@ -281,14 +284,14 @@ test(
     await t.test('every field of an issue, its parts in one go, and back', async () => {
       const { first, undo } = await ask([
         [
-          'create_issues',
+          'write_issues',
           {
             issues: [
               {
                 title: '비밀번호 재설정 화면',
                 cycle: '1주차',
-                startDate: '2030-01-02',
-                dueDate: '2030-01-09',
+                start: '2030-01-02',
+                due: '2030-01-09',
                 assignees: ['me']
               },
               {
@@ -302,8 +305,10 @@ test(
           }
         ]
       ])
+      const keys = [...String(first.page).matchAll(/^(DR-\d+) /gm)].map((m) => m[1])
+      assert.equal(keys.length, 2, JSON.stringify(first))
       const [whole, part] = await Promise.all(
-        first.data.map(async ({ key }: { key: string }) => {
+        keys.map(async (key) => {
           const [row] = await db.rows<{ id: string }>(sql`SELECT id FROM issues WHERE issue_key=${key}`)
           return read(row.id)
         })
@@ -313,17 +318,17 @@ test(
       assert.equal(part.parentId, whole.id)
       assert.equal(part.attachments[0].filename, '메모.txt')
       const { results, undo: second } = await ask([
-        ['inspect', { target: whole.issueKey }],
-        ['inspect', { target: part.issueKey }],
+        ['read', { things: [whole.issueKey] }],
+        ['read', { things: [part.issueKey] }],
         [
-          'change_issues',
+          'write_issues',
           {
             issues: [
-              { key: whole.issueKey, addRelated: [part.issueKey], startDate: null, cycle: null },
+              { key: whole.issueKey, related: [part.issueKey], start: null, cycle: null },
               {
                 key: part.issueKey,
-                removeFiles: ['메모.txt'],
-                addLinks: ['https://example.invalid/b'],
+                files: ['-메모.txt'],
+                links: ['https://example.invalid/b'],
                 parent: null,
                 archive: true
               }
@@ -331,10 +336,9 @@ test(
           }
         ]
       ])
-      assert.deepEqual(results[0].data.sub_issues, [part.issueKey + ' 메일 보내기'])
-      assert.equal(results[0].data.cycle, '1주차')
-      assert.equal(results[1].data.parent, whole.issueKey + ' 비밀번호 재설정 화면')
-      assert.deepEqual(results[2].data[1].changed, ['parent', 'links', 'files', 'archived'])
+      assert.match(results[0].page, new RegExp(`Sub-issues: ${part.issueKey} 메일 보내기 \\(`))
+      assert.match(results[0].page, /Cycle: 1주차/)
+      assert.match(results[1].page, new RegExp(`Part of: ${whole.issueKey} 비밀번호 재설정 화면`))
       const changed = await read(part.id)
       assert.ok(changed.archivedAt && !changed.parentId && !changed.attachments.length)
       await takeBack(second)
@@ -351,27 +355,27 @@ test(
     await t.test('cycles, labels and names, and back', async () => {
       const { undo } = await ask([
         [
-          'change_groups',
+          'set_up',
           {
-            groups: [
+            things: [
               { kind: 'cycle', name: '2주차', start: '2030-02-01', end: '2030-02-07' },
-              { kind: 'label', name: '급함', color: '#ff0000' }
+              { kind: 'label', name: '급함', color: '#ff0000' },
+              { kind: 'channel', name: '디자인', rename: '디자인실' },
+              { kind: 'project', name: '드래곤', rename: '달맞이' }
             ]
           }
-        ],
-        ['rename', { kind: 'channel', name: '디자인', to: '디자인실' }],
-        ['rename', { kind: 'project', to: '달맞이' }]
+        ]
       ])
-      const { first } = await ask([['read_project', {}]])
-      assert.equal(first.data.name, '달맞이')
-      assert.deepEqual(first.data.cycles, [
-        { name: '2주차', start: '2030-02-01', end: '2030-02-07', issues: 0, done: 0 }
-      ])
-      assert.deepEqual(first.data.channels, ['디자인실', '연봉'])
+      const { page } = (await ask([['read', { things: ['project'] }]])).first
+      assert.match(page, /Name: 달맞이/)
+      assert.match(page, /2주차 · 2030-02-01 to 2030-02-07 · 0 issues, 0 done/)
+      assert.match(page, /Channels: .*디자인실/)
       await takeBack(undo)
-      const again = (await ask([['read_project', {}]])).first.data
-      assert.deepEqual([again.name, again.cycles, again.labels], ['드래곤', [], []])
-      assert.ok(again.channels.includes('디자인'))
+      const again = (await ask([['read', { things: ['project'] }]])).first.page
+      assert.match(again, /Name: 드래곤/)
+      assert.match(again, /Cycles: none/)
+      assert.match(again, /Labels: none/)
+      assert.match(again, /Channels: .*디자인[,\n]/)
     })
   }
 )

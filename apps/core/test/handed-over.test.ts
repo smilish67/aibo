@@ -105,12 +105,12 @@ test(
       assert.match((await ask([], seen)).text, /^\s*\|\s*$/)
     })
     await t.test('and what lies on the canvas when it wants to look', async () => {
-      const cards = (await ask([], [['look_at_canvas', {}]])).text
-      assert.match(cards, /"kind":"picture","title":"화이트보드.png"/)
-      assert.match(cards, /"kind":"pdf"/)
-      const { text } = await ask([], [['read_files', { files: [paper.id] }]])
-      assert.match(text, new RegExp('봤어요: resource application/pdf ' + pdf.length))
-      assert.match((await ask([], [['read_files', { files: ['none'] }]])).text, /no such file/)
+      const cards = (await ask([], [['read', { things: ['canvas'] }]])).text
+      assert.match(cards, / · picture · 화이트보드\.png · -?\d+,-?\d+ · \d+×\d+/)
+      assert.match(cards, / · pdf · /)
+      const { text } = await ask([], [['read', { things: [paper.id] }]])
+      assert.match(text, new RegExp('"seen":\\["resource application/pdf ' + pdf.length))
+      assert.match((await ask([], [['read', { things: ['none'] }]])).text, /nothing called that/)
     })
     await t.test('never against the setting', async () => {
       const { binding } = await owner.api(access)
@@ -119,7 +119,7 @@ test(
       const { text, wanted } = await ask([other], seen)
       assert.equal(wanted, 0)
       assert.match(text, /다른 사진\.png \(they didn't allow you to see it\)/)
-      assert.match((await ask([], [['read_files', { files: [other.id] }]])).text, /does not want/)
+      assert.match((await ask([], [['read', { things: [other.id] }]])).text, /does not want/)
     })
   }
 )

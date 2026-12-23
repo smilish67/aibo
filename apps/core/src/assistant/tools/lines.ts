@@ -22,6 +22,7 @@ export type IssueRow = {
   priority: string
   parent: string | null
   people: string[]
+  archived?: boolean
 }
 /** The most pressing first: late and soon, then what counts, then what is under way. */
 export const pressing = sql`CASE WHEN s.state_group IN ('completed','cancelled') THEN 1 ELSE 0 END,
@@ -38,8 +39,9 @@ export async function issueRows(
     project,
     where = sql.empty(),
     limit = 20,
-    offset = 0
-  }: { project?: string; where?: SQL; limit?: number; offset?: number }
+    offset = 0,
+    archived = false
+  }: { project?: string; where?: SQL; limit?: number; offset?: number; archived?: boolean }
 ): Promise<{ rows: IssueRow[]; total: number }> {
   const scope = sql`FROM active_issues i
     JOIN projects p ON p.id=i.project_id AND p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL
@@ -47,10 +49,13 @@ export async function issueRows(
     JOIN issue_states s ON s.project_id=i.project_id AND s.id=i.state_id
     LEFT JOIN issue_details d ON d.issue_id=i.id
     LEFT JOIN active_issues up ON up.id=d.parent_id
-    WHERE d.archived_at IS NULL ${project ? sql`AND i.project_id=${project}` : sql.empty()} ${where}`
-  const rows = await db.rows<Omit<IssueRow, 'people'> & { assignee: string | null }>(
+    WHERE ${archived ? sql`1=1` : sql`d.archived_at IS NULL`} ${project ? sql`AND i.project_id=${project}` : sql.empty()} ${where}`
+  const rows = await db.rows<
+    Omit<IssueRow, 'people'> & { assignee: string | null; archivedAt: string | null }
+  >(
     sql`SELECT i.id,i.issue_key AS "key",i.title,i.project_id AS project,s.name AS state,
-      s.state_group AS step,i.due_date AS due,i.priority,up.issue_key AS parent,i.assignee_id AS assignee
+      s.state_group AS step,i.due_date AS due,i.priority,up.issue_key AS parent,i.assignee_id AS assignee,
+      d.archived_at AS "archivedAt"
       ${scope} ORDER BY ${pressing} LIMIT ${limit} OFFSET ${offset}`
   )
   const [{ total }] = await db.rows<{ total: number }>(
@@ -63,8 +68,9 @@ export async function issueRows(
     : []
   return {
     total,
-    rows: rows.map(({ assignee, ...row }) => ({
+    rows: rows.map(({ assignee, archivedAt, ...row }) => ({
       ...row,
+      ...(archivedAt ? { archived: true } : {}),
       title: scrub(row.title),
       state: stateName(row.state),
       people: names.filter((n) => n.issue === row.id).map((n) => scrub(n.name))
@@ -82,6 +88,7 @@ export function issueLine(row: IssueRow, today: string, project?: string) {
     row.priority === 'none' ? '' : row.priority,
     row.people.length ? row.people.join(', ') : over ? '' : 'nobody',
     row.parent && 'part of ' + row.parent,
+    row.archived && 'archived',
     project
   ]
     .filter(Boolean)

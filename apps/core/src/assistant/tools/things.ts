@@ -120,6 +120,8 @@ export async function thingsBy(
   }
   const exact = all.filter((thing) => plain(thing.name) === wanted)
   if (exact.length) return { things: await opened(exact), exact: true }
+  // One letter is in too many names to point at anything.
+  if (wanted.length < 2) return none
   const partly = all.filter((thing) => plain(thing.name).includes(wanted))
   return { things: await opened(partly.slice(0, 12)), exact: false }
 
