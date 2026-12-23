@@ -19,6 +19,7 @@ import { embedded } from '../desktop/host.ts'
 import { localProvider } from '../desktop/index.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
 import { callPages } from '../language.ts'
+import { googleHere } from '../security/google.ts'
 import { filesOn } from './app-files.ts'
 import type { Observation } from './brain-tools.ts'
 import { glance } from './glance.ts'
@@ -95,11 +96,10 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   const tokens = new Map<string, Entry>()
   const undo = installUndo(ctx)
   const onHand = hands(ctx)
-  const { tools, skills, list, shape } = toolbox(
-    { ctx, looking, researches, undo, describe },
-    know,
-    handsAt(ctx)
-  )
+  const { tools, skills, list, shape } = toolbox({ ctx, looking, researches, undo, describe }, know, {
+    ...handsAt(ctx),
+    google: googleHere()
+  })
   const limit = 4
   const name = (token: Buffer) => createHash('sha256').update(token).digest('hex')
 
@@ -400,7 +400,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     const opened = await enter(a, p, input.scope)
     if (!opened) return
     const { entry, voice, place } = opened
-    const { signal, emit, feedback } = input
+    const { signal } = input
     const interrupted = entry.session.busy
     if (interrupted) entry.session.interrupt()
     entry.leave?.()
@@ -438,7 +438,6 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     const work = startWork(ctx, emit)
     let whole = ''
     let segment = ''
-    let result = ''
     let spokenHere = 0
     let spoken = 0
     let refused = false
@@ -493,11 +492,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       },
       segment(tool) {
         voice.flush()
-        if (segment.trim()) {
-          whole += (whole ? '\n' : '') + segment.trim()
-          // What was said after the last step is the result. Earlier lines were progress.
-          if (!tool) result = segment.trim()
-        }
+        if (segment.trim()) whole += (whole ? '\n' : '') + segment.trim()
         segment = ''
         if (tool) spokenHere = 0
       }

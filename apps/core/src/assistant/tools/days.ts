@@ -117,6 +117,7 @@ export const dayTools = ({ ctx }: Shared) => {
 
   return {
     read_calendar: tool({
+      with: 'google',
       doing: word('Looking at the calendar'),
       description:
         'The appointments of the user from their Google calendar. When they ask about their day, or a plan has to fit around it.',
@@ -128,6 +129,7 @@ export const dayTools = ({ ctx }: Shared) => {
       run: (run, { when }) => appointments(run, when)
     }),
     recent_drive_files: tool({
+      with: 'google',
       doing: word('Looking at Google Drive'),
       description: 'Names of the latest files in the Google Drive of the user.',
       args: z.strictObject({}),

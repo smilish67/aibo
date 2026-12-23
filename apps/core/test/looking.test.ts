@@ -177,26 +177,35 @@ test(
       assert.match(await page({ what: 'issues' }), /more\. Go on with from 21\./)
     })
 
-    await t.test('nothing of another project or of what another keeps to themselves', async () => {
-      const { said, results } = await ask([
-        ['find', { words: '로그인' }],
-        ['find', { what: 'documents' }],
-        ['find', { what: 'messages' }],
-        ['find', { what: 'channels' }],
-        ['read', { things: ['canvas', 'project', 'screen'] }],
-        ['read', { things: ['GD-1', '장미 계획', '#장미밭', card, hidden, '지은방'] }]
-      ])
-      assert.doesNotMatch(
-        results
-          .slice(0, 5)
-          .map((r) => r.page ?? '')
-          .join('\n'),
-        /장미|몰래|지은방|지은 로그인/
-      )
-      assert.doesNotMatch(results[5].page, /로그인|몰래|이야기/)
-      assert.equal(results[5].status, 'refused')
-      assert.match(results[5].page, /GD-1 ===\nThat belongs to another project/)
-      assert.doesNotMatch(said, /몰래/)
+    await t.test(
+      'a search stays in this project, and nobody else is looked over the shoulder',
+      async () => {
+        const { said, results } = await ask([
+          ['find', { words: '로그인' }],
+          ['find', { what: 'documents' }],
+          ['find', { what: 'messages' }],
+          ['find', { what: 'channels' }],
+          ['read', { things: ['canvas', 'project', 'screen'] }],
+          ['read', { things: ['장미 계획', card, hidden, '지은방'] }]
+        ])
+        assert.doesNotMatch(
+          results
+            .slice(0, 5)
+            .map((r) => r.page ?? '')
+            .join('\n'),
+          /장미|몰래|지은방|지은 로그인/
+        )
+        assert.equal(results[5].status, 'refused')
+        assert.doesNotMatch(results[5].page, /로그인|몰래|이야기/)
+        assert.doesNotMatch(said, /몰래/)
+      }
+    )
+
+    await t.test('what the person can open in another project is read when it is named', async () => {
+      const got = await read('GD-1', '#장미밭', '정원')
+      assert.match(got.page, /=== GD-1 장미 로그인 ===\nState: /)
+      assert.match(got.page, /=== #장미밭 ===\n.*장미 로그인 이야기/)
+      assert.match(got.page, /=== 정원 ===\nIt is another project/)
     })
 
     await t.test('an issue, a document, a channel and a file in one call', async () => {

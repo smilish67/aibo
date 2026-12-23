@@ -39,11 +39,6 @@ export function handsAt(ctx: Context) {
   const pc = pcOf(ctx)
   return { pages: !!pc, programs: !!pc?.programs }
 }
-export const missingTools = ({ pages, programs }: ReturnType<typeof handsAt>) =>
-  new Set([
-    ...(pages ? [] : [...Object.keys(pageTools), 'hand_over']),
-    ...(programs ? [] : Object.keys(appTools))
-  ])
 
 export type Hands = ReturnType<typeof hands>
 /** `undefined` outside the PC app. */

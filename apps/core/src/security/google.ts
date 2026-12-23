@@ -35,6 +35,8 @@ function configuration() {
     return
   }
 }
+/** Whether a Google account can be connected here at all. */
+export const googleHere = () => !!configuration()
 
 function vault(config: google.Config) {
   const key = Buffer.from(

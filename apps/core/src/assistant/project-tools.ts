@@ -1,55 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
-import { Color, Label, type AssistantLink, type Channel } from '@aibo/protocol'
+import type { AssistantLink, Channel } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
-import { retitleDocument, sharedDocument } from '../desk/documents.ts'
-import { membership } from '../security/identity.ts'
 import { announce, getChannel } from '../work/common.ts'
-import { listAssistantChannels } from '../work/channel-service.ts'
 import { catalogChanged, restoreTrash, trashCatalog } from '../work/plane-trash.ts'
-import type { Observation } from './brain-tools.ts'
 import { scrub } from './model.ts'
-import { backwards, type Change } from './undo.ts'
+import type { Change } from './undo.ts'
 
-// What stands around the issues and documents of a project: its name, its cycles, modules and
-// labels, and what things are called.
+// What stands around the issues and documents of a project: its name, its channels, its cycles,
+// modules and labels.
 const kinds = { cycle: 'cycles', module: 'modules', label: 'labels' } as const
-export const projectTools = {
-  change_groups: {
-    description:
-      'Make, change or remove cycles, modules and labels of this project. Issues are put into them with change_issues. The user can take it back, so do not ask first.',
-    args: z.strictObject({
-      groups: z
-        .array(
-          z.strictObject({
-            kind: z.enum(['cycle', 'module', 'label']),
-            name: Label.describe('The one that is there, or the name of a new one'),
-            rename: Label.optional(),
-            start: z.iso.date().nullable().optional().describe('Cycles only'),
-            end: z.iso.date().nullable().optional().describe('Cycles only'),
-            description: z.string().max(10000).optional().describe('Modules only'),
-            color: Color.optional().describe('Labels only'),
-            remove: z.literal(true).optional()
-          })
-        )
-        .min(1)
-        .max(20)
-    })
-  },
-  rename: {
-    description: 'Give a document, a channel or this project another name.',
-    args: z.strictObject({
-      kind: z.enum(['document', 'channel', 'project']),
-      name: Label.optional().describe('What it is called now. Not for the project'),
-      to: Label
-    })
-  }
-} as const
-export type ProjectCall = {
-  [K in keyof typeof projectTools]: { name: K; args: z.output<(typeof projectTools)[K]['args']> }
-}[keyof typeof projectTools]
 
 export const same = (a: string, b: string) =>
   a.normalize('NFKC').trim().toLowerCase() === b.normalize('NFKC').trim().toLowerCase()
@@ -58,7 +19,16 @@ const refuse = (why: string): never => {
   throw new Refused(why)
 }
 type Row = Record<'id' | 'name', string> & Record<string, string | null>
-export type Group = z.output<(typeof projectTools)['change_groups']['args']>['groups'][number]
+export type Group = {
+  kind: keyof typeof kinds
+  name: string
+  rename?: string
+  start?: string | null
+  end?: string | null
+  description?: string
+  color?: string
+  remove?: true
+}
 
 /** Makes, changes or removes one cycle, module or label, and says how that is taken back. */
 export async function changeGroup(ctx: Context, a: Actor, p: string, wish: Group) {
@@ -193,88 +163,4 @@ export async function renameProject(
   await call(to)
   undoable({ what: tr('Project'), ids: [p], verb: tr('renamed'), back: () => call(before.name, to) })
   return { kind: 'project', projectId: p, label: to }
-}
-
-export async function useProject(
-  ctx: Context,
-  a: Actor,
-  p: string,
-  call: ProjectCall,
-  undoable: (change: Change) => void
-): Promise<{ observation: Observation; links?: AssistantLink[] }> {
-  const { db } = ctx
-  try {
-    await membership(db, a, a.workspaceId, true, p)
-    return call.name === 'rename'
-      ? await rename(call.args)
-      : { observation: await change(call.args.groups) }
-  } catch (error) {
-    if (error instanceof Refused) return { observation: { status: 'refused', message: error.message } }
-    const code = (error as { code?: string }).code
-    if (!code) throw error
-    return { observation: { status: 'refused', message: 'Not possible (' + code + ').' } }
-  }
-
-  async function change(groups: Extract<ProjectCall, { name: 'change_groups' }>['args']['groups']) {
-    await ctx.security.guard(a, {
-      tier: 1,
-      action: 'issue.edit',
-      projectId: p,
-      label: tr('Change cycles, modules and labels')
-    })
-    const backs: (() => Promise<unknown>)[] = []
-    const done: { kind: string; name: string; did?: string; refused?: string }[] = []
-    for (const wish of groups) {
-      const entry = { kind: wish.kind, name: wish.rename ?? wish.name }
-      try {
-        const { did, back } = await changeGroup(ctx, a, p, wish)
-        if (back) backs.push(back)
-        done.push({ ...entry, did: did === 'same' ? 'nothing, it is like that' : did })
-      } catch (error) {
-        if (!(error instanceof Refused)) throw error
-        done.push({ ...entry, refused: error.message })
-      }
-    }
-    await catalogChanged(ctx, a, p)
-    if (backs.length)
-      undoable({
-        what: tr('Project'),
-        ids: [p],
-        verb: tr('changed§issue'),
-        async back() {
-          await backwards(backs).finally(() => catalogChanged(ctx, a, p))
-        }
-      })
-    return {
-      status: done.every((d) => d.refused) ? ('refused' as const) : ('result' as const),
-      data: done
-    }
-  }
-
-  async function rename({ kind, name = '', to }: Extract<ProjectCall, { name: 'rename' }>['args']) {
-    if (scrub(to) !== to) refuse('This looks like it holds a secret. Not saved.')
-    const renamed = (link: AssistantLink) => ({
-      observation: { status: 'result' as const, message: 'Renamed.' },
-      links: [link]
-    })
-    if (kind === 'document') {
-      const row = await sharedDocument(db, a, p, { title: name }, true)
-      if (!row) return refuse('There is no one document with this title here.')
-      await retitleDocument(ctx, a, p, row.id, to)
-      undoable({
-        what: tr('Document'),
-        ids: [row.id],
-        verb: tr('renamed'),
-        back: () => retitleDocument(ctx, a, p, row.id, row.title, to)
-      })
-      return renamed({ kind: 'document', projectId: p, id: row.id, label: to })
-    }
-    if (kind === 'channel') {
-      const rooms = [...(await listAssistantChannels(db, a, p)), ...(await listAssistantChannels(db, a))]
-      const found = rooms.filter((room) => same(room.name, name.replace(/^#/, '')))
-      if (found.length !== 1) refuse('Channels here: ' + rooms.map((room) => room.name).join(', '))
-      return renamed(await renameRoom(ctx, a, found[0], to, undoable))
-    }
-    return renamed(await renameProject(ctx, a, p, to, undoable))
-  }
 }

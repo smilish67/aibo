@@ -128,30 +128,9 @@ function shares(parts: Part[]) {
   return room
 }
 
-const elsewhere = (ref: string) =>
-  nothing(ref, 'That belongs to another project. Only the open one is read.')
-
-/** Leaves out what belongs to another project than the open one. */
-async function ofThisProject(ctx: Context, run: Running, things: Thing[]) {
-  const rooms = new Map((await channelsOf(ctx, run)).map((room) => [room.id, room]))
-  const here = (id: string | undefined) => {
-    const project = id && rooms.get(id)?.projectId
-    return !project || !run.p || project === run.p
-  }
-  return things.filter((thing) => {
-    if (thing.kind === 'issue') return !run.p || thing.project === run.p
-    if (thing.kind === 'project') return !run.p || thing.id === run.p
-    if (thing.kind === 'channel') return here(thing.id)
-    if (thing.kind === 'message') return here(thing.channel)
-    if (thing.kind === 'file') return here(thing.file.channel?.id)
-    return true
-  })
-}
-
 /** The one thing that is meant, or a part that says why there is none. */
 async function meant(ctx: Context, run: Running, ref: string): Promise<Thing | Part> {
-  const { things: all, exact } = await thingsBy(ctx, run, ref)
-  const things = await ofThisProject(ctx, run, all)
+  const { things, exact } = await thingsBy(ctx, run, ref)
   if (things.length === 1) return things[0]
   if (things.length)
     return nothing(
@@ -161,9 +140,7 @@ async function meant(ctx: Context, run: Running, ref: string): Promise<Thing | P
         scrub(candidates(things).join(', ')) +
         '. Read the one you mean by its id.'
     )
-  return all.length
-    ? elsewhere(ref)
-    : nothing(ref, 'There is nothing called that here. find searches by words.')
+  return nothing(ref, 'There is nothing called that here. find searches by words.')
 }
 
 async function partFor(ctx: Context, run: Running, thing: Thing, from: string | undefined) {
@@ -188,7 +165,9 @@ async function partFor(ctx: Context, run: Running, thing: Thing, from: string | 
       return talkPart(ctx, run, await room(thing.channel), from, row!.root)
     }
     case 'project':
-      return projectPart(ctx, run)
+      return thing.id === run.p
+        ? projectPart(ctx, run)
+        : nothing(thing.name, 'It is another project. open goes there.')
     case 'area':
       return nothing(thing.name, 'It is a folder of this project on this PC.')
     case 'file':
@@ -336,9 +315,7 @@ async function saveCopy(ctx: Context, run: Running, ref: string, to: string): Pr
   let id = ref
   let found = await fileBy(ctx, a, p, folder, ref)
   if (!found) {
-    const named = (await ofThisProject(ctx, run, (await thingsBy(ctx, run, ref)).things)).filter(
-      (thing) => thing.kind === 'file'
-    )
+    const named = (await thingsBy(ctx, run, ref)).things.filter((thing) => thing.kind === 'file')
     if (named.length > 1)
       return refused(
         'Several files are called that: ' + scrub(candidates(named).join(', ')) + '. Name it by its id.'

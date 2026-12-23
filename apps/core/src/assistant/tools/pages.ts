@@ -67,8 +67,7 @@ async function namesOf(ctx: Context, ids: string[]) {
 
 /** Where an issue came from, and whether its words may be shown. An issue from a private room
  * carries words that were said there, so they need the same yes as the room. */
-async function source(ctx: Context, run: Running, id: string) {
-  const { a, p, input } = run
+async function source(ctx: Context, { a, input }: Running, id: string, p: string) {
   const rows = await ctx.db.rows<{ message: string; kind: string; deleted: string | null }>(
     sql`SELECT m.id AS message,c.kind,m.deleted_at AS deleted FROM messages m
       JOIN channels c ON c.id=m.channel_id WHERE m.linked_issue_id=${id}`
@@ -99,9 +98,9 @@ async function source(ctx: Context, run: Running, id: string) {
 }
 
 export async function issuePart(ctx: Context, run: Running, thing: Thing, from: number): Promise<Part> {
-  const { a, p, input } = run
+  const { a, p } = run
   const row = await issue(ctx.db, a, thing.id).catch(() => undefined)
-  if (!row || (p && row.projectId !== p)) return nothing(thing.name, gone)
+  if (!row) return nothing(thing.name, gone)
   const { db } = ctx
   const state = await db.one<{ name: string }>(
     sql`SELECT name FROM issue_states WHERE project_id=${row.projectId} AND id=${row.stateId}`
@@ -120,7 +119,7 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
     cycle?: string
     module?: string
   }
-  const { from: comesFrom, hidden } = await source(ctx, run, row.id)
+  const { from: comesFrom, hidden } = await source(ctx, run, row.id, row.projectId)
   const people = await namesOf(ctx, row.assigneeIds)
   const sizes = new Map(
     sides.files

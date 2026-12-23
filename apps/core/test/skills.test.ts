@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const shelf = join(root, 'apps/core/skills')
 // Listing the tools asks nothing of the app, so the catalogue can be had without it.
 const catalogue = (skills: Map<string, Skill>) =>
-  toolbox({} as Shared, skills, { pages: true, programs: true })
+  toolbox({ ctx: {} } as Shared, skills, { pages: true, programs: true, google: true })
 /** Tools the agent has of its own, which a skill may name as well. */
 const agents = new Set(['run_command', 'search_web', 'read_url_content', 'view_file', 'generate_image'])
 

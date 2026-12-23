@@ -1,4 +1,4 @@
-import { language, named } from '@aibo/words'
+import { language, named, tr } from '@aibo/words'
 
 // What is in front of Aibo in every conversation, whatever it is about. A line stays only while a
 // real model gets it wrong without it. How a kind of work is done well belongs into a skill, and
@@ -21,17 +21,11 @@ export const rules = (skills: string) => [
   "Never say names of tools, paths or ids aloud. The number of an issue and the exact title of a document are fine: they become buttons on the user's screen."
 ]
 
-const steps = {
-  en: 'Running the tests, Checking the installed version',
-  ko: '테스트 실행, 설치된 버전 확인',
-  ja: 'テストを実行、入っているバージョンを確認',
-  zh: '运行测试、查看已安装的版本'
-}
 /** What the user reads is in the language of the app, whatever language they hear. */
 export function writing() {
   const own = named[language()]
   return [
     `The app is set to ${own}. Write everything the user reads in ${own}: documents, issues, titles, views, questions and choices. They may speak to you in any language, that changes nothing. Only when they ask for something in another language, write that in it.`,
-    `toolSummary and toolAction of a tool are shown to the user as they are. Write there briefly in ${own} what you are doing. For example: ${steps[language()]}.`
+    `toolSummary and toolAction of a tool are shown to the user as they are. Write there briefly in ${own} what you are doing. For example: ${tr('Running the tests, Checking the installed version')}.`
   ]
 }
