@@ -10,7 +10,7 @@ import { issueLink } from '../issue-link.ts'
 import { filesNamed, type Placed } from '../app-files.ts'
 import type { Observation } from '../turn.ts'
 import { scrub } from '../../secrets.ts'
-import { at, size } from '../reading.ts'
+import { at, size, whoIs } from '../reading.ts'
 import type { Running } from '../turn.ts'
 import { issueLine, issueRows, type IssueRow } from './lines.ts'
 import { called, channelsOf, plain, type Room } from './things.ts'
@@ -321,21 +321,23 @@ async function messages(ctx: Context, run: Running, rooms: Room[], words: string
     id: string
     room: string
     author: string
-    name: string | null
     type: string
     at: string
     text: string
-  }>(sql`SELECT m.id,c.name AS room,m.author_id AS author,u.name,m.author_type AS type,
+  }>(sql`SELECT m.id,c.name AS room,m.author_id AS author,m.author_type AS type,
     m.created_at AS at,m.content_md AS text FROM messages m JOIN channels c ON c.id=m.channel_id
-    LEFT JOIN users u ON u.id=m.author_id
     WHERE ${visible(a)} AND m.deleted_at IS NULL AND c.id IN (${list(rooms.map((room) => room.id))})
     AND ${holds([sql`m.content_md`], words)} ORDER BY m.created_at DESC,m.id DESC LIMIT ${most}`)
+  const nameOf = await whoIs(
+    ctx.db,
+    a,
+    rows.map((row) => row.author)
+  )
   return rows.flatMap((row) => {
     const text = scrub(row.text)
     const hit = match(words, '', text)
     if (!hit) return []
-    const by =
-      row.type === 'aibo' ? 'you' : row.author === a.user.id ? 'the user' : scrub(row.name ?? '')
+    const by = row.type === 'aibo' ? 'you' : row.author === a.user.id ? 'the user' : nameOf(row.author)
     const said = words.length ? excerpt(text, words) : oneLine(text).slice(0, 90)
     return [
       {

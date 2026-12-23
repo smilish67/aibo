@@ -2,7 +2,7 @@ import type { AssistantLink } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { sql } from '../../../db/connect.ts'
 import type { Context } from '../../contract.ts'
-import { visibleCard } from '../../desk/board.ts'
+import { cardData, visibleCard } from '../../desk/board.ts'
 import { currentWindow } from '../../desk/windows.ts'
 import { rooms } from '../../work/buzz.ts'
 import { message } from '../../work/messages.ts'
@@ -76,7 +76,7 @@ export async function thingsBy(
         ORDER BY b.updated_at DESC,b.id`)
     : []
   const all: Thing[] = cards.map((row) => {
-    const stored = JSON.parse(row.payload)
+    const stored = cardData(row.type, row.payload)
     const data = stored.refType === 'window' ? currentWindow(ctx, a, stored) : stored
     const name = scrub(String(row.title ?? data.title ?? '')).trim() || tr('Untitled')
     if (row.title !== null) return { kind: 'document', id: row.id, name }

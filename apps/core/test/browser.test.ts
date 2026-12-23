@@ -83,12 +83,13 @@ test(
 
     const added = await browse(ctx, here, p, 'first', url)
     const again = await browse(ctx, here, p, 'second', 'HTTPS://EXAMPLE.invalid')
-    assert.deepEqual(again.target, added.target)
+    assert.ok('tabId' in added)
+    assert.deepEqual(again, added)
     const space = await tabs()
     assert.deepEqual(space.tabs.slice(1), [
-      { id: added.target!.tabId, kind: 'web', title: 'example.invalid', url }
+      { id: added.tabId, kind: 'web', title: 'example.invalid', url }
     ])
-    assert.equal(space.activeTabId, added.target!.tabId)
+    assert.equal(space.activeTabId, added.tabId)
     assert.equal((await api(project + '/tabs')).tabs.length, 1)
     assert.deepEqual(await api(project + '/anchors?area=' + area.id), [])
     assert.deepEqual(await api(project + '/board?area=' + area.id), [])
@@ -101,8 +102,8 @@ test(
       ]
     }
     await api(project + '/tabs?area=' + area.id, 'PUT', full)
-    assert.deepEqual((await browse(ctx, here, p, 'third', url)).target, added.target)
-    assert.equal((await browse(ctx, here, p, 'fourth', url + 'more')).target, undefined)
+    assert.deepEqual(await browse(ctx, here, p, 'third', url), added)
+    assert.match(JSON.stringify(await browse(ctx, here, p, 'fourth', url + 'more')), /no room/)
     assert.deepEqual(await tabs(), full)
 
     await assert.rejects(browse(ctx, actor, randomUUID(), 'x', url), /project_not_found/)
@@ -166,6 +167,12 @@ test('a server opens an allowed site in its own browser and hands a login to its
   assert.equal(space.activeTabId, row.ownedTabIds[0])
   assert.equal(space.tabs[1].anchorId, row.id)
   assert.deepEqual(takeovers(), [])
+
+  // Two pages in one request are two pages, also when the request is sent again.
+  const both = [site.origin + '/one', site.origin + '/two']
+  assert.deepEqual(await open(both, 'pair'), [first, first])
+  assert.deepEqual(await open(both, 'pair'), [first, first])
+  assert.deepEqual(site.paths, ['/docs', '/one', '/two'])
 
   const [login, still] = await open([site.origin + '/login', site.origin + '/login'])
   assert.match(login.message, /log in\..*give control back/)

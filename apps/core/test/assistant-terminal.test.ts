@@ -84,7 +84,7 @@ test('paired owner creates and reattaches only project shells without sending in
   await connect(host)
   const both = await Promise.all([opened(actor, p).catch(() => null), refused(actor, p)])
   const first = both[0]!
-  assert.match(both[1], /여는 중/)
+  assert.match(both[1], /just being opened/)
   assert.equal(first.startShell, false)
   const tabs = await owner.api(project + '/tabs')
   assert.equal(tabs.activeTabId, first.tabId)
@@ -107,7 +107,7 @@ test('paired owner creates and reattaches only project shells without sending in
   assert.equal((await owner.api(project + '/tabs')).tabs.length, 2)
   assert.doesNotMatch(JSON.stringify([first, fresh, same]), /term_private|sensitive-screen|isolated/)
   await owner.api(project + '/terminal/sessions', 'POST', {})
-  assert.match(await refused(actor, p), /여러 개/)
+  assert.match(await refused(actor, p), /several terminals/)
   assert.deepEqual(
     calls.filter((op) => op !== 'read'),
     ['create', 'create', 'create']

@@ -4,6 +4,7 @@ import { tr, word } from '@aibo/words'
 import { sql } from '../../../db/connect.ts'
 import { getTabs } from '../../desk/tabs.ts'
 import { workSessions } from '../../desktop/work-sessions.ts'
+import { digest } from '../../security/identity.ts'
 import { filesNamed } from '../app-files.ts'
 import type { Observation } from '../turn.ts'
 import type { Running } from '../turn.ts'
@@ -118,11 +119,12 @@ export const showTools = ({ ctx }: Shared) => {
     const { a, p, input, work } = run
     if (!p) return refused('A browser tab needs an open project.')
     const { browse, pagesOf } = await import('../../browser/index.ts')
-    const answer = await browse(ctx, a, p, input.id, address)
-    if (!answer.target) return refused(answer.text)
+    // One request may open several pages. Each keeps its own when the request is sent again.
+    const answer = await browse(ctx, a, p, digest(input.id + '\n' + address).slice(0, 32), address)
+    if ('refused' in answer) return refused(answer.refused)
     work.page(address)
-    if (answer.waits) return { status: 'displayed', message: handedOver[answer.waits] }
-    const { tabId } = answer.target
+    const { tabId, waits } = answer
+    if (waits) return { status: 'displayed', message: handedOver[waits] }
     const tab = (await pagesOf(ctx, a, p)).find(({ id }) => id === tabId)
     // Asked for on a phone, it only appears among the tabs of the PC.
     if (tab) input.emit?.({ type: 'tab', tabId, quiet: true, url: tab.url, title: tab.title })
@@ -135,7 +137,7 @@ export const showTools = ({ ctx }: Shared) => {
     if (file.own) {
       const { openFile } = await import('../../browser/index.ts')
       const answer = await openFile(ctx, a, p, file.ref)
-      return answer.target ? openTab(run, answer.target.tabId) : refused(answer.text)
+      return 'refused' in answer ? refused(answer.refused) : openTab(run, answer.tabId)
     }
     const placed = p
       ? (await filesNamed(ctx, a, p, file.name)).find((one) => one.file.ref === file.ref)

@@ -102,11 +102,14 @@ test('days follow the configured time zone, weeks begin on Monday and what is pu
     assert.equal((await find(wrong)).status, 'refused')
 })
 
-test('R1: somebody who is no longer a member is not named at an issue', async (t) => {
+test('R1: somebody who is no longer a member is named nowhere', async (t) => {
   const { page, add, join, owner, base } = await setup(t)
   const mate = await join('다은')
   await add('원고', { assigneeIds: [owner.userId, mate] })
   assert.match(await page({ words: '원고' }), /다은/)
   await owner.api(base + '/members/' + mate, 'DELETE')
-  assert.doesNotMatch(await page({ words: '원고' }), /다은/)
+  const line = await page({ words: '원고' })
+  assert.doesNotMatch(line, /다은/)
+  // It stays visible that the issue still belongs to somebody.
+  assert.match(line, /somebody who left/)
 })

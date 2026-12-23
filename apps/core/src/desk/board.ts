@@ -41,6 +41,15 @@ function storedPayload(type: BoardCard['cardType'], payload: BoardCard['payload'
   return { refType: 'drive', refId: driveId(payload.refId) ? payload.refId : undefined }
 }
 
+/** What a stored card says of itself. How a file in Drive is called only its readers there know, so
+ * such a card goes by a name that fits all of them until `board` has asked for theirs. */
+export function cardData(type: string, stored: string) {
+  const data = JSON.parse(stored)
+  return type === 'live_ref' && data.refType === 'drive'
+    ? { refType: 'drive', title: tr('Google Drive document') }
+    : data
+}
+
 function unavailableDrive(code?: string) {
   return {
     refType: 'drive',

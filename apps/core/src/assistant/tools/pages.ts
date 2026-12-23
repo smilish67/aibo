@@ -1,7 +1,7 @@
 import type { AssistantLink } from '@aibo/protocol'
 import { sql } from '../../../db/connect.ts'
 import type { Context } from '../../contract.ts'
-import { visibleCard } from '../../desk/board.ts'
+import { board, cardData, visibleCard } from '../../desk/board.ts'
 import { documentText } from '../../desk/documents.ts'
 import { layoutOf, readView } from '../../desk/views.ts'
 import { stateName } from '../../work/catalog.ts'
@@ -11,7 +11,7 @@ import { message, type Seen } from '../../work/messages.ts'
 import { issueReading } from '../issue-reading.ts'
 import { scrub } from '../../secrets.ts'
 import { projectFacts } from '../project-facts.ts'
-import { at, clip, isSeen, issueSides, onScreen, partOf, size, textIn } from '../reading.ts'
+import { at, clip, isSeen, issueSides, onScreen, partOf, size, textIn, whoIs } from '../reading.ts'
 import type { Found } from '../app-files.ts'
 import { StaleReview } from '../materials.ts'
 import { wayOf, type Running } from '../turn.ts'
@@ -55,15 +55,6 @@ function textPart(name: string, text: string, from: number, link?: AssistantLink
 
 const gone = 'There is no such thing any more.'
 const closed = 'The user does not want this conversation to be read.'
-
-async function namesOf(ctx: Context, ids: string[]) {
-  const rows = ids.length
-    ? await ctx.db.rows<{ id: string; name: string }>(
-        sql`SELECT id,name FROM users WHERE id IN (${list([...new Set(ids)])})`
-      )
-    : []
-  return new Map(rows.map((row) => [row.id, scrub(row.name)]))
-}
 
 /** Where an issue came from, and whether its words may be shown. An issue from a private room
  * carries words that were said there, so they need the same yes as the room. */
@@ -121,7 +112,7 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
     module?: string
   }
   const { from: comesFrom, hidden } = await source(ctx, run, row.id, row.projectId, thing.name)
-  const people = await namesOf(ctx, row.assigneeIds)
+  const assignee = await whoIs(db, a, row.assigneeIds)
   const sizes = new Map(
     sides.files
       ? (
@@ -141,7 +132,7 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
       row.archivedAt && 'Archived'
     ]),
     dot([
-      'Who: ' + (row.assigneeIds.map((id) => people.get(id)).join(', ') || 'nobody'),
+      'Who: ' + (row.assigneeIds.map(assignee).join(', ') || 'nobody'),
       labels.length > 0 && 'Labels: ' + labels.map((l) => scrub(l.name)).join(', ')
     ]),
     sides.parent && 'Part of: ' + sides.parent,
@@ -163,10 +154,14 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
   if (hidden) body.push(hidden)
   else {
     if (row.descriptionMd) body.push(scrub(row.descriptionMd))
-    const comments = await db.rows<{ author: string | null; type: string; at: string; text: string }>(
-      sql`SELECT u.name AS author,c.author_type AS type,c.created_at AS at,c.body_md AS text
-        FROM issue_comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.issue_id=${row.id}
-        ORDER BY c.created_at DESC,c.id LIMIT 20`
+    const comments = await db.rows<{ author: string; type: string; at: string; text: string }>(
+      sql`SELECT author_id AS author,author_type AS type,created_at AS at,body_md AS text
+        FROM issue_comments WHERE issue_id=${row.id} ORDER BY created_at DESC,id LIMIT 20`
+    )
+    const writer = await whoIs(
+      db,
+      a,
+      comments.map((c) => c.author)
     )
     const [{ total }] = await db.rows<{ total: number }>(
       sql`SELECT CAST(count(*) AS INTEGER) AS total FROM issue_comments WHERE issue_id=${row.id}`
@@ -182,7 +177,7 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
             .reverse()
             .map(
               (c) =>
-                `${c.type === 'aibo' ? 'you' : scrub(c.author ?? '')} ${at(c.at)}: ${indented(scrub(c.text))}`
+                `${c.type === 'aibo' ? 'you' : writer(c.author)} ${at(c.at)}: ${indented(scrub(c.text))}`
             )
         ].join('\n')
       )
@@ -231,7 +226,8 @@ export async function cardPart(ctx: Context, run: Running, thing: Thing, from: n
       WHERE b.id=${thing.id} AND b.project_id=${p} AND b.removed_at IS NULL AND ${visibleCard(a)}`
   )
   if (!row) return nothing(thing.name, gone)
-  const data = JSON.parse(row.payload)
+  const data = cardData(row.type, row.payload)
+  if (data.refType === 'drive') return drivePart(ctx, run, thing, from)
   // What the person keeps to themselves leaves the PC only with their word.
   const shared = !Number(row.personal)
   if (
@@ -245,6 +241,18 @@ export async function cardPart(ctx: Context, run: Running, thing: Thing, from: n
     : [data.status, data.summary, data.text, data.url]
   const text = [...new Set(words.filter((w) => typeof w === 'string' && w.trim()))].join('\n')
   return textPart(thing.name, scrub(text) || 'There is no text on this card.', from, linkTo(thing, p))
+}
+
+/** A file in Drive says as much as the account of this person may see of it. */
+async function drivePart(ctx: Context, run: Running, thing: Thing, from: number): Promise<Part> {
+  const { a, p, input } = run
+  const [card] = await board(ctx, a, p, true, [thing.id])
+  if (!card) return nothing(thing.name, gone)
+  const { title, status, summary, url } = card.payload as Record<string, string | undefined>
+  if (url && !(await input.reading.permit('file', [{ id: thing.id, name: title! }])))
+    return nothing(thing.name, 'The user does not want it to be read.')
+  const text = [title, status, summary, url].filter(Boolean).join('\n')
+  return textPart(thing.name, scrub(text), from, linkTo(thing, p))
 }
 
 export async function filePart(run: Running, name: string, found: Found, from: number) {
@@ -281,9 +289,9 @@ export async function pictureParts(run: Running, files: Found[]) {
   return parts
 }
 
-const written = (row: Seen, a: Running['a'], names: Map<string, string>) =>
+const written = (row: Seen, a: Running['a'], nameOf: (id: string) => string) =>
   [
-    `${row.authorType === 'aibo' ? 'you' : row.authorId === a.user.id ? 'the user' : names.get(row.authorId)} ${at(row.createdAt)} (${row.id}): ${indented(clip(row.contentMd, 6000))}`,
+    `${row.authorType === 'aibo' ? 'you' : row.authorId === a.user.id ? 'the user' : nameOf(row.authorId)} ${at(row.createdAt)} (${row.id}): ${indented(clip(row.contentMd, 6000))}`,
     row.quote && `  answers: ${indented(clip(row.quote.excerpt, 160))}`,
     row.attachments.length &&
       '  files: ' + row.attachments.map((f) => `${scrub(f.filename)} (${f.id})`).join(', '),
@@ -324,11 +332,12 @@ export async function talkPart(
     const row = await message(ctx.db, a, id).catch(() => undefined)
     if (row) rows.push(row)
   }
-  const names = await namesOf(
-    ctx,
+  const nameOf = await whoIs(
+    ctx.db,
+    a,
     rows.map((row) => row.authorId)
   )
-  const lines = rows.map((row) => written(row, a, names))
+  const lines = rows.map((row) => written(row, a, nameOf))
   return {
     name,
     link: root
@@ -383,16 +392,10 @@ export async function canvasPart(ctx: Context, run: Running, from: number): Prom
 export async function screenPart(ctx: Context, run: Running): Promise<Part> {
   const { a, p, input } = run
   const lines: string[] = []
-  const looking = input.subject && (await onScreen(ctx, a, p, input.subject))
-  if (typeof looking === 'string') lines.push('Looking at: ' + looking)
-  else if (looking)
-    lines.push(
-      'Looking at: ' +
-        Object.entries(looking)
-          .filter(([, value]) => value)
-          .map(([key, value]) => `${key.replaceAll('_', ' ')} ${value}`)
-          .join(' · ')
-    )
+  const looking = Object.entries(input.subject ? await onScreen(ctx, a, p, input.subject) : {})
+    .filter(([, value]) => value)
+    .map(([key, value]) => `${key.replaceAll('_', ' ')} ${value}`)
+  if (looking.length) lines.push('Looking at: ' + looking.join(' · '))
   if (input.blockIds.length) {
     const chosen = new Set(input.blockIds)
     const cards = (await layoutOf(ctx, a, p)).filter((card) => chosen.has(card.id))

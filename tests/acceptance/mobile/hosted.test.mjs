@@ -83,7 +83,7 @@ test('The phone app of a server with accounts', { timeout: 60000 }, async (t) =>
   await button('기억').tap()
   const kept = page.locator('.kept')
   await kept.locator('summary').tap()
-  await expect(kept.locator('.chips span')).toHaveText(['보기 화면'])
+  await expect(kept.locator('.chips span')).toHaveText(['뷰'])
   await expect(kept.getByRole('list', { name: '본 것' })).toContainText('표로 보여 줘')
   await page.reload()
   await button(/^오늘/).tap()

@@ -5,6 +5,7 @@ import type { Actor } from '../../contract.ts'
 import { stateName } from '../../work/catalog.ts'
 import { list } from '../../work/common.ts'
 import { issueLink } from '../issue-link.ts'
+import { whoIs } from '../reading.ts'
 import { scrub } from '../../secrets.ts'
 
 // One issue in one line. What Aibo is told at the start, finds, and gets back after a change looks
@@ -61,11 +62,15 @@ export async function issueRows(
   const [{ total }] = await db.rows<{ total: number }>(
     sql`SELECT CAST(count(*) AS INTEGER) AS total ${scope}`
   )
-  const names = rows.length
-    ? await db.rows<{ issue: string; name: string }>(sql`SELECT n.issue_id AS issue,u.name
-        FROM issue_assignees n JOIN users u ON u.id=n.user_id
-        WHERE n.issue_id IN (${list(rows.map((row) => row.id))}) ORDER BY n.position,u.name`)
+  const assigned = rows.length
+    ? await db.rows<{ issue: string; id: string }>(sql`SELECT issue_id AS issue,user_id AS id
+        FROM issue_assignees WHERE issue_id IN (${list(rows.map((row) => row.id))}) ORDER BY position,user_id`)
     : []
+  const nameOf = await whoIs(
+    db,
+    a,
+    assigned.map((one) => one.id)
+  )
   return {
     total,
     rows: rows.map(({ assignee, archivedAt, ...row }) => ({
@@ -73,7 +78,7 @@ export async function issueRows(
       ...(archivedAt ? { archived: true } : {}),
       title: scrub(row.title),
       state: stateName(row.state),
-      people: names.filter((n) => n.issue === row.id).map((n) => scrub(n.name))
+      people: assigned.filter((one) => one.issue === row.id).map((one) => nameOf(one.id))
     }))
   }
 }

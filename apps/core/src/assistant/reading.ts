@@ -1,9 +1,11 @@
 import type { AssistantSubject } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { localDay, localTime } from '../apps/clock.ts'
 import type { Actor, Context } from '../contract.ts'
 import { injection } from '../security/approvals.ts'
 import type { Way } from '../agents/session.ts'
+import { visibleCard } from '../desk/board.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
 import { mentioned } from '../work/buzz.ts'
 import { stateName } from '../work/catalog.ts'
@@ -45,14 +47,17 @@ export const size = (bytes: number) =>
       ? Math.round(bytes / 1024) + ' KB'
       : (bytes / 1048576).toFixed(1) + ' MB'
 
-async function people(db: Query, ids: string[]) {
+/** Who somebody is, for a line that names them. The app no longer names those who left either. */
+export async function whoIs(db: Query, a: Actor, ids: string[]) {
   const wanted = [...new Set(ids)]
   const rows = wanted.length
     ? await db.rows<{ id: string; name: string }>(
-        sql`SELECT id,name FROM users WHERE id IN (${list(wanted)})`
+        sql`SELECT u.id,u.name FROM users u JOIN workspace_members w ON w.user_id=u.id
+          WHERE w.workspace_id=${a.workspaceId} AND u.id IN (${list(wanted)})`
       )
     : []
-  return new Map(rows.map((row) => [row.id, scrub(row.name)]))
+  const names = new Map(rows.map((row) => [row.id, scrub(row.name)]))
+  return (id: string) => names.get(id) ?? 'somebody who left'
 }
 
 /** The rest of an issue that a person sees at its side: files, links and the issues around it. */
@@ -96,37 +101,47 @@ export async function issueSides(ctx: Context, row: Detailed) {
   )
 }
 
-/** What the person has open, by the name they read there. */
+/** What the person has open, by the name they read there. Where several may be called that, its id
+ * says which one. */
 export async function onScreen(ctx: Context, a: Actor, p: string, subject: AssistantSubject) {
   const one = async (query: ReturnType<typeof sql>) =>
-    scrub((await ctx.db.one<{ name: string }>(query).catch(() => undefined))?.name ?? '').slice(
-      0,
-      200
-    ) || undefined
-  if (subject.kind === 'issue')
+    (await ctx.db.one<{ name: string | null }>(query).catch(() => undefined))?.name
+  const { kind, id } = subject
+  if (kind === 'issue')
     return {
       issue:
-        (await one(
-          sql`SELECT issue_key || ' ' || title AS name FROM active_issues WHERE id=${subject.id} AND project_id=${p}`
-        )) ?? 'visible'
+        title(
+          await one(
+            sql`SELECT issue_key || ' ' || title AS name FROM active_issues WHERE id=${id} AND project_id=${p}`
+          )
+        ) ?? 'visible'
     }
-  if (subject.kind === 'document')
+  if (kind === 'thread')
     return {
-      document:
-        await one(sql`SELECT d.title AS name FROM project_documents d JOIN board_cards b ON b.id=d.card_id
-        WHERE d.card_id=${subject.id} AND b.project_id=${p} AND b.personal=0`)
+      thread_in_channel: title(
+        await one(sql`SELECT c.name FROM messages m JOIN channels c ON c.id=m.channel_id
+          WHERE m.id=${id} AND ${visible(a)}`)
+      ),
+      message: id
     }
-  if (subject.kind === 'channel')
-    return {
-      channel: await one(sql`SELECT c.name FROM channels c WHERE c.id=${subject.id} AND ${visible(a)}`)
-    }
-  if (subject.kind === 'thread')
-    return {
-      thread_in_channel: await one(sql`SELECT c.name FROM messages m JOIN channels c ON c.id=m.channel_id
-        WHERE m.id=${subject.id} AND ${visible(a)}`),
-      message: subject.id
-    }
-  return subject.kind
+  const name = title(
+    kind === 'channel'
+      ? await one(sql`SELECT c.name FROM channels c WHERE c.id=${id} AND ${visible(a)}`)
+      : kind === 'document'
+        ? await one(sql`SELECT d.title AS name FROM project_documents d JOIN board_cards b ON b.id=d.card_id
+            WHERE d.card_id=${id} AND b.project_id=${p} AND b.personal=0`)
+        : await reportTitle(ctx, a, p, id)
+  )
+  return name === undefined ? {} : { [kind]: name, id }
+}
+const title = (name: string | null | undefined) =>
+  name === undefined ? undefined : scrub(name ?? '').slice(0, 200) || tr('Untitled')
+async function reportTitle(ctx: Context, a: Actor, p: string, id: string) {
+  const row = await ctx.db.one<{ payload: string }>(
+    sql`SELECT b.payload_json AS payload FROM board_cards b WHERE b.id=${id} AND b.project_id=${p}
+      AND b.card_type='artifact' AND b.removed_at IS NULL AND ${visibleCard(a)}`
+  )
+  return row && String(JSON.parse(row.payload).title ?? '')
 }
 
 export async function whatsNew(
@@ -243,14 +258,15 @@ async function unreadMessages(ctx: Context, a: Actor, which: ReturnType<typeof s
     WHERE ${visible(a)} AND ${which} AND c.archived_at IS NULL AND m.deleted_at IS NULL
     AND m.author_id<>${a.user.id} AND r.unread_count>0 AND (l.created_at IS NULL OR m.created_at>l.created_at)
     ORDER BY m.created_at DESC LIMIT 40`)
-  const names = await people(
+  const nameOf = await whoIs(
     ctx.db,
+    a,
     rows.map((row) => row.author)
   )
   return rows.map((row) => ({
     id: row.id,
     channel: row.room,
-    from: row.type === 'aibo' ? 'you' : names.get(row.author),
+    from: row.type === 'aibo' ? 'you' : nameOf(row.author),
     at: at(row.at),
     text: clip(row.text, 400),
     ...(row.mention ? { speaks_to_the_user: true } : {}),

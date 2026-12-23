@@ -14,6 +14,7 @@ import { installWork } from '../src/work/index.ts'
 import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 import { excel } from './office-files.ts'
+import { serverLive } from './server-live.ts'
 
 test(
   'R1: the assistant reads only what is still available to the person',
@@ -364,6 +365,37 @@ test(
     })
   }
 )
+
+test('R1: whoever left is named nowhere, although what they wrote stays', async (t) => {
+  const { ask, owner, member, room, project, base, origin } = await serverLive(t)
+  const mate = await member()
+  const open = await room('공개', 'public')
+  const issue = await owner.api(project + '/issues', 'POST', { title: '원고', assigneeIds: [mate.id] })
+  const write = async (path: string, body: object) => {
+    const response = await fetch(origin + path, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', cookie: mate.cookie },
+      body: JSON.stringify(body)
+    })
+    assert.equal(response.status, 200)
+  }
+  await write(open.path, { clientMsgId: randomUUID(), contentMd: '교정지를 보냈어요' })
+  await write(base + '/issues/' + issue.id + '/comments', { bodyMd: '2장까지 봤어요' })
+  const look = async () =>
+    (
+      await ask([
+        ['read', { things: [issue.issueKey, '#공개'] }],
+        ['find', { words: '교정지' }],
+        ['whats_new', {}]
+      ])
+    ).told
+  assert.match(await look(), /지은/)
+  await owner.api(base + '/members/' + mate.id, 'DELETE')
+  const told = await look()
+  assert.doesNotMatch(told, /지은/)
+  for (const words of [/교정지를 보냈어요/, /2장까지 봤어요/, /somebody who left/])
+    assert.match(told, words)
+})
 
 test('S1: line breaks between a password label and its value do not uncover the value', () => {
   assert.equal(scrub('비밀번호:\n  Fable!98\n다음 줄'), '비밀번호:\n  [가림]\n다음 줄')

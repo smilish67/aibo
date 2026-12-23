@@ -12,6 +12,7 @@ import { embedded } from '../desktop/host.ts'
 import { access, lockProject, projectKeys, projectRoot } from './access.ts'
 import {
   announceCard,
+  cardData,
   covers,
   grow,
   insertCard,
@@ -211,7 +212,7 @@ export async function layoutOf(ctx: Context, actor: Actor, project: string) {
       AND d.archived_at IS NULL AND ${visibleCard(actor)} ORDER BY b.created_at,b.id LIMIT 200`
   )
   return rows.map((r) => {
-    const stored = JSON.parse(r.payload)
+    const stored = cardData(r.type, r.payload)
     const window = r.type === 'live_ref' && stored.refType === 'window'
     const data = window ? currentWindow(ctx, actor, stored) : stored
     return {

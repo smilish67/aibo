@@ -274,9 +274,9 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       if (saved) emit?.({ type: 'tab', tabId: tab.id, quiet: true, ...saved })
     }
     async function add(url: string) {
-      const { target, text } = await addPage(ctx, a, p, url)
-      if (!target) return { text }
-      const tab = { id: target.tabId, url, title: host(url).slice(0, 160) }
+      const added = await addPage(ctx, a, p, url)
+      if ('refused' in added) return added
+      const tab = { id: added.tabId, url, title: host(url).slice(0, 160) }
       emit?.({ type: 'tab', tabId: tab.id, quiet: true, url, title: tab.title })
       return { tab }
     }
@@ -338,7 +338,7 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       work.step({ ...step, done: false })
       if (!tab) {
         const made = await add(address)
-        if (!made.tab) return stop(refused(made.text))
+        if ('refused' in made) return stop(refused(made.refused))
         tab = made.tab
       }
       const now = hold(tab, whose.site, fresh)
@@ -478,7 +478,9 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       for (const url of done.opened) {
         const made = await add(url)
         said.push(
-          made.tab ? `It opened a new tab: page ${short(made.tab.id)} ${url.slice(0, 300)}` : made.text
+          'refused' in made
+            ? made.refused
+            : `It opened a new tab: page ${short(made.tab.id)} ${url.slice(0, 300)}`
         )
       }
       if (done.error) return failed('The page it leads to did not load.')

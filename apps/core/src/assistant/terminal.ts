@@ -11,7 +11,8 @@ import { getArea } from '../desk/areas.ts'
 import { getTabs, saveTabs } from '../desk/tabs.ts'
 import { embedded, operator } from '../desktop/host.ts'
 
-/** The tab that now shows a terminal, or why there is none. */
+/** The tab that now shows a terminal, or why there is none. The reason is for the agent, who tells
+ * the person in their own words. */
 type Opened = { tabId: string; startShell: boolean } | { refused: string }
 /** Brings the one terminal of the project to the front, or makes one. */
 export type OpenTerminal = (a: Actor, p: string, signal?: AbortSignal) => Promise<Opened>
@@ -22,8 +23,8 @@ type Pair = {
   verify(id: string): Promise<void>
 }
 const refuse = (text: string) => ({ refused: text })
-const stale = () => refuse(tr('The terminal changed or ended. Look at the list again.'))
-const full = () => refuse(tr("There is no room for more tabs. Close one you don't use and ask again."))
+const stale = () => refuse('The terminal changed or ended meanwhile. Try once more.')
+const full = () => refuse('There is no room for more tabs. The user has to close one they do not use.')
 const localShell = (t: Tab) =>
   t.kind === 'terminal' &&
   !t.anchorId &&
@@ -74,11 +75,12 @@ export function installTerminal(
     await authorize(db, a, p, signal)
     const local = embedded()
     const folder = local ? await localFolder(db, a, p) : undefined
-    if (local && !folder) return refuse(tr('Check the working folder on this PC.'))
+    if (local && !folder)
+      return refuse("This work area has no folder on this PC, or it can't be opened.")
     if (!local && a.areaId && a.areaId !== 'main')
-      return refuse(tr('The connected Orca works only in the main work area.'))
+      return refuse('The connected Orca works only in the main work area.')
     const peer = local ? undefined : paired(a, p)
-    if (!local && !peer) return refuse(tr('No Orca is connected to this project.'))
+    if (!local && !peer) return refuse('No Orca is connected to this project.')
     async function check(tx: Query) {
       await authorize(tx, a, p, signal)
       if (
@@ -98,7 +100,7 @@ export function installTerminal(
     await check(db)
     const space = await getTabs(db, a, p)
     const ids = peer ? await peer.list() : space.tabs.filter(localShell).map((t) => t.id)
-    if (ids.length > 1) return refuse(tr('There are several terminals. Which one shall I open?'))
+    if (ids.length > 1) return refuse('There are several terminals.')
     const [selected] = ids
     const match = (tab: Tab) =>
       selected &&
@@ -126,9 +128,7 @@ export function installTerminal(
       if (!existing && next.tabs.length >= 128)
         return session && !selected
           ? refuse(
-              tr(
-                'The Orca session was made, but there is no room for more tabs. Close one and choose the session from the list.'
-              )
+              'The Orca session was made, but there is no room for its tab. The user has to close one and choose the session from the list.'
             )
           : full()
       const tabId = existing?.id ?? randomUUID()
@@ -148,7 +148,7 @@ export function installTerminal(
   }
 
   return async (a, p, signal) => {
-    if (pending.has(p)) return refuse(tr('A terminal is just being opened in this project.'))
+    if (pending.has(p)) return refuse('A terminal is just being opened in this project.')
     pending.add(p)
     try {
       return await run(a, p, signal)
@@ -169,7 +169,7 @@ export function installTerminal(
         ].includes(code)
       )
         return refuse(
-          tr("Orca didn't confirm the result. Look at the list of sessions before opening it again.")
+          "Orca didn't confirm the result. The user should look at the list of sessions before it is opened again."
         )
       throw error
     } finally {

@@ -30,12 +30,8 @@ type Session = {
 }
 /** What the person has to do on a page before it goes on. */
 type Waits = 'login' | 'code' | 'nothing'
-type Opened = {
-  /** Why there is no tab, or what happened to it. */
-  text: string
-  target?: { tabId: string }
-  waits?: Exclude<Waits, 'nothing'>
-}
+/** The tab, or why there is none. The reason is for the agent, who tells the person in their own words. */
+type Opened = { tabId: string; waits?: Exclude<Waits, 'nothing'> } | { refused: string }
 const form = z.strictObject({ tabId: Id, deviceId: Id.optional() })
 type BrowserTools = {
   allowed: Set<string>
@@ -51,6 +47,8 @@ type BrowserTools = {
   waiting: (anchorId: string, url: string) => Waits | undefined
 }
 const handlers = new WeakMap<Context, BrowserTools>()
+
+const noRoom = { refused: 'There is no room for more tabs. The user has to close one they do not use.' }
 
 // These places are handled by the shell, not by a page of the web.
 const shellTabs = ['board', 'issues', 'channels']
@@ -85,14 +83,13 @@ export async function openFile(ctx: Context, a: Actor, p: string, path: string):
     const space = await getTabs(tx, a, p)
     let tab = space.tabs.find((t) => t.kind === 'file' && t.url === url)
     if (!tab) {
-      if (space.tabs.length >= 128)
-        return { text: tr("There is no room for more tabs. Close one you don't use and ask again.") }
+      if (space.tabs.length >= 128) return noRoom
       tab = { id: randomUUID(), kind: 'file', url, title: path.split(/[/\\]/).pop()!.slice(0, 160) }
       space.tabs.push(tab)
     }
     space.activeTabId = tab.id
     await saveTabs(tx, a, p, TabSpace.parse(space))
-    return { text: tr('Opened the file as a tab.'), target: { tabId: tab.id } }
+    return { tabId: tab.id }
   })
 }
 
@@ -148,9 +145,8 @@ async function localTab(ctx: Context, a: Actor, p: string, raw: string, quiet = 
   const url = pageAddress(ctx, raw)
   if (!url)
     return {
-      text: tr(
-        "This address can't be opened. Send one ordinary outside HTTP or HTTPS address without credentials or a query."
-      )
+      refused:
+        "This address can't be opened. It has to be an ordinary HTTP or HTTPS address without sign-in details, and not a page of this app."
     }
   await ctx.security.guard(a, {
     tier: 1,
@@ -173,21 +169,17 @@ async function localTab(ctx: Context, a: Actor, p: string, raw: string, quiet = 
     })
     const tabId = existing?.id ?? randomUUID()
     if (!existing) {
-      if (space.tabs.length >= 128)
-        return { text: tr("There is no room for more tabs. Close one you don't use and ask again.") }
+      if (space.tabs.length >= 128) return noRoom
       space.tabs.push({ id: tabId, kind: 'web', url: url.href, title: url.hostname.slice(0, 160) })
     }
     if (!quiet) space.activeTabId = tabId
     await saveTabs(tx, a, p, TabSpace.parse(space))
-    return {
-      text: existing ? tr('Chose the web tab that is open.') : tr('Added a web tab on this PC.'),
-      target: { tabId }
-    }
+    return { tabId }
   })
 }
 
 /** A server has a browser of its own for the sites its owner allowed. Every other address, and
- * every address on a PC, becomes a tab. The id of the request names what is made. */
+ * every address on a PC, becomes a tab. The id names what is made, so the same one opens no second. */
 export async function browse(
   ctx: Context,
   a: Actor,
@@ -221,7 +213,7 @@ async function ownPage(
     u.password ||
     u.href.length > 4096
   )
-    return { text: tr('Use a web address without sign-in details or search parameters.') }
+    return { refused: 'Use a web address without sign-in details or search parameters.' }
   const tabId = 'web-' + id
   await ctx.security.guard(a, {
     tier: 1,
@@ -230,8 +222,7 @@ async function ownPage(
     label: tr('Open a web tab in the session')
   })
   const current = await getTabs(ctx.db, a, p)
-  if (current.tabs.length >= 128 && !current.tabs.some((t) => t.id === tabId))
-    return { text: tr("There is no room for more tabs in the project. Close one you don't use first.") }
+  if (current.tabs.length >= 128 && !current.tabs.some((t) => t.id === tabId)) return noRoom
   const entry = await createAnchor(
     ctx,
     a,
@@ -261,12 +252,7 @@ async function ownPage(
   })
   const waits =
     server.waiting(entry.id, u.href) ?? (await load(ctx, server, a, p, entry.id, tabId, u.href))
-  return {
-    // The page speaks for itself. Words are for when there is none.
-    text: '',
-    target: { tabId },
-    ...(waits === 'nothing' ? {} : { waits })
-  }
+  return { tabId, ...(waits === 'nothing' ? {} : { waits }) }
 }
 
 /** Loads the page and hands it to the person when it asks for them. */
