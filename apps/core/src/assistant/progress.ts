@@ -53,13 +53,13 @@ export function feedback(ctx: Context) {
     issued.clear()
     pending.clear()
   })
-  function speak(scope: string, text: string, emit?: Emit, privateSource = false, original?: string) {
+  function speak(scope: string, text: string, emit?: Emit, original?: string) {
     if (!emit) return
     const speechId = randomUUID()
     if (issued.size >= 400) issued.delete(issued.keys().next().value!)
     issued.set(speechId, {
       scope,
-      text: privateSource ? '' : (original ?? text),
+      text: original ?? text,
       expires: Date.now() + expires
     })
     emit({ type: 'speak', speechId, text, ...(original ? { original } : {}) })

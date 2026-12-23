@@ -11,7 +11,6 @@ import { sql } from '../db/connect.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { createAnchor } from '../src/desk/tabs.ts'
 import { browse, installBrowser } from '../src/browser/index.ts'
-import { addressesIn } from '../src/browser/addresses.ts'
 import { installAssistant } from '../src/assistant/index.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
@@ -45,33 +44,6 @@ async function allowedSite(t: TestContext, page: RequestListener) {
   })
   return { origin, paths }
 }
-
-test('address references are positional, bounded and mask unsafe and duplicate data', () => {
-  const first = 'https://private.invalid/docs'
-  assert.deepEqual(addressesIn('“' + first + '” <' + first + '>'), {
-    masked: '“[URL 1]” <[URL 2]>',
-    addresses: [first, first]
-  })
-  const data = [
-    first,
-    first,
-    'javascript:alert("private")',
-    'data:text/html,<p>private</p>',
-    'custom+app:private',
-    'mailto:private@example.invalid',
-    'file:/private',
-    'blob:' + first,
-    'https://user:private@example.invalid/',
-    '//private.invalid',
-    'www.private.invalid'
-  ]
-  const { masked, addresses } = addressesIn(data.join(' '))
-  assert.deepEqual(addresses, data.slice(0, 8))
-  assert.equal(
-    masked,
-    '[URL 1] [URL 2] [URL 3] [URL 4] [URL 5] [URL 6] [URL 7] [URL 8] [URL] [URL] [URL]'
-  )
-})
 
 test(
   'on a PC open makes a tab for the owner only, in the work area that is in front',

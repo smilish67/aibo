@@ -78,6 +78,19 @@ export async function membership(
   return { user: p.user, deviceId: p.deviceId, workspaceId, role: member.role }
 }
 
+/** The person is still who they were when they asked, and still signed in on that device. */
+export async function activeSession(ctx: Context, a: Actor, p: string) {
+  const principal = await membership(ctx.db, a, a.workspaceId, true, p || undefined)
+  if (principal.role !== a.role) fail(403, 'membership_changed')
+  const now = new Date().toISOString()
+  if (
+    !(await ctx.db.one(
+      sql`SELECT 1 FROM auth_sessions WHERE user_id=${a.user.id} AND device_id=${a.deviceId} AND expires_at>${now}`
+    ))
+  )
+    fail(401, 'unauthenticated')
+}
+
 export function identity({ app, db, dataRoot }: Context, revoke: (deviceId: string) => void) {
   installPcWelcome({ app, db, dataRoot }, revoke)
   app.addHook('onReady', async () => phoneAccess({ app })?.onRevoke(revoke))

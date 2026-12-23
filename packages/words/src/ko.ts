@@ -1807,6 +1807,8 @@ export const ko: Words = {
   'No messages yet.': '아직 메시지가 없어요.',
   'No model is connected. Choose one in the settings of Aibo.':
     '연결된 모델이 없어요. 아이보 설정에서 사용할 모델을 선택해 주세요.',
+  'No model is connected. Whoever runs the server has to connect one.':
+    '연결된 모델이 없어요. 서버를 관리하는 분이 모델을 연결해야 해요.',
   'No name yet': '이름 미정',
   'No new questions.': '새 질문이 없어요.',
   'No open issues have a due date.': '마감일이 있는 미해결 이슈가 없어요.',

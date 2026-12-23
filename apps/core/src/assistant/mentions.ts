@@ -9,9 +9,9 @@ import { writableChannel } from '../work/buzz.ts'
 import { issueLinks } from '../work/buzz-links.ts'
 import { getChannel, list } from '../work/common.ts'
 import { assistantMention as mention } from '../work/messages.ts'
-import { holdsSecret } from '../secrets.ts'
+import { activeCharacter, askAibo } from '../agents/aibo.ts'
+import { holdsSecret, scrub } from '../secrets.ts'
 import { wasHidden } from './hidden.ts'
-import type { Inference } from './model.ts'
 
 // Apply the disclosure boundary to the whole field before truncation. Never
 // serialize a Message, actor, attachment contents or internal row identifier.
@@ -212,12 +212,40 @@ async function linkedPreview(tx: Query, a: Actor, p: string, channel: string, ke
   return { id: row.id, text: key + ' · 「' + title + '」 · ' + state }
 }
 
+/** How the app asks the model about a channel. Nothing when there is none, or it did not answer. */
+export function channelModel(ctx: Context) {
+  let asking = 0
+  return async (a: Actor, step: string, request: string, references: string[]) => {
+    // A busy channel must not start any number of agents.
+    if (asking >= 4) return null
+    asking++
+    try {
+      const character = await activeCharacter(ctx, a)
+      const answer = await askAibo(
+        ctx,
+        a,
+        [
+          scrub(`You are ${character?.name || 'Aibo'}.\n${character?.persona_prompt ?? ''}`).trim(),
+          step,
+          JSON.stringify({ request: scrub(request), references: references.map(scrub) })
+        ].join('\n'),
+        { most: 40_000 }
+      )
+      return answer ?? null
+    } catch {
+      return null
+    } finally {
+      asking--
+    }
+  }
+}
+
 export async function mentionAnswer(
   ctx: Context,
   a: Actor,
   p: string,
   source: Message,
-  model: Inference
+  model: ReturnType<typeof channelModel>
 ) {
   const room = await ctx.db.transaction((tx) => scope(tx, a, p, source))
   if (!room) return tr(protectedRoom)
@@ -236,8 +264,7 @@ export async function mentionAnswer(
         return preview.text
       }
   }
-  const infer = (context: string, references: string[]) =>
-    model(a, { prompt, context, references, history: [], fallback: '' }).catch(() => null)
+  const infer = (step: string, references: string[]) => model(a, step, prompt, references)
 
   let selected: Selection = { scope: 'thread' }
   if (room.project) {

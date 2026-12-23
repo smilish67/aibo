@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { access, open, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join, relative, resolve } from 'node:path'
+import { delimiter, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { AgentChoice } from '@aibo/protocol'
-import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor } from '../contract.ts'
 
@@ -307,97 +306,6 @@ export async function git(host: string, folder: string, args: string[]) {
   return run(await gitCommand(host, folder, args), 60000)
 }
 
-async function localGitDirectory(folder: string) {
-  if (
-    !isAbsolute(folder) ||
-    (windows && /^[\\/]{2}/.test(folder)) ||
-    relative(folder, await realpath(folder))
-  )
-    throw Error('folder_changed')
-  const marker = join(folder, '.git')
-  const info = await lstat(marker).catch((error) => {
-    if (error.code !== 'ENOENT') throw error
-  })
-  if (!info) return
-  if (info.isDirectory()) return marker
-  // A linked worktree's private index must point back to this exact checkout.
-  if (!info.isFile() || info.size > 8192) throw Error('invalid_repository')
-  const path = /^gitdir: (.+)\r?\n?$/u.exec(await readFile(marker, 'utf8'))?.[1]
-  if (!path || (windows && /^[\\/]{2}/.test(path))) throw Error('invalid_worktree')
-  const directory = resolve(folder, path)
-  const back = join(directory, 'gitdir')
-  const link = await lstat(back)
-  if (!link.isFile() || link.size > 8192) throw Error('invalid_worktree')
-  if (relative(marker, resolve(directory, (await readFile(back, 'utf8')).trimEnd())))
-    throw Error('wrong_worktree')
-  return directory
-}
-
-export async function localGitStatus(folder: string) {
-  const directory = await localGitDirectory(folder)
-  if (!directory) return tr("This work area isn't a Git repository. Choose one with a repository.")
-  // Reading a split index refreshes its mtime even with --no-optional-locks.
-  if ((await readdir(directory)).some((name) => /^sharedindex\./i.test(name)))
-    return tr("The state of a repository with a split index can't be read without writing.")
-
-  // Explicit roots prevent parent discovery and core.worktree redirection. Do not
-  // load machine-wide commands or fetch missing objects from partial clones.
-  const env = {
-    ...cleanEnv(),
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_NO_LAZY_FETCH: '1',
-    GIT_ALLOW_PROTOCOL: '',
-    GIT_TERMINAL_PROMPT: '0'
-  }
-  const read = async (...args: string[]) => {
-    const command = await gitCommand('local', folder, [
-      '--no-optional-locks',
-      '--no-pager',
-      '--git-dir=.git',
-      '--work-tree=.',
-      '-c',
-      'status.submoduleSummary=false',
-      '-c',
-      'submodule.recurse=false',
-      ...args
-    ])
-    return execute(command, env, 10000)
-  }
-  // Even status can run clean/process filters while comparing tracked files.
-  // Inspect only key names, refusing indirection and executable filters.
-  const keys = await read('config', '--list', '--name-only', '--no-includes')
-  const unsafe =
-    /^(?:include(?:if)?\.|filter\.|extensions\.partialclone$|remote\..*\.promisor$|diff\..*\.(?:textconv|command)$|diff\.external$|core\.alternaterefscommand$)/im
-  if (unsafe.test(keys))
-    return tr("With the Git settings of this repository its state can't be read safely.")
-
-  const output = await read(
-    'status',
-    '--porcelain=v2',
-    '--untracked-files=all',
-    '--ignore-submodules=all',
-    '--no-ahead-behind'
-  )
-  if (!output) return tr('No changed files in the working tree. (without submodules)')
-  let staged = 0,
-    modified = 0,
-    untracked = 0,
-    conflicts = 0
-  // Porcelain v2 quotes embedded newlines and puts both rename paths on one line.
-  for (const line of output.split('\n')) {
-    if (line.startsWith('? ')) untracked++
-    else if (line.startsWith('u ')) conflicts++
-    else if (/^[12] [A-Z.][A-Z.] /.test(line)) {
-      if (line[2] !== '.') staged++
-      if (line[3] !== '.') modified++
-    } else throw Error('invalid_status')
-  }
-  return tr(
-    'Git (without submodules) · staged {staged} · changed {modified} · untracked {untracked} · conflicts {conflicts}',
-    { staged, modified, untracked, conflicts }
-  )
-}
 export async function worktreeDestination(host: string, path: string) {
   if (host === 'local') return path
   const dest = linuxPath(path, host)

@@ -2,7 +2,7 @@ import { sql } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { states } from '../work/catalog.ts'
 import { listAssistantChannels } from '../work/channel-service.ts'
-import { scrub } from './model.ts'
+import { scrub } from '../secrets.ts'
 
 type Row = Record<'id' | 'name', string> & Record<string, string | null>
 

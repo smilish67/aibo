@@ -3,14 +3,8 @@ import { fail } from '../contract.ts'
 export type TurnControl = {
   signal: AbortSignal
   overlapping: boolean
-  release: () => void
   current: () => boolean
 }
-
-// The planner receives this same signal even if provider setup and tool
-// preparation finish out of order. Its arrival order is not the user's order.
-const controls = new WeakMap<AbortSignal, TurnControl>()
-export const turnFor = (signal?: AbortSignal) => signal && controls.get(signal)
 
 type Queue = {
   foreground: number
@@ -39,12 +33,9 @@ export function conversationTurns() {
     const overlapping = queue.foreground > 0
     queue.latest = controller
     queue.running.add(controller)
-    // Transfer the slot directly to the oldest waiter. A delegated review
-    // remains cancellable but can release its slot before the work finishes.
-    let released = false
+    // Transfer the slot directly to the oldest waiter.
     function release() {
-      if (released || signal.aborted) return
-      released = true
+      if (signal.aborted) return
       const next = queue.waiting.shift()
       if (next) next()
       else queue.foreground--
@@ -61,16 +52,13 @@ export function conversationTurns() {
       const control = {
         signal,
         overlapping,
-        release,
         current: () => queue.latest === controller && !signal.aborted
       }
-      controls.set(signal, control)
       const result = await work(control)
       signal.throwIfAborted()
       return result
     } finally {
       release()
-      controls.delete(signal)
       queue.running.delete(controller)
       if (!queue.running.size && queues.get(scope) === queue) queues.delete(scope)
     }

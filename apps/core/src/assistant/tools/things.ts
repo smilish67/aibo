@@ -6,9 +6,9 @@ import { visibleCard } from '../../desk/board.ts'
 import { currentWindow } from '../../desk/windows.ts'
 import { rooms } from '../../work/buzz.ts'
 import { message } from '../../work/messages.ts'
-import { issueLink } from '../actions.ts'
+import { issueLink } from '../issue-link.ts'
 import { fileBy, filesNamed, type Found } from '../app-files.ts'
-import { scrub } from '../model.ts'
+import { scrub } from '../../secrets.ts'
 import type { Running } from '../turn.ts'
 
 // Whatever a person can point at, Aibo names the way that person does: DR-3, #design, "Launch plan",

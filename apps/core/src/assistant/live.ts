@@ -16,7 +16,7 @@ import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { citeSources, createDocument, mapsOf } from '../desk/documents.ts'
 import { viewsOf } from '../desk/views.ts'
-import { engineFor } from '../agents/aibo.ts'
+import { activeCharacter, engineFor } from '../agents/aibo.ts'
 import { addresses } from '../agents/lines.ts'
 import {
   createAgentSession,
@@ -30,16 +30,14 @@ import { embedded } from '../desktop/host.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
 import { callPages, inLanguage } from '../language.ts'
 import { googleHere } from '../security/google.ts'
+import { activeSession } from '../security/identity.ts'
 import { filesOn } from './app-files.ts'
-import type { Observation } from './brain-tools.ts'
 import { glance } from './glance.ts'
-import type { Answer } from './grounding.ts'
+import type { Answer } from './answer.ts'
 import { hands, handsAt, type Touch } from './hands.ts'
 import { handedOver, type Handed } from './materials.ts'
-import { scrub } from './model.ts'
-import { activeSession } from './perform.ts'
+import { scrub } from '../secrets.ts'
 import { onScreen, readFiles } from './reading.ts'
-import { substantial } from './reports.ts'
 import { researchers, type Research } from './research.ts'
 import { rules, writing } from './rules.ts'
 import { sessionNews, sessionsNow } from './session-tools.ts'
@@ -49,7 +47,14 @@ import { readable, speakingRules, speech, type Line } from './speech.ts'
 import { calledOff, stopped } from './stop.ts'
 import { toolbox } from './tools/index.ts'
 import { carry, refused as refuse, reveal, type Tool } from './tools/tool.ts'
-import { wayOf, type Entry, type LiveInput, type LiveOutcome, type Running } from './turn.ts'
+import {
+  wayOf,
+  type Entry,
+  type LiveInput,
+  type LiveOutcome,
+  type Observation,
+  type Running
+} from './turn.ts'
 import { installUndo } from './undo.ts'
 import { whyNot } from './why.ts'
 import { startWork, type StepKind } from './works.ts'
@@ -60,6 +65,11 @@ function shorten(command: string) {
   return command.replace(/\s+/g, ' ').trim().slice(0, 160)
 }
 const one = (text: string) => text.replace(/\s+/g, ' ')
+/** Too long, or too much laid out, to be read in the conversation. */
+const substantial = (text: string) =>
+  text.length > 380 ||
+  text.trim().split('\n').filter(Boolean).length > 5 ||
+  /^\s*(?:#{1,4} |\x60{3}|\|.*\|.*\|)/mu.test(text)
 
 /** Where a request works. A project without a folder still gets a private one. */
 async function workFolder(ctx: Context, a: Actor, p: string) {
@@ -111,16 +121,11 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     for (const entry of entries.values()) drop(entry)
   })
 
-  async function character(a: Actor) {
-    return ctx.db.one<{ id: string; name: string; persona_prompt: string }>(
-      sql`SELECT id,name,persona_prompt FROM characters WHERE workspace_id=${a.workspaceId} AND is_active=1`
-    )
-  }
   async function enter(a: Actor, p: string, scope: string) {
     const engine = await engineFor(ctx, a)
     if (!engine) return
     const [who, voice, place] = await Promise.all([
-      character(a),
+      activeCharacter(ctx, a),
       speaking(ctx, a),
       workFolder(ctx, a, p)
     ])
@@ -431,7 +436,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       if (spokenHere > 600) return
       spokenHere += line.text.length
       spoken++
-      feedback.speak(input.scope, line.text, emit, false, line.original)
+      feedback.speak(input.scope, line.text, emit, line.original)
     }
     let voice = speech(spokenIn, language(), say)
     const run: Running = {

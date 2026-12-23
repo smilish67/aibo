@@ -8,7 +8,7 @@ import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, membership } from '../security/identity.ts'
 import { engineFor } from '../agents/aibo.ts'
 import { connection } from '../agents/connection.ts'
-import { scrub, modelKey } from './model.ts'
+import { scrub } from '../secrets.ts'
 import { preferencePath, profileDevice, readPreference, replacePreference } from './preferences.ts'
 import type { Emit } from './progress.ts'
 
@@ -42,7 +42,6 @@ export type ReadSession = {
   permit: (scope: Category, additional?: string, about?: string) => Promise<boolean>
   /** The person said no for good. Then the app doesn't open one to pass it on either. */
   barred?: (scope: Category) => Promise<boolean>
-  enabled: () => Promise<boolean>
   valid: () => Promise<boolean>
   destination: () => Promise<string | undefined>
   /** The same, called off by this signal as well. */
@@ -56,6 +55,8 @@ type Ticket = {
 }
 
 type Target = { provider: string | null; key: string }
+const modelKey = (p: { agent: string; model: string; host: string }) =>
+  digest(JSON.stringify([p.host, p.agent, p.model]))
 const principal = (a: Actor) => digest(JSON.stringify([a.workspaceId, a.user.id, a.deviceId]))
 const display = (name: string) =>
   scrub(name)
@@ -174,7 +175,6 @@ export function installReadAccess(ctx: Context) {
       permit: (kind, additional, about) => permit(signal, kind, additional, about),
       barred: async (kind) => (await state(a)).controls[kind] === 'deny',
       valid: () => valid(signal),
-      enabled: async () => !!(await target(a)).provider,
       destination: async () => (allowed.size ? destination : undefined),
       until: at
     })
@@ -231,5 +231,5 @@ export function installReadAccess(ctx: Context) {
     }
     return at(signal)
   }
-  return Object.assign(turn, { settings: (actor: Actor) => state(actor) })
+  return turn
 }

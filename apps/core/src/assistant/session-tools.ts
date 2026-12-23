@@ -7,7 +7,7 @@ import { getTabs } from '../desk/tabs.ts'
 import { agentsFor } from '../desktop/settings.ts'
 import { providers } from '../desktop/host.ts'
 import { agentName, workSessions, type WorkSession } from '../desktop/work-sessions.ts'
-import type { Observation } from './brain-tools.ts'
+import type { Observation } from './turn.ts'
 
 // Long work belongs to an agent of its own, so that the conversation goes on. These are Aibo's
 // hands for that: give work, look, say something, end it.

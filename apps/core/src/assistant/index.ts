@@ -1,5 +1,3 @@
-import { visibility, type ScopeProof } from './source-history.ts'
-import { installDrafts } from './drafts.ts'
 import { installReadAccess } from './read-access.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
@@ -7,45 +5,41 @@ import { z } from 'zod'
 import {
   Id,
   spotlightDuration,
-  type BoardCard,
   type AssistantLink,
   AssistantSubject,
   InstructionResult
 } from '@aibo/protocol'
 import { tr } from '@aibo/words'
-import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
-import { access, projectRoot, audience, lockProject, inArea } from '../desk/access.ts'
-import { announceCard, board, insertCard } from '../desk/board.ts'
-import { digest, membership } from '../security/identity.ts'
+import { access, projectRoot, audience, inArea } from '../desk/access.ts'
+import { board } from '../desk/board.ts'
+import { activeSession, digest, membership } from '../security/identity.ts'
 import { message, replyToMention } from '../work/messages.ts'
-import { mentionAnswer } from './mentions.ts'
-import { inference, scrub, type Inference, type Dialogue } from './model.ts'
-import type { Answer } from './grounding.ts'
-import { StaleReview } from './reports.ts'
-import type { IssuePage } from './issue-briefing.ts'
-import { planner, type Planner } from './brain-tools.ts'
-import { answered, earlierAnswer, earlierTurns, installConversation, saveTurn } from './conversation.ts'
-import { perform, activeSession } from './perform.ts'
-import { feedback, conversationKey, respond, seat, type Emit } from './progress.ts'
-import { onlookers, type Seen } from './onlookers.ts'
-import { conversationTurns, type TurnControl } from './turns.ts'
-import { runDelegation } from './delegation.ts'
+import { activeCharacter } from '../agents/aibo.ts'
+import { connection } from '../agents/connection.ts'
 import { embedded, operator } from '../desktop/host.ts'
 import { PcError } from '../desktop/pc.ts'
 import { viaPhone } from '../desktop/door.ts'
 import { phoneAccess } from '../desktop/phone.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
-import { addressesIn } from '../browser/addresses.ts'
-import { installStyle } from './style.ts'
+import { scrub } from '../secrets.ts'
+import type { Answer } from './answer.ts'
+import { answered, earlierAnswer, earlierTurns, installConversation, saveTurn } from './conversation.ts'
+import { feedback, conversationKey, respond, seat, type Emit } from './progress.ts'
+import { onlookers, type Seen } from './onlookers.ts'
+import { conversationTurns, type TurnControl } from './turns.ts'
 import { installAsks } from './asks.ts'
 import { installSpeaking } from './speaking.ts'
 import { installPreviews } from './page-preview.ts'
 import { Touch } from './hands.ts'
 import { live } from './live.ts'
-import { connection } from '../agents/connection.ts'
 import { loadSkills } from './skills.ts'
 import { handedOver } from './subject.ts'
+import { channelModel, mentionAnswer } from './mentions.ts'
+import { StaleReview } from './materials.ts'
+import { noModel } from './why.ts'
+import type { OpenTerminal } from './terminal.ts'
+import type { Said } from './turn.ts'
 
 const prompt = z
   .string()
@@ -65,59 +59,13 @@ type Input = z.infer<typeof request> & {
   /** The app speaks to Aibo about something it looks after. Nobody asked anything. */
   news?: true
 }
-export type AssistantTools = Partial<import('./terminal.ts').TerminalTools> & {
-  read?: (a: Actor, p: string, task: 'status') => Promise<Answer | undefined>
-}
-async function writeMemo(
-  ctx: Context,
-  a: Actor,
-  p: string,
-  id: string,
-  payload: Record<string, unknown>
-) {
-  await ctx.security.guard(a, {
-    tier: 1,
-    action: 'board.add',
-    projectId: p,
-    label: tr('Add material to the board')
-  })
-  const result = await ctx.db.transaction(async (tx) => {
-    await lockProject(tx, p)
-    const prior = await tx.one<{ created_by: string; payload_json: string; card_type: string }>(
-      sql`SELECT created_by,card_type,payload_json FROM board_cards WHERE id=${id} AND project_id=${p}`
-    )
-    if (prior) {
-      if (
-        prior.created_by !== a.user.id ||
-        prior.card_type !== 'material' ||
-        prior.payload_json !== JSON.stringify(payload)
-      )
-        fail(409, 'idempotency_conflict')
-      return
-    }
-    return insertCard(tx, a, p, { id, cardType: 'material', payload })
-  })
-  if (result) await announceCard(ctx, a, result)
-  return {
-    text: tr('Left “{title}” on the board.', { title: String(payload.title) }),
-    links: [
-      {
-        kind: 'board' as const,
-        id,
-        projectId: p,
-        label: String(payload.title || tr('Note')).slice(0, 240)
-      }
-    ],
-    target: { tabId: 'board', blockId: id }
-  }
-}
 async function select(ctx: Context, a: Actor, p: string, ids: string[]) {
   const cards = await board(ctx, a, p)
   const entries = new Map(cards.map((c) => [c.id, c]))
   return ids.length ? [...new Set(ids)].map((id) => entries.get(id) ?? fail(404, 'unknown_card')) : cards
 }
 async function notify(ctx: Context, a: Actor, p: string, answer: Answer, requestId?: string) {
-  const { text, anchorId, target } = answer
+  const { text, target } = answer
   // The words reach every place where the person has this conversation open. Only the
   // place they were asked at follows Aibo around.
   const device = { ...audience(a), deviceId: a.deviceId }
@@ -128,8 +76,7 @@ async function notify(ctx: Context, a: Actor, p: string, answer: Answer, request
     links: answer.links,
     projectId: p,
     ...(a.areaId ? { areaId: a.areaId } : {}),
-    text,
-    anchorId
+    text
   })
   if (target)
     await ctx.security.publish(device, {
@@ -145,66 +92,39 @@ const signalled = (error: unknown) => (error as Error | undefined)?.name === 'Ab
 function prune<K, V>(map: Map<K, V>, max: number) {
   while (map.size > max) map.delete(map.keys().next().value!)
 }
-export function assistant(tools: AssistantTools = {}, engine?: Inference, decide?: Planner): Module {
+export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Module {
   return async (ctx) => {
-    const model = engine ?? inference(ctx)
-    const choose: Planner =
-      decide ??
-      (engine
-        ? async (a, d) => {
-            const text = await engine(a, {
-              prompt: d.prompt,
-              history: d.history,
-              context: d.style ?? '',
-              fallback: '',
-              references: []
-            })
-            return text ? { name: 'reply', text } : null
-          }
-        : planner(ctx))
     const readSession = installReadAccess(ctx)
     const playback = feedback(ctx)
-    const pages = new Map<string, { page: IssuePage; at: number }>()
-    const pageKey = (sid: string, reportId: string) => sid + '/report/' + reportId
-    const history = new Map<string, Dialogue['history']>()
-    const last = new Map<string, { link?: AssistantLink; page?: IssuePage; at: number }>()
+    const history = new Map<string, Said[]>()
+    const last = new Map<string, { link: AssistantLink; at: number }>()
     const cache = new Map<
       string,
-      { sid: string; hash: string; work?: Promise<Answer>; proof?: ScopeProof; expires: number }
+      { sid: string; hash: string; work?: Promise<Answer>; expires: number }
     >()
     const turns = conversationTurns()
     const ask = installAsks(ctx)
     const looking = onlookers()
     installSpeaking(ctx)
     installPreviews(ctx)
-    // A test supplies its own planner. Otherwise the agent itself is Aibo: on a PC the one its
-    // owner chose, on a server the model that is set for it.
-    const companion =
-      !decide && !engine && connection()
-        ? live(ctx, await loadSkills(undefined, !embedded()))
-        : undefined
+    // The agent itself is Aibo: on a PC the one its owner chose, on a server the model that is set
+    // for it.
+    const companion = connection() ? live(ctx, await loadSkills(undefined, !embedded())) : undefined
+    const askModel = channelModel(ctx)
     const closing = new Set<() => void>()
     ctx.app.addHook('preClose', async () => {
       for (const over of closing) over()
       turns.close()
     })
-    installStyle(ctx)
-    installDrafts(ctx)
-    installConversation(
-      ctx,
-      (actor, project) => {
-        const sid = conversationKey(actor, project)
-        turns.clear(sid)
-        choose.clear?.(sid)
-        companion?.clear(sid)
-        playback.clear(sid)
-        for (const v of cache.values()) if (v.sid === sid) v.work = undefined
-        history.delete(sid)
-        last.delete(sid)
-        for (const key of pages.keys()) if (key.startsWith(pageKey(sid, ''))) pages.delete(key)
-      },
-      readSession.settings
-    )
+    installConversation(ctx, (actor, project) => {
+      const sid = conversationKey(actor, project)
+      turns.clear(sid)
+      companion?.clear(sid)
+      playback.clear(sid)
+      for (const v of cache.values()) if (v.sid === sid) v.work = undefined
+      history.delete(sid)
+      last.delete(sid)
+    })
     async function answer(
       a: Actor,
       data: Input,
@@ -226,38 +146,16 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
               emit(frame)
           }
         : undefined
-      const scopedModel: Inference = async (actor, dialogue) => {
-        signal.throwIfAborted()
-        await activeSession(ctx, a, data.projectId)
-        if (!(await reading.valid())) return null
-        const response = await model(actor, { ...dialogue, recipient: await reading.destination() })
-        if (!(await reading.valid())) return null
-        signal.throwIfAborted()
-        await activeSession(ctx, a, data.projectId)
-        return response
-      }
       const { projectId: p, prompt: text, blockIds } = data
       const sid = conversationKey(a, p)
       const topic = (history.get(sid) ?? []).slice()
       const previous = control.overlapping ? undefined : last.get(sid)
       const prior = previous && Date.now() - previous.at < 900000 ? previous : undefined
-      const visible = data.subject?.kind === 'report' ? data.subject.id : undefined
-      const stored = visible ? pages.get(pageKey(sid, visible)) : undefined
-      const issuePage = visible
-        ? stored && Date.now() - stored.at < 900000
-          ? stored.page
-          : undefined
-        : prior?.page
       await activeSession(ctx, a, p)
       if (blockIds.length) await select(ctx, a, p, blockIds)
-      const { masked, addresses } = addressesIn(text)
       let resolved: Answer
       let restricted = true
-      let display: ScopeProof | undefined
-      let finalContext: string | undefined
       let link: AssistantLink | undefined
-      let page: IssuePage | undefined
-      let clearReference = false
       let own: Awaited<ReturnType<NonNullable<typeof companion>['run']>>
       try {
         if (
@@ -266,7 +164,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             text,
             news: data.news,
             handed: !!data.delegation,
-            tools,
+            terminal,
             // The agent itself looks into what is handed to it, and says what it found.
             subject: data.delegation ? await handedOver(ctx.db, a, data.delegation) : data.subject,
             blockIds,
@@ -295,50 +193,9 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
           restricted = !embedded() && (await reading.destination()) !== undefined
           link = own.link
         } else if (data.news) fail(409, 'companion_unavailable')
-        else if (data.delegation) {
-          control.release()
-          resolved = await runDelegation(
-            ctx,
-            a,
-            p,
-            sessionId,
-            { ...data.delegation, instruction: masked },
-            scopedModel,
-            sessionId,
-            reading
-          )
-          link = resolved.links?.[0]
-        } else {
-          const outcome = await perform(ctx, a, p, sessionId, {
-            text: masked,
-            addresses,
-            tools,
-            gitStatus: tools.read,
-            subject: data.subject,
-            blockIds,
-            last: prior?.link,
-            page: issuePage,
-            model: scopedModel,
-            control,
-            scope: sid,
-            history: topic,
-            signal,
-            emit: foregroundStream,
-            feedback: playback,
-            choose,
-            reading,
-            saveMemo: (id, project, value) =>
-              writeMemo(ctx, a, project, id, { title: value.slice(0, 80), text: value })
-          })
-          resolved = outcome.answer
-          restricted = outcome.restricted || addresses.length > 0
-          if (!addresses.length) display = outcome.display
-          const pending = cache.get(sessionId)
-          if (pending && outcome.scopeProof) pending.proof = outcome.scopeProof
-          finalContext = outcome.finalContext
-          link = outcome.link
-          page = outcome.page
-          clearReference = outcome.clearReference
+        else {
+          resolved = noModel()
+          restricted = false
         }
       } catch (error) {
         if (!(error instanceof StaleReview)) throw error
@@ -350,22 +207,17 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
       }
       signal.throwIfAborted()
       await activeSession(ctx, a, p)
-      if (page?.reportId) {
-        pages.set(pageKey(sid, page.reportId), { page, at: Date.now() })
-        prune(pages, 200)
-      }
-      if (control.current() && (link || page)) {
-        last.set(sid, { link, page, at: Date.now() })
+      if (control.current() && link) {
+        last.set(sid, { link, at: Date.now() })
         prune(last, 200)
-      } else if (control.current() && clearReference) last.delete(sid)
+      }
       // Streaming clients opt into live guidance. Other API consumers still
       // receive one scoped spotlight per request and decide which to follow.
       if (emit && !control.current()) resolved = { ...resolved, target: undefined, reveal: false }
-      if (!own) restricted ||= !!resolved.anchorId
       if (!restricted && control.current()) {
         topic.push(...(data.news ? [] : [{ role: 'user' as const, content: scrub(text) }]), {
           role: 'assistant',
-          content: scrub(finalContext ?? resolved.text).slice(0, 8000)
+          content: scrub(resolved.text).slice(0, 8000)
         })
         history.set(sid, topic.slice(-10))
         prune(history, 200)
@@ -380,8 +232,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             id: data.id,
             prompt: data.news ? '' : text,
             reply: resolved,
-            restricted: restricted && !display,
-            access: display,
+            restricted,
             own: !!own,
             trail: own?.trail
           },
@@ -407,11 +258,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
     phone?.hooks.waiting.push((userId) => looking.asking(userId).length)
     async function write(a: Actor, p: string, tag: string, body: string) {
       if (!phone?.on) return
-      const row = await ctx.db
-        .one<{ name: string }>(
-          sql`SELECT name FROM characters WHERE workspace_id=${a.workspaceId} AND is_active=1`
-        )
-        .catch(() => undefined)
+      const row = await activeCharacter(ctx, a).catch(() => undefined)
       await phone.notify(a.user.id, { title: row?.name ?? tr('Aibo'), body, tag, to: 'aibo/' + p })
     }
     const carry =
@@ -434,13 +281,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
       const existing = cache.get(id)
       if (existing && existing.expires > Date.now()) {
         if (!existing.work || existing.hash !== hash) fail(409, 'idempotency_conflict')
-        const result = await existing.work
-        if (
-          existing.proof &&
-          !(await visibility(ctx, a, d.projectId, readSession.settings)(existing.proof))
-        )
-          fail(409, 'idempotency_conflict')
-        return result
+        return existing.work
       }
       const about = {
         id: d.id,
@@ -485,14 +326,8 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
           : await earlierAnswer(ctx, a, d.projectId, d.id)
       if (before !== undefined)
         return InstructionResult.parse({ id: d.id, text: before || tr('This is done already.') })
-      const { text, anchorId, links, reveal } = await dispatch(a, d, true, emit)
-      return InstructionResult.parse({
-        id: d.id,
-        text,
-        anchorId,
-        links,
-        reveal
-      })
+      const { text, links, reveal } = await dispatch(a, d, true, emit)
+      return InstructionResult.parse({ id: d.id, text, links, reveal })
     }
     ctx.app.post('/api/workspaces/:workspaceId/instructions', async (req, res) => {
       const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
@@ -535,7 +370,8 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
         return { ok: true }
       }
       if (action === 'news') {
-        if (!companion || !id) fail(400, 'invalid_action')
+        if (!id) fail(400, 'invalid_action')
+        if (!companion) fail(409, 'companion_unavailable')
         // Aibo speaks up where the person is.
         const away = !viaPhone(req.raw) && phone?.present() && !(await phone.hooks.atPc())
         if (away || companion.busy(sid)) fail(409, 'conversation_busy')
@@ -665,7 +501,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
         projectId: p || undefined,
         label: tr('Aibo replies in the thread')
       })
-      const answer = await mentionAnswer(ctx, a, p, source, model)
+      const answer = await mentionAnswer(ctx, a, p, source, askModel)
       const posted = await replyToMention(ctx, a, source, p, answer)
       // The channel has already received its message. Workspace-only recaps
       // have no project for a spotlight, session or project transcript.

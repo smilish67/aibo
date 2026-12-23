@@ -1815,6 +1815,8 @@ export const ja: Words = {
   'No messages yet.': 'まだメッセージがありません。',
   'No model is connected. Choose one in the settings of Aibo.':
     '接続されたモデルがありません。Aiboの設定で使うモデルを選んでください。',
+  'No model is connected. Whoever runs the server has to connect one.':
+    '接続されたモデルがありません。サーバーの管理者がモデルを接続する必要があります。',
   'No name yet': '名前未定',
   'No new questions.': '新しい質問はありません。',
   'No open issues have a due date.': '期限のある未解決の課題がありません。',

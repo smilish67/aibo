@@ -2,7 +2,7 @@ import { locale, tr } from '@aibo/words'
 import { UsageLimit } from '../agents/way.ts'
 import { localDay, timeZone } from '../apps/clock.ts'
 import { embedded } from '../desktop/host.ts'
-import type { Answer } from './grounding.ts'
+import type { Answer } from './answer.ts'
 
 /** A moment as one would say it: the time, and the day unless it is today. */
 const moment = (at: Date) =>
@@ -47,6 +47,22 @@ function reason(error: unknown, choose: boolean) {
       return tr("The connection was lost, so I stopped here. Say it again and I'll connect anew.")
   }
 }
+const chooseModel = () => ({
+  kind: 'settings' as const,
+  page: 'brain' as const,
+  label: tr('Choose a model')
+})
+
+/** What the person hears when no model is connected, so that nothing is tried. */
+export function noModel(): Answer {
+  if (!embedded())
+    return { text: tr('No model is connected. Whoever runs the server has to connect one.') }
+  return {
+    text: tr('No model is connected. Choose one in the settings of Aibo.'),
+    links: [chooseModel()]
+  }
+}
+
 /** What the person hears when a request came to nothing, and where they can do something about it. */
 export function whyNot(error: unknown): Answer {
   const choose = embedded()
@@ -55,8 +71,6 @@ export function whyNot(error: unknown): Answer {
     (error instanceof Error && ['login_required', 'unsupported_model'].includes(error.message))
   return {
     text: reason(error, choose),
-    ...(model && choose
-      ? { links: [{ kind: 'settings', page: 'brain', label: tr('Choose a model') }] }
-      : {})
+    ...(model && choose ? { links: [chooseModel()] } : {})
   }
 }

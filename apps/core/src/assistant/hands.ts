@@ -5,7 +5,7 @@ import { fail, type Actor, type Context } from '../contract.ts'
 import { operator } from '../desktop/host.ts'
 import { PcError, pcOf } from '../desktop/pc.ts'
 import { appHands, appTools } from './app-hands.ts'
-import type { Observation } from './brain-tools.ts'
+import type { Observation } from './turn.ts'
 import { basis, refused, willing, type Touch, type Turn } from './hand-basis.ts'
 import { pageHands, pageTools } from './page-hands.ts'
 

@@ -5,7 +5,7 @@ import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { announce, getChannel } from '../work/common.ts'
 import { catalogChanged, restoreTrash, trashCatalog } from '../work/plane-trash.ts'
-import { scrub } from './model.ts'
+import { scrub } from '../secrets.ts'
 import type { Change } from './undo.ts'
 
 // What stands around the issues and documents of a project: its name, its channels, its cycles,

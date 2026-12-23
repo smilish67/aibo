@@ -3,7 +3,7 @@ import { localDay } from '../apps/clock.ts'
 import type { Actor, Context } from '../contract.ts'
 import { visibleCard } from '../desk/board.ts'
 import { stateName } from '../work/catalog.ts'
-import { scrub } from './model.ts'
+import { scrub } from '../secrets.ts'
 import { issueLine, issueRows } from './tools/lines.ts'
 import { channelsOf } from './tools/things.ts'
 

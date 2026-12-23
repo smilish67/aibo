@@ -4,8 +4,8 @@ import { sql, type Query } from '../../../db/connect.ts'
 import type { Actor } from '../../contract.ts'
 import { stateName } from '../../work/catalog.ts'
 import { list } from '../../work/common.ts'
-import { issueLink } from '../actions.ts'
-import { scrub } from '../model.ts'
+import { issueLink } from '../issue-link.ts'
+import { scrub } from '../../secrets.ts'
 
 // One issue in one line. What Aibo is told at the start, finds, and gets back after a change looks
 // the same everywhere, so it can be compared at a glance, by a person as well as by a model.

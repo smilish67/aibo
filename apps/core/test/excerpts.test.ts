@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scrub } from '../src/assistant/model.ts'
+import { scrub } from '../src/secrets.ts'
 
 // A secret is a value, not a word. Whoever builds a sign-in screen writes these all day.
 const ordinary = `비밀번호 재설정 화면 만들기

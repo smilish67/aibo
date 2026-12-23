@@ -9,11 +9,8 @@ import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { access, projectKeys, projectRoot } from '../desk/access.ts'
-import { getArea } from '../desk/areas.ts'
-import { embedded, localGitStatus, operator } from '../desktop/host.ts'
 import { digest } from '../security/identity.ts'
-import type { AssistantTools } from '../assistant/index.ts'
-import { installTerminal, type TerminalTools } from '../assistant/terminal.ts'
+import { installTerminal } from '../assistant/terminal.ts'
 import { Done, Frame, Input, Job, Response, Session } from './schema.ts'
 
 /** Only a host process with direct read access to the private volume can pair. */
@@ -60,7 +57,7 @@ function label(input: Input) {
   })
 }
 
-export async function installRelay(ctx: Context): Promise<AssistantTools & TerminalTools> {
+export async function installRelay(ctx: Context) {
   const { app, db } = ctx
   const secret = Buffer.from('Bearer ' + (await hostKey(ctx.dataRoot)))
   const clients = new Map<string, Peer>()
@@ -241,47 +238,21 @@ export async function installRelay(ctx: Context): Promise<AssistantTools & Termi
     })
     return rpc(c, { op: 'close', id }, Done)
   })
-  return {
-    ...installTerminal(ctx, (a, p) => {
-      if (!clients.has(p)) return
-      const c = peer(a, p)
-      // Pin this connection across list, selection and persistence. A replacement
-      // peer may represent an entirely different worktree for the same project.
-      return {
-        current: () => clients.get(p) === c && c.ws.readyState === WebSocket.OPEN,
-        list: async () => (await rpc(c, { op: 'list' }, z.array(Session).max(16))).map((s) => s.id),
-        create: async () => (await rpc(c, { op: 'create' }, Session)).id,
-        verify: async (id) => {
-          // Only the relay's read operation checks whether a listed shell exited.
-          // Discard the frame here. No terminal output enters assistant context.
-          await rpc(c, { op: 'read', id }, Frame)
-        }
+  const terminal = installTerminal(ctx, (a, p) => {
+    if (!clients.has(p)) return
+    const c = peer(a, p)
+    // Pin this connection across list, selection and persistence. A replacement
+    // peer may represent an entirely different worktree for the same project.
+    return {
+      current: () => clients.get(p) === c && c.ws.readyState === WebSocket.OPEN,
+      list: async () => (await rpc(c, { op: 'list' }, z.array(Session).max(16))).map((s) => s.id),
+      create: async () => (await rpc(c, { op: 'create' }, Session)).id,
+      verify: async (id) => {
+        // Only the relay's read operation checks whether a listed shell exited.
+        // Discard the frame here. No terminal output enters assistant context.
+        await rpc(c, { op: 'read', id }, Frame)
       }
-    }),
-    read: async (a, p, task) => {
-      if (task !== 'status') return
-      const local = embedded()
-      if (local && !(await operator(db, a))) fail(403, 'operator_only')
-      if (!local && !clients.has(p))
-        return { text: tr('No Orca is connected to this project. Connect the terminal on the host.') }
-      await ctx.security.guard(a, {
-        tier: 0,
-        action: 'terminal.status',
-        label: tr('Look up the Git state'),
-        projectId: p
-      })
-      if (local) {
-        const area = await getArea(db, a, p, a.areaId ?? 'main')
-        if (!area?.folder) return { text: tr('No folder belongs to this work area.') }
-        if (area.host !== 'local')
-          return { text: tr('The Git state can be read only in local work areas of this PC.') }
-        const text = await localGitStatus(area.folder).catch(() =>
-          tr("Couldn't read the Git state. Check the folder of the work area and that Git is installed.")
-        )
-        return { text }
-      }
-      const value = await rpc(peer(a, p), { op: 'status' }, z.string().max(30000))
-      return { text: value || tr('No changed files in the working tree.') }
     }
-  }
+  })
+  return { terminal }
 }

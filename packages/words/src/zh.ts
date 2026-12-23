@@ -1754,6 +1754,8 @@ export const zh: Words = {
   'No messages yet.': '还没有消息。',
   'No model is connected. Choose one in the settings of Aibo.':
     '没有已连接的模型，请在 Aibo 设置中选择要使用的模型。',
+  'No model is connected. Whoever runs the server has to connect one.':
+    '没有连接模型。需要由服务器管理员连接一个模型。',
   'No name yet': '尚未命名',
   'No new questions.': '没有新问题。',
   'No open issues have a due date.': '没有设置截止日期的未解决事项。',
