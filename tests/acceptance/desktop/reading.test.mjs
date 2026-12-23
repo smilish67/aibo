@@ -5,69 +5,18 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 import { transcript, desktop } from './fixture.mjs'
+import { olderRoute } from '../../../apps/core/test/older-route.ts'
+import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
 
 transcript.open = true
 
 test('A real PC handoff waits for the owner, shares one selected excerpt and only one, then respects a refusal', async (t) => {
-  let planners = 0,
-    readers = 0
   const body = '운영 회의는 청록 회의실에서 열려요.'
   const elsewhere = '언급하지 않은 다른 파일'
-  const requests = []
-  const endpoint = createServer(async (req, res) => {
-    const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
-    const data = JSON.parse(Buffer.concat(chunks).toString())
-    const text = JSON.stringify(data.messages)
-    const last = data.messages.at(-1)
-    const evidence = last.role === 'tool' && !!JSON.parse(last.content).observation?.evidence
-    if (evidence) readers++
-    requests.push({
-      evidence,
-      planner: !!data.tools,
-      chosen: text.includes(body),
-      elsewhere: text.includes(elsewhere),
-      credential: text.includes('dont_forward') || text.includes('４５６')
+  const { asked } = await standIn(t, {
+    answer: ({ messages }) => ({
+      text: messages.at(-1).content.includes(body) ? '청록 회의실로 오시면 돼요.' : '알겠어요.'
     })
-    let message
-    if (data.tools) {
-      planners++
-      message =
-        data.messages.at(-1).role === 'tool'
-          ? { content: evidence ? '청록 회의실로 오시면 돼요.' : '알겠어요.' }
-          : {
-              content: null,
-              tool_calls: [
-                {
-                  id: randomUUID(),
-                  type: 'function',
-                  function: {
-                    name: 'review',
-                    arguments: JSON.stringify({ source: 'selection', format: 'speech' })
-                  }
-                }
-              ]
-            }
-    } else {
-      message = { content: '예상하지 않은 별도 요약 호출' }
-    }
-    res.end(
-      JSON.stringify({
-        choices: [{ message, finish_reason: message.tool_calls ? 'tool_calls' : 'stop' }]
-      })
-    )
-  })
-  endpoint.listen(0, '127.0.0.1')
-  await once(endpoint, 'listening')
-  process.env.AIBO_MODEL_URL = 'http://127.0.0.1:' + endpoint.address().port + '/v1/chat/completions'
-  process.env.AIBO_MODEL = 'workspace-reader'
-  t.after(async () => {
-    delete process.env.AIBO_MODEL_URL
-    delete process.env.AIBO_MODEL
-    const closed = once(endpoint, 'close')
-    endpoint.close()
-    endpoint.closeAllConnections()
-    await closed
   })
   const { page, field, api, root, ws, button } = await desktop(t)
   const panel = page.getByTestId('right-amadeus-panel')
@@ -79,21 +28,21 @@ test('A real PC handoff waits for the owner, shares one selected excerpt and onl
       files: {
         name,
         mimeType: 'text/plain',
-        buffer: Buffer.from(body + '\npassword=dont_forward\n인증번호 １２３ ４５６')
+        buffer: Buffer.from(name + ': ' + body + '\npassword=dont_forward\n인증번호 １２３ ４５６')
       }
     })
     await expect(button(name + ' 참조 해제')).toBeVisible()
     await input.fill('여기에는 어느 방으로 오라고 되어 있지?')
     await input.press('Enter')
     await expect(button('이번 요청만 허용')).toBeVisible()
-    await expect(panel).toContainText('workspace-reader')
+    await expect(panel).toContainText('stand-in')
   }
+  const sent = (name) => JSON.stringify(asked.map((r) => r.messages)).includes(name + ': ' + body)
   await attach('우편물.txt')
-  assert.equal(readers, 0)
-  assert.equal(planners, 1)
+  assert.equal(asked.length, 0)
   await button('이번 요청만 허용').press('Enter')
   await expect(panel).toContainText('청록 회의실로 오시면 돼요.')
-  assert.equal(readers, 1)
+  assert.ok(sent('우편물.txt'))
   assert.equal((await api(path)).controls.file, 'ask')
   // Change the source in another window while the first-use sheet is open.
   await attach('폐기본.txt')
@@ -103,25 +52,21 @@ test('A real PC handoff waits for the owner, shares one selected excerpt and onl
   assert.ok(removed)
   await api(root + '/board/trash', { items: [{ id: removed.id, revision: removed.revision }] })
   await button('이번 요청만 허용').click()
-  await expect(panel).toContainText('검토 중에 자료나 세션이 바뀌어')
-  assert.equal(planners, 3)
-  assert.equal(readers, 1)
+  await expect.poll(() => asked.length).toBe(2)
+  await expect(panel).toContainText('알겠어요.')
+  assert.ok(!sent('폐기본.txt'))
   await attach('초대장.txt')
   await button('계속 차단').click()
-  await expect.poll(() => planners).toBe(5)
+  await expect.poll(() => asked.length).toBe(3)
   assert.equal((await api(path)).controls.file, 'deny')
-  assert.equal(readers, 1)
-  for (const r of requests) {
-    assert.equal(r.credential, false)
-    assert.equal(r.elsewhere, false)
-    assert.equal(r.planner, true)
-    assert.equal(r.chosen, r.evidence)
-  }
-  const history = await api(root + '/conversation')
-  assert.ok(history.every((entry) => entry.restricted && !entry.text))
+  assert.ok(!sent('초대장.txt'))
+  const all = JSON.stringify(asked.map((r) => r.messages))
+  assert.ok(!all.includes(elsewhere) && !all.includes('dont_forward') && !all.includes('４５６'))
+  assert.ok(!JSON.stringify(await api(root + '/conversation')).includes(body))
   assert.equal((await api(root + '/board')).filter((c) => c.personal).length, 2)
 })
 
+// The draft on the canvas and the hidden summary belong to the route with one call at a time.
 for (const inputMode of ['keyboard', 'pointer']) {
   test(
     'Issue and selected attachment · ' +
@@ -178,7 +123,9 @@ for (const inputMode of ['keyboard', 'pointer']) {
         server.closeAllConnections()
         await done
       })
-      const { page, root, ws, api, field, response, button } = await desktop(t)
+      const { page, root, ws, api, field, response, button } = await desktop(t, undefined, {
+        companion: olderRoute()
+      })
       const issue = await api(root + '/issues', { title: '인쇄 발주', descriptionMd: source })
       await page.goto(
         new URL('/?workspace=' + ws.split('/').at(-1) + '&issue=' + issue.id, page.url()).href

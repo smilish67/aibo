@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test'
 import type { BoardCard, InstructionResult } from '@aibo/protocol'
 import { sql } from '../db/connect.ts'
 import { assistant } from '../src/assistant/index.ts'
+import { olderRoute } from './older-route.ts'
 import type { Planner } from '../src/assistant/brain-tools.ts'
 import type { Dialogue } from '../src/assistant/model.ts'
 import type { Decision } from '../src/assistant/toolkit.ts'
@@ -873,7 +874,7 @@ test('Identical requests can receive a clarification or a spoken update and a re
   assert.ok(address && typeof address !== 'string')
   process.env.AIBO_MODEL_URL = 'http://127.0.0.1:' + address.port + '/v1/chat/completions'
   process.env.AIBO_MODEL = 'scripted-review'
-  const { ask, board, anchors, note, app, base, p } = await project(t, assistant())
+  const { ask, board, anchors, note, app, base, p } = await project(t, olderRoute())
   const source = await note('원고', '목요일까지 검수')
   const before = await board()
   assert.equal((await ask(prompt, [source.id])).text, clarification)

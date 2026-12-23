@@ -1,7 +1,7 @@
 import type { BoardCard } from '@aibo/protocol'
-import { embedded } from '../desktop/host.ts'
 import { digest } from '../security/identity.ts'
 import { localProvider } from '../desktop/index.ts'
+import { connection } from '../agents/connection.ts'
 import type { Actor, Context } from '../contract.ts'
 import { sql } from '../../db/connect.ts'
 import { z } from 'zod'
@@ -76,31 +76,6 @@ export type Inference = (actor: Actor, request: Dialogue) => Promise<string | nu
 
 export const modelKey = (p: { agent: string; model: string; host: string }) =>
   digest(JSON.stringify([p.host, p.agent, p.model]))
-export function connection() {
-  const endpoint = process.env.AIBO_MODEL_URL,
-    model = process.env.AIBO_MODEL,
-    key = process.env.AIBO_MODEL_KEY
-  const pc = embedded()
-  if (!pc && (!endpoint || !model)) return
-  const url = pc ? null : new URL(endpoint!)
-  if (
-    url &&
-    (url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      !(
-        url.protocol === 'https:' ||
-        (url.protocol === 'http:' &&
-          ['127.0.0.1', 'localhost', '[::1]', 'host.docker.internal'].includes(url.hostname))
-      ))
-  )
-    throw Error(
-      'Set AIBO_MODEL_URL to an HTTPS or local chat completions endpoint without embedded credentials'
-    )
-  return { url, key, model }
-}
-
 // Content synthesis is deliberately separate from choosing an Aibo action.
 // Untrusted references and delegated outputs can only produce text.
 export function inference(ctx: Context): Inference {

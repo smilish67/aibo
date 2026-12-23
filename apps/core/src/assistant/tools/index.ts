@@ -19,7 +19,15 @@ import { undoTools } from './undo.ts'
 import { viewTools } from './views.ts'
 
 // Everything Aibo can do, in one place. The rights to do it are checked where it is done.
-export type Place = { pages: boolean; programs: boolean; google: boolean }
+export type Place = {
+  /** The PC app, with its folders and sessions. */
+  pc: boolean
+  /** The agent has a web and a folder of its own. */
+  own: boolean
+  pages: boolean
+  programs: boolean
+  google: boolean
+}
 
 const schema = ({ args }: Tool) => {
   const { $schema, ...parameters } = z.toJSONSchema(args, { io: 'input' })

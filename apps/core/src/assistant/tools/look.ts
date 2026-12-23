@@ -94,12 +94,13 @@ export const lookTools = ({ ctx }: Shared) => ({
     always: true,
     doing: word('Looking at what is new'),
     description:
-      'The day at a glance, over all projects: what waits for a yes from the user, sessions, unread messages, issues that are due or in progress. For a greeting that asks what to do, for what is new, urgent or was missed. One call is enough. The calendar is not in it.',
+      'The day at a glance, over all projects: what waits for a yes from the user, work that runs, unread messages, issues that are due or in progress. For a greeting that asks what to do, for what is new, urgent or was missed. One call is enough. The calendar is not in it.',
     args: z.strictObject({}),
     run: (run) => atAGlance(ctx, run)
   }),
   save_file: tool({
     needs: 'project',
+    with: 'pc',
     doing: word('Copying a file into the project'),
     about: ({ to }) => to,
     description:

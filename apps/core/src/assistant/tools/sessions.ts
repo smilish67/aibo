@@ -17,6 +17,7 @@ export const sessionTools = ({ ctx }: Shared): Tools =>
         description,
         args,
         needs: 'project',
+        with: 'pc',
         doing: doing[name as keyof typeof sessions],
         about: (args) => (args as { title?: string }).title,
         run: ({ a, p, sessions }, args) =>

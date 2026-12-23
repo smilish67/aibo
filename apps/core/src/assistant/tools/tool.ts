@@ -33,10 +33,11 @@ export type Tool<A extends z.ZodType = z.ZodType> = {
   args: A
   /** Part of nearly every conversation, so the agent has it at hand from the first word on. */
   always?: true
-  /** It does nothing without an open project, or outside of the PC app. */
-  needs?: 'project' | 'pc'
-  /** Only where the app can lend web pages or programs, or was set up for Google. */
-  with?: 'pages' | 'programs' | 'google'
+  /** It does nothing without an open project. */
+  needs?: 'project'
+  /** It is not there at all unless this is: the PC app, an agent with a web of its own, web pages or
+   * programs to lend, a server that was set up for Google. */
+  with?: 'pc' | 'own' | 'pages' | 'programs' | 'google'
   /** What the person reads while it is at work. Nothing when it is not worth a word. */
   doing?: string | ((args: z.output<A>) => string | undefined)
   /** What it works on, beside that. */

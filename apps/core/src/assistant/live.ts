@@ -21,11 +21,12 @@ import {
   type AgentStep,
   type Engine
 } from '../agents/session.ts'
+import { companionEngine } from '../agents/choice.ts'
 import { irreversible } from '../agents/gate.ts'
 import { embedded } from '../desktop/host.ts'
 import { localProvider } from '../desktop/index.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
-import { callPages } from '../language.ts'
+import { callPages, inLanguage } from '../language.ts'
 import { googleHere } from '../security/google.ts'
 import { filesOn } from './app-files.ts'
 import type { Observation } from './brain-tools.ts'
@@ -33,7 +34,7 @@ import { glance } from './glance.ts'
 import type { Answer } from './grounding.ts'
 import { hands, handsAt, type Touch } from './hands.ts'
 import { handedOver, type Handed } from './materials.ts'
-import { projectRules } from './model.ts'
+import { projectRules, scrub } from './model.ts'
 import { activeSession } from './perform.ts'
 import { onScreen, readFiles } from './reading.ts'
 import { substantial } from './reports.ts'
@@ -57,9 +58,42 @@ function shorten(command: string) {
 }
 const one = (text: string) => text.replace(/\s+/g, ' ')
 
+/** What the person reads when the agent could not go on. */
+function failure(code: string): Answer {
+  // On a server nobody who talks to Aibo can choose another model.
+  const pc = embedded()
+  const sentences: Record<string, () => string> = {
+    login_required: () => tr('The login of my model has run out. The settings say how to log in again.'),
+    unsupported_model: () =>
+      pc
+        ? tr("The chosen model isn't available now. Please choose another one.")
+        : tr("The model of this server isn't available. Please tell whoever runs the server."),
+    agent_timeout: () =>
+      tr("There was no answer for too long, so I stopped. Say it again and I'll carry on."),
+    agent_unguarded: () =>
+      tr("The safeguard that checks commands before they run isn't working, so I stopped."),
+    usage_limit: () =>
+      pc
+        ? tr(
+            'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.'
+          )
+        : tr('The usage limit of my model is reached for now. Please try again later.'),
+    agent_refused: () => tr('My model declined to go on with this, so I stopped.')
+  }
+  const text = Object.hasOwn(sentences, code)
+    ? sentences[code]()
+    : tr("The connection was lost, so I stopped here. Say it again and I'll connect anew.")
+  const choose = pc && ['login_required', 'unsupported_model', 'usage_limit'].includes(code)
+  return {
+    text,
+    links: choose ? [{ kind: 'settings', page: 'brain', label: tr('Choose a model') }] : undefined
+  }
+}
+
 /** Where a request works. A project without a folder still gets a private one. */
 async function workFolder(ctx: Context, a: Actor, p: string) {
-  const area = p ? await getArea(ctx.db, a, p, a.areaId ?? 'main') : undefined
+  // A server touches no folder of its machine because a project has one saved.
+  const area = p && embedded() ? await getArea(ctx.db, a, p, a.areaId ?? 'main') : undefined
   if (area?.folder && (await stat(area.folder).catch(() => null))?.isDirectory())
     return { folder: area.folder, host: area.host }
   const folder = join(ctx.dataRoot, 'desk', a.user.id, p || 'home')
@@ -89,9 +123,12 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   const onHand = hands(ctx)
   const { tools, skills, list, shape } = toolbox({ ctx, looking, researches, undo, describe }, know, {
     ...handsAt(ctx),
+    pc: embedded(),
+    own: embedded(),
     google: googleHere()
   })
-  const limit = 4
+  // On a PC each conversation is a process of its own. Those with an endpoint cost little.
+  const limit = embedded() ? 4 : 400
   const name = (token: Buffer) => createHash('sha256').update(token).digest('hex')
 
   function drop(entry: Entry) {
@@ -109,15 +146,18 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     )
   }
   async function enter(a: Actor, p: string, scope: string) {
-    const provider = await localProvider(ctx, a)
-    if (!provider) return
+    const engine = await companionEngine(ctx.dataRoot, async () => {
+      const chosen = await localProvider(ctx, a)
+      if (!chosen) return
+      const { agent, host, model, data } = chosen
+      return { agent, host, model, data }
+    })
+    if (!engine) return
     const [who, voice, place] = await Promise.all([
       character(a),
       speaking(ctx, a),
       workFolder(ctx, a, p)
     ])
-    const { agent, host, model, data } = provider
-    const engine: Engine = { agent, host, model, data }
     const identity = JSON.stringify([engine, who, voice.language, language(), place.folder, a.role])
     const existing = entries.get(scope)
     if (existing && !existing.session.closed && existing.identity === identity) {
@@ -125,20 +165,25 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       return { entry: existing, voice, place }
     }
     if (existing) drop(existing)
+    for (const old of [...entries.values()]) if (old.session.closed) drop(old)
     for (const old of [...entries.values()].sort((x, y) => x.used - y.used))
       if (entries.size >= limit && !old.session.busy) drop(old)
     const token = randomBytes(32)
     const address = ctx.app.server.address()
     const port = address && typeof address === 'object' ? address.port : Number(process.env.PORT)
+    // A server may listen on one address of its own only.
+    const bound = address && typeof address === 'object' ? address.address : '0.0.0.0'
+    const here = ['0.0.0.0', '::'].includes(bound) ? '127.0.0.1' : bound
+    const host = here.includes(':') ? `[${here}]` : here
     const session = createAgentSession({
       ...engine,
       folder: place.folder,
-      tools: { url: `http://127.0.0.1:${port}/api/companion/tools`, token: token.toString('base64url') },
+      tools: { url: `http://${host}:${port}/api/companion/tools`, token: token.toString('base64url') },
       instructions: [
         `You are ${who?.name || 'Aibo'}.`,
         who?.persona_prompt,
         speakingRules(voice.language, language()),
-        ...rules(skillIndex(skills)),
+        ...rules(skillIndex(skills), ways[engine.agent].own),
         ...writing(),
         ...ways[engine.agent].notes()
       ]
@@ -252,11 +297,10 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         `Nothing was done. ${z.prettifyError(parsed.error).slice(0, 600)}\nIt takes: ${shape(name)}`
       )
     if (spec.needs === 'project' && !p) return refuse('Open or create a project first.')
-    if (spec.needs === 'pc' && !embedded()) return refuse('Only in the PC app.')
     const id =
       'turn-' +
       createHash('sha256')
-        .update(request + '/' + ++run.count)
+        .update(run.input.scope + '/' + request + '/' + ++run.count)
         .digest('hex')
     const over = trace(run, name, spec, parsed.data, id)
     const observation = await activeSession(ctx, a, p)
@@ -333,15 +377,16 @@ export function live(ctx: Context, know: Map<string, Skill>) {
           return ok({ isError: true, content: [{ type: 'text', text: 'No request is running.' }] })
         run.segment(true)
         // Steps that depend on "the last one" must see each other in order.
-        const job = run.pending.then(() =>
+        const call = () =>
           perform(run, String(message.params?.name ?? ''), message.params?.arguments ?? {})
-        )
+        // On a server the call comes without the person's browser, which says the language.
+        const job = run.pending.then(() => (embedded() ? call() : inLanguage(run.shown, call)))
         run.pending = job.catch(() => {})
         const result = await job.catch((): Observation => ({ status: 'refused', message: 'Stopped.' }))
         // Someone who takes a thing back while Aibo is still at it must not find it done again.
         const undone = entry.undone.splice(0)
         // The person may have changed the language of the app in the middle of an answer.
-        const now = run.shown === language() ? '' : run.speakAnew()
+        const now = embedded() && run.shown !== language() ? run.speakAnew() : ''
         const user =
           now ||
           (undone.length > 0
@@ -600,9 +645,11 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       }
       if (input.handed)
         parts.push(
-          'The user handed this over with a button. That is their go-ahead: look into it and do it now, and check the result. Give it to a session when it takes long. Do not ask whether to begin or to finish it. Ask only when something is missing that you cannot find out, or before what cannot be taken back.'
+          'The user handed this over with a button. That is their go-ahead: look into it and do it now, and check the result. ' +
+            (embedded() ? 'Give it to a session when it takes long. ' : '') +
+            'Do not ask whether to begin or to finish it. Ask only when something is missing that you cannot find out, or before what cannot be taken back.'
         )
-      parts.push((input.news ? 'App notice: ' : 'User: ') + input.text)
+      parts.push((input.news ? 'App notice: ' : 'User: ') + scrub(input.text))
       const events: AgentEvents = {
         text(chunk) {
           segment += chunk
@@ -701,31 +748,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       if (entry.unheard) await workSessions(ctx)?.again(a, entry.unheard)
       drop(entry)
       return {
-        answer: {
-          text:
-            code === 'login_required'
-              ? tr('The login of my model has run out. The settings say how to log in again.')
-              : code === 'unsupported_model'
-                ? tr("The chosen model isn't available now. Please choose another one.")
-                : code === 'agent_timeout'
-                  ? tr("There was no answer for too long, so I stopped. Say it again and I'll carry on.")
-                  : code === 'agent_unguarded'
-                    ? tr(
-                        "The safeguard that checks commands before they run isn't working, so I stopped."
-                      )
-                    : code === 'usage_limit'
-                      ? tr(
-                          'The usage limit of my model is reached for now. Wait until it is free again, or choose another model.'
-                        )
-                      : code === 'agent_refused'
-                        ? tr('My model declined to go on with this, so I stopped.')
-                        : tr(
-                            "The connection was lost, so I stopped here. Say it again and I'll connect anew."
-                          ),
-          links: ['login_required', 'unsupported_model', 'usage_limit'].includes(code)
-            ? [{ kind: 'settings', page: 'brain', label: tr('Choose a model') }]
-            : undefined
-        },
+        answer: failure(code),
         spoken,
         trail: work.trail()
       }
@@ -740,7 +763,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
     }
 
     async function close(state: 'done' | 'stopped'): Promise<LiveOutcome> {
-      const text = readable(whole)
+      const text = scrub(readable(whole))
       for (const url of addresses(whole)) work.page(url)
       const found = await linksOf(run, text)
       let answer: Answer = {
@@ -755,7 +778,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         const id =
           'turn-' +
           createHash('sha256')
-            .update(input.id + '/report')
+            .update(input.scope + '/' + input.id + '/report')
             .digest('hex')
         const made = await ctx.security
           .guard(a, {

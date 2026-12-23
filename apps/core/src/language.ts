@@ -20,6 +20,9 @@ const first = () => (isLanguage(process.env.AIBO_LANGUAGE) ? process.env.AIBO_LA
 let ours: Language = first()
 speak(() => asked.getStore() ?? ours)
 
+/** For work that belongs to a request but does not arrive with it, such as a call of Aibo's tools. */
+export const inLanguage = <T>(wanted: Language, work: () => T) => asked.run(wanted, work)
+
 const cookie = 'aibo-language'
 /** Where the app's own windows read it, before Core is there. */
 const place = (dataRoot: string) => join(resolve(dataRoot), 'language')

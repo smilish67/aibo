@@ -17,6 +17,7 @@ const one = (text: string) => text.replace(/\s+/g, ' ')
 // it up. A new request takes over the watch from the one before.
 export const researchTools = ({ ctx, looking, researches, describe }: Shared) => ({
   research: tool({
+    with: 'own',
     needs: 'project',
     doing: word('Researching side by side'),
     about: ({ question }) => question,
@@ -98,6 +99,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
     }
   }),
   research_results: tool({
+    with: 'own',
     doing: word('Watching the research'),
     description:
       'What the researchers found so far. Waits a while for the next one to finish. Call it again until all are done.',
@@ -129,6 +131,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
     }
   }),
   conclude_research: tool({
+    with: 'own',
     doing: word('Drawing the conclusion'),
     description:
       'Finish the research: write the page and say for every branch whether you go with it and why. The map folds into the page.',
@@ -197,6 +200,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
     }
   }),
   stop_research: tool({
+    with: 'own',
     doing: word('Stopping the research'),
     description: 'Stop the running research because the user no longer wants it.',
     args: z.strictObject({}),

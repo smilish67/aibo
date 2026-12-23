@@ -12,7 +12,7 @@ const site = (url: string) => new URL(url).hostname.replace(/^www\./, '')
 
 export const canvasTools = ({ ctx }: Shared) => ({
   put_on_canvas: tool({
-    needs: 'pc',
+    with: 'pc',
     doing: word('Taking it out on the canvas'),
     description:
       'Take a session, a web page or a file of the project folder out onto the canvas as a window that stays live beside the cards, to keep an eye on it or to see things side by side. What is out already only comes into view. Give exactly one of the three.',

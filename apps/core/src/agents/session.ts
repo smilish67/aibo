@@ -1,6 +1,7 @@
 import { AgentChoice, type BrainChoice } from '@aibo/protocol'
 import { agy } from './agy.ts'
 import { codex } from './codex.ts'
+import { endpoint } from './endpoint.ts'
 
 // The agent that plays Aibo can be one of several. What is true of every one of them stands here:
 // one conversation, one thing at a time, and how long silence is borne. How a kind of agent is
@@ -53,9 +54,9 @@ export class UsageLimit extends Error {
   }
 }
 
-/** The agents that can be Aibo. */
-export type AgentKind = Exclude<BrainChoice['agent'], 'off'>
-/** Which agent, on which system of this PC, with which model. */
+/** The agents that can be Aibo: one that runs on a PC, or the model of a server. */
+export type AgentKind = Exclude<BrainChoice['agent'], 'off'> | 'endpoint'
+/** Which agent, on which system of this PC, with which model. A server's model names neither. */
 export type Engine = {
   agent: AgentKind
   host: string
@@ -105,7 +106,7 @@ export type Way = {
   own: boolean
   connect: (options: AgentOptions, link: Link) => Connection
 }
-export const ways: Record<AgentKind, Way> = { agy, codex }
+export const ways: Record<AgentKind, Way> = { agy, codex, endpoint }
 
 type Turn = {
   events: AgentEvents

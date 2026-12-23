@@ -7,7 +7,8 @@ import { live } from './live.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { installDesk } from '../src/desk/index.ts'
-import { assistant, installAssistant, type AssistantTools } from '../src/assistant/index.ts'
+import { type AssistantTools } from '../src/assistant/index.ts'
+import { olderRoute } from './older-route.ts'
 import { readLocalDecision } from '../src/assistant/brain-tools.ts'
 import { localDay } from '../src/apps/clock.ts'
 import { sql } from '../db/connect.ts'
@@ -65,12 +66,7 @@ async function setup(t: TestContext, memory = false, tools?: AssistantTools) {
   })
   const envApp = await live(
     t,
-    [
-      installWork,
-      installDesk,
-      tools ? assistant(tools) : installAssistant,
-      ...(memory ? [installArcadia] : [])
-    ],
+    [installWork, installDesk, olderRoute(tools), ...(memory ? [installArcadia] : [])],
     process.env.TEST_DATABASE_URL
   )
   const { owner, p, project } = envApp

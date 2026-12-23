@@ -43,6 +43,7 @@ import { installSpeaking } from './speaking.ts'
 import { installPreviews } from './page-preview.ts'
 import { Touch } from './hands.ts'
 import { live } from './live.ts'
+import { connection } from '../agents/connection.ts'
 import { loadSkills } from './skills.ts'
 import { handedOver } from './subject.ts'
 
@@ -176,9 +177,12 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
     const looking = onlookers()
     installSpeaking(ctx)
     installPreviews(ctx)
-    // A test or a hosted model supplies its own planner. On a PC with an agent
-    // installed, the agent itself is Aibo.
-    const companion = !decide && !engine && embedded() ? live(ctx, await loadSkills()) : undefined
+    // A test supplies its own planner. Otherwise the agent itself is Aibo: on a PC the one its
+    // owner chose, on a server the model that is set for it.
+    const companion =
+      !decide && !engine && connection()
+        ? live(ctx, await loadSkills(undefined, !embedded()))
+        : undefined
     const closing = new Set<() => void>()
     ctx.app.addHook('preClose', async () => {
       for (const over of closing) over()
@@ -293,8 +297,15 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             record: (name) => record('tool', tr('Aibo tool · {name}', { name })),
             recall: () => earlierTurns(ctx, a, p),
             asked: () => looking.asking(a.user.id, a.workspaceId)
-          }))
+          })) &&
+          // A permission that was withdrawn while it was at work takes the answer with it.
+          !(await reading.valid())
         ) {
+          companion!.clear(sid)
+          own = undefined
+          throw new StaleReview()
+        }
+        if (own) {
           resolved = own.answer
           restricted = false
           link = own.link

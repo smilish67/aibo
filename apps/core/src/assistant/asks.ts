@@ -42,7 +42,9 @@ export function installAsks(ctx: Context) {
     signal: AbortSignal
   ) {
     return new Promise<string | null>((resolve) => {
-      if (!emit || signal.aborted || waiting.size >= 50) return resolve(null)
+      // One person's open questions must not use up the room for everybody's.
+      const open = [...waiting.values()].filter((ticket) => ticket.owner === owner(a))
+      if (!emit || signal.aborted || open.length >= 50) return resolve(null)
       const id = randomUUID()
       const cancel = () => finish(null)
       function finish(answer: string | null) {
