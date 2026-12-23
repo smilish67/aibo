@@ -324,13 +324,12 @@
 .mr-change > button svg {
   flex: none;
   width: 14px;
-  margin-left: auto;
   color: var(--muted);
 }
-.mr-change > button small + svg {
-  margin-left: 0;
+.mr-change > button span + svg {
+  margin-left: auto;
 }
-.mr-change > button[aria-expanded='true'] svg {
+.mr-change > button[aria-expanded='true'] svg:last-child {
   rotate: 180deg;
 }
 .mr-unfolded {
@@ -338,7 +337,7 @@
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 8px;
-  padding: 4px 4px 14px 28px;
+  padding: 4px 4px 14px 34px;
   overflow-wrap: anywhere;
 }
 .mr-unfolded > :is(.mr-sources, dl, p) {
@@ -394,19 +393,6 @@
     background: var(--fill);
     animation: none;
   }
-}
-.mr-night [data-op='new'] {
-  background: var(--ok);
-}
-.mr-night [data-op='changed'] {
-  background: var(--warn);
-}
-.mr-night [data-op='gone'] {
-  background: var(--muted);
-}
-.mr-night [data-guess] {
-  background: none;
-  box-shadow: inset 0 0 0 1.5px var(--soft);
 }
 .desktop .mr-now {
   margin-top: auto;

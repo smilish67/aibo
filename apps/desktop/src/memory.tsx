@@ -1,12 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import {
+  Archive,
   ArrowLeft,
   ArrowUpRight,
   CalendarDays,
   ChevronDown,
   FolderOpen,
   Moon,
+  PencilLine,
+  Plus,
   Search,
   Trash2,
   X
@@ -653,20 +656,25 @@ function Night({
   )
 }
 
+/** Signs and no colours, which belong to the kinds of memories. */
+const signs = {
+  new: [Plus, tr('New§memory')],
+  changed: [PencilLine, tr('Changed§memory')],
+  gone: [Archive, tr('Put away')]
+} as const
+
 /** One change of a night: why, what it said before and what it says now. */
 function Change({ change, open, read }: { change: MemoryChange; open?: () => void; read: Read }) {
   const [shown, unfold] = useState(false)
   const id = useId()
   const { op, title, before, after, guess } = change
+  const [Sign, done] = signs[op === 'archive' ? 'gone' : before === undefined ? 'new' : 'changed']
   const lines = evidenceOf(change.because.split('\n'))
   const why = lines.filter((entry) => !entry.day)
   return (
     <div className="mr-change">
       <button aria-expanded={shown} aria-controls={id} onClick={() => unfold(!shown)}>
-        <i
-          data-op={op === 'archive' ? 'gone' : before === undefined ? 'new' : 'changed'}
-          data-guess={guess || undefined}
-        />
+        <Sign role="img" aria-label={done} />
         <span className="d-truncate">{title}</span>
         {guess && <small>{tr('Guess')}</small>}
         <ChevronDown />

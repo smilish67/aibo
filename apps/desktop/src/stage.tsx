@@ -513,6 +513,12 @@ export function Assistant({
   const stage = useRef<HTMLElement>(null)
   // Someone working by keyboard is handed the next control when one disappears.
   const keyed = useRef(false)
+  const passes = useCallback(
+    (button: HTMLButtonElement | null) => () => {
+      if (button === document.activeElement) input.current?.focus()
+    },
+    []
+  )
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [open, lines.length])
@@ -700,6 +706,8 @@ export function Assistant({
       {!out && files.button}
       {text.trim() ? (
         <button
+          key="send"
+          ref={passes}
           className="st-send"
           title={tr('Send')}
           aria-label={tr('Send question')}
@@ -710,7 +718,14 @@ export function Assistant({
         </button>
       ) : (
         (pending || performance.talking) && (
-          <button className="st-stop" title={tr('Stop')} aria-label={tr('Stop')} onClick={stop}>
+          <button
+            key="stop"
+            ref={passes}
+            className="st-stop"
+            title={tr('Stop')}
+            aria-label={tr('Stop')}
+            onClick={stop}
+          >
             <i />
           </button>
         )

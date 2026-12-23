@@ -458,6 +458,19 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
       await expect(kept).toHaveCount(0)
       await button('되돌리기').tap()
       await expect(kept).toHaveCount(1)
+
+      // The nights wait while the model has nothing left to give. Until when, it says there.
+      const json = {
+        ...(await owner.api(base + '/arcadia/vault')),
+        resting: '2036-01-02T03:00:00.000Z'
+      }
+      const asked = (url) => url.pathname === base + '/arcadia/vault'
+      await page.route(asked, (route) => route.fulfill({ json }))
+      await button('아이보').tap()
+      await button(/메뉴 열기/).tap()
+      await button('기억').tap()
+      await expect(sheet.locator('.resting')).toContainText('1월 2일')
+      await page.unroute(asked)
     }
   )
 

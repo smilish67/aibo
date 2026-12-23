@@ -134,6 +134,26 @@ test('A lost first reply is asked for again with the same id, makes nothing twic
   assert.equal((await api(ws + '/channels')).length, 1)
 })
 
+test('Whoever pressed send or stop writes on without looking for the input', async (t) => {
+  const asked = Promise.withResolvers()
+  const held = Promise.withResolvers()
+  t.after(() => held.resolve())
+  const answer = () => {
+    asked.resolve()
+    return held.promise.then(() => said)
+  }
+  const env = await desktop(t, undefined, { aibo: [answer] })
+  const { button } = env
+  const { composer } = conversation(env)
+  await composer.fill('오늘 할 일을 정리해 줘')
+  await button('질문 전송').click()
+  await expect(composer).toBeFocused()
+  await asked.promise
+  await button('멈추기').press('Space')
+  await expect(button('멈추기')).toHaveCount(0)
+  await expect(composer).toBeFocused()
+})
+
 test('A work session an earlier version left still opens its latest result, in one tab, also after a reload', async (t) => {
   const env = await desktop(t)
   const { page, ctx, api, ws, id, root, active, response, tab } = env
