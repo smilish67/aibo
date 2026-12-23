@@ -536,6 +536,14 @@ test('Plane · authenticated peer sees shared view lock, guest has no edits, rev
     await api(ws + '/invites', { userId: user.id, role })
     await peer.goto(origin)
     await peer.locator('.d-network.online').waitFor()
+    if (role === 'guest')
+      for (const place of ['받은 편지함', '아르카디아', '전역 앱']) {
+        await peer.getByTitle(place, { exact: true }).click()
+        await peer
+          .locator('.d-global[aria-label="' + place + '"]')
+          .getByText('워크스페이스 멤버만 확인할 수 있어요.')
+          .waitFor()
+      }
     await peer.getByTitle('이슈', { exact: true }).click()
     const action = (name) => peer.locator('.plane').getByRole('button', { name, exact: true })
     await action('모든 프로젝트').click()
