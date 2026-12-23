@@ -25,6 +25,8 @@ import {
   Star,
   X
 } from 'lucide-react'
+import { language, locale, tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { Overlay } from '../shared.tsx'
 import { markRead, type Room } from '../feed.ts'
 import { useBuzz } from './context.ts'
@@ -60,15 +62,19 @@ function RoomButton({ room }: { room: Room }) {
       >
         <Icon />
         <span>{room.name}</span>
-        {draft && <Pencil aria-label="초안" />}
-        {room.notifyLevel === 'none' && <BellOff aria-label="알림 꺼짐" />}
+        {draft && <Pencil aria-label={tr('Drafts')} />}
+        {room.notifyLevel === 'none' && <BellOff aria-label={tr('Muted')} />}
         {!!room.unreadCount ? (
           <b>{room.unreadCount}</b>
         ) : (
-          !!prefs.manual[room.id] && <i className="bz-dot" aria-label="미확인" />
+          !!prefs.manual[room.id] && <i className="bz-dot" aria-label={tr('Unread')} />
         )}
       </button>
-      <button aria-label={room.name + ' 대화 설정'} className="bz-more" onClick={() => options(room)}>
+      <button
+        aria-label={tr('Settings for {name}', { name: room.name })}
+        className="bz-more"
+        onClick={() => options(room)}
+      >
         <MoreHorizontal />
       </button>
     </div>
@@ -78,7 +84,7 @@ function RoomButton({ room }: { room: Room }) {
 function GroupForm({ close, room }: { close: () => void; room?: Room }) {
   const { prefs, update } = useBuzz()
   return (
-    <Overlay title="대화 폴더 만들기" close={close}>
+    <Overlay title={tr('Create folder')} close={close}>
       <form
         className="aw-pad"
         onSubmit={(e) => {
@@ -94,11 +100,13 @@ function GroupForm({ close, room }: { close: () => void; room?: Room }) {
         }}
       >
         <label>
-          폴더 이름
+          {tr('Folder name')}
           <input name="name" data-autofocus required maxLength={50} />
         </label>
-        <small>이 기기에서만 보이는 폴더예요. 대화 멤버는 그대로 유지돼요.</small>
-        <button className="aw-primary">만들기</button>
+        <small>
+          {tr('Only this device shows the folder. The members of the conversations stay the same.')}
+        </small>
+        <button className="aw-primary">{tr('Create')}</button>
       </form>
     </Overlay>
   )
@@ -113,10 +121,10 @@ export function MoveToSubmenu({ room }: { room: Room }) {
   const { p, w } = useBuzz()
   return (
     <>
-      <div className="bz-move" aria-label="대화 이동">
+      <div className="bz-move" aria-label={tr('Move conversation')}>
         <button aria-pressed={current === FAVORITES} onClick={() => assign(FAVORITES)}>
           <Star />
-          즐겨찾기
+          {tr('Favourites')}
         </button>
         {prefs.groups.map((group) => (
           <button key={group.id} aria-pressed={current === group.id} onClick={() => assign(group.id)}>
@@ -124,9 +132,10 @@ export function MoveToSubmenu({ room }: { room: Room }) {
           </button>
         ))}
         <button onClick={() => show(true)}>
-          <FolderPlus />새 대화 폴더
+          <FolderPlus />
+          {tr('New folder')}
         </button>
-        {current && <button onClick={() => assign('')}>분류 해제</button>}
+        {current && <button onClick={() => assign('')}>{tr('Take out of the folder')}</button>}
       </div>
       <button
         onClick={() =>
@@ -140,13 +149,13 @@ export function MoveToSubmenu({ room }: { room: Room }) {
           })
         }
       >
-        {hasUnread ? '읽음 처리' : '이 기기에서 미확인으로 표시'}
+        {hasUnread ? tr('Mark as read') : tr('Mark unread on this device')}
       </button>
       {room.kind === 'dm' && (
         <button
           onClick={() => update({ hidden: { ...prefs.hidden, [room.id]: !prefs.hidden[room.id] } })}
         >
-          {prefs.hidden[room.id] ? '목록에 다시 표시' : '읽은 대화 숨기기'}
+          {prefs.hidden[room.id] ? tr('Show in the list again') : tr('Hide read conversations')}
         </button>
       )}
       {create && <GroupForm room={room} close={() => show(false)} />}
@@ -183,7 +192,7 @@ function Group({
       (a, b) =>
         (filter.unreadFirst ? Number(unread(b)) - Number(unread(a)) : 0) ||
         (filter.sort === 'name'
-          ? a.name.localeCompare(b.name, 'ko')
+          ? a.name.localeCompare(b.name, language())
           : latest(b).localeCompare(latest(a)))
     )
   const limit = filter.collapsed ? 0 : (filter.limit ?? 8)
@@ -198,7 +207,7 @@ function Group({
       sections: Object.fromEntries(Object.entries(prefs.sections).filter(([key]) => key !== id)),
       placement: Object.fromEntries(Object.entries(prefs.placement).filter(([, value]) => value !== id))
     })
-    notify(name + ' 폴더를 해제했어요. 대화는 그대로 남아 있어요.', async () => {
+    notify(tr('Removed the folder {name}. Its conversations are still there.', { name }), async () => {
       update((current) => {
         if (current.groups.some((g) => g.id === id)) return {}
         const groups = current.groups.slice()
@@ -235,12 +244,12 @@ function Group({
           {filter.collapsed ? <ChevronRight /> : <ChevronDown />}
           <span>{name}</span>
         </button>
-        <button aria-label={name + ' 보기 설정'} onClick={() => show(!menu)}>
+        <button aria-label={tr('View settings for {name}', { name })} onClick={() => show(!menu)}>
           <ListFilter />
         </button>
         {!guest && (
           <button
-            aria-label={name + ' 새 대화'}
+            aria-label={tr('New conversation in {name}', { name })}
             onClick={() =>
               create(
                 id === 'dm' ? 'dm' : id === 'solo' ? 'solo' : 'public',
@@ -256,7 +265,7 @@ function Group({
         <div className="bz-section-options">
           {custom && (
             <label>
-              폴더 이름
+              {tr('Folder name')}
               <input
                 key={name}
                 maxLength={50}
@@ -284,21 +293,21 @@ function Group({
             </label>
           )}
           <select
-            aria-label={name + ' 정렬'}
+            aria-label={tr('Sort {name}', { name })}
             value={filter.sort ?? 'latest'}
             onChange={(e) => set({ sort: e.target.value as SectionFilter['sort'] })}
           >
-            <option value="latest">최신순</option>
-            <option value="name">이름순</option>
+            <option value="latest">{tr('Newest')}</option>
+            <option value="name">{tr('By name')}</option>
           </select>
           <select
-            aria-label="최근 활동"
+            aria-label={tr('Last activity')}
             value={filter.days ?? 0}
             onChange={(e) => set({ days: Number(e.target.value) })}
           >
-            <option value="0">전체 기간</option>
-            <option value="7">최근 7일</option>
-            <option value="30">최근 30일</option>
+            <option value="0">{tr('Any time')}</option>
+            <option value="7">{tr('Last 7 days')}</option>
+            <option value="30">{tr('Last 30 days')}</option>
           </select>
           <label>
             <input
@@ -306,7 +315,7 @@ function Group({
               checked={!!filter.unreadFirst}
               onChange={(e) => set({ unreadFirst: e.target.checked })}
             />
-            미확인 우선
+            {tr('Unread first')}
           </label>
           <label>
             <input
@@ -314,10 +323,10 @@ function Group({
               checked={!!filter.onlyUnread}
               onChange={(e) => set({ onlyUnread: e.target.checked })}
             />
-            미확인만
+            {tr('Unread only')}
           </label>
-          <button onClick={expand}>전체 목록</button>
-          {custom && <button onClick={remove}>폴더 해제</button>}
+          <button onClick={expand}>{tr('Whole list')}</button>
+          {custom && <button onClick={remove}>{tr('Remove folder')}</button>}
         </div>
       )}
       {sorted.slice(0, limit).map((r) => (
@@ -338,23 +347,23 @@ function Group({
               )
           }}
         >
-          미확인 대화 {hidden.length}개
+          {tr('{count} unread {count/conversation/conversations}', { count: hidden.length })}
         </button>
       ) : all.length > Math.min(limit, sorted.length) && !filter.collapsed ? (
         <button className="bz-gap" onClick={expand}>
-          전체 목록 · {all.length}
+          {tr('Whole list · {count}', { count: all.length })}
         </button>
       ) : null}
       {sorted.length > 1 && !filter.collapsed && (
         <div
           className="bz-grip"
           role="separator"
-          aria-label={name + ' 높이'}
+          aria-label={tr('Height of {name}', { name })}
           tabIndex={0}
           aria-valuenow={Math.min(limit, sorted.length)}
           aria-valuemin={1}
           aria-valuemax={sorted.length}
-          title="끌어서 높이 조절 · 두 번 눌러 펼치거나 접기"
+          title={tr('Drag to change the height · double-click to open or fold')}
           onDoubleClick={() => set({ limit: limit < sorted.length ? sorted.length : 1 })}
           onKeyDown={(e) => {
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -395,10 +404,10 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
   const sections = focusing
     ? [{ id: 'solo', name: 'Solo' }]
     : [
-        { id: FAVORITES, name: '즐겨찾기' },
+        { id: FAVORITES, name: tr('Favourites') },
         ...prefs.groups,
-        { id: 'channel', name: '채널' },
-        { id: 'dm', name: '다이렉트 메시지' },
+        { id: 'channel', name: tr('Channels') },
+        { id: 'dm', name: tr('Direct message') },
         { id: 'solo', name: 'Solo' }
       ]
   // An empty section is a heading with nothing under it. New conversations of any
@@ -414,7 +423,7 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
   return (
     <nav
       className="bz-sidebar"
-      aria-label="대화 목록"
+      aria-label={tr('List of conversations')}
       data-open={open}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
@@ -429,21 +438,25 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
     >
       <div className="bz-side-head">
         <div>
-          <strong>대화</strong>
+          <strong>{tr('Conversations')}</strong>
           {!focusing && (
             <button
               className="bz-end"
-              aria-label="대화 폴더 만들기"
-              title="대화 폴더 만들기"
+              aria-label={tr('Create folder')}
+              title={tr('Create folder')}
               onClick={() => show(true)}
             >
               <FolderPlus />
             </button>
           )}
-          <button aria-label="대화 환경설정" title="대화 환경설정" onClick={settings}>
+          <button
+            aria-label={tr('Conversation preferences')}
+            title={tr('Conversation preferences')}
+            onClick={settings}
+          >
             <Settings2 />
           </button>
-          <button className="bz-mobile" aria-label="대화 목록 닫기" onClick={close}>
+          <button className="bz-mobile" aria-label={tr('Close conversations')} onClick={close}>
             <X />
           </button>
         </div>
@@ -452,8 +465,8 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
           <Search />
           <input
             type="search"
-            aria-label="대화 찾기"
-            placeholder="대화 찾기"
+            aria-label={tr('Find a conversation')}
+            placeholder={tr('Find a conversation')}
             value={query}
             onChange={(e) => find(e.target.value)}
           />
@@ -461,22 +474,23 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
         <div>
           <button onClick={() => explore('activity')}>
             <Activity />
-            활동{unread > 0 && <b>{unread}</b>}
+            {rich('Activity{note}', { note: unread > 0 && <b>{unread}</b> })}
           </button>
           {!guest && (
-            <button onClick={() => create()}>
-              <Plus />새 대화
+            <button aria-label={tr('New conversation')} onClick={() => create()}>
+              <Plus />
+              {tr('New§conversation')}
             </button>
           )}
         </div>
         {focusing && (
           <button onClick={() => update({ focusUntil: 0 })}>
-            집중 종료 ·{' '}
-            {new Date(prefs.focusUntil).toLocaleTimeString('ko-KR', {
-              hour: '2-digit',
-              minute: '2-digit'
+            {tr('End focus · until {toLocaleTimeString}', {
+              toLocaleTimeString: new Date(prefs.focusUntil).toLocaleTimeString(locale(), {
+                hour: '2-digit',
+                minute: '2-digit'
+              })
             })}
-            까지
           </button>
         )}
       </div>
@@ -490,7 +504,7 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
               }}
             >
               <ArrowLeft />
-              목록으로
+              {tr('Back to the list')}
             </button>
             {matches.map((r) => (
               <RoomButton room={r} key={r.id} />
@@ -498,7 +512,7 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
             {query && (
               <button onClick={() => explore('search', undefined, query)}>
                 <Search />
-                메시지에서 ‘{query}’ 찾기
+                {tr('Find “{query}” in messages', { query })}
               </button>
             )}
           </>
@@ -515,7 +529,9 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
       </div>
       {rooms.some((r) => r.archivedAt || prefs.hidden[r.id]) && (
         <div className="bz-side-foot">
-          <button onClick={() => expand('all')}>모든 대화 · {rooms.length}</button>
+          <button onClick={() => expand('all')}>
+            {tr('All conversations · {count}', { count: rooms.length })}
+          </button>
         </div>
       )}
       {group && <GroupForm close={() => show(false)} />}

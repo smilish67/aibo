@@ -1,5 +1,6 @@
 import { Id } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { fail, type Module } from '../contract.ts'
 import { everyMinute } from '../apps/clock.ts'
 import { home, readWiki, setWiki } from './files.ts'
@@ -44,7 +45,11 @@ export const installArcadia: Module = async (ctx) => {
     const { workspaceId, roomId } = room.parse(req.params)
     const actor = await ctx.security.actor(req, workspaceId, true)
     const { enabled } = z.strictObject({ enabled: z.boolean() }).parse(req.body)
-    await ctx.security.guard(actor, { tier: 1, action: 'arcadia.wiki', label: '위키 읽기 설정 변경' })
+    await ctx.security.guard(actor, {
+      tier: 1,
+      action: 'arcadia.wiki',
+      label: tr('Change how the wiki may be read')
+    })
     const scope = scopeOf(actor)
     await db.transaction(async (tx) => {
       await lock(tx, scope, true)

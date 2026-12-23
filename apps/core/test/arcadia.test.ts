@@ -253,13 +253,13 @@ test('morning questions name the active project while identical rules retain sep
   const renamed = '프로젝트 「보름달」에서 같은 요청을 4회 확인했어요.'
   assert.equal((await get('questions'))[0].patternSummary, renamed)
   assert.equal((await vote(moon.id)).json().patternSummary, renamed)
-  assert.equal(await context(), '- [프로젝트 ' + second + '] ' + korean)
+  assert.equal(await context(), '- [project ' + second + '] ' + korean)
   await db.rows(sql`UPDATE projects SET name='새 드래곤', archived_at=NULL WHERE id=${p}`)
   await dream(2)
   const [dragon] = await get('questions')
   assert.equal(dragon.patternSummary, '프로젝트 「새 드래곤」에서 같은 요청을 3회 확인했어요.')
   assert.equal((await vote(dragon.id)).statusCode, 200)
-  assert.equal(await context(), [p, second].map((id) => '- [프로젝트 ' + id + '] ' + korean).join('\n'))
+  assert.equal(await context(), [p, second].map((id) => '- [project ' + id + '] ' + korean).join('\n'))
 })
 
 test('unchanged index avoids replacement while every injection rereads both evidence files', async (t) => {

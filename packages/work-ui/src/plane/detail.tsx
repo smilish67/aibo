@@ -31,6 +31,8 @@ import {
   X
 } from 'lucide-react'
 import type { AiboClient } from '@aibo/protocol'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { person, stamp, useData, write } from '../shared.tsx'
 import { WebLink } from '../web-link.tsx'
 import { Pop, usePlane, type Transfer } from './context.tsx'
@@ -58,38 +60,38 @@ type Activity = {
   changes: Record<string, true | [unknown, unknown]>
 }
 const changes: Record<string, string> = {
-  created: '이슈 생성',
-  title: '제목',
-  descriptionMd: '설명',
-  assigneeIds: '담당자',
-  stateId: '상태',
-  priority: '우선순위',
-  dueDate: '마감일',
-  startDate: '시작일',
-  moduleId: '모듈',
-  cycleId: '사이클',
-  labelIds: '라벨',
-  parentId: '상위 이슈',
-  archivedAt: '보관',
-  links: '링크',
-  attachments: '첨부 파일',
-  relatedIds: '관련 이슈',
-  sortOrder: '순서'
+  created: tr('Create issue§form'),
+  title: tr('Title'),
+  descriptionMd: tr('Description'),
+  assigneeIds: tr('Assignees'),
+  stateId: tr('Status'),
+  priority: tr('Priority'),
+  dueDate: tr('Due date'),
+  startDate: tr('Start date'),
+  moduleId: tr('Module'),
+  cycleId: tr('Cycle'),
+  labelIds: tr('Labels'),
+  parentId: tr('Parent issue'),
+  archivedAt: tr('Archive'),
+  links: tr('Links'),
+  attachments: tr('Attachments'),
+  relatedIds: tr('Related issues'),
+  sortOrder: tr('Order')
 }
 function Change({ item, row }: { item: Activity; row: Row }) {
   const { library, catalog, index } = usePlane()
   const lib = library(row.projectId)
   function describe(v: unknown): string {
-    if (Array.isArray(v)) return v.map(describe).join(', ') || '없음'
+    if (Array.isArray(v)) return v.map(describe).join(', ') || tr('None')
     if (typeof v === 'number') return String(v)
-    if (!v || typeof v !== 'string') return '없음'
+    if (!v || typeof v !== 'string') return tr('None')
     return (
       [...catalog.people, ...lib.states, ...lib.cycles, ...lib.modules, ...lib.labels].find(
         (e) => e.id === v
       )?.name ??
       index.get(v)?.issueKey ??
       priorities[v as keyof typeof priorities] ??
-      (v.length > 25 ? '삭제된 항목' : v)
+      (v.length > 25 ? tr('Deleted item') : v)
     )
   }
   return (
@@ -103,11 +105,11 @@ function Change({ item, row }: { item: Activity; row: Row }) {
           {pair === true
             ? k === 'created'
               ? ''
-              : ' 변경'
+              : tr(' changed')
             : k === 'archivedAt'
               ? pair[1]
-                ? '함으로 이동'
-                : ' 해제'
+                ? tr(' moved to the archive')
+                : tr(' removed')
               : ' · ' + describe(pair[0]) + ' → ' + describe(pair[1])}
         </p>
       ))}
@@ -123,7 +125,7 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
     'all'
   )
   const [sortOrder, setSortOrder] = useStored(storage + 'activity_sort_order', 'asc')
-  const activityTabs = { all: '전체', activity: '변경 기록', comment: '댓글' }
+  const activityTabs = { all: tr('All'), activity: tr('Changes'), comment: tr('Comments') }
   const scope = JSON.stringify([p.userId, p.workspaceId, row.projectId, row.id])
   const key = 'aibo.plane.comment.' + scope
   const fallback = key + '.' + catalog.deviceId
@@ -218,11 +220,11 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
       >
         <div className="pl-comment">
           <button className="aw-primary" disabled={saving || !text.trim()}>
-            댓글 등록
+            {tr('Comment')}
           </button>
         </div>
       </BodyInput>
-      {volatile && <small role="alert">댓글을 이 창에서만 보존해요.</small>}
+      {volatile && <small role="alert">{tr('Your comment is only kept in this window.')}</small>}
     </form>
   )
   return (
@@ -236,18 +238,20 @@ function IssueActivity({ row, disabled }: { row: Row; disabled: boolean }) {
         <div className="pl-spacer" />
         <button onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}>
           <ArrowDownUp />
-          {sortOrder === 'asc' ? '오래된 순' : '최신순'}
+          {sortOrder === 'asc' ? tr('Oldest first') : tr('Newest')}
         </button>
       </div>
       {showCommentBox && sortOrder === 'desc' && renderCommentCreationBox}
-      {(activity.error || comments.error) && <button onClick={reload}>이력 다시 불러오기</button>}
+      {(activity.error || comments.error) && (
+        <button onClick={reload}>{tr('Load the history again')}</button>
+      )}
       {events.map((item) =>
         'changes' in item ? (
           <Change key={item.id} row={row} item={item} />
         ) : (
           <article key={item.id}>
             <strong>
-              {item.authorType === 'aibo' ? '아이보' : person(catalog.people, item.authorId)}
+              {item.authorType === 'aibo' ? tr('Aibo') : person(catalog.people, item.authorId)}
             </strong>{' '}
             <small>{stamp(item.createdAt)}</small>
             <Markdown value={item.bodyMd} />
@@ -297,7 +301,7 @@ function InlineText({
     setInput(undefined)
   }
   const props = {
-    'aria-label': title ? '이슈 제목' : '이슈 설명',
+    'aria-label': title ? tr('Issue title') : tr('Issue description'),
     autoFocus: true,
     value,
     onCompositionStart: () => compose(true),
@@ -322,7 +326,7 @@ function InlineText({
     <h3 className={p.focusId === row.id ? 'aw-focus' : ''}>{row.title}</h3>
   ) : (
     <Markdown
-      value={row.descriptionMd || '설명 없음'}
+      value={row.descriptionMd || tr('No description')}
       taskPending={!disabled && saving}
       changeTask={
         disabled || draft || saving
@@ -377,25 +381,31 @@ function InlineText({
               begin()
             }
           }}
-          title={title ? '제목 편집' : '설명 편집'}
+          title={title ? tr('Edit title') : tr('Edit description')}
         >
           {content}
         </div>
       )}
-      {saving && <small>저장 중…</small>}
-      {volatile && <small role="alert">이 창에서만 입력을 보존해요. 저장 결과를 확인하세요.</small>}
+      {saving && <small>{tr('Saving…')}</small>}
+      {volatile && (
+        <small role="alert">
+          {tr('What you typed is only kept in this window. Check whether it was saved.')}
+        </small>
+      )}
       {draft && (failed || (!editing && error)) && (
         <div className="pl-recover" role="alert">
           <strong>
-            {conflict ? '다른 변경이 먼저 저장됐어요.' : error || '저장되지 않은 입력이 있어요.'}
+            {conflict
+              ? tr('Another change was saved first.')
+              : error || tr("Something you typed isn't saved.")}
           </strong>
           {!editing && (
             <>
               <p>{value}</p>
-              <button onClick={begin}>계속 편집</button>
+              <button onClick={begin}>{tr('Keep editing')}</button>
             </>
           )}
-          {editing && <p>저장된 값 · {row[field]}</p>}
+          {editing && <p>{tr('Saved: {row}', { row: row[field] })}</p>}
           {!error && (
             <button
               onClick={() => {
@@ -403,17 +413,17 @@ function InlineText({
                 writer.retry(row[field])
               }}
             >
-              {conflict ? '내 변경 적용' : '다시 저장'}
+              {conflict ? tr('Use mine') : tr('Save again')}
             </button>
           )}
           <button
             onClick={() => {
               writer.discard()
               setInput(undefined)
-              notify('입력한 변경을 취소했어요.', () => writer.restore(draft))
+              notify(tr('Discarded your change.'), () => writer.restore(draft))
             }}
           >
-            내 변경 취소
+            {tr('Discard mine')}
           </button>
         </div>
       )}
@@ -487,15 +497,15 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
     <div className="pl-links">
       {parent && (
         <div className="pl-line">
-          <small>상위</small>
+          <small>{tr('Parent')}</small>
           {jump(parent)}
         </div>
       )}
       <div className="pl-line">
-        <strong>하위 이슈 {sub.length}</strong>
+        <strong>{tr('Sub-issues {count}', { count: sub.length })}</strong>
         {!disabled && (
           <button
-            aria-label="하위 이슈 추가"
+            aria-label={tr('Add sub-issue')}
             onClick={() => edit({ project: row.projectId, seed: { parentId: row.id } })}
           >
             <Plus />
@@ -509,14 +519,18 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
         </div>
       ))}
       <div className="pl-line">
-        <strong>연결 {related.length + row.links.length + row.attachments.length}</strong>
+        <strong>
+          {tr('Links {count}', {
+            count: related.length + row.links.length + row.attachments.length
+          })}
+        </strong>
         {!disabled && (
-          <Pop label="연결 추가" trigger={<Plus />}>
+          <Pop label={tr('Add link')} trigger={<Plus />}>
             {(close) => (
               <>
                 {!!candidates.length && (
                   <select
-                    aria-label="관련 이슈"
+                    aria-label={tr('Related issues')}
                     value=""
                     onChange={(e) => {
                       void patch(row, { relatedIds: [...row.relatedIds, e.target.value] })
@@ -524,7 +538,7 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
                     }}
                   >
                     <option value="" disabled>
-                      관련 이슈 선택
+                      {tr('Choose a related issue')}
                     </option>
                     <Options items={candidates} />
                   </select>
@@ -541,13 +555,13 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
                   <input
                     type="url"
                     required
-                    aria-label="외부 링크"
+                    aria-label={tr('External link')}
                     placeholder="https://"
                     maxLength={2048}
                     value={url}
                     onChange={(e) => set(e.target.value)}
                   />
-                  <button>추가</button>
+                  <button>{tr('Add')}</button>
                 </form>
               </>
             )}
@@ -556,11 +570,11 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
         {!disabled && (
           <label className="pl-upload">
             <Paperclip />
-            {transfer && !transfer.failed ? '첨부 중…' : '파일 첨부'}
+            {transfer && !transfer.failed ? tr('Attaching…') : tr('Attach file')}
             <input
               type="file"
               disabled={!!transfer}
-              aria-label="파일 첨부"
+              aria-label={tr('Attach file')}
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 if (!file) return
@@ -576,11 +590,11 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
           <p>
             {transfer.file.name} ·{' '}
             {transfer.id
-              ? '프로젝트에 업로드했지만 이슈에 연결하지 못했어요.'
-              : '파일을 업로드하지 못했어요.'}
+              ? tr("It was uploaded to the project, but couldn't be linked to the issue.")
+              : tr("Couldn't upload the file.")}
           </p>
-          <button onClick={() => void attach(transfer)}>첨부 다시 시도</button>
-          <button onClick={() => setTransfer(row.id)}>첨부 취소</button>
+          <button onClick={() => void attach(transfer)}>{tr('Attach again')}</button>
+          <button onClick={() => setTransfer(row.id)}>{tr('Cancel attachment')}</button>
         </div>
       )}
       {row.attachments.map((file) => (
@@ -590,7 +604,10 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
             {file.filename}
           </a>
           {!disabled && (
-            <button aria-label="첨부 연결 해제" onClick={() => void run(() => link(file.id, 'remove'))}>
+            <button
+              aria-label={tr('Unlink attachment')}
+              onClick={() => void run(() => link(file.id, 'remove'))}
+            >
               <X />
             </button>
           )}
@@ -601,7 +618,7 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
           {jump(x)}
           {!disabled && row.relatedIds.includes(x.id) && (
             <button
-              aria-label="관련 이슈 해제"
+              aria-label={tr('Unlink issue')}
               onClick={() => void patch(row, { relatedIds: row.relatedIds.filter((id) => id !== x.id) })}
             >
               <X />
@@ -614,7 +631,7 @@ function Connections({ row, disabled }: { row: Row; disabled: boolean }) {
           <WebLink href={href}>{href}</WebLink>
           {!disabled && (
             <button
-              aria-label="링크 제거"
+              aria-label={tr('Remove link')}
               onClick={() => void patch(row, { links: row.links.filter((x) => x !== href) })}
             >
               <X />
@@ -691,15 +708,15 @@ function BoardReference({ row }: { row: Row }) {
   }
   return (
     <button className="aw-board" aria-busy={busy} disabled={busy} onClick={insert}>
-      {card ? '보드에서 열기' : '보드에 참조 추가'}
+      {card ? tr('Open on the board') : tr('Add to the board')}
     </button>
   )
 }
 
 const peekOptions = {
-  'side-peek': { icon: PanelRight, label: '측면' },
-  modal: { icon: Square, label: '중앙 창' },
-  'full-screen': { icon: Maximize2, label: '전체 화면' }
+  'side-peek': { icon: PanelRight, label: tr('At the side') },
+  modal: { icon: Square, label: tr('In the middle') },
+  'full-screen': { icon: Maximize2, label: tr('Full screen') }
 }
 function Origin({ url }: { url: string }) {
   const { p, client, version } = usePlane()
@@ -724,16 +741,16 @@ function Origin({ url }: { url: string }) {
   if (error)
     return (
       <div role="alert" className="pl-line">
-        연결된 대화를 확인하지 못했어요.
-        <button onClick={() => refresh((n) => n + 1)}>다시 시도</button>
+        {tr("Couldn't check the linked conversations.")}
+        <button onClick={() => refresh((n) => n + 1)}>{tr('Try again')}</button>
       </div>
     )
   if (!source) return null
-  const label = source.kind === 'dm' ? '다이렉트 메시지' : '#' + source.name
+  const label = source.kind === 'dm' ? tr('Direct message') : '#' + source.name
   return (
     <button type="button" className="pl-origin" onClick={() => p.onOpen?.('thread', source.messageId)}>
       <MessagesSquare aria-hidden />
-      <span>{label}</span> 원문 보기
+      {rich('See the original in {label}', { label: <span>{label}</span> })}
     </button>
   )
 }
@@ -764,7 +781,7 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
     void c
       .run(async () => {
         await write(client, url + '/subscription', { subscribed: !r.subscribed }, 'PUT')
-        c.notify(r.subscribed ? '구독을 해제했어요.' : '이슈를 구독해요.')
+        c.notify(r.subscribed ? tr('You no longer follow this issue.') : tr('You follow this issue.'))
         c.reload()
       })
       .finally(() => setLoading(false))
@@ -787,27 +804,27 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
         ref={ref}
         className="aw-detail pl-detail"
         data-aibo-issue={row?.id === id ? id : undefined}
-        aria-label="이슈 상세"
+        aria-label={tr('Issue details')}
         data-mode={full ? 'page' : mode}
       >
         <header className="pl-line">
-          <button aria-label="상세 닫기" onClick={close}>
+          <button aria-label={tr('Close issue')} onClick={close}>
             <X />
           </button>
           {row && <strong>{row.issueKey}</strong>}
           <div className="pl-spacer" />
           {position > 0 && (
-            <button aria-label="이전 이슈" onClick={() => open(rows[position - 1].id, full)}>
+            <button aria-label={tr('Previous issue')} onClick={() => open(rows[position - 1].id, full)}>
               <ChevronLeft />
             </button>
           )}
           {position >= 0 && position < rows.length - 1 && (
-            <button aria-label="다음 이슈" onClick={() => open(rows[position + 1].id, full)}>
+            <button aria-label={tr('Next issue')} onClick={() => open(rows[position + 1].id, full)}>
               <ChevronRight />
             </button>
           )}
           {!full && (
-            <Pop label="미리보기 방식" trigger={<Icon />}>
+            <Pop label={tr('How to preview')} trigger={<Icon />}>
               {(dismiss) => (
                 <>
                   {keys(peekOptions).map((k) => {
@@ -831,8 +848,8 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
             </Pop>
           )}
           <button
-            aria-label={full ? '미리보기로 돌아가기' : '상세 페이지 열기'}
-            title={full ? '미리보기로 돌아가기' : '상세 페이지 열기'}
+            aria-label={full ? tr('Back to the preview') : tr('Open as a page')}
+            title={full ? tr('Back to the preview') : tr('Open as a page')}
             onClick={() => open(id, !full)}
           >
             {full ? <PanelRight /> : <ExternalLink />}
@@ -842,14 +859,14 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
               {!disabled && (
                 <button
                   disabled={loading}
-                  aria-label={row.subscribed ? '구독 해제' : '구독'}
-                  title={row.subscribed ? '구독 해제' : '구독'}
+                  aria-label={row.subscribed ? tr('Stop following') : tr('Follow')}
+                  title={row.subscribed ? tr('Stop following') : tr('Follow')}
                   onClick={() => handleSubscription(row)}
                 >
                   {row.subscribed ? <BellRing /> : <Bell />}
                 </button>
               )}
-              <button aria-label="이슈 링크 복사" onClick={() => c.copy(c.link(row))}>
+              <button aria-label={tr('Copy link to the issue')} onClick={() => c.copy(c.link(row))}>
                 <Link2 />
               </button>
               <Actions row={row} />
@@ -861,24 +878,31 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
             <div className="pl-main">
               {row.archivedAt && (
                 <div className="pl-line">
-                  보관된 이슈
-                  {canWrite && (
-                    <button onClick={() => void c.patch(row, { archived: false })}>복원</button>
-                  )}
+                  {rich('Archived issue{note}', {
+                    note: canWrite && (
+                      <button onClick={() => void c.patch(row, { archived: false })}>
+                        {tr('Restore')}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
               <InlineText row={row} field="title" disabled={disabled} />
               <small>
-                {person(c.catalog.people, row.reporterId)} 작성 · {stamp(row.createdAt)}
-                {!canWrite && ' · 읽기 전용'}
+                {tr('Written by {person} · {stamp}{note}', {
+                  person: person(c.catalog.people, row.reporterId),
+                  stamp: stamp(row.createdAt),
+                  note: !canWrite && ' ' + tr('· read only')
+                })}
               </small>
               {p.onOpen && <Origin url={url} />}
               {data.error ? (
                 <div role="alert">
-                  본문을 불러오지 못했어요. <button onClick={() => again(retry + 1)}>다시 시도</button>
+                  {tr("Couldn't load the text.")}{' '}
+                  <button onClick={() => again(retry + 1)}>{tr('Try again')}</button>
                 </div>
               ) : !data.data ? (
-                <small>본문 불러오는 중…</small>
+                <small>{tr('Loading the text…')}</small>
               ) : (
                 <InlineText row={row} field="descriptionMd" disabled={disabled} />
               )}
@@ -888,11 +912,14 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
                     onClick={() =>
                       p.onReview
                         ? p.onReview({ kind: 'issue', id: row.id }, row.projectId, row.issueKey)
-                        : p.onDelegate?.(row.issueKey + ' 이슈를 맡아 줘', row.projectId)
+                        : p.onDelegate?.(
+                            tr('Please take on issue {issueKey}', { issueKey: row.issueKey }),
+                            row.projectId
+                          )
                     }
                   >
                     <Sparkles />
-                    아이보에게 위임
+                    {tr('Hand over to Aibo')}
                   </button>
                 )}
                 {canWrite && !p.compact && p.onBoard && <BoardReference row={row} />}
@@ -912,9 +939,11 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
         ) : (
           <div className="aw-pad">
             {data.error ? (
-              <button onClick={() => again(retry + 1)}>이슈 불러오기 실패 · 다시 시도</button>
+              <button onClick={() => again(retry + 1)}>
+                {tr("Couldn't load the issue · try again")}
+              </button>
             ) : (
-              '불러오는 중…'
+              tr('Loading…')
             )}
           </div>
         )}

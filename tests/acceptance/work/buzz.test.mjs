@@ -300,12 +300,11 @@ test('Buzz · compact shared surface, narrow widths, touch, long text and isolat
   // Chromium. Let Core serve its real HTML, replacing only this tab's entry
   // assets so the WebSocket uses the same actual local network origin.
   const entry = await page.locator('script[type=module][src]').first().getAttribute('src')
-  const style = await page.locator('link[rel=stylesheet]').first().getAttribute('href')
+  // The app's own entry loads its styles together with the rest of the app, so this one brings them.
+  const look = css.source + '\nbody{margin:0}#root{height:100dvh}'
+  const dress = `document.head.append(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(look)} }))\n`
   await mobile.route(new URL(entry, origin).href, (r) =>
-    r.fulfill({ contentType: 'text/javascript', body: script.code })
-  )
-  await mobile.route(new URL(style, origin).href, (r) =>
-    r.fulfill({ contentType: 'text/css', body: css.source + '\nbody{margin:0}#root{height:100dvh}' })
+    r.fulfill({ contentType: 'text/javascript', body: dress + script.code })
   )
   const session = await mobile.context().newCDPSession(mobile)
   await session.send('Emulation.setTouchEmulationEnabled', { enabled: true })

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Context } from '../contract.ts'
 import { digest, startSession } from '../security/identity.ts'
@@ -47,7 +48,7 @@ const model = (agent = '') =>
       ? 'iPad'
       : /Android/.test(agent)
         ? 'Android'
-        : '브라우저'
+        : tr('Browser')
 const Knock = z.object({ id: z.string() })
 
 export type PhoneLetter = Omit<Letter, 'badge'>
@@ -132,11 +133,14 @@ async function build(ctx: Context) {
 
   // Keys are used once. One made by a phone is for the same phone: the app on its home screen.
   const keys = new Map<string, { until: number; phone?: string; uses: number }>()
-  const knocks = new Map<string, { name: string; number: string; until: number; token?: string }>()
+  const knocks = new Map<
+    string,
+    { name: string; number: string; until: number; token?: string; let?: boolean }
+  >()
   function tidy() {
     const now = Date.now()
-    for (const [id, key] of keys) if (key.until < now) keys.delete(id)
-    for (const [id, knock] of knocks) if (knock.until < now) knocks.delete(id)
+    for (const [id, key] of keys) if (key.until <= now) keys.delete(id)
+    for (const [id, knock] of knocks) if (knock.until <= now) knocks.delete(id)
   }
   function newKey(phone?: string, uses = 1, hours = phone ? 24 : 0.5) {
     tidy()
@@ -159,11 +163,18 @@ async function build(ctx: Context) {
     const { token, deviceId } = await db.transaction((tx) => startSession(tx, userId, year))
     const now = new Date().toISOString()
     const known = kept.phones.find((p) => p.id === to)
+    if (to && !known) {
+      // It was taken out while its home screen was signing in.
+      await signOut(deviceId)
+      fail(410, 'key_used')
+    }
     if (known) {
       known.sessions.push(deviceId)
       known.seenAt = now
       // Years of opening the browser page anew must not pile up.
-      for (const old of known.sessions.splice(0, known.sessions.length - 6)) await signOut(old)
+      const old = known.sessions.splice(0, known.sessions.length - 6)
+      known.push = known.push.filter((p) => !old.includes(p.session))
+      for (const session of old) await signOut(session)
     } else
       kept.phones.push({
         id: randomUUID(),
@@ -206,12 +217,15 @@ async function build(ctx: Context) {
     }
     const short = { ...letter, title: cut(letter.title, 80), body: cut(letter.body, 300), badge }
     let changed = false
-    for (const phone of kept.phones)
-      for (const to of [...phone.push])
+    for (const phone of [...kept.phones])
+      for (const to of [...phone.push]) {
+        // Sending takes a while. Whoever was taken out meanwhile hears nothing more.
+        if (!kept.phones.includes(phone) || !phone.push.includes(to)) continue
         if ((await post(to, short, kept.signer).catch(() => 'failed')) === 'gone') {
           phone.push = phone.push.filter((x) => x !== to)
           changed = true
         }
+      }
     if (changed) await save()
   }
 
@@ -272,8 +286,8 @@ async function build(ctx: Context) {
           here: p.sessions.some(seen),
           notified: !!p.push.length
         })),
-        knocks: [...knocks].flatMap(([id, { name, number, token }]) =>
-          token ? [] : [{ id, name, number }]
+        knocks: [...knocks].flatMap(([id, { name, number, let: allowed }]) =>
+          allowed ? [] : [{ id, name, number }]
         )
       }
     },
@@ -394,7 +408,11 @@ export async function installPhone(ctx: Context) {
     const { key } = z.strictObject({ key: z.string().min(10).max(64) }).parse(req.body)
     const hash = digest(key)
     const found = phones.keys.get(hash)
-    if (!found || found.until < Date.now()) fail(410, 'key_used')
+    if (!found || found.until <= Date.now()) {
+      // What was too late once stays so, whatever the clock says later.
+      phones.keys.delete(hash)
+      fail(410, 'key_used')
+    }
     if (!--found.uses) phones.keys.delete(hash)
     return welcome(reply, await phones.admit(model(req.headers['user-agent']), found.phone))
   })
@@ -415,7 +433,10 @@ export async function installPhone(ctx: Context) {
     if (!viaPhone(req.raw)) fail(403, 'phone_only')
     const { id } = Knock.parse(req.body)
     const knock = phones.knocks.get(id)
-    if (!knock || knock.until < Date.now()) fail(410, 'key_used')
+    if (!knock || knock.until <= Date.now()) {
+      phones.knocks.delete(id)
+      fail(410, 'key_used')
+    }
     if (!knock.token) return { state: 'waiting' }
     phones.knocks.delete(id)
     return welcome(reply, knock.token)
@@ -424,9 +445,19 @@ export async function installPhone(ctx: Context) {
     await atPc(req)
     const { id, allow } = Knock.extend({ allow: z.boolean() }).parse(req.body)
     const knock = phones.knocks.get(id)
-    if (!knock || knock.until < Date.now()) fail(410, 'key_used')
-    if (allow) knock.token = await phones.admit(knock.name)
-    else phones.knocks.delete(id)
+    if (!knock || knock.until <= Date.now()) {
+      phones.knocks.delete(id)
+      fail(410, 'key_used')
+    }
+    if (!allow) phones.knocks.delete(id)
+    else if (!knock.let) {
+      // One yes is one phone, also when it is said in two windows.
+      knock.let = true
+      knock.token = await phones.admit(knock.name).catch((error) => {
+        knock.let = false
+        throw error
+      })
+    }
     return phones.status()
   })
 

@@ -34,6 +34,10 @@ test(
     await mkdir(native, { recursive: true })
     await cp(resolve('node_modules/node-pty/build/Release/pty.node'), join(native, 'pty.node'))
     assert.equal(JSON.parse(await readFile(join(bundle, 'package.json'), 'utf8')).aiboLocal, true)
+    // This journey reads Korean, as somebody who has chosen it.
+    const kept = join(process.env.HOME, '.config/AiboLocalReview/core/language')
+    await mkdir(join(kept, '..'), { recursive: true })
+    await writeFile(kept, 'ko\n')
     const launch = async () => {
       const host = await _electron.launch({
         executablePath: electron,

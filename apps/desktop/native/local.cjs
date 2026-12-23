@@ -18,6 +18,7 @@ const { handsOnPages } = require('./hands.cjs')
 const { handAbove } = require('./over.cjs')
 const { handsOnPrograms } = require('./programs.cjs')
 const { Sessions } = require('./sessions.cjs')
+const { speak, tr } = require('./words.cjs')
 
 // Keep a stable origin for localStorage.
 const port = 4317
@@ -90,8 +91,10 @@ function stop(code) {
   stopping = true
   if (code === 7 && !checking) {
     dialog.showErrorBox(
-      '아이보를 열 수 없어요.',
-      '이 창에 필요한 서버가 중지되었거나 시작되지 않았어요. 포트 4317이 비어 있는지, Windows 계정에서 저장 폴더에 쓸 수 있는지 확인한 뒤 다시 열어 주세요.'
+      tr("Aibo couldn't open."),
+      tr(
+        "The server behind this window has stopped or didn't start. Check that port 4317 is free and that your Windows account can write to its folder, then open Aibo again."
+      )
     )
   }
   for (const win of BrowserWindow.getAllWindows()) win.destroy()
@@ -134,6 +137,10 @@ function connect(core, proof, origin) {
     },
     notice,
     phone: ({ stay }) => away.set(!!stay),
+    language({ language }) {
+      speak(language)
+      away.renew()
+    },
     // Someone sits here with Aibo in front of them.
     looking: () => !!BrowserWindow.getFocusedWindow() && powerMonitor.getSystemIdleState(90) === 'active'
   })

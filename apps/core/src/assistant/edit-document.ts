@@ -3,6 +3,8 @@ import { toUSVString } from 'node:util'
 import { Worker, parentPort, workerData } from 'node:worker_threads'
 import * as Y from 'yjs'
 import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
+import { language, tr } from '@aibo/words'
+import { start } from '@aibo/words/start'
 import type { Actor, Context } from '../contract.ts'
 import type { Answer } from './grounding.ts'
 import type { Change } from './undo.ts'
@@ -81,7 +83,8 @@ function unique(text: string, match: string) {
 }
 
 const refuse = (text: string): Result => ({ refused: true, answer: { text } })
-const conflict = '편집하는 동안 문서가 바뀌었어요. 최신 버전을 다시 확인해 주세요.'
+const conflict = () =>
+  refuse(tr('The document changed while I was editing. Look at the latest version again.'))
 const receipts = new WeakMap<Context, Map<string, { hash: string; revision: number }>>()
 
 export async function editDocument(
@@ -93,7 +96,9 @@ export async function editDocument(
   input: Input
 ): Promise<Result> {
   const target = targetFor(p, args.title, input)
-  const missing = '수정할 공유 문서 하나를 열거나 같은 프로젝트 안의 정확한 제목을 알려 주세요.'
+  const missing = tr(
+    'Open the one shared document to change, or tell me its exact title in this project.'
+  )
   if (!target) return refuse(missing)
   const { sharedDocument, saveDocumentProse } = await import('../desk/documents.ts')
   const { scrub } = await import('./model.ts')
@@ -106,9 +111,9 @@ export async function editDocument(
     toUSVString(args.content) !== args.content ||
     (args.mode !== 'replace_text' && args.match !== undefined)
   )
-    return refuse('바꿀 본문과 수정 방법을 다시 확인해 주세요.')
+    return refuse(tr('Check again which text to change and how.'))
   if (scrub(args.content) !== args.content)
-    return refuse('인증 정보로 보이는 내용이 있어 공유 문서에 저장하지 않았어요.')
+    return refuse(tr("Something looks like a credential, so it wasn't saved to the shared document."))
 
   const key = digest(JSON.stringify([a.workspaceId, a.user.id, a.deviceId, p, step]))
   const hash = digest(JSON.stringify([row.id, args.mode, args.match, args.content, args.revision]))
@@ -117,12 +122,12 @@ export async function editDocument(
   const prior = recent.get(key)
   const { title, id, mode } = row
   function receipt(revision: number, saved: boolean): Result {
-    const label = scrub(title) || '제목 없음'
+    const label = scrub(title) || tr('Untitled')
     return {
       answer: {
         text: saved
-          ? '공유 문서를 수정했어요. 이전 내용은 버전 기록에서 열 수 있어요.'
-          : '이미 반영된 내용이에요.',
+          ? tr('Changed the shared document. You can open the earlier text in its versions.')
+          : tr('That is already in it.'),
         links: [{ kind: 'document', projectId: p, id, mode, label }],
         reveal: true
       },
@@ -132,14 +137,14 @@ export async function editDocument(
   if (prior)
     return prior.hash === hash && prior.revision === row.revision
       ? receipt(row.revision, false)
-      : refuse(conflict)
-  if (args.revision !== undefined && args.revision !== row.revision) return refuse(conflict)
+      : conflict()
+  if (args.revision !== undefined && args.revision !== row.revision) return conflict()
   if (args.mode === 'replace' && args.revision === undefined && (row.snapshot || row.plainText))
-    return refuse('본문 전체를 바꾸기 전에 현재 문서의 버전을 확인해 주세요.')
+    return refuse(tr('Check the current version of the document before replacing all of its text.'))
 
   const edit = { ...args, content: args.content.replaceAll('\r\n', '\n').replaceAll('\r', '\n') }
   if (row.plainText.length + edit.content.length > 1024 * 1024)
-    return refuse('수정한 본문이 문서 크기 한도를 넘어요.')
+    return refuse(tr('The changed text is larger than a document may be.'))
   let snapshot = row.snapshot
   if (!snapshot) {
     // Until the editor has saved a document its sole source is its text.
@@ -149,23 +154,30 @@ export async function editDocument(
   }
   const body = await work({ snapshot, plain: row.plainText, edit })
   if (body === 'missing')
-    return refuse('원문에서 한 번만 나오는 부분을 띄어쓰기까지 그대로 지정해 주세요.')
+    return refuse(
+      tr('Name a passage that occurs only once in the original, exactly as written, spaces included.')
+    )
   if (!body)
-    return refuse('문서 구조를 그대로 유지하며 바꿀 수 없어요. 한 문단 안의 원문을 지정해 주세요.')
+    return refuse(
+      tr(
+        "This can't be changed without breaking the structure of the document. Name a passage inside one paragraph."
+      )
+    )
   if (body === 'same') return receipt(row.revision, false)
-  if (body.plainText.length > 1024 * 1024) return refuse('수정한 본문이 문서 크기 한도를 넘어요.')
+  if (body.plainText.length > 1024 * 1024)
+    return refuse(tr('The changed text is larger than a document may be.'))
   const { deeds } = await import('../arcadia/deeds.ts')
   const mine = deeds(ctx, a)
   await mine.look(row.id)
   const saved = await saveDocumentProse(ctx, a, p, target, row, body)
-  if (!saved) return refuse(conflict)
+  if (!saved) return conflict()
   if (row.id.startsWith('turn-')) void mine.leave(row.id)
   recent.set(key, { hash, revision: saved.revision })
   if (recent.size > 1000) recent.delete(recent.keys().next().value!)
   input.undoable?.({
-    what: '문서',
+    what: tr('Document'),
     ids: [row.id],
-    verb: '고쳤어요',
+    verb: tr('changed§document'),
     async back() {
       await withdraw(ctx, a, p, row.id, {
         before: { snapshot, plain: row.plainText },
@@ -225,7 +237,7 @@ const preview = (text: Y.Text) =>
   text
     .toDelta()
     .map((part: { attributes?: { reference?: unknown }; insert: string }) =>
-      part.attributes?.reference ? '문서 참조' : part.insert
+      part.attributes?.reference ? tr('Linked document') : part.insert
     )
     .join('')
     .trim()
@@ -420,6 +432,7 @@ function takeOut(doc: Y.Doc, now: Uint8Array, plain: string, { before, after }: 
 // thread with a bounded heap. Only the worker's native and Yjs imports run
 // there. No database, account configuration or additional entry file needed.
 if (parentPort && workerData?.operation === 'edit-document') {
+  await start(workerData.language)
   const doc = new Y.Doc({ gc: false })
   try {
     const { plain, edit, withdraw } = workerData
@@ -476,6 +489,7 @@ async function work(task: {
     resourceLimits: { maxOldGenerationSizeMb: 160, maxYoungGenerationSizeMb: 24 },
     workerData: {
       operation: 'edit-document',
+      language: language(),
       ...task,
       limit: maxSnapshot,
       excerpt: excerptSize

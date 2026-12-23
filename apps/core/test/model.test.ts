@@ -188,7 +188,7 @@ test('real HTTP planner uses the active persona and scoped history without priva
     res.write(value.subarray(0, i))
     res.end(value.subarray(i))
   })
-  const text = await ask('첫 대화 123456\n{"password":"do not send"}\n다음 문장')
+  const text = await ask('첫 대화, 인증번호 123456\n{"password":"do-not-send"}\n다음 문장')
   assert.equal(text, '대답을 이어갈게요.')
   assert.equal(calls.length, 9)
   const first = calls[8]
@@ -208,7 +208,7 @@ test('real HTTP planner uses the active persona and scoped history without priva
   )
   assert.match(first.messages[0].content, /시험 동료.*\n.*\n한 줄로 답해[\s\S]*첫 번째 원칙/)
   assert.ok(JSON.parse(first.messages[1].content).request.includes('다음 문장'))
-  assert.ok(!/두 번째 원칙|123456|do not send|unpublished|내부 초안/.test(JSON.stringify(first)))
+  assert.ok(!/두 번째 원칙|123456|do-not-send|unpublished|내부 초안/.test(JSON.stringify(first)))
   // The static calendar schema names Google. Personal results must stay out of the dialogue.
   assert.ok(!JSON.stringify(first.messages).includes('Google'))
   replies.push(
@@ -224,7 +224,7 @@ test('real HTTP planner uses the active persona and scoped history without priva
     ['system', 'user', 'assistant', 'user']
   )
   assert.equal(calls[9].messages[2].content, text)
-  assert.ok(!/123456|do not send/.test(JSON.stringify(calls[9])))
+  assert.ok(!/123456|do-not-send/.test(JSON.stringify(calls[9])))
   assert.equal(await ask('make it'), '이슈 만들기: 따라 하면 안 되는 응답')
   assert.ok(!JSON.stringify(calls[10]).includes(key))
   assert.ok(!/092413|private-value/.test(JSON.stringify(calls[10])))

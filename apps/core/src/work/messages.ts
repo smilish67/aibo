@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Id, type Message as WireMessage, type Channel } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
 import {
@@ -75,6 +76,7 @@ export async function message(db: Query, a: Actor, id: string, channelId?: strin
   )
   return (await enrich(db, a, [row]))[0]
 }
+export type Seen = Awaited<ReturnType<typeof message>>
 const sendInput = z
   .strictObject({
     forwardFrom: z
@@ -166,16 +168,44 @@ export function sendAssistantMessage(
   tx: Query,
   a: Actor,
   c: Channel,
-  input: { clientMsgId: string; contentMd: string; parentMessageId?: string },
+  input: {
+    clientMsgId: string
+    contentMd: string
+    parentMessageId?: string
+    /** The one line in the thread that is answered. */
+    replyToId?: string
+    attachmentIds?: string[]
+  },
   messageId?: string
 ) {
   return send(
     tx,
     a,
     c,
-    { ...input, contentMd: bodyText.parse(input.contentMd), attachmentIds: [] },
+    { ...input, contentMd: bodyText.parse(input.contentMd), attachmentIds: input.attachmentIds ?? [] },
     { messageId }
   )
+}
+async function remove(tx: Query, row: Awaited<ReturnType<typeof message>>) {
+  if (row.replyCount) fail(409, 'thread_has_replies')
+  await tx.rows(sql`UPDATE messages SET deleted_at=${now()} WHERE id=${row.id}`)
+  await tx.rows(
+    sql`UPDATE read_cursors SET unread_count=unread_count-1 WHERE channel_id=${row.channelId} AND user_id<>${row.authorId} AND unread_count>0 AND (last_read_message_id IS NULL OR (SELECT created_at FROM messages WHERE id=last_read_message_id)<${row.createdAt})`
+  )
+  return { id: row.id, parent: row.parentMessageId }
+}
+/** Takes back what Aibo sent, as long as nobody has answered it. The caller knows it sent it. */
+export async function unsend(ctx: Context, a: Actor, id: string) {
+  const { channelId, parent } = await ctx.db.transaction(async (tx) => {
+    const { channelId } = await message(tx, a, id)
+    await getChannel(tx, a, channelId, true)
+    await writableChannel(tx, channelId)
+    const row = await message(tx, a, id, channelId)
+    if (row.authorType !== 'aibo') fail(403, 'not_author')
+    return { channelId, ...(await remove(tx, row)) }
+  })
+  await announce(ctx, a, { type: 'channel:changed', channelId, messageId: id })
+  if (parent) await announce(ctx, a, { type: 'channel:changed', channelId, messageId: parent })
 }
 export async function replyToMention(
   ctx: Context,
@@ -262,7 +292,7 @@ export async function promoteMessage(
           title: firstLine,
           descriptionMd: firstLine === row.contentMd ? '' : row.contentMd
         }
-      : { title: '비공개 대화 후속 작업' }
+      : { title: tr('Follow-up of a private conversation') }
   const created = await createIssue(tx, a, p, data)
   await tx.rows(sql`UPDATE messages SET linked_issue_id=${created.id} WHERE id=${id}`)
   const [link] = await issueLinks(tx, a, c.id, [id])
@@ -338,7 +368,10 @@ export function messages(ctx: Context) {
       await announce(ctx, a, { type: 'channel:message', channelId: c.id, message: row })
       const projectId = c.projectId ?? d.projectId
       if (!d.forwardFrom && assistantMention.test(row.contentMd)) {
-        const prompt = c.kind === 'public' ? row.contentMd : '비공개 대화에서 위임 요청이 도착했어요.'
+        const prompt =
+          c.kind === 'public'
+            ? row.contentMd
+            : tr('A request to hand over work came from a private conversation.')
         try {
           if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')
           // Match the assistant's workspace-only scope. Reading the conversation
@@ -347,7 +380,10 @@ export function messages(ctx: Context) {
         } catch {
           await ctx.security.publish(
             { workspaceId: a.workspaceId, userId: a.user.id },
-            { type: 'auth:notice', label: '메시지를 전송했지만 위임하지 못했어요.' }
+            {
+              type: 'auth:notice',
+              label: tr("The message was sent, but the work couldn't be handed over.")
+            }
           )
         }
       }
@@ -436,12 +472,7 @@ export function messages(ctx: Context) {
             )
           } else {
             if (row.authorId !== a.user.id) fail(403, 'not_author')
-            if (row.replyCount) fail(409, 'thread_has_replies')
-            await tx.rows(sql`UPDATE messages SET deleted_at=${now()} WHERE id=${id}`)
-            await tx.rows(
-              sql`UPDATE read_cursors SET unread_count=unread_count-1 WHERE channel_id=${channelId} AND user_id<>${a.user.id} AND unread_count>0 AND (last_read_message_id IS NULL OR (SELECT created_at FROM messages WHERE id=last_read_message_id)<${row.createdAt})`
-            )
-            return { id, parent: row.parentMessageId }
+            return remove(tx, row)
           }
           return message(tx, a, id, c.id)
         })

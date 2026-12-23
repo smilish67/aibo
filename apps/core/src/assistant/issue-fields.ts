@@ -1,4 +1,7 @@
 import type { Issue } from '@aibo/protocol'
+import { tr, word } from '@aibo/words'
+import { stateName } from '../work/catalog.ts'
+import { hidden } from './hidden.ts'
 import { absoluteDay, type Arguments } from './toolkit.ts'
 import { moveIssue } from './actions.ts'
 import { sql } from '../../db/connect.ts'
@@ -11,16 +14,22 @@ import type { Detailed } from '../work/plane-details.ts'
 import type { Answer } from './grounding.ts'
 import { scrub } from './model.ts'
 
-const priorities = { urgent: '긴급', high: '높음', medium: '보통', low: '낮음', none: '없음' }
+const priorities = {
+  urgent: word('Urgent'),
+  high: word('High'),
+  medium: word('Medium'),
+  low: word('Low'),
+  none: word('None')
+}
 
 function display(name: string) {
-  return scrub(name.replace(/\S+@\S+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/giu, '[가림]'))
+  return scrub(name.replace(/\S+@\S+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/giu, hidden()))
     .replace(/\s+/gu, ' ')
     .trim()
 }
 
 async function facts(ctx: Context, a: Actor, row: Detailed, requested: string[]) {
-  const lines = [row.issueKey + (row.archivedAt ? ' (보관됨)' : '')]
+  const lines = [row.issueKey + (row.archivedAt ? ' ' + tr('(archived)') : '')]
   if (requested.includes('summary')) {
     lines.push(scrub(row.title).slice(0, 140))
     if (row.descriptionMd) lines.push(scrub(row.descriptionMd).slice(0, 6000))
@@ -29,7 +38,9 @@ async function facts(ctx: Context, a: Actor, row: Detailed, requested: string[])
     const state = await ctx.db.one<{ name: string }>(
       sql`SELECT name FROM issue_states WHERE project_id=${row.projectId} AND id=${row.stateId}`
     )
-    lines.push('상태 · ' + (state ? display(state.name) : '미정'))
+    lines.push(
+      tr('Status · {note}', { note: state ? display(stateName(state.name)) : tr('Not set§undecided') })
+    )
   }
   if (requested.includes('assignee')) {
     const people = row.assigneeIds.length
@@ -38,18 +49,24 @@ async function facts(ctx: Context, a: Actor, row: Detailed, requested: string[])
           WHERE m.workspace_id=${a.workspaceId} AND u.id IN (${list(row.assigneeIds)}) ORDER BY u.name,u.id`
         )
       : []
-    lines.push('담당자 · ' + (people.map((u) => display(u.name)).join(', ') || '미지정'))
+    lines.push(
+      tr('Assignees · {note}', { note: people.map((u) => display(u.name)).join(', ') || tr('Not set') })
+    )
   }
-  if (requested.includes('dueDate')) lines.push('마감일 · ' + (row.dueDate ?? '미정'))
+  if (requested.includes('dueDate'))
+    lines.push(tr('Due date · {note}', { note: row.dueDate ?? tr('Not set§undecided') }))
   if (requested.includes('labels')) {
     const labels = row.labelIds.length
       ? await ctx.db.rows<{ name: string }>(
           sql`SELECT name FROM labels WHERE id IN (${list(row.labelIds)}) ORDER BY name`
         )
       : []
-    lines.push('라벨 · ' + (labels.map((l) => display(l.name)).join(', ') || '없음'))
+    lines.push(
+      tr('Labels · {note}', { note: labels.map((l) => display(l.name)).join(', ') || tr('None') })
+    )
   }
-  if (requested.includes('priority')) lines.push('우선순위 · ' + priorities[row.priority])
+  if (requested.includes('priority'))
+    lines.push(tr('Priority · {priorities}', { priorities: tr(priorities[row.priority]) }))
   if (requested.includes('comments')) {
     const comments = await ctx.db.rows<{ name: string | null; type: string; at: string; text: string }>(
       sql`SELECT u.name,c.author_type AS type,c.created_at AS at,c.body_md AS text FROM issue_comments c
@@ -57,10 +74,13 @@ async function facts(ctx: Context, a: Actor, row: Detailed, requested: string[])
     )
     for (const c of comments.reverse())
       lines.push(
-        `댓글 · ${c.type === 'aibo' ? '아이보' : display(c.name ?? '')} ${c.at.slice(0, 16)}\n` +
-          scrub(c.text).slice(0, 1200)
+        tr('Comment · {note} {at}\n{scrub}', {
+          note: c.type === 'aibo' ? tr('Aibo') : display(c.name ?? ''),
+          at: c.at.slice(0, 16),
+          scrub: scrub(c.text).slice(0, 1200)
+        })
       )
-    if (!comments.length) lines.push('댓글 · 없음')
+    if (!comments.length) lines.push(tr('Comments · none'))
   }
   return lines.join('\n')
 }
@@ -97,7 +117,7 @@ export async function issueFields(
 ): Promise<Answer & { refused?: true }> {
   const editing = request.name === 'update'
   const row = await resolveIssue(ctx, a, p, request.args.target, source, editing)
-  if (!row) return { text: '어떤 이슈인지 확인할 수 없어요. 이슈를 열거나 번호를 알려 주세요.' }
+  if (!row) return { text: tr("I can't tell which issue you mean. Open it or tell me its number.") }
   const opening = request.name === 'inspect' && request.args.open
   const reply = (text: string): Answer => ({
     text,
@@ -110,33 +130,40 @@ export async function issueFields(
       await facts(ctx, a, row, request.args.fields ?? ['state', 'assignee', 'dueDate', 'priority'])
     )
   const refused = (text: string) => ({ ...reply(text), refused: true as const })
-  if (row.archivedAt) return refused('보관한 이슈는 변경할 수 없어요. 먼저 보관을 해제해 주세요.')
+  if (row.archivedAt)
+    return refused(tr("An archived issue can't be changed. Take it out of the archive first."))
   const { dueDate, priority, state } = request.args
   if (state) return moveIssue(ctx, a, p, row, state)
   const change: { dueDate: string | null } | { priority: Issue['priority'] } = priority
     ? { priority }
     : { dueDate: dueDate ? absoluteDay(dueDate, localDay(new Date())) : null }
   if ('dueDate' in change && change.dueDate && row.startDate && change.dueDate < row.startDate)
-    return refused('마감일을 바꾸지 않았어요. 시작일(' + row.startDate + ')보다 이른 날짜예요.')
+    return refused(
+      tr("I didn't change the due date. It would be before the start date ({startDate}).", {
+        startDate: row.startDate
+      })
+    )
   const date = 'dueDate' in change
-  const name = date ? '마감일' : '우선순위'
-  const value = date ? (change.dueDate ?? '없음') : priorities[change.priority]
+  const name = date ? tr('Due date') : tr('Priority')
+  const value = date ? (change.dueDate ?? tr('None')) : tr(priorities[change.priority])
   const result = row.issueKey + ' ' + name + ' · ' + value
   if (date ? row.dueDate === change.dueDate : row.priority === change.priority)
-    return reply('이미 같은 값이에요.\n' + result)
+    return reply(tr('It already has that value.\n{result}', { result }))
   await ctx.security.guard(a, {
     tier: 1,
     action: date ? 'issue.dueDate' : 'issue.priority',
     projectId: p,
-    label: row.issueKey + ' ' + name + ' 변경',
+    label: tr('Change {name} of {issueKey}', { issueKey: row.issueKey, name }),
     payload: { issueId: row.id, ...change }
   })
   try {
     await editIssue(ctx, a, row.id, change, row)
   } catch (error) {
     if ((error as { code?: string }).code === 'edit_conflict')
-      return refused('그사이 이슈가 바뀌어 저장하지 않았어요. 현재 내용을 확인해 주세요.')
+      return refused(
+        tr('The issue changed in the meantime, so nothing was saved. Look at it as it is now.')
+      )
     throw error
   }
-  return reply('변경했어요.\n' + result)
+  return reply(tr('Changed.\n{result}', { result }))
 }

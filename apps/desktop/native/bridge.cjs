@@ -1,6 +1,6 @@
 // Core asks, the process that holds the terminals and the pages does it. A phone looks at a session
 // the same way a window does, only that its picture goes through Core.
-function bridge(sessions, { env, tell, news, notice, looking, phone, hands }) {
+function bridge(sessions, { env, tell, news, notice, looking, phone, language, hands }) {
   const viewers = new Map()
   function drop(id) {
     const v = viewers.get(id)
@@ -55,6 +55,7 @@ function bridge(sessions, { env, tell, news, notice, looking, phone, hands }) {
     if (asked.op === 'news') return news(asked)
     if (asked.op === 'notice') return notice(asked)
     if (asked.op === 'phone') return phone?.(asked)
+    if (asked.op === 'language') return language?.(asked)
     if (asked.op === 'look') return look(asked)
     if (asked.op === 'touch') return touch(asked)
     try {

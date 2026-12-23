@@ -1,4 +1,5 @@
 import type { AgentChoice } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 
 // Plain monograms. The vendors' logos are trademarks and are not bundled.
 export const agentMarks: Partial<
@@ -14,9 +15,13 @@ export const agentMarks: Partial<
 
 /** What a person needs to know about a session. An agent at rest needs no words. */
 export function doing({ state, kind }: { state?: string; kind?: string }) {
-  if (state === 'working') return '일하는 중'
+  if (state === 'working') return tr('Working')
   if (state === 'blocked')
-    return kind === 'question' ? '질문 있음' : kind === 'auth' ? '로그인 필요' : '확인 필요'
-  if (state === 'done') return '끝남'
-  if (state === 'error') return '오류'
+    return kind === 'question'
+      ? tr('Has a question')
+      : kind === 'auth'
+        ? tr('Login needed')
+        : tr('Needs you')
+  if (state === 'done') return tr('Finished')
+  if (state === 'error') return tr('Error')
 }

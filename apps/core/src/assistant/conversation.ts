@@ -3,6 +3,7 @@ import { constants, lstat, mkdir, open, rename, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { Id, type AssistantLink } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { access, projectRoot } from '../desk/access.ts'
@@ -10,8 +11,8 @@ import { visibleCard } from '../desk/board.ts'
 import { digest, nonce } from '../security/identity.ts'
 import type { Answer } from './grounding.ts'
 import type { Trail } from './works.ts'
-import { scrub } from './model.ts'
 import { forbidden } from '../arcadia/vault.ts'
+import { holdsSecret } from '../secrets.ts'
 import type { Dialogue } from './model.ts'
 import { profileDevice } from './preferences.ts'
 import { scopeProof, visibility, type ScopeProof, type Settings } from './source-history.ts'
@@ -20,7 +21,6 @@ import { scopeProof, visibility, type ScopeProof, type Settings } from './source
 const limit = 100
 const maxBytes = 2 * 1024 * 1024
 const pointer = z.strictObject({ kind: z.enum(['report', 'board', 'issue', 'document']), id: Id })
-const isoDay = z.iso.date()
 const base = { id: Id, link: pointer.optional() }
 const kind = z.enum(['search', 'page', 'read', 'edit', 'run', 'app', 'hand'])
 const trail = z.strictObject({
@@ -47,35 +47,14 @@ const turn = z.discriminatedUnion('restricted', [
 type Turn = z.infer<typeof turn>
 const file = z.strictObject({ scope: z.string(), turns: z.array(turn).max(limit) })
 
-// Apply the client offline queue's credential precautions before any clipping.
-// No part of either message is retained when one side may contain a secret.
+// No part of either message is retained when one side may contain a secret, also one that was
+// disguised, or the ticket of a session.
 function sensitive(value: string) {
-  const normalized = value
+  const plain = value
     .replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .normalize('NFKC')
     .replace(/\p{Cf}/gu, '')
-    .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, ' ')
-  // A due date is ordinary project context. Discard only complete calendar
-  // days for the separated-digit check, never OTPs or invalid date strings.
-  const numbers = normalized.replace(/(?<![\d.-])\d{4}-\d{2}-\d{2}(?!\d|[.-]\d)/g, (match) =>
-    isoDay.safeParse(match).success ? ' [day] ' : match
-  )
-  return (
-    scrub(normalized) !== normalized ||
-    /(?:\p{Nd}[\s.-]*){6}|(?:^|[^\w-])[\w-]{43}(?![\w-])/u.test(numbers) ||
-    /비밀\s*(?:번호|키)|암호|인증\s*(?:번호|코드|키)|토큰|일회용\s*번호|비번|패스워드/u.test(
-      normalized
-    ) ||
-    /password|passwd|passphrase|passcode|secret|token\b|bearer\b|authorization\b|cookie\s*[:=]|(?:api|access|private)[ _-]?key|\b(?:otp|totp|2fa|mfa)\b|-----BEGIN/iu.test(
-      normalized
-    ) ||
-    /\b(?:sk|gh[pousr]|xox[baprs])[-_][\w-]+|github_pat_|AKIA[A-Z\d]{16}|AIza[\w-]{35}|eyJ[\w-]+\.[\w-]+\./iu.test(
-      normalized
-    ) ||
-    /:\/\/[^\s/]*@|[?&#](?:code|key|auth|sig|signature|session(?:id)?|x-amz-signature)=/iu.test(
-      normalized
-    )
-  )
+  return holdsSecret(plain) || /(?:^|[^\w-])[\w-]{43}(?![\w-])/u.test(plain)
 }
 
 function safeId(id: string) {
@@ -228,6 +207,12 @@ export async function saveTurn(
   })
 }
 
+/** What was said to a request that comes a second time, long after the first. */
+export async function earlierAnswer(ctx: Context, a: Actor, p: string, id: string) {
+  const row = (await storage(ctx, a, p, read).catch(() => [])).find((t) => t.id === id)
+  if (row) return row.restricted ? '' : row.text
+}
+
 /** Was this request answered before? A phone that lost its connection may send it again. */
 export async function answered(ctx: Context, a: Actor, p: string, id: string) {
   const rows = await storage(ctx, a, p, read).catch(() => [])
@@ -301,12 +286,15 @@ async function display(ctx: Context, actor: Actor, projectId: string, turns: Tur
       return data
     if (link.kind === 'document')
       return card.default_mode
-        ? { ...data, links: [{ ...link, projectId, mode: card.default_mode, label: '문서 열기' }] }
+        ? {
+            ...data,
+            links: [{ ...link, projectId, mode: card.default_mode, label: tr('Open document') }]
+          }
         : data
     const result: AssistantLink = {
       ...link,
       projectId,
-      label: link.kind === 'report' ? '보고서 열기' : '보드에서 보기'
+      label: link.kind === 'report' ? tr('Open report') : tr('See on the board')
     }
     return { ...data, links: [result] }
   })

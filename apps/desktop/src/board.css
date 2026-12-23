@@ -28,7 +28,7 @@
   border: 0;
   background: var(--fill-hover);
 }
-.b-tools :is(.dp-home, .dp-create, button[aria-label='문서함']) span {
+.b-tools :is(.dp-home, .dp-create, .dp-files) span {
   display: none;
 }
 .b-tools .dp-create > button:last-of-type {
@@ -63,7 +63,7 @@
   color: var(--muted);
 }
 @container (max-width: 470px) {
-  .b-tools :is(hr, [aria-label='작게'], [aria-label='크게'], .b-scale) {
+  .b-tools :is(hr, .b-step, .b-scale) {
     display: none;
   }
 }

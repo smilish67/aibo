@@ -6,6 +6,7 @@ import { BlockSelection, type BlockStdScope } from '@blocksuite/std'
 import type { BlockModel } from '@blocksuite/store'
 import type { AffineDragHandleWidget } from '@blocksuite/affine/widgets/drag-handle'
 import { focusTextModel } from '@blocksuite/affine/rich-text'
+import { tr } from '@aibo/words'
 
 export async function addBlockButton(std: BlockStdScope) {
   const widget = std.host.querySelector<AffineDragHandleWidget>('affine-drag-handle-widget')
@@ -14,7 +15,7 @@ export async function addBlockButton(std: BlockStdScope) {
   if (!widget.isConnected) return
   const button = document.createElement('button')
   button.type = 'button'
-  button.title = '아래에 문단 추가'
+  button.title = tr('Add a paragraph below')
   button.ariaLabel = button.title
   button.textContent = '+'
   button.style.cssText =

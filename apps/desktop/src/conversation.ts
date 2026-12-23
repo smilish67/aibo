@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { instructionLabel, projectPath, type WorkStep } from '@aibo/client'
 import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { scopePath } from './areas'
 import { useHost } from './shared'
 
@@ -89,7 +90,9 @@ function merge(saved: Saved[], live: Line[]) {
         id: 'answer/' + turn.id,
         restored: true,
         restricted: turn.restricted,
-        text: turn.restricted ? '개인정보 보호를 위해 대화 내용을 저장하지 않았어요.' : turn.text,
+        text: turn.restricted
+          ? tr("The conversation wasn't saved, to protect your privacy.")
+          : turn.text,
         links: turn.links,
         trail
       })
@@ -189,7 +192,7 @@ export function useDisplayHistory(area: string, live: Live | []) {
       const until = start + Math.min(10_000, undoMs ?? 0)
       remember(undoToken && until > performance.now() ? { scope, token: undoToken, until } : undefined)
     } catch {
-      notify('대화 기록을 지우지 못했어요. 연결을 확인하고 다시 시도하세요.')
+      notify(tr("Couldn't clear the conversation. Check the connection and try again."))
     } finally {
       mark(undefined)
     }
@@ -206,7 +209,7 @@ export function useDisplayHistory(area: string, live: Live | []) {
         body: JSON.stringify({ undoToken: available.token })
       })
     } catch {
-      notify('대화 기록을 복원하지 못했어요. 현재 기록을 다시 불러올게요.')
+      notify(tr("Couldn't bring the conversation back. Loading the current one again."))
     } finally {
       // Reload through GET. A restored receipt never becomes a live reply.
       remember(undefined)

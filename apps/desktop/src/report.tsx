@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Id, type BoardCard } from '@aibo/protocol'
 import { useReportMarkdown } from '@aibo/work-ui'
+import { tr } from '@aibo/words'
 import { saveFile } from './documents/files'
 import { useHost } from './shared'
 import './report.css'
@@ -37,15 +38,15 @@ function Contents({ headings, jump }: { headings: string[]; jump: (index: number
         aria-expanded={query !== undefined}
         onClick={() => search(query === undefined ? '' : undefined)}
       >
-        목차
+        {tr('Contents')}
       </button>
       {query !== undefined && (
-        <nav aria-label="목차">
+        <nav aria-label={tr('Contents')}>
           <input
             autoFocus
             type="search"
-            aria-label="제목 찾기"
-            placeholder="제목 찾기"
+            aria-label={tr('Find a heading')}
+            placeholder={tr('Find a heading')}
             value={query}
             onChange={(e) => search(e.target.value)}
             onKeyDown={(e) => {
@@ -55,10 +56,10 @@ function Contents({ headings, jump }: { headings: string[]; jump: (index: number
           />
           {matches.map(({ label, index }) => (
             <button key={index} onClick={() => choose(index)}>
-              {label || '제목 없음'}
+              {label || tr('Untitled')}
             </button>
           ))}
-          {!matches.length && <small role="status">일치하는 제목이 없어요.</small>}
+          {!matches.length && <small role="status">{tr('No heading matches.')}</small>}
         </nav>
       )}
     </div>
@@ -71,19 +72,19 @@ function Evidence({ result }: { result: BoardCard }) {
   if (!result.personal || !Array.isArray(sources)) return null
   const origin =
     basis === 'selection'
-      ? '선택한 자료에서 발췌'
+      ? tr('Taken from the material you selected')
       : basis === 'project'
-        ? '이 프로젝트의 이슈에서 정리'
+        ? tr('Put together from the issues of this project')
         : basis === 'model'
           ? sources.length
-            ? '선택한 자료를 바탕으로 작성'
-            : '모델 답변 · 외부 검색 없음'
+            ? tr('Written from the material you selected')
+            : tr("The model's own answer · no web search")
           : null
   if (!origin) return null
   return (
-    <footer className="d-evidence" aria-label="작성 근거">
+    <footer className="d-evidence" aria-label={tr('Sources used')}>
       <p>
-        {origin} <span>나만 보기</span>
+        {origin} <span>{tr('Only you')}</span>
       </p>
       {sources.slice(0, 24).map((item, i) => {
         if (
@@ -93,7 +94,9 @@ function Evidence({ result }: { result: BoardCard }) {
           typeof item.title !== 'string'
         )
           return null
-        const version = Number.isSafeInteger(item.revision) ? ' · 작성 당시 버전 ' + item.revision : ''
+        const version = Number.isSafeInteger(item.revision)
+          ? ' ' + tr('· version {revision} at the time', { revision: item.revision })
+          : ''
         return (
           <button
             key={i}
@@ -102,10 +105,14 @@ function Evidence({ result }: { result: BoardCard }) {
                 ? open('issue', item.id, result.projectId)
                 : focus(result.projectId, item.id)
             }
-            title={item.kind === 'issue' ? '원본 이슈 보기' : '홈에서 원본 보기' + version}
+            title={
+              item.kind === 'issue'
+                ? tr('See original issue')
+                : tr('See the original on the home{version}', { version })
+            }
           >
-            <span>{item.title || '이름 없는 자료'}</span>
-            <small>원본 보기</small>
+            <span>{item.title || tr('Unnamed material')}</span>
+            <small>{tr('See original')}</small>
           </button>
         )
       })}
@@ -144,7 +151,7 @@ export function Report({ id, title, source, download, children, result }: Props)
         <button
           type="button"
           className="d-report-issue"
-          aria-label={text + ' 이슈 열기'}
+          aria-label={tr('Open issue {text}', { text })}
           onClick={() => open('issue', item.id, result.projectId)}
         >
           {text}
@@ -159,7 +166,7 @@ export function Report({ id, title, source, download, children, result }: Props)
   const copyButton = useRef<HTMLButtonElement>(null)
   function jump(index: number) {
     const target = article.current?.querySelectorAll<HTMLElement>('[data-heading]')[index]
-    if (!target) return notify('해당 제목을 찾지 못했어요.')
+    if (!target) return notify(tr("Couldn't find that heading."))
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: 'start' })
     target.animate([{ backgroundColor: '#ffffff24' }, { backgroundColor: 'transparent' }], {
@@ -187,7 +194,7 @@ export function Report({ id, title, source, download, children, result }: Props)
     try {
       await navigator.clipboard.writeText(source)
       setManual(false)
-      notify('마크다운을 복사했어요.')
+      notify(tr('Copied as Markdown.'))
     } catch {
       setManual(true)
       copyField.current?.select()
@@ -205,11 +212,11 @@ export function Report({ id, title, source, download, children, result }: Props)
         </b>
         {headings.length > 0 && <Contents headings={headings} jump={jump} />}
         <button ref={copyButton} onClick={copy}>
-          마크다운 복사
+          {tr('Copy as Markdown')}
         </button>
         {download ? (
           <a href={download} download={title}>
-            다운로드
+            {tr('Download')}
           </a>
         ) : (
           <button
@@ -221,7 +228,7 @@ export function Report({ id, title, source, download, children, result }: Props)
               )
             }
           >
-            .md 저장
+            {tr('Save .md')}
           </button>
         )}
         {children}
@@ -233,7 +240,7 @@ export function Report({ id, title, source, download, children, result }: Props)
             readOnly
             value={source}
             rows={1}
-            aria-label="마크다운 직접 복사"
+            aria-label={tr('Copy the Markdown yourself')}
             onFocus={(e) => e.target.select()}
             onKeyDown={(e) => {
               if (e.key !== 'Escape') return
@@ -241,8 +248,8 @@ export function Report({ id, title, source, download, children, result }: Props)
               closeCopy()
             }}
           />
-          <span role="status">Ctrl+C 또는 ⌘C로 복사하세요.</span>
-          <button onClick={closeCopy}>닫기</button>
+          <span role="status">{tr('Copy it with Ctrl+C or ⌘C.')}</span>
+          <button onClick={closeCopy}>{tr('Close')}</button>
         </div>
       )}
       <article

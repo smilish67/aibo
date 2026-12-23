@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ChevronDown, Plus, SquareTerminal } from 'lucide-react'
 import { agentMarks, doing, post, projectPath } from '@aibo/client'
 import type { AgentChoice, ProjectArea } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { Quiet, since, useHost, useRead, type Session } from './host'
 
 export function AgentIcon({ agent }: { agent: AgentChoice['agent'] }) {
@@ -37,7 +38,7 @@ export function SessionRow({ session: s }: { session: Session }) {
         </small>
         {parts.map((p) => (
           <small key={p.id} className="part">
-            {p.title ?? '나눠서 하는 일'}
+            {p.title ?? tr('Work handed out')}
             {p.say && <span className="cut">{p.say}</span>}
           </small>
         ))}
@@ -80,12 +81,12 @@ function Start() {
           dialog.current?.showModal()
         }}
       >
-        <Plus /> 새로 시작
+        <Plus /> {tr('Start new')}
       </button>
       <dialog
         ref={dialog}
         className="compose choose"
-        aria-label="새로 시작"
+        aria-label={tr('Start new')}
         data-own-touch=""
         onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
       >
@@ -105,11 +106,11 @@ function Start() {
               ))}
               <button onClick={() => void start({ agent: 'shell' })}>
                 <SquareTerminal />
-                터미널
+                {tr('Terminal')}
               </button>
             </>
           ) : (
-            <p>PC에서 이 프로젝트의 폴더를 먼저 골라 주세요.</p>
+            <p>{tr('Choose the folder of this project on the PC first.')}</p>
           )}
         </div>
       </dialog>
@@ -119,7 +120,7 @@ function Start() {
 
 export function Work() {
   const { sessions, pc, workspace } = useHost()
-  if (!pc) return <div className="empty">내 PC의 아이보에 연결한 폰에서 볼 수 있어요</div>
+  if (!pc) return <div className="empty">{tr('Visible on a phone connected to Aibo on your PC')}</div>
   const list = sessions.data ?? []
   const live = list.filter((s) => s.alive)
   const past = list.filter((s) => !s.alive)
@@ -134,14 +135,14 @@ export function Work() {
         {!live.length && (
           <div className="empty">
             <SquareTerminal />
-            PC에서 돌아가는 일이 없어요
+            {tr('Nothing is running on the PC')}
           </div>
         )}
         {workspace.role !== 'guest' && <Start />}
         {!!past.length && (
           <details className="group">
             <summary>
-              <h2>지난 세션</h2>
+              <h2>{tr('Earlier sessions')}</h2>
               <small>{past.length}</small>
               <ChevronDown />
             </summary>

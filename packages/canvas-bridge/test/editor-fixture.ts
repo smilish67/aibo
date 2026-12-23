@@ -1,3 +1,4 @@
+import '@aibo/words/test/page'
 import {
   mountBoard,
   mountDocument,

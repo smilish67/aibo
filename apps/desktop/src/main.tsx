@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Mark, WorkspaceGate, workspacePath, projectPath, post, type ShellProps } from '@aibo/client'
+import {
+  Mark,
+  WorkspaceGate,
+  workspacePath,
+  projectPath,
+  post,
+  useLanguageOpen,
+  type ShellProps
+} from '@aibo/client'
 import { guideTo, useAttention, visibleDestination, whenVisible, type ReportTarget } from './guidance'
 import type { AssistantLink, BoardCard, FolderSelection, WorkViewProps } from '@aibo/protocol'
 import {
@@ -23,6 +31,7 @@ import {
   VenetianMask,
   X
 } from 'lucide-react'
+import { tr } from '@aibo/words'
 import {
   Context,
   Dialog,
@@ -51,6 +60,7 @@ import { sit, useSeat } from './seat'
 import './style.css'
 import './machine.css'
 import { Machine, FolderPicker, HostSelect, usePC } from './machine'
+import { LanguageNotice, LanguageSettings } from './languages'
 import { Notices, PhoneStore } from './phones'
 import {
   Areas,
@@ -81,7 +91,7 @@ function useNotice() {
       >
         {notice.label}
       </button>
-      <button aria-label={notice.label + ' 알림 닫기'} onClick={close}>
+      <button aria-label={tr('Close the notice of {label}', { label: notice.label })} onClick={close}>
         <X size={15} />
       </button>
     </div>
@@ -133,6 +143,7 @@ function Shell(props: ShellProps) {
   }, [])
   const [undoNotice, offerUndo] = useNotice()
   const [replyNotice, show] = useNotice()
+  const [languageOpen, closeLanguage] = useLanguageOpen()
   const [background, queue] = useState<string>()
   const [draftStore] = useState(createDraftStore)
   const { write } = draftStore
@@ -154,7 +165,7 @@ function Shell(props: ShellProps) {
   const key = useRef(0)
   const writable = workspace.role !== 'guest'
   const notify: Host['notify'] = (text, undo) => {
-    if (undo) offerUndo({ text, action: undo, label: '실행 취소' })
+    if (undo) offerUndo({ text, action: undo, label: tr('Undo') })
     else queue(text)
   }
   useEffect(() => {
@@ -202,7 +213,7 @@ function Shell(props: ShellProps) {
     if (!link) return false
     if (link.kind === 'invalid') {
       replaceLink()
-      notify('이 링크를 열 수 없어요. 워크스페이스와 접근 권한을 확인하세요.')
+      notify(tr("This link can't be opened. Check the workspace and your access."))
     } else if (link.workspace !== workspace.id) {
       // A same-document hash can refer to a workspace just joined in
       // another window. Let WorkspaceGate fetch the latest memberships.
@@ -227,7 +238,7 @@ function Shell(props: ShellProps) {
       selectProject(link.projectId)
       openDocument(link)
     } else {
-      notify('이 링크를 열 수 없어요. 워크스페이스와 접근 권한을 확인하세요.')
+      notify(tr("This link can't be opened. Check the workspace and your access."))
     }
   }, [workspace.id])
   const back = (project?: string) => {
@@ -259,14 +270,18 @@ function Shell(props: ShellProps) {
           .filter(Boolean)
           .join(' · ')
         show({
-          text: (name || '다른') + ' 작업공간에 답변이 도착했어요.',
-          label: '작업공간 열기',
+          text: tr('An answer arrived in {note} work area.', { note: name || tr('another') }),
+          label: tr('Open work area'),
           action: () => spot(event, true)
         })
         return
       }
       if (event.requestId && !attention.follows(event.requestId)) {
-        show({ text: '결과가 준비됐어요.', label: '결과 보기', action: () => spot(event, true) })
+        show({
+          text: tr('The result is ready.'),
+          label: tr('See result'),
+          action: () => spot(event, true)
+        })
         return
       }
       // Channel mentions belong to the conversation, independent of a desk.
@@ -277,8 +292,8 @@ function Shell(props: ShellProps) {
         (route?.section !== 'channels' || !event.channelId || activeChannel.current !== event.channelId)
       ) {
         show({
-          text: '채널에 답글이 도착했어요.',
-          label: '답글 보기',
+          text: tr('A reply arrived in the channel.'),
+          label: tr('See reply'),
           action: () => spot(event, true)
         })
         return
@@ -320,7 +335,7 @@ function Shell(props: ShellProps) {
     }
     const timeout = setTimeout(() => {
       waitForProject(undefined)
-      notify('이 프로젝트를 찾지 못했어요. 접근 권한과 연결을 확인하세요.')
+      notify(tr("Couldn't find this project. Check your access and the connection."))
     }, 4000)
     return () => clearTimeout(timeout)
   }, [waiting, projects])
@@ -450,8 +465,8 @@ function Shell(props: ShellProps) {
       if (attention.follows(id)) navigation.current.visit(link, id, area)
       else
         show({
-          text: '결과가 준비됐어요.',
-          label: '결과 보기',
+          text: tr('The result is ready.'),
+          label: tr('See result'),
           action: () => navigation.current.visit(link, undefined, area)
         })
     },
@@ -461,7 +476,7 @@ function Shell(props: ShellProps) {
         if (pending) navigation.current.spot(pending)
       } else if (event.type === 'undo')
         notify(event.text, () =>
-          run(() => client.request(root + '/assistant/undo/' + event.id, post({})), '되돌렸어요.')
+          run(() => client.request(root + '/assistant/undo/' + event.id, post({})), tr('Undone.'))
         )
       else if (event.type === 'show') {
         const area =
@@ -526,7 +541,7 @@ function Shell(props: ShellProps) {
       )
   }
   const current = projects.find((v) => v.id === p)
-  const sight = route ? labels[route.section] : p ? sights[currentSlot] || '보드' : '워크스페이스'
+  const sight = route ? labels[route.section] : p ? sights[currentSlot] || tr('Board') : tr('Workspace')
   return (
     <Context.Provider value={host}>
       <Areas.Provider value={areas}>
@@ -609,11 +624,12 @@ function Shell(props: ShellProps) {
                   {background && (
                     <div className="d-toast" role="status" key="background">
                       {background}
-                      <button aria-label="알림 닫기" onClick={() => queue(undefined)}>
+                      <button aria-label={tr('Close notice')} onClick={() => queue(undefined)}>
                         <X size={15} />
                       </button>
                     </div>
                   )}
+                  {languageOpen && <LanguageNotice close={closeLanguage} key="language" />}
                   {replyNotice}
                   {undoNotice}
                 </Notices>
@@ -684,7 +700,7 @@ function Layout({
         break
       case 'auth:2fa_required':
       case 'auth:approval_required':
-        notify('받은 편지함에서 확인하세요 · ' + e.label)
+        notify(tr('Look in the inbox · {label}', { label: e.label }))
         break
       case 'auth:notice':
         // A shared server also names every routine change, which is visible where
@@ -692,13 +708,13 @@ function Layout({
         if (localReview) notify(e.label)
         break
       case 'ws:error':
-        notify('요청을 완료하지 못했어요. 권한과 연결을 확인하세요.')
+        notify(tr("Couldn't finish that. Check your access and the connection."))
         break
       case 'app:changed':
-        notify('전역 앱이 업데이트됐어요.')
+        notify(tr('An app was updated.'))
         break
       case 'arcadia:question':
-        notify('아르카디아에 새 아침 질문이 있어요.')
+        notify(tr('Arcadia has a new morning question.'))
         break
     }
   })
@@ -761,7 +777,7 @@ function Layout({
       style={{ '--side': right + 'px' } as React.CSSProperties}
     >
       <div className="d-grip" />
-      <nav className="d-rail" aria-label={showWorkspaces ? '워크스페이스' : '아이보 메뉴'}>
+      <nav className="d-rail" aria-label={showWorkspaces ? tr('Workspace') : tr('Aibo menu')}>
         <div className="d-rail-head">
           {!mini &&
             (showWorkspaces ? (
@@ -772,16 +788,20 @@ function Layout({
             ) : (
               <strong className="d-brand">
                 <Mark />
-                아이보
+                {tr('Aibo')}
               </strong>
             ))}
-          <button title={'찾기 (' + modKey + 'K)'} aria-label="통합 검색" onClick={() => go('search')}>
+          <button
+            title={tr('Search ({modKey}K)', { modKey })}
+            aria-label={tr('Search everything')}
+            onClick={() => go('search')}
+          >
             <Search />
           </button>
           {width >= 1100 && (
             <button
-              title={mini ? '메뉴 펼치기' : '메뉴 접기'}
-              aria-label="레일 전환"
+              title={mini ? tr('Open menu') : tr('Fold menu')}
+              aria-label={tr('Switch sidebar')}
               onClick={() => toggle(!collapsed)}
             >
               <PanelLeft />
@@ -807,11 +827,11 @@ function Layout({
         <div className="d-rail-projects">
           {!mini && (
             <button onClick={() => expand(!expanded)} aria-expanded={expanded}>
-              프로젝트
+              {tr('Projects')}
             </button>
           )}
           {writable && (
-            <button title="프로젝트 만들기" onClick={() => setModal('project')}>
+            <button title={tr('Create project')} onClick={() => setModal('project')}>
               <Plus />
             </button>
           )}
@@ -840,29 +860,29 @@ function Layout({
         <div className="d-rail-foot">
           {inbox.reauth && !localReview && (
             <a className="d-warning" href="/api/google/start">
-              Google 다시 연결
+              {tr('Reconnect Google')}
             </a>
           )}
           <span className={'d-network ' + network} role="status">
             <i />
             {network === 'online' ? (
-              <span className="d-sr">{localReview ? '이 PC' : '연결됨'}</span>
+              <span className="d-sr">{localReview ? tr('This PC') : tr('Connected')}</span>
             ) : network === 'connecting' ? (
-              !mini && '연결 중'
+              !mini && tr('Connecting')
             ) : (
-              !mini && '오프라인 · 재연결 중'
+              !mini && tr('Offline · reconnecting')
             )}
-            {h.queued > 0 && !mini && ' · 대기 ' + h.queued}
+            {h.queued > 0 && !mini && ' ' + tr('· {queued} waiting', { queued: h.queued })}
           </span>
           {canInvite && (
-            <button title="멤버 초대" onClick={() => setModal('invite')}>
+            <button title={tr('Invite members')} onClick={() => setModal('invite')}>
               <UserPlus />
             </button>
           )}
           {!localReview && (
             <a
-              title="소스 코드와 라이선스"
-              aria-label="소스 코드와 라이선스"
+              title={tr('Source code and licences')}
+              aria-label={tr('Source code and licences')}
               href="./source.html"
               target="_blank"
               rel="noopener noreferrer"
@@ -872,8 +892,8 @@ function Layout({
           )}
           {!localReview && (
             <button
-              title={showWorkspaces ? '계정 및 워크스페이스' : '내 계정'}
-              aria-label={showWorkspaces ? '계정 및 워크스페이스' : '내 계정'}
+              title={showWorkspaces ? tr('Account and workspace') : tr('My account')}
+              aria-label={showWorkspaces ? tr('Account and workspace') : tr('My account')}
               onClick={() => setModal('account')}
             >
               <CircleUserRound />
@@ -881,8 +901,8 @@ function Layout({
           )}
           {localReview && workspace.role === 'owner' && (
             <button
-              title="휴대폰에서 쓰기"
-              aria-label="휴대폰에서 쓰기"
+              title={tr('Use on your phone')}
+              aria-label={tr('Use on your phone')}
               onClick={() => pc.open('phone')}
             >
               <Smartphone />
@@ -890,8 +910,8 @@ function Layout({
           )}
           {localReview && (
             <button
-              title="아이보 설정"
-              aria-label="아이보 설정"
+              title={tr('Aibo settings')}
+              aria-label={tr('Aibo settings')}
               className="pc-preferences"
               onClick={() => pc.open()}
             >
@@ -926,7 +946,7 @@ function Layout({
       {assistant}
       <div
         role="separator"
-        aria-label="아이보 자리 너비"
+        aria-label={tr("Width of Aibo's place")}
         aria-orientation="vertical"
         aria-valuenow={right}
         tabIndex={0}
@@ -953,25 +973,25 @@ function Layout({
         />
       )}
       {canInvite && modal === 'invite' && (
-        <Dialog title="멤버 초대" close={close}>
+        <Dialog title={tr('Invite members')} close={close}>
           <Entry
-            label="워크스페이스에 추가"
+            label={tr('Add to workspace')}
             submit={async (data) => {
               await h.client.request(h.root + '/invites', post(Object.fromEntries(data)))
-              notify('멤버를 추가했어요.')
+              notify(tr('Member added.'))
               close()
             }}
           >
-            <p>상대방의 계정에서 복사한 사용자 ID를 확인하세요.</p>
+            <p>{tr('Check the user ID that the other person copied from their account.')}</p>
             <label>
-              사용자 ID
+              {tr('User ID')}
               <input required name="userId" autoComplete="off" />
             </label>
             <label>
-              권한
+              {tr('Role')}
               <select name="role">
-                <option value="member">멤버</option>
-                <option value="guest">게스트 · 읽기 전용</option>
+                <option value="member">{tr('Member')}</option>
+                <option value="guest">{tr('Guest · read only')}</option>
               </select>
             </label>
           </Entry>
@@ -983,13 +1003,14 @@ function Layout({
             {!localReview && (
               <button
                 onClick={() =>
-                  run(() => navigator.clipboard.writeText(user.id), '사용자 ID를 복사했어요.')
+                  run(() => navigator.clipboard.writeText(user.id), tr('Copied the user ID.'))
                 }
               >
-                사용자 ID 복사
+                {tr('Copy user ID')}
               </button>
             )}
-            {showWorkspaces && <small>워크스페이스</small>}
+            {!localReview && <LanguageSettings />}
+            {showWorkspaces && <small>{tr('Workspace')}</small>}
             {showWorkspaces &&
               workspaces.map((w) => (
                 <button
@@ -1011,7 +1032,7 @@ function Layout({
               }}
             >
               <LogOut />
-              로그아웃
+              {tr('Log out')}
             </button>
           </div>
         </Dialog>
@@ -1027,9 +1048,9 @@ function ProjectDialog({ close, done }: { close: () => void; done: (p: string) =
   const name = useRef<HTMLInputElement>(null)
   const host = choice ?? pc.status?.settings.preferredHost ?? 'local'
   return (
-    <Dialog title="프로젝트 만들기" close={close}>
+    <Dialog title={tr('Create project')} close={close}>
       <Entry
-        label="만들기"
+        label={tr('Create')}
         submit={async (data) => {
           const project = await createProject({
             name: String(data.get('name')).trim(),
@@ -1044,7 +1065,7 @@ function ProjectDialog({ close, done }: { close: () => void; done: (p: string) =
         }}
       >
         <label>
-          프로젝트 이름
+          {tr('Project name')}
           <input ref={name} name="name" required maxLength={200} autoFocus />
         </label>
         {localReview && (
@@ -1060,25 +1081,25 @@ function ProjectDialog({ close, done }: { close: () => void; done: (p: string) =
                 }}
               />
             )}
-            {!directory && <small>아이보가 이 프로젝트의 작업 폴더를 만들어요.</small>}
+            {!directory && <small>{tr('Aibo makes a working folder for this project.')}</small>}
             {(pc.status?.machines.length ?? 0) > 1 && <HostSelect value={host} change={select} />}
           </>
         )}
         <details className="pc-advanced">
-          <summary>고급 옵션</summary>
+          <summary>{tr('Advanced options')}</summary>
           <label>
-            이슈 키
+            {tr('Issue key')}
             <input
               name="keyPrefix"
               pattern="[a-zA-Z][a-zA-Z0-9]{0,9}"
               maxLength={10}
-              placeholder="프로젝트 이름에서 자동 생성"
+              placeholder={tr('Made from the project name')}
               style={{ textTransform: 'uppercase' }}
             />
           </label>
-          <small>필요하면 영문으로 시작하는 1~10자를 입력하세요.</small>
+          <small>{tr('If you like, type 1 to 10 characters that start with a letter.')}</small>
           <label>
-            설명
+            {tr('Description')}
             <textarea name="description" maxLength={10000} />
           </label>
         </details>
@@ -1091,11 +1112,11 @@ function Welcome() {
   const [show, set] = useState(false)
   return (
     <div className="d-welcome">
-      <h2>{writable ? '첫 프로젝트' : '참여 중인 프로젝트가 없어요'}</h2>
+      <h2>{writable ? tr('First project') : tr("You aren't in any project")}</h2>
       {writable && (
         <button className="d-primary" onClick={() => set(true)}>
           <Plus />
-          프로젝트 만들기
+          {tr('Create project')}
         </button>
       )}
       {show && <ProjectDialog close={() => set(false)} done={() => set(false)} />}
@@ -1107,7 +1128,7 @@ const initialLink = channelFragment(new URL(location.href))
 if (initialLink?.kind === 'channel') replaceLink(initialLink.workspace, initialLink)
 // The first page of the window looks the same (native/main.cjs), so nothing jumps as the app takes over.
 const opening = (
-  <main className="d-opening" role="status" aria-label="아이보를 여는 중이에요">
+  <main className="d-opening" role="status" aria-label={tr('Aibo is opening')}>
     <Mark />
   </main>
 )

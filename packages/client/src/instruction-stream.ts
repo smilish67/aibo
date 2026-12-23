@@ -1,4 +1,5 @@
 import { AssistantLink, Id, InstructionResult } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 
 export type Delegation = { kind: 'issue' | 'thread'; id: string }
 export type InstructionProgress =
@@ -8,7 +9,6 @@ export type InstructionProgress =
       category: 'channel' | 'file' | 'calendar'
       provider: string
       subject: string
-      expiresAt: string
     }
   | {
       type: 'speak'
@@ -47,7 +47,7 @@ export type InstructionProgress =
   | { type: 'undo'; id: string; text: string }
 /** What someone is asked, as a whole sentence. */
 export const askTitle = ({ kind, title }: { kind: 'permission' | 'question'; title: string }) =>
-  kind === 'question' || title.endsWith('?') ? title : title + ', 할까요?'
+  kind === 'question' || title.endsWith('?') ? title : tr('{title}?', { title })
 export type WorkStep = {
   id: string
   kind: 'search' | 'page' | 'read' | 'edit' | 'run' | 'app' | 'hand'
@@ -85,7 +85,6 @@ export function requiresOnline(id: string) {
   return !!(observer?.delegation || observer?.askedForAccess)
 }
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
-const timestamp = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/
 function label(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -97,18 +96,15 @@ function label(value: unknown): value is string {
 export function frame(value: unknown): InstructionProgress {
   if (value && typeof value === 'object' && 'type' in value) {
     if (value.type === 'read-access') {
-      const { id, category, provider, subject, expiresAt } = value as Record<string, unknown>
+      const { id, category, provider, subject } = value as Record<string, unknown>
       if (
         typeof id === 'string' &&
         uuid.test(id) &&
         (category === 'channel' || category === 'file' || category === 'calendar') &&
         label(provider) &&
-        label(subject) &&
-        typeof expiresAt === 'string' &&
-        timestamp.test(expiresAt) &&
-        Number.isFinite(Date.parse(expiresAt))
+        label(subject)
       )
-        return { type: value.type, id, category, provider, subject, expiresAt }
+        return { type: value.type, id, category, provider, subject }
     }
     if (value.type === 'release') return { type: value.type }
     if (value.type === 'answered' && 'id' in value && uuid.test(String(value.id)))

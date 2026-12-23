@@ -1,5 +1,6 @@
 import type { BoardCard } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { board } from '../desk/board.ts'
@@ -20,9 +21,9 @@ const request = z.strictObject({
 export type FileRequest = z.infer<typeof request>
 
 const limit = 12 // Same ordinals as the companion's show tool.
-const unavailable = {
-  text: '지금 확인할 수 있는 파일이 없어요. 보드에서 파일을 선택하거나 대화에 첨부해 주세요.'
-}
+const unavailable = () => ({
+  text: tr('There is no file I can look at now. Choose one on the board or attach it here.')
+})
 type Row = { id: string; attachment: string; filename: string; revision: number }
 
 // A board title is editable. Resolve names only from live upload records, including
@@ -55,27 +56,27 @@ export async function fileAction(
   respond?: (answer: Answer, excerpt: string[], sources: BoardCard[]) => Promise<Answer>
 ): Promise<Answer> {
   const parsed = request.safeParse(input)
-  if (!parsed.success) return { text: '파일 이름이나 목록의 번호를 확인해 주세요.' }
-  if (!p || a.role === 'guest') return unavailable
+  if (!parsed.success) return { text: tr('Check the name of the file or its number in the list.') }
+  if (!p || a.role === 'guest') return unavailable()
   const { action, name, index } = parsed.data
   const rows = await uploads(ctx, a, p)
-  if (!rows.size) return unavailable
+  if (!rows.size) return unavailable()
   const cards = new Map((await board(ctx, a, p)).map((c) => [c.id, c]))
   const files: { card: BoardCard; filename: string }[] = []
   // Mixed selections may include notes. Never expand a stale selection to the board.
   for (const id of selected.length ? new Set(selected) : cards.keys()) {
     const card = cards.get(id)
-    if (!card) return unavailable
+    if (!card) return unavailable()
     if (card.cardType !== 'material' || card.payload.attachmentId === undefined) continue
     const row = rows.get(id)
     if (!row || row.attachment !== card.payload.attachmentId || row.revision !== card.revision) {
-      if (selected.length) return unavailable
+      if (selected.length) return unavailable()
       continue
     }
     if (name === undefined || row.filename.normalize() === name.normalize())
       files.push({ card, filename: row.filename })
   }
-  if (!files.length || (index && index > files.length)) return unavailable
+  if (!files.length || (index && index > files.length)) return unavailable()
   const matches = index ? [files[index - 1]] : files
   const shown = matches.slice(0, limit)
   const links = shown.map(({ card, filename }, i) => ({
@@ -84,23 +85,26 @@ export async function fileAction(
     id: card.id,
     label:
       (matches.length > 1 ? i + 1 + '. ' : '') +
-      (Array.from(scrub(filename)).slice(0, 150).join('') || '파일') +
-      (card.personal ? ' · 나만 보기' : ' · 프로젝트')
+      (Array.from(scrub(filename)).slice(0, 150).join('') || tr('File')) +
+      (card.personal ? ' ' + tr('· only you') : ' ' + tr('· project'))
   }))
   const multiple = matches.length > 1
   const choose = multiple && (name !== undefined || !selected.length || action === 'open')
   if (action === 'list' || choose || matches.length > limit) {
     const heading =
       matches.length > limit
-        ? '파일 ' + matches.length + '개 중 처음 ' + limit + '개예요. 파일 이름이나 번호를 알려 주세요.'
+        ? tr('These are the first {limit} of {count} files. Tell me a name or a number.', {
+            count: matches.length,
+            limit
+          })
         : action === 'list'
-          ? '파일 ' + matches.length + '개를 찾았어요.'
-          : '파일이 여러 개예요. 목록에서 번호를 골라 주세요.'
+          ? tr('Found {count} {count/file/files}.', { count: matches.length })
+          : tr('There are several files. Choose a number from the list.')
     return { text: [heading, ...links.map((l) => l.label)].join('\n'), links }
   }
   if (action === 'open') {
     return {
-      text: '보드에서 파일 카드를 보여 드릴게요. ' + links[0].label,
+      text: tr('Here is the file on the board. {label}', { label: links[0].label }),
       links,
       target: { tabId: 'board', blockId: links[0].id },
       reveal: true
@@ -120,14 +124,16 @@ export async function fileAction(
   for (const [i, card] of reviewed.entries()) {
     const row = current.get(card.id)
     if (!row || row.revision !== card.revision || row.attachment !== card.payload.attachmentId)
-      return unavailable
+      return unavailable()
     // A card's own summary/text is never evidence that we read the attachment.
     const lines = localLines(card)
     if (lines) readable.push(scrub(links[i].label + '\n' + lines))
     excerpts.push(
       links[i].label +
         '\n' +
-        (lines ? '본문 발췌\n' + lines : '본문을 미리 볼 수 없어요. 파일 카드에서 확인해 주세요.')
+        (lines
+          ? tr('From the text\n{lines}', { lines })
+          : tr("I can't preview the text. Look at the card of the file."))
     )
   }
   const answer = { text: excerpts.join('\n\n'), links }

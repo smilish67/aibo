@@ -8,6 +8,7 @@ import {
 import { SurfaceBlockModel } from '@blocksuite/affine/blocks/surface'
 import { Text, type BlockModel, type Store, type YBlock } from '@blocksuite/store'
 import * as Y from 'yjs'
+import { Told, tr } from '@aibo/words'
 import { boardDocument } from '../engine/document.ts'
 import type { DocumentOptions } from '../src/document-types.ts'
 import { stores } from './extensions.ts'
@@ -145,9 +146,9 @@ export function openDocument(
     }
   }
   source.set = async (key, blob) => {
-    if (readOnly || signal.aborted) throw Error('파일을 추가할 수 없어요.')
-    if (blob.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있어요.')
-    if (!/^[A-Za-z0-9_-]{43}=$/.test(key)) throw Error('잘못된 파일 키예요.')
+    if (readOnly || signal.aborted) throw new Told(tr("Can't add the file."))
+    if (blob.size > maxFileSize) throw new Told(tr('You can add files up to 32 MB.'))
+    if (!/^[A-Za-z0-9_-]{43}=$/.test(key)) throw new Told(tr('Wrong file key.'))
     while (options.putBlob) {
       signal.throwIfAborted()
       try {
@@ -159,7 +160,8 @@ export function openDocument(
         signal.throwIfAborted()
         const choice = retry(blob)
         if (!choice) onError?.(error)
-        if (!choice || !(await choice)) throw new DOMException('파일 전송 취소', 'AbortError')
+        if (!choice || !(await choice))
+          throw new DOMException(tr('File transfer cancelled'), 'AbortError')
       }
     }
     signal.throwIfAborted()
@@ -201,7 +203,7 @@ export function openDocument(
     try {
       Y.applyUpdate(check, data)
       if (check.store.pendingStructs || check.store.pendingDs)
-        throw Error('문서의 편집 기록이 불완전해요.')
+        throw new Told(tr('The edit history of the document is incomplete.'))
       const blocks = check.getMap<YBlock>('blocks')
       let roots = 0,
         surfaces = 0
@@ -214,26 +216,28 @@ export function openDocument(
           !store.schema.flavourSchemaMap.has(flavour) ||
           key !== block.get('sys:id')
         )
-          throw Error('지원하지 않는 블록이에요.')
+          throw new Told(tr("This block isn't supported."))
         if (flavour === 'affine:page') {
-          if (store.root && store.root.id !== key) throw Error('문서의 편집 기록이 달라요.')
+          if (store.root && store.root.id !== key)
+            throw new Told(tr('The edit history of the document differs.'))
           roots++
         }
         if (flavour === 'affine:surface') surfaces++
       }
-      if (roots !== 1 || surfaces !== 1) throw Error('문서를 읽을 수 없어요.')
+      if (roots !== 1 || surfaces !== 1) throw new Told(tr("Can't read the document."))
       // A pair of concurrent nested moves can introduce a cycle on merge.
       if (store.root) Y.applyUpdate(check, Y.encodeStateAsUpdate(y))
       const active = new Set<string>()
       const visited = new Set<string>()
       const validate = (id: string) => {
         if (visited.has(id)) return
-        if (active.has(id)) throw Error('문서의 블록 구조가 올바르지 않아요.')
+        if (active.has(id)) throw new Told(tr("The blocks of the document don't fit together."))
         active.add(id)
         const block = blocks.get(id)
         if (block) {
           const children = block.get('sys:children')
-          if (!(children instanceof Y.Array)) throw Error('문서의 하위 블록을 읽을 수 없어요.')
+          if (!(children instanceof Y.Array))
+            throw new Told(tr("Can't read the inner blocks of the document."))
           children.forEach(validate)
         }
         visited.add(id)

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { tr } from '@aibo/words'
 
 const scopes = [
   'https://www.googleapis.com/auth/calendar.events.readonly',
@@ -139,7 +140,7 @@ export async function calendar(access: string, range: 'today' | 'week', timeZone
       if (event.status === 'cancelled' || !event.id || !start || !end) continue
       events.push({
         id: event.id,
-        title: event.summary || '제목 없음',
+        title: event.summary || tr('Untitled'),
         start,
         end,
         url: link(event.htmlLink)

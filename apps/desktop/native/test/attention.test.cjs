@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const { setImmediate: tick } = require('node:timers/promises')
 const { attention } = require('../attention.cjs')
+require('../words.cjs').speak('ko')
 
 function desk({ supported = true, staying = false } = {}) {
   const calls = []

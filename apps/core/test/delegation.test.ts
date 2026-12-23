@@ -670,7 +670,7 @@ test(
   async (t) => {
     const { turn, actor, ctx, p, room, base, app, run, events, calls, db } = await setup(t, true)
     const { send, channel } = await room('private')
-    const root = await send('소량 생산\npassword=hidden')
+    const root = await send('소량 생산\npassword=hidden7')
     const chosen = await send('비공개발췌 @mention ' + '가'.repeat(1800) + '마지막줄', root.id)
     await send('관련없는답변', root.id)
     await send('다른대화')
@@ -793,7 +793,7 @@ test('only unchanged public promotions in this project can be read without a pri
   const { room, post, run, calls, model, db, p, w } = await setup(t)
   const { channel, send, path } = await room()
   const parent = await send('다른글')
-  const selected = await send('대상 원문\n본문\nsecret=hidden', parent.id)
+  const selected = await send('대상 원문\n본문\nsecret=hidden7', parent.id)
   const row = await post(path + '/' + selected.id + '/promote', {})
   const issue = { kind: 'issue', id: row.id } as const
   const thread = { kind: 'thread', id: selected.id } as const

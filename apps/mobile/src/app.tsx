@@ -19,6 +19,8 @@ import {
   type ShellProps
 } from '@aibo/client'
 import type { AssistantLink } from '@aibo/protocol'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import {
   failure,
   HostProvider,
@@ -167,17 +169,17 @@ function useKeyboard() {
 }
 
 const titles: Record<Exclude<Place, 'aibo'>, string> = {
-  today: '오늘',
-  issues: '이슈',
-  work: '작업',
-  project: '프로젝트'
+  today: tr('Today'),
+  issues: tr('Issues'),
+  work: tr('Work'),
+  project: tr('Projects')
 }
 const names: Partial<Record<Page['at'], string>> = {
-  talks: '지난 대화',
-  menu: '메뉴',
-  memory: '기억',
-  settings: '설정',
-  app: '전역 앱'
+  talks: tr('Earlier talk'),
+  menu: tr('Menu'),
+  memory: tr('Memory'),
+  settings: tr('Settings'),
+  app: tr('Apps')
 }
 /** These need the whole screen. */
 const whole = new Set<Page['at']>(['session', 'view', 'channels', 'all-issues', 'hand'])
@@ -257,15 +259,20 @@ export function App(props: ShellProps & { pc?: boolean }) {
     quiet: voice.performance.say,
     show,
     reading: (turn, frame) => reading.receive(slot, turn, frame),
+    answered: reading.settle,
     released: reading.finish,
     changed: (at) => (at === 'sessions' ? sessions : today.asks).reload(),
     undo: ({ id, text }) =>
       notify(
         text,
-        () => void run(() => client.request(root + '/assistant/undo/' + id, post({})), '되돌렸어요.')
+        () => void run(() => client.request(root + '/assistant/undo/' + id, post({})), tr('Undone.'))
       ),
     notify
   })
+  // She changes the language of her voice herself when asked to.
+  useEffect(() => {
+    if (!talk.turn) void voice.look()
+  }, [!talk.turn, voice.look])
   // On her stage her question stands in front of her, so only what else waits is counted there.
   const waiting = count - Number(!!talk.turn?.asks.length)
   // Aibo tells how the work went that she gave away, once she has time.
@@ -400,11 +407,13 @@ export function App(props: ShellProps & { pc?: boolean }) {
           onFace={picture}
         />
         {/* A touch on her leads back to her. */}
-        {open && <button className="her" aria-label="무대로 돌아가기" onClick={() => go('aibo')} />}
+        {open && (
+          <button className="her" aria-label={tr('Back to the stage')} onClick={() => go('aibo')} />
+        )}
         <header className="hud">
           <button
             className="glass"
-            aria-label={(project?.name ?? workspace.name) + ', 메뉴 열기'}
+            aria-label={tr('{note}, open menu', { note: project?.name ?? workspace.name })}
             onClick={() => push({ at: 'menu' })}
           >
             <span>{project?.name ?? workspace.name}</span>
@@ -412,14 +421,14 @@ export function App(props: ShellProps & { pc?: boolean }) {
           </button>
           {network !== 'online' ? (
             <span className="glass off" role="status">
-              연결 중…
+              {tr('Connecting…')}
             </span>
           ) : (
             // Once a sheet is up, the number is on its tab.
             !!waiting &&
             !open && (
               <button className="glass due" onClick={() => go('today')}>
-                확인할 것 <b>{waiting}</b>
+                {rich('Needs you {waiting}', { waiting: <b>{waiting}</b> })}
               </button>
             )
           )}
@@ -453,18 +462,25 @@ export function App(props: ShellProps & { pc?: boolean }) {
         )}
         <footer className="dock" ref={dock}>
           <Capsule voice={voice} subject={subject} input={input} />
-          <nav aria-label="주 메뉴">
+          <nav aria-label={tr('Main menu')}>
             <Tab
-              label="오늘"
+              label={tr('Today')}
               icon={<CalendarCheck2 />}
               on={place === 'today'}
               open={tab('today')}
               mark={count && open ? String(count) : undefined}
-              hint={count ? `오늘, 확인할 것 ${count}개` : undefined}
+              hint={
+                count ? tr('Today, {count} {count/thing needs/things need} you', { count }) : undefined
+              }
             />
-            <Tab label="이슈" icon={<CircleDot />} on={place === 'issues'} open={tab('issues')} />
             <Tab
-              label="아이보"
+              label={tr('Issues')}
+              icon={<CircleDot />}
+              on={place === 'issues'}
+              open={tab('issues')}
+            />
+            <Tab
+              label={tr('Aibo')}
               icon={
                 face ? <img src={face} alt="" /> : <span className="noface" children={<Mark calm />} />
               }
@@ -472,15 +488,15 @@ export function App(props: ShellProps & { pc?: boolean }) {
               open={tab('aibo')}
             />
             <Tab
-              label="작업"
+              label={tr('Work')}
               icon={<SquareTerminal />}
               on={place === 'work'}
               open={tab('work')}
               state={blocked ? 'blocked' : busy ? 'working' : undefined}
-              hint={blocked ? '작업, 확인 필요' : busy ? '작업, 일하는 중' : undefined}
+              hint={blocked ? tr('Work, needs you') : busy ? tr('Work, in progress') : undefined}
             />
             <Tab
-              label="프로젝트"
+              label={tr('Projects')}
               icon={<LayoutDashboard />}
               on={place === 'project'}
               open={tab('project')}
@@ -489,7 +505,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
         </footer>
         {over && (
           <div className="whole" key={JSON.stringify(over)}>
-            <Suspense fallback={<div className="waiting" role="status" aria-label="여는 중" />}>
+            <Suspense fallback={<div className="waiting" role="status" aria-label={tr('Opening')} />}>
               {over.at === 'session' ? (
                 <Terminal page={over} />
               ) : over.at === 'view' ? (
@@ -514,7 +530,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
                   toast.undo!()
                 }}
               >
-                되돌리기
+                {tr('Undo§what Aibo did')}
               </button>
             )}
           </div>

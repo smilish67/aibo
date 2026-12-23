@@ -19,10 +19,11 @@
     "prepare": "node build.mjs",
     "build": "node build.mjs",
     "typecheck": "node check.mjs",
-    "test": "npm run typecheck && tsx --test test/*.test.ts"
+    "test": "npm run typecheck && node --import tsx --import @aibo/words/test/ko --test test/*.test.ts"
   },
   "dependencies": {
     "@aibo/protocol": "1.0.0",
+    "@aibo/words": "1.0.0",
     "@blocksuite/affine": "0.22.4",
     "@blocksuite/global": "0.22.4",
     "@blocksuite/std": "0.22.4",

@@ -1,4 +1,5 @@
 import type { AssistantSubject, AssistantLink, Channel } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
 import { getChannel, visible, announce } from '../work/common.ts'
@@ -47,7 +48,7 @@ async function fromThread(
     tier: 1,
     action: 'issue.create',
     projectId: p,
-    label: '대화에서 이슈 만들기'
+    label: tr('Create an issue from a conversation')
   })
   const { row, created } = await ctx.db.transaction(async (tx) => {
     const c = await roomFor(tx, a, p, ref, room.id, true)
@@ -62,9 +63,9 @@ async function fromThread(
   return {
     text:
       row.issueKey +
-      (created ? ' 이슈로 연결했어요.' : ' 이슈에 이미 연결돼 있어요.') +
-      (room.kind === 'public' ? '' : ' 비공개 대화 내용은 옮기지 않았어요.'),
-    links: [issueLink(row), { kind: 'thread', id: ref.id, label: '원래 대화' }],
+      (created ? tr(' is now linked as an issue.') : tr(' is already linked to an issue.')) +
+      (room.kind === 'public' ? '' : ' ' + tr("Private conversation text wasn't copied.")),
+    links: [issueLink(row), { kind: 'thread', id: ref.id, label: tr('Original conversation') }],
     reveal: true
   }
 }
@@ -122,8 +123,8 @@ export async function discussion(
     return thread
       ? fromThread(ctx, a, p, ref, c)
       : {
-          text: '이슈로 옮길 메시지의 스레드를 열어 주세요. 거기서 바로 연결할게요.',
-          links: [{ kind: 'channel', id: c.id, label: '채널로 돌아가기' }]
+          text: tr("Open the thread with the message to move into an issue. I'll link it right there."),
+          links: [{ kind: 'channel', id: c.id, label: tr('Back to the channel') }]
         }
   const root = thread?.parentMessageId ?? thread?.id
   const rows = await ctx.db.rows<{
@@ -158,27 +159,30 @@ export async function discussion(
     links.push({
       kind: 'thread',
       id,
-      label: locations.size === 1 ? '질문이 있는 대화' : '질문이 있는 대화 ' + ++index
+      label:
+        locations.size === 1
+          ? tr('Conversation with a question')
+          : tr('Conversation with a question {value}', { value: ++index })
     })
   if (!links.length)
     links.push(
       root
-        ? { kind: 'thread', id: root, label: '원래 대화' }
-        : { kind: 'channel', id: c.id, label: '채널 보기' }
+        ? { kind: 'thread', id: root, label: tr('Original conversation') }
+        : { kind: 'channel', id: c.id, label: tr('See channel') }
     )
   return {
     text: !latest.length
-      ? '아직 메시지가 없어요.'
-      : (rows.length > 100 ? '최근 ' : '') +
-        '메시지 ' +
-        latest.length +
-        '개에서 질문 ' +
-        questions.length +
-        '개와 첨부 ' +
-        files +
-        '개를 확인했어요.' +
-        (ids.size ? ' 연결된 이슈는 ' + ids.size + '건이에요.' : '') +
-        ' 대화 본문은 따로 복사하지 않고 원문을 연결했어요.',
+      ? tr('No messages yet.')
+      : tr(
+          "Looked at {note}{count} {count/message/messages}: {count2} {count2/question/questions}, {files} {files/attachment/attachments}.{note2} The text isn't copied, only linked.",
+          {
+            note: rows.length > 100 ? tr('the latest ') : '',
+            count: latest.length,
+            count2: questions.length,
+            files,
+            note2: ids.size ? ' ' + tr('{size} linked {size/issue/issues}.', { size: ids.size }) : ''
+          }
+        ),
     links
   }
 }

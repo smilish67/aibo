@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, FileText, Globe, Pencil, Search, Share, SquareTerminal } from 'lucide-react'
 import { projectPath } from '@aibo/client'
 import { useReportMarkdown } from '@aibo/work-ui'
+import { tr } from '@aibo/words'
 import type { Card } from './board'
 import { Quiet, since, useHost, useRead } from './host'
 
@@ -28,7 +29,7 @@ const host = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace
 
 function Sources({ of }: { of: Source[] }) {
   return (
-    <ul className="sources" aria-label="근거">
+    <ul className="sources" aria-label={tr('Sources')}>
       {of
         .filter((s) => /^https?:/i.test(s.url))
         .map((s) => (
@@ -45,10 +46,10 @@ function Sources({ of }: { of: Source[] }) {
 }
 
 const states: Partial<Record<Branch['state'], string>> = {
-  waiting: '차례를 기다려요',
-  looking: '보고 있어요',
-  stopped: '멈췄어요',
-  failed: '답을 얻지 못했어요'
+  waiting: tr('Waiting its turn'),
+  looking: tr('Looking'),
+  stopped: tr('Stopped'),
+  failed: tr('Got no answer')
 }
 const looks: Record<string, typeof Search> = {
   search: Search,
@@ -68,7 +69,7 @@ function Tree({ map, title }: { map: Research; title: string }) {
     const [lead] = text.split(/\n+/)
     const rest = text.slice(lead!.length).trim()
     const live = b.state === 'looking'
-    const word = b.kept === undefined ? states[b.state] : b.kept ? '골랐어요' : '뺐어요'
+    const word = b.kept === undefined ? states[b.state] : b.kept ? tr('Chosen') : tr('Dropped')
     const children = under(b.id)
     return (
       <li key={b.id} data-state={b.state} data-kept={b.kept === undefined ? undefined : String(b.kept)}>
@@ -79,7 +80,7 @@ function Tree({ map, title }: { map: Research; title: string }) {
         {!live && (!!rest || !!b.way.length || !!b.sources?.length) && (
           <details>
             <summary>
-              과정과 근거 <ChevronDown />
+              {tr('Process and sources')} <ChevronDown />
             </summary>
             <Way way={b.way} />
             {rest && <Text source={rest} />}
@@ -88,11 +89,16 @@ function Tree({ map, title }: { map: Research; title: string }) {
               <button
                 className="soft"
                 onClick={() => {
-                  say(`“${title}” 조사에서 “${b.title}” 쪽을 더 파고들어 줘.`)
+                  say(
+                    tr('In the research “{title}”, dig deeper into “{title2}”.', {
+                      title,
+                      title2: b.title
+                    })
+                  )
                   go('aibo')
                 }}
               >
-                더 파고들기
+                {tr('Dig deeper')}
               </button>
             )}
           </details>
@@ -102,7 +108,7 @@ function Tree({ map, title }: { map: Research; title: string }) {
     )
   }
   return (
-    <ol className="tree" aria-label="조사 과정">
+    <ol className="tree" aria-label={tr('How it was found')}>
       {under().map(node)}
     </ol>
   )
@@ -148,8 +154,8 @@ function Attached({ url, name, picture }: { url: string; name: string; picture: 
     [picture, file]
   )
   useEffect(() => () => void (shown && URL.revokeObjectURL(shown)), [shown])
-  if (file === 'failed') return <div className="empty">파일을 열지 못했어요</div>
-  if (!file) return <div className="waiting" role="status" aria-label="불러오는 중" />
+  if (file === 'failed') return <div className="empty">{tr("Couldn't open the file")}</div>
+  if (!file) return <div className="waiting" role="status" aria-label={tr('Loading')} />
   const shareable = !!navigator.canShare?.({ files: [file] })
   return (
     <>
@@ -157,7 +163,7 @@ function Attached({ url, name, picture }: { url: string; name: string; picture: 
       {words !== undefined && <pre className="source">{words}</pre>}
       {shareable && (
         <button className="soft" onClick={() => void navigator.share({ files: [file] }).catch(() => {})}>
-          <Share /> 열기, 저장
+          <Share /> {tr('Open, save')}
         </button>
       )}
     </>
@@ -172,7 +178,7 @@ export function Paper({ project, id }: { project: string; id: string }) {
   const title = page?.title
   useEffect(() => {
     if (!title) return
-    about({ label: '이 문서', ids: [id] })
+    about({ label: tr('this document'), ids: [id] })
     return () => about(undefined)
   }, [about, id, title])
   if (!page) return <Quiet read={read} />
@@ -197,14 +203,14 @@ export function Paper({ project, id }: { project: string; id: string }) {
       )}
       {!!sources.length && (
         <section>
-          <h2>근거</h2>
+          <h2>{tr('Sources')}</h2>
           <Sources of={sources} />
         </section>
       )}
       {map && !open && (
         <details className="group">
           <summary>
-            <h2>조사 과정</h2>
+            <h2>{tr('How it was found')}</h2>
             <ChevronDown />
           </summary>
           <Tree map={map} title={title!} />

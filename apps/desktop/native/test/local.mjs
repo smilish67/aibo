@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { connect } from 'node:net'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
@@ -17,6 +17,7 @@ test(
     const dir = resolve(process.argv[2], 'resources/app')
     const profile = mkdtempSync(join(tmpdir(), 'aibo-local-'))
     t.after(() => rmSync(profile, { recursive: true, force: true }))
+    writeFileSync(join(profile, 'language'), 'ko\n')
     const host = '127.0.0.1'
     // Adapt only Electron's parentPort to the test runner's Node IPC channel.
     async function launch(port = 0, data = profile) {

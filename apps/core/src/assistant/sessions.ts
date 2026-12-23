@@ -1,4 +1,5 @@
 import type { BoardCard, SessionAnchor } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { localDay } from '../apps/clock.ts'
 import type { Actor, Context } from '../contract.ts'
@@ -32,18 +33,18 @@ function about(entry: SessionAnchor, result?: BoardCard, warning?: string): Answ
       ? scrub(result.payload.summary).slice(0, 125)
       : undefined)
   const status = {
-    active: '아직 저장한 결과가 없어요.',
-    waiting_approval: '승인을 기다리고 있어요.',
-    waiting_2fa: '추가 인증을 기다리고 있어요.',
-    completed: '마친 작업이에요.',
-    archived: '보관한 작업이에요.'
+    active: tr('No result is saved yet.'),
+    waiting_approval: tr('Waiting for a yes.'),
+    waiting_2fa: tr('Waiting for another sign-in step.'),
+    completed: tr('This work is finished.'),
+    archived: tr('This work is archived.')
   }
   const update = entry.status === 'active' && result ? '' : status[entry.status]
   return {
     text: [
       '“' + scrub(entry.title).slice(0, 48) + '”',
       update,
-      result ? summary || '마지막 결과를 확인할 수 있어요.' : ''
+      result ? summary || tr('You can see the last result.') : ''
     ]
       .filter(Boolean)
       .join(' '),
@@ -56,7 +57,7 @@ function about(entry: SessionAnchor, result?: BoardCard, warning?: string): Answ
               kind: 'report' as const,
               projectId: entry.projectId,
               id: result.id,
-              label: scrub(String(result.payload.title || '검토 결과')).slice(0, 100)
+              label: scrub(String(result.payload.title || tr('Review'))).slice(0, 100)
             }
           ]
         }
@@ -125,7 +126,7 @@ export async function runSession(
       tier: 1,
       action: 'anchor.create',
       projectId: p,
-      label: '보드에서 작업 시작'
+      label: tr('Start work on the board')
     })
     entry = await createAnchor(
       ctx,
@@ -136,15 +137,15 @@ export async function runSession(
     )
   } else {
     const explicit = new Set(cards.map(linked).filter((v): v is string => !!v))
-    if (explicit.size > 1) return { text: '이어갈 세션을 하나만 골라 주세요.' }
+    if (explicit.size > 1) return { text: tr('Choose just one session to go on with.') }
     if (
       !explicit.size &&
       cards.some((c) => c.cardType === 'artifact' && c.payload.artifactType === 'document')
     )
-      return { text: '이 보고서와 연결된 세션이 없어요. 이 자료로 새 검토를 시작할 수 있어요.' }
+      return { text: tr('No session belongs to this report. You can start a new review with it.') }
     const reports = cards.filter((c) => c.cardType === 'artifact' && linked(c))
     if (task.kind === 'resume' && reports.length > 1)
-      return { text: '이어서 검토할 보고서를 하나만 골라 주세요.' }
+      return { text: tr('Choose just one report to go on reviewing.') }
     const found = await recent(
       ctx,
       a,
@@ -155,10 +156,11 @@ export async function runSession(
     )
     if (!found)
       return {
-        text:
-          '이 작업공간에서 ' +
-          (task.day ? task.day + '에 시작하거나 결과를 남긴 ' : '이어갈 ') +
-          '세션을 찾지 못했어요.'
+        text: tr('Found no session in this work area{note}.', {
+          note: task.day
+            ? tr(' that started or left a result on {day}', { day: task.day }) + ' '
+            : tr(' to go on with') + ' '
+        })
       }
     entry = found.entry
     const result = found.result
@@ -225,7 +227,9 @@ export async function runSession(
         if (!card || card.cardType === 'anchor')
           return {
             anchorId: entry.id,
-            text: '이전에 검토한 원본을 모두 찾을 수 없어요. 이어갈 자료를 다시 선택해 주세요.'
+            text: tr(
+              'Not all originals of the earlier review can be found. Choose again what to go on with.'
+            )
           }
         changed ||= card.revision !== source.revision
         selected.push(card)
@@ -234,7 +238,9 @@ export async function runSession(
         return about(
           entry,
           result,
-          changed ? '검토 뒤 원본이 바뀌었어요. 이전 결과를 다시 확인할 수 있어요.' : undefined
+          changed
+            ? tr('An original changed after the review. You can look at the earlier result again.')
+            : undefined
         )
       cards = await selectedMaterials(ctx, a, p, selected)
       excerpts = cards.some((c, i) => (c.cardType === 'material' && c !== selected[i]) || !!c.personal)
@@ -245,21 +251,21 @@ export async function runSession(
   if (!cards.length) {
     return {
       ...base,
-      text:
-        '“' +
-        entry.title +
-        '” 세션을 ' +
-        (task.kind === 'start' ? '열었어요.' : '찾았어요.') +
-        ' 검토할 자료를 선택하거나 파일을 건네주세요.'
+      text: tr('{note} the session “{title}”. Choose material to review or hand me a file.', {
+        title: entry.title,
+        note: task.kind === 'start' ? tr('Opened§session') : tr('Found§session')
+      })
     }
   }
-  if (cards.length > 24) return { ...base, text: '한 번에 검토할 자료를 24개까지 선택해 주세요.' }
+  if (cards.length > 24) return { ...base, text: tr('Choose up to 24 materials to review at a time.') }
   if (
     cards.some((c) => c.cardType === 'anchor' || ['thread', 'drive'].includes(String(c.payload.refType)))
   )
     return {
       ...base,
-      text: '이 세션에는 대화와 드라이브 원문을 가져오지 않았어요. 검토할 문서나 메모를 선택해 주세요.'
+      text: tr(
+        "Originals of conversations and Drive weren't brought into this session. Choose documents or notes to review."
+      )
     }
   const goal = scrub(entry.goalPrompt)
   const prompt = task.kind === 'start' ? goal : goal + '\n' + task.instruction
@@ -282,7 +288,7 @@ export async function runSession(
   // Only a structured report opens a new result. Clarifications stay in chat.
   if (result && !result.startsWith('# ') && result.length < 175) return { ...base, text: scrub(result) }
   const body = result || localReview(cards)
-  if (!body) return { ...base, text: '읽을 수 있는 본문이 없어요. 검토할 원문을 보내 주세요.' }
+  if (!body) return { ...base, text: tr('There is no text to read. Send me the original to review.') }
   const output = await report(
     ctx,
     a,
@@ -298,6 +304,6 @@ export async function runSession(
   return {
     ...output,
     anchorId: entry.id,
-    text: (changed ? '바뀐 원본을 다시 확인했어요. ' : '') + output.text
+    text: (changed ? tr('Looked again at the changed original.') + ' ' : '') + output.text
   }
 }

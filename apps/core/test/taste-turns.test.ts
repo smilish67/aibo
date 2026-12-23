@@ -67,7 +67,7 @@ test(
       const open = await until(async () => (await owner.api(base + '/assistant/asks'))[0])
       await owner.api(base + '/assistant/asks/' + open.id, 'POST', { answer: '표' }, 204)
       assert.match(await turn, /The user answered: 표/)
-      assert.match(await journal(), /^- 고름: 어떤 모양이 좋아요\? → 표 \(다른 것: 긴 글\)$/m)
+      assert.match(await journal(), /^- 고름: 어떤 모양이 좋아요\? → 표 \(the others: 긴 글\)$/m)
     })
 
     await t.test('a page of a turn that is thrown away is noticed', async () => {
@@ -93,15 +93,15 @@ test(
     await t.test('what the night or the person changed is said once, in the next turn', async () => {
       await ask(['remember', { title: '보고서는 표로', kind: 'preference', body: '표가 먼저 온다.' }])
       const said = await ask(['told', 0])
-      assert.doesNotMatch(said, /새로 정리|따르지 않을/)
+      assert.doesNotMatch(said, /tidied up|to follow no longer/)
       await memory.save({ title: '배포는 금요일에', kind: 'decision', body: '금요일 오후에 한다.' })
       const next = await ask(['told', 0])
-      assert.match(next, /기억이 새로 정리됐어:[^]*배포는 금요일에/)
+      assert.match(next, /Your memory was tidied up:[^]*배포는 금요일에/)
       assert.doesNotMatch(next, /보고서는 표로/)
-      assert.doesNotMatch(await ask(['told', 0]), /새로 정리/)
+      assert.doesNotMatch(await ask(['told', 0]), /tidied up/)
       assert.ok(await memory.archive('배포는 금요일에'))
-      assert.match(await ask(['told', 0]), /이제 따르지 않을 기억: 배포는 금요일에/)
-      assert.doesNotMatch(await ask(['told', 0]), /따르지 않을/)
+      assert.match(await ask(['told', 0]), /Memories to follow no longer: 배포는 금요일에/)
+      assert.doesNotMatch(await ask(['told', 0]), /to follow no longer/)
     })
 
     await t.test('Aibo forgets when asked to, and only what there is', async () => {
@@ -112,7 +112,7 @@ test(
         []
       )
       // It did this itself, so nobody has to tell it.
-      assert.doesNotMatch(await ask(['told', 0]), /따르지 않을/)
+      assert.doesNotMatch(await ask(['told', 0]), /to follow no longer/)
     })
   }
 )

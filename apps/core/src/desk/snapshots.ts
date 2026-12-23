@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import type { FastifyInstance } from 'fastify'
+import { language } from '@aibo/words'
 import { fail, type Context } from '../contract.ts'
 import { decoder } from './markdown.ts'
 
@@ -28,7 +29,7 @@ export function snapshotReader(app: Pick<FastifyInstance, 'addHook'>) {
     await tail
     await worker?.terminate()
   })
-  function decode(data: Uint8Array, limit: number) {
+  function decode(data: Uint8Array, limit: number, speech: string) {
     if (closing) fail(503, 'document_service_closing')
     const current = (worker ??= new Worker(decoder, {
       execArgv: ['--experimental-strip-types', '--disable-warning=ExperimentalWarning'],
@@ -64,7 +65,7 @@ export function snapshotReader(app: Pick<FastifyInstance, 'addHook'>) {
       current.once('message', answer)
       current.once('error', stop)
       current.once('exit', stop)
-      current.postMessage({ data, limit })
+      current.postMessage({ data, limit, language: speech })
     })
   }
   const read = async (encoded: string, limit = excerptSize) => {
@@ -75,7 +76,8 @@ export function snapshotReader(app: Pick<FastifyInstance, 'addHook'>) {
     if (raw.length > maxSnapshot) fail(413, 'document_too_large')
     pending++
     bytes += encoded.length
-    const job = tail.then(() => decode(raw, limit))
+    const speech = language()
+    const job = tail.then(() => decode(raw, limit, speech))
     tail = job.then(
       () => {},
       () => {}

@@ -401,7 +401,7 @@
   }
   .dp-header .dp-favorite,
   .dp-header .dp-create,
-  .dp-header button[aria-label='문서함'] span {
+  .dp-header .dp-files span {
     display: none;
   }
   .dp-menu.dp-add {

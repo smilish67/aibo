@@ -51,7 +51,7 @@ test('a private handoff lists and opens the native card, reads a bounded masked 
   assert.doesNotMatch(JSON.stringify([list, open]), /첫 줄|example|companion-.*project-files/)
   const read = await run({ action: 'read' }, [card.id])
   assert.deepEqual(read.links, list.links)
-  assert.match(read.text, /첫 줄\n\[가림\]/)
+  assert.match(read.text, /첫 줄\npassword=\[가림\]/)
   assert.doesNotMatch(read.text, /example|마지막 줄/)
   assert.ok(read.text.length < 850)
   assert.deepEqual(await owner.api(project + '/board'), [card])

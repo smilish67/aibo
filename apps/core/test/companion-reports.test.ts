@@ -15,7 +15,7 @@ import { fixture } from './fixture.ts'
 
 const compare = {
   name: 'review',
-  args: { source: 'selection', format: 'report', layout: 'table' }
+  args: { source: 'selection', format: 'report' }
 } as const
 const startWork = { name: 'work', args: { action: 'start', source: 'selection' } } as const
 const status = { name: 'work', args: { action: 'status', source: 'latest' } } as const

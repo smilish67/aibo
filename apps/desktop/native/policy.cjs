@@ -8,7 +8,7 @@ const tailnet = new RegExp(
 function coreOrigin(value = loopback) {
   if (value === loopback || value === loopback + '/') return loopback
   if (tailnet.test(value) && URL.canParse(value)) return new URL(value).origin
-  throw new Error('AIBO_CORE_ORIGIN 설정을 확인하세요.')
+  throw new Error('Check AIBO_CORE_ORIGIN.')
 }
 
 // The production renderer has a single entry point. Never host an API result,

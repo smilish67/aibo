@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Id, Project, type Workspace } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Context, type Actor } from '../contract.ts'
 import { newWorkspace, workspaceInput } from './identity.ts'
@@ -210,7 +211,7 @@ export function workspaces(
         action: projectId ? 'project.delete' : 'workspace.delete',
         projectId,
         approvalId,
-        label: projectId ? '프로젝트 영구 삭제' : '워크스페이스 영구 삭제'
+        label: projectId ? tr('Delete a project for good') : tr('Delete a workspace for good')
       })
       try {
         const deleted = await db.one(

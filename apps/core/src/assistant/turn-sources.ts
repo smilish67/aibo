@@ -1,5 +1,6 @@
 import type { ScopeProof } from './source-history.ts'
 import type { BoardCard, AssistantSubject } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import type { Category, ReadSession } from './read-access.ts'
 import { StaleReview } from './materials.ts'
 import { scrub } from './model.ts'
@@ -123,7 +124,9 @@ export function turnSources(
     }
     if (!excerpts.length) {
       denied = true
-      return { text: '한 번에 확인할 수 있는 자료의 범위를 넘었어요. 필요한 부분을 좁혀 주세요.' }
+      return {
+        text: tr('That is more material than I can look at once. Narrow it down to what you need.')
+      }
     }
     originals.push(...excerpts)
     captured = {
@@ -208,16 +211,16 @@ export function turnSources(
       if (denied || call.name !== 'calendar' || call.args.explain === false) return false
       const { range } = call.args
       const subject = {
-        today: '오늘 일정',
-        tomorrow: '내일 일정',
-        week: '이번 주 일정',
-        nextWeek: '다음 주 일정',
-        next: '다음 일정',
-        drive: 'Google Drive 최근 파일 정보'
+        today: tr("Today's calendar"),
+        tomorrow: tr("Tomorrow's calendar"),
+        week: tr("This week's calendar"),
+        nextWeek: tr("Next week's calendar"),
+        next: tr('Next on the calendar'),
+        drive: tr('Details of recent Google Drive files')
       }[range]
       const ok = await reading.permit(
         range === 'drive' ? 'file' : 'calendar',
-        '추가로 요청한 ' + subject
+        tr('Also asked for: {subject}', { subject })
       )
       if (!ok) denied = true
       return ok

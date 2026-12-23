@@ -1,44 +1,44 @@
-# 데모 영상 대본
+# The script of the demo video
 
-30초, 여덟 컷이에요. 세로(1080×1920)와 가로(1920×1080)를 같은 대본으로 찍어요. 배경음이 120BPM이라 짝수 초에서 자르면 박자가 맞아요.
+30 seconds, eight cuts. The same script is filmed upright (1080×1920) and wide (1920×1080). The music has 120 BPM, so a cut on an even second falls on the beat. The app speaks four languages; film it in the one your viewers read, with the character speaking the language that suits it.
 
-| 초    | 보이는 것                                                     | 들리는 말                           | 화면 글자                                               | 찍기                  |
-| ----- | ------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------- | --------------------- |
-| 0-2   | 검은 화면. 닉시관 숫자가 구르다가 1.261213에서 멈춰요.        | 숫자 도는 소리                      | 이 세계선에서는,                                        | 자동                  |
-| 2-6   | 캐릭터가 눈을 들고 대답해요.                                  | “오늘 뭐부터 할까?” → 아이보의 대답 | 부르면 대답한다.                                        | 자동                  |
-| 6-10  | 조사 카드가 캔버스로 퍼져 나가요. 빨리 감아요.                | “구독 결제 서비스 비교해 줘”        | 조사가 펼쳐져요                                         | 자동                  |
-| 10-14 | 카드가 문서 하나로 접혀요. 맨 위 결론으로 다가가요.           | 아이보가 결론을 말해요              | 문서 하나로 접혀요                                      | 자동                  |
-| 14-20 | 타임라인이 새로 그려져요. 상태를 바꾸면 옆의 이슈도 바뀌어요. | “마감일을 타임라인으로 보여 줘”     | 없는 화면은 만들어요                                    | 자동                  |
-| 20-24 | 아이보의 손이 시험용 가게를 지나 주문 단추 앞에서 멈춰요.     | “이 가게에서 이거 주문해 줘”        | 대신 눌러요. 주문 전에는 물어봐요.                      | 자동                  |
-| 24-28 | 자리에서 일어나 아이폰을 들어요. 같은 캐릭터가 이어서 말해요. | “나 지금 나가” → 아이보의 대답      | 나가서도 이어져요                                       | 손으로. 화면만은 자동 |
-| 28-30 | 낮은 소리가 한 번 울리고 아이보 표시만 남아요.                | 시계 소리 한 번                     | Aibo · 오픈소스 · 무료<br>비공식 팬 프로젝트, 수익 없음 | 자동                  |
+| Seconds | What you see                                                                           | What you hear                                      | Words on the screen                                            | Filming                             |
+| ------- | -------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------- |
+| 0–2     | Black. Nixie tubes run through numbers and stop at 1.261213.                           | The rattle of the tubes                            | On this world line,                                            | automatic                           |
+| 2–6     | The character looks up and answers.                                                    | “What should we start with today?” → Aibo's answer | she answers when you call.                                     | automatic                           |
+| 6–10    | Research spreads over the canvas, sped up.                                             | “Compare subscription billing services for me”     | Research unfolds                                               | automatic                           |
+| 10–14   | The cards fold into one document. Closer to the conclusion at its top.                 | Aibo says the conclusion                           | and folds into one document                                    | automatic                           |
+| 14–20   | A timeline is drawn from nothing. Change a state and the issue next to it changes too. | “Show me the due dates as a timeline”              | If there is no such screen, she makes one                      | automatic                           |
+| 20–24   | Aibo's hand moves through a test shop and stops in front of the order button.          | “Order this from that shop”                        | She presses for you. Before ordering she asks.                 | automatic                           |
+| 24–28   | You get up and pick up your iPhone. The same character goes on talking.                | “I'm heading out now” → Aibo's answer              | She comes along                                                | by hand; the screen alone automatic |
+| 28–30   | One low hit, and only the sign of Aibo is left.                                        | One tick of a clock                                | Aibo · open source · free<br>Unofficial fan project, no profit | automatic                           |
 
-- **자동**은 시험 스크립트로 앱 화면을 녹화할 수 있는 컷이에요. 소리는 따로 만들어 편집기에서 합쳐요.
-- 아이보의 대답은 그때 실제로 나온 말을 그대로 써요. 기다린 시간은 잘라도 되지만, 빨리 감은 곳에는 배속을 작게 적어요.
-- 길게 쓸 때는 10–18초를 한 번 더 넣어요. 말을 끊고 끼어드는 장면과 “앞으로 늘 이렇게 할까요?”라고 묻는 장면을 넣으면 38초예요.
+- **Automatic** cuts can be recorded from the app by a test script. The sound is made separately and joined while editing.
+- Aibo's answers are what it really said. The wait may be cut, but where it is sped up the factor is written small.
+- For a longer version repeat 10–18 seconds with a scene where you cut in and one where it asks “Always do it this way from now on?” That makes 38 seconds.
 
-## 화면
+## Picture
 
-- **세로:** 2–6초와 24–28초는 휴대폰 화면을 꽉 채워요. PC 컷은 캐릭터와 지금 움직이는 것만 크게 잡아요. 위아래는 릴스 단추와 설명이 덮으니 글자는 가운데에 둬요.
-- **가로:** PC 화면 전체를 쓰고 글자는 왼쪽 아래에 둬요. 캐릭터가 오른쪽 아래에 있어요.
-- **글자:** 한 번에 한 줄, 흰색. 아이보의 말만 산호색(`#f9a68c`)이에요. 소리를 꺼도 이해돼야 해요.
+- **Upright:** 2–6 and 24–28 fill the frame with the phone. In cuts of the PC show only the character and what is moving, large. The buttons and caption of a reel cover the top and bottom, so keep words in the middle.
+- **Wide:** use the whole screen of the PC, with words at the lower left. The character stands at the lower right.
+- **Words:** one line at a time, in white. Only what Aibo says is coral (`#f9a68c`). It has to be understood without sound.
 
-## 소리
+## Sound
 
-- **배경음:** 직접 만든 곡만 써요. 숫자 도는 소리로 시작해 2초에 두 음, 그 뒤로 시계 소리와 낮은 신스, 옅은 테이프 잡음. 20초부터 차오르고 28초에 한 번 치고 끝나요. 말하는 동안에는 낮춰요.
-- **목소리:** 내 목소리와, 써도 되는 합성 음성(Windows 음성, Piper)을 써요. 자막만 있어도 돼요. 성우를 흉내 낸 목소리는 쓰지 않아요.
-- 합성 음성이 들어가면 인스타그램에 올릴 때 [AI 표시](https://help.instagram.com/761121959519495)를 켜요.
+- **Music:** only a piece made for this. It begins with the rattle of the numbers, two notes at second 2, then a ticking clock, a low synth and faint tape noise. It rises from second 20, hits once at 28 and ends. It goes down while somebody speaks.
+- **Voices:** your own, and synthetic ones you are allowed to use (Windows voices, Piper). Subtitles alone are fine. No voice that imitates an actor.
+- With a synthetic voice in it, turn on [the AI label](https://help.instagram.com/761121959519495) when you post it on Instagram.
 
-## 찍기 전에
+## Before filming
 
-- 시험용 프로젝트로만 찍어요. 이름, 메일, 기기 이름, 폴더 경로, QR, 알림이 보이면 다시 찍어요.
-- 작품의 로고, 그림, 영상, 음악, 대사는 넣지 않아요.
-- 캐릭터가 나오지 않는 판도 하나 남겨요. 권리자가 요청하면 바로 바꿔요.
+- Use only a project made for testing. If a name, mail address, device name, path, QR code or notification can be seen, film it again.
+- No logo, picture, film, music or line from the original work.
+- Keep a version without the character. If the owners of the rights ask, replace it at once.
 
-## 내보내기
+## Exporting
 
-| 쓰는 곳                     | 형식                                                    |
-| --------------------------- | ------------------------------------------------------- |
-| 인스타그램 릴스             | 1080×1920, 30fps, H.264 mp4                             |
-| README의 재생기             | 1920×1080, H.264 mp4, 10MB 이하. 30초면 초당 2.5Mb 안쪽 |
-| README에서 저절로 도는 그림 | 소리 없는 앞 10초, `docs/brand/demo.webp`               |
+| Where                                          | Format                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| Instagram reel                                 | 1080×1920, 30 fps, H.264 mp4                                              |
+| The player in the README                       | 1920×1080, H.264 mp4, up to 10 MB; at 30 seconds that is about 2.5 Mbit/s |
+| The picture in the README that plays by itself | The first 10 seconds without sound, `docs/brand/demo.webp`                |

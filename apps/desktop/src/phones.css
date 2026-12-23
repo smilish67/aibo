@@ -68,7 +68,7 @@
     font-size: 12px;
     line-height: 1.5;
     color: var(--soft);
-    word-break: keep-all;
+    word-break: var(--wrap);
   }
 }
 .ph-code {

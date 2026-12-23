@@ -3,13 +3,18 @@
 const looks = 'aibo-looks'
 const to = 'aibo-to'
 const scope = self.registration.scope
+/** The language of a page. English needs no words of its own. */
+const spoken = (page) => /<html lang="(\w\w)/.exec(page)?.[1]
 
 self.addEventListener('install', (event) =>
   event.waitUntil(
-    caches
-      .open(shell)
-      .then((cache) => cache.addAll(assets))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(shell)
+      await cache.addAll(assets)
+      const book = books[spoken(await (await cache.match('./')).text())]
+      if (book) await cache.add(book)
+      await self.skipWaiting()
+    })()
   )
 )
 self.addEventListener('activate', (event) =>
@@ -27,8 +32,12 @@ async function page(request) {
   const cache = await caches.open(shell)
   try {
     const fresh = await Promise.race([fetch(request), soon(3000)])
-    if (fresh.ok) return fresh
-    throw Error()
+    if (!fresh.ok) throw Error()
+    const text = await fresh.clone().text()
+    // It changes with the language, and is kept with the app it belongs to, never with an older one.
+    const entry = /assets\/[\w.-]+\.js/.exec(text)?.[0]
+    if (entry && (await cache.match(entry))) await cache.put(scope, fresh.clone())
+    return fresh
   } catch {
     return (await cache.match(scope, { ignoreVary: true })) ?? fetch(request)
   }
@@ -74,7 +83,7 @@ self.addEventListener('push', (event) => {
   try {
     letter = event.data.json()
   } catch {}
-  const { title = '아이보', body = '', tag, badge = 0 } = letter
+  const { title = 'Aibo', body = '', tag, badge = 0 } = letter
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(title, {

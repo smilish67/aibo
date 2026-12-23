@@ -1,20 +1,28 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { locale, tr, word } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { localDay, localTime } from '../apps/clock.ts'
 import type { Actor, Context } from '../contract.ts'
 import { readSnapshot } from '../desk/snapshots.ts'
 import { embedded } from '../desktop/host.ts'
 import { scopeOf } from './memory.ts'
-import { untouched, vault } from './vault.ts'
+import { noted, vault, type Mark } from './vault.ts'
 
 // People seldom say what they like. They show it: they delete a page, shorten a heading, keep the
 // one with the table. Core remembers how Aibo left a thing and compares. What the person did goes
 // into the journal of the day in plain words, next to what they said, and is read again at night.
 
+const kinds = {
+  document: word('document'),
+  note: word('note'),
+  view: word('view'),
+  issue: word('issue')
+}
+type Kind = keyof typeof kinds
 type Thing = {
   id: string
-  kind: '문서' | '메모' | '뷰' | '이슈'
+  kind: Kind
   project: { id: string; name: string }
   title: string
   text: string
@@ -34,28 +42,34 @@ const cut = (text: string, size: number) => {
   return chars.length > size ? chars.slice(0, size - 1).join('') + '…' : chars.join('')
 }
 const quote = (text: string) => '“' + cut(text, 120) + '”'
-const names = (thing: { title: string; kind: string }) =>
-  '‘' + cut(thing.title || '제목 없음', 60).replaceAll('’', "'") + '’ ' + thing.kind
+// The night finds a thing again by its title in these marks, whatever the language.
+const names = (thing: { title: string; kind: Kind }) =>
+  tr('{kind} ‘{title}’', {
+    kind: tr(kinds[thing.kind]),
+    title: cut(thing.title || tr('Untitled'), 60).replaceAll('’', "'")
+  })
 
 /** What kind of writing it was, for whoever wonders why it went or stayed. */
 function shape(text: string) {
   const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0
   const parts: [string, number][] = [
-    ['표', count(/^\|[\s:|-]+\|$/gm)],
-    ['소제목', count(/^#{1,6} /gm)],
-    ['할 일', count(/^\s*- \[[ x]\] /gim)],
-    ['링크', count(/\]\(https?:/g)]
+    [tr('Table'), count(/^\|[\s:|-]+\|$/gm)],
+    [tr('Heading'), count(/^#{1,6} /gm)],
+    [tr('To-do'), count(/^\s*- \[[ x]\] /gim)],
+    [tr('Link'), count(/\]\(https?:/g)]
   ]
   const size = text.replace(/\]\([^)]*\)/g, ']').match(/[\p{L}\p{N}]/gu)?.length ?? 0
   return [
-    size ? '글 ' + size.toLocaleString('ko-KR') + '자' : '',
-    ...parts.map(([name, n]) => (n ? name + ' ' + n + '개' : ''))
+    size ? tr('{size} characters', { size: size.toLocaleString(locale()) }) : '',
+    ...parts.map(([name, n]) => (n ? tr('{name} ×{n}', { name, n }) : ''))
   ].filter(Boolean)
 }
 function age(from: string, to: string) {
   const minutes = Math.max(0, Date.parse(to) - Date.parse(from)) / 60000
-  if (minutes < 60) return Math.max(1, Math.round(minutes)) + '분'
-  return minutes < 1440 ? Math.round(minutes / 60) + '시간' : Math.round(minutes / 1440) + '일'
+  if (minutes < 60) return tr('{max} min', { max: Math.max(1, Math.round(minutes)) })
+  return minutes < 1440
+    ? tr('{round} h', { round: Math.round(minutes / 60) })
+    : tr('{round} {round/day/days}', { round: Math.round(minutes / 1440) })
 }
 
 /** Ticking a box is work, not a correction. */
@@ -100,17 +114,17 @@ export function difference(before: string, after: string) {
       added.splice(added.indexOf(other), 1)
       break
     }
-  const list = (name: string, items: string[]) =>
+  const list = (mark: Mark, items: string[]) =>
     items.length
       ? [
-          `- ${name}: ${items.slice(0, 5).join(' / ')}` +
-            (items.length > 5 ? ` 외 ${items.length - 5}곳` : '')
+          noted(mark, items.slice(0, 5).join(' / ')) +
+            (items.length > 5 ? ' ' + tr('and {note} more', { note: items.length - 5 }) : '')
         ]
       : []
   return [
-    ...list('바꾼 글', changed),
-    ...list('뺀 글', removed.map(quote)),
-    ...list('넣은 글', added.map(quote))
+    ...list('changed', changed),
+    ...list('removed', removed.map(quote)),
+    ...list('added', added.map(quote))
   ]
 }
 
@@ -129,7 +143,7 @@ async function find(ctx: Context, a: Actor, id: string, since = ''): Promise<Thi
   if (issue)
     return {
       id,
-      kind: '이슈',
+      kind: 'issue',
       project: { id: issue.projectId, name: issue.project },
       title: issue.title,
       text: issue.text,
@@ -167,11 +181,11 @@ async function find(ctx: Context, a: Actor, id: string, since = ''): Promise<Thi
       since && Date.parse(card.written) <= Date.parse(since)
         ? ''
         : (card.snapshot && (await readSnapshot(ctx, card.snapshot, Infinity))) || card.plain || ''
-    return { ...base, kind: '문서', text, changed: card.written }
+    return { ...base, kind: 'document', text, changed: card.written }
   }
-  if (payload.artifactType === 'view') return { ...base, kind: '뷰', text: '', changed: card.moved }
+  if (payload.artifactType === 'view') return { ...base, kind: 'view', text: '', changed: card.moved }
   return typeof payload.text === 'string'
-    ? { ...base, kind: '메모', text: payload.text, changed: card.moved }
+    ? { ...base, kind: 'note', text: payload.text, changed: card.moved }
     : undefined
 }
 
@@ -190,7 +204,11 @@ export function deeds(ctx: Context, a: Actor) {
   }
   const known = async (id: string) => {
     const text = await readFile(file(id), 'utf8').catch(() => undefined)
-    return text === undefined ? undefined : (JSON.parse(text) as Made)
+    if (text === undefined) return
+    const made = JSON.parse(text) as Made
+    // Earlier versions kept the word for it, in Korean.
+    const old = { 문서: 'document', 메모: 'note', 뷰: 'view', 이슈: 'issue' } as Record<string, Kind>
+    return { ...made, kind: old[made.kind] ?? made.kind }
   }
   async function keep(made: Made) {
     await mkdir(folder, { recursive: true, mode: 0o700 })
@@ -201,7 +219,7 @@ export function deeds(ctx: Context, a: Actor) {
     const time = new Date(when)
     return memory.journal(
       localDay(time),
-      [`## ${localTime(time)} ${project || '프로젝트 없음'}`, ...lines].join('\n')
+      [`## ${localTime(time)} ${project || tr('No project')}`, ...lines].join('\n')
     )
   }
   /** Writes down what the person did since Aibo left it. Returns it if it is still there. */
@@ -212,16 +230,28 @@ export function deeds(ctx: Context, a: Actor) {
     if (!now || now.gone) {
       if (now?.gone)
         await write(now.gone, now.project.name, [
-          `- 한 일: ${names(made)}를 지움 (${['만든 지 ' + age(made.made, now.gone), ...shape(made.text)].join(' · ')})`
+          noted(
+            'did',
+            tr('deleted {names} ({value})', {
+              names: names(made),
+              value: [tr('made {age} ago', { age: age(made.made, now.gone) }), ...shape(made.text)].join(
+                ' · '
+              )
+            })
+          )
         ])
       await rm(file(id), { force: true })
       return
     }
     if (Date.parse(now.changed) <= Date.parse(made.left)) return made
     const lines = difference(made.text, now.text)
-    if (now.title !== made.title) lines.unshift(`- 이름: ${quote(made.title)} → ${quote(now.title)}`)
+    if (now.title !== made.title)
+      lines.unshift(noted('name', quote(made.title) + ' → ' + quote(now.title)))
     if (lines.length)
-      await write(now.changed, now.project.name, [`- 한 일: ${names(made)}를 고침`, ...lines])
+      await write(now.changed, now.project.name, [
+        noted('did', tr('changed {names}', { names: names(made) })),
+        ...lines
+      ])
     const next = { ...made, title: now.title, text: now.text, left: now.changed }
     await keep(next)
     return next
@@ -231,7 +261,7 @@ export function deeds(ctx: Context, a: Actor) {
     leave: (id: string) =>
       inTurn(async () => {
         const [now, made] = [await find(ctx, a, id), await known(id)]
-        if (!now || now.gone || (now.kind === '문서' && !now.text)) return
+        if (!now || now.gone || (now.kind === 'document' && !now.text)) return
         const { changed: _, gone: __, ...thing } = now
         const time = new Date().toISOString()
         await keep({ ...thing, made: made?.made ?? time, left: time, kept: made?.kept })
@@ -247,7 +277,7 @@ export function deeds(ctx: Context, a: Actor) {
           sql`SELECT name FROM projects WHERE id=${projectId}`
         )
         await write(new Date().toISOString(), project?.name ?? '', [
-          '- 한 일: 아이보가 한 일을 되돌림 (' + summary + ')'
+          noted('did', tr('took back what Aibo had done ({summary})', { summary }))
         ])
       }),
     /** Everything Aibo made lately, once a day. */
@@ -264,14 +294,14 @@ export function deeds(ctx: Context, a: Actor) {
           else if (old > 3 * day && !made.kept) {
             const list = stayed.get(made.project.name) ?? []
             list.push(
-              `${names(made)} (${['만든 지 ' + age(made.made, now), ...shape(made.text)].join(' · ')})`
+              `${names(made)} (${[tr('made {age} ago', { age: age(made.made, now) }), ...shape(made.text)].join(' · ')})`
             )
             stayed.set(made.project.name, list)
             await keep({ ...made, kept: true })
           }
         }
         for (const [project, list] of stayed)
-          await write(now, project, [`- ${untouched}: ${list.slice(0, 20).join(', ')}`])
+          await write(now, project, [noted('untouched', list.slice(0, 20).join(', '))])
       })
   }
 }

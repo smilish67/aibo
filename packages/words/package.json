@@ -1,0 +1,29 @@
+{
+  "name": "@aibo/words",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./all": "./src/all.ts",
+    "./ko": "./src/ko.ts",
+    "./ja": "./src/ja.ts",
+    "./zh": "./src/zh.ts",
+    "./react": "./src/react.ts",
+    "./start": "./src/start.ts",
+    "./test/ko": "./test/ko.ts",
+    "./test/page": "./test/page.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

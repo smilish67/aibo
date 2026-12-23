@@ -30,6 +30,13 @@ test('writes into fields without the keyboard', async () => {
   await act({ do: 'type', on: n('textbox 메모'), text: '첫 줄\n둘째 줄' })
   await has('memo=첫 줄|둘째 줄')
 })
+test('writes a day into a field for days', async () => {
+  assert.match(await text(), /date 날짜 = "[^"]*2026/)
+  await act({ do: 'type', on: n('date 날짜'), text: '2027-02-28' })
+  await has('day=2027-02-28 10:20')
+  assert.equal(await failed(act({ do: 'type', on: n('date 날짜'), text: '내일' })), 'no_date')
+  assert.match(await text(), /date 날짜 = "[^"]*2027/)
+})
 test('keeps out of the field for the password', async () => {
   assert.equal(await failed(act({ do: 'type', on: n('password'), text: 'x' })), 'secret')
 })
@@ -115,8 +122,12 @@ test('picks a line, a branch and a page', async () => {
 })
 test('scrolls a long list', async () => {
   await look()
-  await act({ do: 'scroll', on: n('option 12월'), to: 'bottom' })
-  const [, line] = /\[(\d+) \w+ [^\]]*내용 149/.exec(await text())
+  for (const to of ['bottom', 'top', 'bottom']) {
+    await act({ do: 'scroll', on: n('option 12월'), to })
+    const view = await text()
+    assert.match(view, to === 'top' ? /내용 1\b/ : /내용 149\b/)
+  }
+  const [, line] = /\[(\d+) \w+ [^\]]*내용 149/.exec(at.lines.join('\n'))
   await act({ do: 'click', on: Number(line) })
   await has('row=내용 149')
 })

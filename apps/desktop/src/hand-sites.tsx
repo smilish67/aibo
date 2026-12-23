@@ -1,4 +1,5 @@
 import { AppWindow, Globe, X } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Group, useHost, useResource } from './shared'
 
 type Free = { sites: string[]; apps: { id: string; name: string }[] }
@@ -14,14 +15,14 @@ export function HandSites() {
   ]
   if (!free.length) return null
   return (
-    <Group title="묻지 않고 쓰는 곳" note="지우면 다음부터 다시 물어봐요.">
+    <Group title={tr('Used without asking')} note={tr('Remove one and Aibo asks again next time.')}>
       {free.map(({ key, name, Icon, less }) => (
         <div className="pc-found" key={key}>
           <Icon />
           <b className="d-truncate">{name}</b>
           <button
             type="button"
-            aria-label={name + ' 지우기'}
+            aria-label={tr('Forget {name}', { name })}
             onClick={() =>
               run(async () => {
                 await client.request(root + '/assistant/hands', {

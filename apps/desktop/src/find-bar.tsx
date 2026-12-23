@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { tr } from '@aibo/words'
 
 /** Ctrl+F inside a terminal or a web page. */
 export function FindBar({
@@ -20,8 +21,8 @@ export function FindBar({
       <input
         ref={input}
         autoFocus
-        aria-label="찾을 말"
-        placeholder="찾기"
+        aria-label={tr('Words to find')}
+        placeholder={tr('Find')}
         value={query}
         onChange={(e) => find(e.target.value)}
         onKeyDown={(e) => {
@@ -33,14 +34,14 @@ export function FindBar({
           e.stopPropagation()
         }}
       />
-      <small>{query && count ? (count.of ? count.at + '/' + count.of : '없음') : ''}</small>
-      <button title="이전" onClick={() => find(query, true)}>
+      <small>{query && count ? (count.of ? count.at + '/' + count.of : tr('None')) : ''}</small>
+      <button title={tr('Previous')} onClick={() => find(query, true)}>
         <ChevronUp />
       </button>
-      <button title="다음" onClick={() => find(query)}>
+      <button title={tr('Next')} onClick={() => find(query)}>
         <ChevronDown />
       </button>
-      <button title="닫기" onClick={close}>
+      <button title={tr('Close')} onClick={close}>
         <X />
       </button>
     </div>

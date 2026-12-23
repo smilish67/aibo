@@ -46,21 +46,23 @@ function handsOnPages({ origin, tell }) {
   const within = (host, site) => host === site || host.endsWith('.' + site)
   async function owner(url) {
     if (!URL.canParse(url)) return { site: '', personal: false }
-    const { hostname } = new URL(url)
+    const { hostname, host } = new URL(url)
     const cookies = await ses.cookies.get({ url }).catch(() => [])
     const [widest] = cookies
       .filter((c) => c.httpOnly)
       .map((c) => c.domain.replace(/^\./, ''))
       .sort((a, b) => a.length - b.length)
-    const site = widest ?? hostname.replace(/^www\./, '')
-    const stranger = [...strangers].some((host) => within(host, site))
-    return { site, personal: !!widest && !stranger, known: cookies.length > 0 }
+    const root = widest ?? hostname.replace(/^www\./, '')
+    const stranger = [...strangers].some((host) => within(host, root))
+    // One sign-in may reach several places. A word of the person is for the one that was named.
+    const site = host.replace(/^www\./, '')
+    return { site, root, personal: !!widest && !stranger, known: cookies.length > 0 }
   }
   /** The person was here themself. */
   function belongs(url) {
     if (!strangers.size) return
-    void owner(url).then(({ site }) => {
-      const mine = [...strangers].filter((host) => within(host, site))
+    void owner(url).then(({ root }) => {
+      const mine = [...strangers].filter((host) => within(host, root))
       for (const host of mine) strangers.delete(host)
       if (mine.length) keep()
     })

@@ -138,7 +138,7 @@ async function localShell(ctx) {
   const html = await readFile(join(source, 'index.html'), 'utf8')
   await writeFile(
     join(dist, 'index.html'),
-    html.replace('<html lang="ko">', '<html lang="ko" data-aibo-edition="local">')
+    html.replace('<html lang="en">', '<html lang="en" data-aibo-edition="local">')
   )
   await serveShell(ctx.dataRoot)(ctx)
 }

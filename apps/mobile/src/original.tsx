@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react'
 import { ChannelsView, IssuesView } from '@aibo/work-ui'
+import { tr } from '@aibo/words'
 import { useHost, type Page } from './host'
 
 // The complete channels and issues of the PC, in the form they have for small screens.
@@ -27,7 +28,7 @@ function Frame({ title, children }: { title: string; children: React.ReactNode }
   return (
     <section className="original" aria-label={title}>
       <header>
-        <button className="icon" aria-label="뒤로" onClick={back}>
+        <button className="icon" aria-label={tr('Back')} onClick={back}>
           <ChevronLeft />
         </button>
         <h1>{title}</h1>
@@ -41,7 +42,7 @@ export function Channels({ page }: { page: Extract<Page, { at: 'channels' }> }) 
   const { character } = useHost()
   const shared = useShared()
   return (
-    <Frame title="채널">
+    <Frame title={tr('Channels')}>
       <ChannelsView
         {...shared}
         companionName={character?.manifest.displayName}
@@ -56,7 +57,7 @@ export function AllIssues() {
   const { projectId } = useHost()
   const shared = useShared()
   return (
-    <Frame title="이슈">
+    <Frame title={tr('Issues')}>
       <IssuesView {...shared} projectId={projectId ?? undefined} />
     </Frame>
   )

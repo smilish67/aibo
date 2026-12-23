@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Save
 } from 'lucide-react'
+import { locale, tr } from '@aibo/words'
 import {
   Dialog,
   Status,
@@ -62,7 +63,7 @@ export function Browser({
           e.preventDefault()
           const value = address.trim()
           const next = webUrl(value.includes('://') ? value : 'https://' + value)
-          if (!next) return notify('사용자 정보가 없는 외부 HTTP 또는 HTTPS 주소를 입력하세요.')
+          if (!next) return notify(tr('Type an outside HTTP or HTTPS address without user details.'))
           set(next)
           patch({ title: new URL(next).hostname.slice(0, 200), url: next })
           refresh((n) => n + 1)
@@ -70,43 +71,43 @@ export function Browser({
       >
         <Icon />
         <input
-          aria-label={vm ? '원격 VM 주소' : '웹 주소'}
-          placeholder={vm ? '원격 VM의 웹 콘솔 주소' : '웹 주소 입력'}
+          aria-label={vm ? tr('Address of the remote VM') : tr('Web address')}
+          placeholder={vm ? tr('Web console address of the remote VM') : tr('Type a web address')}
           value={address}
           onChange={(e) => set(e.target.value)}
           onFocus={(e) => e.target.select()}
           autoComplete="off"
           className="d-grow"
         />
-        <button title="이동">
+        <button title={tr('Go')}>
           <ArrowRight />
         </button>
         {url && (
           <>
-            <button type="button" onClick={() => refresh((v) => v + 1)} title="새로고침">
+            <button type="button" onClick={() => refresh((v) => v + 1)} title={tr('Refresh')}>
               <RefreshCw />
             </button>
             {writable && (
               <button
                 type="button"
-                title="보드에 링크 카드로 저장"
+                title={tr('Save to the board as a link card')}
                 onClick={() =>
                   run(
                     () => insert(p, 'material', { title: tab.title, url, summary: url }),
-                    '보드에 링크를 저장했어요.'
+                    tr('Saved the link to the board.')
                   )
                 }
               >
                 <Pin />
               </button>
             )}
-            <WebLink href={url} title="외부 브라우저에서 열기" compact>
+            <WebLink href={url} title={tr('Open in another browser')} compact>
               <ExternalLink />
             </WebLink>
             {tab.anchorId && !vm && writable && (
-              <button type="button" title="브라우저 워커 실행" onClick={() => launch(true)}>
+              <button type="button" title={tr('Run browser worker')} onClick={() => launch(true)}>
                 <Play />
-                워커
+                {tr('Worker')}
               </button>
             )}
           </>
@@ -124,8 +125,10 @@ export function Browser({
       ) : (
         <div className="d-empty">
           <Icon />
-          {vm ? '원격 VM 웹 콘솔의 주소를 입력하세요.' : '주소를 입력해 웹 페이지를 여세요.'}
-          <small>이곳에서 열리지 않는 사이트는 외부 브라우저로 열 수 있어요.</small>
+          {vm
+            ? tr("Type the address of the remote VM's web console.")
+            : tr('Type an address to open a web page.')}
+          <small>{tr("Sites that don't open here can be opened in another browser.")}</small>
         </div>
       )}
       {manage && (
@@ -146,7 +149,7 @@ function Worker({
   const [deviceId, select] = useState(''),
     [busy, lock] = useState(false)
   return (
-    <Dialog title="브라우저 워커" close={close}>
+    <Dialog title={tr('Browser worker')} close={close}>
       <div className="d-stack">
         <p>{tab.url}</p>
         {!devices.data ? (
@@ -154,18 +157,20 @@ function Worker({
         ) : (
           <>
             <label>
-              2단계 인증 기기
+              {tr('Device for the second login step')}
               <select value={deviceId} onChange={(e) => select(e.target.value)}>
-                <option value="">현재 기기</option>
+                <option value="">{tr('This device')}</option>
                 {devices.data
                   .filter((d) => !d.current)
                   .map((d) => (
                     <option value={d.id} key={d.id}>
-                      {new Date(d.createdAt).toLocaleString('ko-KR', {
-                        dateStyle: 'medium',
-                        timeStyle: 'short'
-                      })}{' '}
-                      로그인 · {d.id.slice(-6)}
+                      {tr('{value} login · {id}', {
+                        value: new Date(d.createdAt).toLocaleString(locale(), {
+                          dateStyle: 'medium',
+                          timeStyle: 'short'
+                        }),
+                        id: d.id.slice(-6)
+                      })}
                     </option>
                   ))}
               </select>
@@ -184,8 +189,8 @@ function Worker({
                     )
                     notify(
                       result.challengeId
-                        ? '지정한 기기에서 인증 요청을 확인하세요.'
-                        : '워커 실행 · ' + result.title
+                        ? tr('Look for the login request on the chosen device.')
+                        : tr('Worker runs · {title}', { title: result.title })
                     )
                     close()
                   } finally {
@@ -194,7 +199,7 @@ function Worker({
                 })
               }}
             >
-              현재 주소에서 실행
+              {tr('Run at this address')}
             </button>
           </>
         )}
@@ -205,7 +210,7 @@ function Worker({
 
 // Bound the matrix on large files, retaining unchanged context at both ends.
 export function changes(before: string, after: string) {
-  if (before === after) return '변경된 내용이 없어요.'
+  if (before === after) return tr('Nothing has changed.')
   const a = before.split('\n'),
     b = after.split('\n')
   let first = 0,
@@ -322,7 +327,7 @@ export function Viewer({
       if (object) URL.revokeObjectURL(object)
     }
   }, [url, retry])
-  if (!card) return <div className="d-empty">자료가 없거나 접근할 수 없어요.</div>
+  if (!card) return <div className="d-empty">{tr("It isn't there, or you may not see it.")}</div>
   const d = card.payload
   const saved = report
     ? string(d.text)
@@ -350,7 +355,7 @@ export function Viewer({
   const changesButton = (!url || media?.kind === 'text') && (
     <button aria-pressed={!!tab.viewChanges} onClick={() => patch({ viewChanges: !tab.viewChanges })}>
       <FileDiff />
-      변경점 보기
+      {tr('See changes')}
     </button>
   )
   if (!tab.viewChanges && showReport) {
@@ -384,7 +389,7 @@ export function Viewer({
         source={body}
         download={url}
       >
-        {editable && <button onClick={() => setReadMode(false)}>편집</button>}
+        {editable && <button onClick={() => setReadMode(false)}>{tr('Edit')}</button>}
         {changesButton}
       </Report>
     )
@@ -397,11 +402,11 @@ export function Viewer({
         {url && (
           <a download={tab.title} href={url}>
             <Download />
-            다운로드
+            {tr('Download')}
           </a>
         )}
         {editable && !tab.viewChanges && markdown && (
-          <button onClick={() => setReadMode(true)}>미리보기</button>
+          <button onClick={() => setReadMode(true)}>{tr('Preview')}</button>
         )}
         {changesButton}
         {editable && (
@@ -423,11 +428,11 @@ export function Viewer({
                 } finally {
                   refresh()
                 }
-              }, '노트를 저장했어요.')
+              }, tr('Note saved.'))
             }
           >
             <Save />
-            저장
+            {tr('Save')}
           </button>
         )}
       </div>
@@ -449,17 +454,21 @@ export function Viewer({
           />
           <small>
             {original?.name ??
-              (edit ? '저장된 내용' : typeof d.previousText === 'string' ? '이전 버전' : '현재 파일')}
+              (edit
+                ? tr('Saved text')
+                : typeof d.previousText === 'string'
+                  ? tr('Earlier version')
+                  : tr('Current file'))}
           </small>
           <button className="d-end" onClick={() => baseline.current?.click()}>
-            비교 원본 선택
+            {tr('Choose what to compare with')}
           </button>
-          {original && <button onClick={() => compare(undefined)}>원본 해제</button>}
+          {original && <button onClick={() => compare(undefined)}>{tr('Remove the original')}</button>}
         </div>
       )}
       {edit && edit.revision !== card.revision && (
         <button className="d-warning" onClick={() => write(undefined)}>
-          다른 변경이 있어요 · 내 편집을 버리고 최신 내용 보기
+          {tr('There are other changes · drop mine and see the latest')}
         </button>
       )}
       {url && !media ? (
@@ -471,13 +480,13 @@ export function Viewer({
       ) : media?.kind === 'video' ? (
         <video src={media.src} controls />
       ) : media?.kind === 'binary' ? (
-        <div className="d-empty">다운로드하여 확인할 수 있는 형식이에요.</div>
+        <div className="d-empty">{tr('Download this file to look at it.')}</div>
       ) : tab.viewChanges ? (
         <ChangeView before={before} after={body} />
       ) : editable ? (
         <textarea
           value={body}
-          aria-label="노트 편집"
+          aria-label={tr('Edit note')}
           maxLength={32768}
           onChange={(e) =>
             write({
@@ -607,7 +616,7 @@ export function Terminal({
           const approvalId = e.details.approvalId
           pending.current.set(approvalId, { url: endpoint, body })
           window.setTimeout(() => pending.current.delete(approvalId), 900000)
-          notify('명령 실행은 승인 후 진행돼요.')
+          notify(tr('Commands run only after you approve them.'))
           go('inbox')
         } else throw e
       }
@@ -617,7 +626,7 @@ export function Terminal({
     <section className="d-terminal">
       <div className="d-toolbar d-row">
         <select
-          aria-label="터미널 세션"
+          aria-label={tr('Terminal session')}
           value={id || ''}
           onChange={(e) => {
             const s = list.data?.find((r) => r.id === e.target.value)
@@ -625,7 +634,7 @@ export function Terminal({
           }}
         >
           <option disabled value="">
-            세션 선택
+            {tr('Choose a session')}
           </option>
           {list.data?.map((s) => (
             <option key={s.id} value={s.id}>
@@ -634,7 +643,7 @@ export function Terminal({
           ))}
         </select>
         <button
-          title="세션 새로고침"
+          title={tr('Refresh sessions')}
           onClick={() => {
             list.reload()
             retry((n) => n + 1)
@@ -653,24 +662,24 @@ export function Terminal({
             }
           >
             <Plus />
-            터미널 열기
+            {tr('Open terminal')}
           </button>
         )}
       </div>
       {!list.data && list.error instanceof RequestError && list.error.status === 503 ? (
         <div className="d-empty">
-          서버에서 Orca 기기를 페어링하고 세션을 다시 불러오세요.
-          <button onClick={list.reload}>다시 연결</button>
+          {tr('Pair an Orca device on the server and load the sessions again.')}
+          <button onClick={list.reload}>{tr('Reconnect')}</button>
         </div>
       ) : !list.data ? (
         <Status {...list} />
       ) : !id ? (
-        <div className="d-empty">연결할 세션을 선택하거나 새로 만드세요.</div>
+        <div className="d-empty">{tr('Choose a session to connect to, or make a new one.')}</div>
       ) : (
         <>
           {error && (
             <button className="d-warning" onClick={() => retry((n) => n + 1)}>
-              {error} 다시 연결
+              {tr('{error} Reconnect', { error })}
             </button>
           )}
           <pre ref={display}>{output}</pre>
@@ -689,7 +698,7 @@ export function Terminal({
                 ref={input}
                 autoComplete="off"
                 spellCheck={false}
-                aria-label="명령 입력"
+                aria-label={tr('Type a command')}
                 key={id}
                 defaultValue={commands.current.get(id) ?? ''}
                 onChange={(e) => remember(id, e.target.value)}
@@ -712,7 +721,7 @@ export function Terminal({
                   }
                 }}
               />
-              <button disabled={!!error}>전송</button>
+              <button disabled={!!error}>{tr('Send§code')}</button>
             </form>
           )}
         </>

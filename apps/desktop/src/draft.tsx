@@ -1,6 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { post, RequestError } from '@aibo/client'
 import { Id, type BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { documentLink } from './documents/files'
 import { Report } from './report'
 import { failure, string, updated, useHost } from './shared'
@@ -49,15 +51,15 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
       const code = e instanceof RequestError ? e.code : ''
       setError(
         code === 'stale_draft'
-          ? '초안이 바뀌었어요. 최신 내용을 확인하세요.'
+          ? tr('The draft changed. Look at the latest version.')
           : code === 'scope_changed'
-            ? '공유 범위가 바뀌었거나 확인 시간이 지났어요. 다시 확인하세요.'
+            ? tr('Who can see it has changed, or you took too long. Please check again.')
             : code === 'document_unavailable'
-              ? '공유한 문서를 찾을 수 없어요. 문서함의 휴지통을 확인하세요.'
+              ? tr("Can't find the shared document. Check the trash of the library.")
               : code === 'source_unavailable'
-                ? '원본에 접근할 수 없어요. 자료의 위치와 권한을 확인하세요.'
+                ? tr("Can't reach the original. Check where it is and your access.")
                 : e instanceof RequestError && e.status === 400
-                  ? '제목과 본문을 확인하고 인증 정보는 빼 주세요.'
+                  ? tr('Check the title and text, and take out any login details.')
                   : failure(e)
       )
       refresh()
@@ -77,13 +79,13 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
         if (name.trim() !== title) rename(name.trim())
         refresh()
         close()
-        notify('개인 초안을 저장했어요.')
+        notify(tr('Saved your private draft.'))
       })
     const valid = name.trim() && edit.text.trim() && !conflict && !busy
     return (
       <section
         className="d-view d-draft"
-        aria-label="개인 초안 편집"
+        aria-label={tr('Edit private draft')}
         onKeyDown={(e) => {
           if (!e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey) && e.key === 's') {
             e.preventDefault()
@@ -92,19 +94,19 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
         }}
       >
         <div className="d-row d-toolbar">
-          <span className="d-grow">나만 보기</span>
+          <span className="d-grow">{tr('Only you')}</span>
           <button disabled={busy} onClick={close}>
-            편집 취소
+            {tr('Cancel editing')}
           </button>
           <button disabled={!valid} onClick={save}>
-            {busy ? '저장 중…' : '초안 저장'}
+            {busy ? tr('Saving…') : tr('Save draft')}
           </button>
         </div>
         {conflict ? (
           <div className="d-draft-note">
-            <p role="alert">다른 곳에서 초안이 바뀌었어요. 내 편집은 그대로 남아 있어요.</p>
+            <p role="alert">{tr('The draft was changed somewhere else. Your edits are still here.')}</p>
             <details>
-              <summary>최신본과 비교</summary>
+              <summary>{tr('Compare with the latest')}</summary>
               <b>{title}</b>
               <pre>{text}</pre>
               <button
@@ -114,7 +116,7 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
                   setError('')
                 }}
               >
-                최신본을 기준으로 내 편집 계속
+                {tr('Continue my edits on the latest')}
               </button>
             </details>
           </div>
@@ -126,8 +128,8 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
           )
         )}
         <input
-          aria-label="초안 제목"
-          placeholder="제목"
+          aria-label={tr('Draft title')}
+          placeholder={tr('Title')}
           maxLength={200}
           value={name}
           readOnly={busy}
@@ -135,8 +137,8 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
         />
         <textarea
           autoFocus
-          aria-label="초안 본문"
-          placeholder="마크다운으로 작성하세요."
+          aria-label={tr('Draft text')}
+          placeholder={tr('Write in Markdown.')}
           maxLength={64000}
           value={edit.text}
           readOnly={busy}
@@ -149,7 +151,7 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
     return (
       <section
         className="d-view d-draft"
-        aria-label="공유 범위 확인"
+        aria-label={tr('Check who sees it')}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && !e.nativeEvent.isComposing && !busy) {
             e.stopPropagation()
@@ -158,9 +160,9 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
         }}
       >
         <div className="d-row d-toolbar">
-          <b className="d-grow">공유 범위 확인</b>
+          <b className="d-grow">{tr('Check who sees it')}</b>
           <button autoFocus disabled={busy} onClick={close}>
-            취소
+            {tr('Cancel')}
           </button>
           <button
             disabled={busy || scope.revision !== card.revision}
@@ -173,22 +175,27 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
                 )
                 refresh()
                 close()
-                notify('프로젝트에 새 공유 문서를 만들었어요.')
+                notify(tr('Created a new shared document in the project.'))
               })
             }
           >
-            {busy ? '공유 중…' : '새 문서로 공유'}
+            {busy ? tr('Sharing…') : tr('Share as a new document')}
           </button>
         </div>
         <div className="d-draft-review" tabIndex={0}>
           {scope.revision !== card.revision && (
-            <p role="alert">초안이 바뀌었어요. 취소한 뒤 다시 확인하세요.</p>
+            <p role="alert">{tr('The draft changed. Cancel and check again.')}</p>
           )}
           <p>
-            <strong>{scope.project}</strong> 프로젝트에 아래 제목과 본문을 복사해요.{' '}
-            <strong>{scope.workspace}</strong> 워크스페이스의 게스트를 포함한 모든 구성원이 볼 수 있어요.
+            {rich(
+              'The title and text below are copied into the project {project}. Everyone in the workspace {workspace}, guests included, can see it.',
+              {
+                project: <strong>{scope.project}</strong>,
+                workspace: <strong>{scope.workspace}</strong>
+              }
+            )}
           </p>
-          <p>개인 초안과 작성 근거 목록은 나만 볼 수 있어요.</p>
+          <p>{tr('Only you can see the private draft and the list of its sources.')}</p>
           <h2>{title}</h2>
           <pre>{text}</pre>
         </div>
@@ -206,10 +213,12 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
           write({ revision: card.revision, base: text, text, title })
         }}
       >
-        초안 편집
+        {tr('Edit draft')}
       </button>
       {shared.success ? (
-        <a href={documentLink(workspace.id, card.projectId, shared.data, 'page')}>공유 문서 열기</a>
+        <a href={documentLink(workspace.id, card.projectId, shared.data, 'page')}>
+          {tr('Open shared document')}
+        </a>
       ) : (
         <button
           disabled={busy}
@@ -219,7 +228,7 @@ export function DraftReport({ card, path, refresh, edit, write, rename, children
             })
           }
         >
-          {busy ? '확인 중…' : '초안 공유'}
+          {busy ? tr('Checking…') : tr('Share draft')}
         </button>
       )}
       {children}

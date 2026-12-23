@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/smilish67/aibo/releases/latest"><img src="docs/brand/get.en.svg" height="50" alt="Download for Windows"></a>
 </p>
-<p align="center">Open source · Free · <a href="#an-unofficial-fan-project">Unofficial&nbsp;fan&nbsp;project,&nbsp;no&nbsp;profit</a></p>
+<p align="center">Open source · Free · <a href="#example-character">Unofficial fan work · no profit from the example character</a></p>
 
 <!-- DEMO: when the video is ready, swap the <picture> below for it.
   With sound: edit this file on github.com and drop an mp4 into it (10 MB at most, H.264). Leave the user-attachments address that appears on a line of its own, with an empty line before and after, and it plays. An mp4 kept in the repository does not.
@@ -86,7 +86,7 @@ The same conversation goes on from your iPhone's home screen. Check issues, pick
 
 1. **Download.** Unpack the [ZIP for Windows](https://github.com/smilish67/aibo/releases/latest) and open `Aibo.exe`. The app isn't signed, so Windows stops it once. Choose **More info → Run anyway**. The first start can take about a minute.
 2. **Log in to an agent.** Install [AGY](https://antigravity.google/docs/getting-started/?tab=cli) (Google) or [Codex](https://github.com/openai/codex) (OpenAI) on your PC and log in. Aibo is free. Talking and working use that account's quota.
-3. **Say hello.** Type “hi” in the box at the bottom right.
+3. **Say hello.** Aibo starts in English. Korean, Japanese and Chinese are one click away, at the bottom of the first screen. Then type “hi” in the box at the lower right.
 
 <details>
 <summary><b>Add a character and a voice</b></summary>
@@ -94,11 +94,11 @@ The same conversation goes on from your iPhone's home screen. Check issues, pick
 
 The download contains no character and no voice. Bring ones that you are allowed to use.
 
-1. Under **캐릭터제작소** (character studio), press **Live2D 폴더 가져오기** (import a Live2D folder) and choose the folder with your `.model3.json`. If you have no model, there are [official Live2D samples](https://www.live2d.com/en/learn/sample/).
-2. Press **캐릭터 폴더 열기** (open the character folder), create a folder called `runtime` in it, and add the three files that move the model, under exactly these names: [`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
-3. Press **활성 캐릭터로 지정** (make it the active character).
+1. In **Character studio**, press **Import a Live2D folder** and choose the folder with your `.model3.json`. If you have no model, there are [official Live2D samples](https://www.live2d.com/en/learn/sample/).
+2. Press **Open character folder**, create a folder called `runtime` in it, and add the three files that move the model, under exactly these names: [`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
+3. Press **Make active**.
 
-For the voice, choose one that is installed in Windows or a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice. The [PC guide](docs/ux/desktop-pc.md) has every step (in Korean).
+For the voice, choose one that is installed in Windows or a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice. The [PC guide](docs/ux/desktop-pc.md) has every step.
 
 </details>
 
@@ -134,11 +134,11 @@ npm run dev
 
 | Works                                                               | Not yet                                                                  |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Speaks Korean, Japanese and English, with subtitles                 | Talking by **microphone** needs speech recognition, installed separately |
+| In English, Korean, Japanese and Chinese, with subtitles            | Talking by **microphone** needs speech recognition, installed separately |
 | Use your own Live2D character and voice                             | Other **Windows programs** were only tried with test programs so far     |
 | Research, documents, issues, terminals and web in one place         | Not tried on a **real iPhone** yet                                       |
 | Uses web pages and other programs, asks before what can't be undone | First words usually take **4 to 9 seconds**                              |
-| Files and memories are stored on your PC                            | **Windows** only, and the screens are in **Korean** only                 |
+| Files and memories are stored on your PC                            | No app for **Mac** or **Linux**                                          |
 
 What you say and show goes to the model that you chose (AGY, Codex). The [board](https://github.com/users/smilish67/projects/7/views/2) shows where things stand.
 
@@ -149,18 +149,20 @@ What you say and show goes to the model that you chose (AGY, Codex). The [board]
   <img src="docs/brand/how.en.svg" width="100%" alt="You and your iPhone talk with Aibo. Aibo uses the canvas, terminals, the web and its memory.">
 </picture>
 
-An Electron app runs its own server (Node, SQLite) on your PC and reaches the models through the CLIs you already have. Aibo keeps one session going and uses the same screens and tools as you. [Direction](docs/direction.md) · [Structure](docs/interfaces.md) · [What was tested](docs/ux/verification.md) (in Korean)
+An Electron app runs its own server (Node, SQLite) on your PC and reaches the models through the CLIs you already have. Aibo keeps one session going and uses the same screens and tools as you. [Direction](docs/direction.md) · [Structure](docs/interfaces.md) · [What was tested](docs/ux/verification.md)
 
-## An unofficial fan project
+## Example character
+
+Aibo is an open-source app where anyone can use their own character. Aibo is unrelated to Sony’s robot aibo.
 
 > [!IMPORTANT]
-> **Not official.** Aibo was made by a fan of Amadeus from STEINS;GATE. It has no connection to MAGES., Nitroplus or any other rights holder, and none of them has licensed or approved it. It is not related to Sony's robot aibo either.
+> **Unofficial fan work.** The example character Amadeus (Kurisu Makise) from STEINS;GATE is a fan portrayal. It is unaffiliated with MAGES., Nitroplus or any other rights holder and has no licence or endorsement from them.
 >
-> **No profit.** No sales, no ads, no donations.
+> **No profit.** We make no money from this portrayal through sales, ads or donations.
 >
 > **The characters belong to their owners.** STEINS;GATE ©MAGES./NITRO PLUS. The licence of this code does not cover the names and characters of the work. No character or voice files are given out here.
 >
-> **It comes down if it's a problem.** When a rights holder asks, it is changed or taken down right away. Please open an [issue](https://github.com/smilish67/aibo/issues).
+> **Requests from rights holders.** If a rights holder asks, we will immediately stop using and distributing this character. Development and distribution of Aibo will continue. Please open an [issue](https://github.com/smilish67/aibo/issues).
 
 ## Licence and thanks
 

@@ -10,6 +10,7 @@ import {
   type ReactNode
 } from 'react'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { useDraftBook } from './drafts.ts'
 import { base, write, type Props } from '../shared.tsx'
 import { useIssueRows } from './rows.ts'
@@ -247,20 +248,22 @@ export function useController(
     setError(
       (
         {
-          edit_conflict: '다른 변경이 먼저 저장됐어요. 기존 내용을 확인해 주세요.',
-          login_changed: '다시 로그인한 후 변경 내용을 확인하세요.',
-          trash_not_found: '이미 이동했거나 접근할 수 없는 항목이에요.',
-          trash_name_conflict: '같은 이름의 항목이 있어요. 기존 항목의 이름을 바꾼 다음 복원하세요.',
-          related_limit: '휴지통에 있는 연결을 포함해 최대 64개까지 연결할 수 있어요.',
-          circular_parent: '하위 이슈를 상위 이슈로 지정할 수 없어요.',
-          invalid_range: '날짜 범위를 확인하세요.',
-          invalid_reference: '같은 프로젝트의 항목만 연결할 수 있어요.',
-          key_taken: '이미 사용 중인 식별자예요.',
-          owner_only: '관리자만 처리할 수 있어요.',
-          issue_archived: '보관된 이슈는 복원 후 편집하세요.',
-          already_reviewed: '이미 처리된 접수 건이에요.'
+          edit_conflict: tr('Another change was saved first. Check what is there now.'),
+          login_changed: tr('Sign in again, then check your change.'),
+          trash_not_found: tr("It was already moved, or you can't open it."),
+          trash_name_conflict: tr(
+            'Something with this name already exists. Rename that one, then restore.'
+          ),
+          related_limit: tr('Up to 64 links are possible, including those in the trash.'),
+          circular_parent: tr("A sub-issue can't be the parent."),
+          invalid_range: tr('Check the dates.'),
+          invalid_reference: tr('Only things in the same project can be linked.'),
+          key_taken: tr('This identifier is already in use.'),
+          owner_only: tr('Only an administrator can do this.'),
+          issue_archived: tr('Restore an archived issue before you edit it.'),
+          already_reviewed: tr('This request was already handled.')
         } as Record<string, string>
-      )[code ?? ''] ?? '저장하지 못했어요. 입력 내용과 권한, 연결을 확인하세요.'
+      )[code ?? ''] ?? tr("Couldn't save. Check what you entered, your access and the connection.")
     )
     if (
       ['forbidden', 'unauthorized', 'unauthenticated', 'not_found', 'project_not_found'].includes(
@@ -315,8 +318,10 @@ export function useController(
       )
       notify(
         result.skipped
-          ? '복원했어요. 이후 변경된 연결 ' + result.skipped + '건은 제외했어요.'
-          : '복원했어요.'
+          ? tr('Restored. {skipped} {skipped/link/links} changed since {skipped/was/were} left out.', {
+              skipped: result.skipped
+            })
+          : tr('Restored.')
       )
     })
   }
@@ -340,7 +345,7 @@ export function useController(
         if (activeId.current === id) close()
       }
       notify(
-        (label.length > 34 ? label.slice(0, 34) + '…' : label) + ' 삭제됨',
+        tr('Deleted {note}', { note: label.length > 34 ? label.slice(0, 34) + '…' : label }),
         () => void restore(projectId, result.trashId)
       )
     })
@@ -377,7 +382,7 @@ export function useController(
         data.commit(r.id, saved)
         if (changes.archived !== undefined)
           notify(
-            changes.archived ? '보관했어요.' : '복원했어요.',
+            changes.archived ? tr('Archived.') : tr('Restored.'),
             () => void patch(r, { archived: !changes.archived })
           )
       }, false).finally(reload)
@@ -386,7 +391,7 @@ export function useController(
   function copy(value: string) {
     void run(async () => {
       await navigator.clipboard.writeText(value)
-      notify('클립보드에 복사했어요.')
+      notify(tr('Copied to the clipboard.'))
     })
   }
   function link(r: Row) {
@@ -485,7 +490,7 @@ export function Alert() {
     <div role="alert" className="aw-alert">
       {error}
       <button type="button" onClick={() => setError('')}>
-        닫기
+        {tr('Close')}
       </button>
     </div>
   ) : null

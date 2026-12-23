@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Color, Id, Label, SessionAnchor, TabSpace } from '@aibo/protocol'
+import { everyWay, tr, word } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
 import { access, projectRoot, projectKeys, lockProject, audience } from './access.ts'
@@ -32,6 +33,17 @@ export async function anchor(tx: Query, a: Actor, p: string, id: string) {
   if (!row) fail(404, 'unknown_anchor')
   return parse(row)
 }
+/** A tab that nobody has named says what it is, in the language of whoever looks. */
+const plain: { [kind: string]: string } = {
+  board: word('Board'),
+  web: word('Web browser'),
+  terminal: word('Terminal'),
+  vm: word('Remote VM')
+}
+const inWords = (tab: TabSpace['tabs'][number]) =>
+  plain[tab.kind] && everyWay(plain[tab.kind]).includes(tab.title)
+    ? { ...tab, title: tr(plain[tab.kind]) }
+    : tab
 export async function getTabs(tx: Query, a: Actor, p: string): Promise<TabSpace> {
   const row =
     a.areaId && a.areaId !== 'main'
@@ -42,12 +54,17 @@ export async function getTabs(tx: Query, a: Actor, p: string): Promise<TabSpace>
           sql`SELECT tabs_json,active_tab_id FROM project_tab_spaces WHERE project_id=${p} AND user_id=${a.user.id}`
         )
   if (!row?.tabs_json)
-    return { projectId: p, tabs: [{ id: 'board', title: '보드', kind: 'board' }], activeTabId: 'board' }
-  return TabSpace.parse({
+    return {
+      projectId: p,
+      tabs: [{ id: 'board', title: tr('Board'), kind: 'board' }],
+      activeTabId: 'board'
+    }
+  const space = TabSpace.parse({
     projectId: p,
     tabs: JSON.parse(String(row.tabs_json)),
     activeTabId: row.active_tab_id
   })
+  return { ...space, tabs: space.tabs.map(inWords) }
 }
 export async function saveTabs(tx: Query, a: Actor, p: string, space: TabSpace) {
   if (space.projectId !== p) fail(400, 'invalid_project')
@@ -172,13 +189,13 @@ export function installTabs(ctx: Context) {
     return owned(db, actor, projectId)
   })
   app.patch(path + '/:anchorId', async (req) => {
-    const { actor, projectId } = await access(ctx, req, '세션 상태 변경')
+    const { actor, projectId } = await access(ctx, req, tr('Change the state of a session'))
     const { anchorId } = key.parse(req.params)
     const { status } = z.strictObject({ status: z.enum(['completed', 'archived']) }).parse(req.body)
     return changeStatus(ctx, actor, projectId, anchorId, status)
   })
   app.post(path + '/:anchorId/close-tabs', async (req) => {
-    const { actor, projectId } = await access(ctx, req, '완료된 세션 탭 닫기')
+    const { actor, projectId } = await access(ctx, req, tr('Close the tab of a finished session'))
     const { anchorId } = key.parse(req.params)
     return db.transaction(async (tx) => {
       await lockProject(tx, projectId)
@@ -194,7 +211,7 @@ export function installTabs(ctx: Context) {
     })
   })
   app.post(path + '/:anchorId/takeover', async (req) => {
-    const { actor, projectId } = await access(ctx, req, '사용자에게 제어권 전달')
+    const { actor, projectId } = await access(ctx, req, tr('Hand control to the person'))
     const { anchorId } = key.parse(req.params)
     const { tabId } = z.strictObject({ tabId: Id }).parse(req.body)
     const target = (await getTabs(db, actor, projectId)).tabs.find(
@@ -213,7 +230,7 @@ export function installTabs(ctx: Context) {
     return row
   })
   app.post(path + '/:anchorId/return', async (req) => {
-    const { actor, projectId } = await access(ctx, req, '제어권 반환')
+    const { actor, projectId } = await access(ctx, req, tr('Give control back'))
     const { anchorId } = key.parse(req.params)
     const current = await anchor(db, actor, projectId, anchorId)
     if (current.status === 'waiting_2fa') fail(409, 'verification_needed')

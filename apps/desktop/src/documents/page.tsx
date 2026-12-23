@@ -40,6 +40,8 @@ import {
   X
 } from 'lucide-react'
 import type { DocumentMode } from '@aibo/canvas-bridge'
+import { told, tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { updated, useHost, useResource, Status } from '../shared'
 import { useEditor, type Binding } from './use-editor'
 import { replaceLink } from '../links'
@@ -67,20 +69,20 @@ type Props = Binding & {
   chooseHome: (id?: string) => void
 }
 const labels = {
-  ready: '저장됨',
-  saving: '저장 중…',
-  pending: '편집 중',
-  archived: '휴지통',
-  conflict: '제목 확인',
-  revoked: '접근 권한 없음',
-  error: '저장 확인 필요'
+  ready: tr('Saved'),
+  saving: tr('Saving…'),
+  pending: tr('Editing'),
+  archived: tr('Trash'),
+  conflict: tr('Check the title'),
+  revoked: tr("You can't open it"),
+  error: tr('Check that it saved')
 }
 const panes = {
-  history: '버전 기록',
-  links: '연결된 문서',
-  more: '문서 메뉴',
-  share: '공유 및 내보내기',
-  clipboard: '텍스트 복사'
+  history: tr('Version history'),
+  links: tr('Linked documents'),
+  more: tr('Document menu'),
+  share: tr('Share and export'),
+  clipboard: tr('Copy text')
 }
 type Pane = keyof typeof panes
 export function Page(props: Props) {
@@ -116,7 +118,7 @@ export function Page(props: Props) {
   const isHome = props.home === id
   const archived = state?.phase === 'archived'
   const revoked = state?.phase === 'revoked'
-  const display = state?.title || '제목 없음'
+  const display = state?.title || tr('Untitled')
   const canWrite = !readOnly && !archived && !revoked
   useLayoutEffect(() => props.rememberMode(mode), [mode])
   const links =
@@ -262,8 +264,12 @@ export function Page(props: Props) {
         if (data.template === false && settings.template === id) change({ template: undefined })
         await sync.pull()
         if (data.template !== undefined)
-          notify(data.template ? '새 문서 옵션에서 이 템플릿을 쓸 수 있어요.' : '템플릿에서 제외했어요.')
-        if (data.mode) notify('기본 보기를 바꿨어요.')
+          notify(
+            data.template
+              ? tr('You can pick this template when you create a document.')
+              : tr('No longer a template.')
+          )
+        if (data.mode) notify(tr('Changed the default view.'))
       } finally {
         work(false)
         reload()
@@ -279,7 +285,7 @@ export function Page(props: Props) {
         if (!(await sync.flush())) return
         await client.request(details + '/versions', post({ revision: sync.revision }))
         versions.reload()
-        notify('현재 버전을 기록했어요.')
+        notify(tr('Recorded this version.'))
       } finally {
         work(false)
       }
@@ -298,9 +304,9 @@ export function Page(props: Props) {
       await deliverPage(root.current, display, action)
     } catch (e) {
       notify(
-        e instanceof Error && /[가-힣]/.test(e.message)
+        told(e)
           ? e.message
-          : '문서 출력에 실패했어요. 첨부가 열린 뒤 다시 시도하세요.'
+          : tr("Couldn't export the document. Try again once its attachments have opened.")
       )
     } finally {
       render(false)
@@ -323,7 +329,7 @@ export function Page(props: Props) {
         return
       }
       if (origin === popup.current) dismiss()
-      notify(link ? '문서 링크를 복사했어요.' : '마크다운을 복사했어요.')
+      notify(link ? tr('Copied the link to the document.') : tr('Copied as Markdown.'))
     } finally {
       setCopying(undefined)
     }
@@ -334,8 +340,8 @@ export function Page(props: Props) {
       ref={title}
       maxLength={255}
       value={state?.title ?? ''}
-      placeholder="제목 없음"
-      aria-label="문서 제목"
+      placeholder={tr('Untitled')}
+      aria-label={tr('Document title')}
       readOnly={!canWrite}
       onKeyDown={titleKey}
       onChange={(e) => current.current?.rename(e.target.value)}
@@ -344,38 +350,43 @@ export function Page(props: Props) {
   )
   const phase = state?.phase
   return (
-    <section className="dp-page" inert={props.changing} data-mode={mode} aria-label="문서 편집기">
+    <section
+      className="dp-page"
+      inert={props.changing}
+      data-mode={mode}
+      aria-label={tr('Document editor')}
+    >
       <header className="dp-header">
-        <button aria-label="보드로 돌아가기" title="보드로 돌아가기" onClick={goBack}>
+        <button aria-label={tr('Back to the board')} title={tr('Back to the board')} onClick={goBack}>
           <ArrowLeft />
-          <span>자료</span>
+          <span>{tr('Material§back')}</span>
         </button>
         {isHome && !archived && !revoked && (
-          <span className="dp-home" title="프로젝트 홈">
-            <House aria-label="프로젝트 홈" />
+          <span className="dp-home" title={tr('Project home')}>
+            <House aria-label={tr('Project home')} />
           </span>
         )}
         {tools}
         <span className="dp-space" />
         {!!engine && !revoked && !archived && (
-          <div className="dp-mode" role="group" aria-label="문서 보기">
+          <div className="dp-mode" role="group" aria-label={tr('Document view')}>
             <button
-              aria-label="페이지 보기"
-              title="페이지 보기 · Alt+S"
+              aria-label={tr('Page view')}
+              title={tr('Page view · Alt+S')}
               aria-pressed={mode === 'page'}
               onClick={() => void switchTo('page')}
             >
               <FileText />
-              <span>페이지</span>
+              <span>{tr('Page')}</span>
             </button>
             <button
-              aria-label="캔버스 보기"
-              title="캔버스 보기 · Alt+S"
+              aria-label={tr('Canvas view')}
+              title={tr('Canvas view · Alt+S')}
               aria-pressed={mode === 'edgeless'}
               onClick={() => void switchTo('edgeless')}
             >
               <Network />
-              <span>캔버스</span>
+              <span>{tr('Canvas')}</span>
             </button>
           </div>
         )}
@@ -387,14 +398,17 @@ export function Page(props: Props) {
               role="status"
               aria-live="polite"
               data-phase={phase}
-              title={'버전 ' + state.revision + ' · ' + date(state.updatedAt)}
+              title={tr('Version {revision} · {date}', {
+                revision: state.revision,
+                date: date(state.updatedAt)
+              })}
             >
-              {readOnly && !archived ? '읽기 전용' : labels[state.phase]}
+              {readOnly && !archived ? tr('Read only') : labels[state.phase]}
             </small>
             {!archived && (
               <button
                 className="dp-favorite"
-                title={starred ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+                title={starred ? tr('Remove from favourites') : tr('Add to favourites')}
                 aria-pressed={starred}
                 onClick={() => star(id)}
               >
@@ -413,28 +427,30 @@ export function Page(props: Props) {
       {!engine && <Status error={error} reload={restart} />}
       {revoked && (
         <div className="d-empty" role="alert">
-          문서를 볼 권한이 없어요.<button onClick={props.dismiss}>보드로 돌아가기</button>
+          {tr("You aren't allowed to see this document.")}
+          <button onClick={props.dismiss}>{tr('Back to the board')}</button>
         </div>
       )}
       {state && engine && !revoked && (
         <>
           {archived && (
             <div className="dp-notice" role="status">
-              휴지통에 있는 문서예요.
-              {writable && (
-                <button onClick={() => props.restore(id, state.revision)}>
-                  <ArchiveRestore />
-                  복원
-                </button>
-              )}
+              {rich('This document is in the trash.{note}', {
+                note: writable && (
+                  <button onClick={() => props.restore(id, state.revision)}>
+                    <ArchiveRestore />
+                    {tr('Restore')}
+                  </button>
+                )
+              })}
             </div>
           )}
           {phase === 'conflict' && (
             <div className="dp-notice" role="alert">
-              <span>다른 곳에서도 제목을 수정했어요. 본문은 함께 반영돼요.</span>
-              <button onClick={() => current.current?.chooseTitle(true)}>내 제목 유지</button>
+              <span>{tr('The title was changed somewhere else too. The text is merged.')}</span>
+              <button onClick={() => current.current?.chooseTitle(true)}>{tr('Keep my title')}</button>
               <button onClick={() => current.current?.chooseTitle(false)}>
-                ‘{state.otherTitle || '제목 없음'}’ 사용
+                {tr('Use “{note}”', { note: state.otherTitle || tr('Untitled') })}
               </button>
             </div>
           )}
@@ -442,7 +458,7 @@ export function Page(props: Props) {
             <div className="dp-notice" role="alert">
               <span>{state.message}</span>
               {phase === 'error' && (
-                <button onClick={() => void current.current?.pull()}>다시 시도</button>
+                <button onClick={() => void current.current?.pull()}>{tr('Try again')}</button>
               )}
             </div>
           )}
@@ -452,12 +468,16 @@ export function Page(props: Props) {
               {isTemplate && (
                 <small>
                   <LayoutTemplate />
-                  템플릿
+                  {tr('Template')}
                 </small>
               )}
               <button {...trigger('links')} title={panes.links}>
                 <Link2 />
-                {state.backlinks.length ? '여기를 가리키는 문서 ' + state.backlinks.length : panes.links}
+                {state.backlinks.length
+                  ? tr('{count} {count/document links/documents link} here', {
+                      count: state.backlinks.length
+                    })
+                  : panes.links}
               </button>
               <button {...trigger('history')} title={panes.history}>
                 <History />
@@ -465,15 +485,15 @@ export function Page(props: Props) {
               </button>
               {writable && !archived && (
                 <button
-                  title="이 문서를 아이보에게 묻기"
-                  aria-label="이 문서를 아이보에게 묻기"
+                  title={tr('Ask Aibo about this document')}
+                  aria-label={tr('Ask Aibo about this document')}
                   onClick={() => {
                     chooseRefs(p, [{ id, title: display }])
                     document.querySelector<HTMLTextAreaElement>('.d-assistant textarea')?.focus()
                   }}
                 >
                   <Sparkles />
-                  아이보에게 묻기
+                  {tr('Ask Aibo')}
                 </button>
               )}
             </div>
@@ -496,12 +516,12 @@ export function Page(props: Props) {
         >
           <div className="d-row">
             {(pane === 'history' || pane === 'links') && (
-              <button aria-label="문서 메뉴로" onClick={() => toggle('more')}>
+              <button aria-label={tr('To the document menu')} onClick={() => toggle('more')}>
                 <ChevronLeft />
               </button>
             )}
             <strong>{panes[pane]}</strong>
-            <button className="d-end" aria-label="메뉴 닫기" onClick={dismiss}>
+            <button className="d-end" aria-label={tr('Close menu')} onClick={dismiss}>
               <X />
             </button>
           </div>
@@ -509,11 +529,11 @@ export function Page(props: Props) {
             <>
               <button onClick={() => toggle('links')}>
                 <Link2 />
-                연결된 문서
+                {tr('Linked documents')}
               </button>
               <button onClick={() => toggle('history')}>
                 <History />
-                버전 기록
+                {tr('Version history')}
               </button>
               {(!archived || isHome) && (
                 <button
@@ -523,7 +543,7 @@ export function Page(props: Props) {
                   }}
                 >
                   <House />
-                  {isHome ? '프로젝트 홈 해제' : '프로젝트 홈으로 지정'}
+                  {isHome ? tr('No longer the project home') : tr('Make it the project home')}
                 </button>
               )}
               {writable && (
@@ -534,7 +554,7 @@ export function Page(props: Props) {
                   }}
                 >
                   <Copy />
-                  사본 만들기
+                  {tr('Make a copy')}
                 </button>
               )}
               {canWrite && (
@@ -542,11 +562,13 @@ export function Page(props: Props) {
                   <hr />
                   <button disabled={busy} onClick={() => mutate({ template: !isTemplate })}>
                     <LayoutTemplate />
-                    {isTemplate ? '템플릿에서 제외' : '템플릿으로 지정'}
+                    {isTemplate ? tr('Stop using as a template') : tr('Use as a template')}
                   </button>
                   <button disabled={busy || primary === mode} onClick={() => mutate({ mode })}>
                     {primary === mode ? <Check /> : <Save />}
-                    {mode === 'page' ? '페이지' : '캔버스'}를 기본 보기로
+                    {mode === 'page'
+                      ? tr('Open as a page by default')
+                      : tr('Open as a canvas by default')}
                   </button>
                   <hr />
                   <button
@@ -558,7 +580,7 @@ export function Page(props: Props) {
                     }}
                   >
                     <Trash2 />
-                    휴지통으로 이동
+                    {tr('Move to trash')}
                   </button>
                 </>
               )}
@@ -566,15 +588,15 @@ export function Page(props: Props) {
           )}
           {pane === 'share' && (
             <>
-              <small>프로젝트에 접근할 수 있는 멤버만 링크를 열 수 있어요.</small>
+              <small>{tr('Only members of the project can open the link.')}</small>
               <button disabled={!!copying} onClick={() => run(() => copy(true))}>
                 <Link2 />
-                {copying === 'link' ? '링크 복사 중…' : '문서 링크 복사'}
+                {copying === 'link' ? tr('Copying the link…') : tr('Copy link to the document')}
               </button>
               {engine.markdown && (
                 <button disabled={!!copying} onClick={() => run(() => copy(false))}>
                   <Clipboard />
-                  {copying === 'markdown' ? '마크다운 복사 중…' : '마크다운 복사'}
+                  {copying === 'markdown' ? tr('Copying Markdown…') : tr('Copy as Markdown')}
                 </button>
               )}
               <hr />
@@ -582,28 +604,31 @@ export function Page(props: Props) {
                 <>
                   <button onClick={() => download('markdown')}>
                     <FileText />
-                    마크다운 다운로드
+                    {tr('Download Markdown')}
                   </button>
                   <button onClick={() => download('html')}>
                     <FileCode />
-                    HTML 다운로드
+                    {tr('Download HTML')}
                   </button>
                 </>
               )}
-              <button onClick={() => download('snapshot')} title="첨부 파일은 프로젝트에 남아요.">
+              <button
+                onClick={() => download('snapshot')}
+                title={tr('Attached files stay in the project.')}
+              >
                 <Download />
-                문서 스냅샷 다운로드
+                {tr('Download a snapshot')}
               </button>
               {mode === 'page' && (
                 <>
                   <button disabled={rendering} onClick={() => void output('png')}>
                     <ImageDown />
-                    PNG 다운로드
+                    {tr('Download PNG')}
                   </button>
                   <hr />
                   <button disabled={rendering} onClick={() => void output('print')}>
                     <Printer />
-                    인쇄
+                    {tr('Print')}
                   </button>
                 </>
               )}
@@ -611,9 +636,9 @@ export function Page(props: Props) {
           )}
           {pane === 'clipboard' && (
             <>
-              <small>클립보드를 사용할 수 없어요. 선택한 내용을 직접 복사하세요.</small>
+              <small>{tr("Can't use the clipboard. Copy the selected text yourself.")}</small>
               <textarea
-                aria-label="복사할 내용"
+                aria-label={tr('Text to copy')}
                 readOnly
                 autoFocus
                 value={fallback}
@@ -627,19 +652,23 @@ export function Page(props: Props) {
               {canWrite && (
                 <button disabled={busy} onClick={checkpoint}>
                   <Save />
-                  현재 버전 기록
+                  {tr('Record this version')}
                 </button>
               )}
               {!versions.data ? (
                 <Status {...versions} />
               ) : !versions.data.length ? (
-                <small>이전 버전이 없어요.</small>
+                <small>{tr('No earlier versions.')}</small>
               ) : (
                 versions.data.map((v) => (
                   <div className="dp-version" key={v.revision}>
-                    <strong>{v.title || '제목 없음'}</strong>
+                    <strong>{v.title || tr('Untitled')}</strong>
                     <small>
-                      {date(v.updatedAt)} · {v.author} · 버전 {v.revision}
+                      {tr('{date} · {author} · version {revision}', {
+                        date: date(v.updatedAt),
+                        author: v.author,
+                        revision: v.revision
+                      })}
                     </small>
                     <p>{v.excerpt}</p>
                     {writable && (
@@ -649,7 +678,8 @@ export function Page(props: Props) {
                           create({ fromId: id, fromRevision: v.revision })
                         }}
                       >
-                        <Copy />이 버전을 사본으로 열기
+                        <Copy />
+                        {tr('Open this version as a copy')}
                       </button>
                     )}
                   </div>
@@ -670,23 +700,25 @@ export function Page(props: Props) {
                   }}
                 />
               )}
-              <small>여기를 가리키는 문서 · {state.backlinks.length}</small>
+              <small>
+                {tr('Documents that link here · {count}', { count: state.backlinks.length })}
+              </small>
               {state.backlinks.length > 0 && !archived && (
                 <Backlinks path={details} open={open} project={p} />
               )}
               <hr />
-              <small>여기서 연결한 문서 · {links.length}</small>
+              <small>{tr('Documents linked from here · {count}', { count: links.length })}</small>
               {links.map(
                 (v) =>
                   v && (
                     <button key={v.id} onClick={() => open(v.id)}>
                       <FileText />
-                      {v.title || '제목 없음'}
+                      {v.title || tr('Untitled')}
                     </button>
                   )
               )}
               {!links.length && !state.backlinks.length && canWrite && (
-                <small>본문에서 @ 또는 [[로 다른 문서와 연결하세요.</small>
+                <small>{tr('Type @ or [[ in the text to link another document.')}</small>
               )}
             </>
           )}

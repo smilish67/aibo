@@ -297,7 +297,7 @@ export function createAgentSession({ host, model, folder, guard, tools, instruct
     const image = type.startsWith('image/')
     const bytes = data.toString('base64')
     if (!(image ? sees.image : sees.embeddedContext))
-      return { type: 'text', text: '(볼 수 없는 자료: ' + name + ')' }
+      return { type: 'text', text: `(material that can't be seen: ${name})` }
     return image
       ? { type: 'image', mimeType: type, data: bytes }
       : {

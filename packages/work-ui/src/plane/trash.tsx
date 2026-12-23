@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { History, RefreshCw } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Overlay, person, stamp, useData } from '../shared.tsx'
 import { usePlane, Alert } from './context.tsx'
 import { Created } from './create.tsx'
-const kinds = { issues: '이슈', labels: '라벨', cycles: '사이클', modules: '모듈' }
+const kinds = { issues: tr('Issues'), labels: tr('Labels'), cycles: tr('Cycle'), modules: tr('Module') }
 type Entry = {
   id: string
   projectId: string
@@ -28,12 +29,12 @@ export function Trash({ projectId }: { projectId: string }) {
     c.setTrashProject(undefined)
   }
   return (
-    <Overlay title="휴지통" close={close}>
+    <Overlay title={tr('Trash')} close={close}>
       <div className="pl-trash">
         <div className="pl-line">
           <select
             value={projectId}
-            aria-label="휴지통 프로젝트"
+            aria-label={tr('Project of the trash')}
             onChange={(e) => {
               c.setError('')
               set('')
@@ -48,24 +49,24 @@ export function Trash({ projectId }: { projectId: string }) {
           </select>
           <input
             type="search"
-            aria-label="휴지통 검색"
-            placeholder="삭제한 항목 찾기"
+            aria-label={tr('Search the trash')}
+            placeholder={tr('Find a deleted item')}
             value={query}
             onChange={(e) => set(e.target.value)}
           />
-          <button aria-label="휴지통 새로 고침" onClick={c.reload}>
+          <button aria-label={tr('Refresh trash')} onClick={c.reload}>
             <RefreshCw />
           </button>
         </div>
         <Alert />
         {data.error ? (
           <p role="alert">
-            휴지통을 불러올 수 없어요. <button onClick={c.reload}>다시 시도</button>
+            {tr("Can't load the trash.")} <button onClick={c.reload}>{tr('Try again')}</button>
           </p>
         ) : !items ? (
-          <p role="status">불러오는 중…</p>
+          <p role="status">{tr('Loading…')}</p>
         ) : !items.length ? (
-          <p role="status">{query.trim() ? '일치하는 항목이 없어요.' : '휴지통이 비어 있어요.'}</p>
+          <p role="status">{query.trim() ? tr('Nothing matches.') : tr('The trash is empty.')}</p>
         ) : (
           <ul>
             {items.map((r) => (
@@ -79,10 +80,10 @@ export function Trash({ projectId }: { projectId: string }) {
                 <button
                   disabled={c.moving.has(r.id)}
                   onClick={() => void c.restore(projectId, r.id)}
-                  title={r.label + ' 복원'}
+                  title={tr('Restore {label}', { label: r.label })}
                 >
                   <History />
-                  복원
+                  {tr('Restore')}
                 </button>
               </li>
             ))}

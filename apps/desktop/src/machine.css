@@ -130,7 +130,7 @@
 
 /* The settings: what they are about on the left, what one can choose on the right. */
 .d-dialog:has(.pc-settings) {
-  width: min(736px, 94vw);
+  width: min(768px, 94vw);
   overflow: hidden;
 
   > div {
@@ -150,7 +150,8 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 184px minmax(0, 1fr);
+  /* As wide as the longest name in the language of the app. */
+  grid-template-columns: minmax(184px, max-content) minmax(0, 1fr);
 
   > .pc-cats {
     display: flex;
@@ -256,7 +257,7 @@
     font-size: 12px;
     line-height: 1.5;
     color: var(--muted);
-    word-break: keep-all;
+    word-break: var(--wrap);
   }
   > div:not([role='status']) {
     min-width: 0;
@@ -330,7 +331,7 @@
   .pc-pair > small {
     padding: 9px 14px;
     line-height: 1.5;
-    word-break: keep-all;
+    word-break: var(--wrap);
   }
   .pc-pair > .pc-brain-check {
     margin: 0;
@@ -449,7 +450,7 @@
   flex: 1;
   font-size: 12px;
   line-height: 1.5;
-  word-break: keep-all;
+  word-break: var(--wrap);
   overflow-wrap: anywhere;
 }
 .pc-settings label > input[type='range'] {

@@ -68,7 +68,7 @@ async function main() {
     process.once('SIGTERM', end)
     socket.on('error', () => {})
     socket.on('open', () => {
-      console.log('오르카 연결됨 · ' + project.keyPrefix)
+      console.log('Connected to Orca · ' + project.keyPrefix)
       n = 0
     })
     socket.on('unexpected-response', (_req, res) => {
@@ -76,7 +76,9 @@ async function main() {
       socket.terminate()
       stopped = true
       process.exitCode = 1
-      console.error('연결이 거절됐습니다. 프로젝트와 중복 연결을 확인하세요.')
+      console.error(
+        'The connection was refused. Check the project, and that no other relay is connected to it.'
+      )
     })
     await once(socket, 'close').catch(() => {})
     process.off('SIGINT', end)
@@ -86,7 +88,7 @@ async function main() {
 }
 main().catch(() => {
   console.error(
-    '연결하지 못했습니다. Core, 키 파일, 프로젝트와 오르카 경로를 확인하세요. npm run relay -- --help'
+    "Couldn't connect. Check Core, the key file, the project and the path to Orca. npm run relay -- --help"
   )
   process.exitCode = 1
 })

@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from 'lit'
+import { tr } from '@aibo/words'
 import type { Branch, Look, ResearchMap } from '../src/cards.ts'
 import { markdown } from './markdown.ts'
 
@@ -35,11 +36,11 @@ function look(step: Look) {
 }
 
 const states = {
-  waiting: '차례를 기다려요',
-  looking: '보고 있어요',
+  waiting: tr('Waiting its turn'),
+  looking: tr('Looking'),
   found: '',
-  stopped: '멈췄어요',
-  failed: '답을 얻지 못했어요'
+  stopped: tr('Stopped'),
+  failed: tr('Got no answer')
 }
 
 function node(branch: Branch, all: Branch[], title: string, writable: boolean): TemplateResult {
@@ -49,7 +50,7 @@ function node(branch: Branch, all: Branch[], title: string, writable: boolean): 
   // The first line says what came out of it. The rest is the evidence.
   const [lead] = text.split(/\n+/)
   const rest = text.slice(lead.length).trim()
-  const verdict = branch.kept === undefined ? undefined : branch.kept ? '골랐어요' : '뺐어요'
+  const verdict = branch.kept === undefined ? undefined : branch.kept ? tr('Chosen') : tr('Dropped')
   return html`<li
     data-state=${branch.state}
     data-kept=${branch.kept === undefined ? nothing : String(branch.kept)}
@@ -101,7 +102,7 @@ function node(branch: Branch, all: Branch[], title: string, writable: boolean): 
       ${
         !live && (rest || branch.way.length)
           ? html`<details>
-              <summary>과정과 근거</summary>
+              <summary>${tr('Process and sources')}</summary>
               <ol class="way">
                 ${branch.way.map(look)}
               </ol>
@@ -113,10 +114,13 @@ function node(branch: Branch, all: Branch[], title: string, writable: boolean): 
                       class="more"
                       data-link=${JSON.stringify({
                         kind: 'say',
-                        text: '“' + title + '” 조사에서 “' + branch.title + '” 쪽을 더 파고들어 줘.'
+                        text: tr('In the research “{title}”, dig deeper into “{title2}”.', {
+                          title,
+                          title2: branch.title
+                        })
                       })}
                     >
-                      더 파고들기
+                      ${tr('Dig deeper')}
                     </button>`
                   : nothing
               }
@@ -138,7 +142,7 @@ function node(branch: Branch, all: Branch[], title: string, writable: boolean): 
 export function drawMap(map: ResearchMap, title: string, writable: boolean) {
   const ids = new Set(map.branches.map((b) => b.id))
   const first = map.branches.filter((b) => !b.parent || !ids.has(b.parent))
-  return html`<div class="map" aria-label=${title + ' 조사 과정'}>
+  return html`<div class="map" aria-label=${tr('How “{title}” was researched', { title })}>
     <div class="root">${glyph('question', 22)}</div>
     <ol class="branches">
       ${first.map((branch) => node(branch, map.branches, title, writable))}

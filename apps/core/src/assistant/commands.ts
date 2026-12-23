@@ -1,4 +1,5 @@
 import type { AssistantLink, Channel } from '@aibo/protocol'
+import { tr, word } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { createArea } from '../desk/areas.ts'
@@ -12,12 +13,12 @@ import type { Arguments } from './toolkit.ts'
 type Intent = Arguments<'create'> & { verb: 'create' | 'open' | 'list' }
 
 const noun = {
-  project: '프로젝트',
-  area: '작업공간',
-  document: '문서',
-  memo: '메모',
-  channel: '채널',
-  issue: '이슈'
+  project: word('Project'),
+  area: word('Work area'),
+  document: word('Document'),
+  memo: word('Note'),
+  channel: word('Channel'),
+  issue: word('Issue')
 }
 type Entry = { name: string; link: AssistantLink }
 const linkToRoom = (c: Channel): AssistantLink => ({ kind: 'channel', id: c.id, label: '#' + c.name })
@@ -25,7 +26,7 @@ const normalize = (s: string) => s.normalize('NFKC').trim().toLowerCase()
 
 // Use exact, visible targets only. A search result is never itself a write.
 function choose(i: Intent, rows: Entry[], empty?: AssistantLink): Answer {
-  const what = noun[i.resource]
+  const what = tr(noun[i.resource])
   const name = i.name && normalize(i.name)
   const exact = name ? rows.filter((row) => normalize(row.name) === name) : []
   const found = exact.length
@@ -36,17 +37,17 @@ function choose(i: Intent, rows: Entry[], empty?: AssistantLink): Answer {
   if (!found.length)
     return {
       text: !name
-        ? '아직 등록된 항목이 없어요.'
+        ? tr('Nothing is here yet.')
         : i.resource === 'issue'
-          ? '일치하는 이슈가 없어요.'
-          : '“' + i.name + '” 검색 결과가 없어요.',
+          ? tr('No issue fits.')
+          : tr('Nothing found for “{name}”.', { name: i.name }),
       links: empty ? [empty] : undefined
     }
   const links = found.slice(0, 12).map((row) => row.link)
   if (i.verb === 'open' && found.length === 1) {
     const first = links[0]
     return {
-      text: '“' + first.label + '” 여기 있어요.',
+      text: tr('Here is “{label}”.', { label: first.label }),
       links,
       reveal: true,
       target:
@@ -60,12 +61,14 @@ function choose(i: Intent, rows: Entry[], empty?: AssistantLink): Answer {
     }
   }
   return {
-    text:
-      what +
-      ' ' +
-      found.length +
-      '개를 찾았어요.' +
-      (found.length > links.length ? ' 우선 ' + links.length + '개를 보여 드릴게요.' : ''),
+    text: tr('{what}: found {count}.{note}', {
+      what,
+      count: found.length,
+      note:
+        found.length > links.length
+          ? ' ' + tr('Here are the first {count}.', { count: links.length })
+          : ''
+    }),
     links
   }
 }
@@ -80,8 +83,8 @@ const projectLink = ({ name, id }: { name: string; id: string }): Entry => ({
 export async function projectNeeded(ctx: Context, a: Actor): Promise<Answer> {
   const available = (await inventory(ctx, a)).slice(0, 10)
   return available.length
-    ? { text: '어느 프로젝트에서 할까요?', links: available.map((v) => projectLink(v).link) }
-    : { text: '먼저 프로젝트 이름을 알려 주세요. 폴더도 함께 준비할게요.' }
+    ? { text: tr('In which project?'), links: available.map((v) => projectLink(v).link) }
+    : { text: tr("Tell me the name of the project first. I'll set up a folder with it.") }
 }
 
 export async function resourceAction(
@@ -98,7 +101,7 @@ export async function resourceAction(
     ctx.security.guard(a, { tier: 1, action, label, projectId })
   if (i.resource === 'channel') {
     const project = i.workspace ? undefined : p
-    const link: AssistantLink = { kind: 'section', section: 'channels', label: '채널' }
+    const link: AssistantLink = { kind: 'section', section: 'channels', label: tr('Channel') }
     if (!create) {
       const rows = (await listAssistantChannels(ctx.db, a, project)).filter(
         (c) => !i.access || c.kind === i.access
@@ -117,11 +120,11 @@ export async function resourceAction(
       name,
       kind: i.access
     })
-    const access = channel.kind === 'private' ? '비공개' : '공개'
+    const access = channel.kind === 'private' ? tr('private') : tr('public')
     return {
       text: created
-        ? '#' + channel.name + ' 채널을 ' + access + '로 만들었어요.'
-        : '#' + channel.name + ' 채널이 이미 있어요.',
+        ? tr('Made #{name} as a {access} channel.', { name: channel.name, access })
+        : tr('The channel #{name} already exists.', { name: channel.name }),
       links: [linkToRoom(channel)],
       reveal: true,
       target: { tabId: 'channels', channelId: channel.id }
@@ -132,12 +135,16 @@ export async function resourceAction(
     if (!create) return choose(i, rows.map(projectLink))
     const same = rows.find((row) => row.id === id)
     if (same)
-      return { text: '이 프로젝트에서 이어갈 수 있어요.', links: [projectLink(same).link], reveal: true }
-    const title = name || unused('새 프로젝트', rows)
-    await guard('project.create', '프로젝트 만들기')
+      return {
+        text: tr('You can carry on in this project.'),
+        links: [projectLink(same).link],
+        reveal: true
+      }
+    const title = name || unused(tr('New project'), rows)
+    await guard('project.create', tr('Create project'))
     const result = await createProject(ctx, a, { name: title }, id)
     return {
-      text: '“' + result.name + '” 프로젝트를 만들었어요.',
+      text: tr('Made the project “{name}”.', { name: result.name }),
       links: [projectLink(result).link],
       reveal: true
     }
@@ -146,7 +153,7 @@ export async function resourceAction(
   if (i.resource === 'area') {
     const rows = await ctx.db.rows<{ id: string; name: string }>(sql`SELECT id,name FROM project_areas
        WHERE project_id=${p} AND user_id=${a.user.id} ORDER BY created_at,id`)
-    if (!rows.some((r) => r.id === 'main')) rows.unshift({ id: 'main', name: '기본' })
+    if (!rows.some((r) => r.id === 'main')) rows.unshift({ id: 'main', name: tr('Main') })
     const toEntry = (r: { id: string; name: string }): Entry => ({
       name: r.name,
       link: { kind: 'area', projectId: p, areaId: r.id, label: r.name }
@@ -155,11 +162,15 @@ export async function resourceAction(
       return choose({ ...i, verb: create ? 'open' : i.verb }, rows.map(toEntry))
     const prior = rows.find((row) => row.id === id)
     if (prior)
-      return { text: '이 작업공간에서 이어갈 수 있어요.', links: [toEntry(prior).link], reveal: true }
-    await guard('project.edit', '작업공간 만들기', p)
-    const area = await createArea(ctx, a, p, { name: name || unused('새 작업공간', rows) }, id)
+      return {
+        text: tr('You can carry on in this work area.'),
+        links: [toEntry(prior).link],
+        reveal: true
+      }
+    await guard('project.edit', tr('Create work area'), p)
+    const area = await createArea(ctx, a, p, { name: name || unused(tr('New work area'), rows) }, id)
     return {
-      text: '“' + area.name + '” 작업공간을 만들었어요.',
+      text: tr('Made the work area “{name}”.', { name: area.name }),
       links: [toEntry(area).link],
       reveal: true
     }
@@ -171,32 +182,35 @@ export async function resourceAction(
     )
     const toEntry = (r: (typeof rows)[number]): Entry => ({
       name: r.name,
-      link: { kind: 'document', id: r.id, projectId: p, label: r.name || '제목 없음', mode: r.mode }
+      link: { kind: 'document', id: r.id, projectId: p, label: r.name || tr('Untitled'), mode: r.mode }
     })
     if (!create) return choose(i, rows.map(toEntry))
     const old = rows.find((r) => r.id === id)
-    if (old) return { text: '이 문서에서 이어갈 수 있어요.', links: [toEntry(old).link], reveal: true }
-    await guard('document.edit', '문서 만들기', p)
+    if (old)
+      return { text: tr('You can carry on in this document.'), links: [toEntry(old).link], reveal: true }
+    await guard('document.edit', tr('Create document'), p)
     const doc = await createDocument(
       ctx,
       a,
       p,
       {
-        title: name || unused('새 문서', rows),
+        title: name || unused(tr('New document'), rows),
         mode: i.canvas ? 'edgeless' : 'page',
         markdown: i.content
       },
       id
     )
     return {
-      text: '“' + doc.title + '” 문서를 만들었어요.',
+      text: tr('Made the document “{title}”.', { title: doc.title }),
       links: [toEntry({ ...doc, name: doc.title }).link],
       reveal: true
     }
   }
   if (i.resource === 'memo') {
     if (create)
-      return i.content || name ? writeMemo(p, i.content || name!) : { text: '어떤 내용을 메모할까요?' }
+      return i.content || name
+        ? writeMemo(p, i.content || name!)
+        : { text: tr('What should I note down?') }
     const cards = await board(ctx, a, p)
     return choose(
       i,
@@ -210,13 +224,13 @@ export async function resourceAction(
             kind: 'board',
             projectId: p,
             id: c.id,
-            label: String(c.payload.title || '메모').slice(0, 260)
+            label: String(c.payload.title || tr('Note')).slice(0, 260)
           }
         }))
     )
   }
   {
-    if (create) return addIssue(ctx, a, p, id, name || '새 이슈')
+    if (create) return addIssue(ctx, a, p, id, name || tr('New issue'))
     // Match the authorized user's search locally. Only the projected title
     // can enter the link, the open receipt or subsequent conversation.
     const rows = await ctx.db.rows<{ id: string; name: string; issueKey: string; title: string | null }>(

@@ -10,6 +10,7 @@ import React, {
 } from 'react'
 import type { Project, User, Workspace } from '@aibo/protocol'
 import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { language, languages, tr, type Language } from '@aibo/words'
 import {
   WorkspaceClient,
   type NetState,
@@ -21,6 +22,7 @@ import {
 import { useActiveCharacter } from './studio.tsx'
 import type { Character } from './portrait.tsx'
 import { Mark } from './mark.tsx'
+import { chooseLanguage } from './language.ts'
 import './session.css'
 
 export interface ShellProps {
@@ -57,7 +59,7 @@ function Brand() {
   return (
     <div className="aibo-brand">
       <Mark />
-      아이보
+      {tr('Aibo')}
     </div>
   )
 }
@@ -94,7 +96,7 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
       enter(await request<Login>('/api/auth/me'))
     } catch {
       setMode(await pc('status').catch(() => 'error'))
-      message('이 PC의 작업실을 열지 못했어요. 다시 시도해 주세요.')
+      message(tr("Couldn't open the workspace on this PC. Please try again."))
       openDirectly(false)
     } finally {
       setBusy(false)
@@ -109,7 +111,7 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
   }, [entering, enterPC])
   const available = mode === 'new' || mode === 'returning'
   const local = available && !email
-  if (mode === 'checking' || entering) return <div role="status" aria-label="여는 중" />
+  if (mode === 'checking' || entering) return <div role="status" aria-label={tr('Opening')} />
   return (
     <form
       className="aibo-access"
@@ -126,14 +128,14 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
           const status = e instanceof RequestError ? e.status : 0
           message(
             status === 401
-              ? '이메일과 비밀번호를 확인하세요.'
+              ? tr('Check your email and password.')
               : status === 409
-                ? '이미 등록된 이메일이에요.'
+                ? tr('This email is already registered.')
                 : status === 429
-                  ? '잠시 후 다시 시도하세요.'
+                  ? tr('Please try again in a moment.')
                   : status === 400
-                    ? '입력한 정보를 확인하세요.'
-                    : '서버와 연결할 수 없어요. 주소와 연결을 확인하세요.'
+                    ? tr('Check what you entered.')
+                    : tr("Can't reach the server. Check the address and your connection.")
           )
         } finally {
           setBusy(false)
@@ -142,27 +144,29 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
     >
       <Brand />
       {local ? (
-        <div style={{ color: 'var(--soft)', wordBreak: 'keep-all' }}>자료는 이 PC에만 저장돼요.</div>
+        <div style={{ color: 'var(--soft)', wordBreak: 'var(--wrap)' as 'normal' }}>
+          {tr('Everything stays on this PC.')}
+        </div>
       ) : (
         <>
-          <h1>{signup ? '내 계정 만들기' : '로그인'}</h1>
+          <h1>{signup ? tr('Create my account') : tr('Log in')}</h1>
           {signup && (
             <label>
-              이름
+              {tr('Name')}
               <input name="name" autoComplete="name" required maxLength={200} />
             </label>
           )}
           <label>
-            이메일
+            {tr('Email')}
             <input name="email" type="email" autoComplete="email" required maxLength={254} />
           </label>
           <label>
-            비밀번호
+            {tr('Password')}
             <input
               name="password"
               type="password"
               autoComplete={signup ? 'new-password' : 'current-password'}
-              placeholder={signup ? '8자 이상' : ''}
+              placeholder={signup ? tr('8 characters or more') : ''}
               minLength={8}
               required
               maxLength={1024}
@@ -173,11 +177,13 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
       {error && <div role="alert">{error}</div>}
       {!error && mode === 'error' && (
         <div role="alert">
-          이 PC의 로그인 정보를 읽지 못했어요. 처음 사용한 운영체제 계정으로 앱을 다시 열어 주세요.
+          {tr(
+            "Couldn't read the login of this PC. Open the app again with the system account you first used."
+          )}
         </div>
       )}
       <button type="submit" disabled={busy} data-pc-welcome={local ? 'open' : undefined}>
-        {local ? '작업실 열기' : signup ? '계정 만들기' : '로그인'}
+        {local ? tr('Open the workspace') : signup ? tr('Create account') : tr('Log in')}
         {busy ? <LoaderCircle size={17} /> : <ArrowRight size={17} />}
       </button>
       {available && (
@@ -190,7 +196,7 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
             message('')
           }}
         >
-          {local ? '이메일로 로그인' : '이 PC의 작업실로 돌아가기'}
+          {local ? tr('Log in with email') : tr('Back to the workspace on this PC')}
         </button>
       )}
       {!local && (
@@ -202,8 +208,24 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
             message('')
           }}
         >
-          {signup ? '기존 계정으로 로그인' : '처음이신가요? 계정 만들기'}
+          {signup ? tr('Log in with an existing account') : tr('New here? Create an account')}
         </button>
+      )}
+      {!pc && (
+        <div className="aibo-languages" role="group" aria-label={tr('Language')}>
+          {(Object.keys(languages) as Language[]).map((which) => (
+            <button
+              key={which}
+              type="button"
+              lang={which}
+              aria-pressed={which === language()}
+              disabled={busy}
+              onClick={() => void chooseLanguage(which).catch(() => {})}
+            >
+              {languages[which]}
+            </button>
+          ))}
+        </div>
       )}
       <a
         href="/source.html"
@@ -211,7 +233,7 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
         target="_blank"
         style={{ color: 'inherit', fontSize: 13, textAlign: 'center' }}
       >
-        소스 코드와 라이선스
+        {tr('Source code and licences')}
       </a>
     </form>
   )
@@ -264,9 +286,9 @@ function Authenticated({
       <div className="aibo-gate">
         <div className="aibo-access">
           <Brand />
-          {error ? '워크스페이스를 불러오지 못했어요.' : '워크스페이스를 확인하고 있어요.'}
-          <button onClick={reload}>다시 연결</button>
-          <button onClick={logout}>로그아웃</button>
+          {error ? tr("Couldn't load the workspace.") : tr('Checking the workspace.')}
+          <button onClick={reload}>{tr('Reconnect')}</button>
+          <button onClick={logout}>{tr('Log out')}</button>
         </div>
       </div>
     )
@@ -358,9 +380,9 @@ function Connected(
         <div className="aibo-access">
           <Brand />
           {error ? (
-            <button onClick={() => void refresh()}>연결 다시 시도</button>
+            <button onClick={() => void refresh()}>{tr('Try to connect again')}</button>
           ) : (
-            '프로젝트 불러오는 중'
+            tr('Loading projects')
           )}
         </div>
       </div>
@@ -412,7 +434,7 @@ export function WorkspaceGate({ shell, waiting, outside }: GateProps) {
       ) : (
         <div className="aibo-access">
           <Brand />
-          {retry ? <button onClick={init}>서버에 다시 연결</button> : '연결 중'}
+          {retry ? <button onClick={init}>{tr('Reconnect to the server')}</button> : tr('Connecting')}
         </div>
       )}
     </main>

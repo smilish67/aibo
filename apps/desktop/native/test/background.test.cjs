@@ -5,6 +5,7 @@ const { existsSync, mkdtempSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { background } = require('../background.cjs')
+require('../words.cjs').speak('ko')
 
 function pc(t) {
   const calls = []

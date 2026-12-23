@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { due, localDay } from './clock.ts'
 import { resolveCheck } from './checks.ts'
 import { Id, type Role } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { Registry, type Values } from './registry.ts'
@@ -114,7 +115,12 @@ export async function promote(
   Id.parse(projectId)
   Id.parse(blockId)
   if (actor.role === 'guest') fail(403, 'forbidden')
-  await ctx.security.guard(actor, { tier: 1, action: 'app.promote', label: '전역 앱 승격', projectId })
+  await ctx.security.guard(actor, {
+    tier: 1,
+    action: 'app.promote',
+    label: tr('Make it an app'),
+    projectId
+  })
   const { workspaceId, user } = actor
   const result = await ctx.db.transaction(async (tx) => {
     const source = await tx.one<{ payload_json: string }>(sql`SELECT c.payload_json FROM board_cards c

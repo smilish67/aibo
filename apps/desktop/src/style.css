@@ -7,6 +7,15 @@
   font-weight: 45 920;
   font-display: block;
 }
+/* The same without the kana and the punctuation of Japanese and Chinese, which belong together with
+   their characters, and those it does not have. */
+@font-face {
+  font-family: 'Pretendard Latin';
+  src: url('/PretendardVariable.woff2') format('woff2');
+  font-weight: 45 920;
+  font-display: block;
+  unicode-range: U+0-2017, U+2020-2025, U+2027-2E7F, U+3130-318F, U+AC00-D7AF;
+}
 
 .desktop,
 .d-toast {
@@ -15,7 +24,7 @@
   color: var(--ink);
   font: 13px/1.5 var(--words);
   letter-spacing: -0.006em;
-  word-break: keep-all;
+  word-break: var(--wrap);
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
 }
@@ -795,7 +804,7 @@
   gap: 8px;
   padding: 24px 24px 14vh;
   text-align: center;
-  word-break: keep-all;
+  word-break: var(--wrap);
 
   > svg {
     width: 44px;
@@ -933,6 +942,21 @@
   border-radius: 14px;
   color: var(--ink);
   font-weight: 600;
+}
+.d-languages {
+  gap: 2px;
+  padding-left: 14px;
+}
+.d-languages > svg {
+  margin-right: 6px;
+  color: var(--soft);
+}
+.d-languages button {
+  color: var(--soft);
+}
+.d-languages button[aria-pressed='true'] {
+  background: var(--fill);
+  color: var(--ink);
 }
 @container (max-width:550px) {
   .d-toolbar {

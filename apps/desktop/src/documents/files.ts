@@ -1,5 +1,6 @@
 import type { AiboClient } from '@aibo/protocol'
 import type { DocumentHandle, DocumentMode } from '@aibo/canvas-bridge'
+import { Told, tr } from '@aibo/words'
 import { b64 } from './sync'
 
 export function documentLink(workspace: string, project: string, document: string, mode: DocumentMode) {
@@ -25,7 +26,7 @@ export async function loadAsset(
     cache: 'no-store',
     signal
   })
-  if (!received.ok) throw new Error('문서 첨부를 열 수 없어요.')
+  if (!received.ok) throw new Told(tr("Can't open the attachment."))
   return received.blob()
 }
 export type Format = 'markdown' | 'html' | 'snapshot'
@@ -54,7 +55,7 @@ export async function exportDocument(
     )
     ext = 'aibo.json'
   } else {
-    if (!editor.exportFile) throw new Error('문서 변환을 지원하지 않아요.')
+    if (!editor.exportFile) throw new Told(tr("Converting documents isn't supported."))
     blob = await editor.exportFile(format)
     const magic = new Uint8Array(await blob.slice(0, 4).arrayBuffer())
     ext =
@@ -72,7 +73,7 @@ export function saveFile(blob: Blob, title: string, ext: string) {
     (title
       .replace(/[.\\/:*?"<>|\u0000-\u001f]/g, ' ')
       .trim()
-      .slice(0, 70) || '제목 없음') +
+      .slice(0, 70) || tr('Untitled')) +
     '.' +
     ext
   a.href = URL.createObjectURL(blob)

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { RequestError, type ShellProps } from '@aibo/client'
 import type { AgentChoice, AssistantLink, AssistantSubject, ServerEvent } from '@aibo/protocol'
+import { locale, tr } from '@aibo/words'
 
 export type Place = 'aibo' | 'today' | 'issues' | 'work' | 'project'
 export type Page =
@@ -117,33 +118,33 @@ export function useRead<T>(
 }
 
 const words: Record<string, string> = {
-  invalid_instruction: '인증번호는 ‘오늘’의 카드에 넣어 주세요.',
-  approval_required: '‘오늘’에서 먼저 허용해 주세요.',
-  invalid_approval: '이미 처리했거나 시간이 지났어요.',
-  approval_unavailable: '이미 처리했거나 시간이 지났어요.',
-  stale_document: '그사이 문서가 바뀌었어요.',
-  document_not_found: '문서를 찾을 수 없어요.',
-  session_gone: '이미 끝난 세션이에요.',
-  session_unavailable: 'PC의 아이보가 켜져 있어야 해요.',
-  question_resolved: '이미 답한 질문이에요.',
-  companion_unavailable: 'PC에서 아이보의 두뇌를 먼저 연결해 주세요.',
-  undo_unavailable: '이제는 되돌릴 수 없어요.',
-  undo_incomplete: '그 뒤에 또 바뀐 것은 그대로 뒀어요.',
-  no_companion: 'PC에서 아이보의 두뇌를 먼저 연결해 주세요.',
-  file_too_large: '파일이 너무 커요.'
+  invalid_instruction: tr('Enter the code on the card under “Today”.'),
+  approval_required: tr('Allow it under “Today” first.'),
+  invalid_approval: tr('Already handled, or too late.'),
+  approval_unavailable: tr('Already handled, or too late.'),
+  stale_document: tr('The document changed in the meantime.'),
+  document_not_found: tr("Can't find the document."),
+  session_gone: tr('This session has ended.'),
+  session_unavailable: tr('Aibo on your PC has to be running.'),
+  question_resolved: tr('This question was already answered.'),
+  companion_unavailable: tr("Connect Aibo's brain on the PC first."),
+  undo_unavailable: tr("It can't be undone any more."),
+  undo_incomplete: tr('Later changes were left as they are.'),
+  no_companion: tr("Connect Aibo's brain on the PC first."),
+  file_too_large: tr('The file is too large.')
 }
 const numbers: Record<number, string> = {
-  400: '보낼 수 없는 내용이에요.',
-  403: '권한이 없어요.',
-  404: '찾을 수 없어요.',
-  409: '그사이 바뀌었어요. 다시 해 주세요.',
-  410: '시간이 지났어요.',
-  413: '파일이 너무 커요.',
-  503: 'PC에서 응답이 없어요.'
+  400: tr("This can't be sent."),
+  403: tr("You don't have access."),
+  404: tr("Can't find it."),
+  409: tr('It changed in the meantime. Please try again.'),
+  410: tr('It took too long.'),
+  413: tr('The file is too large.'),
+  503: tr('No answer from the PC.')
 }
 export function failure(error: unknown) {
-  if (!(error instanceof RequestError)) return 'PC와 연결되지 않았어요.'
-  return words[error.code] ?? numbers[error.status] ?? '하지 못했어요. 다시 해 주세요.'
+  if (!(error instanceof RequestError)) return tr('Not connected to your PC.')
+  return words[error.code] ?? numbers[error.status] ?? tr("That didn't work. Please try again.")
 }
 export const updated = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) })
 
@@ -158,12 +159,12 @@ export function Quiet<T>({
   children?: ReactNode
 }) {
   if (read.data !== undefined) return empty ? <div className="empty">{empty}</div> : children
-  if (!read.error) return <div className="waiting" role="status" aria-label="불러오는 중" />
+  if (!read.error) return <div className="waiting" role="status" aria-label={tr('Loading')} />
   return (
     <div className="empty" role="alert">
       {failure(read.error)}
       <button className="soft" onClick={read.reload}>
-        다시 불러오기
+        {tr('Load again')}
       </button>
     </div>
   )
@@ -185,12 +186,12 @@ export function NewProject({ done }: { done?: () => void }) {
     >
       <input
         name="name"
-        aria-label="프로젝트 이름"
-        placeholder="이름"
+        aria-label={tr('Project name')}
+        placeholder={tr('Name')}
         maxLength={120}
         autoFocus={!!done}
       />
-      <button className="main">만들기</button>
+      <button className="main">{tr('Create')}</button>
     </form>
   )
 }
@@ -206,13 +207,13 @@ export function useLatest<T>(value: T) {
 export function since(iso: string) {
   const at = new Date(iso)
   const minutes = Math.round((Date.now() - at.getTime()) / 60000)
-  if (minutes < 1) return '방금'
-  if (minutes < 60) return minutes + '분 전'
+  if (minutes < 1) return tr('Just now')
+  if (minutes < 60) return tr('{minutes}m ago', { minutes })
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5)
-  if (!days) return Math.round(minutes / 60) + '시간 전'
-  if (days === 1) return '어제'
-  if (days < 7) return days + '일 전'
-  return at.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
+  if (!days) return tr('{round}h ago', { round: Math.round(minutes / 60) })
+  if (days === 1) return tr('Yesterday')
+  if (days < 7) return tr('{days}d ago', { days })
+  return at.toLocaleDateString(locale(), { month: 'long', day: 'numeric' })
 }
 /** A due date the way people say it. */
 export function due(date: string) {
@@ -220,13 +221,21 @@ export function due(date: string) {
   const days = Math.round((new Date(y!, m! - 1, d!).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5)
   const text =
     days === 0
-      ? '오늘'
+      ? tr('Today')
       : days === 1
-        ? '내일'
+        ? tr('Tomorrow')
         : days === -1
-          ? '어제'
+          ? tr('Yesterday')
           : days > 1 && days < 7
-            ? new Date(y!, m! - 1, d!).toLocaleDateString('ko-KR', { weekday: 'long' })
-            : `${m}월 ${d}일`
-  return { days, text }
+            ? new Date(y!, m! - 1, d!).toLocaleDateString(locale(), { weekday: 'long' })
+            : new Date(y!, m! - 1, d!).toLocaleDateString(locale(), { month: 'long', day: 'numeric' })
+  const until =
+    days === 0
+      ? tr('Due today')
+      : days === 1
+        ? tr('Due tomorrow')
+        : days === -1
+          ? tr('Due yesterday')
+          : tr('Due {text}§until', { text })
+  return { days, text, until }
 }

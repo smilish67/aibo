@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { tr } from '@aibo/words'
 import { viewerHeaders, type Chat, type Room, type Row } from '../feed.ts'
 import { grantKey, type EditDraft, type Recovery } from './recovery.ts'
 
@@ -146,7 +147,7 @@ export function MessageEdit({
     >
       <textarea
         autoFocus
-        aria-label="메시지 수정"
+        aria-label={tr('Edit message')}
         name="contentMd"
         maxLength={32768}
         value={text}
@@ -161,13 +162,13 @@ export function MessageEdit({
         }}
       />
       {outbox.recovery.temporary.has(id) && (
-        <small role="status">이 수정은 이 창에서만 보관돼요. 새로고침하면 사라져요.</small>
+        <small role="status">{tr('This edit is only kept in this window. Reloading loses it.')}</small>
       )}
       <button type="button" onClick={cancel}>
-        취소
+        {tr('Cancel')}
       </button>
       <button className="aw-primary" disabled={saving || !text.trim()}>
-        {saving ? '저장 중…' : '저장'}
+        {saving ? tr('Saving…') : tr('Save')}
       </button>
     </form>
   )

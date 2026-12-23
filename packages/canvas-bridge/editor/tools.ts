@@ -11,6 +11,7 @@ import {
   QuickSearchExtension
 } from '@blocksuite/affine/shared/services'
 import { signal } from '@preact/signals-core'
+import { tr } from '@aibo/words'
 import { keepUploadParagraph } from './attachments.ts'
 import { arrangeTools } from './overflow.ts'
 import { addBlockButton } from './add-block.ts'
@@ -42,7 +43,7 @@ export function controls(
   bar.className = 'aibo-tools'
   bar.role = 'toolbar'
   bar.setAttribute('aria-keyshortcuts', 'Alt+F10')
-  bar.ariaLabel = '편집 도구'
+  bar.ariaLabel = tr('Editing tools')
   const panel = document.createElement('div')
   panel.className = 'aibo-panel'
   root.append(bar, panel)
@@ -58,7 +59,7 @@ export function controls(
   function present(mode?: NavigatorMode) {
     if (!active?.host.isConnected || root.closest('[hidden]')) return
     if (!active.store.getBlocksByFlavour('affine:frame').length) {
-      notice('프레임을 먼저 추가하세요. F 키를 누르고 영역을 드래그하면 돼요.')
+      notice(tr('Add a frame first. Press F and drag over an area.'))
       return
     }
     const gfx = active.get(GfxController)
@@ -113,9 +114,9 @@ export function controls(
           input.required = true
           input.pattern = 'https?://.+'
           input.placeholder = 'https://'
-          input.ariaLabel = '링크 주소'
+          input.ariaLabel = tr('Address of the link')
           const action = document.createElement('button')
-          action.textContent = '링크 추가'
+          action.textContent = tr('Add link§web')
           form.append(input, action)
           const el = notice('', 0)
           el.append(form)
@@ -132,7 +133,7 @@ export function controls(
             event.preventDefault()
             const url = webLink(input.value)
             if (!url) {
-              input.setCustomValidity('다른 사이트의 전체 http 또는 https 주소를 입력하세요.')
+              input.setCustomValidity(tr('Enter the full http or https address of another site.'))
               input.reportValidity()
               input.oninput = () => input.setCustomValidity('')
               return
@@ -172,9 +173,9 @@ export function controls(
           action.type = 'button'
           render(
             item.key === 'view-in-toc'
-              ? '목차 열기'
+              ? tr('Open contents')
               : item.key === 'notification-card-undo'
-                ? '실행 취소'
+                ? tr('Undo')
                 : item.label,
             action
           )
@@ -243,8 +244,8 @@ export function controls(
       }
       const dismissRow = () => close('dismiss')
       cancellations.add(dismissRow)
-      const name = blob instanceof File ? blob.name : '첨부 파일'
-      row.ariaLabel = name + ' 저장 실패'
+      const name = blob instanceof File ? blob.name : tr('Attached files')
+      row.ariaLabel = tr("{name} wasn't saved", { name })
       row.onkeydown = (event) => {
         if (event.key !== 'Escape') {
           if (['Enter', ' ', 'Tab'].includes(event.key)) event.stopPropagation()
@@ -255,9 +256,9 @@ export function controls(
         close('cancel')
       }
       render(
-        html`<span role="alert" title=${name}>저장 실패 · ${name}</span>
-          <button type="button" @click=${() => close('retry')}>다시 시도</button>
-          <button type="button" @click=${() => close('cancel')}>취소</button>`,
+        html`<span role="alert" title=${name}>${tr('Not saved')} · ${name}</span>
+          <button type="button" @click=${() => close('retry')}>${tr('Try again')}</button>
+          <button type="button" @click=${() => close('cancel')}>${tr('Cancel')}</button>`,
         row
       )
       uploads.append(row)
@@ -290,13 +291,8 @@ export function controls(
       return el
     }
     const sep = () => bar.append(document.createElement('i'))
-    const undo = button('실행 취소', store.undo, icon('M9 5 3 11l6 6 M3 11h10q8 0 8 8'), 'Ctrl+Z')
-    const redo = button(
-      '다시 실행',
-      store.redo,
-      icon('m15 5 6 6-6 6 M21 11H11q-8 0-8 8'),
-      'Ctrl+Shift+Z'
-    )
+    const undo = button(tr('Undo'), store.undo, icon('M9 5 3 11l6 6 M3 11h10q8 0 8 8'), 'Ctrl+Z')
+    const redo = button(tr('Redo'), store.redo, icon('m15 5 6 6-6 6 M21 11H11q-8 0-8 8'), 'Ctrl+Shift+Z')
     const updateHistory = () => {
       undo.disabled = !store.canUndo
       redo.disabled = !store.canRedo
@@ -367,15 +363,17 @@ export function controls(
       el.dataset.panel = key
       el.ariaExpanded = 'false'
     }
-    toggle('outline', '목차')
+    toggle('outline', tr('Contents'))
     if (mode === 'edgeless') {
-      toggle('frame', '프레임')
-      button('발표', () => present(), icon('M3 4h18v12H3z M12 16v4 M7 21l5-3 5 3 M10 7l5 3-5 3z'))
+      toggle('frame', tr('Frame'))
+      button(tr('Present'), () => present(), icon('M3 4h18v12H3z M12 16v4 M7 21l5-3 5 3 M10 7l5 3-5 3z'))
       button(
-        '캔버스 단축키',
+        tr('Canvas shortcuts'),
         () =>
           notice(
-            'V 선택   H 이동   N 노트   T 텍스트   S 도형   C 연결선   P 펜   E 지우개   F 프레임   Alt+1 화면 맞춤',
+            tr(
+              'V select   H move   N note   T text   S shape   C connector   P pen   E eraser   F frame   Alt+1 fit to screen'
+            ),
             8500
           ),
         icon(
@@ -393,13 +391,15 @@ export function controls(
           void importFile(file, () => std.host.isConnected && !root.closest('[hidden]')).catch(
             (error) => {
               if (std.host.isConnected) {
-                notice('파일을 가져올 수 없어요.')
+                notice(tr("Can't bring in the file."))
                 report(error)
               }
             }
           )
       }
-      button('가져오기', () => input.click()).title = '본문에 Markdown, HTML 또는 텍스트 추가'
+      button(tr('Bring in'), () => input.click()).title = tr(
+        'Add Markdown, HTML or text to the document'
+      )
     }
     const update = () => updates.forEach((fn) => fn())
     const selection = std.selection.slots.changed.subscribe(update)

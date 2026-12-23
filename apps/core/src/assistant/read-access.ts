@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { tr, word } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, membership } from '../security/identity.ts'
@@ -24,9 +25,9 @@ type Controls = z.output<typeof settings>['controls']
 const defaults = (): Controls => ({ channel: 'ask', file: 'ask', calendar: 'ask' })
 const endpoint = '/api/workspaces/:workspaceId/assistant/read-access'
 const subjects = {
-  channel: '요청하신 비공개 채널이나 스레드에서 필요한 메시지',
-  file: '요청하신 개인 자료의 본문 또는 Drive 파일 정보',
-  calendar: '요청한 기간의 일정 제목과 시간'
+  channel: word('The messages needed from the private channel or thread you asked about'),
+  file: word('The text of your own material you asked about, or details of Drive files'),
+  calendar: word('Titles and times on the calendar for the days you asked about')
 }
 export type ReadFrame = {
   type: 'read-access'
@@ -34,20 +35,22 @@ export type ReadFrame = {
   category: Category
   provider: string
   subject: string
-  expiresAt: string
 }
 export type ReadSession = {
   /** `additional` asks once more, whatever was allowed. `about` only says what it is about. */
   permit: (scope: Category, additional?: string, about?: string) => Promise<boolean>
+  /** The person said no for good. Then the app doesn't open one to pass it on either. */
+  barred?: (scope: Category) => Promise<boolean>
   enabled: () => Promise<boolean>
   valid: () => Promise<boolean>
   destination: () => Promise<string | undefined>
+  /** The same, called off by this signal as well. */
+  until?: (signal: AbortSignal) => ReadSession
 }
 type Ticket = {
   owner: string
   category: Category
   binding: string
-  expires: number
   finish: (allowed: boolean, binding?: string) => void
 }
 
@@ -76,7 +79,7 @@ export function installReadAccess(ctx: Context) {
             ? remote.url.host
             : display(remote.url.host)) +
           ' · ' +
-          display(remote.model || '기본 모델'),
+          display(remote.model || tr('Default model')),
         key: digest(JSON.stringify([remote.url.href, remote.model]))
       }
     if (remote) {
@@ -84,7 +87,7 @@ export function installReadAccess(ctx: Context) {
       if (pc)
         return {
           provider: display(
-            [pc.agent === 'agy' ? 'AGY' : 'Codex', pc.model || '기본 모델', pc.host].join(' · ')
+            [pc.agent === 'agy' ? 'AGY' : 'Codex', pc.model || tr('Default model'), pc.host].join(' · ')
           ),
           key: modelKey(pc)
         }
@@ -138,8 +141,7 @@ export function installReadAccess(ctx: Context) {
     const a = await ctx.security.actor(req, workspaceId, true)
     const input = decision.parse(req.body)
     const ticket = waiting.get(id)
-    if (!ticket || ticket.owner !== principal(a) || ticket.expires <= Date.now())
-      return fail(404, 'unknown_request')
+    if (!ticket || ticket.owner !== principal(a)) return fail(404, 'unknown_request')
     waiting.delete(id)
     try {
       if (input.decision === 'skip') {
@@ -170,7 +172,15 @@ export function installReadAccess(ctx: Context) {
   function turn(a: Actor, signal: AbortSignal, emit?: Emit): ReadSession {
     const allowed = new Map<Category, 'once' | 'allow'>()
     let destination: string | undefined
-    async function valid() {
+    const at = (signal: AbortSignal): ReadSession => ({
+      permit: (kind, additional, about) => permit(signal, kind, additional, about),
+      barred: async (kind) => (await state(a)).controls[kind] === 'deny',
+      valid: () => valid(signal),
+      enabled: async () => !!(await target(a)).provider,
+      destination: async () => (allowed.size ? destination : undefined),
+      until: at
+    })
+    async function valid(signal: AbortSignal) {
       if (signal.aborted) return false
       if (!allowed.size) return true
       const s = await state(a)
@@ -183,9 +193,9 @@ export function installReadAccess(ctx: Context) {
         )
       )
     }
-    async function permit(kind: Category, additional?: string, about?: string) {
+    async function permit(signal: AbortSignal, kind: Category, additional?: string, about?: string) {
       signal.throwIfAborted()
-      if (!additional && allowed.has(kind)) return valid()
+      if (!additional && allowed.has(kind)) return valid(signal)
       const record = await state(a)
       const { binding, provider, controls, key } = record
       if (!provider || controls[kind] === 'deny' || (destination && destination !== key)) return false
@@ -197,38 +207,29 @@ export function installReadAccess(ctx: Context) {
       if (!emit || waiting.size >= 100) return false
       signal.throwIfAborted()
       const id = randomUUID()
-      const expires = Date.now() + 90000
       const choice = await new Promise<'once' | 'allow' | false>((resolve) => {
         const abort = () => finish(false)
-        const timer = setTimeout(abort, expires - Date.now())
-        timer.unref()
         function finish(ok: boolean, next?: string) {
-          clearTimeout(timer)
-          signal.removeEventListener('abort', abort)
           waiting.delete(id)
+          signal.removeEventListener('abort', abort)
+          emit?.({ type: 'answered', id })
           resolve(ok ? (binding === next ? 'once' : 'allow') : false)
         }
         signal.addEventListener('abort', abort, { once: true })
-        waiting.set(id, { owner: principal(a), binding, category: kind, expires, finish })
+        waiting.set(id, { owner: principal(a), binding, category: kind, finish })
         emit({
           type: 'read-access',
           id,
           category: kind,
-          subject: additional ?? (about ? display(about) : subjects[kind]),
-          provider,
-          expiresAt: new Date(expires).toISOString()
+          subject: additional ?? (about ? display(about) : tr(subjects[kind])),
+          provider
         })
       })
       if (!choice) return false
       allowed.set(kind, controls[kind] === 'allow' ? 'allow' : choice)
-      return valid()
+      return valid(signal)
     }
-    return {
-      permit,
-      valid,
-      enabled: async () => !!(await target(a)).provider,
-      destination: async () => (allowed.size ? destination : undefined)
-    }
+    return at(signal)
   }
   return Object.assign(turn, { settings: (actor: Actor) => state(actor) })
 }

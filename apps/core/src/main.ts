@@ -1,3 +1,4 @@
+import './language.ts'
 import { installApps } from './apps/index.ts'
 import { installArcadia } from './arcadia/index.ts'
 import { connect } from '../db/connect.ts'

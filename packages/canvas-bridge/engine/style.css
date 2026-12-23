@@ -320,7 +320,7 @@ article[data-report] strong:hover {
   margin-top: 8px;
   overflow: hidden;
   overflow-wrap: anywhere;
-  word-break: keep-all;
+  word-break: var(--wrap);
   color: var(--soft);
   font-size: 13.5px;
   line-height: 22px;
@@ -430,7 +430,9 @@ article[data-report] strong:hover {
   font-size: 12.5px;
   line-height: 19px;
 }
+/* Japanese and Chinese may break anywhere, and a narrow column would become one letter wide. */
 .md :is(th, td) {
+  min-width: 5em;
   padding: 5px 10px 5px 0;
   text-align: left;
   vertical-align: top;
@@ -507,8 +509,13 @@ article[data-report] strong:hover {
   color: var(--muted);
 }
 /* How something was looked into: branches that grow while it happens */
+.edgeless:has(article[data-map]) {
+  container-type: inline-size;
+}
 .edgeless article[data-map] {
-  width: max(var(--w), 720px);
+  /* Leave the character and the board margins clear at the normal zoom. */
+  width: clamp(320px, calc(100cqw - var(--aibo-cover, 0px) - 56px), max(var(--w), 720px));
+  overflow: clip;
   height: auto;
   min-height: 132px;
   cursor: default;
@@ -534,7 +541,9 @@ article[data-map='weighing'] {
   margin-top: 6px;
 }
 .root {
-  position: relative;
+  position: sticky;
+  top: 16px;
+  bottom: 80px;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -601,7 +610,7 @@ article[data-map='weighing'] {
 .map {
   position: relative;
 }
-.map::before {
+.root::before {
   content: '';
   position: absolute;
   top: 50%;

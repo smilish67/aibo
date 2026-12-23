@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Blocks, Play } from 'lucide-react'
 import { post } from '@aibo/client'
 import type { AppManifest } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { failure, Quiet, since, updated, useHost, useLatest, useRead } from './host'
 
 // Small tools that Aibo made and that check something by themselves on the PC or the server.
@@ -18,18 +19,18 @@ type Outcome = { status?: string; done?: number; total?: number }
 type Range = { min: number; max: number; step: number }
 
 const states: Record<string, string> = {
-  ok: '정상',
-  over_limit: '한도 도달',
-  no_data: '자료 없음',
-  error: '실행 실패',
-  failed: '실행 실패'
+  ok: tr('Fine'),
+  over_limit: tr('Limit reached'),
+  no_data: tr('No data'),
+  error: tr('Run failed'),
+  failed: tr('Run failed')
 }
 const stateOf = (tool: Tool) =>
   !tool.enabled
-    ? '꺼짐'
+    ? tr('Off')
     : tool.lastRunAt
-      ? (states[tool.lastStatus ?? ''] ?? '결과 미확인')
-      : '첫 실행을 기다려요'
+      ? (states[tool.lastStatus ?? ''] ?? tr('Unknown result'))
+      : tr('Waiting for the first run')
 const alarm = (status?: string | null) =>
   status === 'over_limit' ? 'blocked' : status === 'error' || status === 'failed' ? 'error' : undefined
 
@@ -56,15 +57,15 @@ export function ToolRow({ tool }: { tool: Tool }) {
 }
 
 const unknown: Record<string, string> = {
-  spend_ratio: '오늘 정산 자료를 기다리고 있어요',
-  progress_ratio: '집계할 이슈가 없어요',
-  deadline_ratio: '마감일이 있는 이슈가 없어요'
+  spend_ratio: tr("Waiting for today's usage data"),
+  progress_ratio: tr('No issues to count'),
+  deadline_ratio: tr('No issues with a due date')
 }
 const nameOf = (key: string, label?: string) =>
-  label || (key === 'daily_limit_usd' ? '일일 한도 (USD)' : key)
+  label || (key === 'daily_limit_usd' ? tr('Daily limit (USD)') : key)
 const whenOf = (schedule: string) => {
   const every = /^\*\/(\d+) \* \* \* \*$/.exec(schedule)
-  return every ? every[1] + '분마다' : schedule
+  return every ? tr('Every {every} {every/minute/minutes}', { every: every[1] }) : schedule
 }
 
 function Slide({
@@ -127,8 +128,8 @@ export function ToolPage({ id }: { id: string }) {
         post({})
       )
       const parts = [
-        status ? (states[status] ?? status) : '실행했어요',
-        total && `${total}건 중 ${done}건`
+        status ? (states[status] ?? status) : tr('It ran'),
+        total && tr('{done} of {total}', { total, done })
       ]
       show({ text: parts.filter(Boolean).join(' · '), state: alarm(status) })
     } catch (error) {
@@ -141,7 +142,7 @@ export function ToolPage({ id }: { id: string }) {
     }
   }
   return (
-    <Quiet read={tools} empty={tools.data && !tool && '지금은 없는 도구예요'}>
+    <Quiet read={tools} empty={tools.data && !tool && tr('This tool is gone')}>
       {tool && (
         <div className="page tool">
           <h1>{tool.name}</h1>
@@ -156,15 +157,15 @@ export function ToolPage({ id }: { id: string }) {
                 return (
                   <button key={i} className="main" disabled={!may} onClick={() => void execute(w.tool)}>
                     <Play />
-                    {busy ? '실행 중…' : w.label}
+                    {busy ? tr('Running…') : tr(w.label ?? '')}
                   </button>
                 )
               const value = values.data?.[w.key]
-              const label = nameOf(w.key, w.label)
+              const label = nameOf(w.key, w.label && tr(w.label))
               if (typeof value !== 'number' || !Number.isFinite(value))
                 return (
                   <p key={i} className="fine">
-                    {label} · {unknown[w.key] ?? '아직 값이 없어요'}
+                    {label} · {unknown[w.key] ?? tr('No value yet')}
                   </p>
                 )
               if (w.type === 'progress')

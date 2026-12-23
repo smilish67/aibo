@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { cron, due, localDay } from '../apps/clock.ts'
@@ -105,8 +106,8 @@ async function questionHistory(tx: Query, scope: Scope, acceptedOnly = false) {
 }
 
 function summary(name: string | undefined, count: number) {
-  const project = name ? `프로젝트 「${name}」` : '이전 프로젝트'
-  return `${project}에서 같은 요청을 ${count}회 확인했어요.`
+  const project = name ? tr('project “{name}”', { name }) : tr('an earlier project')
+  return tr('The same request came up {count} times in {project}.', { project, count })
 }
 
 // Old summaries contain UUIDs and a project may have been renamed. Use a scoped
@@ -126,7 +127,7 @@ async function visibleQuestions(tx: Query, scope: Scope, rows: Question[]) {
     for (const q of batch) {
       const name = names.get(q.evidenceTranscriptIds[0])
       if (!name) continue
-      const count = /같은 요청을 (\d+)회 확인했어요\.$/.exec(q.patternSummary)?.[1]
+      const count = /(\d+)\D*$/.exec(q.patternSummary)?.[1]
       q.patternSummary = summary(name, Number(count ?? q.evidenceTranscriptIds.length))
       visible.push(q)
     }
@@ -166,7 +167,7 @@ export async function decide(ctx: Context, actor: Actor, id: string, decision: '
   await ctx.security.guard(actor, {
     tier: 1,
     action: 'arcadia.' + decision,
-    label: decision === 'accept' ? '규칙으로 저장' : '아침 질문 닫기'
+    label: decision === 'accept' ? tr('Save as a rule') : tr('Close the morning question')
   })
   return ctx.db.transaction(async (tx) => {
     await lock(tx, scope, true)

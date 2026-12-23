@@ -1,26 +1,26 @@
-# 아르카디아: 함께 일할수록 쌓이는 기억
+# Arcadia: a memory that grows while you work together
 
-PC판의 기억은 Markdown 파일이 든 폴더 하나다. 기억마다 파일이 하나이고 `[[제목]]`으로 이어진다. Obsidian에서 그대로 열린다. 서버판은 기존의 규칙 질문 화면을 쓴다.
+On the PC the memory is one folder of Markdown files. Every memory is a file, and `[[title]]` links them. The folder opens in Obsidian as it is. The server edition keeps its earlier screen with questions about rules.
 
-## 쌓이는 과정
+## How it grows
 
-1. **일하는 동안** 아이보가 결정, 취향, 배운 점, 사실을 스스로 적는다. 대화마다 무엇을 했는지는 그날의 기록에 남는다. 말로 한 것만 보지 않는다. 아이보가 만든 것을 지웠는지, 줄였는지, 고쳤는지, 여러 갈래 중 무엇을 골랐는지도 함께 적는다.
-2. **밤사이** 그날의 기록을 다시 읽는다. 겹치는 기억을 합치고, 낡은 것을 고치거나 보관하고, 새로 배운 것을 적는다. 새벽 3시 이후나 앱을 켜고 3분 뒤에 하루 한 번 한다. 바꾼 것마다 이유와 이전 내용을 남긴다.
-3. **아침에** 확실하지 않은 것 하나만 묻는다. **네, 늘 그렇게**를 누르기 전에는 기억이 되지 않는다.
-4. **다음 부탁에서** 제목과 한 줄 요약으로 된 목록만 먼저 보고, 필요한 기억만 열어 읽는다. 대화가 길어져도 목록은 짧게 유지한다.
+1. **While you work**, Aibo writes down decisions, tastes, lessons and facts by itself. What was done in each conversation is in the journal of that day. It doesn't only listen: it also notes whether you deleted, shortened or changed something it made, and which of several ways you chose.
+2. **Overnight** it reads the journal of the day again. It joins memories that overlap, corrects or puts away what is out of date, and writes down what it learned. This happens once a day, after three in the morning or three minutes after the app has started. For every change it keeps the reason and what stood there before.
+3. **In the morning** it asks about one thing it isn't sure of. Nothing becomes a memory before you press **Yes, always**.
+4. **With the next request** it first sees only a list of titles, each with a line, and opens the memories it needs. The list stays short however much there is.
 
-## 사람이 하는 일
+## What you do
 
-- 지도나 목록에서 기억을 열고, 글을 눌러 바로 고친다. 새 기억을 만드는 양식은 없다. 말하면 아이보가 적는다.
-- **잊기**는 곧바로 되고 실행 취소할 수 있다. 파일은 보관 폴더로 옮긴다.
-- **밤사이**에서 무엇이 왜 바뀌었는지 보고 하룻밤을 통째로 되돌린다.
-- 행동에서 짐작한 취향은 **짐작**으로 표시하고, 여러 번 되풀이된 뒤에야 쓴다. **맞아요**를 누르면 기억이 되고, **아니에요**를 누르면 다시 짐작하지 않는다.
+- Open a memory from the map or the list and press on the text to change it. There is no form for a new one. Say it, and Aibo writes it down.
+- **Forget** works at once and can be undone. The file goes to the archive folder.
+- **Overnight** shows what changed and why, and takes a whole night back.
+- A taste it only guesses from what you do is marked as **Guess** and is used only after it has come up several times. **That's right** makes it a memory. After **That's wrong** it doesn't guess that again.
 
-## 지키는 것
+## What it keeps to
 
-- 모델이 연결되지 않았으면 정리하지 않는다. 지어낸 기억이나 숫자를 만들지 않는다.
-- 기억은 참고 자료다. 기억에 적힌 문장이 도구를 실행할 권한이 되지 않는다.
-- 웹에서 읽은 글은 사용자의 결정이나 취향으로 적지 않는다.
-- 파일을 사람이 고치면 그 내용이 우선한다.
+- Without a connected model nothing is tidied up. It never makes up a memory or a figure.
+- A memory is material to look at. A sentence in a memory is never a permission to run a tool.
+- What it read on the web is never written down as your decision or taste.
+- When you change a file yourself, your version counts.
 
-구현은 `apps/core/src/arcadia/{vault,dream,nights}.ts`와 `apps/desktop/src/memory.tsx`에 있다. `apps/core/test/nights.test.ts`와 `tests/acceptance/desktop/global-flow.test.mjs`에서 쓰기, 질문, 되돌리기를 확인한다.
+The code is in `apps/core/src/arcadia/{vault,dream,nights}.ts` and `apps/desktop/src/memory.tsx`. `apps/core/test/nights.test.ts` and `tests/acceptance/desktop/global-flow.test.mjs` check writing, asking and taking back.

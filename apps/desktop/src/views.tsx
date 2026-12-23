@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import type { mountBoard } from '@aibo/canvas-bridge'
 import { acceptLine, answerView, post, type ViewMessage as Message } from '@aibo/client'
 import type { BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { useEvents, useHost, titleOf } from './shared'
 
 // Screens Aibo builds, on the canvas and at full size. What they may ask is in view-line.ts.
@@ -58,7 +59,7 @@ export function useViews(options: {
       const reply = (result: object) => port.postMessage({ id: message.id, ...result })
       answer(card, message).then(
         (value) => reply({ value }),
-        (error) => reply({ error: error instanceof Error ? error.message : '하지 못했어요.' })
+        (error) => reply({ error: error instanceof Error ? error.message : tr("That didn't work.") })
       )
     }
     const base = (id: string) => live.current.path + '/views/' + id
@@ -101,13 +102,15 @@ export function useViews(options: {
                     kind: 'document',
                     projectId: card.projectId,
                     id: target.document,
-                    label: '문서'
+                    label: tr('Documents')
                   }
                 })
               )
           },
           changed: (issue, undo) =>
-            notify(issue.issueKey + ' 이슈를 바꿨어요.', () => run(undo, '되돌렸어요.'))
+            notify(tr('Changed issue {issueKey}.', { issueKey: issue.issueKey }), () =>
+              run(undo, tr('Undone.'))
+            )
         },
         message
       )
@@ -150,7 +153,7 @@ export function LargeView(props: {
           ref={back}
           type="button"
           className="d-icon"
-          aria-label="캔버스로 돌아가기"
+          aria-label={tr('Back to the canvas')}
           onClick={props.close}
         >
           <X size={17} />

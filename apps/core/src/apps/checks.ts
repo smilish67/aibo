@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { word } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { cron } from './clock.ts'
 import { costWatchdog } from './worker.ts'
@@ -23,7 +24,9 @@ export function checkDefinition(metric: Metric, name: string, schedule: string):
   const key = metric + '_ratio'
   const action = 'check_' + metric + '_' + digest
   const label =
-    metric === 'progress' ? '이슈 완료율' : '기한이 있는 미해결 이슈 중 기한이 지나지 않은 비율'
+    metric === 'progress'
+      ? word('Issues done')
+      : word("Open issues with a due date that aren't late yet")
   return {
     manifest: {
       id,
@@ -31,11 +34,11 @@ export function checkDefinition(metric: Metric, name: string, schedule: string):
       schedule,
       version: '1.0.0',
       entrypoint: './checks.ts',
-      mcpTools: [{ name: action, description: label + ' 갱신' }],
+      mcpTools: [{ name: action, description: 'Update: ' + label }],
       mobileSheet: {
         widgets: [
           { type: 'progress', key, label },
-          { type: 'action', tool: action, label: '지금 확인' }
+          { type: 'action', tool: action, label: word('Check now') }
         ]
       }
     },

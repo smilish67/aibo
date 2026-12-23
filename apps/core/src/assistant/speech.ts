@@ -1,4 +1,6 @@
-export type Language = 'ko' | 'ja' | 'en'
+import { named, type Language } from '@aibo/words'
+
+export type { Language }
 export type Line = { text: string; original?: string }
 
 // What the model writes is what the user hears. Anything a voice cannot say is
@@ -17,19 +19,27 @@ export function plain(value: string) {
 const limit = 340
 function pieces(text: string): string[] {
   if (text.length <= limit) return [text]
-  const cut = Math.max(text.lastIndexOf(' ', limit), text.lastIndexOf(',', limit), 120)
+  const cut = Math.max(
+    ...[' ', ',', '、', '，', '；'].map((mark) => text.lastIndexOf(mark, limit) + 1),
+    120
+  )
   return [text.slice(0, cut).trim(), ...pieces(text.slice(cut).trim())].filter(Boolean)
 }
 const pair = /^([\s\S]*?)⟦([\s\S]*?)⟧/
+// A mark and a space end a sentence. Japanese and Chinese put no space there, so after their marks
+// any next letter will do, and what somebody else is quoted with stays in one piece.
+const sentence =
+  /^(?:「[^」\n]*」|『[^』\n]*』|“[^”\n]*[。！？]”|「(?![^」\n]*」)|『(?![^』\n]*』)|[^「『])*?(?:[.!?…。！？]+["'”’)\]」』）】]*(?=\s)|[。！？]+["'”’)\]」』）】]*(?=[^\s"'”’)\]」』）】。！？])|\n)/
 
 /** Turns a stream of tokens into sentences that can be spoken as they arrive. */
-export function speech(language: Language, say: (line: Line) => void) {
+export function speech(spoken: Language, shown: Language, say: (line: Line) => void) {
+  const paired = spoken !== shown
   let buffer = ''
   let fenced = false
   function emit(raw: string, translation?: string) {
     const original = plain(raw)
     if (!/[\p{L}\p{N}]/u.test(original)) return
-    if (language === 'ko') return pieces(original).forEach((text) => say({ text }))
+    if (!paired) return pieces(original).forEach((text) => say({ text }))
     const text = plain(translation ?? '') || original
     say({ text: text.slice(0, limit), original: original.slice(0, limit) })
   }
@@ -53,7 +63,7 @@ export function speech(language: Language, say: (line: Line) => void) {
         continue
       }
       const open = fence < 0 ? buffer : buffer.slice(0, fence)
-      if (language !== 'ko') {
+      if (paired) {
         const match = pair.exec(open)
         if (match) {
           emit(match[1], match[2])
@@ -61,7 +71,7 @@ export function speech(language: Language, say: (line: Line) => void) {
           continue
         }
       } else {
-        const match = /^[\s\S]*?(?:[.!?…。！？]+["'”’)\]]*(?=\s)|\n)/.exec(open)
+        const match = sentence.exec(open)
         if (match) {
           emit(match[0])
           buffer = buffer.slice(match[0].length)
@@ -85,28 +95,26 @@ export function speech(language: Language, say: (line: Line) => void) {
   }
 }
 
-/** The Korean reading of a reply written for a foreign voice. */
-export function readable(text: string, language: Language) {
-  if (language === 'ko') return text.trim()
-  const lines: string[] = []
-  const rest = text.replace(/[^\n⟦⟧]*⟦([\s\S]*?)⟧/g, (_, line: string) => {
-    lines.push(line.trim())
-    return ''
-  })
-  return lines.length ? [...lines, rest.trim()].filter(Boolean).join('\n') : text.trim()
+/** What the user reads of a reply that was written for a voice in another language. */
+export function readable(text: string) {
+  const subtitle = /[^\n⟦⟧]*⟦([\s\S]*?)⟧\s*/g
+  return text.replace(subtitle, (_, line: string) => line.trim() + '\n').trim()
 }
 
-const names = { ko: '한국어', ja: '일본어', en: '영어' }
-export function speakingRules(language: Language) {
-  if (language === 'ko')
-    return '네가 쓰는 글은 그대로 목소리로 나가. 짧고 자연스러운 한국어 말로만 써. 표시 기호, 목록, 표, 주소, 코드는 쓰지 마.'
+const said = {
+  en: ['English', 'English sentence.', 'English subtitle'],
+  ko: ['Korean', '한국어 문장.', '한국어 자막'],
+  ja: ['Japanese', '日本語の文。', '日本語の字幕'],
+  zh: ['Mandarin Chinese', '中文句子。', '中文字幕']
+} satisfies Record<Language, string[]>
+export function speakingRules(spoken: Language, shown: Language) {
+  const [name, line] = said[spoken]
+  if (spoken === shown)
+    return `What you write goes straight out as your voice. Write only short, natural spoken ${name}, whatever language the user speaks. No markup, lists, tables, addresses or code.`
   return [
-    '너는 ' +
-      names[language] +
-      '로 말해. 네가 쓰는 글은 그대로 목소리로 나가고, 사용자는 한국어 자막으로 읽어.',
-    '말하는 문장마다 한 줄에 하나씩 정확히 이 형식으로 써: ' +
-      (language === 'ja' ? '日本語の文。 ⟦한국어 자막⟧' : 'English sentence. ⟦한국어 자막⟧'),
-    '자막은 직역하지 말고 한국어로 자연스럽게 옮겨. 자막 없는 문장, 표시 기호, 목록, 코드는 쓰지 마.',
-    '사용자가 어떤 언어로 말하든 이 형식은 그대로 지켜. 문서, 이슈, 파일에 쓰는 글은 사용자가 따로 말하지 않으면 한국어로 써.'
+    `You speak ${name}. What you write goes straight out as your voice, and the user reads along in ${named[shown]} subtitles.`,
+    `Write every sentence you say on a line of its own, exactly like this: ${line} ⟦${said[shown][2]}⟧`,
+    `Don't translate the subtitles word for word, put them in natural ${named[shown]}. No sentences without a subtitle, no markup, lists or code.`,
+    'Keep to this form whatever language the user speaks.'
   ].join('\n')
 }

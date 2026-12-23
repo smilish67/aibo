@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { FileText, Globe, LayoutGrid, Monitor, Plus, X } from 'lucide-react'
 import type { Tab } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { Favicon } from './agent-icon'
 import { carry, ofTab, type Carried } from './carry'
 import { PopupMenu } from './popup-menu'
@@ -133,7 +134,7 @@ export function TabStrip({
               {editing === t.id ? (
                 <input
                   className="ts-rename"
-                  aria-label="탭 이름"
+                  aria-label={tr('Tab name')}
                   defaultValue={t.title}
                   maxLength={200}
                   autoFocus
@@ -172,7 +173,11 @@ export function TabStrip({
                 </button>
               )}
               {!fixed && (
-                <button className="ts-close" title={t.title + ' 닫기'} onClick={() => close(t.id)}>
+                <button
+                  className="ts-close"
+                  title={tr('Close {title}', { title: t.title })}
+                  onClick={() => close(t.id)}
+                >
                   <X />
                 </button>
               )}
@@ -180,7 +185,7 @@ export function TabStrip({
           )
         })}
       </div>
-      <button className="ts-plus" title="새 탭" onClick={(e) => plus(e.currentTarget)}>
+      <button className="ts-plus" title={tr('New tab')} onClick={(e) => plus(e.currentTarget)}>
         <Plus />
       </button>
       {end}
@@ -216,16 +221,24 @@ function TabMenu({
   const closable = tabs.filter((t) => t.kind !== 'board')
   const right = closable.slice(closable.indexOf(tab) + 1)
   const rows: [string, () => void, boolean][] = [
-    ['캔버스에 꺼내기', () => takeOut!(what!), !!takeOut && !!what],
-    ['이름 바꾸기', rename, tab.kind === 'terminal'],
-    ['주소 복사', () => void navigator.clipboard.writeText(tab.url!), tab.kind === 'web' && !!tab.url],
-    ['닫기', () => closeMany([tab.id]), tab.kind !== 'board'],
+    [tr('Take out onto the canvas'), () => takeOut!(what!), !!takeOut && !!what],
+    [tr('Rename'), rename, tab.kind === 'terminal'],
     [
-      '다른 탭 닫기',
+      tr('Copy address'),
+      () => void navigator.clipboard.writeText(tab.url!),
+      tab.kind === 'web' && !!tab.url
+    ],
+    [tr('Close'), () => closeMany([tab.id]), tab.kind !== 'board'],
+    [
+      tr('Close other tabs'),
       () => closeMany(closable.filter((t) => t !== tab).map((t) => t.id)),
       closable.some((t) => t !== tab)
     ],
-    ['오른쪽 탭 닫기', () => closeMany(right.map((t) => t.id)), tab.kind !== 'board' && right.length > 0]
+    [
+      tr('Close tabs to the right'),
+      () => closeMany(right.map((t) => t.id)),
+      tab.kind !== 'board' && right.length > 0
+    ]
   ]
   return (
     <PopupMenu

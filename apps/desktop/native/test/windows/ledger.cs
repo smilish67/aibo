@@ -99,6 +99,10 @@ public class Ledger : Form {
             20, 115, 320, 80, "메모", "memo");
         memo.TextChanged += (s, e) => Told("memo=" + memo.Text.Replace("\r\n", "|"));
 
+        Above(360, 40, "날짜");
+        var day = Add(new DateTimePicker { Value = new DateTime(2026, 1, 31, 10, 20, 0) }, 360, 60, 200, 26, "날짜", "day");
+        day.ValueChanged += (s, e) => Told("day=" + day.Value.ToString("yyyy-MM-dd HH:mm"));
+
         // Here Enter sends, as it does where people write to each other.
         var chat = Add(new TextBox { Multiline = true }, 640, 540, 230, 40, "메시지 입력", "chat");
         chat.KeyDown += (s, e) => {

@@ -5,6 +5,7 @@ import type { FastifyRequest } from 'fastify'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { access, projectKeys, projectRoot } from '../desk/access.ts'
@@ -49,17 +50,14 @@ export function classify(input: Input) {
   return 2
 }
 function label(input: Input) {
-  if ('key' in input) return '터미널 단축키 ' + input.key
-  if (classify(input) < 2) return '터미널에서 ' + input.text + ' 실행'
-  const command = /^[A-Za-z0-9._-]{1,40}(?= |$)/.exec(input.text)?.[0] ?? '직접 입력'
-  return (
-    '터미널 ' +
-    (input.enter ? '명령 실행' : '입력') +
-    ' · ' +
-    command +
-    ' · ' +
-    digest(input.text).slice(0, 8)
-  )
+  if ('key' in input) return tr('Terminal shortcut {key}', { key: input.key })
+  if (classify(input) < 2) return tr('Run {text} in the terminal', { text: input.text })
+  const command = /^[A-Za-z0-9._-]{1,40}(?= |$)/.exec(input.text)?.[0] ?? tr('typed text')
+  return tr('Terminal {note} · {command} · {digest}', {
+    note: input.enter ? tr('run§terminal') : tr('input§terminal'),
+    command,
+    digest: digest(input.text).slice(0, 8)
+  })
 }
 
 export async function installRelay(ctx: Context): Promise<AssistantTools & TerminalTools> {
@@ -198,7 +196,7 @@ export async function installRelay(ctx: Context): Promise<AssistantTools & Termi
     await ctx.security.guard(actor, {
       action: 'terminal.create',
       tier: 1,
-      label: '오르카 터미널 열기',
+      label: tr('Open an Orca terminal'),
       projectId
     })
     return rpc(c, { op: 'create' }, Session)
@@ -230,7 +228,7 @@ export async function installRelay(ctx: Context): Promise<AssistantTools & Termi
       await ctx.hooks.transcript?.(actor, id, {
         role: 'tool',
         projectId,
-        text: '오르카 ' + label(input)
+        text: tr('Orca: {label}', { label: label(input) })
       })
     return result
   })
@@ -242,7 +240,7 @@ export async function installRelay(ctx: Context): Promise<AssistantTools & Termi
     await ctx.security.guard(actor, {
       tier: 2,
       action: 'terminal.close',
-      label: '오르카 세션 종료',
+      label: tr('End an Orca session'),
       payload: { id },
       projectId,
       approvalId
@@ -271,25 +269,25 @@ export async function installRelay(ctx: Context): Promise<AssistantTools & Termi
       const local = embedded()
       if (local && !(await operator(db, a))) fail(403, 'operator_only')
       if (!local && !clients.has(p))
-        return { text: '이 프로젝트에 오르카가 연결되지 않았어요. 호스트에서 터미널을 연결해 주세요.' }
+        return { text: tr('No Orca is connected to this project. Connect the terminal on the host.') }
       await ctx.security.guard(a, {
         tier: 0,
         action: 'terminal.status',
-        label: 'Git 상태 조회',
+        label: tr('Look up the Git state'),
         projectId: p
       })
       if (local) {
         const area = await getArea(db, a, p, a.areaId ?? 'main')
-        if (!area?.folder) return { text: '현재 작업공간에 연결된 폴더가 없어요.' }
+        if (!area?.folder) return { text: tr('No folder belongs to this work area.') }
         if (area.host !== 'local')
-          return { text: '이 PC의 로컬 작업공간에서만 Git 상태를 확인할 수 있어요.' }
-        const text = await localGitStatus(area.folder).catch(
-          () => 'Git 상태를 읽지 못했어요. 작업공간 폴더와 Git 설치를 확인해 주세요.'
+          return { text: tr('The Git state can be read only in local work areas of this PC.') }
+        const text = await localGitStatus(area.folder).catch(() =>
+          tr("Couldn't read the Git state. Check the folder of the work area and that Git is installed.")
         )
         return { text }
       }
       const value = await rpc(peer(a, p), { op: 'status' }, z.string().max(30000))
-      return { text: value || '현재 작업 트리에 변경된 파일이 없어요.' }
+      return { text: value || tr('No changed files in the working tree.') }
     }
   }
 }

@@ -15,11 +15,12 @@
 import { useState, useEffect, type FormEvent } from 'react'
 import { Trash2, Plus, RefreshCw, X } from 'lucide-react'
 import type { Project } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { Overlay, person, stamp, write, useData } from '../shared.tsx'
 import { Created } from './create.tsx'
 import { Alert, usePlane } from './context.tsx'
 import { day, plusDays, keys, type Item } from './model.ts'
-const kinds = { cycles: '사이클', modules: '모듈', labels: '라벨' }
+const kinds = { cycles: tr('Cycle'), modules: tr('Module'), labels: tr('Labels') }
 type Kind = keyof typeof kinds
 const names = Object.keys(kinds) as Kind[]
 function options(items: Item[]) {
@@ -95,45 +96,50 @@ function Catalog() {
           </button>
         ))}
       </div>
-      <select disabled={busy} aria-label="관리 항목" value={id} onChange={(e) => select(e.target.value)}>
-        <option value="">새 {kinds[kind]}</option>
+      <select
+        disabled={busy}
+        aria-label={tr('Things to manage')}
+        value={id}
+        onChange={(e) => select(e.target.value)}
+      >
+        <option value="">{tr('New {kinds}', { kinds: kinds[kind] })}</option>
         {options(library[kind])}
       </select>
       <form key={kind + item?.id} className="aw-form" onSubmit={save}>
         <label>
-          이름
+          {tr('Name')}
           <input name="name" required maxLength={200} defaultValue={item?.name} />
         </label>
         {kind === 'cycles' ? (
           <>
             <label>
-              시작일
+              {tr('Start date')}
               <input type="date" name="startDate" defaultValue={item?.startDate ?? ''} />
             </label>
             <label>
-              종료일
+              {tr('End date')}
               <input type="date" name="endDate" defaultValue={item?.endDate ?? ''} />
             </label>
             <label>
-              상태
-              <input required name="status" defaultValue={item?.status ?? '예정'} />
+              {tr('Status')}
+              <input required name="status" defaultValue={item?.status ?? tr('To do')} />
             </label>
           </>
         ) : kind === 'labels' ? (
           <label>
-            색상
+            {tr('Colour')}
             <input type="color" name="color" defaultValue={item?.color ?? '#6f91dc'} />
           </label>
         ) : (
           <>
             <label>
-              설명
+              {tr('Description')}
               <input name="description" defaultValue={item?.description} />
             </label>
             <label>
-              리드
+              {tr('Lead')}
               <select name="leadId" defaultValue={item?.leadId ?? ''}>
-                <option value="">없음</option>
+                <option value="">{tr('None')}</option>
                 {options(catalog.people)}
               </select>
             </label>
@@ -141,7 +147,7 @@ function Catalog() {
         )}
         <div className="aw-actions">
           <button disabled={busy} className="aw-primary">
-            저장
+            {tr('Save')}
           </button>
           {item && (
             <button
@@ -153,7 +159,7 @@ function Catalog() {
               }}
             >
               <Trash2 />
-              삭제
+              {tr('Delete')}
             </button>
           )}
         </div>
@@ -202,7 +208,7 @@ function ProjectForm({ create }: { create: boolean }) {
       }}
     >
       <label>
-        프로젝트 이름
+        {tr('Project name')}
         <input
           required
           data-autofocus
@@ -215,11 +221,11 @@ function ProjectForm({ create }: { create: boolean }) {
         />
       </label>
       <label>
-        식별자
+        {tr('Identifier')}
         <input
           required={!create}
           pattern="[A-Z][A-Z0-9]{0,9}"
-          placeholder={create ? '자동 생성' : undefined}
+          placeholder={create ? tr('Created for you') : undefined}
           value={automatic ? '' : identifier}
           onChange={(e) => {
             setShouldAutoSyncIdentifier(false)
@@ -229,14 +235,16 @@ function ProjectForm({ create }: { create: boolean }) {
         />
       </label>
       {duplicate && !automatic ? (
-        <small role="alert">이미 사용 중인 식별자예요.</small>
+        <small role="alert">{tr('This identifier is already in use.')}</small>
       ) : (
         <small>
-          {create && '비워 두면 자동으로 생성돼요. '}영문으로 시작하는 영문 대문자와 숫자 조합, 최대 10자
+          {tr('{note}Capital letters and digits, starting with a letter, up to 10', {
+            note: create && tr('Leave it empty to have one made.') + ' '
+          })}
         </small>
       )}
       <button className="aw-primary" disabled={busy || invalid || !name.trim()}>
-        {create ? '프로젝트 생성' : '변경사항 저장'}
+        {create ? tr('Create project§form') : tr('Save changes§issue')}
       </button>
     </form>
   )
@@ -244,7 +252,12 @@ function ProjectForm({ create }: { create: boolean }) {
 function Settings() {
   const { client, path, project, lib, setManage, run, refresh } = usePlane()
   const [settings, set] = useState(lib.settings)
-  const names = { intake: '접수', views: '공유 보기', cycles: '사이클', modules: '모듈' }
+  const names = {
+    intake: tr('Requests'),
+    views: tr('Shared views'),
+    cycles: tr('Cycle'),
+    modules: tr('Module')
+  }
   return (
     <form
       className="aw-pad"
@@ -270,7 +283,7 @@ function Settings() {
         </button>
       ))}
       <label>
-        프로젝트 시간대
+        {tr('Project time zone')}
         <input
           required
           value={settings.timezone}
@@ -283,17 +296,17 @@ function Settings() {
           <option key={t}>{t}</option>
         ))}
       </datalist>
-      <button className="aw-primary">설정 저장</button>
+      <button className="aw-primary">{tr('Save settings')}</button>
     </form>
   )
 }
 export function Manage() {
   const { manage, setManage, catalog, project, setError } = usePlane()
   const label = {
-    catalog: '항목 관리',
-    settings: '기능 설정',
-    project: '일반 설정',
-    newProject: '프로젝트 만들기'
+    catalog: tr('Manage items'),
+    settings: tr('Features'),
+    project: tr('General'),
+    newProject: tr('Create project')
   }
   if (!manage) return null
   return (
@@ -331,7 +344,12 @@ type Ticket = {
   issueId: string | null
   snoozedUntil: string | null
 }
-const statuses = { pending: '대기', accept: '수락', decline: '거절', duplicate: '중복' }
+const statuses = {
+  pending: tr('Waiting'),
+  accept: tr('Accept'),
+  decline: tr('Decline'),
+  duplicate: tr('Duplicate§status')
+}
 export function Intake() {
   const c = usePlane()
   const { project, lib, client, run, canWrite, admin, catalog } = c
@@ -359,7 +377,7 @@ export function Intake() {
   }
   function action(job: () => void) {
     if (admin) job()
-    else c.setError('관리자만 접수 건을 처리할 수 있어요.')
+    else c.setError(tr('Only administrators can handle requests.'))
   }
   function review(data: { action: string; until?: string | null; issueId?: string }) {
     void run(async () => {
@@ -367,7 +385,7 @@ export function Intake() {
       advance()
       if (data.action === 'snooze')
         c.notify(
-          data.until ? '검토를 보류했어요.' : '보류를 해제했어요.',
+          data.until ? tr('Put off the review.') : tr('No longer put off.'),
           () =>
             void run(async () => {
               await write(
@@ -407,9 +425,9 @@ export function Intake() {
   if (!lib.settings.intake)
     return (
       <div className="pl-empty">
-        <p>{projectName} 프로젝트에서 접수를 사용하지 않아요.</p>
-        {admin && <button onClick={() => c.setManage('settings')}>기능 설정</button>}
-        <button onClick={() => c.setIntake(false)}>이슈로 돌아가기</button>
+        <p>{tr("The project {projectName} doesn't take requests.", { projectName })}</p>
+        {admin && <button onClick={() => c.setManage('settings')}>{tr('Features')}</button>}
+        <button onClick={() => c.setIntake(false)}>{tr('Back to issues')}</button>
       </div>
     )
   return (
@@ -423,7 +441,7 @@ export function Intake() {
               select('')
             }}
           >
-            미처리
+            {tr('Not handled')}
           </button>
           <button
             aria-pressed={closed}
@@ -432,21 +450,22 @@ export function Intake() {
               select('')
             }}
           >
-            종료
+            {tr('Closed')}
           </button>
-          <button aria-label="접수 새로 고침" onClick={() => refresh((v) => v + 1)}>
+          <button aria-label={tr('Refresh requests')} onClick={() => refresh((v) => v + 1)}>
             <RefreshCw />
           </button>
           {canWrite && (
             <button onClick={() => set('new')}>
-              <Plus />새 접수
+              <Plus />
+              {tr('New request')}
             </button>
           )}
         </div>
         {tickets.error ? (
-          <p role="alert">접수를 불러오지 못했어요.</p>
+          <p role="alert">{tr("Couldn't load the requests.")}</p>
         ) : !rows.length ? (
-          <p className="aw-empty">{tickets.data ? '접수 건이 없어요.' : '불러오는 중…'}</p>
+          <p className="aw-empty">{tickets.data ? tr('No requests.') : tr('Loading…')}</p>
         ) : (
           rows.map((row) => (
             <button
@@ -459,7 +478,7 @@ export function Intake() {
               }}
             >
               <small>
-                {row.snoozedUntil ? '보류' : statuses[row.status]} · {stamp(row.createdAt)}
+                {row.snoozedUntil ? tr('Put off') : statuses[row.status]} · {stamp(row.createdAt)}
               </small>
               {row.title}
             </button>
@@ -468,9 +487,9 @@ export function Intake() {
       </section>
       <section className="aw-scroll aw-pad">
         <div className="pl-line">
-          <strong>{projectName} · 접수</strong>
+          <strong>{tr('{projectName} · requests', { projectName })}</strong>
           <div className="pl-spacer" />
-          <button aria-label="접수 닫기" onClick={() => c.setIntake(false)}>
+          <button aria-label={tr('Close requests')} onClick={() => c.setIntake(false)}>
             <X />
           </button>
         </div>
@@ -482,11 +501,14 @@ export function Intake() {
             </small>
             <p>{current.descriptionMd}</p>
             {current.issueId && (
-              <button onClick={() => c.open(current.issueId!)}>연결된 이슈 열기</button>
+              <button onClick={() => c.open(current.issueId!)}>{tr('Open the linked issue')}</button>
             )}
             {current.snoozedUntil && (
               <small>
-                {current.snoozedUntil}까지 보류 · {lib.settings.timezone}
+                {tr('Put off until {snoozedUntil} · {timezone}', {
+                  snoozedUntil: current.snoozedUntil,
+                  timezone: lib.settings.timezone
+                })}
               </small>
             )}
             {canWrite && !closed && (
@@ -503,9 +525,9 @@ export function Intake() {
                     )
                   }
                 >
-                  수락
+                  {tr('Accept')}
                 </button>
-                <button onClick={() => action(() => set('decline'))}>거절</button>
+                <button onClick={() => action(() => set('decline'))}>{tr('Decline')}</button>
                 <button
                   onClick={() =>
                     action(() =>
@@ -513,9 +535,9 @@ export function Intake() {
                     )
                   }
                 >
-                  {current.snoozedUntil ? '보류 해제' : '보류'}
+                  {current.snoozedUntil ? tr('Stop putting off') : tr('Put off')}
                 </button>
-                <button onClick={() => action(() => set('duplicate'))}>중복 지정</button>
+                <button onClick={() => action(() => set('duplicate'))}>{tr('Mark as duplicate')}</button>
               </div>
             )}
           </>
@@ -524,9 +546,12 @@ export function Intake() {
       {modal && (
         <Overlay
           title={
-            { new: '새 접수', decline: '접수 거절', snooze: '검토 보류', duplicate: '원본 이슈 선택' }[
-              modal
-            ]
+            {
+              new: tr('New request'),
+              decline: tr('Decline request'),
+              snooze: tr('Put off review'),
+              duplicate: tr('Choose the original issue')
+            }[modal]
           }
           close={onClose}
         >
@@ -547,19 +572,19 @@ export function Intake() {
               }}
             >
               <label>
-                제목
+                {tr('Title')}
                 <input name="title" maxLength={255} required data-autofocus />
               </label>
               <label>
-                설명
+                {tr('Description')}
                 <textarea name="descriptionMd" maxLength={100000} />
               </label>
-              <button className="aw-primary">접수 등록</button>
+              <button className="aw-primary">{tr('Send request')}</button>
             </form>
           ) : modal === 'decline' ? (
             <div className="aw-pad">
               <p>{current.title}</p>
-              <button onClick={() => review({ action: 'decline' })}>거절 확인</button>
+              <button onClick={() => review({ action: 'decline' })}>{tr('Yes, decline')}</button>
             </div>
           ) : modal === 'snooze' ? (
             <form
@@ -570,18 +595,18 @@ export function Intake() {
               }}
             >
               <label>
-                다시 검토할 날짜
+                {tr('Day to look at it again')}
                 <input required type="date" name="until" defaultValue={tomorrow} min={tomorrow} />
               </label>
               <small>{lib.settings.timezone}</small>
-              <button>날짜 적용</button>
+              <button>{tr('Use this date')}</button>
             </form>
           ) : (
             <div className="aw-pad">
               <input
                 data-autofocus
                 type="search"
-                aria-label="원본 검색"
+                aria-label={tr('Search the original')}
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />

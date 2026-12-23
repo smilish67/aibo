@@ -164,7 +164,7 @@ export const useHasDraft = (key: string) => !!usePreference(key)
 
 // Sensitive or authentication-like text must never go to disk.
 export function privateText(text: string) {
-  return /(?:\p{Nd}[ .-]*){6}|암호|비밀\s*번호|인증\s*(번호|코드)|토큰|password|passcode|bearer|(?:api|private)[ _-]?key|secret|authorization|token\b|\botp\b|(?:sk-|ghp_|github_pat_|eyJ)[\w-]{8,}|[\w-]{43,}/iu.test(
+  return /(?:\p{Nd}[ .-]*){6}|암호|비밀\s*번호|인증\s*(번호|코드)|토큰|パスワード|パスコード|暗証|認証(?:番号|コード|キー)|確認コード|トークン|秘密鍵|ワンタイム|密码|口令|验证码|校验码|动态码|令牌|密钥|私钥|password|passcode|bearer|(?:api|private)[ _-]?key|secret|authorization|token\b|\botp\b|(?:sk-|ghp_|github_pat_|eyJ)[\w-]{8,}|[\w-]{43,}/iu.test(
     text.normalize('NFKC').replace(/\p{Cf}/gu, '')
   )
 }

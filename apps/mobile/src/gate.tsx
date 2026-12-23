@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Share, SquarePlus } from 'lucide-react'
 import { post, request, RequestError, WorkspaceGate, type ShellProps } from '@aibo/client'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { App } from './app'
 import { Mark } from './mark'
 
@@ -17,7 +19,7 @@ const here = 'aibo:in-browser'
 export const Splash = ({ children }: { children?: ReactNode }) => (
   <main className="gate" aria-busy={!children}>
     <Mark />
-    {children ?? <span className="sr" role="status" children="여는 중" />}
+    {children ?? <span className="sr" role="status" children={tr('Opening')} />}
   </main>
 )
 
@@ -77,10 +79,10 @@ export function Gate() {
   if (at === 'away')
     return (
       <Splash>
-        <h1>PC와 연결되지 않았어요</h1>
-        <p>PC가 켜져 있는지, 이 폰의 Tailscale이 연결돼 있는지 확인해 주세요.</p>
+        <h1>{tr('Not connected to your PC')}</h1>
+        <p>{tr('Check that the PC is on and that Tailscale is connected on this phone.')}</p>
         <button className="soft" onClick={enter}>
-          다시 연결
+          {tr('Reconnect')}
         </button>
       </Splash>
     )
@@ -129,8 +131,8 @@ function Knock({ enter }: { enter: () => void }) {
   }, [enter])
   return (
     <Splash>
-      <h1>PC에서 연결해 주세요</h1>
-      <p>PC의 아이보에 이 번호가 나와요. 같으면 ‘네, 연결하기’를 누르세요.</p>
+      <h1>{tr('Connect from your PC')}</h1>
+      <p>{tr('Aibo on your PC shows this number. If it matches, press “Yes, connect”.')}</p>
       <output className="gate-number" aria-live="polite">
         {number ?? '····'}
       </output>
@@ -141,26 +143,24 @@ function Knock({ enter }: { enter: () => void }) {
 function Install({ stay }: { stay: () => void }) {
   return (
     <Splash>
-      <h1>홈 화면에 두면 앱이 돼요</h1>
+      <h1>{tr('On the Home Screen it becomes an app')}</h1>
       <ol className="gate-steps">
         <li>
           <Share />
           <span>
-            <b>공유</b>를 누르고
-            <small>안 보이면 주소창 옆 ··· 안에 있어요</small>
+            {rich('Tap {part}{part2}', {
+              part: <b>{tr('Share')}</b>,
+              part2: <small>{tr("If you don't see it, it's in ··· next to the address bar")}</small>
+            })}
           </span>
         </li>
         <li>
           <SquarePlus />
-          <span>
-            <b>홈 화면에 추가</b>를 고른 뒤
-          </span>
+          <span>{rich('Choose {part}', { part: <b>{tr('Add to Home Screen')}</b> })}</span>
         </li>
         <li>
           <img src="./icon-180.png" alt="" />
-          <span>
-            홈 화면의 <b>아이보</b>를 여세요
-          </span>
+          <span>{rich('Open {part} on the Home Screen', { part: <b>{tr('Aibo')}</b> })}</span>
         </li>
       </ol>
       <button
@@ -170,7 +170,7 @@ function Install({ stay }: { stay: () => void }) {
           stay()
         }}
       >
-        그냥 브라우저에서 쓰기
+        {tr('Just use the browser')}
       </button>
     </Splash>
   )

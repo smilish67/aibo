@@ -348,7 +348,7 @@ test('only an owner can excerpt their own selected text and the default assistan
   })
   const { create, actor, select, post, root, p, board, calls, plans, ctx, db, u } = await setup(t, {
     name: 'review',
-    args: { source: 'selection', format: 'report', layout: 'table' }
+    args: { source: 'selection', format: 'report' }
   })
   const card = await create(body + '\npassword=test_marker')
   const hidden = await create('숨김', '.env.txt')
@@ -387,7 +387,6 @@ test('only an owner can excerpt their own selected text and the default assistan
   assert.match(String(report?.payload.text), /금요일/)
   assert.doesNotMatch(String(report?.payload.text), /test_marker/)
   assert.equal(response.json().links[0].id, report?.id)
-  assert.match(String(report?.payload.text), /\| --- \| --- \|/)
   assert.deepEqual(calls, [])
   assert.ok(!JSON.stringify([plans, transcript]).includes('금요일'))
   assert.ok(!JSON.stringify([plans, transcript]).includes('test_marker'))

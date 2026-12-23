@@ -13,22 +13,24 @@ import {
   Smartphone,
   Volume2
 } from 'lucide-react'
-import { post, projectPath } from '@aibo/client'
+import { chooseLanguage, post, projectPath, voices, type Speaking } from '@aibo/client'
 import type { AssistantLink } from '@aibo/protocol'
+import { language, languages, tr, type Language } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { failure, NewProject, Quiet, since, useHost, useRead } from './host'
 import { allowNotices, noticesPossible, stopNotices } from './notices'
 import { Text } from './paper'
 import { Results } from './stage'
-import type { Style, Voice } from './voice'
+import type { Voice } from './voice'
 
 export function Menu() {
   const { projects, projectId, selectProject, push, go, pc, workspace } = useHost()
   const [naming, name] = useState(false)
   const places = [
-    ['talks', '지난 대화', MessagesSquare],
-    ['channels', '채널', Hash],
-    ...(pc ? ([['memory', '기억', BookHeart]] as const) : []),
-    ['settings', '설정', Gear]
+    ['talks', tr('Earlier talk'), MessagesSquare],
+    ['channels', tr('Channels'), Hash],
+    ...(pc ? ([['memory', tr('Memory'), BookHeart]] as const) : []),
+    ['settings', tr('Settings'), Gear]
   ] as const
   return (
     <div className="page menu">
@@ -41,8 +43,8 @@ export function Menu() {
           </button>
         ))}
       </section>
-      <h2>프로젝트</h2>
-      <section className="rows" role="radiogroup" aria-label="프로젝트">
+      <h2>{tr('Projects')}</h2>
+      <section className="rows" role="radiogroup" aria-label={tr('Projects')}>
         {projects
           .filter((p) => !p.archivedAt)
           .map((p) => (
@@ -65,7 +67,7 @@ export function Menu() {
           ) : (
             <button onClick={() => name(true)}>
               <Plus />
-              <span>새 프로젝트</span>
+              <span>{tr('New project')}</span>
             </button>
           ))}
       </section>
@@ -91,7 +93,7 @@ export function Talks() {
   }, [count])
   return (
     <div className="page talks">
-      <Quiet read={said} empty={said.data && !count && '아직 나눈 대화가 없어요'}>
+      <Quiet read={said} empty={said.data && !count && tr('No conversations yet')}>
         {said.data?.map((t) => (
           <article key={t.id}>
             {t.prompt && <p className="mine">{t.prompt}</p>}
@@ -100,7 +102,7 @@ export function Talks() {
             {!!t.trail?.steps.length && (
               <details>
                 <summary>
-                  과정 {t.trail.steps.length} <ChevronDown />
+                  {tr('{count} {count/step/steps}', { count: t.trail.steps.length })} <ChevronDown />
                 </summary>
                 <ol className="way">
                   {t.trail.steps.map((s, i) => (
@@ -133,10 +135,10 @@ export function Talks() {
 }
 
 const kinds = {
-  decision: ['결정', '#8fb2f2'],
-  preference: ['취향', '#e79dc2'],
-  lesson: ['배운 점', '#e3b96a'],
-  fact: ['사실', '#76c9ab']
+  decision: [tr('Decisions'), '#8fb2f2'],
+  preference: [tr('Tastes'), '#e79dc2'],
+  lesson: [tr('Lessons'), '#e3b96a'],
+  fact: [tr('Facts'), '#76c9ab']
 } as const
 type Kind = keyof typeof kinds
 type Kept = {
@@ -182,16 +184,16 @@ export function Memory() {
         post(how === 'archive' ? { title: m.title } : { title: m.title, right: how === 'right' })
       )
       vault.reload()
-      if (how === 'archive') notify('잊었어요.', () => restore(name))
-      if (how === 'wrong') notify('다시 짐작하지 않을게요.', () => restore(name))
+      if (how === 'archive') notify(tr('Forgotten.'), () => restore(name))
+      if (how === 'wrong') notify(tr("It won't be guessed again."), () => restore(name))
     })
   return (
     <div className="page memory">
-      <Quiet read={vault} empty={all && !all.length && '함께 일하면 여기에 쌓여요'}>
+      <Quiet read={vault} empty={all && !all.length && tr('It fills up as you work together')}>
         {night && (
           <details className="group night">
             <summary>
-              <h2>밤사이 정리한 것</h2>
+              <h2>{tr('Sorted overnight')}</h2>
               <small>{night.changes.length}</small>
               <ChevronDown />
             </summary>
@@ -203,14 +205,14 @@ export function Memory() {
             <Search />
             <input
               type="search"
-              aria-label="기억 찾기"
-              placeholder="찾기"
+              aria-label={tr('Search memory')}
+              placeholder={tr('Find')}
               value={query}
               onChange={(e) => search(e.target.value)}
             />
           </label>
         )}
-        <div className="pick" role="group" aria-label="종류">
+        <div className="pick" role="group" aria-label={tr('Kind')}>
           {(Object.keys(kinds) as Kind[]).map((k) => (
             <button key={k} aria-pressed={only === k} onClick={() => choose(only === k ? undefined : k)}>
               <i className="dot" style={{ color: kinds[k][1] }} />
@@ -223,7 +225,7 @@ export function Memory() {
             <summary>
               <i className="dot" data-guess={m.guess || undefined} style={{ color: kinds[m.kind][1] }} />
               <span>{m.title}</span>
-              {m.guess && <small>짐작</small>}
+              {m.guess && <small>{tr('Guess')}</small>}
             </summary>
             <Text
               source={m.body.replace(
@@ -237,8 +239,10 @@ export function Memory() {
                 m.project,
                 m.guess &&
                   (m.times! < m.enough!
-                    ? m.enough! - m.times! + '번 더 보이면 쓰기 시작해요'
-                    : '이렇게 쓰고 있어요'),
+                    ? tr('Used once it shows up {note} more {note/time/times}', {
+                        note: m.enough! - m.times!
+                      })
+                    : tr('How it is used')),
                 since(m.updated)
               ]
                 .filter(Boolean)
@@ -247,16 +251,16 @@ export function Memory() {
             <div className="choices">
               {m.guess ? (
                 <>
-                  <button onClick={() => put(m, 'right')}>맞아요</button>
-                  <button onClick={() => put(m, 'wrong')}>아니에요</button>
+                  <button onClick={() => put(m, 'right')}>{tr("That's right")}</button>
+                  <button onClick={() => put(m, 'wrong')}>{tr("That's wrong")}</button>
                 </>
               ) : (
-                <button onClick={() => put(m, 'archive')}>잊기</button>
+                <button onClick={() => put(m, 'archive')}>{tr('Forget')}</button>
               )}
             </div>
           </details>
         ))}
-        {shown && !shown.length && !!all?.length && <div className="empty">없어요</div>}
+        {shown && !shown.length && !!all?.length && <div className="empty">{tr('Nothing')}</div>}
       </Quiet>
     </div>
   )
@@ -286,6 +290,7 @@ function Pick<T extends string>({
 export function Settings({ voice }: { voice: Voice }) {
   const { client, pc, notify, workspace, workspaces, selectWorkspace, logout, run, user } = useHost()
   const { style, restyle, muted, silence } = voice
+  const foreign = style.language !== language()
   const phone = useRead<{ phone: { id: string; name: string }; notified: boolean }>(
     client,
     pc ? '/api/phone' : undefined
@@ -298,28 +303,40 @@ export function Settings({ voice }: { voice: Voice }) {
   }, [known, possible])
   return (
     <div className="page settings">
-      <h2>말하는 언어</h2>
-      <Pick<Style['language']>
-        label="말하는 언어"
+      <h2>{tr('Language')}</h2>
+      <Pick<Language>
+        label={tr('Language')}
+        value={language()}
+        options={languages}
+        change={(which) => void run(() => chooseLanguage(which))}
+      />
+      <h2>{tr('Spoken language')}</h2>
+      <Pick<Language>
+        label={tr('Spoken language')}
         value={style.language}
-        options={{ ko: '한국어', ja: '日本語', en: 'English' }}
+        options={voices}
         change={(language) => void restyle({ ...style, language })}
       />
-      <h2>자막</h2>
-      <Pick<Style['subtitles']>
-        label="자막"
-        value={style.language === 'ko' && style.subtitles !== 'off' ? 'both' : style.subtitles}
+      <h2>{tr('Subtitles')}</h2>
+      <Pick<Speaking['subtitles']>
+        label={tr('Subtitles')}
+        value={!foreign && style.subtitles !== 'off' ? 'both' : style.subtitles}
         options={
-          style.language === 'ko'
-            ? { both: '보기', off: '없음' }
-            : { both: '둘 다', korean: '한국어', original: '원문', off: '없음' }
+          foreign
+            ? {
+                both: tr('Both'),
+                translated: voices[language()],
+                original: tr('Original'),
+                off: tr('None')
+              }
+            : { both: tr('Show'), off: tr('None') }
         }
         change={(subtitles) => void restyle({ ...style, subtitles })}
       />
       <section className="rows">
         <label>
           <Volume2 />
-          <span>목소리</span>
+          <span>{tr('Voice')}</span>
           <input
             type="checkbox"
             role="switch"
@@ -331,8 +348,9 @@ export function Settings({ voice }: { voice: Voice }) {
           <label>
             <Bell />
             <span>
-              알림
-              {!possible && <small>홈 화면에 추가한 앱에서 켤 수 있어요</small>}
+              {rich('Notifications{note}', {
+                note: !possible && <small>{tr('Turn them on in the app on your Home Screen')}</small>
+              })}
             </span>
             <input
               type="checkbox"
@@ -346,7 +364,7 @@ export function Settings({ voice }: { voice: Voice }) {
                   (done) => {
                     if (done) return
                     set(false)
-                    notify('아이폰 설정에서 알림을 켤 수 있어요.')
+                    notify(tr("Turn notifications on in the iPhone's Settings."))
                   },
                   (error) => {
                     set(!on)
@@ -360,8 +378,8 @@ export function Settings({ voice }: { voice: Voice }) {
       </section>
       {workspaces.length > 1 && (
         <>
-          <h2>워크스페이스</h2>
-          <section className="rows" role="radiogroup" aria-label="워크스페이스">
+          <h2>{tr('Workspace')}</h2>
+          <section className="rows" role="radiogroup" aria-label={tr('Workspace')}>
             {workspaces.map((w) => (
               <button
                 key={w.id}
@@ -391,18 +409,18 @@ export function Settings({ voice }: { voice: Voice }) {
               }
             >
               <Smartphone />
-              <span>이 폰 연결 끊기</span>
+              <span>{tr('Disconnect this phone')}</span>
             </button>
           )
         ) : (
           <button className="bad" onClick={() => void run(logout)}>
-            <span>로그아웃</span>
+            <span>{tr('Log out')}</span>
             <small>{user.email}</small>
           </button>
         )}
       </section>
       <a className="fine" href="/source.html" target="_blank" rel="noopener noreferrer">
-        소스 코드와 라이선스
+        {tr('Source code and licences')}
       </a>
     </div>
   )

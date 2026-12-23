@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import { Id } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { membership } from '../security/identity.ts'
 import { access, lockProject, projectKeys, projectRoot, type DeskAction } from './access.ts'
 import {
   announceCard,
+  below,
   insertCard,
   makeRoom,
   occupied,
@@ -159,7 +161,7 @@ function material(
     documentId: id,
     documentRevision: revision,
     defaultMode: view,
-    title: name || '제목 없음',
+    title: name || tr('Untitled'),
     text: cut(markdown || text, excerptSize),
     summary: cut(text, 360)
   }
@@ -287,6 +289,9 @@ export async function drawMap(
     } else if (folded && payload.text) {
       width = breadth(payload.text)
       height = stature(payload.text, width) + (payload.sources?.length ? spread.sources : 0)
+      // The card fades out at its end, so it may be shorter than its text.
+      const free = below(await occupied(tx, actor, project), { x, y, width, height })
+      if (free < height) height = Math.max(240, free)
     }
     // The person may be dragging this very card. Only a new size is a new version.
     const resized = started || folded ? 1 : 0
@@ -396,7 +401,9 @@ export async function createDocument(
     const saved =
       source && data.fromRevision ? await history(tx, source.id, data.fromRevision) : undefined
     const origin = saved ?? source
-    const name = data.title ?? (origin ? (origin.title || '제목 없음').slice(0, 250) + ' 사본' : '')
+    const name =
+      data.title ??
+      (origin ? tr('{note} copy', { note: (origin.title || tr('Untitled')).slice(0, 250) }) : '')
     const made = data.markdown?.trim() ? compose(data.markdown, name) : undefined
     const text = origin?.plainText ?? made?.plainText ?? data.initialText ?? ''
     const snapshot = origin?.snapshot ?? made?.snapshot ?? null
@@ -484,7 +491,7 @@ async function updateDocument(
 
 type Target = { id: string } | { title: string }
 /** A page nobody named is called the way people see it. */
-const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase() || '제목 없음'
+const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase() || tr('Untitled')
 
 // Resolve names against active, shared documents only. A stale card, a private
 // report and a document in another project can never be fallback targets.
@@ -531,7 +538,7 @@ export async function saveDocumentProse(
   await ctx.security.guard(actor, {
     tier: 1,
     action: 'document.edit',
-    label: '공유 문서 본문 편집',
+    label: tr('Edit the text of a shared document'),
     projectId: project
   })
   const saved = await ctx.db.transaction(async (tx) => {
@@ -570,6 +577,34 @@ export async function saveDocumentProse(
 
 // Called with the project lock held, after checking both the card revision
 // and the document revision from the same row as the archive flag.
+/** Another title, with everything else as it is. Whoever writes in it at the moment goes on. */
+export async function retitleDocument(
+  ctx: Context,
+  actor: Actor,
+  project: string,
+  id: string,
+  title: string,
+  /** Only while it still has this title. */
+  from?: string
+) {
+  await ctx.security.guard(actor, {
+    tier: 1,
+    action: 'document.edit',
+    label: tr('Edit document'),
+    projectId: project
+  })
+  await ctx.db.transaction(async (tx) => {
+    await lockProject(tx, project)
+    const row =
+      (await sharedDocument(tx, actor, project, { id }, true)) ?? fail(404, 'document_not_found')
+    if (from !== undefined && row.title !== from) fail(409, 'edit_conflict')
+    return updateDocument(tx, actor, project, id, edit.parse({ revision: row.revision, title }))
+  })
+  await ctx.security.publish(
+    { workspaceId: actor.workspaceId },
+    { type: 'board:changed', projectId: project, blockId: id }
+  )
+}
 export function archiveFromBoard(
   tx: Query,
   actor: Actor,
@@ -645,7 +680,7 @@ export function installDocuments(ctx: Context) {
   app.post(base, { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
     const { actor, projectId } = await access(ctx, req, {
       action: 'document.edit',
-      label: '문서 만들기'
+      label: tr('Create document')
     })
     return createDocument(ctx, actor, projectId, req.body)
   })
@@ -653,7 +688,7 @@ export function installDocuments(ctx: Context) {
   app.put(detail, { bodyLimit: maxSnapshot * 2 }, async (req) => {
     const { id, actor, workspaceId, projectId } = await resolve(req, {
       action: 'document.edit',
-      label: '문서 편집'
+      label: tr('Edit document')
     })
     const data = edit.parse(req.body)
     if (
@@ -701,7 +736,7 @@ export function installDocuments(ctx: Context) {
   })
 
   app.post(detail + '/versions', async (req) => {
-    const { id, projectId } = await resolve(req, '문서 버전 저장')
+    const { id, projectId } = await resolve(req, tr('Save a version of the document'))
     const { revision } = z.strictObject({ revision: version }).parse(req.body)
     return db.transaction(async (tx) => {
       await lockProject(tx, projectId)

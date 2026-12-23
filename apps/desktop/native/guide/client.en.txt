@@ -1,0 +1,13 @@
+Aibo for Windows, for your own server
+
+1. Unpack the whole ZIP into one folder.
+2. Check at http://127.0.0.1:4310/ that Aibo Core is running.
+3. Open Aibo.exe in the folder you unpacked.
+
+This app is the desktop client of a private server. On a newly installed server the first account
+that signs up runs it, so sign up on that PC first.
+Characters and material are loaded from the server. This file contains no character.
+
+Closing all windows ends the desktop client.
+The Core server, phone connections and scheduled work go on.
+This build has no Windows code signature.

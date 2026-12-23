@@ -82,6 +82,7 @@ import { MindmapStoreExtension } from '@blocksuite/affine-gfx-mindmap/store'
 import { ConnectorStoreExtension } from '@blocksuite/affine-gfx-connector/store'
 import { GroupStoreExtension } from '@blocksuite/affine-gfx-group/store'
 import { TextStoreExtension } from '@blocksuite/affine-gfx-text/store'
+import { tr } from '@aibo/words'
 
 export const views = new ViewExtensionManager([
   FoundationViewExtension,
@@ -172,8 +173,8 @@ views.configure(ParagraphViewExtension, {
     model.store.readonly
       ? ''
       : model.props.type === 'text'
-        ? '글을 쓰거나 / 를 눌러 명령을 선택하세요'
+        ? tr('Write, or type / for commands')
         : model.props.type === 'quote'
-          ? '인용문'
-          : '제목 ' + model.props.type.slice(1)
+          ? tr('Quote§block')
+          : tr('Heading {type}', { type: model.props.type.slice(1) })
 })

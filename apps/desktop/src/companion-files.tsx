@@ -15,11 +15,12 @@ import {
 import { Paperclip, RotateCw, X } from 'lucide-react'
 import { projectPath, RequestError } from '@aibo/client'
 import { Id, type BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { type RefChip, useHost } from './shared'
 import './companion-files.css'
 
 const limit = 32 * 1024 * 1024
-const tooLarge = '32 MiB 초과'
+const tooLarge = tr('Over 32 MiB')
 export const maxRefs = 256 // Core instruction blockIds limit
 type Upload = {
   id: string
@@ -51,9 +52,9 @@ export function useCompanionFiles(
   const active = uploads.filter((item) => item.slot === slot)
   const overLimit = refs.length > maxRefs
   const unavailable = !writable
-    ? '게스트는 파일을 첨부할 수 없어요.'
+    ? tr("Guests can't attach files.")
     : !projectId
-      ? '왼쪽에서 프로젝트를 만들거나 선택한 뒤 파일을 첨부하세요.'
+      ? tr('Create or choose a project at the left, then attach files.')
       : ''
 
   function release(id: string) {
@@ -119,7 +120,9 @@ export function useCompanionFiles(
         if (controller.signal.aborted) return
         const status = e instanceof RequestError ? e.status : 0
         if (status === 413) files.current.delete(id)
-        update(id, { error: status === 413 ? tooLarge : status === 403 ? '권한 없음' : '저장 실패' })
+        update(id, {
+          error: status === 413 ? tooLarge : status === 403 ? tr('No access') : tr('Not saved')
+        })
       } finally {
         running.current.delete(id)
       }
@@ -136,7 +139,7 @@ export function useCompanionFiles(
     const added: Upload[] = []
     for (const file of batch) {
       if (!file) {
-        notify('폴더 대신 파일을 선택하세요.')
+        notify(tr('Choose files, not a folder.'))
         continue
       }
       const id = crypto.randomUUID()
@@ -155,7 +158,9 @@ export function useCompanionFiles(
     setDragging(true)
   }
   const panel = {
-    'data-file-drop': dragging ? unavailable || '놓아서 내 프로젝트에 비공개로 저장' : undefined,
+    'data-file-drop': dragging
+      ? unavailable || tr('Drop to keep it privately in your project')
+      : undefined,
     onDragEnter: drag,
     onDragOver: drag,
     onDragLeave(e: DragEvent) {
@@ -194,9 +199,9 @@ export function useCompanionFiles(
       />
       <button
         type="button"
-        aria-label="아이보에게 파일 건네기"
+        aria-label={tr('Hand Aibo a file')}
         disabled={!writable}
-        title={unavailable || '아이보에게 파일 건네기 · 나만 보기 (파일당 32 MiB)'}
+        title={unavailable || tr('Hand Aibo a file · only you see it (32 MiB each)')}
         onClick={() => (unavailable ? notify(unavailable) : picker.current?.click())}
       >
         <Paperclip aria-hidden="true" />
@@ -205,18 +210,22 @@ export function useCompanionFiles(
   )
   const rows = (
     <>
-      {overLimit && <small role="alert">참조를 {maxRefs}개 이하로 줄여 주세요.</small>}
+      {overLimit && (
+        <small role="alert">
+          {tr('Keep it to {maxRefs} {maxRefs/reference/references} or fewer.', { maxRefs })}
+        </small>
+      )}
       {active.map(({ id, name, error }) => (
         <div className="d-file-transfer" key={id}>
           <bdi className="d-truncate" title={name}>
             {name}
           </bdi>
-          <small role={error ? 'alert' : 'status'}>{error || '저장 중…'}</small>
+          <small role={error ? 'alert' : 'status'}>{error || tr('Saving…')}</small>
           {error && error !== tooLarge && (
             <button
               type="button"
-              title="다시 시도"
-              aria-label={name + ' 다시 시도'}
+              title={tr('Try again')}
+              aria-label={tr('Try {name} again', { name })}
               onClick={() => {
                 update(id, { error: undefined })
                 input.current?.focus()
@@ -227,8 +236,8 @@ export function useCompanionFiles(
           )}
           <button
             type="button"
-            title="건너뛰기"
-            aria-label={name + ' 건너뛰기'}
+            title={tr('Skip')}
+            aria-label={tr('Skip {name}', { name })}
             onClick={() => {
               release(id)
               setUploads((list) => list.filter((item) => item.id !== id))

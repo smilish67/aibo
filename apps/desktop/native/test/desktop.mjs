@@ -84,7 +84,7 @@ async function startCore(t) {
         () => false
       )
     )
-      return model
+      return { ...model, stop: () => (core.kill(), once(core, 'exit')) }
     await delay(100)
   }
   throw Error('Disposable Core did not start')
@@ -107,7 +107,8 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   })
   host.context().setDefaultTimeout(8000)
   const page = await host.firstWindow()
-  const retry = page.getByText('다시 시도', { exact: true })
+  // Nobody has chosen a language on this computer yet.
+  const retry = page.getByText('Try again', { exact: true })
   await retry.waitFor()
   const profile = await host.evaluate(({ app }) => app.getPath('userData'))
   assert.equal(profile, join(process.env.HOME, '.config', 'Aibo'))
@@ -127,6 +128,9 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   const tab = (name) => page.getByRole('tab', { name, exact: true })
   const tabs = () => page.getByRole('tab').allTextContents()
   const desk = page.locator('.d-desk:visible')
+  await button('Log in').waitFor()
+  await button('한국어').click()
+  await button('로그인').waitFor()
   await page.locator('input[name=email]').fill(email)
   await page
     .locator('input[name=password]')
@@ -479,6 +483,10 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
       '웹 브라우저',
       file.name
     ])
+    // Without the server the program still knows which language was chosen there.
+    await model.stop()
+    await restored.reload().catch(() => {})
+    await restored.getByText('다시 시도', { exact: true }).waitFor()
   } finally {
     await restarted.close()
   }

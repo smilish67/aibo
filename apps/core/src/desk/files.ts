@@ -4,8 +4,9 @@ import { join } from 'node:path'
 import type { FastifyRequest } from 'fastify'
 import type { BoardCard } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
-import { fail, type Context } from '../contract.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
 import { digest } from '../security/identity.ts'
 import { access, projectKeys, projectRoot, lockProject, type DeskAction } from './access.ts'
 import { announceCard, insertCard, personalMaterial } from './board.ts'
@@ -103,6 +104,50 @@ export async function readProjectFile(ctx: Context, row: ProjectFile, limit = up
   }
 }
 
+/** Keeps a file with the project, as if the person had uploaded it. */
+export async function keepProjectFile(ctx: Context, a: Actor, p: string, name: string, bytes: Buffer) {
+  if (bytes.length > uploadLimit) fail(413, 'file_too_large')
+  const id = randomUUID()
+  const filename =
+    Array.from(name.replace(/[\\/\u0000-\u001f\u007f]/g, '_'))
+      .slice(0, 240)
+      .join('') || 'file'
+  await mkdir(join(ctx.dataRoot, 'project-files'), { recursive: true, mode: 0o700 })
+  const { dir, path: root } = await fileDirectory(ctx)
+  const path = join(root, storage(id))
+  try {
+    await writeFile(path, bytes, { flag: 'wx', mode: 0o600 })
+    await ctx.db
+      .transaction(async (tx) => {
+        await lockWritableProject(tx, a, p)
+        await tx.rows(sql`INSERT INTO attachments(id,workspace_id,project_id,filename,mime_type,size_bytes,storage_path,created_by)
+          VALUES(${id},${a.workspaceId},${p},${filename},${detect(bytes, filename).mime},${bytes.length},${storage(id)},${a.user.id})`)
+      })
+      .catch(async (error) => {
+        await unlink(path)
+        throw error
+      })
+  } finally {
+    await dir?.close()
+  }
+  return { id, filename }
+}
+
+/** A copy that was made for something that never came about. */
+export async function dropProjectFile(ctx: Context, a: Actor, p: string, id: string) {
+  const text = sql`${'%' + id + '%'}`
+  const gone = await ctx.db.transaction(async (tx) => {
+    await lockWritableProject(tx, a, p)
+    const used = await tx.one(sql`SELECT 1 FROM issue_details WHERE links_json LIKE ${text}
+      UNION ALL SELECT 1 FROM document_assets WHERE attachment_id=${id}
+      UNION ALL SELECT 1 FROM board_cards WHERE project_id=${p} AND payload_json LIKE ${text}`)
+    if (used) return
+    return tx.one(sql`DELETE FROM attachments WHERE id=${id} AND project_id=${p} AND message_id IS NULL
+      AND storage_path=${storage(id)} RETURNING id`)
+  })
+  if (gone) await unlink(join(ctx.dataRoot, 'project-files', storage(id))).catch(() => {})
+}
+
 export async function projectText(ctx: Context, row: ProjectFile) {
   const bytes = await readProjectFile(ctx, row, 8192).catch(() => undefined)
   if (!bytes) return
@@ -134,7 +179,7 @@ async function addCompanionFile(ctx: Context, req: FastifyRequest) {
     .strictObject({ requestId: z.uuid(), area: z.string().optional() })
     .parse(req.query)
   const { filename, bytes } = await companionUpload(req)
-  const { actor } = await access(ctx, req, '나만 보는 자료 추가')
+  const { actor } = await access(ctx, req, tr('Add material only you see'))
   if (initial.user.id !== actor.user.id) fail(403, 'forbidden')
   const userId = actor.user.id
   const cardId =
@@ -215,8 +260,8 @@ export function installFiles(ctx: Context) {
     // Keep both access checks. Route notices for editor blobs to the same
     // surface as document edits so a late notice cannot replace a recovery hint.
     const action: DeskAction = Object.hasOwn(req.query ?? {}, 'documentAsset')
-      ? { action: 'document.edit', label: '문서에 파일 추가' }
-      : '프로젝트에 파일 추가'
+      ? { action: 'document.edit', label: tr('Add a file to the document') }
+      : tr('Add a file to the project')
     const { actor, projectId, workspaceId } = await access(ctx, req, action)
     const { documentAsset } = z.object({ documentAsset: blobKey.optional() }).parse(req.query)
     const part = await req.file()

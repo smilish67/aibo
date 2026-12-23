@@ -7,6 +7,7 @@ import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly'
 import { gfmStrikethroughCjkFriendly } from 'micromark-extension-cjk-friendly-gfm-strikethrough'
 import { gfmTable } from 'micromark-extension-gfm-table'
 import { gfmTaskListItem } from 'micromark-extension-gfm-task-list-item'
+import { tr } from '@aibo/words'
 
 // Documents and memos read the same on the canvas as when they are open. This
 // draws text only: no markup, no images from the web, no address that acts.
@@ -76,7 +77,7 @@ function draw(node: any, source: string): View {
         )
         return task
           ? html`<li class="task" ?data-done=${item.checked}>
-              <em role="img" aria-label=${item.checked ? '끝남' : '남음'}></em>
+              <em role="img" aria-label=${item.checked ? tr('Ticked') : tr('Not ticked')}></em>
               <div>${body}</div>
             </li>`
           : html`<li>${body}</li>`

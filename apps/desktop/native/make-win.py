@@ -18,7 +18,9 @@ ARCHIVE = f'electron-v{VERSION}-win32-x64.zip'
 # Pinned independently of the download, from the npm-locked Electron checksums.json.
 DIGEST = '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3'
 APP = 'resources/app/'
-FILES = ('main.cjs', 'orca.cjs', 'policy.cjs', 'ORCA-LICENSE.txt')
+FILES = ('main.cjs', 'orca.cjs', 'policy.cjs', 'words.cjs', 'ORCA-LICENSE.txt')
+# How to begin, in every language of the app. English is the one without a mark.
+GUIDES = {'en': 'START.txt', 'ko': 'START-KO.txt', 'ja': 'START-JA.txt', 'zh': 'START-ZH.txt'}
 PRELOADS = ('desktop-preload.cjs', 'web-preload.cjs', 'terminal-preload.cjs')
 # The rest of this folder belongs to the edition with its own Core.
 LOCAL = (*sorted(file.name for file in HERE.glob('*.cjs') if file.name not in (*FILES, *PRELOADS)),
@@ -118,7 +120,7 @@ def add_local(add):
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(dist / 'aibo-source.zip') as src:
         stage = Path(tmp)
         (stage / '.aibo-staging').write_text('local')
-        prefixes = ('apps/core/', 'packages/protocol/', 'packages/adapters/', 'apps/desktop/native/')
+        prefixes = ('apps/core/', 'packages/protocol/', 'packages/adapters/', 'packages/words/', 'apps/desktop/native/')
         for path in src.namelist():
             name = path.removeprefix('aibo/')
             if not name.startswith(prefixes) and name not in ('package-lock.json', 'package.json'):
@@ -130,13 +132,13 @@ def add_local(add):
             dest = stage / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(src.read(path))
-        for name in (*FILES, *LOCAL, *PRELOADS, 'stage.mjs', 'make-win.py', 'LOCAL-KO.txt', 'package.json', 'package-lock.json'):
+        for name in (*FILES, *LOCAL, *PRELOADS, 'stage.mjs', 'make-win.py', *(f'guide/local.{key}.txt' for key in GUIDES), 'package.json', 'package-lock.json'):
             entry = 'aibo/apps/desktop/native/' + name
             if entry not in src.namelist() or src.read(entry) != (HERE / name).read_bytes():
                 raise SystemExit('Index the native sources and rebuild the desktop.')
         subprocess.run(['npm', 'ci', '--omit=dev', '--omit=optional', '--ignore-scripts',
                         '--no-fund', '--no-audit', '--workspace=@aibo/core',
-                        '--workspace=@aibo/protocol', '--workspace=@aibo/adapters'],
+                        '--workspace=@aibo/protocol', '--workspace=@aibo/adapters', '--workspace=@aibo/words'],
                        cwd=stage, check=True)
         subprocess.run(['node', HERE / 'stage.mjs', stage], check=True)
         for folder in ('apps', 'node_modules', 'packages'):
@@ -153,9 +155,9 @@ def add_local(add):
             # Only this private edition lacks a remote runtime. Its UI hint
             # has no effect on the server policy or the window sandbox.
             if file == dist / 'index.html':
-                if data.count(b'<html lang="ko">') != 1:
+                if data.count(b'<html lang="en">') != 1:
                     raise SystemExit('Unexpected desktop entry. Check the local edition marker.')
-                data = data.replace(b'<html lang="ko">', b'<html lang="ko" data-aibo-edition="local">')
+                data = data.replace(b'<html lang="en">', b'<html lang="en" data-aibo-edition="local">')
             add(APP + file.relative_to(root).as_posix(), data)
     for path in LOCAL:
         add(APP + path, (HERE / path).read_bytes())
@@ -213,8 +215,9 @@ def build(local):
             manifest.update(aiboLocal=True, name='aibo-local-review', productName='AiboLocalReview',
                             license='AGPL-3.0-only')
         add(APP + 'package.json', json.dumps(manifest).encode())
-        guide = HERE / ('LOCAL-KO.txt' if local else 'START-KO.txt')
-        add('START-KO.txt', guide.read_text(encoding='utf-8').encode('utf-8-sig'))
+        for key, name in GUIDES.items():
+            guide = HERE / f'guide/{"local" if local else "client"}.{key}.txt'
+            add(name, guide.read_text(encoding='utf-8').encode('utf-8-sig'))
         add('LICENSE-Aibo.txt', (HERE.parents[2] / 'LICENSE').read_text(encoding='utf-8').encode())
 
     with zipfile.ZipFile(temporary) as bundle:
@@ -223,6 +226,7 @@ def build(local):
         if local:
             required.update(APP + name for name in (
                 *LOCAL, 'preload.cjs', 'node_modules/node-pty/prebuilds/win32-x64/conpty.node', 'apps/core/src/main.js', 'node_modules/@aibo/protocol/src/index.js',
+                'node_modules/@aibo/words/src/all.js',
                 'apps/desktop/dist/index.html', 'apps/desktop/dist/aibo-source.zip',
                 'apps/desktop/dist/notices.txt', 'apps/mobile/dist/index.html', 'apps/mobile/dist/sw.js',
                 *(f'node_modules/@xterm/{name}/{path}' for name, path in SCREENS.items())))

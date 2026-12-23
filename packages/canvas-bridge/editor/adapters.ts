@@ -10,6 +10,7 @@ import {
 import { createAssetsArchive } from '@blocksuite/affine/widgets/linked-doc'
 import { webLink } from './url.ts'
 import type { Store } from '@blocksuite/store'
+import { Told, tr } from '@aibo/words'
 import { maxFileSize, pageNote } from './document.ts'
 
 function offlineHtml(file: string) {
@@ -55,7 +56,7 @@ function archiveName(input: unknown, used: Set<string>) {
       .normalize()
       .replace(/[\\/:*?"<>|\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '_')
       .replace(/^[ .]+|[ .]+$/g, '')
-      .slice(0, 72) || '첨부 파일'
+      .slice(0, 72) || tr('Attached files')
   const dot = safe.lastIndexOf('.')
   const base = dot > 0 ? safe.slice(0, dot) : safe
   const ext = dot > 0 ? safe.slice(dot) : ''
@@ -71,7 +72,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     const job = store.getTransformer([titleMiddleware(store.workspace.meta.docMetas)])
     try {
       const snapshot = job.docToSnapshot(store)
-      if (!snapshot) throw Error('문서를 변환할 수 없어요.')
+      if (!snapshot) throw new Told(tr("Can't convert the document."))
       // Keep both forms as a literal label in the export copy. In particular,
       // never follow a synced reference through the adapter's document CRUD.
       job.walk(snapshot, (block) => {
@@ -80,7 +81,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
         const meta = store.workspace.meta.docMetas.find(
           (doc) => doc.id !== store.id && doc.id === block.props.pageId
         )
-        const insert = meta ? meta.title || '제목 없음' : '접근할 수 없는 문서'
+        const insert = meta ? meta.title || tr('Untitled') : tr("A document you can't open")
         block.flavour = 'affine:paragraph'
         block.props = { type: 'text', text: { delta: [{ insert }] } }
         block.children = []
@@ -129,7 +130,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     for (const id of ids) {
       if (assets.has(id)) continue
       const blob = await store.blobSync.get(id)
-      if (!blob) throw Error('이미지를 불러오지 못했어요.')
+      if (!blob) throw new Told(tr("Couldn't load the picture."))
       assets.set(id, blob)
     }
     const type = 'text/' + format
@@ -140,7 +141,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     for (const { sourceId, name } of attachments) {
       lifetime.throwIfAborted()
       const blob = await store.blobSync.get(sourceId)
-      if (!blob) throw Error('첨부 파일을 불러오지 못했어요.')
+      if (!blob) throw new Told(tr("Couldn't load the attached file."))
       const filename = archiveName(name, names)
       await zip.folder('attachments').file(filename, blob)
       const path =
@@ -160,8 +161,11 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     if (links.length)
       body =
         format === 'html'
-          ? file.replace('</body>', () => '<h2>첨부 파일</h2><ul>' + links.join('') + '</ul></body>')
-          : file + '\n## 첨부 파일\n\n' + links.join('\n') + '\n'
+          ? file.replace(
+              '</body>',
+              () => '<h2>' + tr('Attachments') + '</h2><ul>' + links.join('') + '</ul></body>'
+            )
+          : file + '\n## ' + tr('Attachments') + '\n\n' + links.join('\n') + '\n'
     lifetime.throwIfAborted()
     await zip.file(format === 'markdown' ? 'index.md' : 'index.html', new Blob([body], { type }))
     return zip.generate()
@@ -172,7 +176,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
     if (store.readonly || lifetime.aborted || !isCurrentView()) return
     const job = store.getTransformer()
     try {
-      if (file.size > maxFileSize) throw Error('파일은 32MB까지 추가할 수 있어요.')
+      if (file.size > maxFileSize) throw new Told(tr('You can add files up to 32 MB.'))
       const Adapter = /\.html?$/i.test(file.name)
         ? HtmlAdapter
         : /\.txt$/i.test(file.name)
@@ -186,7 +190,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
         workspaceId: store.workspace.id,
         pageId: store.id
       })
-      if (!slice) throw Error('가져올 내용이 없어요.')
+      if (!slice) throw new Told(tr('There is nothing to bring in.'))
       lifetime.throwIfAborted()
       if (!isCurrentView()) return
       const note = pageNote(store)
@@ -200,7 +204,7 @@ export function conversions(store: Store, lifetime: AbortSignal) {
       for (const block of slice.content.flatMap((node) => node.children)) {
         lifetime.throwIfAborted()
         if (!(await job.snapshotToBlock(block, store, note.id)))
-          throw Error('일부 블록을 가져오지 못했어요.')
+          throw new Told(tr("Some blocks couldn't be brought in."))
         if (!isCurrentView()) return
       }
       if (blank && !first.text?.length && note.children.length > 1) store.deleteBlock(first)

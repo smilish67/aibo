@@ -225,8 +225,12 @@
 }
 .mr-question > div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+.mr-question button {
+  white-space: nowrap;
 }
 .mr-night header {
   display: flex;

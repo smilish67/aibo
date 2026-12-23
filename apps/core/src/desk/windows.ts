@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentChoice, Id, Label, type BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { embedded } from '../desktop/host.ts'
@@ -62,12 +63,16 @@ export async function pagesOnBoard(db: Query, actor: Actor, project: string) {
 
 /** What a card says about its session at the moment. */
 export function sessionLine(s: Pick<WorkSession, 'alive' | 'state' | 'kind'>) {
-  if (s.state === 'done') return '끝남'
+  if (s.state === 'done') return tr('Finished')
   if (!s.alive) return
-  if (s.state === 'working') return '일하는 중'
-  if (s.state === 'error') return '오류'
+  if (s.state === 'working') return tr('Working')
+  if (s.state === 'error') return tr('Error')
   if (s.state === 'blocked')
-    return s.kind === 'question' ? '질문 있음' : s.kind === 'auth' ? '로그인 필요' : '확인 필요'
+    return s.kind === 'question'
+      ? tr('Has a question')
+      : s.kind === 'auth'
+        ? tr('Login needed')
+        : tr('Needs you')
 }
 export function currentWindow(ctx: Context, actor: Actor, payload: BoardCard['payload']) {
   if (payload.window !== 'session') return payload
@@ -92,7 +97,8 @@ export async function putWindow(ctx: Context, actor: Actor, project: string, inp
       ...payload,
       refId: input.refId,
       areaId: known?.areaId ?? areaId,
-      title: known && (known.agent !== 'shell' || known.named) ? known.title : (tab?.title ?? '터미널'),
+      title:
+        known && (known.agent !== 'shell' || known.named) ? known.title : (tab?.title ?? tr('Terminal')),
       launch: tab?.launch ?? { agent: known?.agent ?? 'shell', model: known?.model }
     }
   } else if (input.window === 'page')
@@ -164,14 +170,14 @@ export function installWindows(ctx: Context) {
   const local = () => embedded() || fail(404, 'not_found')
   app.post(path, async (req) => {
     local()
-    const { actor, projectId } = await access(ctx, req, '캔버스에 꺼내기')
+    const { actor, projectId } = await access(ctx, req, tr('Taking it out on the canvas'))
     return putWindow(ctx, actor, projectId, WindowInput.parse(req.body))
   })
   // A page moves on by itself while someone reads. Its card remembers where, without
   // becoming a new version of the card that a person may be dragging.
   app.patch(path + '/:id', async (req) => {
     local()
-    const { actor, projectId } = await access(ctx, req, '캔버스의 웹 페이지')
+    const { actor, projectId } = await access(ctx, req, tr('Web page on the canvas'))
     const { id } = projectKeys.extend({ id: Id }).parse(req.params)
     const { url, title } = z.strictObject({ url: Address, title: Label }).parse(req.body)
     await ctx.db.transaction(async (tx) => {

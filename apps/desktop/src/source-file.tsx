@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ThemedToken } from 'shiki'
+import { tr } from '@aibo/words'
 import { Status, useHost } from './shared'
 import './source-file.css'
 
@@ -114,7 +115,7 @@ function useFile(query: string, active: boolean) {
       }
       timer = setTimeout(read, document.hidden ? 8000 : 1500)
     }
-    // What counts as changed also depends on the last commit, which leaves the file alone.
+    // Refresh immediately when returning to the window, even between polls.
     const update = () => void read(true)
     update()
     window.addEventListener('focus', update)
@@ -148,7 +149,7 @@ export function SourceFile({ path, url, active }: { path: string; url: string; a
   if (text === undefined)
     return (
       <div className="d-empty">
-        {file.data.large ? '너무 큰 파일이에요' : '글로 볼 수 없는 파일이에요'}
+        {file.data.large ? tr('This file is too large') : tr("This file can't be shown as text")}
       </div>
     )
   const plain = text.replace(/\r?\n$/, '').split(/\r?\n/)

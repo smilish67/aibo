@@ -1,7 +1,7 @@
 {
-  "name": "아이보",
-  "short_name": "아이보",
-  "lang": "ko",
+  "name": "Aibo",
+  "short_name": "Aibo",
+  "lang": "en",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

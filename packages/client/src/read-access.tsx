@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { post, RequestError, workspacePath, type InstructionProgress } from './transport.ts'
 import type { ShellProps } from './session.tsx'
 
@@ -8,11 +10,15 @@ type Policy = 'ask' | 'allow' | 'deny'
 type Decision = 'once' | 'skip' | 'allow' | 'deny'
 type Settings = { provider: string | null; binding: string; controls: Record<Category, Policy> }
 const path = '/assistant/read-access'
-const categories = { channel: '비공개 채널', file: '개인 파일', calendar: '일정' }
-const policies = { ask: '매번 묻기', allow: '계속 허용', deny: '계속 차단' }
+const categories = {
+  channel: tr('Private channel'),
+  file: tr('Personal files'),
+  calendar: tr('Calendar')
+}
+const policies = { ask: tr('Ask every time'), allow: tr('Always allow'), deny: tr('Always block') }
 const choices = {
-  once: '이번 요청만 허용',
-  skip: '이번만 거절',
+  once: tr('Allow this once'),
+  skip: tr('Not this time'),
   allow: policies.allow,
   deny: policies.deny
 }
@@ -22,7 +28,7 @@ export type ReadRequest = {
   owner: string
   slot: string
   turn: string
-  status: 'waiting' | 'sending' | 'failed' | 'expired'
+  status: 'waiting' | 'sending' | 'failed'
   decide: (decision: Decision) => void
 }
 
@@ -45,17 +51,11 @@ export function useReadRequests({ client, workspace, user, deviceId }: ShellProp
     const controller = new AbortController()
     active.current.set(frame.id, { turn, controller })
     const { signal } = controller
-    const expires = Date.parse(frame.expiresAt)
     let sending = false
     const change = (status: ReadRequest['status']) =>
       set((rows) => rows.map((row) => (row.frame === frame ? { ...row, status } : row)))
-    function expire() {
-      controller.abort()
-      change('expired')
-    }
     async function decide(decision: Decision) {
       if (sending || signal.aborted) return
-      if (Date.now() >= expires) return expire()
       sending = true
       change('sending')
       try {
@@ -69,20 +69,21 @@ export function useReadRequests({ client, workspace, user, deviceId }: ShellProp
         )
         if (result?.ok !== true) throw Error('unconfirmed')
         if (signal.aborted) return
-        controller.abort()
-        set((rows) => rows.filter((row) => row.frame !== frame))
+        settle(frame.id)
       } catch (error) {
         if (signal.aborted) return
-        if ((error instanceof RequestError && error.status === 404) || Date.now() >= expires)
-          return expire()
+        // The request behind it has ended.
+        if (error instanceof RequestError && error.status === 404) return settle(frame.id)
         sending = false
         change('failed')
       }
     }
     set((rows) => [...rows, { frame, owner, slot, turn, status: 'waiting', decide }])
-    if (Date.now() >= expires) return expire()
-    const timer = window.setTimeout(expire, expires - Date.now())
-    signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  }
+  /** It waits for the person as long as it takes, and goes once it is answered or the request ends. */
+  function settle(id: string) {
+    active.current.get(id)?.controller.abort()
+    set((rows) => rows.filter((row) => row.frame.id !== id))
   }
   function finish(turn: string) {
     for (const [id, entry] of active.current) {
@@ -94,19 +95,18 @@ export function useReadRequests({ client, workspace, user, deviceId }: ShellProp
       rows.some((row) => row.turn === turn) ? rows.filter((row) => row.turn !== turn) : rows
     )
   }
-  return { requests: requests.filter((row) => row.owner === owner), receive, finish }
+  return { requests: requests.filter((row) => row.owner === owner), receive, settle, finish }
 }
 
 export function ReadPrompt({ request, question }: { request: ReadRequest; question?: string }) {
   const { frame, status, decide } = request
   const category = categories[frame.category]
-  if (status === 'expired') return <small role="status">{category} 공유 요청이 만료됐어요.</small>
   return (
     <div
       className="d-read-prompt"
       data-aibo-consent={request.turn}
       role="group"
-      aria-label={category + ' 원문 공유'}
+      aria-label={tr('Share the original: {category}', { category })}
     >
       {question && (
         <div className="d-truncate" title={question}>
@@ -114,11 +114,18 @@ export function ReadPrompt({ request, question }: { request: ReadRequest; questi
         </div>
       )}
       <div>
-        <b>{frame.subject}</b>, 필요한 만큼 <b>{frame.provider}</b>에 보낼까요?
+        {rich('Send {subject} to {provider}, only as much as needed?', {
+          subject: <b>{frame.subject}</b>,
+          provider: <b>{frame.provider}</b>
+        })}
       </div>
-      <div className="d-read-hint">‘계속’을 고르면 기억해요. 모델 설정에서 바꿀 수 있어요.</div>
-      {status === 'sending' && <div role="status">선택을 전달하고 있어요…</div>}
-      {status === 'failed' && <div role="alert">선택을 확인하지 못했어요. 다시 선택해 주세요.</div>}
+      <div className="d-read-hint">
+        {tr('“Always” is remembered. You can change it in the model settings.')}
+      </div>
+      {status === 'sending' && <div role="status">{tr('Passing on your choice…')}</div>}
+      {status === 'failed' && (
+        <div role="alert">{tr("Couldn't confirm your choice. Please choose again.")}</div>
+      )}
       <div className="d-read-actions">
         {(Object.keys(choices) as Decision[]).map((choice) => (
           <button
@@ -159,14 +166,15 @@ export function ReadAccessSettings({
       })
       if (controller.signal.aborted) return
       set(result)
-      if (change) tell(categories[change.category] + ' 설정을 저장했어요.')
+      if (change)
+        tell(tr('Saved the setting for {categories}.', { categories: categories[change.category] }))
     } catch {
       if (controller.signal.aborted) return
       set(undefined)
       tell(
         change
-          ? '저장 여부를 확인할 수 없어요. 현재 설정을 다시 불러오세요.'
-          : '현재 설정을 불러오지 못했어요.'
+          ? tr("Can't tell whether it was saved. Load the current settings again.")
+          : tr("Couldn't load the current settings.")
       )
     } finally {
       if (!controller.signal.aborted) {
@@ -184,8 +192,8 @@ export function ReadAccessSettings({
   }, [client, root, deviceId])
 
   return (
-    <section className="d-read-settings" aria-label="모델에 보내는 원문">
-      <h3>모델에 보내는 원문</h3>
+    <section className="d-read-settings" aria-label={tr('Originals sent to the model')}>
+      <h3>{tr('Originals sent to the model')}</h3>
       {data?.provider ? (
         <>
           <div>
@@ -216,15 +224,19 @@ export function ReadAccessSettings({
               </div>
             ))}
           </div>
-          <small>{data.provider}에 부탁한 일에 필요한 만큼만 보내요. 고르면 바로 적용돼요.</small>
+          <small>
+            {tr('Only what a task you gave {provider} needs is sent. Your choice applies right away.', {
+              provider: data.provider
+            })}
+          </small>
         </>
       ) : (
-        data && <p>저장된 대화 모델이 없어요.</p>
+        data && <p>{tr('No conversation model is saved.')}</p>
       )}
-      <div role="status">{busy ? (data ? '저장 중…' : '불러오는 중…') : message}</div>
+      <div role="status">{busy ? (data ? tr('Saving…') : tr('Loading…')) : message}</div>
       {!busy && !data && (
         <button type="button" onClick={() => void load()}>
-          다시 불러오기
+          {tr('Load again')}
         </button>
       )}
     </section>

@@ -274,8 +274,7 @@ test('Cold replay binds the original request after identity verification, and a 
       id: crypto.randomUUID(),
       category: 'file',
       provider: 'model',
-      subject: '공개 전 자료',
-      expiresAt: new Date(Date.now() + 60000).toISOString()
+      subject: '공개 전 자료'
     }
     return new Response(JSON.stringify(frame) + '\n', {
       headers: { 'content-type': 'application/x-ndjson' }

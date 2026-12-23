@@ -2,6 +2,7 @@
 // and while the person is somewhere else, a small picture of it stands beside Aibo.
 import { useEffect, useSyncExternalStore } from 'react'
 import { HandSight, post, projectPath, type HandNow } from '@aibo/client'
+import { tr } from '@aibo/words'
 import { scopeKey, scopePath } from './areas'
 import { useHost } from './shared'
 
@@ -71,7 +72,11 @@ export function HandCard({
     )
   }
   return (
-    <button className="st-sight" title={tabId ? '이 탭으로 가기' : title + ' 보기'} onClick={visit}>
+    <button
+      className="st-sight"
+      title={tabId ? tr('Go to this tab') : tr('See {title}', { title })}
+      onClick={visit}
+    >
       <HandSight path={at('/sight')} pause={300} zoom={2.1} />
     </button>
   )

@@ -16,6 +16,8 @@ import { usePC, VoiceSetup } from './machine'
 import { CharacterStudio, RequestError, post } from '@aibo/client'
 import { ChannelsView, IssuesView, WebLink } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
+import { locale, tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import {
   Empty,
   Status,
@@ -66,7 +68,7 @@ type Note = {
   createdAt: string
 }
 const date = (s: string) =>
-  s.length === 10 ? s : new Date(s).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
+  s.length === 10 ? s : new Date(s).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })
 export function useInbox() {
   const { root, writable, projects } = useHost()
   const [reauth, setReauth] = useState(false)
@@ -195,12 +197,12 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
             void h.ask(
               p,
               source.kind === 'issue'
-                ? (label ?? '이') + ' 이슈를 검토해 줘.'
-                : '이 스레드를 검토해 줘.',
+                ? tr('Please review {note}.', { note: label ?? tr('this issue') })
+                : tr('Please review this thread.'),
               [],
               { id: crypto.randomUUID(), delegation: source }
             )
-          } else h.notify('먼저 프로젝트를 선택하세요.')
+          } else h.notify(tr('Choose a project first.'))
         }
       : undefined,
     onBoard: h.writable
@@ -247,7 +249,8 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     case 'inbox':
     case 'apps':
     case 'arcadia':
-      if (!h.writable) return <p className="d-empty">워크스페이스 멤버만 확인할 수 있어요.</p>
+      if (!h.writable)
+        return <p className="d-empty">{tr('Only members of the workspace can see this.')}</p>
       if (route.section === 'inbox') return <Inbox queue={inbox} />
       if (route.section === 'apps') return <Apps />
       return localReview ? <MemoryRoom /> : <Arcadia />
@@ -272,11 +275,10 @@ function StageHeader({
       <span className="d-end" />
       {project && (filtered || projects.length > 1) && (
         <button aria-pressed={filtered} onClick={() => set(!filtered)}>
-          {filtered && <Check />}
-          {project.name}만 보기
+          {rich('Show only {note}{name}', { note: filtered && <Check />, name: project.name })}
         </button>
       )}
-      <button title="새로고침" onClick={reload}>
+      <button title={tr('Refresh')} onClick={reload}>
         <RefreshCw />
       </button>
     </header>
@@ -317,7 +319,7 @@ function Inbox({ queue }: { queue: Queue }) {
         current.areaId !== target.areaId
       ) {
         reload()
-        notify('이 요청의 세션을 더 이상 열 수 없어요.')
+        notify(tr("The session of this request can't be opened any more."))
         return
       }
       focus(current.projectId, current.anchorId, current.areaId)
@@ -327,19 +329,19 @@ function Inbox({ queue }: { queue: Queue }) {
   }
   function target(row: Approval | Challenge) {
     const { projectId } = row
-    if (!projectId) return '워크스페이스'
+    if (!projectId) return tr('Workspace')
     const name = names.get(projectId)
     if ('action' in row && row.action !== injection)
       return (
         <button type="button" onClick={() => focus(projectId)}>
-          {name} · 보드 열기
+          {tr('{name} · open board', { name })}
         </button>
       )
     const challenge = 'anchorId' in row ? row : queue.byApproval.get(row.id)
     if (!challenge || !Id.safeParse(challenge.areaId).success) return name
     return (
       <button type="button" onClick={(e) => void reveal(challenge, e.currentTarget)}>
-        {name} · 세션 보기
+        {tr('{name} · see session', { name })}
       </button>
     )
   }
@@ -347,20 +349,22 @@ function Inbox({ queue }: { queue: Queue }) {
     opening.current?.abort()
     run(
       () => submit(id, () => client.request(root + '/approvals/' + id, post({ decision }))),
-      decision === 'approve' ? '승인했어요.' : '거절했어요.'
+      decision === 'approve' ? tr('Approved.') : tr('Declined.')
     )
   }
   return (
     <div className="d-scroll">
       <div className="d-page d-overview">
-        <StageHeader title="받은 편지함" filtered={filtered} set={set} reload={reload} />
+        <StageHeader title={tr('Inbox')} filtered={filtered} set={set} reload={reload} />
         {(!pending || !codes) && <Status error={error} reload={reload} />}
         {pending && codes && !pending.length && !codes.length && (
           <Empty
             sign={<CircleCheck />}
-            title={filtered && queue.count ? '이 프로젝트에는 없어요' : '기다리는 일이 없어요'}
+            title={
+              filtered && queue.count ? tr('Nothing in this project') : tr('Nothing is waiting for you')
+            }
           >
-            <p>허락이 필요한 일이 생기면 여기에 모여요.</p>
+            <p>{tr('When something needs your OK, it shows up here.')}</p>
           </Empty>
         )}
         {pending?.map((a) => (
@@ -369,18 +373,18 @@ function Inbox({ queue }: { queue: Queue }) {
             <div>
               <b>{a.label}</b>
               <small>
-                {target(a)} · {date(a.expiresAt)}까지
+                {rich('{target} · until {date}', { target: target(a), date: date(a.expiresAt) })}
               </small>
             </div>
             <button className="d-end" disabled={busy.has(a.id)} onClick={() => decide(a.id, 'reject')}>
-              거절
+              {tr('Decline')}
             </button>
             <button
               className="d-primary"
               disabled={busy.has(a.id) || (a.action === injection && !queue.byApproval.has(a.id))}
               onClick={() => decide(a.id, 'approve')}
             >
-              승인
+              {tr('Approve')}
             </button>
           </div>
         ))}
@@ -399,30 +403,33 @@ function Inbox({ queue }: { queue: Queue }) {
               run(
                 () =>
                   submit(c.id, () => client.request('/api/auth/2fa/' + encodeURIComponent(c.id), init)),
-                '인증번호를 전달했어요.'
+                tr('Passed the code on.')
               )
             }}
           >
             <div>
               <b>{c.label}</b>
               <small>
-                {target(c)} · {date(c.expiresAt)}까지 · 이 기기에서 한 번만 입력할 수 있어요.
+                {rich('{target} · until {date} · it can be entered once, on this device.', {
+                  target: target(c),
+                  date: date(c.expiresAt)
+                })}
               </small>
             </div>
             <div className="d-row">
               <input
                 disabled={busy.has(c.id)}
-                aria-label="인증번호"
+                aria-label={tr('Sign-in code')}
                 inputMode="numeric"
                 pattern="[0-9]{6}"
                 maxLength={6}
                 type="password"
                 required
                 autoComplete="off"
-                placeholder="인증번호 6자리"
+                placeholder={tr('6-digit code')}
               />
               <button disabled={busy.has(c.id)} className="d-primary">
-                인증
+                {tr('Verify')}
               </button>
             </div>
           </form>
@@ -431,9 +438,13 @@ function Inbox({ queue }: { queue: Queue }) {
           !localReview &&
           (queue.loginChanged ? (
             <div className="d-row">
-              <p role="status">로그인 상태가 변경됐어요. 이전 계정의 일정과 문서를 숨겼어요.</p>
+              <p role="status">
+                {tr(
+                  'You are logged in differently now. The events and documents of the other account are hidden.'
+                )}
+              </p>
               <button onClick={() => location.reload()}>
-                <RefreshCw /> 페이지 새로고침
+                <RefreshCw /> {tr('Reload the page')}
               </button>
             </div>
           ) : (
@@ -443,12 +454,17 @@ function Inbox({ queue }: { queue: Queue }) {
     </div>
   )
 }
-const periods = { today: '오늘', tomorrow: '내일', week: '이번 주', nextWeek: '다음 주' }
+const periods = {
+  today: tr('Today'),
+  tomorrow: tr('Tomorrow'),
+  week: tr('This week'),
+  nextWeek: tr('Next week')
+}
 type Period = keyof typeof periods
 type Agenda = { timeZone: string; from: string; until: string; items: Appointment[] }
 
 // Date-only values are civil days. Only instants belong on the server's clock.
-const civil = new Intl.DateTimeFormat('ko-KR', { timeZone: 'UTC', dateStyle: 'long' })
+const civil = new Intl.DateTimeFormat(locale(), { timeZone: 'UTC', dateStyle: 'long' })
 function days(start: string, until: string) {
   const first = civil.format(Date.parse(start))
   const last = civil.format(Date.parse(until) - 1)
@@ -456,10 +472,10 @@ function days(start: string, until: string) {
 }
 
 function CalendarEvents({ timeZone, from, until, items }: Agenda) {
-  const day = new Intl.DateTimeFormat('ko-KR', { timeZone, dateStyle: 'long' })
-  const clock = new Intl.DateTimeFormat('ko-KR', { timeZone, timeStyle: 'short' })
+  const day = new Intl.DateTimeFormat(locale(), { timeZone, dateStyle: 'long' })
+  const clock = new Intl.DateTimeFormat(locale(), { timeZone, timeStyle: 'short' })
   function when({ start, end }: Appointment) {
-    if (start.length === 10) return days(start, end) + ' 종일'
+    if (start.length === 10) return tr('{days}, all day', { days: days(start, end) })
     const a = Date.parse(start)
     const b = Date.parse(end)
     const last = day.format(a) === day.format(b) ? '' : day.format(b) + ' '
@@ -470,7 +486,7 @@ function CalendarEvents({ timeZone, from, until, items }: Agenda) {
       <small tabIndex={-1} data-aibo-google="">
         {days(from, until)} · {timeZone}
       </small>
-      {!items.length && <p>예정된 일정이 없어요.</p>}
+      {!items.length && <p>{tr('Nothing planned.')}</p>}
       {items.map((event) => (
         <div className="d-card" key={event.id}>
           {webUrl(event.url) ? <WebLink href={webUrl(event.url)}>{event.title}</WebLink> : event.title}
@@ -551,27 +567,30 @@ function Google({
   useEffect(() => {
     if (!connect && events.data && files.data) setReauth(false)
   }, [connect, events.data, files.data, setReauth])
-  if (network !== 'online') return <p role="status">연결되면 Google 일정을 다시 불러와요.</p>
+  if (network !== 'online')
+    return <p role="status">{tr('Your Google events load again once connected.')}</p>
   if (changed) return null
   if (connect || unconfigured) {
     return (
       <section>
         <h3 className="d-row">
           <CalendarDays />
-          Google 캘린더 및 Drive
+          {tr('Google Calendar and Drive')}
         </h3>
         <div className="d-row">
           <p>
-            {connect ? 'Google 계정을 연결해 일정과 최근 문서를 확인하세요.' : failure(events.error)}
+            {connect
+              ? tr('Connect your Google account to see your events and recent documents.')
+              : failure(events.error)}
           </p>
           {connect ? (
             <a href="/api/google/start" data-aibo-google="">
-              Google 계정 연결
+              {tr('Connect a Google account')}
             </a>
           ) : (
             <button data-aibo-google="" onClick={reload}>
               <RefreshCw />
-              다시 시도
+              {tr('Try again')}
             </button>
           )}
         </div>
@@ -582,8 +601,8 @@ function Google({
     <>
       <div className="d-row">
         <CalendarDays />
-        <h3>Google 캘린더</h3>
-        <div className="d-row d-end" role="group" aria-label="일정 기간">
+        <h3>{tr('Google Calendar')}</h3>
+        <div className="d-row d-end" role="group" aria-label={tr('Period')}>
           {(Object.keys(periods) as Period[]).map((key) => (
             <button key={key} aria-pressed={key === period} onClick={() => change(key)}>
               {periods[key]}
@@ -594,15 +613,15 @@ function Google({
       {events.data ? <CalendarEvents {...events.data} /> : <Status {...events} reload={reload} />}
       <div className="d-row">
         <File />
-        <h3>최근 Drive 문서</h3>
-        <button className="d-end" title="Drive 새로고침" onClick={reload}>
+        <h3>{tr('Recent Drive documents')}</h3>
+        <button className="d-end" title={tr('Refresh Drive')} onClick={reload}>
           <RefreshCw />
         </button>
       </div>
       {!files.data ? (
         <Status {...files} reload={reload} />
       ) : !files.data.length ? (
-        <p>최근 문서가 없어요.</p>
+        <p>{tr('No recent documents.')}</p>
       ) : (
         files.data.map((f) => (
           <div key={f.id} className="d-card d-row">
@@ -618,7 +637,7 @@ function Google({
                 }
               >
                 <Pin />
-                보드에 참조
+                {tr('Refer to it on the board')}
               </button>
             )}
           </div>
@@ -633,9 +652,10 @@ function savedRules(content: string, names: Map<string, string>, projectId: stri
   const rules: string[] = []
   for (const line of content.split('\n')) {
     if (!line) continue
-    const match = /^- \[프로젝트 ([^\]]+)\] (.+)$/.exec(line)
+    // Rules of a project start with it. Earlier versions wrote the word in Korean.
+    const match = /^- \[(?:project|프로젝트) ([^\]]+)\] (.+)$/.exec(line)
     if (!match) {
-      if (!projectId && !line.startsWith('- [프로젝트')) rules.push(line)
+      if (!projectId && !/^- \[(?:project|프로젝트)/.test(line)) rules.push(line)
       continue
     }
     const [, id, rule] = match
@@ -692,13 +712,13 @@ function MorningQuestion({
         const path = root + '/arcadia/questions/' + encodeURIComponent(question.id)
         await client.request(path, post({ decision }))
         setResolved(true)
-        notify(decision === 'accept' ? '규칙으로 저장했어요.' : '질문을 넘겼어요.')
+        notify(decision === 'accept' ? tr('Saved as a rule.') : tr('Skipped the question.'))
       } catch (error) {
         if (error instanceof RequestError && error.code === 'evidence_changed') {
           setChanged(true)
         } else if (error instanceof RequestError && error.code === 'question_resolved') {
           setResolved(true)
-          notify('이미 처리한 질문이에요.')
+          notify(tr('This question was already handled.'))
         } else throw error
       } finally {
         setSaving(false)
@@ -711,28 +731,36 @@ function MorningQuestion({
     <article className="d-card d-stack d-request">
       <div className="d-row">
         <b>{project}</b>
-        <span className="d-state">{changed ? '근거 변경' : '승인 대기'}</span>
+        <span className="d-state">{changed ? tr('Source changed') : tr('Waiting for approval')}</span>
         <small className="d-end">{question.shownDate}</small>
       </div>
       <div className="d-proposal">{question.proposedRuleMd}</div>
       <div className="d-row">
         {changed ? (
-          <p role="alert">근거가 달라져 저장할 수 없어요. 최근 기록을 확인하고 이 질문을 넘겨 주세요.</p>
+          <p role="alert">
+            {tr(
+              "It can't be saved because its source changed. Look at the recent records and skip this question."
+            )}
+          </p>
         ) : (
-          <p>{evidence.length > 1 && '같은 요청이 반복됐어요. '}앞으로 이 규칙을 적용할까요?</p>
+          <p>
+            {tr('{note}Use this rule from now on?', {
+              note: evidence.length > 1 && tr('You asked for this several times. ')
+            })}
+          </p>
         )}
         <div className="d-row d-end">
           <button disabled={saving} onClick={() => decide('dismiss')}>
-            넘기기
+            {tr('Not now')}
           </button>
           <button disabled={saving || changed} className="d-primary" onClick={() => decide('accept')}>
-            규칙으로 저장
+            {tr('Save as a rule')}
           </button>
         </div>
       </div>
       {evidence.length > 0 && (
         <details>
-          <summary>근거 기록 {evidence.length}건 보기</summary>
+          <summary>{tr('See {count} {count/source/sources}', { count: evidence.length })}</summary>
           <ol className="d-records">
             {evidence.map((note) => (
               <li key={note.id}>
@@ -799,42 +827,42 @@ function Arcadia() {
   return (
     <div className="d-scroll">
       <div className="d-page d-overview">
-        <StageHeader title="아르카디아" filtered={filtered} set={set} reload={reload} />
+        <StageHeader title={tr('Arcadia')} filtered={filtered} set={set} reload={reload} />
         {error ? (
           <Status error={error} reload={reload} />
         ) : (
           <>
-            <section aria-label="아침 질문">
-              <h3>아침 질문</h3>
+            <section aria-label={tr('Morning question')}>
+              <h3>{tr('Morning question')}</h3>
               {!questions ? (
                 <Status reload={reload} />
               ) : !questions.length ? (
-                <p>새 질문이 없어요.</p>
+                <p>{tr('No new questions.')}</p>
               ) : (
                 questions.map(({ q: question, evidence, id }) => (
                   <MorningQuestion
                     key={question.id}
                     question={question}
-                    project={id ? names.get(id)! : '워크스페이스'}
+                    project={id ? names.get(id)! : tr('Workspace')}
                     evidence={evidence}
                     reload={reload}
                   />
                 ))
               )}
             </section>
-            <section aria-label="확인한 규칙">
-              <h3>확인한 규칙</h3>
+            <section aria-label={tr('Rules you confirmed')}>
+              <h3>{tr('Rules you confirmed')}</h3>
               {!rules ? (
                 <Status {...index} />
               ) : !rules.length ? (
-                <p>저장된 규칙이 없어요.</p>
+                <p>{tr('No rules saved.')}</p>
               ) : (
                 <ul className="d-records">
                   {rules.map((rule, i) => (
                     <li key={i} className="d-row">
                       <span className="d-state">
                         <Check />
-                        승인 완료
+                        {tr('Confirmed')}
                       </span>
                       <span>{rule}</span>
                     </li>
@@ -843,19 +871,19 @@ function Arcadia() {
               )}
             </section>
             {!scope && <Wiki path={path + '/wiki'} />}
-            <section aria-label="기록">
-              <h3>기록</h3>
+            <section aria-label={tr('Records')}>
+              <h3>{tr('Records')}</h3>
               {!notes ? (
                 <Status {...n} />
               ) : !notes.length ? (
-                <p>아직 기록이 없어요.</p>
+                <p>{tr('No records yet.')}</p>
               ) : (
                 <ol className="d-records">
                   {notes.map((v) => (
                     <li key={v.id}>
                       <div className="d-row">
-                        <b>{v.projectId ? names.get(v.projectId) : '워크스페이스'}</b>
-                        <small>{v.status === 'candidate' ? '규칙 후보' : '기록됨'}</small>
+                        <b>{v.projectId ? names.get(v.projectId) : tr('Workspace')}</b>
+                        <small>{v.status === 'candidate' ? tr('Possible rule') : tr('Recorded')}</small>
                         <time className="d-end" dateTime={v.createdAt}>
                           {date(v.createdAt)}
                         </time>
@@ -878,7 +906,7 @@ function Wiki({ path }: { path: string }) {
   return (
     <details className="d-wiki" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <BookOpen /> 위키 문서방 · 읽기 전용
+        <BookOpen /> {tr('Wiki rooms · read only')}
       </summary>
       {open && <WikiReader path={path} />}
     </details>
@@ -907,12 +935,16 @@ function WikiReader({ path }: { path: string }) {
       } else {
         const enabled = action === 'enable'
         await client.request(base, updated('PUT', { enabled }))
-        setMessage(enabled ? '이 문서방의 읽기를 허용했어요.' : '이 문서방의 읽기 허용을 해제했어요.')
+        setMessage(
+          enabled
+            ? tr('Reading this room is allowed now.')
+            : tr('Reading this room is no longer allowed.')
+        )
       }
     } catch (error) {
       setMessage(
         error instanceof RequestError && error.code === 'wiki_unavailable'
-          ? '연결된 문서방과 읽기 허용 여부, 문서 이름을 확인하세요.'
+          ? tr('Check the room, whether it may be read, and the name of the document.')
           : failure(error)
       )
     } finally {
@@ -921,11 +953,11 @@ function WikiReader({ path }: { path: string }) {
   }
   return (
     <div className="d-stack">
-      <p>기본값은 꺼짐이에요. 서버에 연결된 문서방만 읽을 수 있어요.</p>
+      <p>{tr('Off unless you turn it on. Only rooms connected to the server can be read.')}</p>
       <div className="d-row">
         <input
-          aria-label="문서방 ID"
-          placeholder="문서방 ID"
+          aria-label={tr('Room ID')}
+          placeholder={tr('Room ID')}
           value={room}
           disabled={busy}
           onChange={(e) => {
@@ -935,10 +967,10 @@ function WikiReader({ path }: { path: string }) {
           }}
         />
         <button disabled={busy || !validRoom} onClick={() => request('enable')}>
-          읽기 허용
+          {tr('Allow reading')}
         </button>
         <button disabled={busy || !validRoom} onClick={() => request('disable')}>
-          허용 해제
+          {tr('Stop allowing')}
         </button>
       </div>
       <form
@@ -949,8 +981,8 @@ function WikiReader({ path }: { path: string }) {
         }}
       >
         <input
-          aria-label="문서 이름"
-          placeholder="문서 이름 (.md 제외)"
+          aria-label={tr('Document name')}
+          placeholder={tr('Document name (without .md)')}
           value={name}
           disabled={busy}
           onChange={(e) => {
@@ -959,15 +991,17 @@ function WikiReader({ path }: { path: string }) {
             setContent(undefined)
           }}
         />
-        <button disabled={busy || !validRoom || !validName}>문서 열기</button>
+        <button disabled={busy || !validRoom || !validName}>{tr('Open document')}</button>
       </form>
       {((room && !validRoom) || (name && !validName)) && (
         <small>
-          영문이나 숫자로 시작하고 영문, 숫자, 밑줄, 마침표, 콜론, 하이픈만 사용하세요. 최대 128자예요.
+          {tr(
+            'Start with a letter or digit, and use only letters, digits, underscores, dots, colons and hyphens. Up to 128 characters.'
+          )}
         </small>
       )}
-      {(message || busy) && <p role="status">{busy ? '처리 중…' : message}</p>}
-      {content !== undefined && <pre className="d-card">{content || '빈 문서예요.'}</pre>}
+      {(message || busy) && <p role="status">{busy ? tr('Working…') : message}</p>}
+      {content !== undefined && <pre className="d-card">{content || tr('This document is empty.')}</pre>}
     </div>
   )
 }
@@ -982,7 +1016,7 @@ function Apps() {
     <div className="d-scroll">
       <div className="d-page d-overview">
         <StageHeader
-          title="전역 앱"
+          title={tr('Apps')}
           filtered={filtered}
           set={set}
           reload={() => {
@@ -995,19 +1029,20 @@ function Apps() {
         ) : !apps.data.length ? (
           <Empty
             sign={<Blocks />}
-            title={filtered ? '이 프로젝트에는 없어요' : '필요한 도구를 말해 주세요'}
+            title={filtered ? tr('Nothing in this project') : tr('Say what tool you need')}
           >
             {!filtered && (
               <>
-                <p>때마다 알아서 도는 작은 앱으로 만들어 여기에 둘게요.</p>
+                <p>{tr("It becomes a small app that runs by itself when it's time, and lives here.")}</p>
                 <div>
-                  {['마감이 다가온 이슈를 챙겨 줘', '프로젝트가 얼마나 진행됐는지 보여 줘'].map(
-                    (words) => (
-                      <button key={words} onClick={() => suggest(words)}>
-                        {words}
-                      </button>
-                    )
-                  )}
+                  {[
+                    tr('Keep an eye on issues that are due soon'),
+                    tr('Show me how far the project is')
+                  ].map((words) => (
+                    <button key={words} onClick={() => suggest(words)}>
+                      {words}
+                    </button>
+                  ))}
                 </div>
               </>
             )}
@@ -1023,16 +1058,16 @@ function Apps() {
 function appStatus(status?: string | null) {
   switch (status) {
     case 'no_data':
-      return '정산 자료 없음'
+      return tr('No usage data')
     case 'ok':
-      return '정상'
+      return tr('Fine')
     case 'over_limit':
-      return '일일 한도 도달'
+      return tr('Daily limit reached')
     case 'error':
     case 'failed':
-      return '실행 실패'
+      return tr('Run failed')
     default:
-      return '결과 미확인'
+      return tr('Unknown result')
   }
 }
 
@@ -1049,12 +1084,15 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
   const metric = app.manifest.mobileSheet.widgets.find((w) => w.type === 'progress')?.key
   const empty =
     metric === 'progress_ratio'
-      ? '집계할 이슈가 없어요.'
+      ? tr('There are no issues to count.')
       : metric === 'deadline_ratio'
-        ? '마감일이 있는 미해결 이슈가 없어요.'
+        ? tr('No open issues have a due date.')
         : undefined
   const enabled = writable && app.enabled && !busy
-  const schedule = app.manifest.schedule.replace(/^\*\/(\d+) \* \* \* \*$/, '$1분마다')
+  const minutes = /^\*\/(\d+) \* \* \* \*$/.exec(app.manifest.schedule)?.[1]
+  const schedule = minutes
+    ? tr('Every {minutes} {minutes/minute/minutes}', { minutes })
+    : app.manifest.schedule
   function execute(tool: string) {
     setBusy(true)
     show(undefined)
@@ -1077,13 +1115,13 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
       <div className="d-row">
         <h3>{app.name}</h3>
         <small>v{app.manifest.version}</small>
-        <span className="d-end d-state">{app.enabled ? '사용 중' : '사용 중지'}</span>
+        <span className="d-end d-state">{app.enabled ? tr('On') : tr('Turned off')}</span>
       </div>
       <div className="d-row d-schedule">
-        <span>실행 주기 · {schedule}</span>
+        <span>{tr('Runs · {schedule}', { schedule })}</span>
         {app.lastRunAt ? (
           <>
-            <span>최근 실행 · {date(app.lastRunAt)}</span>
+            <span>{tr('Last run · {date}', { date: date(app.lastRunAt) })}</span>
             {!(empty && app.lastStatus === 'no_data') && (
               <b className={app.lastStatus === 'over_limit' ? 'd-warning' : undefined}>
                 {appStatus(app.lastStatus)}
@@ -1091,7 +1129,7 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
             )}
           </>
         ) : (
-          <span>{app.enabled ? '첫 예약 실행 대기 중' : '실행 기록 없음'}</span>
+          <span>{app.enabled ? tr('Waiting for its first run') : tr('Never ran')}</span>
         )}
       </div>
       {!kv.data ? (
@@ -1102,32 +1140,35 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
             return (
               <button key={i} disabled={!enabled} className="d-primary" onClick={() => execute(w.tool)}>
                 <Play />
-                {busy ? '실행 중…' : w.label}
+                {busy ? tr('Running…') : tr(w.label ?? '')}
               </button>
             )
           const v = kv.data![w.key]
           if (typeof v !== 'number' || !Number.isFinite(v))
             return (
               <p key={i}>
-                {w.label} ·{' '}
+                {tr(w.label ?? '')} ·{' '}
                 {w.key === 'spend_ratio'
-                  ? '오늘 정산 자료를 기다리고 있어요.'
+                  ? tr("Waiting for today's usage data.")
                   : empty && !app.lastRunAt
-                    ? '아직 확인하지 않았어요.'
-                    : empty || '값을 확인할 수 없어요.'}
+                    ? tr('Not checked yet.')
+                    : empty || tr("Can't read the value.")}
               </p>
             )
           if (w.type === 'progress')
             return (
               <label key={i}>
-                {w.label} {Math.round(v * 100)}%
+                {tr(w.label ?? '')} {Math.round(v * 100)}%
                 <progress value={Math.min(v, 1)} max={1} />
               </label>
             )
           return (
             <Slider
               key={w.key + v}
-              label={w.label || (w.key === 'daily_limit_usd' ? '일일 한도 (USD)' : w.key)}
+              label={
+                (w.label && tr(w.label)) ||
+                (w.key === 'daily_limit_usd' ? tr('Daily limit (USD)') : w.key)
+              }
               value={v}
               {...{ min: w.min, max: w.max, step: w.step }}
               enabled={enabled}
@@ -1135,22 +1176,34 @@ function AppPanel({ app, refresh }: { app: App; refresh: () => void }) {
                 run(async () => {
                   await client.request(path + '/kv', updated('PATCH', { [w.key]: value }))
                   kv.reload()
-                }, '설정을 저장했어요.')
+                }, tr('Settings saved.'))
               }
             />
           )
         })
       )}
-      {error && <p role="alert">실행 결과를 확인하지 못했어요. {error}</p>}
+      {error && <p role="alert">{tr("Couldn't get the result. {error}", { error })}</p>}
       {result && !(empty && result.status === 'no_data') && (
         <pre role="status">
-          직접 실행 결과 · {result.status ? appStatus(result.status) : '실행 완료'}
-          {typeof result.done === 'number' &&
-            typeof result.total === 'number' &&
-            result.total > 0 &&
-            ` · ${result.total}건 중 ${result.done}건 ${metric === 'deadline_ratio' ? '기한 내' : '완료'}`}
-          {typeof result.totalUsd === 'number' && ` · 사용액 ${result.totalUsd}달러`}
-          {typeof result.daily_limit_usd === 'number' && ` · 한도 ${result.daily_limit_usd}달러`}
+          {tr('Your run · {note}{note2}{note3}{note4}', {
+            note: result.status ? appStatus(result.status) : tr('Run finished'),
+            note2:
+              typeof result.done === 'number' &&
+              typeof result.total === 'number' &&
+              result.total > 0 &&
+              ' ' +
+                tr('· {done} of {total} {note}', {
+                  total: result.total,
+                  done: result.done,
+                  note: metric === 'deadline_ratio' ? tr('on time') : tr('Done')
+                }),
+            note3:
+              typeof result.totalUsd === 'number' &&
+              ' ' + tr('· ${totalUsd} used', { totalUsd: result.totalUsd }),
+            note4:
+              typeof result.daily_limit_usd === 'number' &&
+              ' ' + tr('· limit ${dailylimitusd}', { dailylimitusd: result.daily_limit_usd })
+          })}
         </pre>
       )}
     </section>
@@ -1185,7 +1238,7 @@ function Slider({
         />
       </label>
       <button disabled={!enabled || next === value} onClick={() => save(next)}>
-        저장
+        {tr('Save')}
       </button>
     </div>
   )

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { operator } from '../desktop/host.ts'
 import { PcError, pcOf } from '../desktop/pc.ts'
@@ -25,7 +26,7 @@ export const handTools = {
         .trim()
         .min(1)
         .max(120)
-        .describe('What they have to do, in one short polite Korean sentence')
+        .describe('What they have to do, in one short polite sentence')
     })
   }
 } as const
@@ -91,7 +92,7 @@ export function hands(ctx: Context) {
         tier: 1,
         ...(p ? { projectId: p } : {}),
         action: inApp ? 'desktop.app' : 'browser.tab',
-        label: inApp ? '이 PC의 프로그램 쓰기' : '이 PC의 웹 페이지 쓰기'
+        label: inApp ? tr('Use programs on this PC') : tr('Use web pages on this PC')
       })
       const { reasons } = inApp ? app! : page
       try {

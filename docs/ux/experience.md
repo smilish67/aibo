@@ -1,62 +1,62 @@
-# 아이보에서 좋은 경험이란
+# What a good experience in Aibo is
 
-크리스와 같은 자료를 보며 이야기하고, 맡긴 일이 어디까지 왔는지 그 자리에서 확인하고, 다음에 이어서 한다. 사용자가 만든 캐릭터를 바꾸거나 브레인을 바꿔도 함께 만든 문서와 도구, 사용자가 승인한 결정은 남는다.
+You talk with Kurisu about the same material, see on the spot how far the work you gave away has come, and go on another time. When you change the character or the model, the documents and tools you made together and the decisions you confirmed stay.
 
-이 문서는 제품 판단을 위한 초안이다. [사용자 UX 규칙](../UX-RULES.md)의 금지 사항과 [인수 명세](../AIBO-HANDOVER-SPEC.md)를 적용한 뒤 남는 선택에 쓰인다. 아래의 예는 사용자에게 보이는 고정 문구나 기본 데이터로 넣지 않는다. 실제 지원 범위는 기능별 근거와 검수 결과에 표시한다.
+This is a draft for deciding about the product. It is for the choices that are left after the prohibitions of [the UX rules](../UX-RULES.md) and [the handover](../AIBO-HANDOVER-SPEC.md) have been applied. The examples below never go into the app as fixed texts or sample data. What is really supported stands with the evidence and test results of each feature.
 
-## 첫 질문은 ‘사용자가 무엇을 하던 중인가’
+## First ask what the person was doing
 
-| 상황 | 자연스러운 다음 행동 | 길을 잃었다는 신호 |
-| --- | --- | --- |
-| 눈앞의 한 메시지를 일로 남긴다 | 그 메시지에서 이슈로 만들고 원문과 이슈를 양쪽에서 다시 찾는다. 프로젝트를 추측해야 할 때만 묻는다. | 대화를 복사해 이슈 작성 창에 붙인다. 뒤로 가면 입력하던 답글이 사라진다. |
-| 누가 왜 이 날짜를 바꿨는지 본다 | 같은 이슈의 상세, 댓글, 이력과 연결된 대화를 확인한다. 일정을 옮기면 표와 달력도 함께 바뀐다. | 뷰마다 다시 검색한다. 화면에 같은 일이 서로 다른 상태로 남아 있다. |
-| 회의 중 메모에 구조가 필요해진다 | 제목에서 Enter로 바로 본문을 쓴다. 같은 문서를 캔버스로 바꾸고 정리한 뒤 다시 글을 잇는다. | 새 캔버스를 만들고 복제한다. 도형, 첨부, 링크가 돌아오지 않는다. |
-| 검토할 자료를 크리스에게 맡긴다 | 무엇을 함께 보낼지 확인하고 요청한다. 요청한 곳에서 출발해 실제 담당 세션과 결과를 열 수 있다. | 사용자가 세션, 결과물, 에이전트 이름을 미리 만들어야 한다. |
-| 이동 중 중요한 요청을 확인한다 | 목소리와 짧은 안내가 중심이다. 승인할 일의 대상과 효과를 보고 결정하고 원래 화면으로 돌아온다. | 로그인이나 승인 때문에 원격 브라우저 전체를 조작한다. |
-| 내일 같은 결정을 다시 묻는다 | 확인한 결론, 근거, 적용 범위를 함께 연다. 근거가 바뀌었으면 영향과 제안을 구분해 보여 준다. | 추측이 확정 사실처럼 남는다. 사용자가 메모리를 직접 분류해야 한다. |
+| Situation                            | A natural next step                                                                                                                                    | A sign of being lost                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Keep one message as something to do  | Make an issue from that message, and find both from either side again. Ask only when the project would be a guess.                                     | Copying the conversation into a form. Going back loses the answer you were typing. |
+| See who changed this date and why    | Look at the detail, comments, history and linked conversation of one issue. When a date moves, table and calendar move too.                            | Searching again in every view. The same thing stands on the screen in two states.  |
+| A note in a meeting needs structure  | From the title, Enter goes right into the text. Turn the same document into a canvas, arrange it, and go on writing.                                   | Making a new canvas and copying. Shapes, attachments and links don't come back.    |
+| Have Kurisu look at material         | See what goes along, and ask. From where you asked, open the session in charge and its result.                                                         | Having to make sessions, results and names of agents first.                        |
+| Check something important on the way | Voice and a short word are at the centre. See what is to be approved and what it does, decide, and go back to where you were.                          | Having to steer a whole remote browser because of a sign-in or an approval.        |
+| Ask about the same decision tomorrow | Open the conclusion, its evidence and how far it applies together. If the evidence has changed, show what that means and what is proposed, kept apart. | A guess stays as if it were a fact. Having to file memories yourself.              |
 
-## 위치와 주의
+## Place and attention
 
-- **왼쪽은 내가 찾아가는 곳이다.** 작업공간 공통 메뉴는 프로젝트를 바꿔도 순서와 의미가 같다. 프로젝트를 한 번만 나열한다. 같은 프로젝트를 다른 제목으로 복제하거나 ‘아이보에게 부탁’으로 대화 진입점을 이중화하지 않는다.
-- **가운데는 지금 하는 일이다.** 첫 탭은 프로젝트의 보드다. 문서와 캔버스는 같은 자료를 다르게 보는 방법이다. 전역 화면은 가운데를 온전히 쓰고 제목과 돌아갈 곳을 보인다. 작은 팝업, 선택, 상세, 전역 화면 순으로 Esc의 소유자를 한 곳씩 정한다. 한글 조합 중 Esc와 Enter를 작업 명령으로 가로채지 않는다.
-- **오른쪽은 내 동료다.** 캐릭터는 말을 걸고 결과를 알려 주는 주체다. 현재 위치, 실제로 공유하는 자료와 읽을 수 없는 내용을 구분한다. 빈 선택 수나 내부 객체 이름을 상시 표시하지 않는다. 작업 중에는 중단과 복귀에 필요한 정보가 먼저다.
-- **입력란에서 보낼 곳을 안다.** 채널, 스레드 답글, 개인 메시지, 동료에게 할 말을 구분한다. 화면에 대상이 보이지 않으면 키보드로도 그곳에 보낼 수 없어야 한다. 오른쪽 대화와 채널 사이에 원문을 자동 복사하지 않는다.
+- **The left is where I go looking.** The common menu keeps its order and meaning in every project. A project is listed once. It isn't doubled under another title, and there is no second entry such as “Ask Aibo” for talking.
+- **The centre is what I am doing now.** The first tab is the board of the project. Document and canvas are two ways to look at the same material. A global screen takes the whole centre and shows its title and the way back. Esc belongs to one place at a time: first a small popup, then a selection, a detail, a global screen. While Korean is being composed, Esc and Enter are never taken as commands.
+- **The right is my colleague.** The character speaks to me and brings results. It keeps apart where I am, what it really shares and what it can't read. It doesn't show the number of selected things when there are none, or names of internal objects. While it works, what I need to stop it or to come back comes first.
+- **I know where a text goes.** Channel, answer in a thread, personal message and word to a colleague are kept apart. If the target isn't on the screen, the keyboard can't send there either. Nothing is copied by itself between the conversation at the right and a channel.
 
-## 밀도와 리듬
+## Density and rhythm
 
-작업의 종류가 화면을 결정한다. 채널은 읽는 중인 글과 입력란을 가깝게 둔다. 대화가 한 건이면 채널 설명과 첫 글에서 바로 이어 쓴다. 글이 많아지면 읽던 위치와 새 글 경계가 중요해진다. 이슈 목록의 단위는 한 행이며 제목, 상태, 담당자를 눈으로 따라갈 수 있어야 한다. 문서의 본문 폭은 긴 문장을 읽기 편하게 유지하고, 캔버스는 남은 공간을 사용한다. 화면을 채우려고 위젯을 덧붙이지 않는다.
+The kind of work decides on the screen. A channel keeps what you read close to where you write. With a single message, you go on right from the description and that message. With many, the place where you were reading and where the new ones begin become important. The unit of a list of issues is a row, and the eye has to be able to follow title, state and assignee. The width of a document keeps long sentences easy to read, and the canvas uses the space that is left. Nothing is added just to fill the screen.
 
-자주 쓰는 동작은 내용 옆과 키보드 양쪽에서 찾게 한다. 답글과 선택 상태는 포인터를 치워도 보인다. 드물게 쓰는 설정은 해당 대상의 메뉴로 보낸다. 기호만 쓰는 버튼에는 동작을 설명하는 이름과 키보드 초점을 준다. 색 외에 글자나 아이콘으로 상태를 구별한다. 글자 잘림, 한글 줄바꿈, 긴 경로와 다중 선택을 좁은 폭에서도 확인한다.
+What is used often is found next to the content and on the keyboard. Answers and selections stay visible when the pointer moves away. Rare settings go into the menu of the thing they belong to. A button with only a sign gets a name that says what it does, and can be reached by keyboard. A state is recognised by words or a sign, not by colour alone. Cut-off letters, line breaks, long paths and selecting several things are checked in a narrow window as well.
 
-## 삭제한 사람에게 다시 승인을 요구하지 않는다
+## Never ask the person who deletes for approval again
 
-‘삭제’라는 글자만으로 승인 여부를 정할 수 없다. 먼저 누가 어떤 대상을 바꾸는지, 다른 사람이 이미 영향을 받는지, 그 뒤 무엇을 되돌릴 수 있는지 확인한다. 권한 검사는 서버가 매번 수행한다.
+The word “delete” alone doesn't decide whether something needs approval. First see who changes what, whether others are affected already, and what can be taken back afterwards. The server checks permissions every time.
 
-| 사람의 행동 | 화면에서 일어나야 할 일 | 검수에서 확인할 결과 |
-| --- | --- | --- |
-| 직접 이슈 하나를 지운다 | 보고 있던 목록에서 바로 사라진다. 삭제한 이슈의 키와 실행 취소가 한 번 나타난다. | 확인창과 승인 대기가 없다. 새로고침 후에도 프로젝트 휴지통에서 원래 이슈를 복원한다. 댓글과 파일, 채널의 연결도 돌아온다. |
-| 이슈를 보관한다 | 진행 목록에서 치우고 보관함에서 계속 찾는다. | 휴지통과 섞이지 않는다. 보관된 이슈를 삭제한 뒤 복원하면 원래 보관 상태로 돌아간다. |
-| 삭제한 라벨을 복원한다 | 원래 연결을 가능한 범위에서 복원한다. 충돌한 항목이 있으면 알려 준다. | 동료가 이후에 바꾼 분류를 덮지 않는다. 지난번 실행 취소로 다음번 삭제를 복원할 수 없다. |
-| 첨부 전송에 실패한 뒤 취소한다 | 해당 파일의 전송을 끝낸다. 본문은 계속 쓸 수 있다. | 재접속, 자동 저장, 다른 창의 수정이 취소한 파일을 전송하지 않는다. 다시 시도는 한 곳에만 있다. |
-| 에이전트에게 되돌릴 수 없는 외부 작업을 맡긴다 | 실행 전 대상, 범위와 효과를 알려 준다. 승인은 그 요청에만 적용한다. | 권한 경계표의 Tier 2는 승인 전에 수행하지 않는다. 거절, 만료, 대상 변경 후에는 이전 승인을 재사용하지 않는다. |
+| What a person does                                        | What has to happen on the screen                                                                               | What to check                                                                                                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Deletes one issue                                         | It disappears at once from the list. Its key and Undo appear once.                                             | There is no question and nothing waits for approval. After loading again, the original issue can be restored from the trash of the project. Comments, files and links to channels come back too. |
+| Archives an issue                                         | It leaves the active list and can still be found in the archive.                                               | It isn't mixed up with the trash. An archived issue that is deleted and restored is archived again.                                                                                              |
+| Restores a deleted label                                  | Brings back the old connections as far as possible, and says so when something clashes.                        | It doesn't overwrite what a colleague sorted differently since. An old undo can't restore the next deletion.                                                                                     |
+| Gives up on an attachment that failed                     | Ends sending that file. The text can still be written.                                                         | Neither connecting again nor saving nor a change in another window sends the file that was given up. There is one place to try again.                                                            |
+| Gives an agent something outside that can't be taken back | Before it runs, shows the target, how far it goes and what it does. The approval counts only for that request. | Tier 2 in the table of permissions isn't done before approval. After a refusal, a timeout or a changed target, an old approval is never used again.                                              |
 
-검수자는 같은 작업을 반복해 본다. 첫 삭제를 복원한 뒤 다시 삭제하고 이전 알림을 누르거나, 두 창에서 거의 동시에 복원해 본다. 창을 다시 열었을 때도 사용자에게 보인 결과와 서버 기록이 같아야 한다.
+Whoever tests it does the same thing twice. Restore the first deletion, delete again and press the old notice, or restore in two windows almost at once. Also after opening the window again, what the person saw and what the server recorded have to be the same.
 
-## 믿고 맡기는 조건
+## When you can trust it with work
 
-1. **실행 주체를 밝힌다.** 내가 쓰는 내용은 바로 작성한다. 에이전트가 만드는 세션과 결과는 대화 또는 도구 실행에서 생긴다. 제안과 승인, 요청과 성공을 같은 말로 표시하지 않는다.
-2. **실패해도 다시 쓸 필요가 없다.** 타이핑 중 이동, 재연결, 저장 실패, 동시 편집을 다룬다. 전송이 실패하면 원고와 첨부를 유지하고 같은 건으로 재시도한다. 되돌릴 수 있는 작업은 실행한 곳에서 되돌린다. 위험한 외부 작업은 승인할 내용을 한 번만 정확히 묻는다.
-3. **같은 대상을 다시 찾는다.** 화면마다 사본을 만들지 않는다. 딥링크를 새로 열 때도 권한을 다시 확인하고 정확한 원문을 찾는다. 링크 전달은 접근권 부여가 아니다. 읽지 못하는 상대에게 제목, 내용, 첨부 미리보기를 노출하지 않는다.
-4. **동료의 주의도 나의 주의다.** 보고 있던 곳을 옮기는 행동은 내가 찾아달라고 한 대상과 명세의 스포트라이트·인계에 한정한다. 돌아오면 입력, 선택과 맥락이 살아 있어야 한다. 무관한 활동과 같은 알림을 반복하지 않는다.
+1. **Say who does it.** What I write is simply written. Sessions and results of an agent come out of a conversation or a tool. A proposal and an approval, a request and a success never have the same words.
+2. **A failure never means writing it again.** Moving away while typing, reconnecting, failing to save and editing at the same time are taken care of. When sending fails, text and attachments stay and the same thing is tried again. What can be taken back is taken back where it was done. For something risky outside, ask exactly once what is to be approved.
+3. **Find the same thing again.** Don't make copies for every screen. A link checks the permission again when it opens and finds the exact original. Passing on a link gives no access. Someone who can't read it sees neither title nor content nor a preview.
+4. **My colleague's attention is my attention too.** The screen moves only to what I asked to see, and to the spotlight and handover of the specification. When I come back, what I typed, what was selected and the context are alive. Unrelated activity and the same notice aren't repeated.
 
-## 변경을 검수할 때
+## When a change is checked
 
-검수자는 기능 이름과 API 응답에서 멈추지 않는다. 깨끗한 계정, 항목 하나, 내용이 넘치는 실제 크기의 화면을 본다. 마우스와 키보드로 다음 세 흐름을 끝까지 해 본다.
+Don't stop at the name of a feature or the answer of an API. Look at a clean account, at one entry, and at a screen of real size that overflows. Go through these three flows to the end with mouse and keyboard.
 
-- 채널에서 파일과 글을 보낸 뒤 답글을 달고 이슈로 남긴다. 상태를 바꾸고 출처를 따라간다. 쓰던 답글과 마감일을 확인한다.
-- 문서를 쓰다 캔버스에서 같은 문장을 고친다. 다른 프로젝트로 갔다가 돌아온다. 새로 연 창의 텍스트와 내려받은 첨부 바이트까지 대조한다.
-- 자료를 선택해 동료에게 요청하고 세션과 결과를 확인한다. 자유 탭을 닫았다 복구하고, 전역 화면에서 돌아왔을 때 처음 보던 프로젝트와 초점을 확인한다.
+- Send a file and a text in a channel, answer, and keep it as an issue. Change the state and follow the source. Look at the answer you were typing and at the due date.
+- Write a document and change the same sentence on the canvas. Go to another project and come back. Compare the text in a new window and even the bytes of a downloaded attachment.
+- Select material, ask your colleague and look at the session and the result. Close a free tab and bring it back, and see whether a global screen returns you to the project and place where you were.
 
-동작을 평가할 때는 무엇을 보았고, 어떤 행동을 했고, 어떤 결과가 남았는지 한 줄씩 기록한다. 장애 시나리오는 네트워크 끊김, 권한 철회, 빠른 이중 클릭, 동시 편집 중 관련된 것을 선택한다. 데스크톱을 좁힌 결과와 실제 모바일 검증을 구분한다. 원본 소스 대조, 구현, 브라우저 검증, 기기 검증은 각각 별개로 기록한다. 제품 코드에 검수 데이터를 심지 않는다.
+When you judge how something works, write one line for what you saw, what you did and what was left. Of the troubles, choose the ones that matter: a broken network, a permission taken back, a quick double click, editing at the same time. Keep a narrowed desktop window and a real phone apart. Comparing sources, building, testing in a browser and testing on a device are written down separately. Test data never goes into the code of the product.
 
-독립 검수에서 [UX 규칙 6절](../UX-RULES.md#6-오케스트레이터astra-63-머지-전-감사-게이트)의 다섯 항목을 각각 판정한다. 고정 E2E를 통과해도 원고 유실, 무단 공유, 엉뚱한 곳에 전송, 저장한 첨부 누락은 완료로 처리하지 않는다.
+An independent check judges each of the five points in [section 6 of the UX rules](../UX-RULES.md#6-오케스트레이터astra-63-머지-전-감사-게이트). Even if the frozen end-to-end test passes, a lost text, something shared without permission, something sent to the wrong place or a missing attachment means that it isn't done.

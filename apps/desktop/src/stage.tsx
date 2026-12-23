@@ -20,19 +20,25 @@ import {
   X
 } from 'lucide-react'
 import {
-  Portrait,
   askTitle,
   enableAudio,
+  engineSpeaks,
   instructionLabel,
+  Portrait,
   post,
+  speaking,
+  subtitle,
   unbroken,
   useEars,
   usePerformance,
   useSpeech,
+  voices,
+  type Speaking,
   type WorkStep
 } from '@aibo/client'
 import type { AssistantLink, Emotion } from '@aibo/protocol'
 import { useReportMarkdown } from '@aibo/work-ui'
+import { language, tr } from '@aibo/words'
 import { scopeKey, useAreas } from './areas'
 import { HandCard, useHolding } from './hand'
 import { useCompanionFiles, maxRefs } from './companion-files'
@@ -49,9 +55,6 @@ import { Hold, useOutside, writes, type Comes } from './outside'
 import { sit, sizeOf, sizes, useSeat, type Size } from './seat'
 import './stage.css'
 
-type Language = 'ko' | 'ja' | 'en'
-type Subtitles = 'both' | 'korean' | 'original' | 'off'
-type Style = { language: Language; subtitles: Subtitles }
 type Voice = { engine?: boolean; speaks?: boolean; workerSttReady?: boolean; workerReady?: boolean }
 
 const icons = {
@@ -120,7 +123,7 @@ function Working({ doing }: { doing: Doing }) {
   const step: WorkStep | undefined = doing.steps.findLast((s) => !s.done) ?? doing.steps.at(-1)
   if (!step)
     return (
-      <span className="st-thinking" role="status" aria-label="생각하고 있어요">
+      <span className="st-thinking" role="status" aria-label={tr('Thinking about it')}>
         <i />
         <i />
         <i />
@@ -131,7 +134,7 @@ function Working({ doing }: { doing: Doing }) {
   return (
     <div className="st-doing">
       {all && more && (
-        <ol className="st-steps" aria-label="지금까지 한 일">
+        <ol className="st-steps" aria-label={tr('What was done so far')}>
           {doing.steps.slice(-9).map((s) => (
             <Step key={s.id} step={s} />
           ))}
@@ -169,7 +172,7 @@ function Way({
 }) {
   return (
     <details className="st-way">
-      <summary>작업 과정 {trail.steps.length}</summary>
+      <summary>{tr('{count} {count/step/steps} taken', { count: trail.steps.length })}</summary>
       <ol className="st-steps">
         {trail.steps.map((s, i) => (
           <Step key={i} step={s} />
@@ -244,15 +247,15 @@ export function Assistant({
   const doing = pending ? batch?.doing : undefined
   const question = doing?.asks[0]
   useHolding(slot, doing?.hand)
-  const name = character?.manifest.displayName || '아이보'
+  const name = character?.manifest.displayName || tr('Aibo')
 
   // --- Voice, language and subtitles ----------------------------------------
-  const [style, setStyle] = useState<Style>({ language: 'ko', subtitles: 'both' })
+  const [style, setStyle] = useState(speaking)
   const [voice, setVoice] = useState<Voice>({})
   const [joining, join] = useState(false)
   const look = useCallback(async () => {
     const [s, v] = await Promise.all([
-      client.request<Style>(root + '/assistant/speaking').catch(() => undefined),
+      client.request<Speaking>(root + '/assistant/speaking').catch(() => undefined),
       client.request<Voice>(root + '/voice/health').catch(() => undefined)
     ])
     if (s) setStyle(s)
@@ -261,13 +264,14 @@ export function Assistant({
   }, [client, root])
   useEffect(() => {
     void look()
-  }, [look, character?.id, pc.status?.settings.voicePort])
+    // Also when she has answered: she changes it herself when asked to.
+  }, [look, character?.id, pc.status?.settings.voicePort, !!pending])
   const engine = useCallback(
     (action: 'connect' | 'prepare') =>
       client.request<{ connected: boolean }>(root + '/voice/engine', post({ action })),
     [client, root]
   )
-  async function restyle(next: Style) {
+  async function restyle(next: Speaking) {
     const before = style
     setStyle(next)
     try {
@@ -280,17 +284,19 @@ export function Assistant({
     if (next.language !== before.language) {
       performance.interrupt()
       const v = await look()
-      if (next.language !== 'ko' && !v?.engine) await connect()
-      else if (next.language !== 'ko') void engine('prepare').catch(() => {})
+      if (!engineSpeaks(next.language)) return
+      if (v?.engine) void engine('prepare').catch(() => {})
+      else await connect(v?.speaks)
     }
   }
-  async function connect() {
+  /** Looks for a voice of her own. One that speaks already is no reason to complain about none. */
+  async function connect(speaks?: boolean) {
     join(true)
     try {
       if ((await engine('connect')).connected) await engine('prepare')
-      else notify('이 PC에서 설치된 목소리를 찾지 못했어요.')
+      else if (!speaks) notify(tr('Found no installed voice on this PC.'))
     } catch {
-      notify('목소리를 켜지 못했어요. 다시 시도해 주세요.')
+      notify(tr("Couldn't turn on the voice. Please try again."))
     } finally {
       join(false)
       await look()
@@ -430,13 +436,15 @@ export function Assistant({
       if (!spoken) edit('')
       const choice = question.options.find((o) => o.label === body)?.id ?? body
       if (question.kind === 'question')
-        return void answer(slot, doing, question, choice).catch(() => notify('답을 전하지 못했어요.'))
+        return void answer(slot, doing, question, choice).catch(() =>
+          notify(tr("Couldn't pass on the answer."))
+        )
     }
     const target = viewed.current
     const { subject, ids } =
       retry ?? questionTargets(section, refs, target?.slot === slot ? target.anchor : undefined, !!p)
     if (ids.length > maxRefs)
-      return notify(`열린 자료를 포함해 ${maxRefs}개까지 한 번에 보낼 수 있어요.`)
+      return notify(tr('Up to {maxRefs} at a time, including what is open.', { maxRefs }))
     const id = retry?.id ?? crypto.randomUUID()
     const owns = !spoken && (!previous || draft?.retryId === previous.id)
     if (!retry) viewed.current = undefined
@@ -486,7 +494,7 @@ export function Assistant({
   }
   // The voice is put away when nobody has spoken for a while. It wakes as soon as someone is about to.
   const wakeVoice = useCallback(() => {
-    if (localReview && voice.engine && style.language !== 'ko' && !muted)
+    if (localReview && voice.engine && engineSpeaks(style.language) && !muted)
       void engine('prepare').catch(() => {})
   }, [engine, voice.engine, style.language, muted])
   // The first word should not wait for a process to start.
@@ -521,14 +529,8 @@ export function Assistant({
     return () => window.removeEventListener('keydown', key, true)
   }, [open])
   const { line } = performance
-  const foreign = style.language !== 'ko'
-  const main = !line
-    ? ''
-    : foreign && style.subtitles === 'original'
-      ? (line.original ?? line.text)
-      : line.text
-  const under =
-    foreign && style.subtitles === 'both' && line?.original !== line?.text ? line?.original : undefined
+  const foreign = style.language !== language()
+  const { main, under } = line ? subtitle(line, style) : { main: '' }
   // Someone who only reads still sees the answer, even with subtitles off.
   const captions = style.subtitles !== 'off' || !!line?.silent
   const results = !pending && last && !last.mine ? last.links : undefined
@@ -594,15 +596,15 @@ export function Assistant({
           <span>{fault.recovery?.reason ?? fault.text}</span>
           {fault.retry && (
             <button disabled={disabled} onClick={() => submit(undefined, fault.retry)}>
-              다시 보내기
+              {tr('Send again')}
             </button>
           )}
           {fault.recovery && (
             <>
               <button disabled={disabled || !fault.recovery.online} onClick={fault.recovery.retry}>
-                다시 보내기
+                {tr('Send again')}
               </button>
-              <button onClick={fault.recovery.dismiss}>닫기</button>
+              <button onClick={fault.recovery.dismiss}>{tr('Close')}</button>
             </>
           )}
         </div>
@@ -621,7 +623,9 @@ export function Assistant({
           key={question.id}
           frame={question}
           answer={(value) =>
-            void answer(slot, doing, question, value).catch(() => notify('답을 전하지 못했어요.'))
+            void answer(slot, doing, question, value).catch(() =>
+              notify(tr("Couldn't pass on the answer."))
+            )
           }
         />
       )}
@@ -642,8 +646,8 @@ export function Assistant({
   const trouble = ears.problem && (
     <div className="st-fault" role="alert">
       {ears.problem === 'permission'
-        ? '마이크를 쓸 수 없어요. 연결과 권한을 확인해 주세요.'
-        : '방금 말을 받아쓰지 못했어요.'}
+        ? tr("Can't use the microphone. Check that it's connected and allowed.")
+        : tr("Couldn't make out what you just said.")}
     </div>
   )
   const bar = (out = false) => (
@@ -654,8 +658,8 @@ export function Assistant({
     >
       <button
         className="st-mic"
-        title={listening ? '마이크 끄기' : '말로 대화하기'}
-        aria-label={listening ? '마이크 끄기' : '음성 입력'}
+        title={listening ? tr('Turn microphone off') : tr('Talk by voice')}
+        aria-label={listening ? tr('Turn microphone off') : tr('Voice input')}
         aria-pressed={listening}
         disabled={disabled || joining || ears.state === 'opening'}
         onClick={() => void microphone()}
@@ -666,7 +670,7 @@ export function Assistant({
         ref={out ? inputOutside : input}
         onPointerDown={out ? writes : undefined}
         rows={1}
-        aria-label="아이보에게 질문"
+        aria-label={tr('Talk to Aibo')}
         data-aibo-composer=""
         maxLength={32768}
         disabled={disabled}
@@ -675,16 +679,16 @@ export function Assistant({
         onFocus={wakeVoice}
         placeholder={
           joining
-            ? '목소리를 켜는 중'
+            ? tr('Turning on the voice')
             : ears.state === 'hearing'
-              ? '듣고 있어요'
+              ? tr('Listening')
               : ears.state === 'writing'
-                ? '받아쓰는 중'
+                ? tr('Writing it down')
                 : listening
-                  ? '편하게 말하세요'
+                  ? tr('Just talk')
                   : question?.kind === 'question'
-                    ? '다르게 답하기'
-                    : '말 걸기'
+                    ? tr('Answer differently')
+                    : tr('Say something')
         }
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -697,8 +701,8 @@ export function Assistant({
       {text.trim() ? (
         <button
           className="st-send"
-          title="보내기"
-          aria-label="질문 전송"
+          title={tr('Send')}
+          aria-label={tr('Send question')}
           disabled={disabled || files.pending}
           onClick={() => submit()}
         >
@@ -706,7 +710,7 @@ export function Assistant({
         </button>
       ) : (
         (pending || performance.talking) && (
-          <button className="st-stop" title="멈추기" aria-label="멈추기" onClick={stop}>
+          <button className="st-stop" title={tr('Stop')} aria-label={tr('Stop')} onClick={stop}>
             <i />
           </button>
         )
@@ -729,68 +733,73 @@ export function Assistant({
       data-testid="right-amadeus-panel"
     >
       {open === 'settings' && (
-        <div className="st-sheet" role="dialog" aria-label="말하기 설정">
-          <label>말하는 언어</label>
+        <div className="st-sheet" role="dialog" aria-label={tr('Voice and subtitles')}>
+          <label>{tr('Spoken language')}</label>
           <Pick
-            label="말하는 언어"
+            label={tr('Spoken language')}
             value={style.language}
-            options={{ ko: '한국어', ja: '日本語', en: 'English' }}
+            options={voices}
             change={(language) => void restyle({ ...style, language })}
           />
-          <label>자막</label>
+          <label>{tr('Subtitles')}</label>
           {foreign ? (
             <Pick
-              label="자막"
+              label={tr('Subtitles')}
               value={style.subtitles}
-              options={{ both: '둘 다', korean: '한국어', original: '원문', off: '없음' }}
+              options={{
+                both: tr('Both'),
+                translated: voices[language()],
+                original: tr('Original'),
+                off: tr('None')
+              }}
               change={(subtitles) => void restyle({ ...style, subtitles })}
             />
           ) : (
             <Pick
-              label="자막"
+              label={tr('Subtitles')}
               value={style.subtitles === 'off' ? 'off' : 'both'}
-              options={{ both: '보기', off: '없음' }}
+              options={{ both: tr('Show'), off: tr('None') }}
               change={(subtitles) => void restyle({ ...style, subtitles })}
             />
           )}
-          <label>크기</label>
+          <label>{tr('Size')}</label>
           <Pick
-            label="크기"
+            label={tr('Size')}
             value={sizeOf(seat.width)}
-            options={{ small: '작게', medium: '보통', large: '크게' }}
+            options={{ small: tr('Smaller'), medium: tr('Normal'), large: tr('Larger') }}
             change={(size: Size) => sit({ width: sizes[size] })}
           />
-          <label>자리</label>
+          <label>{tr('Place')}</label>
           <Pick
-            label="자리"
+            label={tr('Place')}
             value={seat.at}
-            options={{ bottom: '오른쪽 아래', top: '오른쪽 위' }}
+            options={{ bottom: tr('Lower right'), top: tr('Upper right') }}
             change={(at) => sit({ at })}
           />
           {window.aiboOutside && (
             <>
-              <label>창 밖으로 나오기</label>
+              <label>{tr('Step outside the window')}</label>
               <Pick
-                label="창 밖으로 나오기"
+                label={tr('Step outside the window')}
                 value={outside.comes}
-                options={{ work: '일할 때', always: '늘', never: '안 함' }}
+                options={{ work: tr('While working'), always: tr('Always'), never: tr('Never') }}
                 change={(comes: Comes) => outside.choose(comes)}
               />
             </>
           )}
           {joining ? (
             <p>
-              <LoaderCircle className="st-spin" /> 목소리를 켜는 중
+              <LoaderCircle className="st-spin" /> {tr('Turning on the voice')}
             </p>
           ) : (
             voice.speaks === false && (
               <button className="st-row" onClick={() => void connect()}>
-                이 PC에 있는 목소리 찾기
+                {tr('Find voices on this PC')}
               </button>
             )
           )}
           <button className="st-row" onClick={() => go('studio')}>
-            캐릭터 바꾸기
+            {tr('Change character')}
           </button>
           <button
             className="st-row"
@@ -799,7 +808,7 @@ export function Assistant({
               pc.open()
             }}
           >
-            모든 설정
+            {tr('All settings')}
           </button>
         </div>
       )}
@@ -811,7 +820,7 @@ export function Assistant({
               <div className="d-discussion" role="log" ref={log} tabIndex={0}>
                 {display.error && (
                   <button className="d-history-error" onClick={display.reload}>
-                    다시 불러오기
+                    {tr('Load again')}
                   </button>
                 )}
                 {lines.map((l) => (
@@ -835,18 +844,18 @@ export function Assistant({
                           focus(p, l.anchorId)
                         }}
                       >
-                        세션 보기
+                        {tr('See session')}
                       </button>
                     )}
                   </div>
                 ))}
-                {!lines.length && <p className="st-quiet">아직 나눈 대화가 없어요</p>}
+                {!lines.length && <p className="st-quiet">{tr('No conversations yet')}</p>}
               </div>
               {display.canClear && (
                 <button
                   className="st-clear"
-                  title="대화 기록 지우기"
-                  aria-label="대화 기록 지우기"
+                  title={tr('Clear conversation')}
+                  aria-label={tr('Clear conversation')}
                   disabled={pending || disabled || display.clearing}
                   onClick={(e) => {
                     keyed.current = !e.detail
@@ -858,7 +867,7 @@ export function Assistant({
               )}
               {display.undo && (
                 <div className="st-undo" role="status">
-                  지웠어요{' '}
+                  {tr('Cleared ')}
                   <button
                     ref={(el) => {
                       if (el && keyed.current) el.focus()
@@ -869,7 +878,7 @@ export function Assistant({
                       keyed.current = false
                     }}
                   >
-                    실행 취소
+                    {tr('Undo')}
                   </button>
                 </div>
               )}
@@ -892,29 +901,29 @@ export function Assistant({
             />
           ) : (
             <button className="st-portrait st-nobody" onClick={() => go('studio')}>
-              캐릭터 고르기
+              {tr('Choose character')}
             </button>
           )}
           <div className="st-tools">
             <button
-              title="지난 대화"
-              aria-label="지난 대화"
+              title={tr('Earlier talk')}
+              aria-label={tr('Earlier talk')}
               aria-pressed={open === 'history'}
               onClick={() => toggle(open === 'history' ? undefined : 'history')}
             >
               <History />
             </button>
             <button
-              title={muted ? '소리 켜기' : '소리 끄기'}
-              aria-label="소리"
+              title={muted ? tr('Sound on') : tr('Sound off')}
+              aria-label={tr('Volume')}
               aria-pressed={!muted}
               onClick={hush}
             >
               {muted ? <VolumeX /> : <Volume2 />}
             </button>
             <button
-              title="말하기 설정"
-              aria-label="말하기 설정"
+              title={tr('Voice and subtitles')}
+              aria-label={tr('Voice and subtitles')}
               aria-pressed={open === 'settings'}
               onClick={() => toggle(open === 'settings' ? undefined : 'settings')}
             >
@@ -931,7 +940,7 @@ export function Assistant({
                   {r.title}
                 </button>
                 <button
-                  aria-label={r.title + ' 참조 해제'}
+                  aria-label={tr('Stop referring to {title}', { title: r.title })}
                   onClick={() =>
                     chooseRefs(
                       p!,
@@ -975,20 +984,24 @@ export function Assistant({
                 )}
                 <Hold />
                 <div className="st-tools">
-                  <button title="아이보 창 열기" aria-label="아이보 창 열기" onClick={outside.front}>
+                  <button
+                    title={tr("Open Aibo's window")}
+                    aria-label={tr("Open Aibo's window")}
+                    onClick={outside.front}
+                  >
                     <AppWindow />
                   </button>
                   <button
-                    title={muted ? '소리 켜기' : '소리 끄기'}
-                    aria-label="소리"
+                    title={muted ? tr('Sound on') : tr('Sound off')}
+                    aria-label={tr('Volume')}
                     aria-pressed={!muted}
                     onClick={hush}
                   >
                     {muted ? <VolumeX /> : <Volume2 />}
                   </button>
                   <button
-                    title="들여보내기"
-                    aria-label="들여보내기"
+                    title={tr('Send back in')}
+                    aria-label={tr('Send back in')}
                     onClick={() => {
                       if (listening) cover()
                       outside.dismiss()

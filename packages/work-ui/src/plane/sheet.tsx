@@ -7,6 +7,7 @@
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/spreadsheet/spreadsheet-table.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/spreadsheet/issue-row.tsx
  */
+import { tr } from '@aibo/words'
 import { usePlane } from './context.tsx'
 import { Property, Actions } from './properties.tsx'
 import { propNames } from './model.ts'
@@ -86,13 +87,13 @@ export function Sheet() {
       <table className="pl-sheet" onKeyDown={navigate}>
         <thead>
           <tr>
-            <th tabIndex={0}>이슈</th>
+            <th tabIndex={0}>{tr('Issues')}</th>
             {columns.map((k) => (
               <th key={k} tabIndex={0}>
                 {propNames[k]}
               </th>
             ))}
-            <th tabIndex={0}>작업</th>
+            <th tabIndex={0}>{tr('Actions')}</th>
           </tr>
         </thead>
         <tbody>

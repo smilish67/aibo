@@ -3,6 +3,7 @@ import { ChevronDown, Pencil, Plus, Search } from 'lucide-react'
 import { post, projectPath, type ShellProps } from '@aibo/client'
 import type { Issue as IssueData } from '@aibo/protocol'
 import { levels, useReportMarkdown } from '@aibo/work-ui'
+import { tr } from '@aibo/words'
 import { due, Quiet, since, updated, useHost, useRead } from './host'
 
 type State = { id: string; projectId: string; name: string; stateGroup: Group; color: string }
@@ -13,19 +14,19 @@ type Catalog = {
   people: { id: string; name: string }[]
 }
 const priorities = {
-  urgent: '긴급',
-  high: '높음',
-  medium: '보통',
-  low: '낮음',
-  none: '우선순위 없음'
+  urgent: tr('Urgent'),
+  high: tr('High'),
+  medium: tr('Medium'),
+  low: tr('Low'),
+  none: tr('No priority')
 } as const
 const rank = Object.keys(priorities)
 const groups: [Group, string][] = [
-  ['started', '진행 중'],
-  ['unstarted', '예정'],
-  ['backlog', '백로그'],
-  ['completed', '완료'],
-  ['cancelled', '취소']
+  ['started', tr('In progress')],
+  ['unstarted', tr('To do')],
+  ['backlog', tr('Backlog')],
+  ['completed', tr('Done')],
+  ['cancelled', tr('Cancel')]
 ]
 
 export function useIssueData(client: ShellProps['client'], root: string) {
@@ -148,10 +149,11 @@ export function IssueRow({ issue: listed, data }: { issue: IssueData; data: Data
     <div className="item" data-done={done || undefined}>
       <button
         className="check"
-        aria-label={issue.title + (done ? ' 다시 열기' : ' 완료')}
+        aria-label={issue.title + (done ? ' ' + tr('Reopen') : ' ' + tr('Done'))}
         disabled={!target || !writable}
         onClick={() =>
-          target && void change(issue, { stateId: target.id }, done ? '다시 열었어요.' : '완료했어요.')
+          target &&
+          void change(issue, { stateId: target.id }, done ? tr('Reopened.') : tr('Marked as done.'))
         }
       >
         <Ring state={state} />
@@ -188,7 +190,7 @@ export function Issues() {
   return (
     <div className="page">
       {many && (
-        <div className="pick" role="radiogroup" aria-label="보는 범위">
+        <div className="pick" role="radiogroup" aria-label={tr('What to show')}>
           {[false, true].map((value) => (
             <button
               key={String(value)}
@@ -196,7 +198,7 @@ export function Issues() {
               aria-checked={all === value}
               onClick={() => everywhere(value)}
             >
-              {value ? '모든 프로젝트' : projects.find((p) => p.id === projectId)?.name}
+              {value ? tr('All projects') : projects.find((p) => p.id === projectId)?.name}
             </button>
           ))}
         </div>
@@ -207,14 +209,14 @@ export function Issues() {
           <input
             type="search"
             enterKeyHint="search"
-            aria-label="이슈 찾기"
-            placeholder="찾기"
+            aria-label={tr('Search issues')}
+            placeholder={tr('Find')}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
         </label>
       )}
-      <Quiet read={read} empty={mine && !mine.length && '아직 이슈가 없어요'}>
+      <Quiet read={read} empty={mine && !mine.length && tr('No issues yet')}>
         {groups.map(([group, name]) => {
           const rows = found
             ?.filter((i) => data.states.get(i.stateId)?.stateGroup === group)
@@ -238,11 +240,13 @@ export function Issues() {
             </details>
           )
         })}
-        {found && !found.length && !!mine?.length && <div className="empty">찾는 이슈가 없어요</div>}
+        {found && !found.length && !!mine?.length && (
+          <div className="empty">{tr('No matching issues')}</div>
+        )}
       </Quiet>
       {!!mine?.length && (
         <button className="more" onClick={() => push({ at: 'all-issues' })}>
-          보드, 달력, 표로 보기
+          {tr('View as board, calendar or table')}
         </button>
       )}
     </div>
@@ -258,7 +262,7 @@ export function NewIssue() {
     <>
       <button
         className="icon"
-        aria-label="이슈 만들기"
+        aria-label={tr('Create issue')}
         onClick={() => {
           dialog.current?.showModal()
           dialog.current?.querySelector('textarea')?.focus()
@@ -269,7 +273,7 @@ export function NewIssue() {
       <dialog
         ref={dialog}
         className="compose"
-        aria-label="이슈 만들기"
+        aria-label={tr('Create issue')}
         data-own-touch=""
         onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
       >
@@ -295,8 +299,8 @@ export function NewIssue() {
             name="title"
             rows={2}
             maxLength={255}
-            aria-label="이슈 제목"
-            placeholder="무엇을 할까요?"
+            aria-label={tr('Issue title')}
+            placeholder={tr('What needs doing?')}
             enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
@@ -305,7 +309,7 @@ export function NewIssue() {
             }}
           />
           <button className="main" disabled={busy}>
-            만들기
+            {tr('Create')}
           </button>
         </form>
       </dialog>
@@ -346,7 +350,7 @@ export function Issue({ id }: { id: string }) {
   const date = i.dueDate ? due(i.dueDate) : undefined
   const writable = workspace.role !== 'guest'
   const Level = levels[i.priority]
-  const name = character?.manifest.displayName ?? '아이보'
+  const name = character?.manifest.displayName ?? tr('Aibo')
   const people = new Map(catalog.data?.people.map((p) => [p.id, p.name]))
   const save = (patch: Partial<IssueData>) => void change(i, patch).then(issue.reload)
   return (
@@ -355,7 +359,7 @@ export function Issue({ id }: { id: string }) {
       <textarea
         key={i.title}
         className="title"
-        aria-label="이슈 제목"
+        aria-label={tr('Issue title')}
         defaultValue={i.title}
         rows={1}
         maxLength={255}
@@ -384,9 +388,9 @@ export function Issue({ id }: { id: string }) {
       <div className="facts">
         <label>
           <Ring state={state} />
-          <span>{state?.name ?? '상태'}</span>
+          <span>{state?.name ?? tr('Status')}</span>
           <select
-            aria-label="상태"
+            aria-label={tr('Status')}
             value={i.stateId}
             disabled={!writable}
             onChange={(e) => save({ stateId: e.target.value })}
@@ -400,9 +404,9 @@ export function Issue({ id }: { id: string }) {
         </label>
         <label>
           <Level data-priority={i.priority} />
-          <span>{i.priority === 'none' ? '우선순위' : priorities[i.priority]}</span>
+          <span>{i.priority === 'none' ? tr('Priority') : priorities[i.priority]}</span>
           <select
-            aria-label="우선순위"
+            aria-label={tr('Priority')}
             value={i.priority}
             disabled={!writable}
             onChange={(e) => save({ priority: e.target.value as IssueData['priority'] })}
@@ -415,10 +419,10 @@ export function Issue({ id }: { id: string }) {
           </select>
         </label>
         <label data-late={(date && date.days < 0 && !over(state?.stateGroup)) || undefined}>
-          <span>{date ? date.text + '까지' : '마감일'}</span>
+          <span>{date ? date.until : tr('Due date')}</span>
           <input
             type="date"
-            aria-label="마감일"
+            aria-label={tr('Due date')}
             value={i.dueDate ?? ''}
             disabled={!writable}
             onChange={(e) => save({ dueDate: e.target.value || null })}
@@ -429,11 +433,11 @@ export function Issue({ id }: { id: string }) {
         <button
           className="main hers"
           onClick={() => {
-            say('이 이슈를 맡아서 진행해 줘', { label: key!, subject: { kind: 'issue', id } })
+            say(tr('Take this issue and get it done'), { label: key!, subject: { kind: 'issue', id } })
             go('aibo')
           }}
         >
-          {name}에게 맡기기
+          {tr('Give it to {name}', { name })}
         </button>
       )}
       {writing ? (
@@ -446,12 +450,18 @@ export function Issue({ id }: { id: string }) {
             if (descriptionMd !== i.descriptionMd) save({ descriptionMd })
           }}
         >
-          <textarea name="text" aria-label="설명" rows={8} autoFocus defaultValue={i.descriptionMd} />
+          <textarea
+            name="text"
+            aria-label={tr('Description')}
+            rows={8}
+            autoFocus
+            defaultValue={i.descriptionMd}
+          />
           <div>
             <button type="button" className="soft" onClick={() => write(false)}>
-              취소
+              {tr('Cancel')}
             </button>
-            <button className="main">저장</button>
+            <button className="main">{tr('Save')}</button>
           </div>
         </form>
       ) : i.descriptionMd ? (
@@ -462,19 +472,19 @@ export function Issue({ id }: { id: string }) {
           />
           {writable && (
             <button className="soft" onClick={() => write(true)}>
-              <Pencil /> 설명 고치기
+              <Pencil /> {tr('Edit the description')}
             </button>
           )}
         </section>
       ) : (
         writable && (
           <button className="blank" onClick={() => write(true)}>
-            설명 쓰기
+            {tr('Write a description')}
           </button>
         )
       )}
       <section className="remarks">
-        {!!comments.data?.length && <h2>댓글</h2>}
+        {!!comments.data?.length && <h2>{tr('Comments')}</h2>}
         {comments.data?.map((c) => (
           <div key={c.id} data-aibo={c.authorType === 'aibo' || undefined}>
             <small>
@@ -502,17 +512,17 @@ export function Issue({ id }: { id: string }) {
                 })
               }}
             >
-              <textarea name="text" aria-label="댓글" rows={3} autoFocus />
+              <textarea name="text" aria-label={tr('Comments')} rows={3} autoFocus />
               <div>
                 <button type="button" className="soft" onClick={() => remark(false)}>
-                  취소
+                  {tr('Cancel')}
                 </button>
-                <button className="main">남기기</button>
+                <button className="main">{tr('Post')}</button>
               </div>
             </form>
           ) : (
             <button className="blank" onClick={() => remark(true)}>
-              댓글 쓰기
+              {tr('Write a comment')}
             </button>
           ))}
       </section>

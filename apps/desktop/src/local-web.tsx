@@ -17,6 +17,7 @@ import { Favicon } from './agent-icon'
 import type { Tab } from '@aibo/protocol'
 import { useHost, useResource } from './shared'
 import { projectPath } from '@aibo/client'
+import { tr } from '@aibo/words'
 import { hue } from './shared'
 import { scopeKey, scopePath } from './areas'
 import { FindBar } from './find-bar'
@@ -215,21 +216,22 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
     }
   }, [menu])
 
-  const reloadLabel = page?.loading ? '중지' : page?.error ? '다시 시도' : '새로고침'
-  const out = '캔버스에 꺼내기'
+  const reloadLabel = page?.loading ? tr('Stop loading') : page?.error ? tr('Try again') : tr('Reload')
+  const out = tr('Take out onto the canvas')
   const name = () => (page?.title || new URL(current).hostname).slice(0, 200)
   const zoom = Math.round((page?.zoom ?? 1) * 100)
   const actions: [string, () => void][] = [
-    ['페이지에서 찾기', () => find('')],
+    [tr('Find in page'), () => find('')],
     [
-      '주소 복사',
-      () => void navigator.clipboard.writeText(current).then(() => notify('주소를 복사했어요.'), select)
+      tr('Copy address'),
+      () =>
+        void navigator.clipboard.writeText(current).then(() => notify(tr('Copied the address.')), select)
     ],
-    ['기본 브라우저로 열기', () => command('external')],
+    [tr('Open in the default browser'), () => command('external')],
     ...(writable
       ? [
           [
-            '링크만 캔버스에 남기기',
+            tr('Leave only a link on the canvas'),
             () =>
               run(
                 () =>
@@ -238,16 +240,16 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
                     title: name(),
                     summary: new URL(current).hostname
                   }),
-                '캔버스에 링크를 남겼어요.'
+                tr('Left a link on the canvas.')
               )
           ] satisfies [string, () => void]
         ]
       : []),
-    ['인쇄', () => command('print')],
-    ['개발자 도구', () => command('inspect')]
+    [tr('Print'), () => command('print')],
+    [tr('Developer tools'), () => command('inspect')]
   ]
   return (
-    <section className="d-browser d-local-web" aria-label="웹 브라우저">
+    <section className="d-browser d-local-web" aria-label={tr('Web browser')}>
       <form
         className="d-web-bar"
         onSubmit={(event) => {
@@ -257,8 +259,8 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
       >
         <button
           type="button"
-          title="뒤로"
-          aria-label="뒤로"
+          title={tr('Back§browser')}
+          aria-label={tr('Back§browser')}
           disabled={!page?.back}
           onClick={() => command('back')}
         >
@@ -266,8 +268,8 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
         </button>
         <button
           type="button"
-          title="앞으로"
-          aria-label="앞으로"
+          title={tr('Forward')}
+          aria-label={tr('Forward')}
           disabled={!page?.forward}
           onClick={() => command('forward')}
         >
@@ -285,9 +287,9 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
         <div className="d-web-address">
           <input
             ref={input}
-            aria-label="웹 주소"
+            aria-label={tr('Web address')}
             aria-invalid={invalid}
-            placeholder="검색하거나 주소 입력"
+            placeholder={tr('Search or type an address')}
             autoComplete="off"
             spellCheck={false}
             value={
@@ -364,8 +366,8 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
         <div className="d-web-more" ref={more}>
           <button
             type="button"
-            title="더 보기"
-            aria-label="더 보기"
+            title={tr('More')}
+            aria-label={tr('More')}
             aria-expanded={menu}
             disabled={!ready}
             onClick={() => show(!menu)}
@@ -375,14 +377,18 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
           {menu && (
             <div className="desktop-menu" role="menu">
               <div className="d-web-zoom">
-                크기
-                <button type="button" aria-label="작게" onClick={() => command('zoomOut')}>
+                {tr('Size')}
+                <button type="button" aria-label={tr('Smaller')} onClick={() => command('zoomOut')}>
                   −
                 </button>
-                <button type="button" aria-label="원래 크기" onClick={() => command('zoomReset')}>
+                <button
+                  type="button"
+                  aria-label={tr('Actual size')}
+                  onClick={() => command('zoomReset')}
+                >
                   {zoom}%
                 </button>
-                <button type="button" aria-label="크게" onClick={() => command('zoomIn')}>
+                <button type="button" aria-label={tr('Larger')} onClick={() => command('zoomIn')}>
                   +
                 </button>
               </div>
@@ -418,13 +424,13 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
           />
         </div>
       )}
-      {invalid && <p role="alert">열 수 없는 주소예요.</p>}
+      {invalid && <p role="alert">{tr("This address can't be opened.")}</p>}
       {ready ? (
         <div
           className="d-web-slot"
           ref={slot}
           role="region"
-          aria-label="웹 페이지"
+          aria-label={tr('Web page')}
           tabIndex={0}
           onFocus={() => command('focus')}
         >
@@ -434,20 +440,20 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
         <div className="d-empty" role="alert">
           <Globe />
           {!api
-            ? '웹 페이지는 PC 앱에서 열려요'
+            ? tr('Web pages open in the PC app')
             : page?.error === 'blocked'
-              ? '열 수 없는 주소예요'
-              : '페이지에 연결하지 못했어요'}
-          {api && page?.error === 'load' && <button onClick={() => reload()}>다시 시도</button>}
+              ? tr("This address can't be opened")
+              : tr("Couldn't reach the page")}
+          {api && page?.error === 'load' && <button onClick={() => reload()}>{tr('Try again')}</button>}
         </div>
       ) : page?.afar ? (
         <div className="d-empty" role="status">
           <Smartphone />
-          휴대폰에서 쓰고 있어요
-          <button onClick={() => command('fetch')}>여기서 하기</button>
+          {tr('Being used on the phone')}
+          <button onClick={() => command('fetch')}>{tr('Do it here')}</button>
         </div>
       ) : page?.loading || tab.url ? (
-        <div className="d-empty" role="status" aria-label="여는 중" />
+        <div className="d-empty" role="status" aria-label={tr('Opening')} />
       ) : (
         <Start p={p} areaId={areaId} go={go} />
       )}
@@ -476,7 +482,7 @@ function Start({ p, areaId, go }: { p: string; areaId: string; go: (url: string)
   return (
     <div className="d-web-start">
       {!!servers.data?.length && (
-        <div className="d-web-servers" role="group" aria-label="실행 중인 개발 서버">
+        <div className="d-web-servers" role="group" aria-label={tr('Running development servers')}>
           {servers.data.map((s) => (
             <button key={s.url} onClick={() => go(s.url)}>
               <i />
@@ -496,9 +502,9 @@ function Start({ p, areaId, go }: { p: string; areaId: string; go: (url: string)
               </button>
               <button
                 className="d-web-forget"
-                title="지우기"
-                aria-label={v.title + ' 지우기'}
-                onClick={() => notify('지웠어요.', forget(v.url))}
+                title={tr('Clear')}
+                aria-label={tr('Remove {title}', { title: v.title })}
+                onClick={() => notify(tr('Removed.'), forget(v.url))}
               >
                 <X />
               </button>

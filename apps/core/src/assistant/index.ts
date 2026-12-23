@@ -12,6 +12,7 @@ import {
   AssistantSubject,
   InstructionResult
 } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
 import { access, projectRoot, audience, lockProject, inArea } from '../desk/access.ts'
@@ -24,7 +25,7 @@ import type { Answer } from './grounding.ts'
 import { StaleReview } from './reports.ts'
 import type { IssuePage } from './issue-briefing.ts'
 import { planner, type Planner } from './brain-tools.ts'
-import { answered, earlierTurns, installConversation, saveTurn } from './conversation.ts'
+import { answered, earlierAnswer, earlierTurns, installConversation, saveTurn } from './conversation.ts'
 import { perform, activeSession } from './perform.ts'
 import { feedback, conversationKey, respond, seat, type Emit } from './progress.ts'
 import { onlookers, type Seen } from './onlookers.ts'
@@ -38,7 +39,7 @@ import { workSessions } from '../desktop/work-sessions.ts'
 import { addressesIn } from '../browser/addresses.ts'
 import { installStyle } from './style.ts'
 import { installAsks } from './asks.ts'
-import { installLanguage } from './language.ts'
+import { installSpeaking } from './speaking.ts'
 import { installPreviews } from './page-preview.ts'
 import { Touch } from './hands.ts'
 import { live } from './live.ts'
@@ -72,7 +73,12 @@ async function writeMemo(
   id: string,
   payload: Record<string, unknown>
 ) {
-  await ctx.security.guard(a, { tier: 1, action: 'board.add', projectId: p, label: '보드에 자료 추가' })
+  await ctx.security.guard(a, {
+    tier: 1,
+    action: 'board.add',
+    projectId: p,
+    label: tr('Add material to the board')
+  })
   const result = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
     const prior = await tx.one<{ created_by: string; payload_json: string; card_type: string }>(
@@ -91,9 +97,14 @@ async function writeMemo(
   })
   if (result) await announceCard(ctx, a, result)
   return {
-    text: '보드에 “' + payload.title + '” 자료를 남겼어요.',
+    text: tr('Left “{title}” on the board.', { title: String(payload.title) }),
     links: [
-      { kind: 'board' as const, id, projectId: p, label: String(payload.title || '메모').slice(0, 240) }
+      {
+        kind: 'board' as const,
+        id,
+        projectId: p,
+        label: String(payload.title || tr('Note')).slice(0, 240)
+      }
     ],
     target: { tabId: 'board', blockId: id }
   }
@@ -162,7 +173,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
     const turns = conversationTurns()
     const ask = installAsks(ctx)
     const looking = onlookers()
-    installLanguage(ctx)
+    installSpeaking(ctx)
     installPreviews(ctx)
     // A test or a hosted model supplies its own planner. On a PC with an agent
     // installed, the agent itself is Aibo.
@@ -265,6 +276,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             id: sessionId,
             text,
             news: data.news,
+            handed: !!data.delegation,
             addresses,
             tools,
             // The agent itself looks into what is handed to it, and says what it found.
@@ -280,10 +292,11 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             feedback: playback,
             ask,
             reading,
-            record: (name) => record('tool', '아이보 도구 · ' + name),
+            record: (name) => record('tool', tr('Aibo tool · {name}', { name })),
             saveMemo: (id, project, value) =>
               writeMemo(ctx, a, project, id, { title: value.slice(0, 80), text: value }),
-            recall: () => earlierTurns(ctx, a, p)
+            recall: () => earlierTurns(ctx, a, p),
+            asked: () => looking.asking(a.user.id, a.workspaceId)
           }))
         ) {
           resolved = own.answer
@@ -304,7 +317,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             reading
           )
           link = resolved.links?.[0]
-          await record('tool', '검토 결과 확인')
+          await record('tool', tr('Check the review'))
         } else {
           const outcome = await perform(ctx, a, p, sessionId, {
             text: masked,
@@ -325,7 +338,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             choose,
             reading,
             nominate: async (topic) => control.current() && !!nominate && (await nominate(topic)),
-            record: (name) => record('tool', '아이보 도구 · ' + name),
+            record: (name) => record('tool', tr('Aibo tool · {name}', { name })),
             saveMemo: (id, project, value) =>
               writeMemo(ctx, a, project, id, { title: value.slice(0, 80), text: value })
           })
@@ -342,7 +355,9 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
       } catch (error) {
         if (!(error instanceof StaleReview)) throw error
         resolved = {
-          text: '검토 중에 자료나 세션이 바뀌어 결과를 저장하지 않았어요. 현재 자료를 확인해 주세요.'
+          text: tr(
+            "The material or the session changed during the review, so the result wasn't saved. Look at the material as it is now."
+          )
         }
       }
       signal.throwIfAborted()
@@ -359,9 +374,18 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
       // receive one scoped spotlight per request and decide which to follow.
       if (emit && !control.current()) resolved = { ...resolved, target: undefined, reveal: false }
       if (resolved.target)
-        await record('tool', '참조 ' + resolved.target.tabId + ' ' + (resolved.target.blockId ?? ''))
+        await record(
+          'tool',
+          tr('Reference {tabId} {note}', {
+            tabId: resolved.target.tabId,
+            note: resolved.target.blockId ?? ''
+          })
+        )
       if (!own) restricted ||= !!resolved.anchorId
-      await record('assistant', restricted ? '선택한 자료를 확인하고 답변했어요.' : resolved.text)
+      await record(
+        'assistant',
+        restricted ? tr('Looked at the chosen material and answered.') : resolved.text
+      )
       if (!restricted && control.current()) {
         topic.push(...(data.news ? [] : [{ role: 'user' as const, content: scrub(text) }]), {
           role: 'assistant',
@@ -393,7 +417,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             { ...audience(a), ...{ deviceId: a.deviceId } },
             {
               type: 'auth:notice',
-              label: '새 대화 기록을 저장하지 못했어요. 저장 공간을 확인해 주세요.'
+              label: tr("Couldn't save this talk. Check the free space.")
             }
           )
           .catch(() => {})
@@ -412,7 +436,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
           sql`SELECT name FROM characters WHERE workspace_id=${a.workspaceId} AND is_active=1`
         )
         .catch(() => undefined)
-      await phone.notify(a.user.id, { title: row?.name ?? '아이보', body, tag, to: 'aibo/' + p })
+      await phone.notify(a.user.id, { title: row?.name ?? tr('Aibo'), body, tag, to: 'aibo/' + p })
     }
     const carry =
       (a: Actor, p: string, emit: Emit): Emit =>
@@ -426,9 +450,10 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
             void write(a, p, 'ask-' + id, [title, detail].filter(Boolean).join('\n'))
         }, 2500).unref()
       }
+    const turnId = (sid: string, id: string) => 'turn-' + digest(sid + '\\n' + id)
     async function dispatch(a: Actor, d: Input, foreground = false, emit?: Emit) {
       const sid = conversationKey(a, d.projectId)
-      const id = 'turn-' + digest(sid + '\\n' + d.id)
+      const id = turnId(sid, d.id)
       const hash = digest(JSON.stringify(d))
       const existing = cache.get(id)
       if (existing && existing.expires > Date.now()) {
@@ -476,6 +501,14 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
       }
     }
     async function deliver(a: Actor, d: Input, emit?: Emit) {
+      // A request that comes again long afterwards, or after a restart, is not done a second time.
+      const recent = cache.get(turnId(conversationKey(a, d.projectId), d.id))
+      const before =
+        recent && recent.expires > Date.now()
+          ? undefined
+          : await earlierAnswer(ctx, a, d.projectId, d.id)
+      if (before !== undefined)
+        return InstructionResult.parse({ id: d.id, text: before || tr('This is done already.') })
       const { text, anchorId, links, reveal } = await dispatch(a, d, true, emit)
       return InstructionResult.parse({
         id: d.id,
@@ -530,7 +563,10 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
         // Aibo speaks up where the person is.
         const away = !viaPhone(req.raw) && phone?.present() && !(await phone.hooks.atPc())
         if (away || companion.busy(sid)) fail(409, 'conversation_busy')
-        const prompt = await companion.news(actor, projectId)
+        // News is told once, so nothing may turn this request away after it was fetched.
+        if (cache.has(turnId(sid, id))) fail(409, 'idempotency_conflict')
+        const { off, text: prompt } = await companion.news(actor, projectId, sid)
+        if (off) fail(409, 'companion_unavailable')
         if (!prompt) fail(404, 'no_news')
         return respond(req, res, (emit) =>
           deliver(actor, { id, projectId, prompt, blockIds: [], news: true }, emit)
@@ -629,7 +665,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
         if (!ctx.hooks.promote) fail(503, 'apps_unavailable')
         await ctx.hooks.promote(a, p, card.id)
         await notify(ctx, a, p, {
-          text: '전역 앱에 추가했어요. 이제 전역 앱에서 실행과 설정을 관리할 수 있어요.'
+          text: tr('Added to the apps. You can run it and change its settings there.')
         })
         return
       }
@@ -639,7 +675,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
           id: randomUUID(),
           projectId: p,
           blockIds: event.blockIds,
-          prompt: event.prompt?.trim() || '선택한 자료를 요약해 줘.'
+          prompt: event.prompt?.trim() || tr('Sum up the chosen material.')
         })
       )
     }
@@ -651,7 +687,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
         tier: 1,
         action: 'channel.reply',
         projectId: p || undefined,
-        label: '아이보가 스레드에 답장'
+        label: tr('Aibo replies in the thread')
       })
       const answer = await mentionAnswer(ctx, a, p, source, model)
       const posted = await replyToMention(ctx, a, source, p, answer)
@@ -671,7 +707,7 @@ export function assistant(tools: AssistantTools = {}, engine?: Inference, decide
       )
       await ctx.hooks.transcript?.(a, source.id, {
         role: 'tool',
-        text: '채널 스레드에 답변',
+        text: tr('Reply in the channel thread'),
         projectId: p,
         sourceId
       })

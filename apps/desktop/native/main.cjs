@@ -3,6 +3,7 @@ const { join } = require('node:path')
 const { mkdirSync, mkdtempSync, rmSync } = require('node:fs')
 const { coreOrigin, desktop, view, preview, microphone, canCopy } = require('./policy.cjs')
 const { restore, installLifecycle } = require('./orca.cjs')
+const { remember, speak, spoken, tr } = require('./words.cjs')
 
 // The floor of the app, --ground in packages/client/src/look.css.
 const ground = '#0f0f14'
@@ -24,12 +25,22 @@ mkdirSync(profile, { recursive: true, mode: 0o700 })
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
 app.enableSandbox()
-if (local) local.prepare(check, () => openDesktop())
+if (local) {
+  remember(join(profile, 'core'))
+  local.prepare(check, () => openDesktop())
+}
+
+/** A server keeps in a cookie of each browser, and so of this program, which language it wants. */
+async function askLanguage({ session }) {
+  const wanted = { url: origin, name: 'aibo-language' }
+  const [kept] = await session.cookies.get(wanted).catch(() => [])
+  if (kept) speak(kept.value)
+}
 
 const plain = (title, style, body) =>
   'data:text/html;charset=utf-8,' +
   encodeURIComponent(`<!doctype html>
-<html lang="ko"><meta charset="utf-8">
+<html lang="${spoken()}"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>${title}</title>
@@ -41,28 +52,28 @@ ${style}</style>
 ${body}</html>`)
 const retry = (home) =>
   plain(
-    'Aibo · 연결 오류',
+    tr('Aibo · No connection'),
     `h1{font-size:20px;letter-spacing:-.02em}
 a{justify-self:start;background:#f2f2f5;color:#16161b;font-weight:600;padding:9px 14px;border-radius:10px;text-decoration:none}
 `,
-    `<main><h1>아이보에 연결할 수 없어요</h1>
-<p>Aibo Core가 실행 중인지, 네트워크에 연결되어 있는지 확인하세요.</p>
-<a href="${home.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}">다시 시도</a></main>`
+    `<main><h1>${tr("Can't reach Aibo")}</h1>
+<p>${tr('Check that Aibo Core is running and that you are online.')}</p>
+<a href="${home.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}">${tr('Try again')}</a></main>`
   )
 // The sign of the app (packages/client/src/mark.tsx). The first time after unpacking Windows looks
 // through every file before it lets it run, so whoever waits longer is told that this is normal.
 const opening = () =>
   plain(
-    '아이보',
+    tr('Aibo'),
     `main{position:relative}svg{display:block;width:64px}
 path:last-child{animation:fade 1.1s ease-in-out infinite alternate}
 p{position:absolute;top:84px;left:50%;translate:-50%;margin:0;font-size:13px;white-space:nowrap;opacity:0;animation:come .4s 6s forwards}
 @keyframes fade{to{opacity:.25}}@keyframes come{to{opacity:1}}
 @media(prefers-reduced-motion:reduce){path:last-child{animation:none}}
 `,
-    `<main role="status" aria-label="아이보를 여는 중이에요">
+    `<main role="status" aria-label="${tr('Opening Aibo')}">
 <svg viewBox="0 0 24 24"><path fill="#f2f2f5" d="M12.1 3.1c1.300.1 2.200 1.200 2 2.500-.9 6.300-3.700 11.700-8.300 15.600-1 .8-2.400.7-3.200-.3-.7-1-.6-2.300.4-3.100C6.700 14.600 8.900 10.200 9.600 5c.2-1.200 1.300-2 2.500-1.900z"/><path fill="#f9a68c" d="M14.600 10.200c1.200-.4 2.500.2 3 1.300 1 2.500 2.300 4.500 4 6.200.9.9.9 2.300 0 3.200-.9.9-2.300.9-3.200 0-2.200-2.200-3.900-4.800-5.100-7.700-.5-1.200.1-2.500 1.300-3z"/></svg>
-<p>처음 열 때는 1분쯤 걸릴 수 있어요</p></main>`
+<p>${tr('The first time can take a minute')}</p></main>`
   )
 
 function openDesktop(start = origin + '/') {
@@ -185,8 +196,9 @@ function openDesktop(start = origin + '/') {
 
   // A disconnected tailnet may leave the TCP connection pending for minutes.
   let timeout
-  function unavailable() {
+  async function unavailable() {
     clearTimeout(timeout)
+    if (!local && !wc.isDestroyed()) await askLanguage(wc)
     if (!wc.isDestroyed()) void wc.loadURL(retry(start)).catch(() => {})
   }
   wc.on('did-start-navigation', (event) => {

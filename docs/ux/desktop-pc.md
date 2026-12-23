@@ -1,53 +1,55 @@
-# 아이보 데스크톱에서 일 시작하기
+# Getting started on your PC
 
-## 첫 실행
+## The first start
 
-Windows용 `Aibo-Local-…zip`을 모두 풀고 `Aibo.exe`를 엽니다. 로그인은 없습니다. 처음이면 `내 작업` 프로젝트가 바로 열리고, 쓰던 PC라면 마지막에 보던 화면이 열립니다. 이 PC의 첫 계정을 그대로 이어 쓰므로 자료도 그대로입니다. 프로젝트 폴더는 `~/Aibo/프로젝트 이름`에 만들어집니다.
+Unpack all of `Aibo-Local-…zip` for Windows and open `Aibo.exe`. There is no sign-in. On the first start the project `My work` opens right away; on a PC you have used before you come back to the screen you left. Aibo keeps using the first account on this PC, so your work stays as it is. Project folders are made in `~/Aibo/<project name>`.
 
-기존 로컬판을 쓰고 있었다면 변경 내용을 저장하고 모든 아이보 창을 닫은 후 새 실행 파일을 여세요. 같은 프로필을 쓰는 이전 버전으로 돌아갈 계획이라면 닫힌 상태에서 프로필을 백업하세요. 새 버전은 처음 열 때 데이터베이스를 갱신합니다. 두 버전을 동시에 열면 이미 실행 중인 창으로 돌아갈 수 있습니다.
+The app starts in English and shows four names at the bottom: English, 한국어, 日本語, 简体中文. Choose one there, or later under **Settings → Language**. It applies to the screens, to your phone and to everything Aibo writes. You can also just say it: “Speak Japanese with me from now on.”
 
-데스크톱이 `127.0.0.1:4317`에서 전용 Core와 SQLite를 실행합니다. Docker 설치는 필요 없습니다. 마지막 창을 닫으면 Core와 해당 터미널 프로세스도 끝납니다. 항상 실행해야 하는 예약 작업, 원격 VM과 Google 연결은 [별도 서버 운영 안내](../operations.md)를 참고하세요.
+If you used an earlier local edition, save your changes, close every Aibo window and then open the new program. A new version updates the database the first time it opens, so back up the profile while the app is closed if you want to be able to go back. If you open two versions at once, the one that already runs comes to the front.
 
-## 프로젝트 이름만 정하면 시작할 수 있습니다
+The app runs a Core of its own with SQLite at `127.0.0.1:4317`. You don't need Docker. When you close the last window, Core and its terminals end too. For scheduled work that has to run all the time, remote VMs and Google, see [running a server](../operations.md).
 
-왼쪽 **프로젝트** 옆 `+`를 눌러 이름을 입력하고 Enter를 누릅니다. 아이보가 전용 폴더와 이슈 키를 정합니다. 이슈 키와 설명은 **고급 옵션**에서 지정할 수도 있습니다. 이미 사용하는 폴더나 Git 저장소는 만들 때 폴더 선택으로 연결하세요.
+## A project only needs a name
 
-| 원하는 일 | 여는 위치 | 이어지는 내용 |
-| --- | --- | --- |
-| 프로젝트의 공통 문서 열기 | 문서 메뉴에서 **프로젝트 홈으로 지정** 후 왼쪽 프로젝트 이름 클릭 | 같은 계정·기기의 해당 프로젝트에서 하나의 원고를 페이지와 캔버스로 편집합니다. 해제하면 기존 자료 보드로 돌아갑니다. |
-| 다른 일 병행하기 | 프로젝트 아래 **작업공간** 옆 `+` | 새 폴더 또는 선택한 기존 폴더에 독립된 탭과 세션이 생깁니다. 공유 문서와 자료는 그대로입니다. |
-| 같은 코드에서 두 작업 병행하기 | **작업공간 추가 → Git 워크트리** | 첫 커밋이 있는 기준 폴더의 HEAD에서 별도 브랜치와 작업 폴더를 만듭니다. 브랜치 이름은 생략할 수 있습니다. |
-| 자료 조사와 명령 실행 | 탭 줄의 `+` | 이 PC에 있는 셸과 에이전트, 웹, 새 문서가 목록으로 나옵니다. 같은 칸에서 열린 탭과 문서, 가 본 페이지를 찾거나 주소를 바로 엽니다. `Ctrl+T`는 새 웹 탭입니다. |
-| 웹과 다른 프로그램을 대신 쓰게 하기 | 아이보에게 부탁 | 뒤에서 일하므로 그동안 PC를 계속 쓸 수 있습니다. 보내기, 결제, 삭제는 누르기 직전에 묻습니다. [무엇을 묻는지](hands.md) |
-| 한 일 다시 보기 | 아이보에게 마우스를 올리고 시계 단추 | 나눈 말과 한 일, 본 페이지, 바꾼 파일이 남아 있습니다. 다시 볼 결론만 캔버스에 문서로 남습니다. |
-| 이슈·채널 확인 후 이어 쓰기 | 왼쪽 메뉴로 이동 후 Esc | 이전 탭과 편집 중인 원고로 돌아갑니다. 채널에서는 `@아이보`를 쓰세요. 기존 `@아마데우스`도 인식합니다. |
+Press `+` next to **Projects** on the left, type a name and press Enter. Aibo chooses the folder and the key for issues. Under **Advanced options** you can set the key and a description yourself. To use a folder or Git repository you already have, choose it when you make the project.
 
-답변을 기다리다가 다른 프로젝트나 작업공간으로 옮겨도 현재 화면과 입력한 문장은 유지됩니다. 알림에서 **작업공간 열기**를 누르면 원래 작업공간의 카드나 이슈를 볼 수 있습니다. 채널을 떠난 뒤 도착한 답글은 **답글 보기**로 엽니다.
+| What you want                            | Where                                                                                          | What happens                                                                                                                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open one document for the whole project  | **Make it the project home** in the document's menu, then click the project's name on the left | You edit one text as a page and as a canvas, for this account on this PC. Take it back and the project opens its board of materials again.                                                   |
+| Do something else at the same time       | `+` next to **Work areas** below the project                                                   | A new folder, or one you choose, with tabs and sessions of its own. Shared documents and materials stay the same.                                                                            |
+| Do two things in the same code           | **Add work area → Git worktree**                                                               | Makes a branch and a folder from the HEAD of a folder that has at least one commit. You can leave out the name of the branch.                                                                |
+| Look something up, run commands          | `+` in the row of tabs                                                                         | Lists the shells and agents on this PC, the web and a new document. In the same field you find open tabs, documents and pages you visited, or open an address. `Ctrl+T` opens a new web tab. |
+| Have Aibo use the web or another program | Ask Aibo                                                                                       | It works in the background, so you can go on using the PC. It asks right before it sends, pays or deletes. [What it asks](hands.md)                                                          |
+| See again what was done                  | Point at Aibo and press the clock                                                              | What you said, what it did, which pages it saw and which files it changed. Only what is worth reading again stays on the canvas, as a document.                                              |
+| Look at issues or channels and come back | The menu on the left, then Esc                                                                 | You return to the tab and the text you were writing. In a channel, write `@Aibo`.                                                                                                            |
 
-작업공간을 옮겨도 실행 중인 터미널은 유지됩니다. 다시 켠 뒤에는 저장된 탭을 열 때 새 셸로 시작합니다. 이전 프로세스나 대화형 CLI의 화면 기록은 복구하지 않습니다. 폴더에 있던 파일은 그대로 남습니다. 자세한 동작은 [홈](project-home.md), [터미널](terminal.md), [웹](local-web.md)에서 확인할 수 있습니다.
+If you go to another project or work area while Aibo is still answering, your screen and what you typed stay as they are. **Open work area** in the notice takes you to the card or issue it is about. An answer that arrives after you left a channel opens with **See reply**.
 
-## 캐릭터와 에이전트
+Terminals keep running when you change the work area. After a restart a saved tab starts a new shell. Earlier processes and what an interactive CLI had on its screen don't come back. Files in the folder stay. More in [the project home](project-home.md), [terminals](terminal.md) and [the web](local-web.md).
 
-`Ctrl+,` 또는 **아이보 설정**을 엽니다. 로그인한 Windows와 설치된 WSL 배포판을 확인합니다. 에이전트를 새로 설치한 뒤에는 **에이전트와 터미널 → 다시 찾기**를 누릅니다.
+## The character and the agents
 
-- **아이보**에서 활성 캐릭터의 대화와 작업, 제작소에 쓸 모델을 고릅니다. AGY가 있으면 Gemini Neon (High)을 기본으로 제안합니다. AGY의 모델 선택지는 로컬 CLI에서 가져옵니다. Codex를 고를 때 모델 ID를 비워 두면 CLI 기본값을 씁니다. 연결을 끌 수도 있습니다.
-- **연결 확인**은 저장하기 전에도 쓸 수 있습니다. AGY는 선택한 환경에서 모델을 열 수 있는지, Codex는 CLI에 로그인했는지 확인합니다. 질문이나 프로젝트 파일을 보내지 않습니다. 로그인이 필요하면 선택한 Windows 또는 WSL에서 해당 CLI에 로그인한 뒤 **다시 확인**을 누르세요. 캐릭터에 적용할 때 **저장**을 누릅니다.
-- **에이전트와 터미널**에서 새 작업공간의 환경과 에이전트 탭에 쓸 기본값을 고릅니다. 일반 터미널은 셸만 엽니다.
-- **캐릭터 표시**에서 상반신과 전체 모습, 높이, 숨김을 조정합니다. 화면이 좁으면 입력란과 대화 영역을 남기도록 표시 높이를 조절합니다.
-- **음성**에서 설치된 Windows 음성을 확인하거나 **내 음성 모델 가져오기**에서 Piper 엔진을 설치한 뒤 개인 모델을 고릅니다. Windows x64 Python 3.10~3.13과 인터넷 연결이 엔진 설치에 필요합니다. `.onnx`와 같은 이름의 `.onnx.json`을 준비하세요. 설치한 뒤 **캐릭터 제작소**에서 화자를 선택하고 미리 들어 본 뒤 저장합니다. 마이크 받아쓰기는 별도의 로컬 음성 워커가 필요합니다. **저장된 연결 확인**에서 받아쓰기와 음성 합성 중 무엇을 쓸 수 있는지 확인할 수 있습니다.
+Open **Aibo settings** or press `Ctrl+,`. Aibo looks at the Windows you are signed in to and at your WSL distributions. After you install a new agent, press **Agents and terminals → Look again**.
 
-마이크는 한 번 켜면 계속 듣습니다. 말이 끝나면 그 문장이 바로 전달되고, 아이보가 말하는 중에 끼어들면 아이보가 멈춥니다. 켜져 있는 동안 마이크 단추가 계속 표시됩니다. 소리는 이 PC에서만 받아쓰고 저장하지 않습니다. 아이보가 창 안에도 밖에도 보이지 않거나 비밀번호 칸을 누르면 마이크가 꺼지고, 다시 보이면 켜집니다. 받아쓰는 사이 다른 프로젝트로 옮기면 그 말은 보내지 않고 입력칸에 남깁니다.
+- Under **Aibo** you choose the model for talking, for work and for the character studio. If AGY is there, Gemini Neon (High) is suggested. The list of models comes from the CLI on your PC. With Codex you can leave the model empty and it uses what the CLI has set. You can also turn the connection off.
+- **Check connection** works before you save. For AGY it checks whether the model can be opened, for Codex whether the CLI is logged in. It sends no question and no file of a project. If a login is needed, log in to that CLI in Windows or in WSL and press **Check again**. **Save** makes it count for the character.
+- Under **Agents and terminals** you choose where new work areas run and which agent a new tab starts with. A plain terminal only opens a shell.
+- Under **Character on screen** you set the size, the place and whether you see the upper body or all of it. In a narrow window Aibo becomes smaller so that there is room for the text.
+- Under **Voice** you check the voices that Windows has, or install the Piper engine under **Import my own voice model** and choose a model of your own. The engine needs Python 3.10 to 3.13 for Windows x64 and the internet. Have the `.onnx` file and its `.onnx.json` ready. Then choose the speaker in the **Character studio**, listen to it and save. Turning speech into text needs a speech engine on this PC. **Check the saved connection** says which of the two works.
 
-아이보 옆의 **말하기 설정**에서 말하는 언어(한국어, 日本語, English)와 자막을 고릅니다. 외국어로 말할 때는 한국어 자막을 크게, 원문을 작게 함께 보여 줍니다. 둘 중 하나만 보거나 끌 수도 있습니다.
+The microphone stays on once you turn it on. When you stop talking, the sentence is sent, and when you talk over Aibo, Aibo stops. The button shows the whole time that it is on. Sound is only written down on this PC and is not kept. When Aibo is neither in the window nor outside of it, or when you click a password field, the microphone goes off, and it comes back afterwards. If you change the project while a sentence is still being written down, it is not sent but waits in the field.
 
-연결된 에이전트에는 해당 사용자 계정의 인증과 사용량이 적용됩니다. 질문, 관련 대화와 요청에 넣은 자료가 해당 제공자에게 전달될 수 있습니다. 터미널은 본인 권한으로 실제 명령을 실행합니다. 신뢰하는 저장소와 모델만 사용하세요.
+Under **Voice and subtitles** next to Aibo you choose what Aibo speaks and which subtitles you see. When it speaks another language than the app, you see your own language large and the original small below it. You can also see only one of them, or none. An English or Japanese voice comes with the installed Amadeus voice, the others with a Windows or Piper voice of that language.
 
-## 캐릭터 제작소
+The agents use your own account and count against its limits. What you ask, the conversation around it and the material you hand over can go to that provider. A terminal runs real commands with your rights. Only use repositories and models you trust.
 
-이 PC의 외부 캐릭터 폴더에 유효한 `amadeus` 패키지가 있고 등록한 캐릭터가 없으면 아마데우스가 처음 활성화됩니다. 기존 선택과 편집 내용은 유지합니다. 공개 ZIP은 Live2D 런타임, 캐릭터, 모션과 음성 가중치를 포함하지 않습니다.
+## The character studio
 
-1. **Live2D 폴더 가져오기**로 `.model3.json`이 있는 로컬 폴더를 고릅니다. 여러 모델이 있으면 하나를 선택합니다. 모델이 참조하는 리소스만 별도 폴더에 복사하고 설정을 만듭니다. 기존 아이보 패키지는 **ZIP 등록**으로 가져올 수도 있습니다.
-2. **새 캐릭터**를 선택하면 현재 모델을 사용해 다른 캐릭터를 만들 수 있습니다. **에이전트와 만들기**에 요청을 입력해 이름·성격·말투·첫인사와 감정별 표정·모션 연결을 제안받습니다. 제작소에서 매핑을 확인한 뒤 저장하세요.
-3. **활성 캐릭터로 지정**을 누르면 비서 패널에 표시됩니다. 음성은 별도로 고릅니다. 모션 파일이나 Live2D 리깅, 개인 음성 가중치 자체를 만드는 기능은 포함하지 않습니다.
+If there is a valid `amadeus` package in the character folder of this PC and no character is registered, Amadeus is active at first. What you chose or edited stays. The public ZIP contains no Live2D runtime, no character, no motions and no weights of a voice.
 
-외부 자료의 기본 위치는 `%APPDATA%\AiboLocalReview\core\characters`입니다. 앱에서는 제작소의 **캐릭터 폴더 열기**로 찾습니다. [캐릭터 제작소의 검증 범위](studio.md)와 [Windows 음성](system-voice.md)도 참고하세요.
+1. With **Import a Live2D folder** you choose a folder that has a `.model3.json`. If there are several models, you pick one. Only the files that the model refers to are copied into a folder of their own, and a setup is written for it. A package that Aibo made comes in with **Add a ZIP**.
+2. With **New character** you make another one from the model you have. Write what you would like under **Create with an agent**, and it suggests a name, a personality, a way of speaking, a first greeting and which expression and motion goes with which feeling. Look at it in the studio before you save.
+3. **Make active** puts the character on the screen. The voice is chosen separately. The studio doesn't make motions, a Live2D rig or the weights of a voice.
+
+The folder for characters is `%APPDATA%\AiboLocalReview\core\characters`. **Open character folder** in the studio takes you there. See also [what was checked in the studio](studio.md) and [Windows voices](system-voice.md).

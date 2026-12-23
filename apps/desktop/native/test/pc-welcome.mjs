@@ -8,6 +8,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { expect } from 'playwright/test'
 import { _electron } from 'playwright'
 
 const windows = process.platform === 'win32'
@@ -126,13 +127,24 @@ async function journey(t) {
   const { deviceId, ...original } = await identity(first)
   // Whoever has just started it sees at once that it is opening, in the window that stays.
   const [opening, app, ...more] = await host.evaluate(() => shown)
-  assert.match(opening, /^data:.*아이보를 여는 중이에요/s)
+  assert.match(opening, /^data:.*Opening Aibo/s)
   assert.deepEqual([app, more], ['http://127.0.0.1:4317/', []])
   assert.ok(original.user && original.workspace && original.private && original.count === 1)
   assert.equal(await first.locator('input[type=email], input[type=password]').count(), 0)
   // One first project is ready, so there is somewhere to work at once.
-  assert.deepEqual(original.projects, ['내 작업'])
+  assert.deepEqual(original.projects, ['My work'])
+  await first.getByRole('tab', { name: 'Board', exact: true }).waitFor()
+  // It begins in English and shows the four languages by their own names, until one is chosen.
+  const choice = first.locator('.d-languages')
+  for (const name of ['English', '한국어', '日本語', '简体中文'])
+    await expect(choice.getByRole('button', { name, exact: true })).toBeVisible()
+  assert.equal(await first.evaluate(() => document.documentElement.lang), 'en')
+  await choice.getByRole('button', { name: '한국어', exact: true }).click()
   await first.getByRole('tab', { name: '보드', exact: true }).waitFor()
+  assert.equal(await first.evaluate(() => document.documentElement.lang), 'ko')
+  assert.equal((await readFile(join(data, 'AiboLocalReview/core/language'), 'utf8')).trim(), 'ko')
+  const { deviceId: _same, ...korean } = await identity(first)
+  assert.deepEqual(korean, { ...original, projects: ['내 작업'] })
   // Only the enclosed process can open the room. HTTP never can.
   assert.equal(
     (await fetch('http://127.0.0.1:4317/api/auth/pc-welcome', { method: 'POST' })).status,
@@ -145,7 +157,11 @@ async function journey(t) {
   await close(first)
   const again = await launch()
   const { deviceId: nextDevice, ...restored } = await identity(again)
-  assert.deepEqual(restored, original)
+  assert.deepEqual(restored, korean)
+  const [reopening] = await host.evaluate(() => shown)
+  assert.match(reopening, /^data:.*아이보를 여는 중이에요/s, 'the language is known before Core runs')
+  await expect(again.getByRole('tab', { name: '보드', exact: true })).toBeVisible()
+  await expect(again.locator('.d-languages')).toHaveCount(0)
   // Each launch ends the previous one's session, so an old cookie opens nothing.
   assert.ok(deviceId && nextDevice && nextDevice !== deviceId)
   // A window that lost its session asks the enclosed process, not the user.
@@ -154,7 +170,7 @@ async function journey(t) {
   )
   await again.reload()
   const { deviceId: lastDevice, ...resumed } = await identity(again)
-  assert.deepEqual(resumed, original)
+  assert.deepEqual(resumed, korean)
   assert.ok(lastDevice && lastDevice !== nextDevice)
   assert.equal(await again.locator('input[type=email], input[type=password]').count(), 0)
   await close(again)

@@ -20,7 +20,7 @@ test('T6.1 · 승인한 규칙이 25,000바이트와 200줄을 넘으면 온전�
   const night = at('03:00')
   const short = (i) => '항상 항목' + i + ' 요약'
   const long = (i) => short(i) + '한'.repeat(450)
-  const line = (rule) => '- [프로젝트 ' + projectId + '] ' + rule
+  const line = (rule) => '- [project ' + projectId + '] ' + rule
   async function approve(rule) {
     for (let i = 0; i < 2; i++) {
       const response = await api(project + '/instructions', 'POST', {

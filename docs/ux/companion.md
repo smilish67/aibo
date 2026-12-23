@@ -1,159 +1,156 @@
-# 아이보와 함께 일하기
+# Working with Aibo
 
-아이보는 사용자가 고른 캐릭터와 같은 자료를 보고 일을 맡기는 작업실이다. 캐릭터마다 선택한 대화 모델이 요청을 이해하고 앱 도구를 고른다. 아이보가 권한과 대상을 확인한 뒤 실행 결과를 모델에 돌려준다. 개별 터미널과 작업 세션에서는 다른 에이전트와 모델을 선택할 수 있다.
+Aibo is a place to work in, where the character you chose looks at the same material as you and takes work off your hands. The model that belongs to the character understands what you ask and picks the tools of the app. Aibo checks permission and target and hands the result back to the model. Single terminals and work sessions can use other agents and models.
 
-## 화면의 구조
+## How the screen is arranged
 
-- **아이보는 오른쪽 구석에 작게 서 있다.** 대화창은 없다. 지금 하는 말은 머리 위 말풍선에 보이고, 발치의 막대에서 말하거나 쓴다. **말하기 설정**에서 크기와 자리(오른쪽 아래, 오른쪽 위)를 고르고, 지난 대화는 시계 단추로 연다.
-- **아이보는 일을 가리지 않는다.** 보드에서는 캔버스 앞에 선다. 마우스는 아이보를 통과하고, 가까이 가면 흐려져 뒤가 보인다. 끝에 있는 카드도 옆으로 밀어 꺼낼 수 있다. 웹, 터미널, 이슈, 채널처럼 오른쪽 끝에 단추나 글이 있는 화면은 아이보 옆에서 끝난다.
-- **창이 가려지면 밖으로 나온다.** 다른 프로그램을 쓰는 동안 아이보가 일하거나 물을 것이 있으면 화면 구석에 나와 서고, 끝나면 들어간다. 웹 페이지와 다른 프로그램도 대신 쓴다. [웹과 프로그램을 대신 쓰기](hands.md)
-- **캔버스에는 다시 볼 것만 남는다.** 하던 일의 단계는 아이보 옆에 잠깐 보이고 지난 대화로 접힌다. 아래의 [무엇이 캔버스에 남나](#무엇이-캔버스에-남나)를 따른다.
-- **앱은 쓰던 그대로다.** 이슈, 채널, 문서, 웹, 터미널에는 아이보용 화면을 따로 만들지 않는다. 아이보는 사람과 같은 도구로 같은 자료를 바꾼다.
-- **묻는 것은 되돌릴 수 없을 때뿐이다.** 밖으로 보내거나 지우기 전에는 무엇을 할지 보여 주고 멈춘다. 나머지는 하고 나서 **실행 취소**를 남긴다. “되돌려 줘”라고 말해도 된다.
+- **Aibo stands small in the corner at the right.** There is no chat window. What it is saying stands in a bubble above its head, and you talk or type in the bar at its feet. Under **Voice and subtitles** you choose its size and place (lower right or upper right). The clock opens the earlier talk.
+- **Aibo never hides your work.** On the board it stands in front of the canvas. The mouse goes through it, and when you come near it fades so that you see what is behind. A card at the edge can be pushed out sideways. Screens with buttons or text at their right end, such as the web, terminals, issues and channels, end next to Aibo.
+- **When the window is covered it steps outside.** If it is working or has something to ask while you use another program, it stands in the corner of the screen and goes back when it is done. It also uses web pages and other programs for you: [Using the web and other programs for you](hands.md).
+- **On the canvas stays only what you will look at again.** The steps of a piece of work show for a moment next to Aibo and fold into the earlier talk. See [what stays on the canvas](#what-stays-on-the-canvas).
+- **The apps are the ones you know.** Issues, channels, documents, the web and the terminal have no special screens for Aibo. It changes the same things with the same tools as you.
+- **It asks only about what can't be taken back.** Before it sends something outside or deletes it for good, it shows what it is about to do and stops. Everything else it does and leaves you an **Undo**. You can also say “take that back”.
 
-## 무엇이 캔버스에 남나
+## What stays on the canvas
 
-| 한 일 | 캔버스에 | 다시 볼 곳 |
-| --- | --- | --- |
-| 짧은 질문, 간단한 수정 | 남기지 않는다. | 지난 대화 |
-| 조사 | 갈래마다 자라는 지도. 끝나면 문서 한 장으로 접힌다. | 문서의 **조사 과정** |
-| 결정, 정리, 비교 | 문서 하나. 결론이 먼저, 근거와 링크가 뒤에 온다. 같은 일이 이어지면 새로 만들지 않고 고친다. | 그 문서 |
-| 보거나 만져야 알 수 있는 것 | 말한 대로 만든 뷰. 프로젝트의 지금 값이 들어 있고, 다시 말하면 고친다. | 그 뷰 |
-| 터미널과 에이전트 | 남기지 않는다. 왼쪽 목록에 살아 있고, 원할 때만 **캔버스에 꺼내기**로 창을 놓는다. | 왼쪽 세션 목록 |
+| What was done                       | On the canvas                                                                                                                                | Where to see it again                |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| A short question, a small change    | Nothing                                                                                                                                      | The earlier talk                     |
+| Research                            | A map that grows branch by branch and folds into one document at the end                                                                     | **How it was found** in the document |
+| A decision, a summary, a comparison | One document. The conclusion comes first, then the evidence with links. When the same work goes on, it is changed and no second one is made. | That document                        |
+| Something you have to see or touch  | A view made the way you described it, with the present values of the project. Say it again and it changes.                                   | That view                            |
+| Terminals and agents                | Nothing. They live in the list on the left. Use **Take out onto the canvas** only when you want a window.                                    | The sessions on the left             |
 
-사람이 고친 문장은 아이보가 다시 쓰지 않는다. 지우거나 줄이거나 남긴 것에서 취향을 배운다. [아르카디아](arcadia.md)
+Aibo doesn't rewrite sentences that you changed. From what you delete, shorten or keep it learns your taste: [Arcadia](arcadia.md).
 
-## 첫 테스트
+## The first try
 
-**10분 동안 한 가지 부탁만 확인한다.** 이슈와 첨부를 함께 본 아이보가 무엇이 달라졌는지 짚고, 내가 고칠 수 있는 발표 초안을 열어 주면 된다. 처음에는 개인 PC의 소유자 계정에서 빈 연습 프로젝트와 민감하지 않은 자료를 쓴다. 모델 연결은 [PC 설정](desktop-pc.md)에서 확인한다.
+**Check one single request for ten minutes.** Aibo should look at an issue and an attachment together, point out what differs, and open a draft for a presentation that you can edit. For the beginning use the owner's account on your own PC, an empty project to practise in, and material that isn't sensitive. Whether the model is connected you see in [the settings of the PC](desktop-pc.md).
 
-1. 이슈 하나를 열어 설명에 “배포할 안내서는 120부, 수령처는 본관”이라고 적는다. 다른 수량과 장소도 좋다.
-2. “최종 95부, 별관에서 수령”이라고 쓴 텍스트 파일을 캐릭터에게 건넨다. 이슈를 열어 둔 채 차이를 먼저 짚고 회의용 문서 초안을 열어 달라고 평소 말투로 부탁한다.
-3. 수신 모델과 범위를 확인하고 **이번 요청만 허용**한다. 이 예에서는 25부가 줄고 장소가 바뀌었다. 차이를 짧게 알려 준 뒤, 두 자료를 근거로 쓴 **개인 초안 한 개**가 열리는지 본다.
-4. **초안 편집**에서 한 줄을 고치고 저장한다. 홈에서 다시 열어 수정이 남았는지 본다. 이슈와 첨부 원본은 그대로이고 프로젝트에 새 공유 문서가 없어야 한다. 여기까지 보고 멈춘다.
+1. Open an issue and write in its description “120 copies of the guide, pick-up in the main building”. Another number and place will do as well.
+2. Hand the character a text file that says “95 copies in the end, pick-up in the annex”. With the issue open, ask in your own words to point out the difference first and then open a draft for the meeting.
+3. Look at which model receives what, and choose **Allow this once**. In this example it is 25 copies fewer and another place. After a short word about the difference, **one personal draft** based on both sources should open.
+4. Change one line under **Edit draft** and save. Open it again from the home and see whether your change is there. The issue and the attachment have to be as they were, and there must be no new shared document in the project. Stop here.
 
-내가 다른 작업으로 이동했다면 결과 링크로 돌아올 수 있어야 한다. 엉뚱한 대상으로 이동하거나, 저장하지 않고 완료했다고 말하거나, 허락 없이 공유하면 이 단계에서 먼저 고친다. 표현을 바꾸며 정답 문장을 찾을 필요가 없다.
+If you went somewhere else in the meantime, a link to the result has to bring you back. If Aibo goes to a wrong target, says it is done without having saved, or shares without permission, that is what to repair first. You never have to hunt for the right phrase.
 
-| 검토 순서 | 확인할 경험 | 다음 단계로 넘어가는 기준 |
-| --- | --- | --- |
-| 1차 · 함께 읽고 쓰기 | 위의 이슈와 첨부, 개인 초안 | 차이가 정확하고 직접 고친 결과가 남는다. 원본과 공개 범위를 지킨다. |
-| 2차 · 일 맡기고 돌아오기 | 프로젝트 문단 수정, 연습 채널 글과 답글, 위임 중 다른 작업공간으로 이동 | 지정한 문단만 바뀌고 글과 답글이 한 번씩 남는다. 대화와 결과를 원래 자리에서 다시 연다. |
-| 3차 · 함께 일하는 감각 | 첫 반응까지의 대기, 자막과 말 끊기, 캐릭터와 목소리 설정 | 기다리는 동안 다른 일을 할 수 있고, 끊은 말이 반복되지 않는다. 실제 장치 검증은 [별도 보드](https://github.com/users/smilish67/projects/7/views/3)에서 구분한다. |
+| Round                                | What you look at                                                                                                                                   | When to go on                                                                                                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 · Reading and writing together     | The issue, the attachment and the personal draft from above                                                                                        | The difference is right and what you changed yourself is still there. The originals and who sees them are untouched.                                                                             |
+| 2 · Giving work away and coming back | Changing a paragraph of a project document, a message and an answer in a channel for practice, going to another work area while work is given away | Only the paragraph you named has changed, there is one message and one answer. You open the talk and the result again where they belong.                                                         |
+| 3 · The feeling of working together  | The wait for the first reaction, subtitles and cutting in, the character and its voice                                                             | You can do something else while you wait, and what you cut off isn't repeated. Tests on real devices are kept apart on [their own board](https://github.com/users/smilish67/projects/7/views/3). |
 
-개인 초안은 소유자가 직접 고친다. 다른 구성원에게는 읽기 전용 개인 보고서로 열린다. 아이보에게 기존 문단 수정을 맡기는 검토는 2차에서 별도 프로젝트 문서로 한다. 개인 자료를 공유할 필요가 없다.
+A personal draft is edited by its owner. Others open it as a personal report they can only read. Having Aibo change an existing paragraph belongs to round 2, with a separate project document. You don't need to share anything personal.
 
-## 원문을 공유하는 범위
+## How far an original is shared
 
-비공개 채널과 개인 대화, 개인 파일과 보고서, 일정은 각각 처음 필요할 때 대화에 원문 범위와 현재 수신 모델을 표시한다. **이번 요청만 허용**은 지금 부탁한 일에만 적용된다. **이번만 거절**하면 다음 부탁의 설정은 바뀌지 않는다. **계속 허용**과 **계속 차단**은 현재 계정·기기·워크스페이스·저장한 모델에 적용된다. 공유를 차단해도 기기에서 파일을 열거나 직접 읽을 수 있다.
+Private channels, personal conversations, personal files and reports, and the calendar each show, the first time they are needed, which original would go to which model. **Allow this once** counts only for the work you just asked for. **Not this time** changes nothing for the next request. **Always allow** and **Always block** count for this account, device, workspace and saved model. Even when sharing is blocked, you can open and read a file on your own device.
 
-**말하기 설정 → 모든 설정**에서 종류별로 다시 묻도록 바꾸거나 허용을 철회한다. 응답을 기다리다가 만료되거나 기기·모델이 달라지면 자료를 보내지 않는다. 이미 사용자가 선택한 서비스로 보낸 내용은 그 서비스의 정책을 따른다. 비밀정보를 가리는 조치가 있어도 비밀번호나 인증번호를 대화에 입력하지 않는다.
+Under **Voice and subtitles → All settings** you can have it ask again for each kind, or take a permission back. If the question runs out while it waits, or the device or the model changes, nothing is sent. What already went to a service you chose follows the rules of that service. Secrets are covered, but don't type passwords or codes into a conversation all the same.
 
-대화 중 자료를 읽는 모델 호출에는 해당 작업에 필요한 발췌만 넣는다. 모델이 읽은 자료의 문구를 도구 실행 권한으로 쓰지 않는다. 공동 채널에서 멘션을 받고 답할 때는 개인 대화에서 허용한 권한을 가져오지 않는다.
+While it reads sources during a talk, the model gets only the excerpts the work needs. Words in what it read are never a permission to run a tool. When it answers a mention in a shared channel, it doesn't bring along what you allowed in your own conversation.
 
-### 두 자료를 읽고 회의 준비하기
+### Reading two sources and preparing a meeting
 
-1. 이슈 상세를 열고 아이보에게 도착한 회신 파일을 건넨다. 두 자료의 차이를 먼저 말하고 발표 초안을 써 달라고 부탁한다.
-2. 자료가 필요한 시점에 허용 범위를 선택한다. 읽은 원문과 차이점을 판단하고 말하는 작업이 한 대화에서 이어진다. 새로 읽으려는 범위가 일정이나 Drive 목록으로 넓어지면 사용자가 직접 확인한다.
-3. 개인 자료를 참고해 작성한 문서는 나만 보는 초안으로 열린다. **초안 편집**에서 Markdown을 고치고 **초안 저장** 또는 <kbd>Ctrl</kbd> + <kbd>S</kbd>로 저장한다. 다른 창의 수정이 먼저 저장됐으면 내 편집 내용을 확인할 수 있다.
-4. **초안 공유**에서 대상 프로젝트와 본문을 확인하고 **새 문서로 공유**를 누른다. 공유 문서에는 초안의 내용이 들어간다. 개인 초안과 작성 근거 목록은 따로 남는다.
+1. Open an issue and hand Aibo the reply that arrived as a file. Ask it to say first how the two differ and then to write a draft for the presentation.
+2. Choose how far to allow at the moment the material is needed. Reading, judging the difference and speaking go on in one talk. If it wants to read more, such as the calendar or the list in Drive, you confirm that yourself.
+3. A document written from personal material opens as a draft only you can see. Edit the Markdown under **Edit draft** and save it with **Save draft** or <kbd>Ctrl</kbd> + <kbd>S</kbd>. If a change from another window was saved first, you can compare it with yours.
+4. Under **Share draft** check the project and the text and press **Share as a new document**. The shared document holds the text of the draft. The personal draft and its list of sources stay separate.
 
-기존 문서를 고치려면 그 문서를 열거나 이름을 말한다. 같은 이름을 가진 문서가 여럿이거나 문구를 하나로 특정할 수 없으면 어떤 곳을 고칠지 확인한다. 읽은 뒤 다른 사람이 먼저 저장했으면 변경을 덮어쓰지 않는다. 고친 뒤 **실행 취소**를 누르면 아이보가 고친 부분만 돌아오고, 그사이 내가 쓴 글은 남는다.
+To change an existing document, open it or say its name. If several have that name, or the phrase isn't clear, it asks which place you mean. If somebody else saved after it had read the document, it doesn't overwrite that. When you press **Undo** afterwards, only what Aibo changed goes back, and what you wrote in the meantime stays.
 
-### 휴대폰에서 돌아왔을 때
+### Coming back from the phone
 
-[휴대폰](mobile.md)에서 나눈 말과 결과는 PC의 같은 대화에 있다. 오프라인에서 보낸 부탁은 연결되면 원래 프로젝트에서 한 번만 전달된다. 원문을 보내도 되는지는 휴대폰에서도 똑같이 묻는다.
+What you said and got on the [phone](mobile.md) is in the same conversation on the PC. A request sent while offline is delivered once, in its original project, when the connection is back. Whether an original may be sent is asked on the phone in the same way.
 
-## 부탁에서 확인까지
+## From a request to checking it
 
-| 하고 싶은 일 | 아이보에서 이어지는 흐름 | 다시 확인할 곳 |
-| --- | --- | --- |
-| 대화를 시작한다 | “채널 하나 만들어 줘”라고 하면 현재 프로젝트에 비공개 채널을 준비한다. 프로젝트가 없으면 워크스페이스에 만든다. 이름과 공개 여부를 직접 말할 수 있다. | 대화에 남은 채널 이름을 누르면 그 방이 열린다. |
-| 파일을 건넨다 | 프로젝트에서 캐릭터 위에 파일을 놓는다. 첨부 버튼이나 붙여넣기도 쓸 수 있다. 파일마다 개인 사본을 만들고 질문에 연결한다. 질문은 직접 보낼 때까지 기다린다. | 홈에서 다시 열 수 있다. 참조 해제는 다음 질문에서만 뺀다. 홈에서 삭제하면 이전 파일을 더 이상 참조하지 않는다. |
-| 두 자료의 차이를 확인한다 | 프로젝트 홈에서 자료를 여럿 선택해 비교를 부탁한다. 대화에는 결론을 짧게 전하고 표와 상세 내용은 개인 보고서에 남긴다. | 대화의 결과나 홈의 카드를 누른다. 작성 근거에서 원본으로 돌아가거나 “두 번째 항목 보여 줘”라고 요청한다. |
-| 이슈를 처리한다 | “이번 주 마감인 것 다 금요일로 미뤄 줘”처럼 여러 이슈를 한꺼번에 맡긴다. 제목, 설명, 체크리스트, 상태, 우선순위, 기한, 라벨, 담당자를 바꾸고, 댓글을 남기고, 새로 만들거나 지운다. | 답 아래의 단추로 바뀐 이슈를 연다. 실행 취소는 그 부탁에서 바뀐 것을 한 번에 되돌린다. 그사이 사람이 고친 이슈는 그대로 둔다. |
-| 스레드를 이슈로 연결한다 | 스레드를 열고 “이거 이슈로 만들어 줘”라고 말한다. 비공개 대화라면 이슈에는 대화 원문을 복사하지 않는다. | 답변에서 원래 대화와 새 이슈를 각각 열 수 있다. 이미 연결된 이슈는 그대로 쓴다. |
-| 열린 항목을 가리킨다 | “이거 완료로 바꿔 줘”는 상세 화면에서 보고 있는 이슈 하나를 처리한다. “이 문서를 보고서로 정리해 줘”는 현재 문서의 저장된 부분을 사용한다. | 상태 변경은 이슈 이력에 남는다. 보고서 제목을 누르면 원본 자료·이슈로 연결되는 작성 근거를 읽을 수 있다. |
-| 다른 작업을 계속한다 | 답을 기다리는 동안 다른 곳에 글을 쓰거나 이동하면 결과가 와도 현재 화면을 유지한다. | “결과 보기”나 대화의 링크를 눌러 직접 이동한다. |
-| 홈을 정리한다 | 카드에서 삭제하거나 선택 후 Delete 또는 Backspace를 누른다. 여러 자료와 문서를 함께 선택해도 한 번에 처리한다. “두 번 들어간 파일 치워 줘”라고 부탁해도 된다. | 실행 취소 또는 문서함의 휴지통에서 복원한다. 문서 버전과 원본 파일, 연결한 이슈나 대화는 유지한다. |
+| What you want                           | How it goes on in Aibo                                                                                                                                                                                     | Where to check it again                                                                                                                                                  |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Start a conversation                    | “Make a channel” prepares a private channel in the project you are in, or in the workspace if there is no project. You can say the name and who may see it.                                                | The name of the channel in the talk opens that room.                                                                                                                     |
+| Hand over a file                        | Drop it on the character in a project, or use the button or paste it. Each file becomes a personal copy that belongs to your question. The question waits until you send it.                               | It opens again from the home. Taking it off the question leaves it out only of the next one. When you delete it on the home, it is no longer used.                       |
+| Find the difference between two sources | Select several on the home of the project and ask for a comparison. In the talk you hear the conclusion, and the table with the details is in a personal report.                                           | Press the result in the talk or the card on the home. Go back to an original from its sources, or say “show me the second one”.                                          |
+| Deal with issues                        | Give away many at once, as in “move everything due this week to Friday”. It changes title, description, checklist, state, priority, due date, labels and assignees, comments, and makes or deletes issues. | The buttons under the answer open what was changed. Undo takes back everything from that request at once. An issue that somebody changed in the meantime stays as it is. |
+| Turn a thread into an issue             | Open the thread and say “make an issue out of this”. The original words of a private conversation aren't copied into the issue.                                                                            | From the answer you open the conversation and the new issue. An issue that is already linked is used again.                                                              |
+| Point at what is open                   | “Mark this as done” is about the one issue you have open. “Turn this document into a report” uses the saved part of the present document.                                                                  | The change of state is in the history of the issue. The title of the report leads to its sources and issues.                                                             |
+| Go on with something else               | If you write or go somewhere else while you wait, the screen stays where you are when the result comes.                                                                                                    | Go there yourself with “See result” or the link in the talk.                                                                                                             |
+| Tidy up the home                        | Delete on the card, or select and press Delete or Backspace. Several sources and documents go in one step. You can also ask “clear away the file that is there twice”.                                     | Bring it back with Undo or from the trash of the library. Versions, original files and linked issues or conversations are kept.                                          |
 
-홈의 자료와 프로젝트 문서는 같은 프로젝트의 작업공간에서 함께 본다. 각 문서는 페이지와 캔버스 보기 사이를 오간다. 작업공간에는 각각 별도 폴더나 워크트리, 탭과 세션이 있다. 자세한 구성은 [프로젝트 홈](project-home.md)을 참고한다.
+Material on the home and the documents of a project are seen together in the work areas of that project. Every document can be looked at as a page or as a canvas. Each work area has a folder or worktree, tabs and sessions of its own. See [the home of a project](project-home.md).
 
-전체 워크스페이스에서 다른 프로젝트의 이슈나 채널을 열면 **함께 보는 화면**에 그 프로젝트와 작업공간이 표시된다. 예를 들어 편집실에서 기록실의 이슈를 열고 “이거 완료로 바꿔 줘”라고 하면 기록실의 해당 이슈에만 적용된다. 돌아가면 편집실에서 쓰던 문장과 첨부 자료가 그대로 남아 있다. 프로젝트에 속하지 않은 공용 채널에서는 원래 작업하던 프로젝트를 사용한다.
+If you open an issue or a channel of another project from the whole workspace, that project and work area are named as **what we are looking at together**. Say you open an issue of the archive while you work in the editorial office and ask “mark this as done”: only that issue of the archive changes. When you go back, the sentence and the attachments from the editorial office are still there. In a shared channel that belongs to no project, the project you were working in counts.
 
-입력창에서 보내거나 홈에서 **아이보에게 묻기**를 누르면 선택한 자료를 그 질문에 한 번 쓴다. 같은 자료를 다시 쓰려면 카드를 한 번 더 누른다. 이름이 기억나면 “시사회 자료를 찾아 줘”처럼 말해도 된다.
+When you send from the bar or press **Ask Aibo** on the home, the material you selected is used once, for that question. Press the card again to use it again. If you remember the name, you can also say “find the material for the screening”.
 
-보고서나 문서를 연 상태에서 파일을 건네고 “이 보고서와 첨부한 파일을 표로 비교해 줘”라고 하면 두 자료가 모두 새 보고서의 근거가 된다. “이걸로 이어서 검토해 줘”라고 하면 열어 둔 보고서의 세션에서 새 파일만 검토한다.
+If you hand over a file while a report or document is open and say “compare this report with the file in a table”, both become sources of the new report. “Go on reviewing with this” reviews only the new file, in the session of the open report.
 
-전송에 실패하면 질문과 자료가 함께 돌아온다. 이미 새 파일을 건넸거나 다음 질문을 쓰기 시작했다면 그대로 두고, 이전 질문의 **다시 보내기**로 그때의 자료만 다시 보낸다. **세션 보기**로 작업을 직접 선택하면 이어지는 검토는 그 세션을 기준으로 한다.
+If sending fails, the question and its material come back together. If you have already handed over another file or started the next question, they stay, and **Send again** on the earlier question sends just what belonged to it. If you picked a piece of work with **See session**, the review goes on in that session.
 
-## 한 번 맡긴 검토를 이어 가기
+## Going on with a review you gave away
 
-PC 앱에서는 이슈나 스레드의 **위임**을 누르면 아이보가 그것을 직접 읽고 말로 답한다. 남길 결론이 있을 때만 문서를 쓴다. 오래 걸리는 일은 세션에 맡기고, 세션은 왼쪽 목록에 남는다. 캔버스에 작업 카드는 생기지 않는다. 아래는 계정으로 로그인하는 서버판의 흐름이다.
+In the PC app, press **Hand over to Aibo** on an issue or thread and Aibo reads it itself and answers in words. It writes a document only when there is a conclusion worth keeping. Work that takes long goes to a session, which stays in the list on the left. There are no work cards on the canvas. What follows is the server edition, where you sign in with an account.
 
-1. 홈에서 메모나 문서를 고른 뒤 “원고 검토를 맡아 줘”라고 요청한다. 개인 파일은 캐릭터에게 건네도 된다. 자료가 없으면 세션을 열고 어떤 원본이 필요한지 묻는다. 자료를 고른 다음 “이걸로 이어서 해 줘”라고 하면 된다.
-2. 결론을 듣고 보고서 제목을 누르면 본문과 작성 근거가 열린다. **세션 보기**를 누르면 홈에서 해당 세션을 짚는다. 세션을 열면 **최근 결과 열기**로 돌아갈 수 있다. 입력을 시작하면 카드 안내 중에도 입력창에 키보드 초점이 남는다.
-3. 앱을 다시 연 뒤 “우리 어디까지 했지?”라고 물으면 이 계정의 현재 작업공간에서 가장 최근에 시작하거나 검토 결과를 남긴 세션을 찾는다. “어제”와 “오늘”은 서버에서 설정한 시간대 기준이다. 세션이나 검토 보고서를 직접 고르면 해당 작업이 우선이다. 보고서를 열어 둔 채로 물어도 그 세션을 기준으로 답한다.
-4. “이어서 검토해 줘”라고 하면 이전 보고서에 연결된 원본을 현재 권한으로 다시 읽는다. 한 세션에 보고서가 여럿이면 열어 둔 보고서의 원본을 사용한다. 새로 고르거나 건넨 자료가 있으면 그것으로 검토한다. 결과는 같은 세션의 새 보고서에 남는다. 원본이 사라지면 자료를 다시 선택하도록 안내한다. 검토 도중 세션이 닫히거나 원본이 바뀌면 오래된 결과를 저장하지 않는다.
+1. Choose a note or a document on the home and ask “take over the review of the manuscript”. A personal file can also be handed to the character. Without material it opens a session and asks what it needs. Choose something and say “go on with this”.
+2. Listen to the conclusion and press the title of the report to see its text and sources. **See session** shows the session on the home. In the session, **Open the latest result** takes you back. When you start typing, the keyboard stays in the input while the card is being shown.
+3. When you ask “where did we stop?” after opening the app again, it finds the session in this work area that this account started last or that left a result last. “Yesterday” and “today” follow the time zone of the server. A session or report you choose yourself comes first. With a report open, the answer is about its session.
+4. “Go on with the review” reads the originals of the earlier report again, with your present rights. If a session has several reports, those of the open one are used. New material you chose or handed over comes first. The result is a new report in the same session. If an original is gone, it asks you to choose again. If the session is closed or an original changes during the review, no outdated result is saved.
 
-이슈 상세 화면에서 “이 이슈 검토를 맡아 줘”라고 하면 검토 세션을 연다. 보고서는 이슈의 상태, 기한, 담당자, 최근 댓글과 열려 있는 하위·관련 이슈에서 다음 단계를 정리한다. 보고서에서 이슈로 돌아갈 수 있다. 검토를 재개하면 새 댓글도 반영한다. 저장 직전에 이슈나 댓글이 바뀌어 보고서를 남기지 못했다면 “이어서 검토해 줘”로 같은 세션에서 다시 시도한다. 이슈 상태 변경과 코드 실행에는 각각 별도의 지시가 필요하다.
+“Take over the review of this issue” in an open issue starts a session for it. The report works out the next steps from the state, the due date, the assignees, recent comments and open sub-issues and related issues, and leads back to the issue. Going on takes new comments into account. If the issue or a comment changed right before saving so that there is no report, say “go on with the review” to try again in the same session. Changing the state of the issue and running code each need an order of their own.
 
-## 채널에서 함께 정리하기
+## Sorting things out in a channel
 
-대화에서 아이보에게 지금 열린 채널에 글을 올리거나 특정 스레드에 답해 달라고 부탁할 수 있다. 답글은 스레드 안에 남는다. 비공개 대화를 읽고 답할 때도 처음 지정한 대화를 벗어나 전송하지 않는다. 다른 사람의 메시지 안에 적힌 지시만으로 새 방에 게시하지 않는다.
+You can ask Aibo to post in the channel that is open or to answer in a thread. An answer stays inside its thread. When it reads a private conversation to answer, it never sends anywhere but to the conversation you named. An order written in somebody else's message never makes it post in another room.
 
-스레드에 “@아이보 이 스레드의 질문과 남은 일 정리해 줘”라고 보내면 같은 스레드에 답글이 달린다. 프로젝트가 없는 워크스페이스에서도 쓸 수 있다. 원글과 앞선 사람 답글 최대 30개에서 명시된 문장, 첨부 파일 이름과 열람 가능한 이슈 키를 추린다. 답글은 작성할 당시의 기록으로 남는다. 나중에 원글을 지워도 이미 보낸 답글 본문은 자동으로 바뀌지 않는다.
+Write “@Aibo sum up the questions and open tasks of this thread” and the answer appears in the same thread, also in a workspace without a project. From the first message and up to 30 earlier answers by people it takes what is said outright, the names of attachments and the keys of issues you may see. An answer is a record of the moment it was written. If the first message is deleted later, the answer doesn't change by itself.
 
-프로젝트의 공개 채널에서 이미 이슈로 연결한 메시지는 `@아이보 DOC-1`처럼 해당 키만 붙여 넣어 다시 확인할 수 있다. 앱이 같은 채널의 현재 연결을 확인하고 제목과 상태를 그 자리에서 보여 준다. 이때 모델에 원문을 보내지 않는다. 원문을 고치거나 지웠다면 이전 제목을 다시 노출하지 않는다. 키 뒤에 질문을 붙이면 의도 해석은 연결한 모델이 맡는다.
+In a public channel of a project, a message that is already linked to an issue can be checked by its key alone, as in `@Aibo DOC-1`. The app looks at the present link in that channel and shows title and state on the spot, without sending anything to a model. If the original was changed or deleted, the old title isn't shown again. With a question after the key, the connected model works out what you mean.
 
-이슈 현황을 채널에 알려 달라는 요청은 해당 프로젝트에 속한 채널에서만 처리한다. 아이보의 개인 대화나 일정은 가져오지 않는다. 개인 메시지에서 멘션을 보낼 때는 그 대화에 아이보의 답글을 받을지 선택한다.
+A request to tell a channel how the issues stand is only carried out in a channel of that project. Nothing from your own talk with Aibo or your calendar is taken along. When you mention Aibo in a personal message, you choose whether its answer may appear there.
 
-## PC와 일정
+## The PC and the calendar
 
-- **오르카 연결 확인**은 현재 작업공간의 폴더가 등록된 워크트리인지 확인한다. 조회할 수 없을 때에도 로컬 폴더가 준비돼 있다면 셸을 열 수 있다.
-- **터미널 열기**는 현재 작업공간의 셸이나 연결된 세션으로 이동한다. 여러 셸 중 하나를 지정할 때 모델은 이번에 조회한 목록의 번호를 사용한다. 새 셸을 열면 첫 명령은 사용자가 입력한다. 모델에 터미널 출력이나 다른 작업공간의 경로를 보내지 않는다.
-- 로컬 PC에서 주소와 함께 “열어 줘”라고 하면 현재 작업공간의 웹 탭으로 이동한다. 같은 주소는 기존 탭을 다시 사용한다. 아이디나 비밀번호가 들어 있는 주소는 열지 않는다.
-- “Git 상태 알려 줘”는 이 PC에 등록한 로컬 작업 폴더에서 스테이징, 수정, 미추적, 충돌 건수를 확인한다. 하위 모듈은 제외한다. WSL 폴더와 분할 인덱스 등 조회할 수 없는 경우 사유가 표시된다.
-- Google을 연결한 서버에서 오늘, 내일, 이번 주, 다음 주 일정을 확인할 수 있다. “다음 일정”은 이번 주에 새로 시작할 일정이 없으면 다음 주까지 살핀다. “내일 일정 전체” 또는 “다음 주 일정 11번부터”라고 요청해 목록을 이어 본다. 일정과 Drive 조회 답변은 아르카디아 기록과 다음 모델 요청에서 제외한다.
+- **Checking the Orca connection** finds out whether the folder of this work area is a registered worktree. Even when it can't be looked up, a shell opens as long as the local folder is ready.
+- **Opening a terminal** goes to a shell of this work area or to its connected session. To choose one of several, the model uses its number in the list it has just read. In a new shell you type the first command yourself. Output of a terminal and paths of other work areas aren't sent to the model.
+- On your own PC, “open this” with an address goes to a web tab of the present work area. The same address uses the tab that is already there. Addresses with a user name or password in them aren't opened.
+- “How does Git look?” counts staged, changed, untracked and conflicting files in the local folder registered on this PC. Submodules are left out. Where it can't look, as with folders inside WSL or a split index, it says why.
+- On a server connected to Google you can ask for the calendar of today, tomorrow, this week and next week. “My next appointment” looks into next week if nothing more begins this week. “All of tomorrow” or “next week from the 11th entry” goes on with a list. Answers about the calendar and Drive are left out of Arcadia and of the next request to the model.
 
-## 캐릭터에게 건넨 파일
+## Files you hand to the character
 
-한 파일당 최대 32 MiB를 받는다. 다른 사람이 함께 쓰는 프로젝트에서도 캐릭터에게 건넨 사본과 그 결과 보고서는 본인에게만 보인다. 공유하려는 파일은 프로젝트 홈이나 채널에 직접 올린다. 파일 전달에 실패하면 그 항목만 다시 시도하거나 건너뛸 수 있다. 저장을 마친 파일은 참조를 해제하거나 앱을 닫아도 남는다.
+Up to 32 MiB for each file. Even in a project with other people, the copy you hand to the character and the report from it are seen only by you. Upload a file you want to share directly to the home of the project or to a channel. If handing over fails, you can try that one again or skip it. A file that was saved stays, even when you take it off the question or close the app.
 
-16 MiB까지의 사진과 PDF는 원본 그대로 모델이 본다. 무엇을 보낼지는 개인 파일과 같은 방식으로 먼저 묻는다.
+Pictures and PDF files up to 16 MiB are seen by the model as they are. What is sent is asked first, just as with personal files.
 
-소유자가 선택한 일반 텍스트 파일은 파일당 앞쪽 8 KiB 이내에서 최대 800자를 로컬로 발췌한다. Markdown 메모를 건네고 “질문과 남은 일 정리해 줘”라고 요청하면 읽은 부분의 질문과 미완료 항목을 각각 최대 16개 추린다. 다른 형식은 보관과 원본 열기를 지원하고, 본문을 읽지 못한 경우 보고서에 표시한다. 개인 자료와 개인 보고서를 선택한 모델로 읽으려면 원문 공유 범위를 먼저 확인한다.
+Of a plain text file its owner has chosen, at most 800 characters are taken from the first 8 KiB, on the computer itself. Hand over notes in Markdown and ask for “the questions and open tasks”, and it lists up to 16 of each from the part it read. Other formats can be kept and opened, and the report says so when the text couldn't be read. To have a personal file or report read by a model, you first confirm how far the original is shared.
 
-## 연결이 끊겼을 때
+## When the connection is gone
 
-아이보가 대기열에 넣었다고 알린 요청은 연결이 돌아오면 전송한다. 권한이나 기존 처리 결과와 충돌한 요청은 같은 창의 해당 프로젝트와 작업공간에서 다시 보내거나 목록에서 지울 수 있다. 같은 요청을 재전송하면 원래 대상과 요청 번호를 쓴다. 그 사이에 새로 쓴 문장은 유지된다. 실패한 요청 목록은 해당 탭에서만 복구되므로 창을 닫기 전에 확인한다.
+A request that Aibo said it has queued is sent when the connection is back. One that clashes with your rights or with something already done can be sent again or removed from the list, in the project and work area of that window. Sending it again uses its original target and number. What you wrote in the meantime stays. The list of failed requests exists only in that tab, so look at it before you close the window.
 
-## 무엇을 남기는가
+## What is kept
 
-- 답이 짧거나 자료가 더 필요하면 대화에서 이어 간다. 긴 답변, 비교표와 구조화된 분석은 프로젝트 홈에서 다시 열 수 있는 Markdown 보고서로 정리한다. “말로만”이라고 하면 이번 답변에서는 자동 보고서를 만들지 않는다.
-- 자동 보고서는 요청한 사용자만 본다. 명시적으로 공동 보드에 만드는 일반 문서와 구별한다. 공유 자료 발췌의 모델 전달 설정은 [운영 가이드](../operations.md)에 정리했다.
-- 사용할 모델이 없으면 대화 모델 설정으로 안내한다. 연결이 끊기면 실제로 저장한 시점까지 알리고, 검토를 저장하지 못했다면 완료한 것으로 표시하지 않는다.
-- 계속 지켜야 할 기준을 말하면 모델이 현재 발화를 기억 후보로 추천할 수 있다. “끝에는 근거 링크가 있어야 검토가 편해”처럼 말해도 된다. 모델은 주제만 제안한다. 같은 프로젝트에서 같은 주제와 문장이 반복되면 아이보가 야간에 원문을 대조하고, 사용자가 확인한 규칙을 다음 대화에 적용한다. 정정한 내용이 같은 주제로 들어오면 예전 규칙을 적용하지 않는다. 구버전에 남은 주제 없는 기록은 원본을 보존하며, 최근 근거가 갈릴 때 이전 규칙을 적용하지 않는다.
-- 같은 계정과 기기의 현재 작업공간에서 최근 대화를 최대 100개, 2 MiB까지 보관한다. 원문을 받은 모델 세션은 이 부탁이 끝나면 닫는다. 허용한 자료를 바탕으로 한 짧은 안내는 같은 기기에서 다시 볼 수 있다. 다시 열 때 출처와 현재 설정을 확인한다. 접근을 차단하면 안내가 숨겨지고 직접 저장한 개인 보고서는 계속 열 수 있다. 저장된 대화와 아르카디아의 확인한 규칙은 따로 관리한다.
-- PC에서 **대화 기록 지우기**를 누르면 이 작업공간의 기록이 사라진다. 같은 창에서 10초 안에 **실행 취소**를 누르면 그사이 나눈 대화와 함께 복원한다. 이전 작업을 다시 실행하지 않는다. 복원용 사본은 서버 메모리에서 최대 12초 뒤 폐기되며, 서버가 종료되면 사라진다.
-- “앞으로 답을 짧게 해 줘”처럼 말하면 모델이 답변 방식 변경을 제안한다. 직접 저장하면 다음 대화부터 적용하고, 설정을 되돌릴 수 있다.
-- 답 아래에는 이번에 만들거나 바꾼 것과 답에서 이름을 부른 것만 단추로 둔다. 찾아보기만 한 것은 넣지 않는다. 링크는 실제 저장된 객체에서 만든다. 모델이 출력한 코드나 링크에 쓰기 권한을 주지 않는다. 사용자가 직접 보낸 작업 지시만 앱의 권한 검사와 저장 절차를 거친다.
-- 삭제 요청이 거부되면 항목을 다시 표시한다. 다른 창에서 변경된 문서에 오래된 삭제나 복원을 적용하지 않는다. 복원하는 자리에 새 자료가 있으면 빈 곳을 쓴다.
-- 캐릭터가 보일 때는 최근 대화 위주로 표시하고 이전 대화는 펼쳐 본다. 안내할 곳이 있으면 실제 화면을 열어 그 위치를 짚는다. 표시되는 표정과 동작은 설치한 캐릭터의 매핑과 런타임에 따라 달라진다.
+- If the answer is short or something is missing, the talk simply goes on. Long answers, tables and structured analyses become a Markdown report that opens again from the home. Say “just tell me” and no report is made this time.
+- Such a report is seen only by the person who asked. It is something else than an ordinary document made on a shared board. How excerpts of shared material reach a model is described in [the operations guide](../operations.md).
+- Without a usable model it leads you to the model settings. If the connection breaks, it tells how far things were really saved, and a review that couldn't be saved is never shown as done.
+- When you name a rule to be kept, the model can recommend it as a memory, also when you say it like “it's easier to review when the links are at the end”. The model only proposes the topic. When the same topic and sentence come up again in the same project, Aibo compares the originals at night, and a rule you confirmed is used from the next talk on. When a correction arrives under the same topic, the old rule isn't used. Older records without a topic are kept, and the earlier rule isn't used when the latest evidence disagrees.
+- The recent talk of this account, device and work area is kept, up to 100 entries and 2 MiB. A model session that received an original is closed when that request ends. A short word based on what you allowed can be seen again on the same device; when it is opened again, its source and your present settings are checked. If you block access, it is hidden, and personal reports you saved still open. The saved talk and the confirmed rules in Arcadia are managed separately.
+- **Clear conversation** on the PC removes the record of this work area. Press **Undo** in the same window within 10 seconds and it comes back together with what was said since. Nothing that was done is done again. The copy for bringing it back is kept in the memory of the server for 12 seconds at most, and is gone when the server stops.
+- Say “keep your answers short from now on” and the model proposes that change. Save it yourself and it counts from the next talk on. You can take it back in the settings.
+- Under an answer there are buttons only for what was made or changed and for what the answer calls by name, not for what was merely looked at. The links come from objects that were really saved. Code or links the model writes have no right to change anything. Only an order you sent yourself goes through the checks and the saving of the app.
+- If a deletion is refused, the entry is shown again. An old deletion or restore is never applied to a document that another window has changed. If the old place is taken, a restored card uses a free one.
+- While the character is visible, the recent talk is shown and the earlier one unfolds. When there is something to show, it opens the real screen and marks the place. Which expressions and movements you see depends on the mapping and the runtime files of the character you installed.
 
-## 검수 근거
+## What the tests cover
 
-- [이슈와 첨부 대조](../../tests/stage/agent-comparison.mjs), [문서 수정과 채널 알림](../../tests/stage/document-channel.mjs), [터미널 열기](../../tests/stage/agent-terminal.mjs), [발화와 중단](../../tests/stage/spoken-turn.mjs)은 실제 모델을 명시적으로 연결하는 별도 검사를 제공한다. [검사 방법과 한계](verification.md)를 참고한다.
-- `apps/core/test/brain-tools.test.ts`는 모의 모델의 구조화된 도구 요청, 실패 뒤 건너뛰기, 같은 요청의 재전송과 실제 저장 결과를 대조한다. `tests/stage/brain-tools.mjs`와 `tests/stage/agent-scene.mjs`는 명시적으로 `--generate`를 줄 때만 연결한 AGY를 사용하는 별도 검사다.
-- `tests/acceptance/desktop/reading.test.mjs`는 데스크톱에서 실제 Core로 개인 파일을 보내고 원문이 언제 모의 모델에 전달되는지 검사한다. `apps/core/test/overlap.test.ts`와 `tests/acceptance/desktop/agent-attention.test.mjs`는 동시 질문, 오래된 응답과 사용자의 화면 이동을 다룬다.
-
-- `apps/core/test/mention-recap.test.ts`와 `tests/acceptance/desktop/companion.test.mjs`는 프로젝트가 없는 채널의 답글, 접근 권한과 원문 변경을 확인한다.
-- `tests/acceptance/desktop/issue-brief.test.mjs`와 `apps/core/test/delegation.test.ts`는 원본 이슈로의 복귀, 새 댓글 반영과 저장 실패 후 재시도를 확인한다.
-- `apps/core/test/security.test.ts`는 모의 Google 응답으로 주 경계와 서머타임, 재인증과 개인 일정 기록 제외를 확인한다.
-
-- `apps/core/test/hands.test.ts`는 이슈 여러 개를 한꺼번에 바꾸기, 카드 치우기와 옮기기, 문서와 뷰 고치기, 버튼과 말로 되돌리기, 사람이 그사이 고친 것을 지키는지를 확인한다.
-- `apps/core/test/companion-actions.test.ts`는 채널 생성, 재시도, 권한과 잘못된 실행 방지를 검사한다. `companion-reports.test.ts`는 모의 추론을 사용해 저장, 발화, 출처와 비공개 자료의 재전송 여부를 분리해 검사한다.
-- `tests/acceptance/desktop/companion.test.mjs`는 빈 워크스페이스부터 채널을 만들고 글을 보내는 흐름, 지연 응답, 선택한 자료에서 보고서와 원본을 오가는 흐름을 검사한다. `report.test.mjs`는 Markdown 읽기, 목차, 내보내기와 안전한 표시를 검사한다.
-- `tests/acceptance/desktop/home-deletion.test.mjs`와 `apps/core/test/board-lifecycle.test.ts`는 실제 삭제, 휴지통 복원, 충돌과 접근 범위를 검사한다.
-- `apps/core/test/current-subject.test.ts`와 `tests/acceptance/desktop/current-subject.test.mjs`는 열어 둔 항목, 같은 이름의 다른 이슈, 기존 스레드의 접근 권한, 보고서 제목으로 이동을 다룬다. `queued-instructions.test.mjs`는 오프라인 지시와 복구를 확인한다.
-- `apps/core/test/companion-files.test.ts`와 `tests/acceptance/desktop/companion-files.test.mjs`는 개인 첨부, 재전송, 원본 바이트, 다른 계정의 접근 거부, 개인 자료에서 보고서와 원본으로 이동한 뒤 삭제까지 확인한다.
-- [작업공간](desk-audit.md), [이슈](issues-audit.md), [캐릭터 제작소](studio-audit.md)의 실패와 복구 조건을 함께 확인한다.
+- [Comparing an issue with an attachment](../../tests/stage/agent-comparison.mjs), [changing a document and telling a channel](../../tests/stage/document-channel.mjs), [opening a terminal](../../tests/stage/agent-terminal.mjs) and [speaking and stopping](../../tests/stage/spoken-turn.mjs) are separate checks with a real model. See [how they are run and where they end](verification.md).
+- `apps/core/test/brain-tools.test.ts` compares structured tool calls of a stand-in model, skipping after a failure and sending the same request again with what was really saved. `tests/stage/brain-tools.mjs` and `tests/stage/agent-scene.mjs` use a connected AGY, and only with `--generate`.
+- `tests/acceptance/desktop/reading.test.mjs` sends a personal file to the real Core and checks when its text reaches the stand-in model. `apps/core/test/overlap.test.ts` and `tests/acceptance/desktop/agent-attention.test.mjs` are about questions at the same time, outdated answers and somebody moving to another screen.
+- `apps/core/test/hands.test.ts` changes many issues at once, clears away and moves cards, changes documents and views, takes things back with the button and with words, and checks that what a person changed in the meantime is kept.
+- `apps/core/test/mention-recap.test.ts` and `tests/acceptance/desktop/companion.test.mjs` check answers in a channel without a project, access and changes to the original, and the way from an empty workspace to a channel, a message, a late answer, and from chosen material to a report and back.
+- `tests/acceptance/desktop/issue-brief.test.mjs` and `apps/core/test/delegation.test.ts` check going back to the original issue, new comments, and trying again after saving failed.
+- `apps/core/test/security.test.ts` checks the turn of the week, daylight saving time, signing in again and leaving out personal appointments, with made-up answers from Google.
+- `apps/core/test/companion-actions.test.ts` checks making channels, trying again, permissions and the refusal of wrong calls. `companion-reports.test.ts` checks saving, speaking, sources and whether private material is sent again, each on its own.
+- `report.test.mjs` checks reading Markdown, the contents, exporting and safe display. `tests/acceptance/desktop/home-deletion.test.mjs` and `apps/core/test/board-lifecycle.test.ts` check real deletion, restoring from the trash, conflicts and access.
+- `apps/core/test/current-subject.test.ts` and `tests/acceptance/desktop/current-subject.test.mjs` are about what is open, another issue with the same name, access to an existing thread and going to a report by its title. `queued-instructions.test.mjs` checks orders given offline and their recovery.
+- `apps/core/test/companion-files.test.ts` and `tests/acceptance/desktop/companion-files.test.mjs` check personal attachments, sending again, the original bytes, the refusal of other accounts, and the way from personal material to the report, the original and its deletion.
+- See also what fails and recovers in [work areas](desk-audit.md), [issues](issues-audit.md) and [the character studio](studio-audit.md).

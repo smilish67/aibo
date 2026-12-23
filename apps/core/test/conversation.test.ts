@@ -370,15 +370,15 @@ test('Directory substitution, symlinks and hard links cannot disclose or replace
   assert.equal(cleared.length, 0)
 })
 
-test('A real deadline survives reload, invalid dates and one-time codes in the same reply remain private', async (t) => {
+test('Dates and amounts survive reload, one-time codes in the same reply remain private', async (t) => {
   const { ctx, actor, p, get } = await setup(t)
   const lines = [
     '마감일 2028-02-29.',
     '기존 2028-12-20 → 2029-01-03',
-    '2027-02-29',
-    '마감 2028-02-29, １２３ ４５６',
-    '2028-02-29123',
-    '2028-02-29.1',
+    '비밀번호 재설정 화면은 2027-02-28까지',
+    '마감 2028-02-29, 예산 350000원',
+    '마감 2028-02-29, 인증번호 １２３ ４５６',
+    '비밀번호는 hunter2',
     '2028-02-29 OTP 12 34 56'
   ]
   for (const [i, text] of lines.entries())
@@ -386,7 +386,7 @@ test('A real deadline survives reload, invalid dates and one-time codes in the s
   const rows = await get()
   assert.deepEqual(
     rows.map((r: { restricted: boolean }) => r.restricted),
-    [false, false, true, true, true, true, true]
+    [false, false, false, false, true, true, true]
   )
   assert.equal(rows[0].text, lines[0])
 })

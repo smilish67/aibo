@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/smilish67/aibo/releases/latest"><img src="docs/brand/get.zh.svg" height="50" alt="下载 Windows 版"></a>
 </p>
-<p align="center">开源 · 免费 · <a href="#非官方粉丝项目">非官方粉丝项目，不盈利</a></p>
+<p align="center">开源 · 免费 · <a href="#关于示例角色">示例角色为非官方粉丝作品，不盈利</a></p>
 
 <!-- DEMO: 视频准备好后替换下面的 <picture>，方法见 README.md。 -->
 <picture>
@@ -83,7 +83,7 @@
 
 1. **下载。** 解压 [Windows 版 ZIP](https://github.com/smilish67/aibo/releases/latest)，打开 `Aibo.exe`。这个应用没有签名，Windows 会拦一次，点 **更多信息 → 仍要运行** 即可。第一次打开可能需要一分钟左右。
 2. **登录智能体。** 在 PC 上安装 [AGY](https://antigravity.google/docs/getting-started/?tab=cli)（Google）或 [Codex](https://github.com/openai/codex)（OpenAI）并登录。Aibo 本身免费，聊天和工作会消耗该账号的额度。
-3. **打个招呼。** 在右下角的输入框里写一句“你好”。
+3. **打个招呼。** 首次打开是英文。在第一个画面下方选 **简体中文**，马上就会切换。然后在右下角的输入框里写一句“你好”。
 
 <details>
 <summary><b>放入角色和声音</b></summary>
@@ -91,11 +91,11 @@
 
 下载的文件里没有角色，也没有声音。请放入你有权使用的素材。
 
-1. 在 **캐릭터제작소**（角色工坊）里点 **Live2D 폴더 가져오기**（导入 Live2D 文件夹），选择含有 `.model3.json` 的文件夹。没有模型的话，可以用 [Live2D 官方示例](https://www.live2d.com/zh-CHS/learn/sample/)。
-2. 点 **캐릭터 폴더 열기**（打开角色文件夹），在里面新建 `runtime` 文件夹，放入让模型动起来的三个文件，文件名保持不变：[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
-3. 点 **활성 캐릭터로 지정**（设为当前角色）。
+1. 在 **角色工坊** 里点 **导入 Live2D 文件夹**，选择含有 `.model3.json` 的文件夹。没有模型的话，可以用 [Live2D 官方示例](https://www.live2d.com/zh-CHS/learn/sample/)。
+2. 点 **打开角色文件夹**，在里面新建 `runtime` 文件夹，放入让模型动起来的三个文件，文件名保持不变：[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
+3. 点 **设为当前角色**。
 
-声音可以选 Windows 自带的语音，或 [Piper](https://github.com/OHF-Voice/piper1-gpl) 的语音。详细步骤见 [PC 指南](docs/ux/desktop-pc.md)（韩语）。
+声音可以选 Windows 自带的语音，或 [Piper](https://github.com/OHF-Voice/piper1-gpl) 的语音。详细步骤见 [PC 指南](docs/ux/desktop-pc.md)（英文）。
 
 </details>
 
@@ -131,11 +131,11 @@ npm run dev
 
 | 能做                                       | 还不行                                      |
 | ------------------------------------------ | ------------------------------------------- |
-| 用韩语、日语、英语说话，并显示字幕         | 用**麦克风**说话需要另外安装语音识别        |
+| 用中文、英语、日语、韩语使用、说话和看字幕 | 用**麦克风**说话需要另外安装语音识别        |
 | 换成你自己的 Live2D 角色和声音             | 其他 **Windows 程序**目前只用测试程序验证过 |
 | 调研、文档、事项、终端、网页都在一个画面里 | 还没有在**真正的 iPhone** 上试过            |
 | 代你操作网页和其他程序，无法撤销的事先问   | 第一句回答通常要等 **4 到 9 秒**            |
-| 资料和记忆保存在你的 PC 上                 | 只有 **Windows** 版，界面也只有**韩语**     |
+| 资料和记忆保存在你的 PC 上                 | 没有 **Mac** 和 **Linux** 版                |
 
 你说的话和给它看的资料会发送给你选择的模型（AGY、Codex）。目前的进展可以在[看板](https://github.com/users/smilish67/projects/7/views/2)上查看。
 
@@ -146,18 +146,20 @@ npm run dev
   <img src="docs/brand/how.zh.svg" width="100%" alt="你和 iPhone 与 Aibo 对话，Aibo 使用画布、终端、网页和记忆。">
 </picture>
 
-Electron 应用在 PC 内同时运行一个服务器（Node、SQLite），并通过你已安装的 CLI 连接模型。Aibo 一直延续同一个会话，和你使用同样的画面与工具。[方向](docs/direction.md) · [结构](docs/interfaces.md) · [验证过的内容](docs/ux/verification.md)（韩语）
+Electron 应用在 PC 内同时运行一个服务器（Node、SQLite），并通过你已安装的 CLI 连接模型。Aibo 一直延续同一个会话，和你使用同样的画面与工具。[方向](docs/direction.md) · [结构](docs/interfaces.md) · [验证过的内容](docs/ux/verification.md)（英文）
 
-## 非官方粉丝项目
+## 关于示例角色
+
+Aibo 是一款开源应用，任何人都可以使用自己的角色。Aibo 与索尼的机器人 aibo 无关。
 
 > [!IMPORTANT]
-> **非官方。** Aibo 由喜欢 STEINS;GATE 中 Amadeus 的粉丝制作，与 MAGES.、Nitroplus 等权利方没有任何关系，也没有获得许可或认可。与索尼的机器人 aibo 也无关。
+> **非官方粉丝作品。** 示例角色 Amadeus（牧濑红莉栖）由 STEINS;GATE 的粉丝制作，与 MAGES.、Nitroplus 等权利方无关，也未获得其许可或认可。
 >
-> **不盈利。** 不出售，不投广告，也不接受赞助。
+> **不靠这个角色盈利。** 不出售该角色，不投放广告，也不接受赞助。
 >
 > **角色属于权利方。** STEINS;GATE ©MAGES./NITRO PLUS。本代码的许可证不适用于作品的名称和角色。这里不提供角色和声音文件。
 >
-> **有问题就下架。** 如果权利方提出要求，会立即修改或下架。请通过 [issue](https://github.com/smilish67/aibo/issues) 告诉我们。
+> **如果权利方提出要求，** 我们会立即停止使用和分发这个角色。Aibo 应用会继续开发和发布。请通过 [issue](https://github.com/smilish67/aibo/issues) 联系我们。
 
 ## 许可证与致谢
 

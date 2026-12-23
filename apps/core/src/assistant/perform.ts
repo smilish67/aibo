@@ -1,4 +1,5 @@
 import { type AssistantLink } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, membership } from '../security/identity.ts'
@@ -154,12 +155,14 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
     if (!sources.allows(call) && !(await sources.confirmAdditional(call)))
       return stop(
         sources.denied
-          ? '원문 공유를 허용하지 않아 그 자료로 작업하지 않았어요.'
-          : '읽은 자료로 다른 곳에 글을 보내거나 변경하지 않았어요. 새 자료를 더 읽으려면 필요한 범위를 알려 주세요.'
+          ? tr("You didn't allow the original to be shared, so I didn't work with that material.")
+          : tr(
+              "I didn't post or change anything elsewhere with the material I read. To read more, tell me which part is needed."
+            )
       )
     const shellNumber = call.name === 'terminal' ? call.args.number : undefined
     if (shellNumber && !terminals.has(shellNumber))
-      return stop('현재 작업공간의 터미널 목록을 먼저 확인해 주세요.')
+      return stop(tr('Look first at which terminals this work area has.'))
     if (call.name === 'speak') {
       const line = scrub(call.args.text)
       spoken.push(line)
@@ -177,7 +180,7 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
         call.name
       )
     ) {
-      return stop('인증값으로 보이는 부분이 있어 저장하거나 열지 않았어요.')
+      return stop(tr('Something looks like a credential, so I neither saved nor opened it.'))
     }
     omitContext ||=
       displayOnly(call) || call.name === 'delegate' || call.name === 'orca' || call.name === 'terminal'
@@ -186,7 +189,7 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
       (call.name === 'briefing' ||
         (call.name === 'find' && call.args.resource === 'issue' && !call.args.name))
     )
-      show({ kind: 'section', section: 'issues', label: '이슈' })
+      show({ kind: 'section', section: 'issues', label: tr('Issue') })
     const step = next()
     const options: Turn = {
       ...input,
@@ -240,7 +243,7 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
         (call.args.title !== undefined &&
           (last?.kind !== 'document' || last.id !== id || last.label !== call.args.title))
       )
-        return stop('읽었던 문서와 수정 대상이 달라 저장하지 않았어요.')
+        return stop(tr("The document I read isn't the one to change, so nothing was saved."))
       call = { ...call, args: { ...call.args, title: undefined, revision } }
       options.subject = { kind: 'document', id }
     }
@@ -250,13 +253,13 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
         (target?.kind !== 'thread' && target?.kind !== 'channel') ||
         !!call.args.reply !== (target.kind === 'thread')
       )
-        return stop('원문을 읽은 대화와 보낼 곳이 달라 전송하지 않았어요.')
+        return stop(tr("The conversation I read isn't the place to send to, so nothing was sent."))
     }
     let result: Result
     if (call.name === 'create' && call.args.resource === 'document' && sources.personal) {
       const body = call.args.content?.trim()
-      if (!p || !body) return stop('개인 초안에 넣을 내용이 없어 저장하지 않았어요.')
-      const md = body.startsWith('# ') ? body : '# ' + (call.args.name || '초안') + '\n\n' + body
+      if (!p || !body) return stop(tr("There was nothing to put into the draft, so it wasn't saved."))
+      const md = body.startsWith('# ') ? body : '# ' + (call.args.name || tr('Draft')) + '\n\n' + body
       const editable = a.role === 'owner'
       const draft = await report(
         ctx,
@@ -278,8 +281,10 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
           ...draft,
           reveal: true,
           text: editable
-            ? '나만 보는 초안으로 열었어요. 공유할 때는 초안에서 프로젝트를 확인해 주세요.'
-            : '나만 보는 보고서로 열었어요. 현재 권한으로는 초안을 편집하거나 공유할 수 없어요.'
+            ? tr('Opened as a draft only you see. To share it, check the project in the draft.')
+            : tr(
+                "Opened as a report only you see. With your access the draft can't be edited or shared."
+              )
         },
         facts: { visibility: 'personal', editable }
       }
@@ -457,17 +462,21 @@ export async function perform(ctx: Context, a: Actor, p: string, id: string, inp
   let answer: Answer
   if (!decision) {
     omitContext = true
-    if (receipt) answer = { ...receipt, text: receipt.text + '\n모델 연결이 끊겨 여기까지 확인했어요.' }
+    if (receipt)
+      answer = {
+        ...receipt,
+        text: tr('{text}\nThe model was cut off, so this is as far as I got.', { text: receipt.text })
+      }
     else
       answer = {
         text:
           decision === undefined
-            ? '연결된 모델이 없어요. 아이보 설정에서 사용할 모델을 선택해 주세요.'
-            : '모델 응답을 확인하지 못했어요. 아이보 설정에서 연결을 확인해 주세요.',
-        links: [{ kind: 'settings', page: 'brain', label: '모델 설정' }]
+            ? tr('No model is connected. Choose one in the settings of Aibo.')
+            : tr('Got no usable answer from the model. Check the connection in the settings of Aibo.'),
+        links: [{ kind: 'settings', page: 'brain', label: tr('Choose a model') }]
       }
   } else if (!message) {
-    answer = receipt ?? { text: spoken.at(-1) ?? '실행할 대상을 확인해 주세요.' }
+    answer = receipt ?? { text: spoken.at(-1) ?? tr('Check what this should be done with.') }
   } else if (receipt && keepReceipt) {
     answer = receipt
   } else if (

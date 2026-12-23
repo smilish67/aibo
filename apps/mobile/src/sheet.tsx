@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
+import { tr } from '@aibo/words'
 
 const level = (el: HTMLElement) => el.scrollTop <= 0
 /** Slides up in front of her. Half way she stays in view, all the way there is room to read. It
@@ -103,12 +104,12 @@ export function Sheet({
       <header className="sheet-head">
         <button
           className="grip"
-          aria-label={tall ? '작게 보기' : '크게 보기'}
+          aria-label={tall ? tr('Show smaller') : tr('Show larger')}
           onClick={() => onTall(!tall)}
         />
         <div>
           {back && (
-            <button className="icon" aria-label="뒤로" onClick={back}>
+            <button className="icon" aria-label={tr('Back')} onClick={back}>
               <ChevronLeft />
             </button>
           )}

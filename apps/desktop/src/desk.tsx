@@ -9,6 +9,7 @@ import {
   TabSpace
 } from '@aibo/protocol'
 import { Check, Columns2, FileText, Globe, RotateCcw, Sparkles, SquareTerminal } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './orca'
 import {
   Dialog,
@@ -39,13 +40,13 @@ import { guideTo, whenVisible, type ReportTarget } from './guidance'
 import type { DocumentTarget } from './links'
 import { Browser, Viewer, Terminal, type TabDraft } from './surfaces'
 
-const names = { web: '웹 브라우저', terminal: '터미널', vm: '원격 VM' }
+const names = { web: tr('Web browser'), terminal: tr('Terminal'), vm: tr('Remote VM') }
 const status = {
-  active: '진행 중',
-  waiting_approval: '승인 대기',
-  waiting_2fa: '인증 대기',
-  completed: '완료',
-  archived: '보관됨'
+  active: tr('In progress'),
+  waiting_approval: tr('Waiting for approval'),
+  waiting_2fa: tr('Waiting for login'),
+  completed: tr('Done'),
+  archived: tr('Archived')
 }
 // Only the live instruction stream can mark a newly created local shell.
 // Neither the saved layout nor a socket receipt carries this flag.
@@ -110,7 +111,7 @@ function useTabs(path: string, areaId: string) {
   }, [endpoint, retry])
   function persist(next: TabSpace) {
     if (next.tabs.length > 128) {
-      notify('탭을 닫고 다시 시도하세요.')
+      notify(tr('Close a tab and try again.'))
       return
     }
     apply(next)
@@ -124,7 +125,7 @@ function useTabs(path: string, areaId: string) {
         fail(undefined)
       } catch (e) {
         fail(e)
-        notify('탭 저장 실패 · ' + failure(e))
+        notify(tr("Couldn't save the tabs · {failure}", { failure: failure(e) }))
       }
     })
   }
@@ -145,7 +146,7 @@ function useTabs(path: string, areaId: string) {
     if (!current()) return
     const remote = TabSpace.parse(saved)
     const tab = remote.tabs.find((t) => t.id === id)
-    if (!tab || remote.projectId !== before.projectId) return notify('대상 탭이 닫혔어요.')
+    if (!tab || remote.projectId !== before.projectId) return notify(tr('That tab was closed.'))
     const local = latest.current!
     const existing = before.tabs.find((t) => t.id === id)
     if (tab.kind === 'terminal' || existing?.kind === 'terminal' || target.startShell) {
@@ -170,11 +171,11 @@ function useTabs(path: string, areaId: string) {
         !valid(tab) ||
         (existing && (!valid(existing) || existing.resourceId !== tab.resourceId))
       )
-        return notify('터미널이 바뀌었어요. 목록을 다시 확인해 주세요.')
+        return notify(tr('The terminal changed. Look at the list again.'))
       apply(remote, true)
       return
     }
-    if (localReview && (tab.kind !== 'web' || tab.anchorId)) return notify('대상 탭이 닫혔어요.')
+    if (localReview && (tab.kind !== 'web' || tab.anchorId)) return notify(tr('That tab was closed.'))
     if (!pending && local === before) {
       apply(remote, true)
       select(id)
@@ -248,7 +249,7 @@ function useTabs(path: string, areaId: string) {
     if (!current || current.projectId !== previous.projectId) return
     const tabs = [...current.tabs]
     const restored = closed.filter((tab) => !tabs.some((next) => tab.id === next.id))
-    if (tabs.length + restored.length > 128) return notify('탭을 닫고 다시 시도하세요.')
+    if (tabs.length + restored.length > 128) return notify(tr('Close a tab and try again.'))
     for (const tab of restored) {
       tabs.splice(previous.tabs.indexOf(tab), 0, tab)
       const edit = edits.get(tab.id)
@@ -387,7 +388,7 @@ export function Desk({
     if (!c) {
       const timeout = setTimeout(() => {
         handledLinks.add(reportTarget)
-        notify('이 결과를 찾을 수 없어요. 홈의 휴지통과 접근 권한을 확인하세요.')
+        notify(tr("Can't find this result. Check the trash of the home and your access."))
       }, 2200)
       return () => clearTimeout(timeout)
     }
@@ -565,7 +566,7 @@ export function Desk({
       run(async () => {
         await tabs.wait()
         const next = await client.request<TabSpace>(scoped('/tabs'))
-        if (!next.tabs.some((t) => t.id === id)) return notify('대상 탭이 닫혔어요.')
+        if (!next.tabs.some((t) => t.id === id)) return notify(tr('That tab was closed.'))
         tabs.apply(next, true)
         show()
       })
@@ -593,14 +594,23 @@ export function Desk({
       const edit = drafts.current.get(t.id)
       if (edit) edits.set(t.id, edit)
     }
-    const summary = closed.length > 1 ? '탭 ' + closed.length + '개' : '‘' + closed[0].title + '’ 탭'
-    notify(summary + ' 닫음' + (edits.size ? ' · 입력 중이던 내용 포함' : ''), () => {
-      void tabs.restore(before, closed, drafts.current, edits)?.then(() => anchors.reload())
-    })
+    const summary =
+      closed.length > 1
+        ? tr('{count} {count/tab/tabs}', { count: closed.length })
+        : tr('the tab “{title}”', { title: closed[0].title })
+    notify(
+      tr('Closed {summary}{note}', {
+        summary,
+        note: edits.size ? ' ' + tr(', with text you were typing') : ''
+      }),
+      () => {
+        void tabs.restore(before, closed, drafts.current, edits)?.then(() => anchors.reload())
+      }
+    )
   }
   function closeMany(ids: string[]) {
     if (split && ids.includes(split)) {
-      notify('제어권을 반환한 뒤 닫으세요.')
+      notify(tr('Hand back control before you close it.'))
       tabs.select(split)
       return
     }
@@ -771,18 +781,18 @@ export function Desk({
     }
     if (c.cardType === 'anchor') {
       const id = string(d.anchorId) || c.id
-      if (!owner(id)) return notify('세션을 만든 사용자만 제어할 수 있어요.')
+      if (!owner(id)) return notify(tr('Only the person who made the session can control it.'))
       popup(id)
       return
     }
     if (d.refType === 'window') return openWindow(c)
     if (d.refType === 'thread' || d.refType === 'issue') {
-      if (!string(d.refId)) return notify('참조를 열 수 없어요.')
+      if (!string(d.refId)) return notify(tr("Can't open the reference."))
       open(d.refType, string(d.refId), p)
       return
     }
     const url = webUrl(d.url)
-    if (d.url && !url) return notify('허용되지 않은 주소예요.')
+    if (d.url && !url) return notify(tr("This address isn't allowed."))
     // A link from the conversation, the card and the review session all
     // refer to the same result. Keep the active owner's colour and close set.
     if (!url && c.personal && c.cardType === 'artifact' && typeof d.workSessionId === 'string') {
@@ -846,7 +856,7 @@ export function Desk({
         tabs.select(release ? board!.id : tabId)
         anchors.reload()
       },
-      release ? '제어권을 반환했어요.' : undefined
+      release ? tr('Handed back control.') : undefined
     )
   }
   const owned = space.tabs.filter((t) => chosen && t.anchorId === chosen.id)
@@ -883,13 +893,13 @@ export function Desk({
               <>
                 {tabs.error != null && (
                   <button className="d-warning" onClick={tabs.retry}>
-                    저장 재시도
+                    {tr('Try saving again')}
                   </button>
                 )}
                 {split && !divided && (
                   <button onClick={() => tabs.select(split)}>
                     <Columns2 />
-                    제어 중
+                    {tr('In control')}
                   </button>
                 )}
               </>
@@ -917,7 +927,7 @@ export function Desk({
       {control && (
         <div className="d-row d-toolbar d-control">
           <button
-            title="작업 세션의 진행 상태와 연결한 탭 보기"
+            title={tr('See how the session is going and its tabs')}
             onClick={() => popup(control.id)}
             style={{ color: control.colorAccent }}
           >
@@ -927,21 +937,21 @@ export function Desk({
           <small>{status[control.status]}</small>
           <span className="d-end" />
           {control.status === 'completed' ? (
-            <button onClick={() => closeOwned(control.id)}>관련 탭 닫기</button>
+            <button onClick={() => closeOwned(control.id)}>{tr('Close related tabs')}</button>
           ) : divided ? (
             <button className="d-primary" onClick={() => takeover(control, focused.id, true)}>
               <RotateCcw />
-              제어권 반환
+              {tr('Give control back')}
             </button>
           ) : (
             <>
               <button onClick={() => takeover(control, focused.id)} disabled={!!split}>
                 <Columns2 />
-                제어권 인수
+                {tr('Take control')}
               </button>
               <button onClick={() => finish(control.id)}>
                 <Check />
-                세션 완료
+                {tr('Mark session done')}
               </button>
             </>
           )}
@@ -1074,7 +1084,7 @@ export function Desk({
                         preview(latestReport, chosen.status === 'active' ? chosen.id : undefined)
                       }
                     >
-                      최근 결과 열기 · {titleOf(latestReport)}
+                      {tr('Open the latest result · {titleOf}', { titleOf: titleOf(latestReport) })}
                     </button>
                   </>
                 )}
@@ -1090,41 +1100,42 @@ export function Desk({
                     </button>
                     {chosen.status === 'active' && !split && (
                       <button className="d-end" onClick={() => takeover(chosen, t.id)}>
-                        제어권 인수
+                        {tr('Take control')}
                       </button>
                     )}
                   </div>
                 ))}
                 {chosen.status === 'completed' ? (
                   <button disabled={!owned.length} onClick={() => closeOwned(chosen.id)}>
-                    관련 탭 닫기
+                    {tr('Close related tabs')}
                   </button>
                 ) : (
-                  <button onClick={() => finish(chosen.id)}>세션 완료</button>
+                  <button onClick={() => finish(chosen.id)}>{tr('Mark session done')}</button>
                 )}
               </>
             )}
             {chosen.status === 'active' && (
               <div className="d-row">
                 <button onClick={() => add('web', { anchorId: chosen.id })}>
-                  <Globe />웹 브라우저
+                  <Globe />
+                  {tr('Web browser')}
                 </button>
                 {writable && (
                   <button onClick={() => add('terminal', { anchorId: chosen.id })}>
                     <SquareTerminal />
-                    터미널
+                    {tr('Terminal')}
                   </button>
                 )}
               </div>
             )}
             {chosen?.status === 'active' && cards.data?.some(assetTab) && (
               <>
-                <small>이 세션에서 열 자료</small>
+                <small>{tr('To open in this session')}</small>
                 {cards.data.filter(assetTab).map((c) => (
                   <button key={c.id} onClick={() => preview(c, chosen.id)}>
                     <FileText />
                     {titleOf(c)}
-                    {c.cardType === 'artifact' && <small>산출물 · 작업 결과</small>}
+                    {c.cardType === 'artifact' && <small>{tr('Results of the work')}</small>}
                   </button>
                 ))}
               </>

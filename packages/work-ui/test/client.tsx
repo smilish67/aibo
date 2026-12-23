@@ -1,3 +1,4 @@
+import '@aibo/words/test/page'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { AiboClient, ServerEvent } from '@aibo/protocol'

@@ -21,4 +21,7 @@ assert(
   readFileSync(spec, 'utf8').includes(snippet),
   'The supplied Playwright assertions must be verbatim'
 )
-execFileSync(process.execPath, ['--import', 'tsx', '--test', spec], { stdio: 'inherit' })
+// The rules name what is on the screen in Korean, one of the four languages of the app.
+execFileSync(process.execPath, ['--import', 'tsx', '--import', '@aibo/words/test/ko', '--test', spec], {
+  stdio: 'inherit'
+})

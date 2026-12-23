@@ -13,6 +13,7 @@ import type { Store, ExtensionType } from '@blocksuite/store'
 import { referenceContext } from './reference-locations.ts'
 import { Subject } from 'rxjs'
 import { computed, signal } from '@preact/signals-core'
+import { tr } from '@aibo/words'
 import type { DocumentOptions, DocumentChoice } from '../src/document-types.ts'
 
 export function documentLinks(store: Store, options: DocumentOptions, lifetime: AbortSignal) {
@@ -52,7 +53,7 @@ export function documentLinks(store: Store, options: DocumentOptions, lifetime: 
           icon: (id) => computed(() => (docs.value.has(id) ? icons.linkedPage : icons.deleted)),
           title: (id) =>
             computed(() =>
-              docs.value.has(id) ? docs.value.get(id) || '제목 없음' : '접근할 수 없는 문서'
+              docs.value.has(id) ? docs.value.get(id) || tr('Untitled') : tr("A document you can't open")
             )
         }))
       }
@@ -78,12 +79,12 @@ export function documentLinks(store: Store, options: DocumentOptions, lifetime: 
         )
         if (filtered.length)
           groups.push({
-            name: '문서 연결',
+            name: tr('Link a document'),
             maxDisplay: 8,
-            overflowText: '더 보기',
+            overflowText: tr('More'),
             items: filtered.map(([id, title]) => ({
               key: id,
-              name: title || '제목 없음',
+              name: title || tr('Untitled'),
               icon: icons.linkedPage,
               action: () => insert(id)
             }))
@@ -92,11 +93,14 @@ export function documentLinks(store: Store, options: DocumentOptions, lifetime: 
         let creating = false
         if (create)
           groups.push({
-            name: '새 문서',
+            name: tr('New document'),
             items: (['page', 'edgeless'] as const).map((mode) => ({
               key: 'new-' + mode,
               icon: mode === 'page' ? icons.page : icons.edgeless,
-              name: (mode === 'page' ? '페이지' : '캔버스') + ' 만들기 · ' + (query || '제목 없음'),
+              name: tr('New {note} · {note2}', {
+                note: mode === 'page' ? tr('page') : tr('canvas'),
+                note2: query || tr('Untitled')
+              }),
               async action() {
                 if (!allowed() || creating) return
                 creating = true

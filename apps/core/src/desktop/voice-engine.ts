@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { expected } from '../characters/voices.ts'
 import { fail, type Context } from '../contract.ts'
 import { cleanEnv, embedded, HostId, machines, operator, run, worktreeDestination, wsl } from './host.ts'
 
@@ -153,7 +154,7 @@ function voiceEngine(ctx: Context) {
   function warm() {
     return (warming ??= request('/prepare', {
       method: 'POST',
-      body: '{"speech":true}',
+      body: JSON.stringify({ speech: true, language: expected() }),
       signal: AbortSignal.timeout(180_000)
     })
       .then((res) => {

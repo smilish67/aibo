@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { post, projectPath } from '@aibo/client'
+import { tr } from '@aibo/words'
 import { useEvents, useHost } from './shared'
 
-const labels = { concise: '간결하게', detailed: '자세히', default: '평소대로' }
+const labels = { concise: tr('briefly'), detailed: tr('in detail'), default: tr('as usual') }
 type Style = keyof typeof labels
 type Preference = { current: Style; pending?: Style; revision: string }
 
@@ -41,20 +42,20 @@ export function StyleProposal() {
         headers: { 'X-Aibo-Device': deviceId }
       })
     } catch {
-      notify('저장하지 못했어요. 다시 골라 주세요.')
+      notify(tr("Couldn't save it. Please choose again."))
     } finally {
       mark(false)
     }
   }
   return (
-    <div className="st-ask" role="group" aria-label="답변 방식" aria-busy={busy}>
-      <b>앞으로 {labels[pending]} 답할까요?</b>
+    <div className="st-ask" role="group" aria-label={tr('How it answers')} aria-busy={busy}>
+      <b>{tr('Answer {labels} from now on?', { labels: labels[pending] })}</b>
       <div>
         <button disabled={busy} onClick={() => void choose('accept')}>
-          네
+          {tr('Yes')}
         </button>
         <button disabled={busy} onClick={() => void choose('decline')}>
-          아니요
+          {tr('No')}
         </button>
       </div>
     </div>

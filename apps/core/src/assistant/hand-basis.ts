@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import type { Actor, Context } from '../contract.ts'
 import { PcError } from '../desktop/pc.ts'
 import { digest } from '../security/identity.ts'
@@ -45,7 +46,7 @@ export const saying = {
     .max(120)
     .optional()
     .describe(
-      'Only for a step that reaches other people, costs money or cannot be taken back: what it does, as a short Korean phrase ending in 기, such as 노트북 1,290,000원에 주문하기'
+      'Only for a step that reaches other people, costs money or cannot be taken back: what it does, as a short phrase in the language of the app, such as Order the notebook for $1,290 or 노트북을 1,290,000원에 주문하기'
     )
 }
 export const reading = {
@@ -237,8 +238,8 @@ export function basis(turn: Turn) {
     )
     return answer
   }
-  const permit = async (title: string, detail: string, yes = '하기') =>
-    (await choose(title, detail, { yes, no: '하지 않기' })) === 'yes'
+  const permit = async (title: string, detail: string, yes = tr('Do it')) =>
+    (await choose(title, detail, { yes, no: tr("Don't") })) === 'yes'
   return {
     /** Whose private words were read for this request. What they said must not leave unseen. */
     read: new Set<string>(),
@@ -246,26 +247,26 @@ export function basis(turn: Turn) {
     permit,
     /** Whether Aibo may act for the person there at all: this once, always, or not. */
     async whether(name: string, detail: string) {
-      const options = { once: '이번만', always: '늘 괜찮아요', no: '아니요' }
-      const answer = await choose(name + ', 제가 대신 써도 될까요?', detail, options)
+      const options = { once: tr('Just this once'), always: tr('Always fine'), no: tr('No') }
+      const answer = await choose(tr('May I use {name} for you?', { name }), detail, options)
       return answer === 'always' ? 'always' : answer === 'once' ? 'once' : 'no'
     },
     /** The person is at it themself. Waits until they say how to go on. */
     async yields(where: string) {
       const answer = await choose(
-        '직접 하시는 동안 기다릴게요',
+        tr("I'll wait while you do it yourself"),
         where,
-        { '이어서 해 주세요': '이어서 해 줘', 여기까지: '내가 할게' },
+        { 'go on': tr('Please go on'), stop: tr("I'll do the rest") },
         'question',
         true
       )
-      return answer && answer !== '여기까지' ? answer : undefined
+      return answer && answer !== 'stop' ? answer : undefined
     },
     /** Something only they can do. Waits until they have done it. */
     async leaves(what: string, where: string) {
-      const options = { '다 했어요': '다 했어요', '하지 않을래요': '안 할래요' }
+      const options = { done: tr('Done§said'), no: tr('No, leave it') }
       const answer = await choose(what, where, options, 'question', true)
-      return answer && answer !== '하지 않을래요' ? answer : undefined
+      return answer && answer !== 'no' ? answer : undefined
     },
     show(what: unknown, title: string, hand: InHand, tabId?: string) {
       current = hand

@@ -5,6 +5,7 @@
 // https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/components/hooks/affine/use-export-page.ts
 // https://unpkg.com/@blocksuite/affine-shared@0.22.4/src/utils/print-to-pdf.ts
 // https://unpkg.com/@blocksuite/affine-block-surface@0.22.4/src/extensions/export-manager/export-manager.ts
+import { language, Told, tr } from '@aibo/words'
 import { saveFile } from './files'
 
 const layout = `
@@ -36,7 +37,7 @@ function renderPage(frame: HTMLIFrameElement, page: HTMLElement, title: string) 
   output.head.append(css)
   const content = output.createElement('article')
   content.className = 'aibo-document'
-  content.lang = 'ko'
+  content.lang = language()
   content.dataset.theme = 'dark'
   const heading = output.createElement('h1')
   heading.className = 'aibo-export-title'
@@ -81,7 +82,7 @@ export async function deliverPage(root: HTMLElement, title: string, action: 'pri
   const page = root.querySelector<HTMLElement>('.affine-page-viewport')
   if (!page || page.closest('[hidden]')) return
   const frame = document.createElement('iframe')
-  frame.title = '문서 출력'
+  frame.title = tr('Document export')
   frame.setAttribute('aria-hidden', 'true')
   frame.tabIndex = -1
   frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
@@ -122,7 +123,7 @@ export async function deliverPage(root: HTMLElement, title: string, action: 'pri
     const width = Math.ceil(content.scrollWidth)
     const height = Math.ceil(content.scrollHeight)
     if (width < 1 || height < 1 || height > 30000 || width > 12000 || width * height > 24_000_000)
-      throw Error('한 장의 이미지로 만들기에는 문서가 너무 커요. 인쇄를 사용하세요.')
+      throw new Told(tr('The document is too long for one picture. Print it instead.'))
     const html2canvas = (await import('html2canvas')).default
     const canvas = await html2canvas(content, {
       backgroundColor: '#fff',
@@ -135,7 +136,7 @@ export async function deliverPage(root: HTMLElement, title: string, action: 'pri
     })
     const file = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     canvas.width = canvas.height = 0
-    if (!file) throw Error('이미지를 만들 수 없어요. 인쇄를 사용하세요.')
+    if (!file) throw new Told(tr("Can't make a picture. Print it instead."))
     if (page.isConnected && !page.closest('[hidden]')) saveFile(file, title, 'png')
   } finally {
     frame.remove()

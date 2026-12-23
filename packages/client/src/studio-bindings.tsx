@@ -1,16 +1,17 @@
 import React, { useId, useRef, useState } from 'react'
 import { CharacterManifest, Emotion } from '@aibo/protocol'
 import { Download, Play, Upload } from 'lucide-react'
+import { tr } from '@aibo/words'
 
 type MotionMap = CharacterManifest['emotionMap']
 type Options = { expressions: string[]; motions: string[] }
 export type Catalog = Options & { bindings: Options; textures: number; missingRuntime: string[] }
 export const emotions = {
-  neutral: '평소',
-  thinking: '생각 중',
-  alert: '알림',
-  happy: '기쁨',
-  apologetic: '미안함'
+  neutral: tr('Neutral'),
+  thinking: tr('Thinking'),
+  alert: tr('Alert'),
+  happy: tr('Happy'),
+  apologetic: tr('Sorry')
 }
 
 export function complete(map: MotionMap) {
@@ -63,13 +64,15 @@ export function Bindings({
       setError('')
     } catch {
       setError(
-        '이 모델의 표정과 모션으로 만든 다섯 감정의 JSON 파일을 선택하세요. 기존 설정을 유지했어요.'
+        tr(
+          "Choose a JSON file with five moods made from this model's expressions and motions. The old settings were kept."
+        )
       )
     }
   }
   return (
     <fieldset disabled={disabled}>
-      <legend>감정별 표정과 모션</legend>
+      <legend>{tr('Expression and motion for each mood')}</legend>
       {keys.map((k) => (
         <datalist key={k} id={id + k}>
           {allowed?.[k].map((name) => (
@@ -78,9 +81,9 @@ export function Bindings({
         </datalist>
       ))}
       <div className="studio-map studio-captions" aria-hidden>
-        <span>미리보기</span>
-        <span>표정</span>
-        <span>모션</span>
+        <span>{tr('Preview')}</span>
+        <span>{tr('Expression')}</span>
+        <span>{tr('Motion')}</span>
       </div>
       {Emotion.options.map((key) => (
         <div className="studio-map" key={key}>
@@ -91,7 +94,7 @@ export function Bindings({
           {keys.map((k) => (
             <input
               key={k}
-              aria-label={emotions[key] + (k === 'motion' ? ' 모션' : ' 표정')}
+              aria-label={emotions[key] + (k === 'motion' ? ' ' + tr('Motion') : ' ' + tr('Expression'))}
               aria-invalid={allowed ? !allowed[k].includes(map[key][k]) : undefined}
               list={id + k}
               maxLength={200}
@@ -110,7 +113,9 @@ export function Bindings({
       ))}
       {catalog && !known && (
         <p>
-          목록에 없는 이름은 재생을 확인할 수 없어요. 감정 설정을 저장할 때는 목록의 이름을 사용하세요.
+          {tr(
+            "A name that isn't in the list can't be played for a check. Use names from the list when you save the moods."
+          )}
         </p>
       )}
       {catalog && (
@@ -128,11 +133,11 @@ export function Bindings({
             }}
           >
             <Download size={14} />
-            감정 설정 저장
+            {tr('Save moods to a file')}
           </button>
           <button onClick={() => picker.current?.click()}>
             <Upload size={14} />
-            감정 설정 불러오기
+            {tr('Load moods from a file')}
           </button>
           <input
             hidden

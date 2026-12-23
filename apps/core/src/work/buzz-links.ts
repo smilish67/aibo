@@ -1,5 +1,6 @@
 import { Id } from '@aibo/protocol'
 import { z } from 'zod'
+import { stateName as called } from './catalog.ts'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context } from '../contract.ts'
 import { actor, channel, getChannel, list, params, visible } from './common.ts'
@@ -37,7 +38,7 @@ export async function issueLinks(db: Query, a: Actor, room: string, ids: string[
       linkedIssueId: issueId,
       linkedIssue: trashed
         ? { status: 'trashed' as const, issueKey, projectName }
-        : { status: 'active' as const, issueKey, projectId, stateName, stateColor }
+        : { status: 'active' as const, issueKey, projectId, stateName: called(stateName), stateColor }
     })
   )
 }

@@ -175,7 +175,7 @@ test(
 
     await t.test('a page the person keeps is known, and stays', async () => {
       const page = await visit('https://news.example/')
-      const { text } = await ask([['echo', '웹_탭']])
+      const { text } = await ask([['echo', 'web_tabs']])
       assert.match(text, new RegExp(page + ' · 소식 · news.example'))
       await ask([['look_at_page', { page }]])
       assert.ok(await tabOf('https://news.example/'))
@@ -186,8 +186,8 @@ test(
         url: 'https://forum.example/',
         title: '게시판'
       })
-      const again = await ask([['echo', '웹_탭']])
-      assert.match(again.text, /canvas · 게시판 · forum\.example · 캔버스에 있음/)
+      const again = await ask([['echo', 'web_tabs']])
+      assert.match(again.text, /canvas · 게시판 · forum\.example · on the canvas/)
       const board = await ask([['look_at_page', { page: 'canvas' }]])
       assert.match(board.said[0].page, /textbox 검색/)
     })
@@ -270,14 +270,17 @@ test(
           ['use_page', { page, steps: [step(8)] }],
           ['use_page', { page, steps: [step(8)] }]
         ],
-        [[/^‘비우기’ 누르기$/, 'yes']]
+        [
+          [/^‘비우기’ 누르기$/, 'yes'],
+          [/^“장바구니를 비울까요\?”에 ‘비우기’ 누르기$/, 'yes']
+        ]
       )
       assert.equal(twice.asked.length, 2)
       const other = await ask(
         [['use_page', { page, steps: [step(6), step(9)] }]],
         [
           [/^‘비우기’ 누르기$/, 'yes'],
-          [/^‘구독하기’ 누르기$/, 'no']
+          [/^“무료 배송을 구독할까요\?”에 ‘구독하기’ 누르기$/, 'no']
         ]
       )
       assert.equal(other.said[0].status, 'refused')
@@ -311,7 +314,7 @@ test(
       assert.equal(pc.of('page.act').length, 0)
       const over = await ask(
         [['hand_over', { page, what: '쇼핑몰에 로그인해 주세요.' }]],
-        [[/^쇼핑몰에 로그인해 주세요\.$/, '다 했어요']]
+        [[/^쇼핑몰에 로그인해 주세요\.$/, 'done']]
       )
       assert.deepEqual(
         pc.of('page.leave').map((m) => m.person),
@@ -398,14 +401,14 @@ test(
       next = Error('taken')
       const back = await ask(
         [['use_page', { page, steps }]],
-        [[/^직접 하시는 동안 기다릴게요$/, '이어서 해 주세요']]
+        [[/^직접 하시는 동안 기다릴게요$/, 'go on']]
       )
-      assert.match(back.said[0].message, /did something on the page themself and now says: 이어서/)
+      assert.match(back.said[0].message, /did something on the page themself and now says: go on/)
       assert.match(back.said[0].page, /What changed|노트북/)
       next = Error('taken')
       const mine = await ask(
         [['use_page', { page, steps }]],
-        [[/^직접 하시는 동안 기다릴게요$/, '여기까지']]
+        [[/^직접 하시는 동안 기다릴게요$/, 'stop']]
       )
       assert.match(mine.said[0].message, /goes on by themself/)
       next = Object.assign(Error('covered'), { cause: '쿠키를 모두 허용할까요?' })
@@ -486,7 +489,7 @@ test(
           [pc.of('page.leave').at(-1)?.key, pc.of('page.leave').at(-1)?.person],
           [key, false]
         )
-        return '다 했어요'
+        return 'done'
       }
       const { said } = await ask(
         [['hand_over', { page, what: '로그인해 주세요' }]],

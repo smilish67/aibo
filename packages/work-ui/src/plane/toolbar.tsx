@@ -32,6 +32,7 @@ import {
   Bookmark,
   RefreshCw
 } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Overlay, write } from '../shared.tsx'
 import { Alert, Pop, usePlane } from './context.tsx'
 import {
@@ -58,10 +59,10 @@ function LayoutSelection() {
       configure({ layout: layoutKey })
   }
   return (
-    <div className="pl-layouts" role="group" aria-label="표시 방식">
+    <div className="pl-layouts" role="group" aria-label={tr('Layout')}>
       {keys(layouts).map((key) => {
         const Icon = icons[key],
-          label = layouts[key] + ' 보기'
+          label = tr('{layouts}', { layouts: layouts[key] })
         return (
           <button
             key={key}
@@ -92,9 +93,9 @@ function Display() {
     <>
       {(board || view.layout === 'list') && (
         <label>
-          그룹 기준
+          {tr('Group by')}
           <select
-            aria-label="그룹 기준"
+            aria-label={tr('Group by')}
             value={view.group}
             onChange={(e) =>
               configure({
@@ -103,7 +104,7 @@ function Display() {
               })
             }
           >
-            {!board && <option value="">그룹 해제</option>}
+            {!board && <option value="">{tr('No groups')}</option>}
             {options
               .filter((key) => !board || key !== view.subGroup)
               .map((k) => (
@@ -116,13 +117,13 @@ function Display() {
       )}
       {board && (
         <label>
-          보조 그룹
+          {tr('Then by')}
           <select
-            aria-label="보조 그룹"
+            aria-label={tr('Then by')}
             value={view.subGroup}
             onChange={(e) => configure({ subGroup: e.target.value as Group })}
           >
-            <option value="">그룹 해제</option>
+            <option value="">{tr('No groups')}</option>
             {options
               .filter((key) => key !== view.group)
               .map((k) => (
@@ -134,9 +135,9 @@ function Display() {
         </label>
       )}
       <label>
-        정렬 기준
+        {tr('Sort by')}
         <select
-          aria-label="정렬 기준"
+          aria-label={tr('Sort by')}
           value={view.order}
           onChange={(e) => handleFieldChange(e.target.value as Config['order'])}
         >
@@ -149,14 +150,14 @@ function Display() {
       </label>
       {!isManual && (
         <label>
-          정렬 방향
+          {tr('Direction')}
           <select
-            aria-label="정렬 방향"
+            aria-label={tr('Direction')}
             value={view.desc ? 'desc' : 'asc'}
             onChange={(e) => configure({ desc: e.target.value === 'desc' })}
           >
-            <option value="asc">오름차순</option>
-            <option value="desc">내림차순</option>
+            <option value="asc">{tr('Ascending')}</option>
+            <option value="desc">{tr('Descending')}</option>
           </select>
         </label>
       )}
@@ -166,13 +167,13 @@ function Display() {
           aria-checked={view.empty}
           onClick={() => configure({ empty: !view.empty })}
         >
-          빈 그룹 표시 <span className="pl-switch" />
+          {tr('Show empty groups')} <span className="pl-switch" />
         </button>
       )}
       {['list', 'sheet', 'kanban'].includes(view.layout) && (
         <>
           <hr />
-          <small>표시 속성</small>
+          <small>{tr('Properties shown')}</small>
           <div className="pl-wrap">
             {filteredDisplayProperties.map((property) => {
               const isSelected = view.properties.includes(property)
@@ -211,11 +212,11 @@ function Filters() {
     return (
       <select
         key={key}
-        aria-label={filterNames[key] + ' 필터'}
+        aria-label={tr('Filter {filterNames}', { filterNames: filterNames[key] })}
         value={filters[key] ?? ''}
         onChange={(e) => change(key, e.target.value)}
       >
-        <option value="">{filterNames[key]} 전체</option>
+        <option value="">{tr('{filterNames}: all', { filterNames: filterNames[key] })}</option>
         {opt.values[key].map((item) => (
           <option key={item.id} value={item.id}>
             {item.name}
@@ -227,11 +228,11 @@ function Filters() {
   return (
     <div className="pl-filter">
       <Pop
-        label="필터"
+        label={tr('Filter')}
         trigger={
           <>
             <Filter />
-            필터{active.length ? ' ' + active.length : ''}
+            {tr('Filter{note}', { note: active.length ? ' ' + active.length : '' })}
           </>
         }
       >
@@ -239,11 +240,11 @@ function Filters() {
           <>
             <input
               type="search"
-              aria-label="이슈 찾기"
+              aria-label={tr('Search issues')}
               value={filters.q ?? ''}
               onChange={(e) => change('q', e.target.value)}
               maxLength={255}
-              placeholder="번호, 제목, 본문 검색"
+              placeholder={tr('Search number, title, text')}
             />
             {keys(filterNames)
               .filter((k) => k !== 'q' && k !== 'state' && enabled(k))
@@ -259,7 +260,10 @@ function Filters() {
       {selector('state')}
       {!!active.length && (
         <>
-          <button aria-label={folded ? '조건 펼치기' : '조건 접기'} onClick={() => fold(!folded)}>
+          <button
+            aria-label={folded ? tr('Show filters') : tr('Hide filters')}
+            onClick={() => fold(!folded)}
+          >
             {folded ? <ChevronRight /> : <ChevronDown />}
           </button>
           {!folded &&
@@ -267,14 +271,14 @@ function Filters() {
               <button
                 className="pl-chip"
                 key={k}
-                aria-label={filterNames[k] + ' 조건 삭제'}
+                aria-label={tr('Remove filter {filterNames}', { filterNames: filterNames[k] })}
                 onClick={() => change(k, '')}
               >
                 {filterNames[k]} · {opt.values[k].find((v) => v.id === filters[k])?.name ?? filters[k]}{' '}
                 <X />
               </button>
             ))}
-          <button onClick={() => configure({ filters: {} })}>초기화</button>
+          <button onClick={() => configure({ filters: {} })}>{tr('Reset')}</button>
         </>
       )}
     </div>
@@ -305,7 +309,7 @@ export function SaveView() {
   const [locked, lock] = useState(false)
   const [busy, set] = useState(false)
   return (
-    <Overlay title={update ? '보기 수정' : '새 보기'} close={() => setSaveView(undefined)}>
+    <Overlay title={update ? tr('Edit view') : tr('New view')} close={() => setSaveView(undefined)}>
       <Alert />
       <form
         className="aw-pad"
@@ -336,7 +340,7 @@ export function SaveView() {
               !shared
             )
             if (!shared && !stored) {
-              setError('개인 보기를 저장할 수 없어요. 브라우저 저장 공간을 확인하세요.')
+              setError(tr("Can't save a personal view. Check the browser's storage."))
               return
             }
             setSaveView(undefined)
@@ -345,7 +349,7 @@ export function SaveView() {
         }}
       >
         <label>
-          보기 이름
+          {tr('View name')}
           <input
             name="name"
             required
@@ -356,24 +360,28 @@ export function SaveView() {
           />
         </label>
         <p>
-          {layouts[view.layout]} · {orderNames[view.order]}순 · 조건 {keys(view.filters).length}개
+          {tr('{layouts} · by {orderNames} · {count} {count/filter/filters}', {
+            layouts: layouts[view.layout],
+            orderNames: orderNames[view.order],
+            count: keys(view.filters).length
+          })}
         </p>
         <small>{view.properties.map((k) => propNames[k]).join(' · ')}</small>
         {isShared && !update && (
           <label>
-            <input type="checkbox" checked={shared} onChange={() => setShared(!shared)} /> 프로젝트
-            구성원과 공유
+            <input type="checkbox" checked={shared} onChange={() => setShared(!shared)} />{' '}
+            {tr('Share with the project')}
           </label>
         )}
         {shared ? (
           <label>
-            <input type="checkbox" checked={locked} onChange={() => lock(!locked)} /> 보기 잠금
+            <input type="checkbox" checked={locked} onChange={() => lock(!locked)} /> {tr('Lock view')}
           </label>
         ) : (
-          <small>이 기기의 내 계정에 저장돼요.</small>
+          <small>{tr('Saved to my account on this device.')}</small>
         )}
         <button className="aw-primary" disabled={busy}>
-          보기 저장
+          {tr('Save view')}
         </button>
       </form>
     </Overlay>
@@ -414,24 +422,25 @@ export function Toolbar() {
   return (
     <>
       <header className="pl-top">
-        <strong>이슈</strong>
+        <strong>{tr('Issues')}</strong>
         <span className="pl-count">{rows.length}</span>
         {current && (
           <button
             className="pl-scope"
             aria-pressed={scope === current}
             onClick={() => setScope(scope ? '' : current)}
-            title={scope ? '모든 프로젝트 보기' : '현재 프로젝트만 보기'}
+            title={scope ? tr('See all projects') : tr('See only this project')}
           >
             <Folder />
-            {scope === current ? '현재 프로젝트' : scope ? '모든 프로젝트' : '모든 프로젝트'}
+            {scope === current ? tr('This project') : scope ? tr('All projects') : tr('All projects')}
           </button>
         )}
         <Pop
-          label="프로젝트 선택"
+          className="pl-project"
+          label={tr('Choose a project')}
           trigger={
             <>
-              {scope ? catalog.projects.find((x) => x.id === scope)?.name : '프로젝트'}
+              {scope ? catalog.projects.find((x) => x.id === scope)?.name : tr('Project')}
               <ChevronDown />
             </>
           }
@@ -445,7 +454,7 @@ export function Toolbar() {
                 }}
                 aria-pressed={!scope}
               >
-                모든 프로젝트
+                {tr('All projects')}
               </button>
               {catalog.projects.map((x) => (
                 <button
@@ -467,7 +476,7 @@ export function Toolbar() {
                   }}
                 >
                   <Plus />
-                  프로젝트 만들기
+                  {tr('Create project')}
                 </button>
               )}
             </>
@@ -477,25 +486,29 @@ export function Toolbar() {
         {project && (
           <button
             className="pl-intake"
-            title="프로젝트 접수"
-            aria-label="프로젝트 접수"
+            title={tr('Project requests')}
+            aria-label={tr('Project requests')}
             aria-pressed={intake}
             onClick={() => setIntake(!intake)}
           >
             <Inbox />
-            <span>접수</span>
+            <span>{tr('Requests')}</span>
           </button>
         )}
-        <button aria-label="명령 검색" title="명령 검색 (Ctrl / ⌘ K)" onClick={() => setPalette(true)}>
+        <button
+          aria-label={tr('Search commands')}
+          title={tr('Search commands (Ctrl / ⌘ K)')}
+          onClick={() => setPalette(true)}
+        >
           <Search />
         </button>
         {project && canWrite && (
-          <button title="휴지통" aria-label="휴지통" onClick={c.openTrash}>
+          <button title={tr('Trash')} aria-label={tr('Trash')} onClick={c.openTrash}>
             <Trash2 />
           </button>
         )}
         {project && canWrite && (
-          <Pop label="프로젝트 설정" trigger={<Settings2 />}>
+          <Pop label={tr('Project settings')} trigger={<Settings2 />}>
             {(close) => (
               <>
                 <small>{catalog.projects.find((x) => x.id === project)?.name}</small>
@@ -505,7 +518,7 @@ export function Toolbar() {
                     setManage('catalog')
                   }}
                 >
-                  사이클, 모듈, 라벨 관리
+                  {tr('Manage cycles, modules and labels')}
                 </button>
                 {admin && (
                   <>
@@ -515,7 +528,7 @@ export function Toolbar() {
                         setManage('settings')
                       }}
                     >
-                      기능 설정
+                      {tr('Features')}
                     </button>
                     <button
                       onClick={() => {
@@ -523,7 +536,7 @@ export function Toolbar() {
                         setManage('project')
                       }}
                     >
-                      일반 설정
+                      {tr('General')}
                     </button>
                   </>
                 )}
@@ -535,14 +548,14 @@ export function Toolbar() {
                   }}
                 >
                   <RefreshCw />
-                  새로 고침
+                  {tr('Refresh§issues')}
                 </button>
               </>
             )}
           </Pop>
         )}
         {canWrite && drafts.length > 0 && (
-          <Pop label="초안 열기" trigger={'초안 ' + drafts.length}>
+          <Pop label={tr('Open drafts')} trigger={tr('Drafts {count}', { count: drafts.length })}>
             {(close) => (
               <>
                 {drafts.map((d) => (
@@ -553,11 +566,13 @@ export function Toolbar() {
                         edit(d)
                       }}
                     >
-                      {d.seed?.title?.trim() || '제목 없음'}
-                      {d.editId ? ' · 수정' : d.accept ? ' · 접수 수락' : ''}
+                      {d.seed?.title?.trim() || tr('Untitled')}
+                      {d.editId ? ' ' + tr('· edit') : d.accept ? ' ' + tr('· accept request') : ''}
                     </button>
                     <button
-                      aria-label={(d.seed?.title?.trim() || '제목 없음') + ' 초안 삭제'}
+                      aria-label={tr('Delete draft {note}', {
+                        note: d.seed?.title?.trim() || tr('Untitled')
+                      })}
                       onClick={() => {
                         close()
                         c.discard(d)
@@ -574,24 +589,24 @@ export function Toolbar() {
         {canWrite && (
           <button
             className="aw-primary"
-            aria-label={project ? '새 이슈' : '새 프로젝트'}
-            title={project ? '새 이슈 (C)' : '새 프로젝트'}
+            aria-label={project ? tr('New issue') : tr('New project')}
+            title={project ? tr('New issue (C)') : tr('New project')}
             onClick={() => (project ? edit({ project }) : setManage('newProject'))}
           >
             <Plus />
-            {project ? '새 이슈' : '새 프로젝트'}
+            {project ? tr('New issue') : tr('New project')}
           </button>
         )}
       </header>
       {!intake && (
         <div className="pl-toolbar">
           <Pop
-            label="저장된 보기"
+            label={tr('Saved views')}
             trigger={
               <>
                 {locked ? <Lock /> : <Bookmark />}
-                {active?.name ?? '모든 이슈'}
-                {active && !locked && prefs.modified && <span title="저장하지 않은 변경">·</span>}
+                {active?.name ?? tr('All issues')}
+                {active && !locked && prefs.modified && <span title={tr('Changes not saved')}>·</span>}
                 <ChevronDown />
               </>
             }
@@ -604,7 +619,7 @@ export function Toolbar() {
                     choose()
                   }}
                 >
-                  모든 이슈 · 기본 설정
+                  {tr('All issues · as at first')}
                 </button>
                 {views.map((v) => (
                   <button
@@ -617,7 +632,7 @@ export function Toolbar() {
                   >
                     {v.locked && <Lock />}
                     {v.name}
-                    <small>{prefs.privateViews.includes(v) ? '개인' : '공유'}</small>
+                    <small>{prefs.privateViews.includes(v) ? tr('Personal') : tr('Shared')}</small>
                   </button>
                 ))}
                 {canWrite && (
@@ -638,7 +653,7 @@ export function Toolbar() {
                             })
                           }
                         >
-                          잠금 해제
+                          {tr('Unlock')}
                         </button>
                       ) : (
                         <button
@@ -647,7 +662,7 @@ export function Toolbar() {
                             setSaveView('update')
                           }}
                         >
-                          현재 보기 수정
+                          {tr('Edit this view')}
                         </button>
                       ))}
                     <button
@@ -656,7 +671,8 @@ export function Toolbar() {
                         setSaveView('create')
                       }}
                     >
-                      <Plus />새 보기로 저장
+                      <Plus />
+                      {tr('Save as a new view')}
                     </button>
                   </>
                 )}
@@ -669,11 +685,11 @@ export function Toolbar() {
               <div className="pl-spacer" />
               <Filters />
               <Pop
-                label="표시 설정"
+                label={tr('Display settings')}
                 trigger={
                   <>
                     <SlidersHorizontal />
-                    표시
+                    {tr('Display')}
                   </>
                 }
               >

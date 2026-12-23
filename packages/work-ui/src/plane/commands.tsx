@@ -9,6 +9,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Overlay, useData } from '../shared.tsx'
 import { Alert, usePlane } from './context.tsx'
 import { priorityOptions, toggle, type Row } from './model.ts'
@@ -207,10 +208,10 @@ export function Commands() {
   const actions: { label: string; shortcut?: string; selected?: boolean; run: () => void; hit?: Hit }[] =
     []
   const names = {
-    state: '상태 변경',
-    priority: '우선순위 변경',
-    assignee: '담당자 변경',
-    help: '단축키'
+    state: tr('Change status'),
+    priority: tr('Change priority'),
+    assignee: tr('Change assignees'),
+    help: tr('Shortcuts')
   }
   function edit(r: Row, key: typeof picker, value: string) {
     if (key === 'assignee') void c.patch(r, { assigneeIds: toggle(r.assigneeIds, value) })
@@ -255,7 +256,7 @@ export function Commands() {
     if (!c.editor && !c.manage && !c.trashProject && !c.saveView && !c.picker) {
       if (c.canWrite)
         actions.push({
-          label: c.project ? '새 이슈' : '새 프로젝트',
+          label: c.project ? tr('New issue') : tr('New project'),
           shortcut: 'N I · C',
           run: () => {
             close()
@@ -275,7 +276,7 @@ export function Commands() {
             }
           })
         actions.push({
-          label: row.assigneeIds.includes(c.p.userId) ? '내 담당 해제' : '나에게 할당',
+          label: row.assigneeIds.includes(c.p.userId) ? tr('Unassign me') : tr('Assign to me'),
           shortcut: 'I',
           run: () => {
             close()
@@ -285,7 +286,7 @@ export function Commands() {
       }
       if (!c.locked && !c.intake)
         actions.push({
-          label: c.view.layout === 'list' ? '칸반 보기' : '목록 보기',
+          label: c.view.layout === 'list' ? tr('Kanban view') : tr('List view'),
           shortcut: 'V',
           run: () => {
             close()
@@ -305,14 +306,14 @@ export function Commands() {
     list.current?.querySelectorAll('button')[next]?.scrollIntoView({ block: 'nearest' })
   }
   return (
-    <Overlay title={picker ? names[picker] : '명령 검색'} close={close}>
+    <Overlay title={picker ? names[picker] : tr('Search commands')} close={close}>
       <Alert />
       <div className="pl-commands" ref={list}>
         <input
           data-autofocus
-          aria-label={picker ? '속성 찾기' : '통합 검색'}
+          aria-label={picker ? tr('Find a property') : tr('Search everything')}
           maxLength={200}
-          placeholder={picker ? '이름으로 찾기' : '이슈, 대화 또는 명령 검색'}
+          placeholder={picker ? tr('Find by name') : tr('Search issues, conversations or commands')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -345,10 +346,14 @@ export function Commands() {
         ))}
         {!shown.length && (
           <small>
-            {hits.error ? '검색 실패' : url && !hits.data ? '검색 중…' : '검색 결과가 없어요.'}
+            {hits.error
+              ? tr("Couldn't search")
+              : url && !hits.data
+                ? tr('Searching…')
+                : tr('Nothing found.')}
           </small>
         )}
-        <small>↑ ↓ 이동 · Enter 선택 · Esc 닫기 · J K 이슈 탐색</small>
+        <small>{tr('↑ ↓ move · Enter choose · Esc close · J K go through issues')}</small>
       </div>
     </Overlay>
   )

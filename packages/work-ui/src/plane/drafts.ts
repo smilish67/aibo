@@ -3,6 +3,7 @@ import { type Catalog, type Editor, type Patch, read, persist } from './model.ts
 
 import { checkpoint, recover } from './recovery.ts'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 type Notify = (text: string, undo?: () => void) => void
 type Draft = Editor & { draftId: string }
 export type Handoff = RefObject<(() => boolean) | null>
@@ -63,7 +64,7 @@ export function useDraftBook(
     const items = entries(slot).filter((d) => d.draftId !== draft.draftId)
     if (next) items.unshift(next)
     if (!persist(key(slot), items)) {
-      setError('초안을 저장할 수 없어요. 브라우저 저장 공간을 확인하거나 작성을 계속하세요.')
+      setError(tr("Can't save the draft. Check the browser's storage, or keep writing."))
       return false
     }
     const backup = backups()
@@ -81,12 +82,12 @@ export function useDraftBook(
       return discard(previous)
     }
     if (!update(draft, draft)) return false
-    notify('이 기기에 초안을 저장했어요.', () => update(draft, previous))
+    notify(tr('Saved the draft on this device.'), () => update(draft, previous))
     return true
   }
   function discard(draft: Draft) {
     if (!update(draft)) return false
-    notify('초안을 삭제했어요.', () => update(draft, draft))
+    notify(tr('Deleted the draft.'), () => update(draft, draft))
     return true
   }
   // A route can be replaced between submission and response. Remove

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, Link2Off, Trash2 } from 'lucide-react'
+import { tr } from '@aibo/words'
 import type { Props } from '../shared.tsx'
 import { viewerHeaders, type Chat, type Room, type Row } from '../feed.ts'
 
@@ -108,8 +109,13 @@ export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
       <span className="bz-issue bz-issue-removed" data-issue-status="trashed">
         <Trash2 aria-hidden />
         <span>
-          {value.issueKey} 삭제됨 · {value.projectName} 프로젝트 휴지통
-          {chat.room.viewerGuest ? '에 있어요. 멤버에게 복원을 요청하세요.' : '에서 복원할 수 있어요.'}
+          {tr('{issueKey} was deleted · it is in the trash of {projectName}{note}', {
+            issueKey: value.issueKey,
+            projectName: value.projectName,
+            note: chat.room.viewerGuest
+              ? tr('. Ask a member to restore it.')
+              : tr(', where you can restore it.')
+          })}
         </span>
       </span>
     )
@@ -117,9 +123,9 @@ export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
   if (value?.status === 'offline')
     return (
       <span className="bz-issue" data-issue-status="offline">
-        상태 확인 실패
+        {tr("Couldn't check it")}
         <button type="button" onClick={() => void issueLinks.refresh([id])}>
-          다시 확인
+          {tr('Check again')}
         </button>
       </span>
     )
@@ -127,7 +133,7 @@ export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
     return (
       <span className="bz-issue" data-issue-status="unavailable">
         <Link2Off aria-hidden />
-        연결된 이슈를 볼 수 없어요.
+        {tr("You can't see the linked issue.")}
       </span>
     )
 
@@ -151,7 +157,7 @@ export function IssueChip({ chat, message }: { chat: Chat; message: Row }) {
       className="bz-issue"
       data-issue-status="active"
       title={text}
-      aria-label={text + ' 이슈 열기'}
+      aria-label={tr('Open issue {text}', { text })}
       aria-busy={busy}
       onClick={async (e) => {
         if (busy) return

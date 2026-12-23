@@ -1,46 +1,46 @@
-# 아이보에서 한 가지 일을 끝까지 이어 가기
+# Following one piece of work through Aibo
 
-교정 요청을 받고, 글을 고치고, 검토한 이유를 원래 대화에서 찾는 과정을 따라가 보세요. 아래 이름과 문장은 설명용입니다. 새 계정은 빈 작업공간으로 시작합니다.
+You are asked to correct a text, you change it, and later you find the reason in the conversation where it began. The names and sentences here are only examples. A new account starts with an empty work area.
 
-## 1. 원고를 둘 프로젝트를 엽니다
+## 1. Open a project for the text
 
-왼쪽 **프로젝트** 옆의 `+`로 프로젝트를 만듭니다. 이슈 키는 이 프로젝트의 일에 붙는 번호 앞부분입니다. 예를 들어 `ED`를 쓰면 첫 이슈가 `ED-1`로 보입니다.
+Make a project with the `+` next to **Projects** on the left. The issue key is what the numbers of this project begin with. With `ED` the first issue is `ED-1`.
 
-가운데 첫 탭은 **보드**입니다. 같은 프로젝트의 자료, 연결한 대화와 이슈, 위임한 세션을 모아 봅니다. 다른 프로젝트를 열면 그 프로젝트의 탭으로 바뀝니다. 왼쪽의 **채널**과 **이슈**는 여러 프로젝트를 한꺼번에 볼 수 있습니다. 전역 화면에서 `Esc`를 누르면 먼저 열려 있는 메뉴나 상세 보기가 닫히고, 한 번 더 누르거나 왼쪽 위로 돌아가면 원래 작업이 보입니다.
+The first tab in the centre is the **Board**. It gathers the material of this project, linked conversations and issues, and the sessions you gave work to. Open another project and you see its tabs. **Channels** and **Issues** on the left show several projects at once. On such a screen `Esc` first closes an open menu or detail. Press it again, or go back at the upper left, and you see your work again.
 
-## 2. 문서에 쓰고 같은 내용을 캔버스에서 정리합니다
+## 2. Write a document and arrange the same text on a canvas
 
-1. **새 문서**에서 제목을 입력하고 `Enter`로 본문에 들어갑니다. `/`로 표와 여러 종류의 블록을 찾아봅니다.
-2. 문단을 추가하고 **캔버스 보기**로 전환합니다. 노트를 옮기거나 도형으로 관계를 표시합니다. **페이지 보기**로 돌아오면 같은 글을 이어 쓸 수 있습니다. 두 보기 사이를 오가는 단축키는 `Alt+S`입니다. 캔버스에만 표시하도록 설정한 노트와 도형은 글의 일부로 풀리지 않습니다.
-3. **문서함**에서 원문을 하나 더 만들거나 기존 문서를 찾습니다. 같은 프로젝트에서 `@`로 참조하거나 **연결된 문서 → 문서 카드 넣기**에서 원문을 선택합니다. **포함하여 편집**을 누른 뒤 바꾼 문장은 원문에도 적용됩니다.
-4. 원문의 **연결된 문서**에서 인용한 위치로 돌아갈 수 있습니다. 문서를 인쇄하거나 PNG로 내보내면 연결된 카드에는 제목만 남습니다. 연결된 문서 전체를 내보내려면 그 문서를 직접 여세요.
+1. Choose **New document**, type the title and press `Enter` to go on in the text. `/` shows tables and the other kinds of blocks.
+2. Add paragraphs and change to **Canvas view**. Move notes, or draw shapes to show how things belong together. **Page view** takes you back to the same text. `Alt+S` changes between the two. Notes that are set to appear only on the canvas, and shapes, don't become part of the text.
+3. Make another text in the **Library**, or find one. Refer to it with `@` in the same project, or choose it under **Linked documents → Insert a document card**. After **Edit in place** your changes also reach the original.
+4. **Linked documents** of the original leads back to where it is quoted. When you print a document or export it as PNG, a linked card shows only its title. To export the linked document as a whole, open it.
 
-다른 화면에서 돌아오면 편집하던 문서의 위치가 복원됩니다. 서로 다른 두 창에서 제목을 바꿨다면 남길 제목을 직접 고릅니다. 저장 오류가 계속되면 창을 닫기 전에 파일을 내보내세요. 임시 복구는 해당 탭의 저장 공간에 의존합니다.
+When you come back from another screen, the place where you were editing is restored. If the title was changed in two windows, you choose which one stays. If saving keeps failing, export a file before you close the window. The copy for emergencies depends on the storage of that tab.
 
-## 3. 대화 한 줄을 이슈로 만듭니다
+## 3. Turn one line of a conversation into an issue
 
-**채널 → 새 대화**에서 대화를 열고 파일이나 메시지를 보냅니다. **Solo**에서는 보낸 글이 아마데우스에게 전달됩니다. 사람을 지정한 대화는 **다이렉트 메시지**에서 찾습니다. **대화 폴더**는 이 기기에서 내 목록을 묶습니다. 폴더를 바꿔도 대화 참여자는 그대로입니다.
+Open a conversation with **Channels → New conversation** and send a file or a message. In **Solo** what you send goes to Amadeus. Conversations with certain people are under **Direct message**. **Folders** arrange the list only for you, on this device. The people in a conversation stay the same.
 
-메시지를 오른쪽 클릭해 **이슈로 만들기**를 누릅니다. 어느 프로젝트의 이슈로 만들지 상단에서 확인할 수 있습니다. 메시지에 번호와 상태가 붙고, 이슈 상세의 **원문 보기**로 대화에 돌아갑니다. 원문은 채널 접근 권한이 있어야 열립니다. 답글을 입력할 때는 아래 입력란이 채널 전체용인지 스레드용인지 확인하세요.
+Right-click a message and choose **Make it an issue**. At the top you see for which project. The message gets a number and a state, and **See the original** in the issue leads back. The original opens only for those who may see the channel. When you type an answer, look whether the field below is for the whole channel or for the thread.
 
-## 4. 이슈 하나를 여러 방식으로 봅니다
+## 4. Look at one issue in several ways
 
-| 하려는 일 | 위치 |
-| --- | --- |
-| 키보드로 빠르게 일 추가 | 이슈 화면에서 `C`를 누르고 제목을 입력합니다. |
-| 상태·담당자·마감일 변경 | 목록이나 표의 속성, 상세 보기에서 바꿉니다. 칸반에서는 카드의 열을 바꿉니다. |
-| 일정 확인 | 달력은 이슈 마감일을, 간트는 시작일과 마감일 사이를 보여 줍니다. 개인 Google 일정은 별도 연결이 필요합니다. |
-| 논의와 경과 확인 | 같은 이슈 상세에서 댓글과 변경 기록을 봅니다. |
-| 한동안 목록에서만 치우기 | **보관**을 누릅니다. 보관함에서 다시 꺼냅니다. |
-| 잘못 만든 이슈 치우기 | **삭제**를 누르면 바로 휴지통으로 갑니다. 직후 **실행 취소** 또는 `Ctrl+Z`를 쓰거나, 나중에 해당 프로젝트의 **휴지통**에서 복원합니다. 다시 열어도 같은 번호와 댓글을 찾을 수 있습니다. |
+| What you want                       | Where                                                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add something quickly by keyboard   | Press `C` on the issues screen and type a title.                                                                                                                          |
+| Change state, assignees, due date   | In the properties of a list or table, or in the detail. On the kanban, move the card to another column.                                                                   |
+| See dates                           | The calendar shows due dates, the Gantt chart the time between start and due date. Your own Google calendar needs a connection of its own.                                |
+| See what was said and done          | Comments and history are in the detail of the same issue.                                                                                                                 |
+| Take it off the list for a while    | Press **Archive**. Bring it back from the archive.                                                                                                                        |
+| Get rid of an issue made by mistake | **Delete** moves it to the trash at once. Press **Undo** or `Ctrl+Z` right away, or restore it later from the **Trash** of the project. It keeps its number and comments. |
 
-## 5. 아이보에게 넘깁니다
+## 5. Hand it to Aibo
 
-이슈 상세나 메시지에서 **아이보에게 위임**을 누르면 대상과 함께 요청합니다. 보드에서는 자료를 선택한 뒤 질문합니다. 오른쪽에 표시되는 프로젝트와 참조 항목을 확인하세요. 다른 프로젝트를 열었다면 해당 프로젝트의 대화로 바뀝니다. 실제 작업 세션과 결과물은 요청을 수행하는 과정에서 생깁니다.
+Press **Hand over to Aibo** in an issue or on a message to ask together with what it is about. On the board, select material and then ask. Look at the project and the references shown at the right. If you opened another project, the conversation is that of the other project. Sessions and results come into being while the request is carried out.
 
-- **캐릭터**는 대화 상대의 이름, 모습, 목소리와 성격을 정합니다.
-- **대화 모델**은 동료가 내 부탁을 이해하고 필요한 앱 도구를 고를 때 씁니다. 연결하지 않아도 보드와 이슈를 직접 편집할 수 있습니다. 말로 업무를 맡기려면 아이보 설정에서 모델을 고르세요.
-- **아르카디아**는 근거와 기억을 다룹니다. 근거가 있는 규칙 제안을 확인하고 저장한 뒤 다음 대화에 반영합니다.
-- **전역 앱**에서는 실행 가능한 결과물을 승격한 뒤 반복 작업을 관리합니다. 서버를 종료하면 예약 실행도 멈춥니다.
+- **The character** decides on the name, look, voice and personality of the one you talk to.
+- **The model for talking** understands what you ask and chooses the tools of the app. Without one you can still edit boards and issues yourself. To give work away in words, choose a model in the Aibo settings.
+- **Arcadia** is about evidence and memory. Look at what it proposes together with the evidence, save it, and the next conversation uses it.
+- **Apps** manage repeated work once a result that can run has been promoted. When the server stops, its schedule stops too.
 
-[설치 방법과 지원 범위](../../README.md) · [UX 판단 기준](experience.md) · [오픈소스 적용 범위](upstream.md)
+[Installing and what is supported](../../README.md) · [How it should behave](experience.md) · [Open source in it](upstream.md)

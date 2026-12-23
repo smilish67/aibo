@@ -11,19 +11,20 @@
  */
 import { ArrowDown, Pencil, Sparkles, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { locale, tr } from '@aibo/words'
 import type { Row } from '../feed.ts'
 import { useBuzz } from './context.ts'
 
 export const calendarDay = (at: string) => new Date(at).toDateString()
 export const clock = (at: string) =>
-  new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+  new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false })
 export function dateLabel(at: string) {
   const date = new Date(at)
   const now = new Date()
-  if (calendarDay(at) === now.toDateString()) return '오늘'
+  if (calendarDay(at) === now.toDateString()) return tr('Today')
   now.setDate(now.getDate() - 1)
-  if (calendarDay(at) === now.toDateString()) return '어제'
-  return date.toLocaleDateString('ko-KR', {
+  if (calendarDay(at) === now.toDateString()) return tr('Yesterday')
+  return date.toLocaleDateString(locale(), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -56,7 +57,10 @@ export function JumpToLatestButton({
   newMessageCount: number
   onClick(): void
 }) {
-  const label = newMessageCount > 0 ? '새 메시지 ' + newMessageCount + '개' : '최신 메시지로'
+  const label =
+    newMessageCount > 0
+      ? tr('{newMessageCount} new {newMessageCount/message/messages}', { newMessageCount })
+      : tr('Jump to the latest')
   return (
     <div className="bz-jump" inert={!visible} aria-hidden={!visible} data-visible={visible}>
       <div className="bz-jump-surface">
@@ -104,12 +108,12 @@ export function ReplySummary({
           <Avatar key={id} id={id} name={nameOf(id)} />
         ))}
       </span>
-      {count > 0 && <span>답글 {count}</span>}
-      {unread && <span className="bz-dot" aria-label="새 답글" />}
+      {count > 0 && <span>{tr('{count} {count/reply/replies}', { count })}</span>}
+      {unread && <span className="bz-dot" aria-label={tr('New reply')} />}
       {draft && (
         <span data-thread-draft="">
           <Pencil />
-          {count ? ' 초안' : ' 답글 초안'}
+          {count ? ' ' + tr('Draft') : ' ' + tr('Draft reply')}
         </span>
       )}
     </>
@@ -134,32 +138,34 @@ export function DeliveryNotice({
     )
     return () => clearTimeout(timer)
   }, [row.createdAt, row.pending])
-  if (row.pending === 'sending') return <small role="status">전송 중…</small>
+  if (row.pending === 'sending') return <small role="status">{tr('Sending…')}</small>
   const canRetry = retry && !expired && !row.refused
   const feedback =
-    row.pending === 'unknown' ? '전송 여부를 확인하지 못했어요.' : '메시지를 보내지 못했어요.'
+    row.pending === 'unknown' ? tr("Can't tell whether it was sent.") : tr("Couldn't send the message.")
   return (
     <div className="bz-delivery">
       <span role="status">
         {feedback}
         {!retry
-          ? ' 대화 보관을 해제하면 다시 보낼 수 있어요.'
-          : !canRetry && ' 내용을 복사해 새 메시지로 보내세요.'}
+          ? tr(' Take the conversation out of the archive to send it again.')
+          : !canRetry && tr(' Copy the text and send it as a new message.')}
       </span>
       {canRetry && (
         <button title={feedback} onClick={() => retry(row)}>
           <RotateCw />
-          다시 보내기
+          {tr('Send again')}
         </button>
       )}
       {discard ? (
         <span>
-          이미 전달된 메시지는 남을 수 있어요.
-          <button onClick={() => remove(row.id)}>이 기기에서 지우기</button>
-          <button onClick={() => warn(false)}>유지</button>
+          {tr('A message that already arrived may stay.')}
+          <button onClick={() => remove(row.id)}>{tr('Remove from this device')}</button>
+          <button onClick={() => warn(false)}>{tr('Keep')}</button>
         </span>
       ) : (
-        <button onClick={() => (row.pending === 'unknown' ? warn(true) : remove(row.id))}>취소</button>
+        <button onClick={() => (row.pending === 'unknown' ? warn(true) : remove(row.id))}>
+          {tr('Cancel')}
+        </button>
       )}
     </div>
   )

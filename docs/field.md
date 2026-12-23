@@ -1,34 +1,34 @@
-# 실제 아이폰에서 확인할 것
+# What to check on a real iPhone
 
-앱의 흐름은 아이폰 크기의 Chromium과 실제 Electron에서 자동으로 확인한다. 아래는 실제 기기, 이동통신망, iOS에서만 알 수 있다. 확인하기 전에는 된다고 적지 않는다.
+How the app flows is checked automatically in Chromium at the size of an iPhone and in the real Electron. What follows can only be known on a real device, a mobile network and iOS. Nothing here is claimed to work before it has been checked.
 
-## 준비
+## Getting ready
 
-1. PC에서 아이보를 열고 **설정 → 휴대폰**에서 켠다. 두 기기의 Tailscale이 같은 계정이어야 한다.
-2. 아이폰 카메라로 QR을 비춰 Safari에서 연다. 화면의 안내대로 홈 화면에 추가하고, 이제부터는 그 아이콘으로 연다.
-3. Wi-Fi를 끄고 5G로 바꾼다.
+1. Open Aibo on the PC and turn it on under **Settings → Phone**. Tailscale has to use the same account on both devices.
+2. Point the camera of the iPhone at the QR code and open it in Safari. Add it to the home screen as the page explains, and from now on open it with that icon.
+3. Turn off Wi-Fi and use 5G.
 
-인증번호나 계정 정보는 녹화하거나 결과에 붙이지 않는다.
+Don't record codes or account details and don't attach them to the results.
 
-## 확인 목록
+## The list
 
-| 확인 | 이렇게 되어야 한다 |
-| --- | --- |
-| 홈 화면 앱 | 주소창 없이 열린다. 글자가 노치와 아래 막대에 가리지 않는다. 다시 연결을 묻지 않는다. |
-| 캐릭터 | 숨 쉬고 눈을 깜빡인다. 말할 때 입이 맞는다. 뜨거워지거나 끊기지 않는다. |
-| 말 걸기 | 마이크를 켜고 말하면 그대로 받아쓴다. 아이보가 말하는 중에 끼어들면 멈춘다. 화면을 잠그면 마이크가 꺼진다. |
-| 소리 | 무음 스위치, 이어폰, 통화가 온 뒤에도 다음 답이 들린다. |
-| 사진 | 카메라로 찍은 사진과 보관함의 HEIC 사진을 보여 주면 내용을 보고 답한다. |
-| 알림 | 앱을 닫아 두면 답과 질문이 알림으로 온다. 누르면 그 자리가 열린다. PC 앞에 있으면 오지 않는다. |
-| 터미널 | 작업에서 세션을 열어 한글과 영어를 입력하고 위로 넘겨 본다. PC로 돌아가면 그 화면이 그대로 있다. |
-| 끊김 | 비행기 모드에서 말을 걸고 다시 켜면 한 번만 전달되고 답이 온다. |
-| 이동 | Wi-Fi와 5G를 오가도 대화와 터미널이 이어진다. |
+| What                       | How it has to be                                                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The app on the home screen | Opens without an address bar. Nothing is hidden by the notch or the bar at the bottom. It doesn't ask to connect again.                              |
+| The character              | Breathes and blinks. Its mouth fits when it speaks. The phone doesn't get hot and nothing stutters.                                                  |
+| Talking                    | With the microphone on, what you say is written down as you said it. When you cut in, Aibo stops. The microphone goes off when the screen is locked. |
+| Sound                      | The next answer can be heard after using the silent switch, earphones, and a phone call.                                                             |
+| Pictures                   | Show a picture from the camera and a HEIC picture from the library, and it answers about what is in it.                                              |
+| Notifications              | With the app closed, answers and questions arrive as notifications. Touch one and that place opens. None come while you sit at the PC.               |
+| Terminal                   | Open a session under Work, type Korean and English, and scroll up. Back at the PC, its screen is as it was.                                          |
+| Being cut off              | Say something in flight mode and go back online: it is delivered once and the answer comes.                                                          |
+| Moving                     | The conversation and the terminal go on when you change between Wi-Fi and 5G.                                                                        |
 
-기기와 iOS 버전, 시각, 항목별 결과만 남긴다.
+Write down only the device, the version of iOS, the time and the result of each line.
 
-## 계정이 있는 서버에서
+## On a server with accounts
 
-Docker로 띄운 서버와 GPU 음성 워커까지 함께 보려면 일회용 시험 서버를 쓴다. `127.0.0.1:4311`에서 메모리 DB로 돌고, 실제 계정과 Google, 외부 모델에는 연결하지 않는다. 대답은 정해진 문장이다.
+To look at a server in Docker together with the GPU voice, use the throw-away test server. It runs at `127.0.0.1:4311` with a database in memory and connects to no real account, no Google and no outside model. Its answers are fixed sentences.
 
 ```sh
 npm run build -w @aibo/mobile
@@ -36,11 +36,11 @@ npm run field:mobile -- --smoke
 npm run field:mobile -- --origin https://host.example.ts.net:10443
 ```
 
-두 번째 줄은 PC 안에서 먼저 해 보는 연습이고, 세 번째 줄은 휴대폰으로 여는 서버다. 비밀번호를 정하면 안내가 나온다. 다른 터미널에서 주소를 잇고, 끝나면 그 터미널에서 Ctrl+C로 끊는다. 이미 쓰는 주소는 건드리지 않는다.
+The second line is practice inside the PC, the third is the server you open with the phone. Set a password and it tells you how to go on. Connect the address in another terminal, and when you are done, end it there with Ctrl+C. Addresses you already use aren't touched.
 
 ```sh
 tailscale serve status
 tailscale serve --https=10443 http://127.0.0.1:4311
 ```
 
-Enter를 누르면 휴대폰에 인증번호 요청이 간다. 여섯 자리를 보내고 `s`로 한 번만 전달됐는지 본다. 2분이 지나면 요청이 사라져야 한다. `q`로 끝내면 시험 자료가 모두 지워진다.
+Press Enter and the phone is asked for a code. Send the six digits and look with `s` whether they arrived once. After two minutes the request has to disappear. End it with `q` and all test data is deleted.

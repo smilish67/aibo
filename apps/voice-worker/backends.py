@@ -59,6 +59,7 @@ _QWEN_LANG_MAP = {
     "ko": "Korean",
     "ja": "Japanese",
     "en": "English",
+    "zh": "Chinese",
 }
 
 
@@ -270,7 +271,7 @@ class WhisperTransformersSttBackend(SttBackend):
                     "do_sample": False,
                     "max_new_tokens": 256,
                 }
-                if language in {"ko", "ja", "en"}:
+                if language in {"ko", "ja", "en", "zh"}:
                     gen_kwargs["language"] = language
                 tokens = model.generate(input_features, **gen_kwargs)
                 if not tokens.numel():
@@ -331,7 +332,7 @@ class FasterWhisperSttBackend(SttBackend):
         self.preload()
         with self._lock:
             assert self._model is not None
-            lang_arg = language if language in {"ko", "ja", "en"} else None
+            lang_arg = language if language in {"ko", "ja", "en", "zh"} else None
             segments, _ = self._model.transcribe(samples_16k, language=lang_arg, beam_size=1)
             return " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
 
@@ -360,7 +361,7 @@ class SherpaSenseVoiceSttBackend(SttBackend):
         return bool(self._recognizers)
 
     def _get_recognizer(self, language: str):
-        lang_key = language if language in {"ko", "ja", "en", "auto"} else "auto"
+        lang_key = language if language in {"ko", "ja", "en", "zh", "auto"} else "auto"
         rec = self._recognizers.get(lang_key)
         if rec is None:
             import sherpa_onnx  # type: ignore[import-not-found]
@@ -536,7 +537,7 @@ class FasterQwen3TtsBackend(TtsBackend):
 
     def _resolve_language(self, language: str) -> str:
         assert self._engine is not None
-        candidate = _QWEN_LANG_MAP.get(language, "Korean")
+        candidate = _QWEN_LANG_MAP.get(language, "English")
         supported_fn = getattr(self._engine.model, "_supported_languages_set", None)
         supported = supported_fn() if callable(supported_fn) else None
         if not supported:
@@ -680,7 +681,7 @@ class EspeakTtsBackend(TtsBackend):
     ) -> Iterator[tuple[np.ndarray, int]]:
         if not self._binary:
             raise RuntimeError("espeak_unavailable")
-        voice_code = {"ko": "ko", "ja": "ja", "en": "en"}.get(language, "ko")
+        voice_code = {"ko": "ko", "ja": "ja", "en": "en", "zh": "cmn"}.get(language, "en")
         wpm = max(80, min(450, int(round(175 * speed))))
         pitch_val = max(0, min(99, int(round(50 + pitch * 2.0))))
         proc = subprocess.run(
@@ -996,7 +997,7 @@ class VoiceEngine:
         if not ok:
             raise RuntimeError(reason or "stt_not_ready")
 
-        lang = language if language in {"ko", "ja", "en", "auto"} else self._config.default_language
+        lang = language if language in {"ko", "ja", "en", "zh", "auto"} else self._config.default_language
         samples, sample_rate = decode_audio_to_mono_f32(raw_audio, max_seconds=self._config.max_audio_seconds)
         duration_ms = int(round((samples.size / float(sample_rate)) * 1000.0))
         samples_16k = resample_audio(samples, sample_rate, 16000)
@@ -1048,7 +1049,7 @@ class VoiceEngine:
         audio_seq = 0
         frame_seq = 0
         ts_ms = 0
-        chars_per_sec = 9.0 if language in {"ko", "ja"} else 14.0
+        chars_per_sec = 9.0 if language in {"ko", "ja", "zh"} else 14.0
 
         for seg_text in segments:
             emitted_chars = 0

@@ -7,6 +7,7 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@aibo/protocol": "1.0.0",
+    "@aibo/words": "1.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "lucide-react": "^0.577.0",

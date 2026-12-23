@@ -2,6 +2,7 @@ import childProcess from 'node:child_process'
 import { win32 } from 'node:path'
 import { CharacterManifest, Emotion, Id, type VoiceFrame } from '@aibo/protocol'
 import { z } from 'zod'
+import { language } from '@aibo/words'
 import { fail } from '../contract.ts'
 
 const sampleRate = 22050
@@ -188,7 +189,7 @@ export function pcmVoiceResponse(pcm: Buffer, input: z.infer<typeof metadata>): 
     fail(503, 'voice_unavailable')
   const hop = ((sampleRate * frameMs) / 1000) * 2
   const count = Math.ceil(pcm.length / hop)
-  const caption = Array.from(new Intl.Segmenter('ko').segment(text), (s) => s.segment)
+  const caption = Array.from(new Intl.Segmenter(language()).segment(text), (s) => s.segment)
   let cursor = 0
   const lines = [
     JSON.stringify({ type: 'voice:audio', sessionId, seq: 0, format: 'wav', data: wav(pcm) })

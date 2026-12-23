@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
+import { constants, existsSync } from 'node:fs'
 import {
   appendFile,
   mkdir,
@@ -14,6 +14,8 @@ import {
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { everyWay, tr, word } from '@aibo/words'
+import { holdsSecret } from '../secrets.ts'
 import type { Scope } from './files.ts'
 
 export const Kind = z.enum(['decision', 'preference', 'fact', 'lesson'])
@@ -53,6 +55,8 @@ export type Change = {
   projectId?: string
   /** For a guess, the evidence it had before this night. */
   seen?: string[]
+  /** What it was and where it counted before this night. */
+  was?: { kind: Kind; home: { id: string; name: string } | null }
 }
 export const Dream = z.object({
   date: z.iso.date(),
@@ -67,7 +71,8 @@ export const Dream = z.object({
       kind: Kind.optional(),
       project: z.string().optional(),
       projectId: Id.optional(),
-      seen: z.array(z.string()).optional()
+      seen: z.array(z.string()).optional(),
+      was: z.object({ kind: Kind, home: z.object({ id: Id, name: z.string() }).nullable() }).optional()
     })
   ),
   question: z
@@ -82,35 +87,63 @@ export const Dream = z.object({
 })
 export type Dream = z.infer<typeof Dream>
 
-const folders = { notes: '기억', past: '지난 기억', journal: '일지', dreams: '꿈' } as const
+// The folders of a vault are named in the language of the day it was made, and keep that name.
+const folders = {
+  notes: word('Memory'),
+  past: word('Past memories'),
+  journal: word('Journal'),
+  dreams: word('Dreams')
+}
+type Folder = keyof typeof folders
 const limit = 64 * 1024
-const secret =
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AIza|AKIA)[\w-]{12,}|(?:password|passwd|secret|token|api[-_ ]?key|비밀\s*번호|인증\s*(?:번호|코드))["']?\s*[:=：]\s*\S+/iu
 /** Passwords and keys are never remembered, whoever asks. */
-export const forbidden = (text: string) => secret.test(text)
+export const forbidden = holdsSecret
 
 /** A day is a list of entries that begin with a time and a project: ## 09:05 달맞이 */
 export const entriesOf = (text: string) => text.split(/^(?=## \d\d:\d\d )/m).filter((e) => e.trim())
 
-const filename = (title: string) =>
+/** A title as it is kept. The same words can be spelled in more than one way. */
+export const filename = (title: string) =>
   title
     .normalize('NFC')
     .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^\.+|[. ]+$/g, '')
-    .slice(0, 80) || '기억'
+    .slice(0, 80) || tr('Memory')
 export const linksIn = (body: string) => [
   ...new Set([...body.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)].map((m) => m[1].trim()))
 ]
+const bare = (body: string) => body.normalize('NFKC').replace(/\s+/g, ' ').trim()
 const line = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
 
 /** A guess is followed once it was seen in this many different things. */
 export const enough = 3
-/** What Aibo made and nobody touched supports a guess, but cannot make one. */
-export const untouched = '그대로 둠'
-const about = (seen: string) => /^\S+ \S+ (‘[^’]+’)/.exec(seen)?.[1] ?? seen
-const idle = new RegExp('^\\S+ \\S+ ' + untouched + ' ')
-export const strength = (seen: string[]) => new Set(seen.filter((s) => !idle.test(s)).map(about)).size
+/** What a line of the journal is about. It is read back in whatever language it was written. */
+export const marks = {
+  asked: word('Asked'),
+  chose: word('Chose'),
+  did: word('Did'),
+  name: word('Name'),
+  changed: word('Changed text'),
+  removed: word('Removed text'),
+  added: word('Added text'),
+  /** What Aibo made and nobody touched supports a guess, but cannot make one. */
+  untouched: word('Left as it was')
+}
+export type Mark = keyof typeof marks
+export const noted = (mark: Mark, text: string) => `- ${tr(marks[mark])}: ${text}`
+/** The mark at the start of a line, and what follows it. */
+export function marked(line: string): [Mark, string] | undefined {
+  for (const mark of Object.keys(marks) as Mark[])
+    for (const name of everyWay(marks[mark]))
+      if (line.startsWith(`- ${name}: `)) return [mark, line.slice(name.length + 4)]
+}
+const about = (seen: string) => /^\S+ \S+ [^‘“]*(‘[^’]+’)/.exec(seen)?.[1] ?? seen
+const idle = (seen: string) => {
+  const text = seen.replace(/^\S+ \S+ /, '')
+  return everyWay(marks.untouched).some((name) => text.startsWith(name + ' '))
+}
+export const strength = (seen: string[]) => new Set(seen.filter((s) => !idle(s)).map(about)).size
 /** Whether Aibo goes by it. */
 export const followed = (m: Memory) => !m.guess || strength(m.seen) >= enough
 
@@ -212,10 +245,13 @@ function grams(text: string) {
 const queues = new Map<string, Promise<unknown>>()
 export function vault(dataRoot: string, scope: Scope) {
   const root = join(resolve(dataRoot), 'arcadia', scope.workspaceId, scope.userId, 'vault')
-  const at = (folder: keyof typeof folders, ...rest: string[]) => join(root, folders[folder], ...rest)
+  const at = (folder: Folder, ...rest: string[]) => {
+    const known = everyWay(folders[folder]).find((name) => existsSync(join(root, name)))
+    return join(root, known ?? tr(folders[folder]), ...rest)
+  }
   const ready = async () => {
-    for (const folder of Object.values(folders))
-      await mkdir(join(root, folder), { recursive: true, mode: 0o700 })
+    for (const folder of Object.keys(folders) as Folder[])
+      await mkdir(at(folder), { recursive: true, mode: 0o700 })
   }
   function exclusive<T>(job: () => Promise<T>): Promise<T> {
     const next = (queues.get(root) ?? Promise.resolve()).then(ready).then(job)
@@ -278,7 +314,8 @@ export function vault(dataRoot: string, scope: Scope) {
   const relevant = (rows: Memory[], projectId?: string) =>
     rows.filter((m) => !m.projectId || m.projectId === projectId)
   const weight = { preference: 3, lesson: 2.5, decision: 2, fact: 1 }
-  const names = { preference: '취향', lesson: '배운 점', decision: '결정', fact: '사실' }
+  // Only the model reads these.
+  const names = { preference: 'taste', lesson: 'lesson', decision: 'decision', fact: 'fact' }
   /** What Aibo goes by, the most useful first. */
   async function lines(projectId?: string, max = 40) {
     const now = Date.now()
@@ -294,7 +331,7 @@ export function vault(dataRoot: string, scope: Scope) {
         .sort((x, y) => score(y) - score(x))
         .slice(0, max)
         .map((m) => {
-          const kind = names[m.kind] + (m.guess ? '·짐작' : '')
+          const kind = names[m.kind] + (m.guess ? ', a guess' : '')
           return [m.title, `- [${kind}] ${m.title}: ${Array.from(line(m.body)).slice(0, 110).join('')}`]
         })
     )
@@ -313,11 +350,12 @@ export function vault(dataRoot: string, scope: Scope) {
         if (known?.body === input.body.trim() && evidence.join('\n') === known.seen.join('\n')) return
         return put(input, project, false, evidence)
       }),
-    /** The person says whether a guess is right. A wrong one is not made again. */
-    settle: (title: string, right: boolean) =>
+    /** The person says whether a guess is right. A wrong one is not made again. With a body, the
+     * answer is only about the guess that says just that. */
+    settle: (title: string, right: boolean, about?: string) =>
       exclusive(async () => {
-        const known = (await all()).find((m) => m.title === title)
-        if (!known?.guess) return
+        const known = (await all()).find((m) => m.title === filename(title))
+        if (!known?.guess || (about !== undefined && bare(known.body) !== bare(about))) return
         const { kind, body, project = '', projectId } = known
         if (!right) return retire(title, true)
         await put(
@@ -327,7 +365,7 @@ export function vault(dataRoot: string, scope: Scope) {
         )
         return {}
       }),
-    /** Guesses the person turned down, latest first. */
+    /** What the person turned down or had forgotten, latest first. */
     async refused(max = 40) {
       const names = (await readdir(at('past')).catch(() => [] as string[]))
         .filter((n) => n.endsWith('.md'))
@@ -343,6 +381,24 @@ export function vault(dataRoot: string, scope: Scope) {
       return out
     },
     archive: (title: string) => exclusive(() => retire(title)),
+    /** The person wants it gone. A copy under another title goes too, and no night brings it back. */
+    forget: (title: string) =>
+      exclusive(async () => {
+        const known = await all()
+        const wanted = known.find((m) => m.title === filename(title))
+        if (!wanted) return
+        const gone = await retire(wanted.title, true)
+        for (const m of known)
+          if (m !== wanted && bare(m.body) === bare(wanted.body)) await retire(m.title, true)
+        return gone
+      }),
+    /** Whether anything was ever kept here. */
+    used: () =>
+      ready().then(async () => {
+        for (const folder of ['notes', 'past', 'dreams'] as const)
+          if ((await readdir(at(folder)).catch(() => [])).length) return true
+        return false
+      }),
     /** Undo for a removed note. The archived copy is moved back. */
     restore: (name: string) =>
       exclusive(async () => {
@@ -350,7 +406,8 @@ export function vault(dataRoot: string, scope: Scope) {
         const text = (await load(from))?.text
         if (!text) return false
         const title = /^title: (.+)$/m.exec(text)?.[1] ?? name.replace(/ · [\dTZ-]+\.md$/, '')
-        await retire(title)
+        // What was saved under this title since then is newer.
+        if (await load(at('notes', filename(title) + '.md'))) return 'taken' as const
         const kept = text.replace(/^(---\r?\n)refused: true\r?\n/, '$1')
         await replace(at('notes', filename(title) + '.md'), kept)
         await rm(from)

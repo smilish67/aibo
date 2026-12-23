@@ -100,7 +100,7 @@ test('embedded owner opens free web tabs only via typed actions, scoped to the a
     url + '/%250Dprivate',
     url + '/a\\b',
     url + '/https://other.invalid',
-    url + '/123456',
+    url + '/verify/123456',
     url + '/' + 'a'.repeat(40)
   ])
     assert.match((await ask(bad + ' 열어 줘')).text, /일반 HTTP/)
@@ -182,7 +182,9 @@ test('embedded owner opens free web tabs only via typed actions, scoped to the a
   assert.match((await ask(url + '/more 열어줘')).text, /가득/)
   assert.deepEqual(await tabs(), full)
   await api(project + '/tabs' + suffix, 'PUT', space)
-  assert.match((await ask(url + '/more 열어줘')).text, /추가/)
+  assert.match((await ask(url + '/123456 열어줘')).text, /추가/)
+  assert.equal((await tabs()).tabs.at(-1).url, url + '/123456')
+  assert.doesNotMatch(JSON.stringify([seen, transcripts]), /123456/)
   const actor = {
     workspaceId: w,
     deviceId: owner.deviceId,

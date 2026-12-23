@@ -7,6 +7,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
+import { tr } from '@aibo/words'
 import { FindBar } from './find-bar'
 import theme from '../native/terminal-theme.json'
 import { useSession } from './sessions'
@@ -45,10 +46,10 @@ declare global {
   }
 }
 const ended: Record<Exclude<Status['type'], 'ready' | 'opening'>, string> = {
-  moved: '다른 곳에서 보고 있어요',
-  error: '터미널을 열지 못했어요',
-  stopped: '연결이 끊겼어요',
-  exit: '끝났어요'
+  moved: tr('Being viewed somewhere else'),
+  error: tr("Couldn't open the terminal"),
+  stopped: tr('Connection lost'),
+  exit: tr("It's finished")
 }
 const colours = {
   ...theme,
@@ -160,7 +161,7 @@ function Pane({ tab, p, areaId, active, openLink, card }: Props) {
     } catch {
       // The DOM renderer shows the same text without a GPU.
     }
-    term.textarea?.setAttribute('aria-label', '터미널 입력')
+    term.textarea?.setAttribute('aria-label', tr('Terminal input'))
     // Programs may not write to the clipboard or create links behind the text.
     for (const code of [8, 52]) term.parser.registerOscHandler(code, () => true)
     // What a program asks its terminal is answered where the session lives, so
@@ -398,17 +399,17 @@ function Pane({ tab, p, areaId, active, openLink, card }: Props) {
         <div className="d-local-terminal-end">
           <span role="status">
             {bridge
-              ? (lent ? '휴대폰에서 보고 있어요' : ended[over!.type as keyof typeof ended]) +
+              ? (lent ? tr('Being viewed on the phone') : ended[over!.type as keyof typeof ended]) +
                 (over!.type === 'exit' && over!.exitCode ? ' · ' + over!.exitCode : '')
-              : '터미널은 PC 앱에서 열려요'}
+              : tr('Terminals open in the PC app')}
           </span>
           {bridge && (
             <button ref={again} onClick={() => start(run + 1)}>
               {over!.type === 'moved'
-                ? '여기서 보기'
+                ? tr('View here')
                 : over!.type === 'exit' && (work?.agent ?? 'shell') !== 'shell'
-                  ? '이어서 열기'
-                  : '다시 열기'}
+                  ? tr('Continue here')
+                  : tr('Open again')}
             </button>
           )}
         </div>

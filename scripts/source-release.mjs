@@ -172,6 +172,50 @@ function dependencies(add) {
     ...[...licenses].map(([k, v]) => '\n---------- ' + k + ' ----------\n' + v)
   ].join('\n')
 }
+// The page about the source, once for every language of the app. The server says which one is shown.
+const offers = [
+  {
+    lang: 'en',
+    title: 'Source code and licences',
+    content:
+      'Here is the complete source of this build, with how to install it, examples of how to deploy it, the list of what it depends on and the copyright notices. You can download it without an account.',
+    get: 'Download the source of this version (ZIP)',
+    terms:
+      'You may change and pass on the whole under the GNU Affero General Public License, version 3. This program comes without any warranty. The copyright and licence of the original apply to each part.',
+    notes: 'Copyright and open source notices'
+  },
+  {
+    lang: 'ko',
+    title: '소스 코드와 라이선스',
+    content:
+      '이 빌드의 전체 소스와 설치 방법, 배포 설정 예시, 의존성 목록과 저작권 고지를 담았어요. 회원 가입 없이 내려받을 수 있어요.',
+    get: '이 버전의 소스 코드 받기 (ZIP)',
+    terms:
+      '통합판은 GNU Affero General Public License 버전 3에 따라 수정하거나 재배포할 수 있어요. 이 프로그램은 보증 없이 제공돼요. 각 구성 요소에는 원본의 저작권과 라이선스가 적용돼요.',
+    notes: '저작권 및 오픈소스 고지'
+  },
+  {
+    lang: 'ja',
+    title: 'ソースコードとライセンス',
+    content:
+      'このビルドの全ソースと、インストール方法、デプロイ設定の例、依存関係の一覧、著作権表示が入っています。登録なしでダウンロードできます。',
+    get: 'このバージョンのソースコードをダウンロード (ZIP)',
+    terms:
+      '全体は、GNU Affero General Public License バージョン3に従って変更や再配布ができます。このプログラムに保証はありません。各部分には、元の著作権とライセンスが適用されます。',
+    notes: '著作権とオープンソースの告知'
+  },
+  {
+    lang: 'zh',
+    title: '源代码与许可证',
+    content:
+      '这里包含此版本的全部源代码、安装方法、部署配置示例、依赖列表和版权声明。无需注册即可下载。',
+    get: '下载此版本的源代码 (ZIP)',
+    terms:
+      '你可以按照 GNU Affero General Public License 第 3 版修改和再分发整个程序。本程序不提供任何担保。各组成部分适用其原有的版权和许可证。',
+    notes: '版权与开源声明'
+  }
+]
+
 async function build() {
   const files = sourceList(existsSync(join(root, '.git')))
   assert.equal(
@@ -223,20 +267,33 @@ async function build() {
   writeFileSync(
     join(dist, 'source.html'),
     `<!doctype html>
-<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>소스 코드와 라이선스 · Aibo</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Source code and licences · Aibo</title>
 <style>
-:root{color-scheme:dark;font:16px/1.7 system-ui,sans-serif;background:#11141b;color:#e6e9f2}
-main{max-width:45rem;margin:12vh auto;padding:0 24px;word-break:keep-all}
-h1{font-size:1.6rem} a{color:#b3c7ff;text-underline-offset:4px}p{margin:1.5em 0}
-strong{letter-spacing:.02em}code{overflow-wrap:anywhere;color:#a6b0c6;font-size:13px}
+:root{color-scheme:dark;font:16px/1.7 system-ui,sans-serif;background:#0f0f14;color:#f2f2f5}
+main{display:none;max-width:45rem;margin:12vh auto;padding:0 24px}
+${offers.map(({ lang }) => `html:lang(${lang}) main:lang(${lang})`).join()}{display:block}
+main:lang(ko){word-break:keep-all}
+h1{font-size:1.6rem} a{color:#8ec5ec;text-underline-offset:4px}p{margin:1.5em 0}
+strong{letter-spacing:.02em}code{overflow-wrap:anywhere;color:#9c9ca5;font-size:13px}
 </style>
-<main><strong>Aibo</strong><h1>소스 코드와 라이선스</h1>
-<p>이 빌드의 전체 소스와 설치 방법, 배포 설정 예시, 의존성 목록과 저작권 고지를 담았습니다. 회원 가입 없이 내려받을 수 있습니다.</p>
-<p><a href="./aibo-source.zip" download><b>이 버전의 소스 코드 받기 (ZIP)</b></a><br><code>SHA-256 ${fingerprint}</code></p>
-<p>통합판은 GNU Affero General Public License 버전 3에 따라 수정하거나 재배포할 수 있습니다. 이 프로그램은 보증 없이 제공됩니다. 각 구성 요소에는 원본의 저작권과 라이선스가 적용됩니다.</p>
-<p><a href="./license.txt" lang="en">GNU AGPL-3.0-only</a>　<a href="./notices.txt">저작권 및 오픈소스 고지</a></p>
-<p>© 2026 Aibo contributors</p></main></html>`
+${offers
+  .map(
+    ({
+      lang,
+      title,
+      content,
+      get,
+      terms,
+      notes
+    }) => `<main lang="${lang}"><strong>Aibo</strong><h1>${title}</h1>
+<p>${content}</p>
+<p><a href="./aibo-source.zip" download><b>${get}</b></a><br><code>SHA-256 ${fingerprint}</code></p>
+<p>${terms}</p>
+<p><a href="./license.txt" lang="en">GNU AGPL-3.0-only</a>　<a href="./notices.txt">${notes}</a></p>
+<p>© 2026 Aibo contributors</p></main>`
+  )
+  .join('\n')}</html>`
   )
   console.log('Source release', files.length, 'tracked files, SHA-256', fingerprint)
 }

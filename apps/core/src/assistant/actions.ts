@@ -1,4 +1,5 @@
 import type { Issue } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Context, type Actor, fail } from '../contract.ts'
 import { lockProject } from '../desk/access.ts'
@@ -38,7 +39,7 @@ export async function addIssue(
   id: string,
   title: string
 ): Promise<Answer> {
-  await guard(ctx, a, p, 'issue.create', '이슈 만들기')
+  await guard(ctx, a, p, 'issue.create', tr('Create issue'))
   const { row, added, visibleTitle } = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
     const prior = await issueTitle(tx, p, id)
@@ -54,7 +55,7 @@ export async function addIssue(
     text:
       row.issueKey +
       (visibleTitle ? ' · ' + visibleTitle : '') +
-      (added ? ' 이슈를 만들었어요.' : ' 이슈가 이미 있어요.'),
+      (added ? tr(' created.') : tr(' already exists.')),
     target: target(row),
     links: [issueLink(row, visibleTitle)]
   }
@@ -67,7 +68,7 @@ export async function moveIssue(
   prev: Issue,
   group: string
 ): Promise<Answer> {
-  await guard(ctx, a, p, 'issue.state', prev.issueKey + ' 상태 변경')
+  await guard(ctx, a, p, 'issue.state', tr('Change status of {issueKey}', { issueKey: prev.issueKey }))
   const { row, name, updated, title } = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
     const row = await issue(tx, a, prev.id, true)
@@ -87,9 +88,7 @@ export async function moveIssue(
   return {
     text:
       row.issueKey +
-      (updated
-        ? ' 상태를 바꿨어요. 이제 “' + name + '” 상태예요.'
-        : ' 이슈는 이미 “' + name + '” 상태예요.'),
+      (updated ? tr(' is now “{name}”.', { name }) : tr(' is already “{name}”.', { name })),
     target: target(row),
     links: [issueLink(row, title)]
   }

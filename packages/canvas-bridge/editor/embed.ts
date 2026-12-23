@@ -14,6 +14,7 @@ import {
 import type { BlockModel, Store } from '@blocksuite/store'
 import { html, nothing } from 'lit'
 import { literal } from 'lit/static-html.js'
+import { tr } from '@aibo/words'
 import type { PageBookmark, viewPosition } from './page-position.ts'
 import type { DocumentMode, DocumentOptions } from '../src/document-types.ts'
 
@@ -312,10 +313,12 @@ class PageCard extends BlockComponent<EmbedLinkedDocModel | EmbedSyncedDocModel>
     const failed = this.status === 'failed'
     const message =
       this.status === 'loading'
-        ? '문서를 불러오는 중…'
+        ? tr('Loading the document…')
         : html`
-            ${failed ? '문서를 열 수 없어요.' : nothing}
-            <button type="button" @click=${this.show}>${failed ? '다시 시도' : '문서 표시'}</button>
+            ${failed ? tr("Can't open the document.") : nothing}
+            <button type="button" @click=${this.show}>
+              ${failed ? tr('Try again') : tr('How the document is shown')}
+            </button>
           `
     return html`<div
       class="aibo-card-status"
@@ -329,7 +332,7 @@ class PageCard extends BlockComponent<EmbedLinkedDocModel | EmbedSyncedDocModel>
   override renderBlock() {
     const { pageId } = this.model.props
     const meta = listed(this.store, pageId)
-    const title = meta ? meta.title || '제목 없음' : '접근할 수 없는 문서'
+    const title = meta ? meta.title || tr('Untitled') : tr("A document you can't open")
     const open = this.cards?.options.onOpenDocument
     const expanded = this.flavour === synced && this.eligible
     const icons = DocDisplayMetaService.icons
@@ -351,7 +354,7 @@ class PageCard extends BlockComponent<EmbedLinkedDocModel | EmbedSyncedDocModel>
         ${
           this.eligible
             ? html`<button class="aibo-card-switch" type="button" @click=${this.convert}>
-                ${expanded ? '카드로 보기' : '포함하여 편집'}
+                ${expanded ? tr('Show as a card') : tr('Edit in place')}
               </button>`
             : nothing
         }

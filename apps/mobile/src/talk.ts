@@ -16,6 +16,7 @@ import {
   type WorkStep
 } from '@aibo/client'
 import type { AssistantLink, InstructionResult } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { failure, useLatest, type Subject } from './host'
 
 export type Ask = Extract<InstructionProgress, { type: 'ask' }>
@@ -49,6 +50,8 @@ type On = {
   show: (link: AssistantLink) => void
   undo: (change: { id: string; text: string }) => void
   reading: (turn: string, frame: Reading) => void
+  /** A question that needs no answer any more. */
+  answered: (id: string) => void
   released: (turn: string) => void
   changed: (at: string) => void
   notify: (text: string) => void
@@ -122,9 +125,10 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
           ...t,
           hand: event.on ? { title: event.title, tabId: event.tabId } : undefined
         }))
-      else if (event.type === 'answered')
+      else if (event.type === 'answered') {
+        latest.current.answered(event.id)
         change(undefined, (t) => ({ ...t, asks: t.asks.filter((a) => a.id !== event.id) }))
-      else if (event.type === 'read-access') mine && latest.current.reading(id, event)
+      } else if (event.type === 'read-access') mine && latest.current.reading(id, event)
       else if (event.type === 'undo') mine && latest.current.undo(event)
       else if (event.type === 'show') mine && latest.current.show(event.link)
     },
@@ -241,7 +245,8 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
     (words: string, subject?: Subject) => {
       const text = words.trim()
       if (!text || !path) return
-      if (/^\d{6}$/.test(text)) return latest.current.notify('인증번호는 ‘오늘’의 카드에 넣어 주세요.')
+      if (/^\d{6}$/.test(text))
+        return latest.current.notify(tr('Enter the code on the card under “Today”.'))
       // A waiting question takes the next words as its answer.
       const question = now.current?.asks[0]
       if (question?.kind === 'question') {

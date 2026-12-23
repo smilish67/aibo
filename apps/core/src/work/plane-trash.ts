@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ServerEvent } from '@aibo/protocol'
 import { randomUUID } from 'node:crypto'
+import { tr, word } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Actor, type Context, fail } from '../contract.ts'
 import { actor, existing, list, lock, params, project } from './common.ts'
@@ -9,7 +10,12 @@ type CatalogKind = 'cycles' | 'modules' | 'labels'
 type Kind = CatalogKind | 'issues'
 type Entry = { id: string; projectId: string; kind: Kind; targetId: string; label: string }
 type Snapshot = { item: Record<string, string | null>; members: string[]; skipped: number }
-const names = { cycles: '사이클', modules: '모듈', labels: '라벨', issues: '이슈' }
+const names = {
+  cycles: word('Cycle'),
+  modules: word('Module'),
+  labels: word('Label'),
+  issues: word('Issue')
+}
 const membership = { cycles: 'cycleId', modules: 'moduleId', labels: 'labelIds' } as const
 const column = (kind: 'cycles' | 'modules') =>
   sql.identifier(kind === 'cycles' ? 'cycle_id' : 'module_id')
@@ -40,7 +46,7 @@ async function notice(ctx: Context, a: Actor, projectId: string, kind: Kind, res
     projectId,
     tier: 1,
     action: restore ? 'work.restore' : 'work.trash',
-    label: names[kind] + (restore ? ' 복원' : ' 휴지통으로 이동')
+    label: tr(names[kind]) + (restore ? tr(' · restore') : tr(' · move to the trash'))
   })
 }
 async function store(

@@ -15,58 +15,65 @@ import {
   type Role
 } from '@aibo/protocol'
 import { useState } from 'react'
+import { language, tr } from '@aibo/words'
 import type { Person } from '../shared.tsx'
 
 export const groupNames = {
-  state: '상태',
-  priority: '우선순위',
-  assignee: '담당자',
-  reporter: '작성자',
-  label: '라벨',
-  cycle: '사이클',
-  module: '모듈'
+  state: tr('Status'),
+  priority: tr('Priority'),
+  assignee: tr('Assignees'),
+  reporter: tr('Created by'),
+  label: tr('Labels'),
+  cycle: tr('Cycle'),
+  module: tr('Module')
 }
 export const propNames = {
-  key: '식별번호',
+  key: tr('Number'),
   ...groupNames,
-  startDate: '시작일',
-  dueDate: '마감일',
-  updatedAt: '수정일',
-  createdAt: '생성일',
-  parent: '상위 이슈'
+  startDate: tr('Start date'),
+  dueDate: tr('Due date'),
+  updatedAt: tr('Changed'),
+  createdAt: tr('Created'),
+  parent: tr('Parent issue')
 }
 export const filterNames = {
   ...groupNames,
-  q: '검색',
-  due: '마감일',
-  subscription: '구독',
-  archive: '보관함'
+  q: tr('Search'),
+  due: tr('Due date'),
+  subscription: tr('Follow'),
+  archive: tr('Archive§place')
 }
 export const orderNames = {
-  updatedAt: '수정일',
-  createdAt: '생성일',
-  priority: '우선순위',
-  state: '상태',
-  title: '제목',
-  dueDate: '마감일',
-  startDate: '시작일',
-  sequenceId: '식별번호',
-  sortOrder: '수동'
+  updatedAt: tr('Changed'),
+  createdAt: tr('Created'),
+  priority: tr('Priority'),
+  state: tr('Status'),
+  title: tr('Title'),
+  dueDate: tr('Due date'),
+  startDate: tr('Start date'),
+  sequenceId: tr('Number'),
+  sortOrder: tr('By hand')
 }
-export const layouts = { list: '목록', kanban: '칸반', calendar: '달력', sheet: '표', gantt: '간트' }
+export const layouts = {
+  list: tr('List'),
+  kanban: tr('Kanban'),
+  calendar: tr('Calendar§layout'),
+  sheet: tr('Table'),
+  gantt: tr('Gantt')
+}
 export const priorities = {
-  urgent: '긴급',
-  high: '높음',
-  medium: '보통',
-  low: '낮음',
-  none: '우선순위 없음'
+  urgent: tr('Urgent'),
+  high: tr('High'),
+  medium: tr('Medium'),
+  low: tr('Low'),
+  none: tr('No priority')
 }
 export const stateNames = {
-  backlog: '백로그',
-  unstarted: '예정',
-  started: '진행 중',
-  completed: '완료',
-  cancelled: '취소'
+  backlog: tr('Backlog'),
+  unstarted: tr('To do'),
+  started: tr('In progress'),
+  completed: tr('Done'),
+  cancelled: tr('Cancel')
 }
 export const keys = <T extends object>(value: T) => Object.keys(value) as (keyof T)[]
 export const priorityOptions = Priority.options.map((id) => ({ id, name: priorities[id] }))
@@ -166,7 +173,11 @@ export type Editor = {
   accept?: { id: string; done?: () => void }
 }
 export const validTitle = (value: string) =>
-  !value.trim() ? '제목을 입력하세요.' : value.length > 255 ? '제목은 255자까지 입력할 수 있어요.' : ''
+  !value.trim()
+    ? tr('Enter a title.')
+    : value.length > 255
+      ? tr('A title can have up to 255 characters.')
+      : ''
 export const day = (date = new Date(), timeZone?: string) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone }).format(date)
 export const plusDays = (iso: string, n: number) =>
@@ -222,7 +233,7 @@ export function useExpanded(scope: string, key: string) {
 }
 
 export function options(catalog: Catalog) {
-  const none = { id: 'None', name: '미지정' }
+  const none = { id: 'None', name: tr('Not set') }
   const libraries = catalog.libraries
   const merge = (kind: 'modules' | 'cycles' | 'labels') =>
     libraries
@@ -250,18 +261,18 @@ export function options(catalog: Catalog) {
     label: [...merge('labels'), none],
     cycle: [...merge('cycles'), none],
     module: [...merge('modules'), none],
-    '': [{ id: 'all', name: '전체 이슈' }],
+    '': [{ id: 'all', name: tr('All issues§filter') }],
     due: [
-      { id: 'late', name: '기한 지남' },
-      { id: 'today', name: '오늘' },
-      { id: 'week', name: '7일 이내' },
+      { id: 'late', name: tr('Overdue') },
+      { id: 'today', name: tr('Today') },
+      { id: 'week', name: tr('Within 7 days') },
       none
     ],
     archive: [
-      { id: 'only', name: '보관됨' },
-      { id: 'all', name: '보관 포함' }
+      { id: 'only', name: tr('Archived') },
+      { id: 'all', name: tr('With archived') }
     ],
-    subscription: [{ id: 'mine', name: '구독 중' }],
+    subscription: [{ id: 'mine', name: tr('Following') }],
     q: []
   }
   const date = day()
@@ -321,7 +332,7 @@ export function options(catalog: Catalog) {
         const av = get(a),
           bv = get(b)
         if (av == null || bv == null) return Number(av == null) - Number(bv == null)
-        const diff = typeof av === 'number' ? av - Number(bv) : av.localeCompare(String(bv), 'ko')
+        const diff = typeof av === 'number' ? av - Number(bv) : av.localeCompare(String(bv), language())
         return diff * (desc && order !== 'sortOrder' ? -1 : 1)
       })
   }

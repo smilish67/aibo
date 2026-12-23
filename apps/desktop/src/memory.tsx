@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, CalendarDays, FolderOpen, Moon, Search, Trash2, X } from 'lucide-react'
 import { post } from '@aibo/client'
 import { useReportMarkdown } from '@aibo/work-ui'
+import { locale, tr } from '@aibo/words'
 import { memoryGraph, type Dot, type Line } from './memory-graph'
 import { Status, failure, hue, updated, useHost, useResource } from './shared'
 import './memory.css'
@@ -41,13 +42,13 @@ type Dream = {
 type Vault = { memories: Memory[]; dreams: Dream[]; days: string[]; dreaming: boolean }
 
 const kinds: Record<Kind, [string, string]> = {
-  decision: ['결정', '#8fb2f2'],
-  preference: ['취향', '#e79dc2'],
-  lesson: ['배운 점', '#e3b96a'],
-  fact: ['사실', '#76c9ab']
+  decision: [tr('Decisions'), '#8fb2f2'],
+  preference: [tr('Tastes'), '#e79dc2'],
+  lesson: [tr('Lessons'), '#e3b96a'],
+  fact: [tr('Facts'), '#76c9ab']
 }
 const day = (value: string) =>
-  new Date(value).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
+  new Date(value).toLocaleDateString(locale(), { month: 'long', day: 'numeric' })
 /** A guess is hollow until somebody says that it is right. */
 const Mark = ({ of: { kind, guess } }: { of: Pick<Memory, 'kind' | 'guess'> }) => (
   <i
@@ -88,7 +89,7 @@ export function MemoryRoom() {
         post({ title: target.title })
       )
       vault.reload()
-      notify('‘' + target.title + '’ 잊었어요.', () =>
+      notify(tr('Forgot “{title}”.', { title: target.title }), () =>
         run(async () => {
           await client.request(path + '/restore', post({ name }))
           vault.reload()
@@ -111,7 +112,7 @@ export function MemoryRoom() {
       vault.reload()
       if (right) return
       open(undefined)
-      notify('‘' + target.title + '’ 다시 짐작하지 않을게요.', () =>
+      notify(tr("“{title}” won't be guessed again.", { title: target.title }), () =>
         run(async () => {
           await client.request(path + '/restore', post({ name }))
           vault.reload()
@@ -138,13 +139,13 @@ export function MemoryRoom() {
         asked={!!question?.question && !panel && !note}
         open={open}
       />
-      <aside className="mr-list" aria-label="기억 목록">
+      <aside className="mr-list" aria-label={tr('Memories')}>
         <label className="mr-search">
           <Search />
           <input
             type="search"
-            aria-label="기억 찾기"
-            placeholder="기억 찾기"
+            aria-label={tr('Search memory')}
+            placeholder={tr('Search memory')}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -169,28 +170,30 @@ export function MemoryRoom() {
             >
               <Mark of={m} />
               <span className="d-truncate">{m.title}</span>
-              {m.guess && <small>짐작</small>}
+              {m.guess && <small>{tr('Guess')}</small>}
             </button>
           ))}
-          {!shown.length && <p>{memories!.length ? '없어요' : '함께 일하면 여기에 쌓여요'}</p>}
+          {!shown.length && (
+            <p>{memories!.length ? tr('Nothing') : tr('It fills up as you work together')}</p>
+          )}
         </div>
       </aside>
       <div className="mr-tools">
         <button
           aria-pressed={panel === 'night'}
           onClick={() => show(panel === 'night' ? undefined : 'night')}
-          title="밤사이 정리한 것"
+          title={tr('Sorted overnight')}
         >
           <Moon />
           {dreaming
-            ? '정리하는 중'
+            ? tr('Sorting')
             : night?.changes.length
-              ? '밤사이 ' + night.changes.length
-              : '밤사이'}
+              ? tr('Overnight {count}', { count: night.changes.length })
+              : tr('Overnight')}
         </button>
         <button
-          aria-label="지난 기록"
-          title="지난 기록"
+          aria-label={tr('Past records')}
+          title={tr('Past records')}
           aria-pressed={panel === 'days'}
           onClick={() => show(panel === 'days' ? undefined : 'days')}
         >
@@ -198,8 +201,8 @@ export function MemoryRoom() {
         </button>
         {window.aiboPC && (
           <button
-            aria-label="기억 폴더 열기"
-            title="기억 폴더 열기 (Obsidian에서도 열려요)"
+            aria-label={tr('Open memory folder')}
+            title={tr('Open memory folder (works in Obsidian too)')}
             onClick={() => void window.aiboPC!.revealLibrary('memory', workspace.id).catch(() => {})}
           >
             <FolderOpen />
@@ -207,25 +210,28 @@ export function MemoryRoom() {
         )}
       </div>
       {question?.question && !panel && !note && (
-        <div className="mr-question" role="group" aria-label="아침 질문">
+        <div className="mr-question" role="group" aria-label={tr('Morning question')}>
           <b>{question.question.text}</b>
           <p>{question.question.note.body}</p>
           <div>
             {memories!.some((m) => m.guess && m.title === question.question!.note.title) && (
               <button className="mr-why" onClick={() => open(question.question!.note.title)}>
-                왜요?
+                {tr('Why?')}
               </button>
             )}
-            <button onClick={() => decide(question.date, 'dismiss')}>아니요</button>
+            <button onClick={() => decide(question.date, 'dismiss')}>{tr('No')}</button>
             <button className="d-primary" onClick={() => decide(question.date, 'accept')}>
-              네, 늘 그렇게
+              {tr('Yes, always')}
             </button>
           </div>
         </div>
       )}
       {panel ? (
-        <section className="mr-panel" aria-label={panel === 'night' ? '밤사이 정리한 것' : '지난 기록'}>
-          <button className="mr-close" aria-label="닫기" onClick={() => show(undefined)}>
+        <section
+          className="mr-panel"
+          aria-label={panel === 'night' ? tr('Sorted overnight') : tr('Past records')}
+        >
+          <button className="mr-close" aria-label={tr('Close')} onClick={() => show(undefined)}>
             <X />
           </button>
           {panel === 'night' ? (
@@ -242,13 +248,13 @@ export function MemoryRoom() {
                     run(async () => {
                       await client.request(path + '/undo', post({ date: d.date }))
                       vault.reload()
-                    }, '되돌렸어요.')
+                    }, tr('Undone.'))
                   }
                 />
               ))}
               <button className="mr-now" disabled={dreaming} onClick={sleep}>
                 <Moon />
-                {dreaming ? '정리하는 중' : '지금 정리하기'}
+                {dreaming ? tr('Sorting') : tr('Sort now')}
               </button>
             </>
           ) : (
@@ -346,7 +352,13 @@ function Map({
     const panel = covered ? Math.min(400, box.width * 0.46) + 14 : 0
     graph.current?.room(246, panel, asked ? 150 : 0)
   }, [covered, asked])
-  return <canvas ref={canvas} role="img" aria-label={'기억 ' + memories.length + '개의 연결'} />
+  return (
+    <canvas
+      ref={canvas}
+      role="img"
+      aria-label={tr('How {count} {count/memory/memories} connect', { count: memories.length })}
+    />
+  )
 }
 
 function Note({
@@ -382,20 +394,20 @@ function Note({
   }
   return (
     <section className="mr-panel" aria-label={note.title}>
-      <button className="mr-close" aria-label="닫기" onClick={close}>
+      <button className="mr-close" aria-label={tr('Close')} onClick={close}>
         <X />
       </button>
       <h2>{note.title}</h2>
       <small>
         <Mark of={note} />
-        {[kinds[note.kind][0], note.guess && '짐작', note.project, day(note.updated)]
+        {[kinds[note.kind][0], note.guess && tr('Guess'), note.project, day(note.updated)]
           .filter(Boolean)
           .join(' · ')}
       </small>
       {draft === undefined ? (
         <div
           className="mr-body"
-          title="눌러서 고치기"
+          title={tr('Click to edit')}
           onClick={(e) => {
             if (!(e.target as Element).closest('a,button') && getSelection()?.isCollapsed)
               edit(note.body)
@@ -405,7 +417,7 @@ function Note({
         </div>
       ) : (
         <textarea
-          aria-label="기억 내용"
+          aria-label={tr('Memory text')}
           autoFocus
           maxLength={6000}
           value={draft}
@@ -432,7 +444,7 @@ function Note({
         </div>
       )}
       {note.seen.length > 0 && (
-        <ol className="mr-seen" aria-label="본 것">
+        <ol className="mr-seen" aria-label={tr('What it saw')}>
           {note.seen.toReversed().map((entry) => {
             const [date, time, ...rest] = entry.split(' ')
             const text = rest.join(' ').replace(/“#+ /g, '“')
@@ -449,18 +461,20 @@ function Note({
         <div className="mr-settle">
           <small>
             {note.times! < note.enough!
-              ? note.enough! - note.times! + '번 더 보이면 쓰기 시작해요'
-              : '이렇게 쓰고 있어요'}
+              ? tr('Used once it shows up {note} more {note/time/times}', {
+                  note: note.enough! - note.times!
+                })
+              : tr('How it is used')}
           </small>
-          <button onClick={() => settle(false)}>아니에요</button>
+          <button onClick={() => settle(false)}>{tr("That's wrong")}</button>
           <button className="d-primary" onClick={() => settle(true)}>
-            맞아요
+            {tr("That's right")}
           </button>
         </div>
       ) : (
         <button className="mr-forget" onClick={archive}>
           <Trash2 />
-          잊기
+          {tr('Forget')}
         </button>
       )}
     </section>
@@ -480,7 +494,7 @@ function Night({
     <article className="mr-night">
       <header>
         <time>{day(dream.date)}</time>
-        {dream.changes.length > 0 && <button onClick={undo}>되돌리기</button>}
+        {dream.changes.length > 0 && <button onClick={undo}>{tr('Undo§what Aibo did')}</button>}
       </header>
       <p>{dream.digest}</p>
       {dream.changes.map((c, i) => (
@@ -490,7 +504,7 @@ function Night({
             data-guess={c.seen && ''}
           />
           <span className="d-truncate">{c.title}</span>
-          {c.seen && <small>짐작</small>}
+          {c.seen && <small>{tr('Guess')}</small>}
         </button>
       ))}
     </article>
@@ -501,7 +515,7 @@ function Days({ path, days }: { path: string; days: string[] }) {
   const [date, pick] = useState(days[0])
   const log = useResource<{ text: string }>(date ? path + '/day/' + date : undefined)
   const { content } = useReportMarkdown(log.data?.text ?? '')
-  if (!days.length) return <p>아직 기록이 없어요</p>
+  if (!days.length) return <p>{tr('No records yet')}</p>
   return (
     <>
       <div className="mr-days">

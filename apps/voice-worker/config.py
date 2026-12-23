@@ -9,7 +9,7 @@ from pathlib import Path
 VALID_DEVICES = frozenset({"auto", "cuda", "cpu"})
 VALID_STT_BACKENDS = frozenset({"auto", "whisper", "faster-whisper", "sensevoice", "synthetic", "none"})
 VALID_TTS_BACKENDS = frozenset({"auto", "qwen3", "piper", "espeak", "synthetic", "none"})
-VALID_LANGUAGES = frozenset({"ko", "ja", "en", "auto"})
+VALID_LANGUAGES = frozenset({"ko", "ja", "en", "zh", "auto"})
 
 
 def _parse_bool(raw: str | None, default: bool = False) -> bool:

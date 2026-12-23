@@ -1,6 +1,7 @@
 import { Id } from '@aibo/protocol'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Module } from '../contract.ts'
 import { everyMinute } from './clock.ts'
@@ -99,7 +100,7 @@ export function appsModule(registry: Registry): Module {
           await ctx.security.guard(actor, {
             tier: 1,
             action: 'app.' + action,
-            label: '전역 앱 설정 변경',
+            label: tr('Change app settings'),
             projectId: row.project_id
           })
           const result = await db.transaction(async (tx) => {

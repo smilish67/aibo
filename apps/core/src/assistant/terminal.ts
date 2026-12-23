@@ -5,6 +5,7 @@ import { delimiter, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { TabSpace, type Tab } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { lockProject } from '../desk/access.ts'
@@ -32,8 +33,8 @@ type Pair = {
   verify(id: string): Promise<void>
 }
 const refuse = (text: string): Result => ({ answer: { text }, refused: true })
-const stale = () => refuse('터미널이 바뀌었거나 종료됐어요. 목록을 다시 확인해 주세요.')
-const full = () => refuse('탭이 가득 찼어요. 사용하지 않는 탭을 닫고 다시 요청해 주세요.')
+const stale = () => refuse(tr('The terminal changed or ended. Look at the list again.'))
+const full = () => refuse(tr("There is no room for more tabs. Close one you don't use and ask again."))
 const localShell = (t: Tab) =>
   t.kind === 'terminal' &&
   !t.anchorId &&
@@ -167,11 +168,11 @@ export function installTerminal(
     const prefix = await authorize(db, a, p, signal)
     const local = embedded()
     const folder = local ? await localFolder(db, a, p) : undefined
-    if (local && !folder) return refuse('이 PC에서 사용할 수 있는 로컬 작업 폴더를 확인해 주세요.')
+    if (local && !folder) return refuse(tr('Check the working folder on this PC.'))
     if (!local && a.areaId && a.areaId !== 'main')
-      return refuse('연결된 오르카는 기본 작업공간에서만 사용할 수 있어요.')
+      return refuse(tr('The connected Orca works only in the main work area.'))
     const peer = local ? undefined : paired(a, p)
-    if (!local && !peer) return refuse('현재 프로젝트에 연결된 오르카가 없어요.')
+    if (!local && !peer) return refuse(tr('No Orca is connected to this project.'))
     async function check(tx: Query) {
       await authorize(tx, a, p, signal)
       if (
@@ -186,7 +187,7 @@ export function installTerminal(
       tier: 0,
       action: 'terminal.status',
       projectId: p,
-      label: '작업공간과 터미널 확인'
+      label: tr('Check work areas and terminals')
     })
     await check(db)
     const space = await getTabs(db, a, p)
@@ -196,15 +197,21 @@ export function installTerminal(
       const info = folder ? await localOrca(folder, list, signal).catch(() => undefined) : undefined
       await check(db)
       const status = peer
-        ? '오르카에 연결돼 있어요.'
+        ? tr('Connected to Orca.')
         : info
-          ? '이 PC의 오르카 작업공간을 확인했어요.'
-          : '이 폴더의 오르카 연결은 확인할 수 없어요.'
-      const count = peer ? '등록된 세션 ' + ids.length + '개' : '아이보 셸 탭 ' + ids.length + '개'
+          ? tr('Looked at the Orca work areas of this PC.')
+          : tr("Can't check the Orca connection of this folder.")
+      const count = peer
+        ? tr('Sessions here: {count}', { count: ids.length })
+        : tr('Shell tabs: {count}', { count: ids.length })
       const cliCount =
         info?.terminalCount === undefined
           ? ''
-          : ' · 오르카 터미널 ' + info.terminalCount + '개' + (info.limited ? ' 이상' : '')
+          : ' ' +
+            tr('· Orca terminals: {terminalCount}{note}', {
+              terminalCount: info.terminalCount,
+              note: info.limited ? tr(' or more') : ''
+            })
       return {
         answer: { text: prefix + ' · ' + status + ' ' + count + cliCount },
         facts: {
@@ -220,7 +227,7 @@ export function installTerminal(
     const explicit = 'id' in input ? input.id : undefined
     if (explicit && !ids.includes(explicit)) return stale()
     if (input.action === 'open' && !explicit && ids.length > 1)
-      return refuse('터미널이 여러 개예요. 몇 번째 터미널을 열까요?')
+      return refuse(tr('There are several terminals. Which one shall I open?'))
     const selected = input.action === 'open' ? (explicit ?? ids[0]) : undefined
     const match = (tab: Tab) =>
       selected &&
@@ -233,7 +240,7 @@ export function installTerminal(
       tier: 1,
       action: selected ? 'terminal.open' : 'terminal.create',
       projectId: p,
-      label: selected ? '터미널 탭 선택' : '새 터미널 열기',
+      label: selected ? tr('Choose a terminal tab') : tr('Open a new terminal'),
       payload: { areaId: a.areaId ?? 'main', id: selected ?? null }
     })
     await check(db)
@@ -248,7 +255,9 @@ export function installTerminal(
       if (!existing && next.tabs.length >= 128)
         return session && !selected
           ? refuse(
-              '오르카 세션은 생성됐지만 탭이 가득 찼어요. 탭을 닫은 뒤 목록에서 세션을 선택해 주세요.'
+              tr(
+                'The Orca session was made, but there is no room for more tabs. Close one and choose the session from the list.'
+              )
             )
           : full()
       const tabId = existing?.id ?? randomUUID()
@@ -256,7 +265,7 @@ export function installTerminal(
         next.tabs.push({
           id: tabId,
           kind: 'terminal',
-          title: '터미널',
+          title: tr('Terminal'),
           ...(session ? { resourceId: session } : { launch: { agent: 'shell' as const } })
         })
       next.activeTabId = tabId
@@ -265,10 +274,10 @@ export function installTerminal(
       return {
         answer: {
           text: existing
-            ? '터미널 탭을 선택했어요.'
+            ? tr('Chose the terminal tab.')
             : session
-              ? '오르카 세션을 터미널 탭에 연결했어요.'
-              : '이 PC에 터미널 탭을 추가했어요.',
+              ? tr('Connected the Orca session to a terminal tab.')
+              : tr('Added a terminal tab on this PC.'),
           target: { tabId }
         },
         facts: { id: session ?? tabId, created: !selected, source: peer ? 'relay' : 'local' }
@@ -295,7 +304,9 @@ export function installTerminal(
           'relay_bad_response'
         ].includes(code)
       )
-        return refuse('오르카에서 결과를 확인하지 못했어요. 다시 열기 전에 세션 목록을 확인해 주세요.')
+        return refuse(
+          tr("Orca didn't confirm the result. Look at the list of sessions before opening it again.")
+        )
       throw error
     }
   }
@@ -303,7 +314,7 @@ export function installTerminal(
     orca: async (a, p, input, signal) => invoke(a, p, inspect.parse(input), signal),
     async terminal(a, p, input, signal) {
       const request = open.parse(input)
-      if (pending.has(p)) return refuse('이 프로젝트에서 터미널을 여는 중이에요.')
+      if (pending.has(p)) return refuse(tr('A terminal is just being opened in this project.'))
       pending.add(p)
       try {
         return await invoke(a, p, request, signal)

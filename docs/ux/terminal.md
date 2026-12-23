@@ -1,45 +1,45 @@
-# 터미널과 세션
+# Terminals and sessions
 
-## 쓰는 방법
+## How you use them
 
-탭 줄의 `+`에서 셸이나 에이전트를 고르면 그 작업공간의 폴더에서 열린다. 왼쪽 목록에 이름과 상태가 함께 나온다. 일하는 중인지, 물어볼 것이 있는지, 끝났는지는 프로그램이 스스로 알린 것만 표시한다.
+Choose a shell or an agent from the `+` in the row of tabs, and it opens in the folder of that work area. The list on the left shows its name and state. Whether it is working, has a question or is done is shown only when the program itself said so.
 
-- **탭을 닫아도 세션은 계속된다.** 왼쪽에서 누르면 그 화면이 그대로 돌아온다. 끝내려면 세션 메뉴에서 끝낸다. 오래된 것은 **지난 세션**으로 접힌다.
-- **앱을 다시 켜면** 셸은 새로 시작하고, 에이전트는 나누던 대화를 이어서 연다. 폴더에 있던 파일은 그대로다.
-- **일하는 세션이 있을 때 앱을 닫으면** 한 번 묻는다. 휴대폰이 연결되어 있으면 창만 닫히고 일은 계속된다.
-- **한 세션은 한 곳에서 본다.** 탭, 캔버스에 꺼낸 창, 휴대폰 중 마지막에 연 곳에서 입력한다. 나머지에는 어디서 보고 있는지 나온다.
-- 아이보가 세션을 열어도 말 걸기 칸의 초점은 옮기지 않는다. 아이보에게 하던 말이 셸에 들어가면 안 되기 때문이다.
+- **Closing the tab doesn't end the session.** Press it on the left and its screen comes back as it was. End it from the menu of the session. Old ones fold into **Earlier sessions**.
+- **When you start the app again**, shells begin anew, and agents open the conversation they were in. The files in the folder are as they were.
+- **When you close the app while a session is working**, it asks once. With a phone connected only the window closes and the work goes on.
+- **A session is watched in one place.** You type where you opened it last: the tab, a window on the canvas, or the phone. The other places say where it is being watched.
+- When Aibo opens a session, the cursor stays in the bar where you talk to it. What you say to Aibo must never end up in a shell.
 
-| 키 | 동작 |
-| --- | --- |
-| Ctrl+C | 고른 글이 있으면 복사하고, 없으면 멈춘다. |
-| Ctrl+V, 오른쪽 클릭 | 붙여 넣는다. |
-| Ctrl+F | 출력에서 찾는다. |
-| Ctrl과 `+`, `-`, `0` | 글자 크기를 바꾼다. |
-| Shift+PageUp, PageDown | 지난 출력을 읽는다. 최근 20,000줄까지 남는다. |
-| Ctrl+클릭 | 출력에 있는 주소를 웹 탭으로 연다. |
+| Key                     | What it does                                                    |
+| ----------------------- | --------------------------------------------------------------- |
+| Ctrl+C                  | Copies the selected text, or interrupts if nothing is selected. |
+| Ctrl+V, right click     | Pastes.                                                         |
+| Ctrl+F                  | Searches the output.                                            |
+| Ctrl with `+`, `-`, `0` | Changes the size of the letters.                                |
+| Shift+PageUp, PageDown  | Reads earlier output. The last 20,000 lines are kept.           |
+| Ctrl+click              | Opens an address in the output in a web tab.                    |
 
-출력은 디스크나 보드에 저장하지 않는다. 셸과 에이전트 자체의 기록은 별개다. 출력에 섞인 링크나 클립보드 명령은 스스로 실행하지 않는다.
+Output is saved neither to the disk nor to the board. What a shell or an agent records itself is another matter. Links and clipboard commands in the output never run by themselves.
 
-## 구조
+## How it is built
 
-- 세션은 창이 아니라 앱에 속한다. `native/sessions.cjs`가 프로세스와 화면의 사본을 갖고, 창은 `terminal.cjs`를 거쳐 들여다본다. 휴대폰은 `bridge.cjs`와 Core의 `desktop/work-sessions.ts`를 거쳐 같은 세션을 본다.
-- 프로세스를 띄우기 전에 Core가 계정, 작업 폴더, 탭에서 고른 프로그램을 확인하고 `{file, args, cwd, env}`를 정한다. 창은 실행 파일이나 환경 변수를 정할 수 없다.
-- 상태는 [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status)로 받는다. 형식이나 한도를 어긴 보고는 통째로 버린다.
-- 수신 확인을 받은 만큼만 PTY에서 읽는다. 보이지 않는 세션의 출력도 끝없이 쌓이지 않는다.
+- A session belongs to the app, not to a window. `native/sessions.cjs` holds the process and a copy of its screen, and a window looks in through `terminal.cjs`. The phone sees the same session through `bridge.cjs` and `desktop/work-sessions.ts` in Core.
+- Before a process starts, Core checks the account, the folder and the program chosen in the tab, and decides on `{file, args, cwd, env}`. A window can choose neither the program nor its environment.
+- The state arrives as [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status). A report with a wrong form or beyond its limits is thrown away as a whole.
+- Only as much is read from the PTY as was confirmed. The output of a hidden session doesn't pile up without end.
 
-## 출처
+## Where it comes from
 
-2026-12-20에 [Orca 2f5fbb386e049c78a6d344535b952dc29abdfdcb](https://github.com/smilish67/aibo/tree/2f5fbb386e049c78a6d344535b952dc29abdfdcb)를 대조했다. Copyright (c) 2026 Lovecast Inc. [MIT 원문](../../apps/desktop/native/ORCA-LICENSE.txt)을 유지한다.
+Compared on 20 December 2026 with [Orca 2f5fbb386e049c78a6d344535b952dc29abdfdcb](https://github.com/smilish67/aibo/tree/2f5fbb386e049c78a6d344535b952dc29abdfdcb). Copyright (c) 2026 Lovecast Inc. [The MIT licence](../../apps/desktop/native/ORCA-LICENSE.txt) is kept.
 
-- [xterm-conpty-options.ts](https://github.com/smilish67/aibo/blob/2f5fbb386e049c78a6d344535b952dc29abdfdcb/src/shared/terminal/pty/native-process/xterm-conpty-options.ts)의 Windows 빌드 21376 기준과 WSL을 포함한 ConPTY 설정을 맞췄다.
-- `src/main/providers/local-pty/{local-pty-spawn,local-pty-executable-spawn}.ts`와 `src/renderer/src/components/terminal-pane/` 아래의 화면, 종료 안내, 출력 쓰기, 한글 조합 처리는 동작을 대조했다. 데몬 복구, 원격 연결, 분할 관리, 에이전트 전용 채팅은 포함하지 않았다.
+- The Windows build 21376 as the boundary and the ConPTY settings, also for WSL, follow [xterm-conpty-options.ts](https://github.com/smilish67/aibo/blob/2f5fbb386e049c78a6d344535b952dc29abdfdcb/src/shared/terminal/pty/native-process/xterm-conpty-options.ts).
+- `src/main/providers/local-pty/{local-pty-spawn,local-pty-executable-spawn}.ts` and what lies under `src/renderer/src/components/terminal-pane/` were compared for the screen, the word at the end, writing the output and composing Korean. The recovery of a daemon, remote connections, split panes and chats made for agents are not included.
 
-`@xterm/*`과 `node-pty`는 MIT이며 고지를 배포본에 함께 넣는다.
+`@xterm/*` and `node-pty` are under MIT, and their notices are part of the download.
 
-## 확인
+## Checking it
 
-네이티브 디렉터리에서 실행한다. 임시 홈과 루프백만 있는 네트워크, 보이지 않는 화면에서 돈다.
+Run these in the folder of the native app. They use a temporary home, a network with nothing but loopback, and a screen nobody sees.
 
 ```sh
 npm test
@@ -49,4 +49,4 @@ node test/local-windows.mjs
 node test/local-phone.mjs
 ```
 
-실제 셸에서 한글을 자모부터 조합해 넣고, 다른 화면에 다녀온 뒤 이어 쓰고, 끝내고, 다시 켠다. 에이전트는 상태를 알리는 시험용 프로그램이다. Windows의 ConPTY와 한글 입력기, 실제 WSL 배포판은 따로 확인해야 한다.
+They type Korean into a real shell letter by letter, go to another screen and come back, end it and start it again. The agent is a test program that reports its state. ConPTY and the Korean input method of Windows and a real WSL distribution have to be checked separately.

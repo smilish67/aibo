@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Drama,
   FolderOpen,
+  Languages,
   RefreshCw,
   Settings2,
   Smartphone,
@@ -19,6 +20,9 @@ import {
   type ExecutionMachine,
   type FolderSelection
 } from '@aibo/protocol'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
+import { LanguageSettings } from './languages'
 import { PhoneSettings } from './phones'
 import { VoiceLibrary } from './voice-library'
 import { ReadSettings } from './read-access'
@@ -37,14 +41,14 @@ declare global {
   }
 }
 const names = {
-  shell: '일반 터미널',
+  shell: tr('Plain terminal'),
   agy: 'AGY',
   codex: 'Codex',
   opencode: 'OpenCode',
   copilot: 'Copilot',
   claude: 'Claude Code',
   gemini: 'Gemini CLI',
-  off: '연결 안 함'
+  off: tr('Not connected')
 }
 export const agentLabel = (id: keyof typeof names) => names[id]
 export const modelLabel = (model?: string) =>
@@ -53,16 +57,17 @@ export function brainLabel(status?: DesktopStatus, showHost = false) {
   const brain = status?.settings.brain
   if (!brain || brain.agent === 'off') return
   const machine = status?.machines.find((h) => h.id === brain.host)
-  if (!machine?.agents.includes(brain.agent)) return agentLabel(brain.agent) + ' · 설치 확인 필요'
+  if (!machine?.agents.includes(brain.agent))
+    return tr("{agentLabel} · check that it's installed", { agentLabel: agentLabel(brain.agent) })
   return [
     agentLabel(brain.agent),
-    modelLabel(brain.model) || (showHost ? '기본 모델' : undefined),
+    modelLabel(brain.model) || (showHost ? tr('Default model') : undefined),
     showHost ? machine.name : undefined
   ]
     .filter(Boolean)
     .join(' · ')
 }
-type Tab = 'brain' | 'agents' | 'appearance' | 'voice' | 'phone'
+type Tab = 'brain' | 'agents' | 'appearance' | 'voice' | 'phone' | 'language'
 type Controller = {
   dialog?: ReactNode
   status?: DesktopStatus
@@ -120,7 +125,7 @@ export function Machine({ children }: { children: ReactNode }) {
   }, [path, character?.id, workspace.role])
   const control: Controller = {
     dialog: tab && (
-      <Dialog title="아이보 설정" close={() => show(undefined)}>
+      <Dialog title={tr('Aibo settings')} close={() => show(undefined)}>
         {!localReview ? (
           <ReadSettings />
         ) : !status && tab === 'phone' ? (
@@ -137,10 +142,10 @@ export function Machine({ children }: { children: ReactNode }) {
           <div className="d-stack">
             <p role="status">
               {pending
-                ? '이 PC에서 에이전트를 찾고 있어요.'
-                : error || '이 PC의 최초 계정에서 설정할 수 있어요.'}
+                ? tr('Looking for agents on this PC.')
+                : error || tr('The first account of this PC can set this.')}
             </p>
-            {!pending && <button onClick={() => load(true)}>다시 찾기</button>}
+            {!pending && <button onClick={() => load(true)}>{tr('Look again')}</button>}
             {!pending && workspace.role !== 'guest' && <ReadSettings />}
           </div>
         )}
@@ -163,7 +168,7 @@ export function Machine({ children }: { children: ReactNode }) {
         if (key !== index.current) return
         set(result)
         failed(undefined)
-        notify('이 PC에 설정을 저장했어요.')
+        notify(tr('Saved the settings on this PC.'))
       } catch (e) {
         if (key === index.current && e instanceof RequestError && e.code === 'character_changed') {
           notify(failure(e))
@@ -197,7 +202,7 @@ export function HostSelect({ value, change }: { value: string; change: (id: stri
   const list = usePC().status?.machines ?? []
   return (
     <label>
-      실행 위치
+      {tr('Where it runs')}
       <select value={value} onChange={(e) => change(e.target.value)}>
         {list.map((h) => (
           <option key={h.id} value={h.id}>
@@ -206,7 +211,7 @@ export function HostSelect({ value, change }: { value: string; change: (id: stri
         ))}
         {!list.some((h) => h.id === value) && (
           <option disabled value={value}>
-            {value} · 연결할 수 없음
+            {tr("{value} · can't connect", { value })}
           </option>
         )}
       </select>
@@ -230,15 +235,22 @@ function BrainCheck({ host, agent, model }: { host: string; agent: 'agy' | 'code
   const messages = {
     ready:
       agent === 'agy'
-        ? 'AGY 연결과 모델 선택을 확인했어요. 답변은 요청하지 않았어요.'
-        : 'Codex CLI 로그인을 확인했어요. 모델은 확인하지 않았어요.',
-    login_required: `선택한 실행 위치에서 ${names[agent]} CLI에 로그인한 뒤 다시 확인하세요.`,
-    unavailable: `${names[agent]}에 연결할 수 없어요. 실행 위치와 네트워크를 확인하세요.`,
-    failed: '확인 결과를 받지 못했어요. 네트워크 연결을 확인하고 다시 시도하세요.',
-    unsupported_model: '이 모델을 선택할 수 없어요. 모델 ID를 확인하거나 목록을 다시 불러오세요.',
-    timeout: '확인 시간이 초과됐어요. 잠시 후 다시 확인하세요.',
-    missing_tool: `선택한 실행 위치에 ${names[agent]} CLI를 설치한 뒤 ‘에이전트와 터미널’에서 다시 찾으세요.`,
-    busy: '다른 요청을 처리하고 있어요. 잠시 후 다시 확인하세요.'
+        ? tr('AGY is connected and the model is available. No answer was asked for.')
+        : tr("Codex CLI is logged in. The model wasn't checked."),
+    login_required: tr('Log in to the {names} CLI where it runs, then check again.', {
+      names: names[agent]
+    }),
+    unavailable: tr("Can't connect to {names}. Check where it runs and the network.", {
+      names: names[agent]
+    }),
+    failed: tr('Got no result. Check the network and try again.'),
+    unsupported_model: tr("This model can't be used. Check its ID or load the list again."),
+    timeout: tr('The check took too long. Try again in a moment.'),
+    missing_tool: tr(
+      'Install the {names} CLI where it runs, then look again under “Agents and terminals”.',
+      { names: names[agent] }
+    ),
+    busy: tr('It is busy with another request. Try again in a moment.')
   }
   type Result = keyof typeof messages
   const [result, setResult] = useState<Result | 'pending'>()
@@ -266,14 +278,14 @@ function BrainCheck({ host, agent, model }: { host: string; agent: 'agy' | 'code
   return (
     <div className="pc-brain-check">
       <button type="button" aria-disabled={result === 'pending'} onClick={check}>
-        {result === 'pending' ? '확인 중…' : result ? '다시 확인' : '연결 확인'}
+        {result === 'pending' ? tr('Checking…') : result ? tr('Check again') : tr('Check connection')}
       </button>
       <small role="status">
         {result && result !== 'pending'
           ? messages[result]
           : agent === 'agy'
-            ? '질문은 보내지 않고 연결과 모델만 확인해요.'
-            : '로그인만 확인해요. 모델은 확인하지 않아요.'}
+            ? tr('Checks only the connection and the model, without sending a question.')
+            : tr('Checks only the login, not the model.')}
       </small>
     </div>
   )
@@ -326,7 +338,7 @@ export function AgentPicker({
   return (
     <div className="pc-pair">
       <label>
-        {label ?? '에이전트'}
+        {label ?? tr('Agent')}
         <select
           value={selected.agent}
           onChange={(e) => {
@@ -343,11 +355,11 @@ export function AgentPicker({
           {agentOnly ? (
             selected.agent === 'shell' && (
               <option value="shell" disabled>
-                에이전트 선택
+                {tr('Choose an agent')}
               </option>
             )
           ) : (
-            <option value="shell">{brain ? '연결 안 함' : '일반 터미널'}</option>
+            <option value="shell">{brain ? tr('Not connected') : tr('Plain terminal')}</option>
           )}
           {agents.map((id) => (
             <option value={id} key={id}>
@@ -356,43 +368,45 @@ export function AgentPicker({
           ))}
           {selected.agent !== 'shell' && !agents.includes(selected.agent) && (
             <option value={selected.agent} disabled>
-              {names[selected.agent]} · 미설치
+              {tr('{names} · not installed', { names: names[selected.agent] })}
             </option>
           )}
         </select>
       </label>
       {selected.agent !== 'shell' && agents.includes(selected.agent) && (
         <label>
-          모델
-          {agy && !manual ? (
-            <select
-              value={model}
-              ref={(el) => el?.setCustomValidity(stale ? '목록에서 사용할 모델을 선택하세요.' : '')}
-              onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
-            >
-              {!brain && <option value="">AGY 기본값</option>}
-              {model && !items?.some((i) => i.id === model) && (
-                <option value={model} disabled={!!stale}>
-                  {modelLabel(model)}
-                  {stale ? ' · 목록에 없음' : ''}
-                </option>
-              )}
-              {items?.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              pattern="[A-Za-z0-9][a-zA-Z0-9._:\/\-]{0,119}"
-              title="영문 또는 숫자로 시작하는 모델 ID를 입력하세요."
-              maxLength={120}
-              placeholder={manual ? 'Gemini Neon (High)' : '에이전트 기본값'}
-              value={selected.model ?? ''}
-              onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
-            />
-          )}
+          {rich('Model{note}', {
+            note:
+              agy && !manual ? (
+                <select
+                  value={model}
+                  ref={(el) => el?.setCustomValidity(stale ? tr('Choose a model from the list.') : '')}
+                  onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
+                >
+                  {!brain && <option value="">{tr("AGY's default")}</option>}
+                  {model && !items?.some((i) => i.id === model) && (
+                    <option value={model} disabled={!!stale}>
+                      {modelLabel(model)}
+                      {stale ? ' ' + tr('· not in the list') : ''}
+                    </option>
+                  )}
+                  {items?.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  pattern="[A-Za-z0-9][a-zA-Z0-9._:\/\-]{0,119}"
+                  title={tr('Type a model ID that starts with a letter or digit.')}
+                  maxLength={120}
+                  placeholder={manual ? 'Gemini Neon (High)' : tr("The agent's default")}
+                  value={selected.model ?? ''}
+                  onChange={(e) => change({ ...selected, model: e.target.value || undefined })}
+                />
+              )
+          })}
         </label>
       )}
       {agy && (
@@ -400,8 +414,8 @@ export function AgentPicker({
           type="button"
           className="pc-reload"
           disabled={items === undefined}
-          aria-label="모델 목록 다시 불러오기"
-          title="모델 목록 다시 불러오기"
+          aria-label={tr('Load the models again')}
+          title={tr('Load the models again')}
           onClick={() => load((i) => i + 1)}
         >
           <RefreshCw size={15} />
@@ -409,23 +423,30 @@ export function AgentPicker({
       )}
       {agy &&
         (items === undefined ? (
-          <small role="status">모델을 확인하고 있어요.</small>
+          <small role="status">{tr('Looking for models.')}</small>
         ) : invalid ? (
           <small role="status">
-            영문 또는 숫자로 시작하는 모델 ID를 입력하세요. 기호는 . _ : / - 만 사용할 수 있어요.
+            {tr(
+              'Type a model ID that starts with a letter or digit. Only . _ : / - are allowed as signs.'
+            )}
           </small>
         ) : manual ? (
           <small role="status">
-            {items === null ? '모델을 불러오지 못했어요.' : '모델 목록이 비어 있어요.'} 모델 ID를 직접
-            입력하거나 목록을 다시 불러오세요.
+            {tr('{note} Type a model ID or load the list again.', {
+              note: items === null ? tr("Couldn't load the models.") : tr('The list of models is empty.')
+            })}
           </small>
         ) : items === null ? (
-          <small role="status">모델을 불러오지 못했어요. 해당 환경에서 AGY 로그인을 확인하세요.</small>
+          <small role="status">
+            {tr("Couldn't load the models. Check that AGY is logged in there.")}
+          </small>
         ) : !items.length ? (
-          <small role="status">모델 목록이 비어 있어요. AGY 로그인을 확인한 뒤 다시 불러오세요.</small>
+          <small role="status">
+            {tr('The list of models is empty. Check that AGY is logged in, then load it again.')}
+          </small>
         ) : stale ? (
           <small role="status">
-            선택한 모델이 목록에 없어요. 다른 모델을 선택하거나 목록을 다시 불러오세요.
+            {tr("The chosen model isn't in the list. Choose another or load the list again.")}
           </small>
         ) : null)}
       {brain &&
@@ -444,18 +465,20 @@ export function AgentPicker({
   )
 }
 const tabs = {
-  brain: '아이보',
-  agents: '에이전트와 터미널',
-  appearance: '캐릭터 표시',
-  voice: '음성',
-  phone: '휴대폰'
+  brain: tr('Aibo'),
+  agents: tr('Agents and terminals'),
+  appearance: tr('Character on screen'),
+  voice: tr('Voice§settings'),
+  phone: tr('Phone'),
+  language: tr('Language')
 }
 const signs = {
   brain: Mark,
   agents: SquareTerminal,
   appearance: Drama,
   voice: AudioLines,
-  phone: Smartphone
+  phone: Smartphone,
+  language: Languages
 }
 function Settings({
   state,
@@ -491,7 +514,7 @@ function Settings({
   const brain = draft.brain
   const current = state.machines.find((m) => m.id === draft.preferredHost)
   const brainAgent = brain.agent === 'off' ? 'shell' : brain.agent
-  const profile = character?.manifest.displayName ?? '아이보'
+  const profile = character?.manifest.displayName ?? tr('Aibo')
   function checkChoice(tab: Tab, host: string, agent: AgentChoice['agent'], model?: string) {
     const machine = state.machines.find((m) => m.id === host)
     if (!machine || (agent !== 'shell' && !machine.agents.includes(agent))) {
@@ -525,14 +548,16 @@ function Settings({
           )
         })}
         <a className="pc-source" href="./source.html" target="_blank" rel="noopener noreferrer">
-          소스 코드와 라이선스
+          {tr('Source code and licences')}
         </a>
       </div>
       {page === 'phone' ? (
         <PhoneSettings />
+      ) : page === 'language' ? (
+        <LanguageSettings />
       ) : (
         <Entry
-          label="저장"
+          label={tr('Save')}
           submit={async () => {
             // The other settings page is unmounted, so native form validation cannot see it.
             if (!checkChoice('brain', brain.host, brainAgent, brain.model ?? 'gemini-4-neon-high'))
@@ -548,8 +573,10 @@ function Settings({
           {page === 'brain' && (
             <>
               <Group
-                title={profile + '의 대화 모델'}
-                note="대화와 고른 자료의 요약이 이 에이전트의 서비스로 전달돼요. 사용량도 그 계정에 잡혀요."
+                title={tr('Model {profile} talks with', { profile })}
+                note={tr(
+                  "What you say and a summary of what you select go to this agent's service, on that account's quota."
+                )}
               >
                 <HostSelect
                   value={brain.host}
@@ -564,7 +591,7 @@ function Settings({
                   choices={brainModels.current}
                   catalogs={catalogs.current}
                   selected={{ agent: brainAgent, model: brain.model }}
-                  label="대화 에이전트"
+                  label={tr('Agent for conversation')}
                   change={(choice) =>
                     patch({
                       brain: {
@@ -580,7 +607,7 @@ function Settings({
               <HandSites />
               <Group>
                 <button type="button" onClick={() => select('agents')}>
-                  작업에 쓸 에이전트 설정
+                  {tr('Set up agents for work')}
                   <ChevronRight className="d-end" />
                 </button>
               </Group>
@@ -588,7 +615,10 @@ function Settings({
           )}
           {page === 'agents' && (
             <>
-              <Group title="새로 열 때 쓸 에이전트" note="이미 열린 터미널은 그대로예요.">
+              <Group
+                title={tr('Agent for new sessions')}
+                note={tr('Terminals that are already open stay as they are.')}
+              >
                 <HostSelect
                   value={draft.preferredHost}
                   change={(host) => {
@@ -607,28 +637,28 @@ function Settings({
                   choices={sessionModels.current}
                   catalogs={catalogs.current}
                   change={(session) => patch({ session, preferredHost: draft.preferredHost })}
-                  label="작업 에이전트"
+                  label={tr('Agent for work')}
                 />
               </Group>
               <Group
-                title="이 PC에서 찾은 에이전트"
+                title={tr('Agents found on this PC')}
                 note={
                   !current?.agents.length &&
-                  '원하는 환경에 에이전트 CLI를 설치한 뒤 ‘다시 찾기’를 누르세요.'
+                  tr("Install an agent's CLI where you want it, then press “Look again”.")
                 }
               >
                 {state.machines.map((m) => (
                   <div className="pc-found" key={m.id}>
                     <b>{m.name}</b>
                     <span>
-                      {m.agents.map(agentLabel).join(' · ') || '설치된 에이전트 없음'}
+                      {m.agents.map(agentLabel).join(' · ') || tr('No agents installed')}
                       {m.git ? ' · Git' : ''}
                     </span>
                   </div>
                 ))}
                 <button type="button" disabled={pc.pending} onClick={pc.refresh}>
                   <RefreshCw />
-                  {pc.pending ? '확인 중…' : '다시 찾기'}
+                  {pc.pending ? tr('Checking…') : tr('Look again')}
                 </button>
               </Group>
               {pc.error && <small role="alert">{pc.error}</small>}
@@ -636,11 +666,11 @@ function Settings({
           )}
           {page === 'appearance' && (
             <>
-              <Group note={!state.runtime && '이 PC에 Live2D 런타임이 필요해요.'}>
+              <Group note={!state.runtime && tr('This PC needs the Live2D runtime.')}>
                 <label>
-                  보이는 모습
+                  {tr('What you see')}
                   <select
-                    aria-label="캐릭터 표시 방식"
+                    aria-label={tr('How the character is shown')}
                     value={draft.portraitVisible ? draft.portraitCrop : 'hidden'}
                     onChange={(e) =>
                       patch({
@@ -649,9 +679,9 @@ function Settings({
                       })
                     }
                   >
-                    <option value="bust">상반신</option>
-                    <option value="full">전체 모습</option>
-                    <option value="hidden">숨기기</option>
+                    <option value="bust">{tr('Upper body')}</option>
+                    <option value="full">{tr('Full figure')}</option>
+                    <option value="hidden">{tr('Hide')}</option>
                   </select>
                 </label>
                 <button
@@ -661,7 +691,7 @@ function Settings({
                     go('studio')
                   }}
                 >
-                  캐릭터 제작소 열기
+                  {tr('Open character studio')}
                   <ChevronRight className="d-end" />
                 </button>
               </Group>
@@ -672,19 +702,20 @@ function Settings({
               <VoiceLibrary />
               <Group>
                 <details className="pc-advanced">
-                  <summary>음성 인식 및 별도 음성 서버 연결</summary>
+                  <summary>{tr('Speech recognition and a separate voice server')}</summary>
                   <div>
                     <p>
-                      마이크로 받아쓰거나 다른 음성 모델을 쓸 때 이 PC에서 실행 중인 아이보 음성 워커를
-                      연결하세요.
+                      {tr(
+                        'To dictate with the microphone or use another voice model, connect an Aibo voice worker that runs on this PC.'
+                      )}
                     </p>
                     <label>
-                      로컬 음성 포트
+                      {tr('Local voice port')}
                       <input
                         type="number"
                         min={1024}
                         max={65535}
-                        placeholder="연결 안 함"
+                        placeholder={tr('Not connected')}
                         value={draft.voicePort ?? ''}
                         onChange={(e) => {
                           showVoice(undefined)
@@ -710,24 +741,26 @@ function Settings({
                         showVoice(
                           playback
                             ? [
-                                dictation ? '연결됨' : '음성 합성 가능 · 받아쓰기 준비 안 됨',
-                                voices?.length ? voices.join(', ') : '선택할 화자가 없어요.'
+                                dictation ? tr('Connected') : tr("Can speak · dictation isn't ready"),
+                                voices?.length
+                                  ? voices.join(', ')
+                                  : tr('There are no speakers to choose from.')
                               ].join(' · ')
                             : dictation
-                              ? '받아쓰기 가능 · 음성 합성 준비 안 됨'
-                              : '워커가 준비되지 않았어요. 포트와 실행 상태를 확인하세요.'
+                              ? tr("Can take dictation · speaking isn't ready")
+                              : tr("The worker isn't ready. Check the port and that it is running.")
                         )
                         window.dispatchEvent(new Event('aibo-voices-changed'))
                       }}
                     >
-                      저장된 연결 확인
+                      {tr('Check the saved connection')}
                     </button>
                     {voice && <small role="status">{voice}</small>}
                   </div>
                 </details>
               </Group>
               {draft.voicePort !== state.settings.voicePort && (
-                <small>포트를 저장하면 제작소에서 화자 목록을 다시 확인해요.</small>
+                <small>{tr('Saving the port makes the studio look for speakers again.')}</small>
               )}
               <Group>
                 <button
@@ -741,7 +774,7 @@ function Settings({
                     })
                   }}
                 >
-                  캐릭터 제작소에서 목소리 선택
+                  {tr('Choose a voice in the character studio')}
                   <ChevronRight className="d-end" />
                 </button>
               </Group>
@@ -762,7 +795,7 @@ export function ConnectAgent() {
   return (
     <button className="st-working pc-connect" onClick={() => open()}>
       <Bot />
-      대화할 에이전트 연결하기
+      {tr('Connect an agent to talk with')}
     </button>
   )
 }
@@ -774,10 +807,10 @@ export function VoiceSetup() {
   return (
     <div className="pc-setup">
       <button type="button" onClick={() => pc.open('voice')}>
-        음성 모델 관리
+        {tr('Voice models')}
       </button>
       <button type="button" onClick={() => pc.open('brain')}>
-        대화 모델 · {agentLabel(brain.agent)}
+        {tr('Model for conversation · {agentLabel}', { agentLabel: agentLabel(brain.agent) })}
       </button>
       {!!window.aiboPC && (
         <button
@@ -786,13 +819,13 @@ export function VoiceSetup() {
             void window
               .aiboPC!.revealLibrary('characters')
               .then((opened) => {
-                if (!opened) notify('캐릭터 폴더를 열지 못했어요.')
+                if (!opened) notify(tr("Couldn't open the character folder."))
               })
-              .catch(() => notify('캐릭터 폴더를 열지 못했어요.'))
+              .catch(() => notify(tr("Couldn't open the character folder.")))
           }
         >
           <FolderOpen />
-          캐릭터 폴더 열기
+          {tr('Open character folder')}
         </button>
       )}
     </div>
@@ -818,16 +851,16 @@ export function FolderPicker({
             .then((v) => {
               if (v) change(v)
             })
-            .catch(() => notify('폴더를 선택하지 못했어요.'))
+            .catch(() => notify(tr("Couldn't choose the folder.")))
         }
       >
         <FolderOpen />
         <span className="d-truncate" title={value?.path}>
-          {value?.path ?? '기존 폴더 또는 Git 저장소 연결'}
+          {value?.path ?? tr('Connect an existing folder or Git repository')}
         </span>
       </button>
       {value && (
-        <button type="button" title="선택 해제" onClick={() => change()}>
+        <button type="button" title={tr('Clear selection')} onClick={() => change()}>
           <X />
         </button>
       )}

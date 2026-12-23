@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Id, Label } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { type Module, fail } from '../contract.ts'
 import {
@@ -172,7 +173,7 @@ export const installWork: Module = async (ctx) => {
       const target = { workspaceId: a.workspaceId, userId }
       await ctx.security.publish(target, {
         type: 'auth:notice',
-        label: '비공개 채널 접근 권한이 변경됐어요.'
+        label: tr('Access to the private channel has changed.')
       })
       // Desktops also cache hydrated thread previews. Send only shared board
       // IDs so each open board refetches through its normal access checks.

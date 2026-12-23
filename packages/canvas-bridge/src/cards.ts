@@ -1,28 +1,29 @@
 import { BoardCard, Color, Id, type AiboToCanvasEvent } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 
 export const labels = {
-  material: '자료',
-  live_ref: '라이브 참조',
-  anchor: '세션 앵커',
-  artifact: '산출물'
+  material: tr('Material'),
+  live_ref: tr('Live reference'),
+  anchor: tr('Session anchor'),
+  artifact: tr('Artifact')
 }
 const statuses = new Map(
   Object.entries({
-    active: '진행 중',
-    waiting_approval: '승인 대기',
-    waiting_2fa: '2단계 인증 대기',
-    completed: '완료',
-    archived: '보관됨',
-    backlog: '백로그',
-    unstarted: '시작 전',
-    started: '진행 중',
-    cancelled: '취소됨',
-    open: '열림',
-    closed: '닫힘'
+    active: tr('In progress'),
+    waiting_approval: tr('Waiting for a yes'),
+    waiting_2fa: tr('Waiting for the second step of sign-in'),
+    completed: tr('Done'),
+    archived: tr('Archived'),
+    backlog: tr('Backlog'),
+    unstarted: tr('Not started'),
+    started: tr('In progress'),
+    cancelled: tr('Cancelled'),
+    open: tr('Open§state'),
+    closed: tr('Closed§state')
   })
 )
 const references = new Map(
-  Object.entries({ issue: '이슈', thread: '스레드', drive: '드라이브', window: '창' })
+  Object.entries({ issue: tr('Issue'), thread: tr('Thread'), drive: tr('Drive'), window: tr('Window') })
 )
 
 export function field(card: BoardCard, key: string) {

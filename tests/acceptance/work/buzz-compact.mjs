@@ -1,4 +1,5 @@
 // Tiny host for the shared compact surface. No mock channel data or transport.
+import '@aibo/words/test/page'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ChannelsView } from '@aibo/work-ui'

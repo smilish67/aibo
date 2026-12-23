@@ -25,7 +25,9 @@ export async function source(host: string, folder: string, path: string, known?:
   try {
     const info = await handle.stat()
     if (!info.isFile()) fail(404, 'file_missing')
-    const version = info.mtimeMs + '-' + info.size
+    // A commit can change the line marks without touching the open file.
+    const head = await git(host, folder, ['rev-parse', '--verify', 'HEAD']).catch(() => '')
+    const version = [info.mtimeMs, info.size, head.trim().slice(0, 40)].join('-')
     if (version === known) return { path: near, version, same: true }
     if (info.size > 1024 * 1024) return { path: near, version, large: true }
     const data = await handle.readFile()

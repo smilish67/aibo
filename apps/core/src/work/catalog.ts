@@ -1,28 +1,36 @@
 import { randomUUID } from 'node:crypto'
 import { Label, Color, Id, type IssueState } from '@aibo/protocol'
 import { z } from 'zod'
+import { everyWay, tr, word } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { type Context, fail } from '../contract.ts'
 import { lockProject, trashCatalog } from './plane-trash.ts'
 import { actor, base, checkMembers, existing, lock, params, project } from './common.ts'
 
 const defaults = [
-  ['backlog', '백로그', '#969ba8'],
-  ['unstarted', '예정', '#b9bed0'],
-  ['started', '진행 중', '#ebba61'],
-  ['completed', '완료', '#64c69b'],
-  ['cancelled', '취소', '#b58b97']
+  ['backlog', word('Backlog'), '#969ba8'],
+  ['unstarted', word('To do'), '#b9bed0'],
+  ['started', word('In progress'), '#ebba61'],
+  ['completed', word('Done'), '#64c69b'],
+  ['cancelled', word('Cancelled§status'), '#b58b97']
 ] as const
+/** They are stored by name. Whoever did not rename one reads it in their own language. */
+export function stateName(name: string) {
+  const own = defaults.find(([, first]) => everyWay(first).includes(name))
+  return own ? tr(own[1]) : name
+}
 export async function states(tx: Query, projectId: string) {
-  const read = () =>
-    tx.rows<IssueState>(
+  const read = async () => {
+    const rows = await tx.rows<IssueState>(
       sql`SELECT id,project_id AS "projectId",name,state_group AS "stateGroup",color,position FROM issue_states WHERE project_id=${projectId} ORDER BY position,id`
     )
+    return rows.map((row) => ({ ...row, name: stateName(row.name) }))
+  }
   const rows = await read()
   const missing = defaults.flatMap(([group, name, color], index) =>
     rows.some((s) => s.stateGroup === group)
       ? []
-      : [sql`(${randomUUID()},${projectId},${name},${group},${color},${index})`]
+      : [sql`(${randomUUID()},${projectId},${tr(name)},${group},${color},${index})`]
   )
   if (!missing.length) return rows
   await tx.rows(

@@ -12,6 +12,7 @@
  */
 import { useState, type DragEvent } from 'react'
 import { ChevronDown, ChevronRight, GitFork, Trash2 } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { usePlane } from './context.tsx'
 import { Actions, Property, symbols, priorityIcons } from './properties.tsx'
 import { QuickAdd } from './create.tsx'
@@ -86,7 +87,7 @@ function IssueBlock({ row, axes, depth = 0, drag }: BlockProps) {
           <span className="pl-branch">
             {subIssues.length > 0 && (
               <button
-                aria-label={row.issueKey + ' 하위 이슈'}
+                aria-label={tr('Sub-issues of {issueKey}', { issueKey: row.issueKey })}
                 aria-expanded={isExpanded}
                 onClick={handleToggleExpand}
               >
@@ -155,7 +156,7 @@ function KanbanDeleteDropZone({ source, end }: { source: Drag; end: () => void }
       }}
     >
       <Trash2 />
-      {source.row.issueKey} 휴지통으로 이동
+      {tr('Move {issueKey} to the trash', { issueKey: source.row.issueKey })}
     </div>
   )
 }
@@ -301,7 +302,7 @@ export function ListBoard() {
                 <button
                   className="pl-group"
                   aria-expanded={!hidden}
-                  aria-label={item.name + ' 그룹'}
+                  aria-label={tr('Group {name}', { name: item.name })}
                   onClick={() => collapse(toggle(collapsed, key))}
                 >
                   {hidden ? <ChevronRight /> : <ChevronDown />}
@@ -315,7 +316,7 @@ export function ListBoard() {
         })}
         {!groups.length && (
           <div className="pl-empty">
-            표시할 이슈가 없어요.
+            {tr('Nothing to show.')}
             <QuickAdd />
           </div>
         )}

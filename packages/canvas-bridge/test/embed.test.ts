@@ -37,10 +37,15 @@ async function fixture(t: TestContext, browser: Browser, width = 1120, height = 
       if (url.pathname === '/')
         return route.fulfill({
           contentType: 'text/html',
-          body: '<!doctype html><html lang="ko"><meta charset="utf-8"><body style="margin:0;color-scheme:dark"><main style="height:100dvh"></main><script type="module" src="/embed.js"></script></body></html>'
+          body: '<!doctype html><html lang="ko"><meta charset="utf-8"><script type="importmap">{"imports":{"@aibo/words":"/words/src/index.ts","@aibo/words/test/page":"/words/test/page.ts"}}</script><body style="margin:0;color-scheme:dark"><main style="height:100dvh"></main><script type="module" src="/embed.js"></script></body></html>'
         })
       if (url.pathname === '/embed.js')
         return route.fulfill({ contentType: 'text/javascript', body: code })
+      if (/^\/words\/(?:src|test)\/\w+\.ts$/.test(url.pathname)) {
+        const file = new URL('../..' + url.pathname, import.meta.url)
+        const words = await transformWithEsbuild(await readFile(file, 'utf8'), file.pathname)
+        return route.fulfill({ contentType: 'text/javascript', body: words.code })
+      }
       if (/^\/dist\/[\w.-]+\.js$/.test(url.pathname))
         return route.fulfill({
           contentType: 'text/javascript',
@@ -160,6 +165,8 @@ test('AF-31 · linked and synced BlockSuite documents', async (t) => {
       assert.equal((await expand(p).count()) + (await collapse(p).count()), 0)
       assert.deepEqual(await counts(p), [0, 0])
       await p.evaluate(() => window.embed.add())
+      // It is opened once somebody can see it, and ten cards fill the window.
+      await p.locator(card).last().scrollIntoViewIfNeeded()
       await p.locator(inner).waitFor()
       for (const mode of ['readOnly', 'nested', 'noHost'] as const) {
         await p.evaluate((m) => window.embed.restart(m), mode)

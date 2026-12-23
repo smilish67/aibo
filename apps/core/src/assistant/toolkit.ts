@@ -145,7 +145,6 @@ export const tools = {
     {
       source: z.enum(['visible', 'selection', 'board', 'recent']),
       format: z.enum(['auto', 'report', 'speech']).optional(),
-      layout: z.enum(['table', 'sections']).optional(),
       replyHere: z
         .boolean()
         .optional()

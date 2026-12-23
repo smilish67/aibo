@@ -1,5 +1,5 @@
-import { systemVoices, systemSpeak, pcmVoiceResponse } from './system-voice.ts'
-import { piperSpeak, piperStatus } from '../desktop/piper.ts'
+import { systemSpeak, pcmVoiceResponse } from './system-voice.ts'
+import { piperSpeak } from '../desktop/piper.ts'
 import { localVoice } from '../desktop/index.ts'
 import { embedded, operator } from '../desktop/host.ts'
 import { picked, selectedFolder } from '../desk/areas.ts'
@@ -11,13 +11,15 @@ import { Readable } from 'node:stream'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { CharacterManifest, Emotion, Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Module } from '../contract.ts'
 import { Handle, asset, inspectMount, installZip } from './mount.ts'
 import { inspectStudio } from './studio-assets.ts'
 import { voiceStream } from './stream.ts'
+import { engineSpeaks, expected, speaksIn, voicesHere } from './voices.ts'
 import { engineOf, installVoiceEngine } from '../desktop/voice-engine.ts'
-import { speaking as speakingStyle } from '../assistant/language.ts'
+import { speaking as speakingStyle } from '../assistant/speaking.ts'
 
 const base = '/api/workspaces/:workspaceId'
 const path = base + '/characters'
@@ -145,7 +147,11 @@ export const installCharacters: Module = async (ctx) => {
         .strictObject({ directory: picked, file: z.string().min(1).max(255) })
         .parse(req.body)
       const directory = await selectedFolder(input.directory)
-      await ctx.security.guard(actor, { action: 'character.register', tier: 1, label: '캐릭터 등록' })
+      await ctx.security.guard(actor, {
+        action: 'character.register',
+        tier: 1,
+        label: tr('Add a character')
+      })
       const { importModel } = await import('./local-model.ts')
       const manifest = await importModel(root, directory, input.file)
       return save(actor.workspaceId, manifest)
@@ -153,7 +159,11 @@ export const installCharacters: Module = async (ctx) => {
   }
   app.post(path, async (req) => {
     const actor = await access(req, true)
-    await ctx.security.guard(actor, { action: 'character.register', tier: 1, label: '캐릭터 등록' })
+    await ctx.security.guard(actor, {
+      action: 'character.register',
+      tier: 1,
+      label: tr('Add a character')
+    })
     if (req.isMultipart()) {
       const file = await req.file()
       if (!file) fail(400, 'missing_archive')
@@ -181,7 +191,11 @@ export const installCharacters: Module = async (ctx) => {
     if (next.handle !== handle || next.live2d.modelJsonPath !== current.manifest.live2d.modelJsonPath)
       fail(400, 'mount_immutable')
     await inspectStudio(root, current.manifest).catch(() => fail(422, 'invalid_mount'))
-    await ctx.security.guard(actor, { action: 'character.edit', tier: 1, label: '캐릭터 설정 변경' })
+    await ctx.security.guard(actor, {
+      action: 'character.edit',
+      tier: 1,
+      label: tr('Change character settings')
+    })
     return save(actor.workspaceId, next)
   })
   app.post(path + '/:handle/activate', async (req) => {
@@ -190,7 +204,11 @@ export const installCharacters: Module = async (ctx) => {
     const { handle } = z.object({ handle: Handle }).parse(req.params)
     const character = await find(workspaceId, handle)
     await inspectStudio(root, character.manifest).catch(() => fail(422, 'invalid_mount'))
-    await ctx.security.guard(actor, { action: 'character.activate', tier: 1, label: '활성 캐릭터 변경' })
+    await ctx.security.guard(actor, {
+      action: 'character.activate',
+      tier: 1,
+      label: tr('Change the active character')
+    })
     await db.transaction(async (tx) => {
       if (tx.dialect === 'pg')
         await tx.one(sql`SELECT id FROM workspaces WHERE id=${workspaceId} FOR UPDATE`)
@@ -222,15 +240,8 @@ export const installCharacters: Module = async (ctx) => {
   app.get(base + '/voice/health', async (req) => {
     const actor = await access(req)
     const pc = await operator(db, actor)
-    const local = pc
-      ? await Promise.all([
-          systemVoices(voiceLifetime.signal).catch(() => []),
-          piperStatus(ctx.dataRoot)
-        ])
-      : undefined
-    const voiceIds: string[] = local
-      ? [...local[0].map((v) => 'Windows · ' + v.name), ...local[1].voices]
-      : []
+    const local = pc ? await voicesHere(ctx.dataRoot, voiceLifetime.signal) : []
+    const voiceIds = local.map((v) => v.id)
     let workerReady = false
     let workerSttReady = false
     let workerTtsReady = false
@@ -267,9 +278,7 @@ export const installCharacters: Module = async (ctx) => {
     if (engine) workerSttReady = true
     const { language } = await speakingStyle(ctx, actor)
     const speaks =
-      language === 'ko'
-        ? workerTtsReady || voiceIds.length > 0
-        : engine || workerTtsReady || !!local?.[0].some((v) => v.culture.startsWith(language))
+      workerTtsReady || (engine && engineSpeaks(language)) || local.some((v) => speaksIn(v, language))
     return {
       engine,
       language,
@@ -296,9 +305,8 @@ export const installCharacters: Module = async (ctx) => {
     const pc = await operator(db, actor)
     const remote = await localVoice(ctx, actor)
     if (pc && !data.voice) {
-      // A character that speaks Japanese needs a Japanese voice, whatever voice
-      // its Korean profile names. The installed engine is its own voice.
-      if (language !== 'ko') {
+      // The installed engine is her own voice, in the languages it knows.
+      if (engineSpeaks(language)) {
         const engine = engineOf(ctx)
         const awake = await engine?.awake()
         // The words are read meanwhile. A stranger's voice for the first few would be worse than none.
@@ -322,13 +330,15 @@ export const installCharacters: Module = async (ctx) => {
             .send(Readable.from(voiceStream(spoken, sessionId), { objectMode: false }))
         await spoken?.body?.cancel()
       }
-      const installed = !/^(Windows|Piper) · /.test(voiceId) ? !remote : language !== 'ko'
-      if (installed) {
-        const match = (await systemVoices(signal).catch(() => [])).find((v) =>
-          v.culture.startsWith(language)
-        )
-        if (match) voiceId = 'Windows · ' + match.name
-        else if (language !== 'ko' || !remote) fail(503, 'voice_language_missing')
+      // A Korean voice cannot read English, whoever chose it. One of this PC that can takes over.
+      const own = /^(Windows|Piper) · /.test(voiceId)
+      if (own || !remote) {
+        const here = await voicesHere(ctx.dataRoot, signal)
+        if (!here.some((v) => v.id === voiceId && speaksIn(v, language))) {
+          const match = here.find((v) => speaksIn(v, language))
+          if (!match) fail(503, 'voice_language_missing')
+          voiceId = match.id
+        }
       }
     }
     if (voiceId.startsWith('Windows · ') || voiceId.startsWith('Piper · ')) {
@@ -353,7 +363,7 @@ export const installCharacters: Module = async (ctx) => {
       res = await worker(remote, '/speak', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, voice }),
+        body: JSON.stringify({ ...data, voice, ...(data.voice ? {} : { language }) }),
         signal
       })
     return reply
@@ -368,18 +378,19 @@ export const installCharacters: Module = async (ctx) => {
     if (!file || !/^audio\/(webm|x-wav|wav|ogg|mp4|mpeg|flac)$/.test(file.mimetype))
       fail(400, 'invalid_audio')
     const form = new FormData()
+    form.append('language', expected())
     form.append(
       'file',
       new Blob([Uint8Array.from(await file.toBuffer())], { type: file.mimetype }),
       'speech.' + file.mimetype.split('/')[1]
     )
     if (await operator(db, actor)) {
-      const heard = await engineOf(ctx)
+      const words = await engineOf(ctx)
         ?.request('/transcribe', { method: 'POST', body: form, signal })
         .catch(() => undefined)
       signal.throwIfAborted()
-      if (heard?.ok) return z.object({ text: z.string().max(32768) }).parse(await heard.json())
-      await heard?.body?.cancel()
+      if (words?.ok) return z.object({ text: z.string().max(32768) }).parse(await words.json())
+      await words?.body?.cancel()
     }
     const res = await worker(await localVoice(ctx, actor), '/transcribe', {
       method: 'POST',

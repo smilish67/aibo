@@ -31,7 +31,7 @@
   border-right: 1px solid var(--aw-line);
   display: flex;
   flex-direction: column;
-  width: clamp(208px, 21cqi, 266px);
+  width: clamp(232px, 23cqi, 280px);
   flex: none;
   overflow: hidden;
 }
@@ -1072,7 +1072,7 @@
     box-shadow: none;
     flex: none;
   }
-  .aibo-work.bz .bz-toolbar button:not(.aw-menu, [aria-label='답글']) {
+  .aibo-work.bz .bz-toolbar button:not(.aw-menu, .bz-reply) {
     display: none;
   }
   .aibo-work.bz .bz-toolbar {

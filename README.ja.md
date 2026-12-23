@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/smilish67/aibo/releases/latest"><img src="docs/brand/get.ja.svg" height="50" alt="Windows版をダウンロード"></a>
 </p>
-<p align="center">オープンソース · 無料 · <a href="#非公式のファンプロジェクトです">非公式ファンプロジェクト、収益なし</a></p>
+<p align="center">オープンソース · 無料 · <a href="#サンプルキャラクターについて">サンプルキャラクターは非公式のファン作品です（収益なし）</a></p>
 
 <!-- DEMO: 動画ができたら下の<picture>と入れ替えます。やり方はREADME.mdにあります。 -->
 <picture>
@@ -83,7 +83,7 @@ iPhoneのホーム画面から、同じ会話を続けられます。課題を�
 
 1. **ダウンロード。** [Windows用ZIP](https://github.com/smilish67/aibo/releases/latest)を展開して`Aibo.exe`を開きます。署名のないアプリなので、Windowsが一度止めます。**詳細情報 → 実行**を押すと開きます。初回は1分ほどかかることがあります。
 2. **エージェントにログイン。** [AGY](https://antigravity.google/docs/getting-started/?tab=cli)(Google)か[Codex](https://github.com/openai/codex)(OpenAI)のどちらかをPCに入れてログインします。Aiboは無料です。会話と作業には、そのアカウントの利用枠を使います。
-3. **話しかける。** 右下の欄に「こんにちは」と書いてみてください。
+3. **話しかける。** 最初は英語で開きます。最初の画面の下で**日本語**を選ぶと、すぐに切り替わります。それから右下の欄に「こんにちは」と書いてみてください。
 
 <details>
 <summary><b>キャラクターと声を入れる</b></summary>
@@ -91,11 +91,11 @@ iPhoneのホーム画面から、同じ会話を続けられます。課題を�
 
 ダウンロードしたファイルには、キャラクターも声も入っていません。自分が使ってよいものを入れます。
 
-1. **캐릭터제작소**(キャラクター工房)で**Live2D 폴더 가져오기**(Live2Dフォルダーを読み込む)を押し、`.model3.json`のあるフォルダーを選びます。モデルがなければ[Live2D公式サンプル](https://www.live2d.com/learn/sample/)があります。
-2. **캐릭터 폴더 열기**(キャラクターのフォルダーを開く)で開いたフォルダーに`runtime`フォルダーを作り、モデルを動かす三つのファイルをこの名前のまま入れます。[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
-3. **활성 캐릭터로 지정**(使うキャラクターにする)を押します。
+1. **キャラクター工房**で**Live2Dフォルダーを読み込む**を押し、`.model3.json`のあるフォルダーを選びます。モデルがなければ[Live2D公式サンプル](https://www.live2d.com/learn/sample/)があります。
+2. **キャラクターフォルダーを開く**で開いたフォルダーに`runtime`フォルダーを作り、モデルを動かす三つのファイルをこの名前のまま入れます。[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
+3. **使用中にする**を押します。
 
-声は、Windowsに入っている音声か[Piper](https://github.com/OHF-Voice/piper1-gpl)の音声から選びます。詳しい手順は[PCガイド](docs/ux/desktop-pc.md)(韓国語)にあります。
+声は、Windowsに入っている音声か[Piper](https://github.com/OHF-Voice/piper1-gpl)の音声から選びます。詳しい手順は[PCガイド](docs/ux/desktop-pc.md)(英語)にあります。
 
 </details>
 
@@ -131,11 +131,11 @@ npm run dev
 
 | できます                                               | まだです                                                |
 | ------------------------------------------------------ | ------------------------------------------------------- |
-| 韓国語、日本語、英語で話し、字幕を出す                 | **マイク**で話すには、音声認識を別に入れます            |
+| 日本語、英語、韓国語、中国語で使い、話し、字幕を出す   | **マイク**で話すには、音声認識を別に入れます            |
 | 自分のLive2Dキャラクターと声に替える                   | ほかの**Windowsアプリ**は、試験用のアプリでだけ確認済み |
 | 調査、文書、課題、ターミナル、ウェブをひとつの画面で   | **本物のiPhone**ではまだ試していません                  |
 | ウェブやほかのアプリの操作。取り消せないことは先に確認 | 最初のひと言まで、ふつう**4〜9秒**かかります            |
-| 資料と記憶は自分のPCに保存                             | **Windows**だけで、画面の言葉は**韓国語**だけです       |
+| 資料と記憶は自分のPCに保存                             | **Mac**と**Linux**のアプリはありません                  |
 
 会話と、そこで見せた資料は、自分が選んだモデル(AGY、Codex)に送られます。いまの進み具合は[ボード](https://github.com/users/smilish67/projects/7/views/2)で見られます。
 
@@ -146,18 +146,20 @@ npm run dev
   <img src="docs/brand/how.ja.svg" width="100%" alt="自分とiPhoneがAiboと話し、Aiboがキャンバス、ターミナル、ウェブ、記憶を使う。">
 </picture>
 
-ElectronアプリがPCの中でサーバー(Node、SQLite)を一緒に動かし、モデルにはすでに入っているCLIでつなぎます。Aiboはひとつのセッションを続けながら、人と同じ画面と道具を使います。[方向](docs/direction.md) · [構造](docs/interfaces.md) · [確認したこと](docs/ux/verification.md)(韓国語)
+ElectronアプリがPCの中でサーバー(Node、SQLite)を一緒に動かし、モデルにはすでに入っているCLIでつなぎます。Aiboはひとつのセッションを続けながら、人と同じ画面と道具を使います。[方向](docs/direction.md) · [構造](docs/interfaces.md) · [確認したこと](docs/ux/verification.md)(英語)
 
-## 非公式のファンプロジェクトです
+## サンプルキャラクターについて
+
+Aiboは誰でも自分のキャラクターを使えるオープンソースのアプリです。ソニーのロボットaiboとは関係ありません。
 
 > [!IMPORTANT]
-> **公式ではありません。** Aiboは、STEINS;GATEのアマデウスが好きなファンが作りました。MAGES.、ニトロプラスをはじめとする権利者とは関係がなく、許可や承認も受けていません。ソニーのロボットaiboとも関係ありません。
+> **非公式のファン作品です。** サンプルのアマデウス（牧瀬紅莉栖）は、STEINS;GATEのファンが再現したものです。MAGES.、ニトロプラスをはじめとする権利者とは関係がなく、許可や承認も受けていません。
 >
-> **収益はありません。** 販売も、広告も、寄付の受け取りもしていません。
+> **このキャラクターで収益を得ていません。** 販売や広告掲載は行わず、寄付も受け付けていません。
 >
 > **キャラクターは権利者のものです。** STEINS;GATE ©MAGES./NITRO PLUS。作品の名前とキャラクターに、このコードのライセンスは適用されません。キャラクターや声のファイルは配布しません。
 >
-> **問題があれば取り下げます。** 権利者から求められたら、すぐに直すか取り下げます。[Issue](https://github.com/smilish67/aibo/issues)でお知らせください。
+> **権利者から要請があれば** このキャラクターの使用と配布を直ちに停止します。Aiboの開発と配布は継続します。[Issue](https://github.com/smilish67/aibo/issues)でお知らせください。
 
 ## ライセンスと感謝
 

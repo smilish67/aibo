@@ -13,6 +13,17 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
   )
   const spec = await readFile(new URL('../../../docs/AIBO-HANDOVER-SPEC.md', import.meta.url), 'utf8')
   const manifest = JSON.parse(spec.split('## 7. ')[1].split('```')[1])
+  // The definition is in English since the app speaks four languages. What the specification says
+  // in Korean is what somebody who chose Korean reads on the screens below.
+  const own = JSON.parse(
+    await readFile(new URL('../../../apps/core/src/apps/manifest.json', import.meta.url), 'utf8')
+  )
+  manifest.mcpTools.forEach((tool, i) => (tool.description = own.mcpTools[i].description))
+  const said = manifest.mobileSheet.widgets.map((widget, i) => {
+    const label = widget.label
+    if (label) widget.label = own.mobileSheet.widgets[i].label
+    return label
+  })
   const { page, ws } = await desktop()
   const list = () => api(root + '/apps')
   const rpc = async (method, params) => {
@@ -100,6 +111,7 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
   const sheet = phone.locator('.sheet')
   await sheet.getByRole('heading', { name: manifest.name }).waitFor()
   const slider = sheet.getByRole('slider', { name: '일일 한도 (USD)' })
+  await sheet.getByText(said[0], { exact: true }).waitFor()
   await sheet.getByText('90%', { exact: true }).waitFor()
   assert.equal(await slider.inputValue(), '50')
   // Tap one step below the midpoint of the §7 range (20..80, step 5).
@@ -114,7 +126,7 @@ test('T5.1 · 보드 승격 → 5분 예약 실행 → MCP → 모바일 한도 
   await sheet.getByText('100%', { exact: true }).waitFor()
   assert.deepEqual(await api(path + '/kv'), values)
   const result = await submitted(phone, path + '/tools/run_cost_check', () =>
-    button(sheet, '지금 즉시 비용 점검 실행').tap()
+    button(sheet, said.at(-1)).tap()
   )
   assert.equal(result.status, 'over_limit')
   await sheet.getByRole('status').filter({ hasText: '한도 도달' }).waitFor()

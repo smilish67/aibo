@@ -7,7 +7,7 @@ import ts from 'typescript'
 
 const root = process.argv[2]
 assert.equal(readFileSync(join(root, '.aibo-staging'), 'utf8'), 'local')
-for (const folder of ['apps/core', 'packages/protocol', 'packages/adapters']) {
+for (const folder of ['apps/core', 'packages/protocol', 'packages/adapters', 'packages/words']) {
   const dir = join(root, folder)
   for (const name of readdirSync(dir, { recursive: true })) {
     if (!name.endsWith('.ts') || name.split(/[\\/]/).includes('node_modules')) continue
@@ -37,12 +37,13 @@ writeFileSync(
 )
 
 // Zip extraction on Windows must not depend on workspace junctions.
-const protocol = join(root, 'packages/protocol')
-const manifest = join(protocol, 'package.json')
-const pkg = JSON.parse(readFileSync(manifest))
-assert.equal(pkg.exports, './src/index.ts')
-pkg.exports = './src/index.js'
-writeFileSync(manifest, JSON.stringify(pkg))
-const dest = join(root, 'node_modules/@aibo/protocol')
-rmSync(dest)
-renameSync(protocol, dest)
+for (const name of ['protocol', 'words']) {
+  const from = join(root, 'packages', name)
+  const manifest = join(from, 'package.json')
+  const text = readFileSync(manifest, 'utf8')
+  assert(JSON.stringify(JSON.parse(text).exports).includes('./src/index.ts'))
+  writeFileSync(manifest, text.replace(/(\.\/\w+\/\w+)\.ts"/g, '$1.js"'))
+  const dest = join(root, 'node_modules/@aibo', name)
+  rmSync(dest)
+  renameSync(from, dest)
+}

@@ -1,4 +1,5 @@
 import { Id, type BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Context } from '../contract.ts'
 import { access, projectKeys, projectRoot } from './access.ts'
@@ -54,7 +55,7 @@ function light(card: BoardCard, at: string) {
     {
       id,
       kind,
-      title: text(d.title) || '제목 없음',
+      title: text(d.title) || tr('Untitled'),
       excerpt: excerpt(words),
       status: text(d.status) || undefined,
       refId: text(d.refId) || undefined,

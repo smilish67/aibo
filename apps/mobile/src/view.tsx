@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { acceptLine, answerView, projectPath, type ViewMessage } from '@aibo/client'
+import { tr } from '@aibo/words'
 import type { Card } from './board'
 import { Quiet, useHost, useLatest, useRead } from './host'
 
@@ -47,10 +48,14 @@ export default function View({ project, id }: { project: string; id: string }) {
           open(target) {
             if ('url' in target) window.open(target.url, '_blank', 'noopener,noreferrer')
             else if ('issue' in target) go('issues', { at: 'issue', id: target.issue })
-            else show({ kind: 'document', projectId: project, id: target.document, label: '문서' })
+            else
+              show({ kind: 'document', projectId: project, id: target.document, label: tr('Document') })
           },
           changed: (issue, undo) =>
-            notify(issue.issueKey + ' 이슈를 바꿨어요.', () => void run(undo, '되돌렸어요.'))
+            notify(
+              tr('Changed issue {issueKey}.', { issueKey: issue.issueKey }),
+              () => void run(undo, tr('Undone.'))
+            )
         },
         message
       )
@@ -59,7 +64,7 @@ export default function View({ project, id }: { project: string; id: string }) {
         (error) =>
           port.postMessage({
             id: message.id,
-            error: error instanceof Error ? error.message : '하지 못했어요.'
+            error: error instanceof Error ? error.message : tr("That didn't work.")
           })
       )
     }
@@ -84,15 +89,15 @@ export default function View({ project, id }: { project: string; id: string }) {
   }, [client])
   const { data } = read
   return (
-    <section className="view" aria-label={data?.title ?? '뷰'}>
+    <section className="view" aria-label={data?.title ?? tr('View')}>
       <header>
         <h1>{data?.title}</h1>
-        <button className="icon" aria-label="닫기" onClick={back}>
+        <button className="icon" aria-label={tr('Close')} onClick={back}>
           <X />
         </button>
       </header>
       <Quiet read={read}>
-        {problem && <p className="fault">이 뷰에서 문제가 생겼어요.</p>}
+        {problem && <p className="fault">{tr('Something went wrong in this view.')}</p>}
         <iframe
           ref={frame}
           key={data?.version}

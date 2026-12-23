@@ -69,10 +69,19 @@ function secret({ type, autocomplete = '', name = '', id = '', label = '' }) {
   if (hints.includes('one-time-code')) return 'code'
   if (hints.some((h) => /^cc-(number|csc|exp)/.test(h))) return 'card'
   const said = [name, id, label].join(' ')
-  if (/passw(or)?d|passcode|비밀 ?번호|암호|パスワード|暗証/i.test(said)) return 'password'
-  if (/\botp\b|one.?time.?code|2fa|인증 ?번호|인증 ?코드|보안 ?코드|認証コード|認証番号/i.test(said))
+  if (/passw(or)?d|passcode|비밀 ?번호|암호|\bpin\b|パスワード|暗証|密码|口令/i.test(said))
+    return 'password'
+  if (
+    /\botp\b|(?:one.?time|verification|security|log.?in|sign.?in|auth\w*|access|confirmation).?code|2fa|(?:인증|보안|확인) ?(?:번호|코드)|確認コード|認証コード|認証番号|验证码|校验码|动态码/i.test(
+      said
+    )
+  )
     return 'code'
-  if (/card.?(number|no\b)|\bcv[cv]2?\b|카드 ?번호|カード番号|주민.{0,2}번호|계좌 ?비밀/i.test(said))
+  if (
+    /card.?(number|no\b)|\bcv[cv]2?\b|카드 ?번호|カード番号|卡号|安全码|身份证号|주민.{0,2}번호|계좌 ?비밀/i.test(
+      said
+    )
+  )
     return 'card'
 }
 
@@ -101,8 +110,8 @@ function writer(number) {
       return before
     },
     /** One thing to act on. */
-    thing(key, { kind, name, value, state = [], to }) {
-      const n = number(key, { kind, name })
+    thing(key, { kind, name, said, value, state = [], to }) {
+      const n = number(key, { kind, name, said })
       const facts = [
         n + ' ' + kind,
         name,
@@ -191,6 +200,8 @@ function outline(top, number) {
     thing(frame.key(node.backendDOMNodeId), {
       kind,
       name: name || (to ? '' : info.hint ? '? ' + info.hint : ''),
+      // What it said when it was read. By the time it is used it may say something else.
+      said: one(node.name?.value).trim(),
       value,
       state,
       to

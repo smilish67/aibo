@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { createPortal } from 'react-dom'
 import { FilePlus2, FileText, Globe, Paperclip, Search, SquareTerminal } from 'lucide-react'
 import type { AgentChoice, BoardCard, Tab } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { AgentIcon, Favicon } from './agent-icon'
 import { agentLabel, usePC } from './machine'
 import { useAreas } from './areas'
@@ -58,31 +59,33 @@ export function PlusMenu({
       .filter((m) => m.id === current.host || /^(local|wsl:[a-zA-Z0-9._-]+)$/.test(m.id))
     const many = shells.length > 1
     const make = [
-      act('web', '웹 브라우저', <Globe />, () => create.web()),
+      act('web', tr('Web browser'), <Globe />, () => create.web()),
       ...(runs
         ? shells.map((m) =>
             act(
               'shell/' + m.id,
-              many ? '터미널 · ' + (m.id === 'local' ? 'PowerShell' : m.name) : '터미널',
+              many
+                ? tr('Terminal · {note}', { note: m.id === 'local' ? 'PowerShell' : m.name })
+                : tr('Terminal'),
               <SquareTerminal />,
               () =>
                 create.terminal(
                   m.id === current.host ? { agent: 'shell' } : { agent: 'shell', model: m.id },
-                  many ? (m.id === 'local' ? 'PowerShell' : m.name) : '터미널'
+                  many ? (m.id === 'local' ? 'PowerShell' : m.name) : tr('Terminal')
                 )
             )
           )
         : !localReview && writable
           ? [
-              act('shell', '터미널', <SquareTerminal />, () =>
-                create.terminal({ agent: 'shell' }, '터미널')
+              act('shell', tr('Terminal'), <SquareTerminal />, () =>
+                create.terminal({ agent: 'shell' }, tr('Terminal'))
               )
             ]
           : []),
       ...(writable
         ? [
-            act('document', '새 문서', <FilePlus2 />, create.document),
-            act('file', '파일 가져오기', <Paperclip />, create.file)
+            act('document', tr('New document'), <FilePlus2 />, create.document),
+            act('file', tr('Import a file'), <Paperclip />, create.file)
           ]
         : [])
     ]
@@ -105,7 +108,9 @@ export function PlusMenu({
       url &&
       act(
         'go',
-        direct ? url.replace(/^https?:\/\//, '') : '‘' + query.trim() + '’ 웹에서 찾기',
+        direct
+          ? url.replace(/^https?:\/\//, '')
+          : tr('Search the web for “{query}”', { query: query.trim() }),
         direct ? <Globe /> : <Search />,
         () => create.web(url)
       )
@@ -114,7 +119,7 @@ export function PlusMenu({
       ...tabs
         .filter((t) => has(t.title))
         .slice(0, 5)
-        .map((t) => act('tab/' + t.id, t.title, icon(t), () => create.tab(t.id), '열린 탭')),
+        .map((t) => act('tab/' + t.id, t.title, icon(t), () => create.tab(t.id), tr('Open tabs'))),
       ...[...make, ...agents].filter((i) => has(i.label)),
       ...cards
         .filter(
@@ -182,7 +187,7 @@ export function PlusMenu({
     <div
       className="desktop-menu plus-menu"
       role="dialog"
-      aria-label="새 탭"
+      aria-label={tr('New tab')}
       ref={box}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return
@@ -202,8 +207,8 @@ export function PlusMenu({
         <input
           value={query}
           onChange={(e) => search(e.target.value)}
-          placeholder="주소, 탭, 문서 찾기"
-          aria-label="새 탭에서 찾기"
+          placeholder={tr('Address, tab or document')}
+          aria-label={tr('Search in a new tab')}
           autoComplete="off"
           spellCheck={false}
         />

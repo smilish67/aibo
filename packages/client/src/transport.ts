@@ -17,6 +17,7 @@ import {
   AssistantSubject,
   type InstructionResult
 } from '@aibo/protocol'
+import { language, tr } from '@aibo/words'
 
 export class RequestError extends Error {
   constructor(
@@ -32,6 +33,20 @@ function sameOrigin(path: string) {
   if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) throw Error('Invalid route')
   return url
 }
+/** Answers of Aibo that are still on their way to this page. */
+let answers = 0
+/** Somebody chose another language, here, in another window or at the PC. The page starts anew in it. */
+async function follow(now: string | null) {
+  if (!now || now === language()) return
+  // Once for each. A page from before, kept by the phone, must not go round in circles.
+  if (sessionStorage.getItem('aibo:language') === now) return
+  sessionStorage.setItem('aibo:language', now)
+  // Whoever asked Aibo for it hears her answer to the end.
+  const speaking = () => document.documentElement.hasAttribute('data-speaking')
+  for (let waited = 0; answers || (speaking() && waited < 240); waited += answers ? 0 : 1)
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  location.reload()
+}
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (typeof init.body === 'string' && !headers.has('content-type'))
@@ -43,14 +58,25 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     cache: 'no-store',
     redirect: 'error'
   })
+  void follow(response.headers.get('content-language'))
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
     throw new RequestError(response.status, body?.code ?? 'request_failed', body)
   }
   if (response.status === 204 || response.headers.get('content-length') === '0') return undefined as T
   const id = headers.get('x-aibo-turn')
-  if (id && response.headers.get('content-type')?.startsWith('application/x-ndjson'))
-    return (await streamInstruction(response, id, (status, code) => new RequestError(status, code))) as T
+  if (id && response.headers.get('content-type')?.startsWith('application/x-ndjson')) {
+    answers++
+    try {
+      return (await streamInstruction(
+        response,
+        id,
+        (status, code) => new RequestError(status, code)
+      )) as T
+    } finally {
+      answers--
+    }
+  }
   return response.json() as Promise<T>
 }
 export const workspacePath = (id: string) => '/api/workspaces/' + encodeURIComponent(id)
@@ -74,14 +100,15 @@ const limit = 100
 // Conservative offline filter only. Core remains responsible for access and approval.
 const credentials = [
   /비밀\s*(?:번호|키)|암호|인증\s*(?:번호|코드|키)|토큰|일회용\s*번호|비번/u,
+  /パスワード|パスコード|暗証|認証(?:番号|コード|キー)|確認コード|トークン|秘密鍵|ワンタイム|密码|口令|验证码|校验码|动态码|令牌|密钥|私钥/u,
   /password|passwd|passphrase|passcode|secret|token\b|bearer\b|authorization\b|cookie\s*[:=]|(?:api|access|private)[ _-]?key|\b(?:otp|totp|2fa|mfa)\b|-----BEGIN/iu,
   /\b(?:sk|gh[pousr]|xox[baprs])[-_][\w-]+|github_pat_|AKIA[A-Z\d]{16}|AIza[\w-]{35}|eyJ[\w-]+\.[\w-]+\./iu,
   /:\/\/[^\s/]*@|[?&#](?:code|key|auth|sig|signature|session(?:id)?|x-amz-signature)=/iu
 ]
 const approval = [
-  /git\s+push\b.*(?:--force|-f\b)|\brm\s+-\w*(?:rf|fr)|(?:프로덕션|운영|production|prod)\s*(?:서버\s*)?(?:배포|deploy)|deploy\b.*\b(?:prod|production)\b/iu,
-  /영구\s*삭제|permanently\s+delete|(?:메일|전체\s*공지).{0,32}(?:보내|발송|전송)|send\b.{0,32}\b(?:email|mail|announcement)/iu,
-  /(?:승인|거절)\s*(?:해|처리|요청)|^(?:승인|거절)|\b(?:approve|reject)\b|\/(?:approvals|auth\/2fa)\//iu
+  /git\s+push\b.*(?:--force|-f\b)|\brm\s+-\w*(?:rf|fr)|(?:프로덕션|운영|production|prod)\s*(?:서버\s*)?(?:배포|deploy)|deploy\b.*\b(?:prod|production)\b|本番.{0,16}(?:デプロイ|反映)|(?:部署|发布)到?.{0,8}生产|生产.{0,8}(?:部署|发布)/iu,
+  /영구\s*삭제|permanently\s+delete|(?:메일|전체\s*공지).{0,32}(?:보내|발송|전송)|send\b.{0,32}\b(?:email|mail|announcement)|完全に(?:削除|消去)|(?:永久|彻底)删除|(?:メール|お知らせ).{0,32}(?:送|配信)|(?:发|寄).{0,32}(?:邮件|公告)|(?:邮件|公告).{0,32}发/iu,
+  /(?:승인|거절)\s*(?:해|처리|요청)|^(?:승인|거절|承認|却下|拒否|批准|拒绝)|(?:承認|却下|拒否)(?:して|する|処理)|(?:批准|拒绝)(?:这|该|请求|申请)|\b(?:approve|reject)\b|\/(?:approvals|auth\/2fa)\//iu
 ]
 function sensitive(text: string) {
   // Also check escaped URL parameters, full-width digits and spaced one-time codes.
@@ -394,7 +421,9 @@ export class WorkspaceClient implements AiboClient {
     }
   }
   #storageFailure() {
-    this.#notice('대기열을 저장할 수 없어요. 기기 저장 공간과 브라우저 권한을 확인하세요.')
+    this.#notice(
+      tr("Can't save the queue. Check the storage space of this device and the browser's permissions.")
+    )
   }
   // Failed sends belong to this tab, separate from the shared automatic replay queue.
   #saveFailed(items: FailedInstruction[]) {
@@ -404,7 +433,7 @@ export class WorkspaceClient implements AiboClient {
       if (items.length) globalThis.sessionStorage?.setItem(key, JSON.stringify(items))
       else globalThis.sessionStorage?.removeItem(key)
     } catch {
-      this.#notice('전송 실패 기록을 저장하지 못했어요. 새로고침 전에 확인하세요.')
+      this.#notice(tr("Couldn't record that sending failed. Check it before you reload."))
     }
     for (const fn of this.#watch) fn()
   }
@@ -460,7 +489,7 @@ export class WorkspaceClient implements AiboClient {
     if (this.#retry || this.#stopped || this.state !== 'online') return
     const delay = backoffMs[this.#attempts++]
     if (delay === undefined) {
-      this.#notice('지시를 보내지 못했어요. 대기열에 보관하고 다시 연결되면 전송해요.')
+      this.#notice(tr("Couldn't send it. It is kept and goes out when the connection is back."))
       return
     }
     this.#retry = setTimeout(() => {
@@ -565,7 +594,9 @@ export class WorkspaceClient implements AiboClient {
             // An interrupted POST or a failed acknowledgement write has an unknown outcome.
             // Do not replay it after the server's idempotency cache may have expired.
             this.#notice(
-              '이전 지시의 전송 결과를 확인할 수 없어요. 다시 보내기 전에 프로젝트를 확인하세요.'
+              tr(
+                "Can't tell whether the earlier message arrived. Check the project before sending it again."
+              )
             )
             continue
           }
@@ -625,8 +656,10 @@ export class WorkspaceClient implements AiboClient {
           if (pending && failure) {
             this.#notice(
               failure instanceof RequestError && failure.status === 409
-                ? '대기 중인 지시가 기존 요청과 충돌했어요. 프로젝트에서 처리 결과를 확인하세요.'
-                : '대기 중인 지시를 보내지 못했어요. 프로젝트와 접근 권한을 확인하세요.'
+                ? tr(
+                    'A waiting message clashed with an earlier request. Check the result in the project.'
+                  )
+                : tr("Couldn't send a waiting message. Check the project and your access.")
             )
           }
         }

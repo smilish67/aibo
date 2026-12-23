@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { localDay, timeZone } from '../apps/clock.ts'
@@ -8,7 +9,7 @@ import { localAnswer } from '../desktop/index.ts'
 import { deeds } from './deeds.ts'
 import { dream } from './dream.ts'
 import { questions, scopeOf } from './memory.ts'
-import { enough, strength, vault, type Dream } from './vault.ts'
+import { enough, filename, strength, vault, type Dream } from './vault.ts'
 
 const base = '/api/workspaces/:workspaceId/arcadia/vault'
 const title = z.string().trim().min(1).max(80)
@@ -95,7 +96,7 @@ export function installNights(ctx: Context) {
   /** Rules accepted in the previous version belong to the same memory. */
   async function adopt(a: Actor) {
     const notes = memory(a)
-    if ((await notes.list()).length || (await notes.dreams()).length) return
+    if (await notes.used()) return
     const kept = (await questions(db, scopeOf(a))).filter((q) => q.status === 'accepted')
     for (const q of kept)
       await notes.save(
@@ -149,8 +150,13 @@ export function installNights(ctx: Context) {
     const found = (await notes.dreams()).find((d) => d.date === date)
     if (found?.question?.status !== 'pending') fail(409, 'question_resolved')
     const { note, project, projectId } = found.question
-    if (!(await notes.settle(note.title, decision === 'accept')) && decision === 'accept')
+    // The answer is about the words that were shown, whatever stands under this title by now.
+    if (decision === 'dismiss') await notes.settle(note.title, false, note.body)
+    else {
+      const now = (await notes.list()).find((m) => m.title === filename(note.title))
+      if (now && !now.guess && now.confirmed && now.body !== note.body) fail(409, 'question_resolved')
       await notes.save(note, project && projectId ? { id: projectId, name: project } : undefined, true)
+    }
     found.question.status = decision === 'accept' ? 'accepted' : 'dismissed'
     await notes.saveDream(found)
     return { status: found.question.status }
@@ -172,7 +178,7 @@ export function installNights(ctx: Context) {
   })
   app.post(base + '/archive', async (req) => {
     const a = await auth(req)
-    const gone = await memory(a).archive(z.strictObject({ title }).parse(req.body).title)
+    const gone = await memory(a).forget(z.strictObject({ title }).parse(req.body).title)
     if (!gone) fail(404, 'not_found')
     return { name: gone.name }
   })
@@ -185,7 +191,9 @@ export function installNights(ctx: Context) {
   app.post(base + '/restore', async (req) => {
     const a = await auth(req)
     const { name } = z.strictObject({ name: z.string().min(1).max(200) }).parse(req.body)
-    if (!(await memory(a).restore(name))) fail(404, 'not_found')
+    const done = await memory(a).restore(name)
+    if (!done) fail(404, 'not_found')
+    if (done === 'taken') fail(409, 'memory_exists')
     return {}
   })
   // This takes about a minute, so nobody waits for it. The event says it is done.
@@ -201,17 +209,22 @@ export function installNights(ctx: Context) {
     const notes = memory(a)
     const night = (await notes.dreams()).find((d) => d.date === date)
     if (!night) fail(404, 'not_found')
-    const now = await notes.list()
     for (const change of night.changes.toReversed()) {
-      const current = now.find((m) => m.title === change.title)
+      const current = (await notes.list()).find((m) => m.title === change.title)
+      const id = current?.projectId ?? change.projectId
+      const home = change.was
+        ? (change.was.home ?? undefined)
+        : id
+          ? { id, name: current?.project ?? change.project ?? '' }
+          : undefined
       if (change.seen) {
         if (!current?.guess || current.body !== change.after) continue
-        const { title, projectId, project = '' } = current
+        const { title } = current
         if (change.before === undefined) await notes.archive(title)
         else
           await notes.guess(
-            { title, kind: 'preference', body: change.before, everywhere: !projectId },
-            projectId ? { id: projectId, name: project } : undefined,
+            { title, kind: 'preference', body: change.before, everywhere: !home },
+            home,
             change.seen,
             true
           )
@@ -224,19 +237,14 @@ export function installNights(ctx: Context) {
         await notes.save(
           {
             title: change.title,
-            kind: current?.kind ?? change.kind ?? 'fact',
+            kind: change.was?.kind ?? current?.kind ?? change.kind ?? 'fact',
             body: change.before,
-            everywhere: !(current?.projectId ?? change.projectId)
+            everywhere: !home
           },
-          (current?.projectId ?? change.projectId)
-            ? {
-                id: (current?.projectId ?? change.projectId)!,
-                name: current?.project ?? change.project ?? ''
-              }
-            : undefined
+          home
         )
     }
-    await notes.saveDream({ ...night, changes: [], digest: '되돌렸어요.' })
+    await notes.saveDream({ ...night, changes: [], digest: tr('Undone.') })
     return {}
   })
 }

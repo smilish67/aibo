@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { enableAudio, post, useEars, usePerformance, useSpeech, type ShellProps } from '@aibo/client'
+import {
+  enableAudio,
+  engineSpeaks,
+  post,
+  speaking,
+  useEars,
+  usePerformance,
+  useSpeech,
+  type ShellProps,
+  type Speaking
+} from '@aibo/client'
+import { tr } from '@aibo/words'
 import { updated, useLatest } from './host'
 
-export type Style = {
-  language: 'ko' | 'ja' | 'en'
-  subtitles: 'both' | 'korean' | 'original' | 'off'
-}
 type Health = { engine?: boolean; speaks?: boolean; workerSttReady?: boolean }
 type AudioSession = { type: string }
 const muteKey = 'aibo-muted'
@@ -28,12 +35,12 @@ export function useVoice(
   notify: (text: string) => void
 ) {
   const { client, workspace, character } = props
-  const [style, setStyle] = useState<Style>({ language: 'ko', subtitles: 'both' })
+  const [style, setStyle] = useState(speaking)
   const [health, setHealth] = useState<Health>({})
   const [muted, mute] = useState(() => localStorage.getItem(muteKey) === '1')
   const look = useCallback(async () => {
     const [s, h] = await Promise.all([
-      client.request<Style>(root + '/assistant/speaking').catch(() => undefined),
+      client.request<Speaking>(root + '/assistant/speaking').catch(() => undefined),
       client.request<Health>(root + '/voice/health').catch(() => undefined)
     ])
     if (s) setStyle(s)
@@ -49,14 +56,14 @@ export function useVoice(
   // Her voice takes half a minute to load, and is put away when nobody has spoken for a while. So it
   // is on its way whenever the app is looked at.
   const { engine: installed } = health
-  const foreign = style.language !== 'ko'
+  const own = engineSpeaks(style.language)
   useEffect(() => {
-    if (!installed || !foreign || muted) return
+    if (!installed || !own || muted) return
     const wake = () => void (document.hidden || engine('prepare').catch(() => {}))
     wake()
     document.addEventListener('visibilitychange', wake)
     return () => document.removeEventListener('visibilitychange', wake)
-  }, [installed, foreign, muted, engine])
+  }, [installed, own, muted, engine])
   const audio = useSpeech(workspace.id)
   const performance = usePerformance(
     client,
@@ -137,16 +144,16 @@ export function useVoice(
     if ((await look())?.workerSttReady) return
     stop()
     call(false)
-    notify('PC에서 말을 받아쓸 수 없어요. 키보드의 마이크를 써 주세요.')
+    notify(tr("The PC can't write down speech. Use the microphone on the keyboard."))
   }
-  async function restyle(next: Style) {
+  async function restyle(next: Speaking) {
     const before = style
     setStyle(next)
     try {
       await client.request(root + '/assistant/speaking', updated('PUT', next))
     } catch {
       setStyle(before)
-      return notify('바꾸지 못했어요.')
+      return notify(tr("Couldn't change it."))
     }
     if (next.language !== before.language) performance.interrupt()
   }
@@ -155,6 +162,7 @@ export function useVoice(
     ears,
     health,
     listening,
+    look,
     microphone,
     muted,
     performance,

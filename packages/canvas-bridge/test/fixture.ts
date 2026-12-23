@@ -1,3 +1,4 @@
+import '@aibo/words/test/page'
 import { mountBoard, type BoardHandle, type BoardOptions } from '@aibo/canvas-bridge'
 import { CanvasToAiboEvent, type BoardCard } from '@aibo/protocol'
 const projectId = 'sample'

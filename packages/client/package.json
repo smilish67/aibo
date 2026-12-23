@@ -9,10 +9,11 @@
     "./look.css": "./src/look.css"
   },
   "scripts": {
-    "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts test/*.test.mjs"
+    "test": "node --import tsx --import @aibo/words/test/ko --test --test-concurrency=1 test/*.test.ts test/*.test.mjs"
   },
   "dependencies": {
     "@aibo/protocol": "1.0.0",
+    "@aibo/words": "1.0.0",
     "@pixi/unsafe-eval": "6.5.10",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",

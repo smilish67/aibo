@@ -1,4 +1,5 @@
 import type { Issue } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { post, type WorkspaceClient } from './transport.ts'
 
 // Screens Aibo builds run in closed frames without an origin or a network. One line leads out.
@@ -17,7 +18,10 @@ type Options = {
   open: (target: ViewTarget) => void
   changed: (issue: Issue, undo: () => Promise<unknown>) => void
 }
-const reasons = { closed: '사용자가 직접 눌렀을 때만 할 수 있어요.', unknown: '없는 기능이에요.' }
+const reasons = {
+  closed: tr('This only works when you press it yourself.'),
+  unknown: tr('There is no such function.')
+}
 const send = (method: string, body: object) => ({ method, body: JSON.stringify(body) })
 
 export async function answerView(o: Options, { type, value, pressed }: ViewMessage): Promise<unknown> {

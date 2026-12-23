@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/smilish67/aibo/releases/latest"><img src="docs/brand/get.ko.svg" height="50" alt="Windows용 내려받기"></a>
 </p>
-<p align="center">오픈소스 · 무료 · <a href="#팬이-만든-비공식-프로젝트예요">비공식 팬 프로젝트, 수익 없음</a></p>
+<p align="center">오픈소스 · 무료 · <a href="#예시-캐릭터-안내">예시 캐릭터는 비공식 팬 작업이며 수익이 없어요</a></p>
 
 <!-- DEMO: 영상이 준비되면 아래 <picture>를 바꿔요. 방법은 README.md에 있어요. -->
 <picture>
@@ -83,7 +83,7 @@
 
 1. **내려받기.** [Windows용 ZIP](https://github.com/smilish67/aibo/releases/latest)을 풀고 `Aibo.exe`를 열어요. 서명하지 않은 앱이라 Windows가 한 번 막아요. **추가 정보 → 실행**을 누르면 열려요. 처음에는 1분쯤 걸릴 수 있어요.
 2. **에이전트 로그인.** [AGY](https://antigravity.google/docs/getting-started/?tab=cli)(Google)나 [Codex](https://github.com/openai/codex)(OpenAI) 중 하나를 PC에 깔고 로그인해요. 아이보는 무료이고, 대화와 작업에는 그 계정의 사용량이 들어요.
-3. **말 걸기.** 오른쪽 아래 칸에 “안녕”이라고 써 보세요.
+3. **말 걸기.** 처음에는 영어로 열려요. 첫 화면 아래에서 **한국어**를 고르면 바로 바뀌어요. 그다음 오른쪽 아래 칸에 “안녕”이라고 써 보세요.
 
 <details>
 <summary><b>캐릭터와 목소리 넣기</b></summary>
@@ -95,7 +95,7 @@
 2. **캐릭터 폴더 열기**로 연 폴더에 `runtime` 폴더를 만들고, 모델을 움직이는 파일 세 개를 이 이름 그대로 넣어요. [`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
 3. **활성 캐릭터로 지정**을 눌러요.
 
-목소리는 Windows에 깔린 음성이나 [Piper](https://github.com/OHF-Voice/piper1-gpl) 음성을 골라요. 자세한 순서는 [PC 안내](docs/ux/desktop-pc.md)에 있어요.
+목소리는 Windows에 깔린 음성이나 [Piper](https://github.com/OHF-Voice/piper1-gpl) 음성을 골라요. 자세한 순서는 [PC 안내](docs/ux/desktop-pc.md)(영어)에 있어요.
 
 </details>
 
@@ -131,7 +131,7 @@ npm run dev
 
 | 돼요                                                          | 아직이에요                                                   |
 | ------------------------------------------------------------- | ------------------------------------------------------------ |
-| 한국어, 일본어, 영어로 말하고 자막 보기                       | **마이크**로 말하려면 받아쓰기를 따로 깔아야 해요            |
+| 한국어, 영어, 일본어, 중국어로 쓰고 말하고 자막 보기          | **마이크**로 말하려면 받아쓰기를 따로 깔아야 해요            |
 | 내 Live2D 캐릭터와 목소리로 바꾸기                            | 다른 **Windows 프로그램**은 시험용 프로그램으로만 확인했어요 |
 | 조사, 문서, 이슈, 터미널, 웹을 한 화면에서                    | **진짜 아이폰**에서는 아직 시험하지 못했어요                 |
 | 웹과 다른 프로그램 대신 쓰기. 되돌릴 수 없는 일은 먼저 물어요 | 첫마디까지 보통 **4~9초** 걸려요                             |
@@ -146,18 +146,20 @@ npm run dev
   <img src="docs/brand/how.ko.svg" width="100%" alt="나와 아이폰이 아이보와 이야기하고, 아이보가 캔버스, 터미널, 웹, 기억을 쓴다.">
 </picture>
 
-Electron 앱이 PC 안에서 서버(Node, SQLite)를 함께 띄우고, 모델은 이미 깔린 CLI로 이어요. 아이보는 세션 하나를 이어 가면서 사람이 쓰는 화면을 같은 도구로 써요. [방향](docs/direction.md) · [구조](docs/interfaces.md) · [확인한 것](docs/ux/verification.md)
+Electron 앱이 PC 안에서 서버(Node, SQLite)를 함께 띄우고, 모델은 이미 깔린 CLI로 이어요. 아이보는 세션 하나를 이어 가면서 사람이 쓰는 화면을 같은 도구로 써요. [방향](docs/direction.md) · [구조](docs/interfaces.md) · [확인한 것](docs/ux/verification.md) (영어)
 
-## 팬이 만든 비공식 프로젝트예요
+## 예시 캐릭터 안내
+
+아이보는 누구나 자기 캐릭터를 쓸 수 있는 오픈소스 앱이에요. 소니의 로봇 aibo와는 관계없어요.
 
 > [!IMPORTANT]
-> **공식이 아니에요.** 아이보는 STEINS;GATE의 아마데우스를 좋아하는 사람이 만들었어요. MAGES., Nitroplus를 비롯한 권리자와 관계가 없고, 허락이나 승인을 받지도 않았어요. 소니의 로봇 aibo와도 관계없어요.
+> **비공식 팬 작업이에요.** 예시 캐릭터인 STEINS;GATE의 아마데우스(마키세 크리스)는 팬이 구현했어요. MAGES., Nitroplus를 비롯한 권리자와 관계가 없고, 허락이나 승인을 받지 않았어요.
 >
-> **수익이 없어요.** 판매도, 광고도, 후원도 받지 않아요.
+> **이 캐릭터로 수익을 얻지 않아요.** 판매나 광고를 하지 않고 후원도 받지 않아요.
 >
 > **캐릭터는 권리자의 것이에요.** STEINS;GATE ©MAGES./NITRO PLUS. 이 코드의 라이선스는 작품의 이름과 캐릭터에 적용되지 않아요. 캐릭터와 목소리 파일은 나눠 드리지 않아요.
 >
-> **문제가 되면 내려요.** 권리자가 요청하면 바로 고치거나 내릴게요. [이슈](https://github.com/smilish67/aibo/issues)로 알려 주세요.
+> **권리자가 요청하면** 이 캐릭터의 사용과 배포를 즉시 멈출게요. 아이보 앱은 계속 개발하고 배포해요. [이슈](https://github.com/smilish67/aibo/issues)로 알려 주세요.
 
 ## 라이선스와 고마운 프로젝트
 

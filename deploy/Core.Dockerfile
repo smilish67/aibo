@@ -21,12 +21,14 @@ COPY package.json package-lock.json ./
 COPY apps/core/package.json apps/core/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/adapters/package.json packages/adapters/
-RUN npm ci --omit=dev --workspace=@aibo/core --workspace=@aibo/protocol --workspace=@aibo/adapters --no-fund --no-audit && npm cache clean --force
+COPY packages/words/package.json packages/words/
+RUN npm ci --omit=dev --workspace=@aibo/core --workspace=@aibo/protocol --workspace=@aibo/adapters --workspace=@aibo/words --no-fund --no-audit && npm cache clean --force
 RUN node_modules/.bin/playwright install --with-deps --only-shell chromium \
     && find /var/lib/apt/lists -type f -delete
 COPY apps/core apps/core
 COPY packages/protocol packages/protocol
 COPY packages/adapters packages/adapters
+COPY packages/words packages/words
 COPY --from=shell /aibo/apps/desktop/dist apps/desktop/dist
 COPY --from=shell /aibo/apps/mobile/dist apps/mobile/dist
 RUN mkdir -p /data/characters /data/arcadia && chown -R node:node /data

@@ -1,7 +1,9 @@
 import { CronExpressionParser } from 'cron-parser'
 import type { FastifyInstance } from 'fastify'
 
-export const timeZone = () => process.env.AIBO_TIMEZONE || 'Asia/Seoul'
+/** Where the person is: on their PC what the PC says, on a server what is set there. */
+export const timeZone = () =>
+  process.env.AIBO_TIMEZONE || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 export function localDay(now: Date) {
   return new Intl.DateTimeFormat('sv-SE', {

@@ -15,6 +15,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, CornerDownLeft, Link2, Maximize2, Plus, X } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Overlay, write } from '../shared.tsx'
 import { Alert, Pop, usePlane } from './context.tsx'
 import { changed, useHandoff } from './drafts.ts'
@@ -103,9 +104,9 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
       <small>{prefix}</small>
       <input
         autoComplete="off"
-        aria-label="빠른 제목"
+        aria-label={tr('Quick title')}
         aria-invalid={!!error}
-        placeholder="이슈 제목"
+        placeholder={tr('Issue title')}
         readOnly={busy}
         value={name}
         onChange={(e) => {
@@ -119,7 +120,7 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
       <button
         type="button"
         disabled={busy}
-        aria-label="작성 창으로 전환"
+        aria-label={tr('Open the full form')}
         onClick={() => {
           reset()
           c.edit({ project, seed: { ...seed, title: name }, fromQuick: true })
@@ -127,7 +128,7 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
       >
         <Maximize2 />
       </button>
-      <button disabled={busy} aria-label="빠른 추가 저장">
+      <button disabled={busy} aria-label={tr('Save quick issue')}>
         <CornerDownLeft />
       </button>
       {error && <small role="alert">{error}</small>}
@@ -139,10 +140,10 @@ export function QuickAdd({ seed = {}, projectId }: { seed?: Patch; projectId?: s
         identity.current = crypto.randomUUID()
         setIsOpen(true)
       }}
-      title={prefix + '에 빠른 추가'}
+      title={tr('Quick add to {prefix}', { prefix })}
     >
       <Plus />
-      빠른 추가
+      {tr('Quick add')}
     </button>
   )
 }
@@ -152,7 +153,7 @@ export function Created() {
   return (
     <div className="pl-toast" role="status">
       <Check />
-      {success || '이슈 생성됨'}
+      {success || tr('Issue created')}
       {undo && (
         <button
           onClick={() => {
@@ -160,20 +161,20 @@ export function Created() {
             undo.run()
           }}
         >
-          실행 취소
+          {tr('Undo')}
         </button>
       )}
       {r && !undo && (
         <>
-          <button onClick={() => copy(link(r))} aria-label="새 이슈 링크 복사">
+          <button onClick={() => copy(link(r))} aria-label={tr('Copy link to the new issue')}>
             <Link2 />
-            링크 복사
+            {tr('Copy link')}
           </button>
-          <button onClick={() => copy(r.issueKey)} title="식별번호 복사">
+          <button onClick={() => copy(r.issueKey)} title={tr('Copy number')}>
             {r.issueKey}
           </button>
           <a href={link(r)} target="_blank" rel="noopener noreferrer">
-            열기
+            {tr('Open')}
             <ArrowUpRight />
           </a>
         </>
@@ -183,7 +184,7 @@ export function Created() {
           toast(undefined)
           notify('')
         }}
-        aria-label="알림 닫기"
+        aria-label={tr('Close notice')}
       >
         <X />
       </button>
@@ -302,7 +303,10 @@ export function IssueForm({ initial }: { initial: Editor }) {
     setBusy(false)
   }
   return (
-    <Overlay title={editId ? '이슈 수정' : accept ? '접수 수락' : '새 이슈'} close={close}>
+    <Overlay
+      title={editId ? tr('Edit issue') : accept ? tr('Accept request') : tr('New issue')}
+      close={close}
+    >
       <Alert />
       <form
         className="pl-form"
@@ -328,9 +332,9 @@ export function IssueForm({ initial }: { initial: Editor }) {
           data-autofocus
           ref={issueTitleRef}
           className="pl-title"
-          aria-label="제목"
+          aria-label={tr('Title')}
           name="title"
-          placeholder="이슈 제목"
+          placeholder={tr('Issue title')}
           value={title}
           aria-invalid={!!error && attempted}
           onChange={(e) => set({ title: e.target.value })}
@@ -340,7 +344,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
         <div className="pl-wrap">
           {c.catalog.projects.length > 1 && (
             <select
-              aria-label="프로젝트"
+              aria-label={tr('Project')}
               value={project}
               disabled={!!editId || !!accept || !!c.scope || !!draftId}
               onChange={(e) => {
@@ -359,20 +363,23 @@ export function IssueForm({ initial }: { initial: Editor }) {
             </select>
           )}
           <select
-            aria-label="상태"
+            aria-label={tr('Status')}
             value={data.stateId ?? library.states[0]?.id}
             onChange={(e) => set({ stateId: e.target.value })}
           >
             <Options items={library.states} />
           </select>
           <select
-            aria-label="우선순위"
+            aria-label={tr('Priority')}
             value={data.priority ?? 'none'}
             onChange={(e) => set({ priority: e.target.value as Row['priority'] })}
           >
             <Options items={priorityOptions} />
           </select>
-          <Pop label="담당자" trigger={'담당자 ' + (data.assigneeIds?.length || '＋')}>
+          <Pop
+            label={tr('Assignees')}
+            trigger={tr('Assignees {note}', { note: data.assigneeIds?.length || '＋' })}
+          >
             {() => (
               <Multi
                 items={c.catalog.people}
@@ -382,7 +389,10 @@ export function IssueForm({ initial }: { initial: Editor }) {
             )}
           </Pop>
           {!!library.labels.length && (
-            <Pop label="라벨" trigger={'라벨 ' + (data.labelIds?.length || '＋')}>
+            <Pop
+              label={tr('Labels')}
+              trigger={tr('Labels {note}', { note: data.labelIds?.length || '＋' })}
+            >
               {() => (
                 <Multi
                   items={library.labels}
@@ -394,10 +404,10 @@ export function IssueForm({ initial }: { initial: Editor }) {
           )}
         </div>
         <details open={!!data.parentId || !!data.startDate || !!data.dueDate || !!dates}>
-          <summary>일정 및 추가 속성</summary>
+          <summary>{tr('Dates and more')}</summary>
           <div className="aw-form">
             <label>
-              시작일
+              {tr('Start date')}
               <input
                 type="date"
                 value={data.startDate ?? ''}
@@ -405,7 +415,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
               />
             </label>
             <label>
-              마감일
+              {tr('Due date')}
               <input
                 type="date"
                 value={data.dueDate ?? ''}
@@ -414,40 +424,40 @@ export function IssueForm({ initial }: { initial: Editor }) {
             </label>
             {dates && (
               <small role="alert" className="aw-wide">
-                마감일은 시작일보다 빠를 수 없어요.
+                {tr("The due date can't be before the start date.")}
               </small>
             )}
             {!!library.settings.cycles && (
               <label>
-                사이클
+                {tr('Cycle')}
                 <select
                   value={data.cycleId ?? ''}
                   onChange={(e) => set({ cycleId: e.target.value || null })}
                 >
-                  <option value="">없음</option>
+                  <option value="">{tr('None')}</option>
                   <Options items={library.cycles} />
                 </select>
               </label>
             )}
             {!!library.settings.modules && (
               <label>
-                모듈
+                {tr('Module')}
                 <select
                   value={data.moduleId ?? ''}
                   onChange={(e) => set({ moduleId: e.target.value || null })}
                 >
-                  <option value="">없음</option>
+                  <option value="">{tr('None')}</option>
                   <Options items={library.modules} />
                 </select>
               </label>
             )}
             <label className="aw-wide">
-              상위 이슈
+              {tr('Parent issue')}
               <select
                 value={data.parentId ?? ''}
                 onChange={(e) => set({ parentId: e.target.value || null })}
               >
-                <option value="">없음</option>
+                <option value="">{tr('None')}</option>
                 <Options items={candidates} />
               </select>
             </label>
@@ -457,15 +467,19 @@ export function IssueForm({ initial }: { initial: Editor }) {
           {!accept && !editId && (
             <label>
               <input type="checkbox" checked={createMore} onChange={() => setCreateMore(!createMore)} />{' '}
-              연속 작성
+              {tr('Create another')}
             </label>
           )}
           <div className="pl-spacer" />
           <button type="button" onClick={close}>
-            취소
+            {tr('Cancel')}
           </button>
           <button className="aw-primary" disabled={busy} title="Ctrl / ⌘ Enter">
-            {editId ? '변경사항 저장' : accept ? '수락 및 생성' : '이슈 생성'}
+            {editId
+              ? tr('Save changes§issue')
+              : accept
+                ? tr('Accept and create')
+                : tr('Create issue§form')}
           </button>
         </footer>
       </form>

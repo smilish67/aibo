@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { install as installStaticShaders } from '@pixi/unsafe-eval'
 import type { CharacterManifest } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { workspacePath } from './transport.ts'
 import { AnimationClock } from './animation-clock.ts'
 import { createPortraitMotion, type PortraitInput, type Rig } from './portrait-motion.ts'
@@ -277,7 +278,7 @@ export function Portrait(props: PortraitProps) {
       {m && props.studioPreview && (
         <iframe
           ref={preview}
-          title={m.displayName + ' 미리보기'}
+          title={tr('Preview of {displayName}', { displayName: m.displayName })}
           tabIndex={-1}
           style={{ display: 'block', width: '100%', height: '100%', border: 0, pointerEvents: 'none' }}
         />
@@ -304,10 +305,10 @@ export function Portrait(props: PortraitProps) {
           role="status"
         >
           {!m
-            ? '캐릭터 제작소에서 동료를 선택하세요'
+            ? tr('Choose a companion in the character studio')
             : error
-              ? '모델과 Live2D 런타임을 확인하세요'
-              : m.displayName + ' 불러오는 중'}
+              ? tr('Check the model and the Live2D runtime')
+              : tr('Loading {displayName}', { displayName: m.displayName })}
         </span>
       )}
     </div>

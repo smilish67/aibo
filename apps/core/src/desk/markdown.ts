@@ -13,6 +13,8 @@ import { gfmStrikethroughCjkFriendly } from 'micromark-extension-cjk-friendly-gf
 import { gfmTable } from 'micromark-extension-gfm-table'
 import { gfmTaskListItem } from 'micromark-extension-gfm-task-list-item'
 import * as Y from 'yjs'
+import { tr, word } from '@aibo/words'
+import { start } from '@aibo/words/start'
 
 type Style = { bold?: true; italic?: true; strike?: true; code?: true; link?: string }
 export type Run = { insert: string; attributes?: Style }
@@ -647,22 +649,22 @@ function standIn(block: Block): Extract<Piece, { kind: 'paragraph' }> | undefine
     const type = kind === 'paragraph' ? String(block.get('prop:type') ?? 'text') : 'text'
     return label ? { kind: 'paragraph', type, runs: [{ insert: label }], children: [] } : undefined
   }
-  const name = '[' + (names[kind] ?? kind) + (label && ': ' + label) + ']'
+  const name = '[' + (names[kind] ? tr(names[kind]) : kind) + (label && ': ' + label) + ']'
   return { kind: 'paragraph', type: 'text', runs: [{ insert: name }], children: [] }
 }
 const names: Record<string, string> = {
-  image: '이미지',
-  attachment: '파일',
-  database: '데이터베이스',
-  bookmark: '링크',
-  'embed-linked-doc': '문서',
-  'embed-synced-doc': '문서'
+  image: word('Picture'),
+  attachment: word('File'),
+  database: word('Database'),
+  bookmark: word('Link'),
+  'embed-linked-doc': word('Document'),
+  'embed-synced-doc': word('Document')
 }
 const prose = (value: Y.Text) =>
   value
     .toDelta()
     .map((part: { insert: unknown; attributes?: { reference?: unknown } }) =>
-      part.attributes?.reference || typeof part.insert !== 'string' ? '문서 참조' : part.insert
+      part.attributes?.reference || typeof part.insert !== 'string' ? tr('Linked document') : part.insert
     )
     .join('')
 
@@ -778,11 +780,14 @@ function common(a: string[], b: string[]) {
   return pairs
 }
 
-/** Decoding saved bytes belongs off the request thread. See snapshots.ts. */
+/** Decoding saved bytes belongs off the request thread. See snapshots.ts. A thread knows no
+ * language of its own, so each job says in which one a picture or a file is named. */
 export const decoder = new URL(import.meta.url)
 if (parentPort && workerData?.operation === 'read-document') {
   const port = parentPort
-  port.on('message', ({ data, limit }: { data: Uint8Array; limit?: number }) => {
+  type Job = { data: Uint8Array; limit?: number; language: string }
+  port.on('message', async ({ data, limit, language }: Job) => {
+    await start(language)
     const doc = new Y.Doc({ gc: false })
     let markdown: string | undefined
     try {

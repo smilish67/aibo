@@ -19,6 +19,7 @@ async function mountChannels(page, projectId) {
         load: (id) =>
           id === entry
             ? `
+        import '@aibo/words/test/page'
         import { createElement } from 'react'
         import { createRoot } from 'react-dom/client'
         import { ChannelsView } from '@aibo/work-ui'
@@ -43,17 +44,14 @@ async function mountChannels(page, projectId) {
     build: { write: false, rollupOptions: { input: entry } }
   })
   const script = await page.locator('script[type=module][src]').first().getAttribute('src')
-  const style = await page.locator('link[rel=stylesheet]').first().getAttribute('href')
+  // The app's own entry loads its styles together with the rest of the app, so this one brings them.
+  const look =
+    output.find((x) => x.fileName.endsWith('.css')).source + 'body{margin:0}#root{height:100dvh}'
+  const dress = `document.head.append(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(look)} }))\n`
   await page.route(new URL(script, page.url()).href, (route) =>
     route.fulfill({
       contentType: 'text/javascript',
-      body: output.find((x) => x.isEntry).code
-    })
-  )
-  await page.route(new URL(style, page.url()).href, (route) =>
-    route.fulfill({
-      contentType: 'text/css',
-      body: output.find((x) => x.fileName.endsWith('.css')).source + 'body{margin:0}#root{height:100dvh}'
+      body: dress + output.find((x) => x.isEntry).code
     })
   )
   await page.goto(new URL(page.url()).origin)

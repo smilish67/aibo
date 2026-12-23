@@ -2,6 +2,7 @@ import { createContext, Fragment, useContext, useEffect, useState } from 'react'
 import { Folder, FolderOpen, GitBranch, Plus, PanelTop, FolderPlus } from 'lucide-react'
 import { post, projectPath, type ShellProps } from '@aibo/client'
 import type { FolderSelection, ProjectArea } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { Dialog, Entry, failure, localReview, useHost, useResource } from './shared'
 import { FolderPicker, HostSelect, usePC } from './machine'
 import { SessionList } from './sessions'
@@ -10,7 +11,7 @@ export const scopeKey = (project: string, area: string) =>
   area === 'main' ? project : project + '|' + area
 const main: ProjectArea = {
   id: 'main',
-  name: '기본',
+  name: tr('Main'),
   host: 'local',
   kind: 'managed',
   folder: null,
@@ -128,19 +129,32 @@ export function Workspaces({
   const rows = all.length > 1 ? all : []
   async function reveal(row: ProjectArea) {
     const ok = await window.aiboPC?.revealArea(workspace.id, project, row.id).catch(() => false)
-    if (!ok) notify('작업 폴더를 열 수 없어요. 폴더 위치를 확인하세요.')
+    if (!ok) notify(tr("Can't open the working folder. Check where it is."))
   }
   return (
-    <div className="pc-areas" role="group" aria-label="프로젝트 작업공간" data-single={!rows.length}>
+    <div
+      className="pc-areas"
+      role="group"
+      aria-label={tr('Work areas of the project')}
+      data-single={!rows.length}
+    >
       {!mini && !rows.length && !errors[project] && (
         <div className="pc-tools">
           {all[0]?.folder && window.aiboPC && (
-            <button title="폴더 열기" aria-label="폴더 열기" onClick={() => void reveal(all[0])}>
+            <button
+              title={tr('Open folder')}
+              aria-label={tr('Open folder')}
+              onClick={() => void reveal(all[0])}
+            >
               <FolderOpen />
             </button>
           )}
           {writable && (
-            <button title="작업공간 추가" aria-label="작업공간 추가" onClick={() => show(true)}>
+            <button
+              title={tr('Add work area')}
+              aria-label={tr('Add work area')}
+              onClick={() => show(true)}
+            >
               <Plus />
             </button>
           )}
@@ -148,11 +162,11 @@ export function Workspaces({
       )}
       {!mini && (rows.length > 0 || errors[project]) && (
         <div className="d-row">
-          <small>작업공간</small>
+          <small>{tr('Work area')}</small>
           {writable && (
             <button
-              title="작업공간 추가"
-              aria-label="작업공간 추가"
+              title={tr('Add work area')}
+              aria-label={tr('Add work area')}
               className="d-end"
               onClick={() => show(true)}
             >
@@ -168,7 +182,7 @@ export function Workspaces({
           <Fragment key={row.id}>
             <div className="pc-area">
               <button
-                aria-label={row.name + ' 작업공간'}
+                aria-label={tr('Work area {name}', { name: row.name })}
                 title={[row.name, host, row.folder].filter(Boolean).join(' · ')}
                 onClick={() => {
                   choose(project, row.id)
@@ -185,7 +199,10 @@ export function Workspaces({
                 )}
               </button>
               {!mini && row.folder && window.aiboPC && (
-                <button title={row.name + ' 폴더 열기'} onClick={() => void reveal(row)}>
+                <button
+                  title={tr('Open the folder of {name}', { name: row.name })}
+                  onClick={() => void reveal(row)}
+                >
                   <FolderOpen />
                 </button>
               )}
@@ -196,13 +213,13 @@ export function Workspaces({
       })}
       {!rows.length && <SessionList project={project} mini={mini} />}
       {mini && writable && rows.length > 0 && (
-        <button title="작업공간 추가" aria-label="작업공간 추가" onClick={() => show(true)}>
+        <button title={tr('Add work area')} aria-label={tr('Add work area')} onClick={() => show(true)}>
           <FolderPlus />
         </button>
       )}
       {errors[project] && (
         <button title={errors[project]} onClick={reload}>
-          다시 읽기
+          {tr('Read again')}
         </button>
       )}
       {adding && (
@@ -230,9 +247,9 @@ function AreaDialog({ project, done, close }: { project: string; done: () => voi
     localReview && status ? projectPath(workspace.id, project) + '/areas/' + from + '/info' : undefined
   )
   return (
-    <Dialog title="작업공간 추가" close={close}>
+    <Dialog title={tr('Add work area')} close={close}>
       <Entry
-        label="추가"
+        label={tr('Add')}
         submit={async (data) => {
           await add(project, {
             name: String(data.get('name')).trim(),
@@ -245,32 +262,36 @@ function AreaDialog({ project, done, close }: { project: string; done: () => voi
         }}
       >
         <label>
-          작업공간 이름
+          {tr('Name of the work area')}
           <input name="name" required maxLength={200} autoFocus />
         </label>
-        <small>프로젝트 홈과 문서는 공유해요. 파일과 탭, 세션은 여기서 따로 관리해요.</small>
+        <small>
+          {tr(
+            'The project home and documents are shared. Files, tabs and sessions are kept separately here.'
+          )}
+        </small>
         {status && (
           <>
             <div className="pc-cats">
               <button type="button" aria-pressed={kind === 'managed'} onClick={() => type('managed')}>
                 <Folder />
-                폴더
+                {tr('Folder')}
               </button>
               <button type="button" aria-pressed={kind === 'git'} onClick={() => type('git')}>
                 <GitBranch />
-                Git 워크트리
+                {tr('Git worktree')}
               </button>
             </div>
             {kind === 'managed' ? (
               <>
                 <FolderPicker value={picked} change={pick} />
-                {!picked && <small>비워 두면 아이보가 전용 폴더를 만들어요.</small>}
+                {!picked && <small>{tr('Leave it empty and Aibo makes a folder for it.')}</small>}
                 {status.machines.length > 1 && <HostSelect value={host} change={setHost} />}
               </>
             ) : (
               <>
                 <label>
-                  기준 작업공간
+                  {tr('Based on')}
                   <select value={from} onChange={(e) => source(e.target.value)}>
                     {list(project)
                       .filter((r) => r.folder)
@@ -283,14 +304,14 @@ function AreaDialog({ project, done, close }: { project: string; done: () => voi
                 </label>
                 <small>
                   {info.data?.branch
-                    ? '현재 브랜치 · ' + info.data.branch
+                    ? tr('Current branch · {branch}', { branch: info.data.branch })
                     : info.data
-                      ? '기준 폴더에 커밋이 있는 Git 저장소가 필요해요.'
-                      : '저장소 확인 중…'}
+                      ? tr('The folder it is based on has to be a Git repository with a commit.')
+                      : tr('Checking the repository…')}
                 </small>
                 <label>
-                  새 브랜치 이름 (선택)
-                  <input name="branch" maxLength={120} placeholder="자동 생성" />
+                  {tr('New branch name (optional)')}
+                  <input name="branch" maxLength={120} placeholder={tr('Created for you')} />
                 </label>
               </>
             )}

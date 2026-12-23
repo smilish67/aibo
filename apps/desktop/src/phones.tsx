@@ -11,6 +11,8 @@ import {
 import { Bell, Copy, Plus, RefreshCw, Smartphone } from 'lucide-react'
 import { encode } from 'uqr'
 import { post } from '@aibo/client'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { failure, Group, localReview, Status, updated, useHost } from './shared'
 import './phones.css'
 
@@ -84,7 +86,7 @@ export function PhoneStore({ children }: { children: ReactNode }) {
         void client
           .request(root + '/devices/' + encodeURIComponent(phone.id), { method: 'DELETE' })
           .then(
-            () => notify(phone.name + ' 연결을 끊었어요'),
+            () => notify(tr('Disconnected {name}', { name: phone.name })),
             (e) => notify(failure(e))
           )
           .finally(() => void read()),
@@ -110,13 +112,11 @@ export function Notices({ children }: { children: ReactNode[] }) {
       {knocks.map((k) => (
         <div className="d-toast ph-knock" role="alert" key={k.id}>
           <Smartphone size={17} />
-          <span>
-            {k.name}에 <b>{k.number}</b> 보이나요?
-          </span>
+          <span>{rich('Does {name} show {number}?', { name: k.name, number: <b>{k.number}</b> })}</span>
           <button className="ph-yes" onClick={() => store!.answer(k.id, true)}>
-            네, 연결하기
+            {tr('Yes, connect')}
           </button>
-          <button onClick={() => store!.answer(k.id, false)}>아니요</button>
+          <button onClick={() => store!.answer(k.id, false)}>{tr('No')}</button>
         </div>
       ))}
     </div>
@@ -134,7 +134,7 @@ function Code({ text }: { text: string }) {
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
       role="img"
-      aria-label="연결 QR 코드"
+      aria-label={tr('QR code to connect')}
     >
       <path d={path} />
     </svg>
@@ -173,24 +173,26 @@ function Connect({ state }: { state: Phones }) {
       </div>
       <ol>
         <li>
-          <b>휴대폰에 Tailscale 켜기</b>
-          {!state.near && <small>App Store에서 받아 이 PC와 같은 계정으로 로그인하세요.</small>}
+          <b>{tr('Turn on Tailscale on the phone')}</b>
+          {!state.near && (
+            <small>{tr('Get it from the App Store and log in with the same account as this PC.')}</small>
+          )}
         </li>
         <li>
-          <b>카메라로 QR 비추기</b>
+          <b>{tr('Point the camera at the QR code')}</b>
         </li>
         <li>
-          <b>홈 화면에 추가하기</b>
-          <small>방법은 휴대폰 화면에 나와요.</small>
+          <b>{tr('Add it to the Home Screen')}</b>
+          <small>{tr('The phone shows you how.')}</small>
         </li>
       </ol>
       <button
         className="ph-address"
-        title="주소 복사"
+        title={tr('Copy address')}
         onClick={() =>
           void navigator.clipboard.writeText('https://' + state.address + '/').then(
-            () => notify('주소를 복사했어요'),
-            () => notify('주소를 복사하지 못했어요')
+            () => notify(tr('Copied the address')),
+            () => notify(tr("Couldn't copy the address"))
           )
         }
       >
@@ -204,25 +206,25 @@ function Connect({ state }: { state: Phones }) {
 const troubles: Record<Trouble, { text: string; label?: string; page?: 'tailscale' | 'tailscale-dns' }> =
   {
     missing: {
-      text: '휴대폰과 이 PC를 잇는 Tailscale 앱이 필요해요.',
-      label: 'Tailscale 받기',
+      text: tr('You need the Tailscale app, which links your phone and this PC.'),
+      label: tr('Get Tailscale'),
       page: 'tailscale'
     },
-    off: { text: '이 PC의 Tailscale이 꺼져 있거나 로그인되어 있지 않아요.' },
+    off: { text: tr('Tailscale on this PC is off or not logged in.') },
     https: {
-      text: 'Tailscale 설정에서 HTTPS 인증서를 켜야 해요.',
-      label: '설정 열기',
+      text: tr('HTTPS certificates have to be turned on in the Tailscale settings.'),
+      label: tr('Open settings'),
       page: 'tailscale-dns'
     },
-    failed: { text: 'Tailscale에서 주소를 받지 못했어요.' }
+    failed: { text: tr('Got no address from Tailscale.') }
   }
 
 function since(iso: string) {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
-  if (minutes < 2) return '방금 봄'
-  if (minutes < 60) return minutes + '분 전에 봄'
-  if (minutes < 60 * 24) return Math.round(minutes / 60) + '시간 전에 봄'
-  return Math.round(minutes / 1440) + '일 전에 봄'
+  if (minutes < 2) return tr('Seen just now')
+  if (minutes < 60) return tr('Seen {minutes}m ago', { minutes })
+  if (minutes < 60 * 24) return tr('Seen {round}h ago', { round: Math.round(minutes / 60) })
+  return tr('Seen {round}d ago', { round: Math.round(minutes / 1440) })
 }
 
 export function PhoneSettings() {
@@ -233,7 +235,7 @@ export function PhoneSettings() {
   const count = store?.state?.phones.length ?? 0
   // The new phone is in the list now, and that is what one wants to see.
   useEffect(() => add(false), [count])
-  if (!store) return <p>이 PC의 최초 계정에서 설정할 수 있어요.</p>
+  if (!store) return <p>{tr('The first account of this PC can set this.')}</p>
   const { state, error, refresh, change, remove } = store
   if (!state) return <Status error={error} reload={refresh} />
   const { on, trouble, address, phones, stay } = state
@@ -241,16 +243,16 @@ export function PhoneSettings() {
     return (
       <div className="ph-empty">
         <Smartphone />
-        <h3>휴대폰에서도 아이보와</h3>
-        <p>밖에서도 이야기하고, 확인하고, 이 PC의 작업을 이어 가요.</p>
+        <h3>{tr('Aibo on your phone, too')}</h3>
+        <p>{tr("Talk, check in and carry on the work of this PC while you're out.")}</p>
         <button className="d-primary" onClick={() => change({ on: true })}>
-          켜기
+          {tr('Turn on')}
         </button>
       </div>
     )
   const off = (
     <button className="ph-off" onClick={() => change({ on: false })}>
-      휴대폰 연결 끄기
+      {tr('Turn off the phone connection')}
     </button>
   )
   if (trouble) {
@@ -267,7 +269,7 @@ export function PhoneSettings() {
           )}
           <button onClick={refresh}>
             <RefreshCw />
-            다시 확인
+            {tr('Check again')}
           </button>
         </div>
         <div className="ph-foot">{off}</div>
@@ -278,31 +280,31 @@ export function PhoneSettings() {
     return (
       <div className="ph-empty">
         <Smartphone />
-        <p role="status">휴대폰에서 열 주소를 준비하고 있어요…</p>
+        <p role="status">{tr('Getting the address for your phone ready…')}</p>
       </div>
     )
   return (
     <div className="ph">
       {(more || !phones.length) && <Connect state={state} />}
       {!!phones.length && (
-        <Group title="연결된 휴대폰">
-          <ul aria-label="연결된 휴대폰">
+        <Group title={tr('Connected phones')}>
+          <ul aria-label={tr('Connected phones')}>
             {phones.map((p) => (
               <li key={p.id} data-here={p.here || undefined}>
                 <Smartphone />
                 <span>
                   <b>{p.name}</b>
                   <small>
-                    {p.here ? '지금 보는 중' : since(p.seenAt)}
+                    {p.here ? tr('Looking now') : since(p.seenAt)}
                     {p.notified && (
-                      <Bell size={11} role="img" aria-label="알림 켜짐">
-                        <title>알림 켜짐</title>
+                      <Bell size={11} role="img" aria-label={tr('Notifications on')}>
+                        <title>{tr('Notifications on')}</title>
                       </Bell>
                     )}
                   </small>
                 </span>
-                <button aria-label={p.name + ' 연결 끊기'} onClick={() => remove(p)}>
-                  연결 끊기
+                <button aria-label={tr('Disconnect {name}', { name: p.name })} onClick={() => remove(p)}>
+                  {tr('Disconnect')}
                 </button>
               </li>
             ))}
@@ -310,14 +312,14 @@ export function PhoneSettings() {
           {!more && (
             <button onClick={() => add(true)}>
               <Plus />
-              휴대폰 더 연결하기
+              {tr('Connect another phone')}
             </button>
           )}
         </Group>
       )}
-      <Group note="전원에 꽂혀 있는 동안 이 PC가 잠들지 않아요.">
+      <Group note={tr('This PC stays awake while it is plugged in.')}>
         <label className="ph-stay">
-          <span>창을 닫아도 휴대폰에서 계속 쓰기</span>
+          <span>{tr('Keep it available on the phone when the window is closed')}</span>
           <input
             type="checkbox"
             role="switch"

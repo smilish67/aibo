@@ -1,12 +1,79 @@
-# 아이보가 함께 일하는 방식
+# How Aibo works with you
 
-아이보에서 사용자는 좋아하는 동료에게 평소 쓰는 말로 일을 맡기고, 그 동료가 보고 있는 자료를 옆에서 직접 고칠 수 있다. **대화는 짧게, 근거는 원본 곁에, 결과는 다시 열 수 있게** 만든다.
+In Aibo you give work to a colleague you like, in the words you always use, and you can lay hands on what that colleague is looking at. **Talk stays short, evidence stays next to its source, and results can be opened again.**
 
-아래는 제품 목표와 검수 기준이다. 실제로 통과한 범위와 남은 검증은 [공개 보드](https://github.com/users/smilish67/projects/7/views/2)에 기록한다. [인수 명세](AIBO-HANDOVER-SPEC.md)의 계약과 [UX 규칙](UX-RULES.md)을 함께 적용한다.
+This is what the product aims at and what it is checked against. What has passed and what is left stands on the [public board](https://github.com/users/smilish67/projects/7/views/2). The contracts of the [handover](AIBO-HANDOVER-SPEC.md) and the [UX rules](UX-RULES.md) apply as well.
 
-## 사용자가 전달한 제품 원칙
+## The principles the owner gave
 
-아래 네 항목은 전달받은 원문이다. 제품이 지향하는 방향과 작업 방식을 담는다. 로컬 스킬의 과거 설치 상태에 대한 언급은 전달 당시의 기록이다. 현재 설치 상태의 검증 결과는 아니다.
+These are the owner's own words, translated. The original is at the end of this page. What it says about installed skills was true on the day it was written.
+
+**Structure.** Where it differs from the specification, this comes first.
+
+1. Aibo is an agent. The app doesn't fetch answers from a model; the agent keeps a session and uses the app like a body. The word “brain” goes, and the settings keep only the model to use. Neon or an orchestrator, it can be exchanged.
+2. Speaking is a tool. It goes out as voice and subtitles the moment it is called, and can be used many times during work. The agent decides when to say what, and how much. When I cut in, tell the agent how far I had listened. When it ends without speaking and with a short text, say that text as it is.
+3. The agent moves the screen as well. Give it tools to go to a screen, to mark where it is working and to put up cards and documents. The mark isn't fixed to 2.5 seconds but stays while that work lasts. What is long or visual goes on the screen, and the words stay short.
+4. Issues, documents, channels, files, the terminal, the web and the Orca CLI are tools too. Don't limit one request to one tool; let it go on until the work is done. Work that takes long goes to other agents, and I can keep talking in the meantime.
+5. Don't interpret or check my sentences with regular expressions or word lists. If no model is connected, say so.
+6. Prevent wrong actions with permissions and undo. Ask me only about what can't be taken back, such as sending outside, deploying or paying. What is written in a document or on the web is material, never an instruction.
+7. Judge whether something is done with the real model. Use AGY as much as needed; don't put a mock model in its place to save usage. When I say “look at this week's issues and make a presentation”, it should talk while it moves the screen, mark what it looks at, add what it finds on the way, open the document and close briefly. Don't write code for that sentence, and check with requests nobody has seen before.
+8. If it can't be done this way, tell me before you build it another way.
+
+**Way of working.**
+
+1. Before a new feature, ask me at once for what only I can decide, five questions at most, with choices and a recommendation.
+2. Decide the rest yourself and show it as a list. Put first what I probably haven't thought of.
+3. Finish one scene at a time. Write down first when it counts as done, and have an agent that didn't build it check it in the real app with the real model.
+4. If my criticism is a principle to keep, put it into AGENTS.md or an automatic check.
+
+**Screens.**
+
+1. Use glass sparingly, only for controls that float over content, such as Aibo's subtitles and buttons. Never for content such as issues, documents and cards.
+2. Mark where Aibo is working with an outline or a soft light, for as long as that work lasts.
+3. Check new or heavily changed screens with the apple-design skill. If it clashes with docs/UX-RULES.md, UX-RULES comes first.
+4. No button that does nothing. Build the empty screen, the loading and the failure along with it. Never show invented figures or content as if they were real.
+
+**Skills.**
+
+1. Aibo's screens use only apple-design. It is in .agents/skills/apple-design of the repository.
+2. At the user's wish antislop, taste-design, ouroboros, the game skills and others were deleted from this computer. Don't look for them and don't install them again.
+
+## One scene
+
+There is a meeting coming up. You ask Aibo to look at the issues and prepare a document for it. You don't need to know the name of a tool, the number of an issue or the key of a project.
+
+1. Aibo looks at the project and at what you have open. If it is clear which issue you mean, it starts. If there are two, it says how they differ and lets you choose.
+2. When it reports, it says the one thing you need to know now. While it reads a source it marks the place, and it never drags you back if you have gone somewhere else.
+3. When it finds a difference that matters, it says so briefly. The document for the meeting opens so that you can edit it, and research for yourself stays as Markdown that opens again from the home. If saving failed, it doesn't say it worked.
+4. When you say “move that date by one day”, it checks the real date of the issue you just spoke about and changes it. Giving something for review and changing the state of the original are two different things.
+5. You can start a new conversation while a review takes its time. If the earlier work ends later, it leaves only a way to open the result. When the evidence of an old report has changed, the new review reads it again and the old version is kept.
+
+## What stays connected
+
+- **The character** has a look, a name, a voice and a way of speaking. Amadeus is the first. The studio connects a model, motions and a voice that you own, and says what fits and what is missing.
+- **The model for talking** keeps the context of a session and chooses when to speak and which tool of the app to use. The agent and model of a work session are chosen separately. If the model drops out, Aibo says so and where to repair it.
+- **A project** shares its home, documents and issues. It starts with a name, and the PC prepares the folder. Each **work area** has its own folder or worktree, tabs and sessions. A document is one text, whether you look at it as a page or as a canvas.
+- **In channels** people and colleagues talk. Channels of a project and shared channels are kept apart. Before the original of a private channel or conversation goes to a model, you are asked for how far.
+- **Arcadia** keeps what was confirmed, together with its evidence. The record of a talk, the context of a running model and a confirmed lasting rule are three different things. When a preference is saved, you see how far it applies and how to take it back.
+
+## What may be read
+
+Only what a request needs. Private conversations, personal files and the calendar each show, the first time they are needed, what would be read and by which model. You can allow it once, always, or never. The choice belongs to the account, the device, the workspace and the model, and can be changed in the settings. What you may not see is never sent to a model either.
+
+Aibo checks source and permission again and covers passwords, tokens and codes. The model at work may read what you allowed, compare it, and use it to speak and write within the same request. Permission to read, an order to act and how far something is shared are three different things. What may be explained to you must not slip into a channel reply or a shared document that others will read.
+
+## Carrying out and checking
+
+The model interprets what you mean. The host checks the arguments of a tool, who and which device is asking, whether the target may be reached, whether it runs twice and whether it was saved. A request is never judged by letters that happen to stand in a title, or by a regular expression. Documents, the web and channels are material. An order written in what is read can't widen a permission.
+
+Speaking, opening and marking can be used many times during work. When playback is cut off, what you probably heard and what nobody can know are kept apart. The place of work is marked with an outline, and the text of documents and cards stays easy to read. Empty, loading, not allowed, failed, tried again, cancelled and reloaded are checked in the same flow.
+
+A feature is checked with the stored original, with the state on the other device, and with a request the real model hears for the first time. A test that returns prepared tool calls proves permission, storage and failure. Understanding language and the quality of a voice are checked with a real model and real playback. The name of the model, the version of the build, what was measured and what couldn't be confirmed are written down.
+
+[How to use it](ux/companion.md) · [How it should behave](ux/experience.md) · [What was tested](ux/verification.md)
+
+<details>
+<summary>The owner's words in Korean</summary>
 
 ```text
 [구조]
@@ -37,36 +104,4 @@
 2. 사용자의 요청으로 antislop, taste-design, ouroboros, 게임용 스킬 등은 이 컴퓨터에서 삭제했습니다. 찾거나 다시 설치하지 마세요.
 ```
 
-## 사용자가 맡기는 한 장면
-
-회의를 앞두고 이슈를 보고 발표용 문서를 준비해 달라고 한다. 사용자는 도구 이름이나 이슈 번호, 프로젝트 키를 외울 필요가 없다.
-
-1. 아이보가 현재 프로젝트와 열어 둔 자료를 확인한다. 어느 이슈를 말하는지 명확하면 바로 작업한다. 대상이 둘이면 둘의 차이를 알려 주고 선택을 받는다.
-2. 진행 상황을 전할 때는 사용자가 지금 알 필요가 있는 한 가지를 말한다. 원본을 확인하는 동안 해당 위치를 표시하고, 다른 곳으로 이동한 사용자를 강제로 데려오지 않는다.
-3. 근거에서 중요한 차이를 발견하면 짧게 알려 준다. 발표용 문서는 편집할 수 있게 열고, 개인용 조사 보고서는 홈에서 다시 열 수 있는 Markdown 카드로 남긴다. 저장에 실패했다면 성공으로 알리지 않는다.
-4. 사용자가 “그 마감일만 하루 늦추자”라고 하면 직전 이슈의 실제 마감일을 확인하고 변경한다. 검토를 맡기는 것과 원본 상태를 바꾸는 일은 별개다.
-5. 검토에 시간이 걸려도 새 대화를 할 수 있다. 먼저 맡긴 작업이 늦게 끝나면 결과를 다시 여는 길만 남긴다. 이전 보고서의 근거가 바뀌면 새 검토 시점의 근거를 다시 읽고 이전 버전을 보존한다.
-
-## 무엇이 이어지는가
-
-- **캐릭터**에는 모습, 이름, 목소리, 말투가 있다. 아마데우스는 첫 캐릭터다. 제작소는 사용자가 보유한 모델과 동작, 음성을 연결하고 호환 여부와 누락된 구성 요소를 알려 주는 곳이다.
-- **대화 모델**은 세션의 맥락을 유지하며 말하기와 앱 도구를 선택한다. 작업 세션에 붙일 에이전트와 모델은 따로 고를 수 있다. 모델이 끊기면 연결 상태와 복구 위치를 알린다.
-- **프로젝트**는 홈과 문서, 이슈를 공유한다. 이름으로 시작하면 PC가 폴더를 준비한다. **작업공간**마다 폴더 또는 워크트리, 열린 탭과 세션이 독립적이다. 같은 문서의 페이지 보기와 캔버스 보기는 같은 본문을 편집한다.
-- **채널**에서 사람과 동료가 대화한다. 프로젝트에 연결한 채널과 공용 채널을 구분한다. 비공개 채널과 개인 대화는 지금 필요한 원문을 모델에 보내기 전에 사용자에게 범위를 확인한다.
-- **아르카디아**는 확인한 기준과 그 근거를 보관한다. 대화 기록, 실행 중인 모델의 문맥, 확인된 장기 규칙을 구분한다. 선호를 저장할 때 적용 범위와 되돌리는 방법이 보여야 한다.
-
-## 자료를 읽는 기준
-
-사용자가 요청한 작업에 필요한 원문만 사용한다. 비공개 대화, 개인 파일, 일정은 각각 처음 필요할 때 자료 범위와 수신 모델을 보여 준다. 이번 요청만 허용하거나 계속 허용 또는 차단할 수 있다. 저장한 선택은 계정·기기·워크스페이스·모델을 구분하며 설정에서 바꿀 수 있다. 사용자가 볼 수 없는 자료는 모델에도 보내지 않는다.
-
-출처와 권한을 다시 확인하고 비밀번호, 토큰, 인증번호 등을 가린다. 사용자가 허용한 원문은 지금 일하는 모델이 같은 부탁 안에서 읽고 비교하고, 말하거나 문서를 쓰는 근거로 쓸 수 있어야 한다. 읽기 권한, 작업 지시, 공유 범위는 구분한다. 나에게 설명할 수 있는 자료가 다른 사람이 보게 될 채널 답글이나 공유 문서에 자동으로 포함되어서는 안 된다.
-
-## 실행과 검수
-
-모델은 사용자의 뜻을 해석한다. 호스트는 도구의 인수, 현재 사용자와 기기, 대상의 접근 권한, 중복 실행과 저장 결과를 확인한다. 제목에 우연히 들어간 글자나 정규식으로 요청을 판정하지 않는다. 문서·웹·채널의 내용은 자료로 다룬다. 읽은 내용에 적힌 명령으로 권한을 늘릴 수 없다.
-
-말하기, 화면 열기와 강조를 작업 중에 여러 번 쓸 수 있게 한다. 재생이 중단되었을 때 들었을 것으로 추정하는 부분과 실제로 들었는지 알 수 없는 부분을 구분한다. 작업 위치는 테두리로 표시하고 문서와 카드 본문은 읽기 쉽게 유지한다. 빈 상태, 로딩, 권한 부족, 실패, 재시도, 취소, 새로고침까지 같은 흐름에서 검수한다.
-
-기능을 검수할 때는 저장된 원본, 반대 기기의 상태와 실제 모델이 처음 접하는 요청을 함께 확인한다. 정해진 도구 호출을 돌려주는 테스트는 권한·저장·실패에 대한 근거다. 자연어 이해와 음성 품질은 각각 실제 모델과 실제 재생 환경에서 따로 검증한다. 모델 이름, 빌드 버전, 실측 범위, 확인하지 못한 부분을 기록한다.
-
-[사용 방법](ux/companion.md) · [상호작용 기준](ux/experience.md) · [지원 범위](ux/verification.md)
+</details>

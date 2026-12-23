@@ -118,14 +118,15 @@ test('scrubs before cutting text and excludes credentials, hidden files and priv
     [
       '회의',
       'Bearer sample',
+      'Authorization: Bearer sample',
       'api_key=sample',
       'AWS_SECRET_ACCESS_KEY=sample',
       '{"password":"sample phrase"}',
-      '123456',
+      '인증번호 123456',
       '끝'
     ].join('\n')
   )
-  const boundary = await material('boundary.txt', '글'.repeat(796) + ' 123456')
+  const boundary = await material('boundary.txt', '글'.repeat(790) + ' 인증번호 123456')
   const result = await select(mixed.card, boundary.card)
   const value = String(result[0].payload.summary)
   assert.ok(value.startsWith('회의') && value.includes('[가림]') && value.endsWith('끝'))

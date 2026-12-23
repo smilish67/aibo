@@ -25,6 +25,7 @@ import {
   Trash2
 } from 'lucide-react'
 import type { Issue } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { Overlay, stamp } from '../shared.tsx'
 import { roomMutation, type Chat, type Row, type useFeed } from '../feed.ts'
 import { Avatar, clock, DeliveryNotice, ReplySummary } from './timeline.tsx'
@@ -59,7 +60,7 @@ function Popup({
       ref={ref}
       data-x={x}
       data-y={y}
-      aria-label="메시지 작업"
+      aria-label={tr('Message actions')}
       className="bz-popup"
       onCancel={(e) => {
         e.preventDefault()
@@ -143,7 +144,7 @@ export function MessageItem({
     encodeURIComponent(m.id)
   const owner = m.authorId === p.userId && m.authorType === 'user'
   const allowed = room.canWrite && !m.pending
-  const safe = room.kind === 'public' ? m.contentMd.slice(0, 120) : '비공개 대화'
+  const safe = room.kind === 'public' ? m.contentMd.slice(0, 120) : tr('Private conversation')
   const reactions = new Map<string, string[]>()
   for (const r of m.reactions ?? [])
     reactions.set(r.emoji, [...(reactions.get(r.emoji) ?? []), r.userId])
@@ -188,7 +189,7 @@ export function MessageItem({
       try {
         await navigator.clipboard.writeText(content)
         if (action) dismiss()
-        notify('클립보드에 복사했어요.')
+        notify(tr('Copied to the clipboard.'))
       } catch {
         setManualCopy(content)
         show('copy')
@@ -265,17 +266,19 @@ export function MessageItem({
         {!grouped && (
           <div className="aw-meta">
             <strong>{author}</strong>
-            {m.authorType === 'aibo' && <small>아이보</small>}
+            {m.authorType === 'aibo' && <small>{tr('Aibo')}</small>}
             <time title={stamp(m.createdAt)} dateTime={m.createdAt}>
               {clock(m.createdAt)}
             </time>
-            {m.isPinned && <Pin aria-label="고정됨" />}
-            {m.sharedToChannel && <small>스레드에서 공유</small>}
+            {m.isPinned && <Pin aria-label={tr('Pinned')} />}
+            {m.sharedToChannel && <small>{tr('Shared from a thread')}</small>}
           </div>
         )}
         {m.replyToId && (
           <div className="bz-context">
-            {m.quote ? nameOf(m.quote.authorId) + ' · ' + m.quote.excerpt : '원래 답글을 볼 수 없어요.'}
+            {m.quote
+              ? nameOf(m.quote.authorId) + ' · ' + m.quote.excerpt
+              : tr("You can't see the original reply.")}
           </div>
         )}
         {action === 'edit' && owner && allowed ? (
@@ -283,16 +286,18 @@ export function MessageItem({
         ) : (
           <Markdown text={m.contentMd} />
         )}
-        {m.editedAt && <small title={stamp(m.editedAt)}>수정됨</small>}
+        {m.editedAt && <small title={stamp(m.editedAt)}>{tr('Edited')}</small>}
         {m.pending ? (
           <>
             {m.attachments.map((f) => (
               <small key={f.id} className="bz-file-name">
-                첨부 · {f.filename}
+                {tr('Attachment · {filename}', { filename: f.filename })}
               </small>
             ))}
             {chat.outbox.recovery.temporary.has(m.id) && (
-              <small role="status">이 글은 이 창에서만 보관돼요. 새로고침하면 사라져요.</small>
+              <small role="status">
+                {tr('This text is only kept in this window. Reloading loses it.')}
+              </small>
             )}
             <DeliveryNotice
               row={m}
@@ -309,7 +314,7 @@ export function MessageItem({
               {[...reactions].map(([symbol, ids]) => {
                 const mine = ids.includes(p.userId)
                 const authors = mine ? [p.userId, ...ids.filter((id) => id !== p.userId)] : ids
-                const names = authors.map((id) => (id === p.userId ? '나' : nameOf(id))).join(', ')
+                const names = authors.map((id) => (id === p.userId ? tr('Me') : nameOf(id))).join(', ')
                 return (
                   <button
                     className="bz-reaction"
@@ -329,7 +334,7 @@ export function MessageItem({
                 )
               })}
               {m.authorId === p.userId && m.clientMsgId && feed.waiting.has(m.clientMsgId) && (
-                <small role="status">{companionName} 응답 대기 중…</small>
+                <small role="status">{tr('Waiting for {companionName}…', { companionName })}</small>
               )}
               {hasSummary && (
                 <button className="aw-reply" onClick={reply}>
@@ -347,28 +352,33 @@ export function MessageItem({
         )}
       </div>
       {!m.pending && action !== 'edit' && (
-        <div className="bz-toolbar" role="group" aria-label="빠른 작업">
+        <div className="bz-toolbar" role="group" aria-label={tr('Quick actions')}>
           {allowed && (
             <button
-              title="반응 추가 (R)"
-              aria-label="반응 추가"
+              title={tr('React (R)')}
+              aria-label={tr('React')}
               onClick={(e) => popup(e.currentTarget, 'emoji')}
             >
               <SmilePlus />
             </button>
           )}
           {!root && (
-            <button title="답글 (T)" aria-label={hasSummary ? '스레드 열기' : '답글'} onClick={reply}>
+            <button
+              className="bz-reply"
+              title={tr('Reply (T)')}
+              aria-label={hasSummary ? tr('Open thread') : tr('Reply')}
+              onClick={reply}
+            >
               <MessageSquare />
             </button>
           )}
-          <button title="링크 복사" aria-label="링크 복사" onClick={() => copy(link)}>
+          <button title={tr('Copy link')} aria-label={tr('Copy link')} onClick={() => copy(link)}>
             <Link />
           </button>
           <button
             className="aw-menu"
-            title="메시지 작업"
-            aria-label="메시지 작업"
+            title={tr('Message actions')}
+            aria-label={tr('Message actions')}
             aria-haspopup="dialog"
             onClick={(e) => popup(e.currentTarget, 'menu')}
           >
@@ -381,8 +391,8 @@ export function MessageItem({
           <div className="aw-menuitems aw-pad">
             {action === 'emoji' && (
               <input
-                aria-label="이모지 검색"
-                placeholder="이모지 검색"
+                aria-label={tr('Search emoji')}
+                placeholder={tr('Search emoji')}
                 value={filter}
                 onChange={(e) => find(e.target.value)}
               />
@@ -403,7 +413,7 @@ export function MessageItem({
                     </button>
                   ))}
                 {action === 'menu' && (
-                  <button aria-label="다른 반응" onClick={() => show('emoji')}>
+                  <button aria-label={tr('More reactions')} onClick={() => show('emoji')}>
                     <SmilePlus />
                   </button>
                 )}
@@ -413,25 +423,25 @@ export function MessageItem({
               <>
                 <button onClick={reply}>
                   <MessageSquare />
-                  답글
+                  {tr('Reply')}
                 </button>
                 {rooms.some((r) => r.canWrite && !r.isSolo) && (
                   <button onClick={() => show('forward')}>
                     <Forward />
-                    메시지 전달
+                    {tr('Forward message')}
                   </button>
                 )}
                 <button onClick={() => copy(link)}>
                   <Link />
-                  링크 복사
+                  {tr('Copy link')}
                 </button>
                 <button onClick={() => copy(m.contentMd)}>
                   <Copy />
-                  내용 복사
+                  {tr('Copy text§message')}
                 </button>
                 <button onClick={unread}>
                   <Mail />
-                  여기부터 미확인
+                  {tr('Mark unread from here')}
                 </button>
                 <button
                   onClick={() => {
@@ -440,7 +450,7 @@ export function MessageItem({
                   }}
                 >
                   {muted ? <Bell /> : <BellOff />}
-                  {muted ? '스레드 구독' : '스레드 구독 해제'}
+                  {muted ? tr('Follow thread') : tr('Stop following thread')}
                 </button>
                 {allowed && !room.isSolo && (
                   <button
@@ -453,13 +463,13 @@ export function MessageItem({
                     }
                   >
                     <Pin />
-                    {m.isPinned ? '고정 해제' : '메시지 고정'}
+                    {m.isPinned ? tr('Unpin') : tr('Pin message')}
                   </button>
                 )}
                 {allowed && !m.linkedIssueId && !m.linkedIssue && (
                   <button disabled={!project} onClick={promote}>
                     <CircleDot />
-                    이슈로 만들기
+                    {tr('Make it an issue')}
                   </button>
                 )}
                 {!p.compact && project && p.onBoard && (
@@ -471,7 +481,7 @@ export function MessageItem({
                     }}
                   >
                     <Link />
-                    보드에 참조 추가
+                    {tr('Add to the board')}
                   </button>
                 )}
                 {(p.onReview || p.onDelegate) && (
@@ -479,18 +489,18 @@ export function MessageItem({
                     onClick={() => {
                       show(undefined)
                       if (p.onReview) p.onReview({ kind: 'thread', id: m.id }, project)
-                      else p.onDelegate?.('이 스레드를 검토해 줘.', project)
+                      else p.onDelegate?.(tr('Please review this thread.'), project)
                     }}
                   >
                     <Sparkles />
-                    {companionName}에게 위임
+                    {tr('Hand over to {companionName}', { companionName })}
                   </button>
                 )}
                 {owner && allowed && (
                   <>
                     <button onClick={() => show('edit')}>
                       <Pencil />
-                      메시지 수정
+                      {tr('Edit message')}
                     </button>
                     {!m.replyCount && (
                       <button
@@ -498,14 +508,14 @@ export function MessageItem({
                           run(async () => {
                             await roomMutation(p, room, url, 'DELETE')
                             feed.remove(m.id)
-                            notify('메시지를 삭제했어요.', async () =>
+                            notify(tr('Message deleted.'), async () =>
                               feed.upsert(await roomMutation<Row>(p, room, url + '/restore', 'POST', {}))
                             )
                           })
                         }
                       >
                         <Trash2 />
-                        메시지 삭제
+                        {tr('Delete message')}
                       </button>
                     )}
                   </>
@@ -517,16 +527,17 @@ export function MessageItem({
       )}
       {action === 'forward' && <ForwardDialog chat={chat} source={m.id} link={link} close={dismiss} />}
       {action === 'copy' && (
-        <Overlay title="직접 복사" close={dismiss}>
+        <Overlay title={tr('Copy it yourself')} close={dismiss}>
           <div className="aw-pad bz-copy">
             <p>
-              클립보드 접근이 차단됐어요. 아래 내용을 선택해 Ctrl+C 또는 ⌘C를 누르세요. 휴대폰에서는 길게
-              눌러 복사하세요.
+              {tr(
+                'The clipboard is blocked. Select the text below and press Ctrl+C or ⌘C. On a phone, press and hold to copy.'
+              )}
             </p>
             <textarea
               data-autofocus=""
               readOnly
-              aria-label="복사할 내용"
+              aria-label={tr('Text to copy')}
               value={manualCopy}
               onFocus={(e) => e.currentTarget.select()}
             />

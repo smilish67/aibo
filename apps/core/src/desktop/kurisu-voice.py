@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 VOICE = "Kurisu"
+HEARD = ("ko", "ja", "en", "auto")
 FRAME_MS = 40
 MAX_BODY = 12 * 1024 * 1024
 voice = None
@@ -34,6 +35,11 @@ def language_of(text):
     if re.search(r"[\uac00-\ud7a3]", text):
         return None
     return "ja" if re.search(r"[\u3040-\u30ff\u3400-\u9fff]", text) else "en"
+
+
+def heard(language):
+    """What the recognition can be told to expect. It finds out about any other language itself."""
+    return language if language in HEARD else "auto"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -75,9 +81,10 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length)
         try:
             if self.path == "/prepare":
-                if json.loads(body or b"{}").get("speech"):
+                wanted = json.loads(body or b"{}")
+                if wanted.get("speech"):
                     voice.prepare_speech("ja")
-                voice.prepare_recognition("ko", "auto")
+                voice.prepare_recognition(heard(wanted.get("language")), "auto")
                 return self.reply(200, {})
             if self.path.split("?")[0] == "/transcribe":
                 return self.transcribe(body)
@@ -98,8 +105,7 @@ class Handler(BaseHTTPRequestHandler):
             b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + body)
         fields = {part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
                   for part in message.iter_parts()}
-        spoken = (fields.get("language") or b"ko").decode()
-        text, _ = voice.recognize(fields["file"], spoken if spoken in ("ko", "ja", "en", "auto") else "ko", "auto")
+        text, _ = voice.recognize(fields["file"], heard((fields.get("language") or b"").decode()), "auto")
         self.reply(200, {"text": text})
 
     def speak(self, data):

@@ -12,6 +12,8 @@ import {
   UserPlus
 } from 'lucide-react'
 import { CharacterManifest, Emotion, type AiboClient, type FolderSelection } from '@aibo/protocol'
+import { tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { Portrait, type Character } from './portrait.tsx'
 import { post, workspacePath, RequestError } from './transport.ts'
 import { useSpeech } from './speech.ts'
@@ -89,45 +91,61 @@ function session(client: AiboClient, workspace: string) {
   spaces.set(workspace, state)
   return state
 }
-const styleMarker = '\n\n말투\n'
+const styleMarker = '\n\nWay of speaking\n'
+const oldMarker = '\n\n말투\n'
 function separate(text: string) {
-  const idx = text.lastIndexOf(styleMarker)
-  return idx === -1 ? [text, ''] : [text.slice(0, idx), text.slice(idx + styleMarker.length)]
+  const marker = text.includes(styleMarker) ? styleMarker : oldMarker
+  const idx = text.lastIndexOf(marker)
+  return idx === -1 ? [text, ''] : [text.slice(0, idx), text.slice(idx + marker.length)]
 }
 
 function message(e: unknown) {
   const errors: Record<string, string> = {
-    mount_exists: '이미 설치된 모델이나 패키지예요. 목록을 새로고침한 뒤 기존 항목을 선택하세요.',
-    already_registered: '등록된 폴더예요. 목록을 새로고침하세요.',
-    unknown_binding: '모델에 없는 표정이나 모션이에요. 목록에서 다시 선택하거나 초안을 다시 요청하세요.',
-    invalid_studio_draft: '초안 형식이 맞지 않아요. 입력을 유지했으니 다시 요청해 보세요.',
-    studio_unavailable: '에이전트에 연결하지 못했어요. 연결을 확인하거나 아래에서 직접 편집하세요.',
-    cannot_share_model: '모델을 연결하지 못했어요. 같은 디스크에서 하드 링크를 지원하는지 확인하세요.',
-    mount_not_writable: '캐릭터 폴더의 쓰기 권한을 확인하세요.',
-    unsafe_archive_entry: '스크립트, 링크, 지원하지 않는 파일이 담긴 ZIP은 등록할 수 없어요.',
-    invalid_archive: 'ZIP 맨 위의 manifest.json과 모델 경로, 텍스처 파일을 확인하세요.',
-    invalid_mount: '모델 파일을 읽을 수 없어요. manifest.json과 연결된 파일을 확인하세요.',
-    choose_folder: '폴더를 다시 선택해 주세요.',
-    folder_missing: '해당 폴더를 열 수 없어요. 모델 파일이 있는 폴더를 다시 골라 주세요.',
-    invalid_model: '모델이 참조하는 파일을 확인한 뒤 다시 선택하세요.',
-    invalid_model_folder: '모델 폴더를 읽을 수 없어요. 폴더와 권한을 확인하세요.',
-    model_too_large: '모델의 파일 크기가 설치 한도를 넘어요.',
-    too_many_references: '모델에 연결된 파일이 너무 많아요.',
-    insufficient_storage: '아이보 설치 폴더의 여유 공간을 확인하세요.',
-    unsafe_mount: '모델을 복사할 수 없어요. 링크가 없는 실제 폴더를 선택하세요.',
-    operator_only: '이 PC의 최초 계정에서만 사용할 수 있어요.',
-    forbidden: '워크스페이스 접근 권한을 확인한 뒤 다시 시도하세요.',
-    asset_missing: '모델이 참조하는 파일이 없어요. 패키지의 파일 이름과 폴더를 확인하세요.',
-    invalid_asset: '모델 파일이 비어 있거나 크기 제한을 넘어요.',
-    character_not_found: '등록된 캐릭터를 찾지 못했어요. 목록을 새로고침하세요.',
-    owner_only: '워크스페이스 소유자만 변경할 수 있어요.',
-    conflict: '다른 곳에서 설정을 변경했어요. 새 캐릭터로 저장하거나 편집을 되돌리고 다시 시작하세요.'
+    mount_exists: tr(
+      'This model or package is already installed. Refresh the list and choose the existing one.'
+    ),
+    already_registered: tr('This folder is already registered. Refresh the list.'),
+    unknown_binding: tr(
+      'The model has no such expression or motion. Choose from the list or ask for a new draft.'
+    ),
+    invalid_studio_draft: tr(
+      'The draft had the wrong format. Your text is still here, so try asking again.'
+    ),
+    studio_unavailable: tr("Couldn't reach the agent. Check the connection or edit it yourself below."),
+    cannot_share_model: tr(
+      "Couldn't link the model. Check that it is on the same disk and that the disk supports hard links."
+    ),
+    mount_not_writable: tr('Check that the character folder can be written to.'),
+    unsafe_archive_entry: tr("A ZIP with scripts, links or unsupported files can't be added."),
+    invalid_archive: tr(
+      'Check manifest.json at the top of the ZIP, the model path and the texture files.'
+    ),
+    invalid_mount: tr("Can't read the model files. Check manifest.json and the files it points to."),
+    choose_folder: tr('Please choose the folder again.'),
+    folder_missing: tr("Can't open that folder. Choose the one with the model files again."),
+    invalid_model: tr('Check the files the model refers to and choose again.'),
+    invalid_model_folder: tr("Can't read the model folder. Check the folder and its permissions."),
+    model_too_large: tr('The model files are over the size limit.'),
+    too_many_references: tr('The model refers to too many files.'),
+    insufficient_storage: tr('Check the free space on the disk where Aibo is installed.'),
+    unsafe_mount: tr("Can't copy the model. Choose a real folder without links."),
+    operator_only: tr('Only the first account of this PC can do this.'),
+    forbidden: tr('Check your access to the workspace and try again.'),
+    asset_missing: tr(
+      'A file the model refers to is missing. Check the file names and folders in the package.'
+    ),
+    invalid_asset: tr('A model file is empty or too large.'),
+    character_not_found: tr("Couldn't find that character. Refresh the list."),
+    owner_only: tr('Only the workspace owner can change this.'),
+    conflict: tr(
+      'The settings were changed somewhere else. Save as a new character, or undo your edits and start again.'
+    )
   }
   if (e instanceof RequestError) {
     if (errors[e.code]) return errors[e.code]
-    if (e.status === 413) return 'ZIP은 32MB 이하, 압축을 푼 파일은 총 128MB 이하로 준비하세요.'
+    if (e.status === 413) return tr('A ZIP can be up to 32 MB, and 128 MB unpacked.')
   }
-  return '처리하지 못했어요. 연결과 권한, 입력값을 확인하고 다시 시도하세요.'
+  return tr("That didn't work. Check the connection, permissions and what you entered, then try again.")
 }
 
 export function CharacterStudio(props: Props) {
@@ -250,8 +268,8 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
             setMounts([])
             setHostError(
               e instanceof RequestError && e.code === 'operator_only'
-                ? '이 기기의 관리자만 폴더를 찾을 수 있어요. ZIP으로 등록하세요.'
-                : '폴더를 찾지 못했어요. 연결을 확인하고 새로고침하세요.'
+                ? tr('Only the administrator of this device can look for folders. Add a ZIP instead.')
+                : tr("Couldn't find the folder. Check the connection and refresh.")
             )
           }
         })
@@ -266,7 +284,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         )
       }
     } catch {
-      if (latest()) warn('캐릭터 목록을 불러오지 못했어요. 다시 새로고침하세요.')
+      if (latest()) warn(tr("Couldn't load the characters. Please refresh."))
     } finally {
       if (latest()) setLoading(false)
     }
@@ -297,7 +315,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               e instanceof RequestError && e.status === 404 && e.code !== 'character_not_found',
             error:
               e instanceof RequestError && e.status === 404 && e.code !== 'character_not_found'
-                ? '이 서버에서는 모델 검사를 사용할 수 없어요.'
+                ? tr("This server can't check models.")
                 : message(e)
           })
       })
@@ -367,20 +385,20 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     void update()
   }
   function register(input: RequestInit) {
-    void run('패키지 검사 중', async () => {
+    void run(tr('Checking the package'), async () => {
       accept(await client.request<Character>(api, input))
-      notify('등록했어요. 설정을 확인하고 활성화하세요.')
+      notify(tr('Added. Check the settings and make it active.'))
     })
   }
   async function importModel(directory: FolderSelection, file: string) {
     const saved = await client.request<Character>(api + '/local/import', post({ directory, file }))
     offer(undefined)
     accept(saved)
-    notify('모델을 가져왔어요. 이름과 성격을 정한 뒤 활성화하세요.')
+    notify(tr('The model is in. Give it a name and a personality, then make it active.'))
   }
   function readFolder() {
     if (!pickModelFolder) return
-    void run('모델 확인 중', async () => {
+    void run(tr('Checking the model'), async () => {
       const directory = await pickModelFolder()
       if (!directory) return
       offer(undefined)
@@ -391,8 +409,8 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
       if (!found.length) {
         warn(
           skipped
-            ? '모델을 열 수 없어요. .moc3와 텍스처 등 연결된 파일이 있는지 확인하세요.'
-            : '.model3.json 파일이 있는 폴더를 선택하세요.'
+            ? tr("Can't open the model. Check that .moc3, the textures and the other files are there.")
+            : tr('Choose the folder that has a .model3.json file.')
         )
       } else if (found.length === 1 && !skipped) {
         await importModel(directory, found[0].file)
@@ -420,7 +438,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     preview('neutral')
   }
   function generate() {
-    void run('초안을 작성하고 있어요', async () => {
+    void run(tr('Writing a draft'), async () => {
       const proposal = await client.request<Proposal>(
         handlePath + '/studio/draft',
         post({ brief, allowTextOnly: true })
@@ -442,7 +460,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     })
   }
   function save(mode: 'edit' | 'activate' | 'create') {
-    void run('저장 중', async () => {
+    void run(tr('Saving'), async () => {
       if (mode === 'create') {
         const { displayName, voice, personaPrompt, emotionMap } = m
         const created = await client.request<Character>(
@@ -454,7 +472,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         // activation control usable while the new handle is inspected.
         inspect({ path: api + '/' + created.manifest.handle, catalog })
         accept(created)
-        notify('새 캐릭터로 저장했어요. 원래 캐릭터는 그대로예요.')
+        notify(tr('Saved as a new character. The original is unchanged.'))
         return
       }
       let saved = current
@@ -466,11 +484,11 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         saved = await client.request<Character>(handlePath, { method: 'PUT', body: JSON.stringify(m) })
         remember({ base: saved.manifest, manifest: saved.manifest, line, brief: '' })
         accept(saved)
-        notify('설정을 저장했어요.')
+        notify(tr('Settings saved.'))
       }
       if (mode === 'activate') {
         accept(await client.request<Character>(handlePath + '/activate', post()))
-        notify('이 워크스페이스의 활성 캐릭터로 지정했어요.')
+        notify(tr('This is now the active character of the workspace.'))
       }
     })
   }
@@ -484,11 +502,13 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     setSampleState('')
     void speech.speak({ handle: m.handle, text: line, emotion, voice: m.voice }).then(
       () => {
-        if (sampleId.current === token) setSampleState('재생이 끝났어요.')
+        if (sampleId.current === token) setSampleState(tr('Playback finished.'))
       },
       () => {
         if (sampleId.current === token) {
-          setSampleState('재생하지 못했어요. 화자 목록과 음성 연결을 확인하고 다시 들어 보세요.')
+          setSampleState(
+            tr("Couldn't play it. Check the speakers and the voice connection, then listen again.")
+          )
           void readVoices()
         }
       }
@@ -507,45 +527,53 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
   }
   const guide = canEdit && (
     <details className="studio-guide" open={!loading && !m}>
-      <summary>{m ? '다른 모델 설치 방법' : '첫 캐릭터 등록'}</summary>
+      <summary>{m ? tr('Other ways to install a model') : tr('Add your first character')}</summary>
       {pickModelFolder && (
         <p>
-          사용 권한이 있는 모델의 .model3.json 파일이 놓인 폴더를 선택하세요. 아이보가 필요한 파일을
-          복사하고 캐릭터 설정을 만들어요. 원본 폴더는 그대로 유지돼요.
+          {tr(
+            'Choose the folder with the .model3.json file of a model you are allowed to use. Aibo copies the files it needs and sets up the character. The original folder stays as it is.'
+          )}
         </p>
       )}
       <p>
-        아이보용 ZIP은 맨 위에 manifest.json을 두고 모델 정의, .moc3, 텍스처와 연결 파일을 함께 넣으세요.
-        ZIP은 최대 32MB예요.
+        {tr(
+          'A ZIP for Aibo has manifest.json at the top, together with the model definition, .moc3, textures and linked files. Up to 32 MB.'
+        )}
       </p>
       {pickModelFolder ? (
         <p>
-          런타임 파일은 아이보 설정에서 캐릭터 폴더를 열고 <code>runtime</code>에 따로 설치하세요.
+          {rich(
+            "Open the character folder in Aibo's settings and put the runtime files into {part} yourself.",
+            { part: <code>runtime</code> }
+          )}
         </p>
       ) : (
         <>
           <p>
-            폴더로 연결하려면 서버의 캐릭터 경로 <code>/data/characters/&lt;handle&gt;/</code> 아래에
-            같은 파일을 두고 새로고침하세요. 폴더 이름은 manifest.json의 handle과 같아야 해요.
+            {rich(
+              'To connect a folder, put the same files under {part} on the server and refresh. The folder name has to match the handle in manifest.json.',
+              { part: <code>/data/characters/&lt;handle&gt;/</code> }
+            )}
           </p>
           <p>
-            관리자가 <code>/data/characters/runtime/</code>에 pixi.min.js, live2dcubismcore.min.js,
-            pixi-live2d-display-cubism4.min.js를 별도로 설치해요. ZIP에 실행 파일이나 스크립트를 넣지
-            마세요.
+            {rich(
+              "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.",
+              { part: <code>/data/characters/runtime/</code> }
+            )}
           </p>
         </>
       )}
     </details>
   )
   return (
-    <section className="aibo-studio" aria-label="캐릭터 제작소">
+    <section className="aibo-studio" aria-label={tr('Character studio§title')}>
       <header>
-        <h1>캐릭터 제작소</h1>
+        <h1>{tr('Character studio§title')}</h1>
         <div className="studio-row">
           <button
             className="studio-quiet"
-            aria-label="새로고침"
-            title="새로고침"
+            aria-label={tr('Refresh')}
+            title={tr('Refresh')}
             disabled={!!busy || reading}
             onClick={reload}
           >
@@ -553,13 +581,13 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
           </button>
           {canEdit && pickModelFolder && (
             <button disabled={!!busy} onClick={readFolder}>
-              <FolderOpen size={14} /> Live2D 폴더 가져오기
+              <FolderOpen size={14} /> {tr('Import a Live2D folder')}
             </button>
           )}
           {canEdit && (
             <button disabled={!!busy} onClick={() => chooser.current?.click()}>
               <Upload size={14} />
-              ZIP 등록
+              {tr('Add a ZIP')}
             </button>
           )}
           <input
@@ -579,36 +607,45 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         </div>
       </header>
       {local && canEdit && pickModelFolder && (
-        <div className="studio-mounts" role="group" aria-label="가져올 모델 선택">
-          <strong>가져올 모델 선택</strong>
+        <div className="studio-mounts" role="group" aria-label={tr('Choose a model to import')}>
+          <strong>{tr('Choose a model to import')}</strong>
           {local.found.map((model) => (
             <button
               key={model.file}
               disabled={!!busy}
               title={model.file}
               onClick={() =>
-                void run('모델 가져오는 중', () => importModel(local.directory, model.file))
+                void run(tr('Importing the model'), () => importModel(local.directory, model.file))
               }
             >
-              {model.name} · 표정 {model.expressions} · 모션 {model.motions}
+              {tr(
+                '{name} · {expressions} {expressions/expression/expressions} · {motions} {motions/motion/motions}',
+                { name: model.name, expressions: model.expressions, motions: model.motions }
+              )}
             </button>
           ))}
-          {local.skipped > 0 && <small>읽을 수 없는 모델 {local.skipped}개를 제외했어요.</small>}
+          {local.skipped > 0 && (
+            <small>
+              {tr("Left out {skipped} {skipped/model/models} that can't be read.", {
+                skipped: local.skipped
+              })}
+            </small>
+          )}
           <button disabled={!!busy} onClick={() => offer(undefined)}>
-            취소
+            {tr('Cancel')}
           </button>
         </div>
       )}
-      <nav aria-label="등록된 캐릭터">
+      <nav aria-label={tr('Your characters')}>
         {rows.map((c) => (
           <button key={c.id} aria-pressed={id === c.id} disabled={!!busy} onClick={() => pick(c)}>
             {c.manifest.displayName}
             {rows.some((r) => r.id !== c.id && r.manifest.displayName === c.manifest.displayName) && (
               <small>{c.manifest.handle}</small>
             )}
-            {invalid.has(c.manifest.handle) && <small>파일 확인</small>}
-            {c.active && <small className="studio-active">활성</small>}
-            {drafts.get(c.id)?.manifest !== drafts.get(c.id)?.base && <small>편집 중</small>}
+            {invalid.has(c.manifest.handle) && <small>{tr('Check files')}</small>}
+            {c.active && <small className="studio-active">{tr('Active')}</small>}
+            {drafts.get(c.id)?.manifest !== drafts.get(c.id)?.base && <small>{tr('Editing')}</small>}
           </button>
         ))}
         {canEdit && m && catalog && !dirty && (
@@ -626,7 +663,8 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               requestAnimationFrame(() => description.current?.focus())
             }}
           >
-            <UserPlus size={14} />새 캐릭터
+            <UserPlus size={14} />
+            {tr('New character')}
           </button>
         )}
       </nav>
@@ -634,7 +672,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         <div className="studio-mounts">
           <span>
             <FolderOpen size={15} />
-            연결 가능한 폴더
+            {tr('Folders you can connect')}
           </span>
           {available.map((a) => (
             <button
@@ -643,7 +681,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               onClick={() => register(post({ handle: a.handle }))}
             >
               {a.displayName}
-              {a.valid ? <Plus size={14} /> : ' · 파일 확인'}
+              {a.valid ? <Plus size={14} /> : tr(' · Check files')}
             </button>
           ))}
         </div>
@@ -651,8 +689,9 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
       {hostError && <p>{hostError}</p>}
       {available.some((m) => !m.valid) && (
         <p>
-          파일 확인이 필요한 폴더는 manifest.json, 모델 경로, 텍스처와 모션 파일을 확인한 뒤
-          새로고침하세요.
+          {tr(
+            'For folders marked “Check files”, look at manifest.json, the model path, textures and motions, then refresh.'
+          )}
         </p>
       )}
       {!m && guide}
@@ -661,13 +700,13 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
           {(busy || loading || notice) && (
             <span role="status">
               {(busy || loading) && <LoaderCircle size={14} />}
-              {busy || (loading ? '불러오는 중' : notice)}
+              {busy || (loading ? tr('Loading') : notice)}
             </span>
           )}
           {error && <span role="alert">{error}</span>}
         </div>
       )}
-      {!canEdit && <p>워크스페이스 소유자가 설정을 변경할 수 있어요.</p>}
+      {!canEdit && <p>{tr('The workspace owner can change the settings.')}</p>}
       {current && m && (
         <div className="studio-editor">
           <aside ref={stage}>
@@ -693,7 +732,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
             <p>
               {speech.playing
                 ? speech.caption || line
-                : (m.displayName || '이름 미정') + ' · ' + emotions[emotion]}
+                : (m.displayName || tr('No name yet')) + ' · ' + emotions[emotion]}
             </p>
             <div className="studio-emotes">
               {Emotion.options.map((key) => (
@@ -709,14 +748,22 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
             {line && !speech.playing && <blockquote>{line}</blockquote>}
             {catalog && (
               <small>
-                표정 {pair.expression} · 모션 {pair.motion}
-                {(!catalog.expressions.includes(pair.expression) ||
-                  !catalog.motions.includes(pair.motion)) &&
-                  ' · 이 모델에 없는 이름이에요'}
+                {tr('Expression {expression} · Motion {motion}{note}', {
+                  expression: pair.expression,
+                  motion: pair.motion,
+                  note:
+                    (!catalog.expressions.includes(pair.expression) ||
+                      !catalog.motions.includes(pair.motion)) &&
+                    tr(' · not in this model')
+                })}
               </small>
             )}
             {!!catalog?.missingRuntime.length && (
-              <p>런타임 설치 필요 · {catalog.missingRuntime.join(', ')}</p>
+              <p>
+                {tr('Runtime needed · {missingRuntime}', {
+                  missingRuntime: catalog.missingRuntime.join(', ')
+                })}
+              </p>
             )}
             {check?.error && <p role="alert">{check.error}</p>}
           </aside>
@@ -725,9 +772,9 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               <div className="studio-creating">
                 {rows.length > 1 ? (
                   <label>
-                    새 캐릭터의 모델
+                    {tr('Model of the new character')}
                     <select
-                      aria-label="새 캐릭터의 모델"
+                      aria-label={tr('Model of the new character')}
                       value={m.handle}
                       disabled={disabled}
                       onChange={(e) => changeModel(e.target.value)}
@@ -738,10 +785,16 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                         </option>
                       ))}
                     </select>
-                    이름과 목소리는 유지돼요. 표정과 모션은 모델마다 따로 편집할 수 있어요.
+                    {tr(
+                      'Name and voice are kept. Expressions and motions can be edited for each model.'
+                    )}
                   </label>
                 ) : (
-                  <p>{current.manifest.displayName} 모델로 새 캐릭터를 만들어요.</p>
+                  <p>
+                    {tr('Makes a new character from the model of {displayName}.', {
+                      displayName: current.manifest.displayName
+                    })}
+                  </p>
                 )}
               </div>
             )}
@@ -749,24 +802,24 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               <fieldset disabled={disabled} className="studio-agent">
                 <legend>
                   <Sparkles size={15} />
-                  에이전트와 만들기
+                  {tr('Create with an agent')}
                 </legend>
                 <label>
-                  원하는 성격과 말투
+                  {tr('Personality and way of speaking')}
                   <textarea
                     ref={description}
-                    aria-label="원하는 성격과 말투"
+                    aria-label={tr('Personality and way of speaking')}
                     rows={3}
                     maxLength={1600}
                     value={brief}
                     onChange={(e) => patch({ brief: e.target.value })}
-                    placeholder="어떤 일을 함께하고, 어떻게 이야기하면 좋을까요?"
+                    placeholder={tr('What will you do together, and how should it talk?')}
                   />
                 </label>
                 <div className="studio-row">
                   <button disabled={!brief.trim() || !catalog} onClick={generate}>
                     <Sparkles size={14} />
-                    {draft?.before ? '초안 다시 만들기' : '초안 만들기'}
+                    {draft?.before ? tr('Write another draft') : tr('Write a draft')}
                   </button>
                   {draft?.before && (
                     <button
@@ -775,23 +828,29 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                         preview('neutral', true)
                       }}
                     >
-                      요청 전으로
+                      {tr('Back to before')}
                     </button>
                   )}
                 </div>
                 <p>
                   {draft?.keptMap
-                    ? '제안한 표정이나 모션이 이 모델에 없어 기존 감정 설정을 유지했어요. 아래에서 직접 고를 수 있어요.'
+                    ? tr(
+                        "The draft had an expression or motion this model doesn't have, so the old moods were kept. You can choose them below."
+                      )
                     : draft?.before
-                      ? '초안을 검토하세요. 이름과 말투, 감정 설정을 고치거나 새 캐릭터로 저장할 수 있어요.'
-                      : '적은 내용이 연결된 에이전트로 가요. 저장하기 전에는 아무것도 바뀌지 않아요.'}
+                      ? tr(
+                          'Look over the draft. You can change the name, the way of speaking and the moods, or save it as a new character.'
+                        )
+                      : tr(
+                          'What you write goes to the connected agent. Nothing changes until you save.'
+                        )}
                 </p>
               </fieldset>
             )}
             <fieldset disabled={disabled}>
-              <legend>이름과 성격</legend>
+              <legend>{tr('Name and personality')}</legend>
               <label>
-                표시 이름
+                {tr('Display name')}
                 <input
                   ref={heading}
                   value={m.displayName}
@@ -800,9 +859,9 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 />
               </label>
               <label>
-                대화할 때 지킬 기준
+                {tr('Rules it keeps when it talks')}
                 <textarea
-                  aria-label="대화할 때 지킬 기준"
+                  aria-label={tr('Rules it keeps when it talks')}
                   rows={4}
                   value={persona}
                   onChange={(e) =>
@@ -811,9 +870,9 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 />
               </label>
               <label>
-                말투
+                {tr('Way of speaking')}
                 <textarea
-                  aria-label="말투"
+                  aria-label={tr('Way of speaking')}
                   rows={2}
                   value={style}
                   onChange={(e) =>
@@ -825,26 +884,30 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               </label>
             </fieldset>
             <fieldset disabled={disabled}>
-              <legend>목소리</legend>
+              <legend>{tr('Voice')}</legend>
               {!(health?.ready && installed) && (
                 <p>
                   {healthFailed
-                    ? '화자 목록을 읽지 못했어요. 연결을 확인하고 다시 불러오세요.'
+                    ? tr("Couldn't read the speakers. Check the connection and load them again.")
                     : !health
-                      ? '화자를 확인하고 있어요.'
+                      ? tr('Looking for speakers.')
                       : !health.ready
-                        ? '음성 서비스가 준비되지 않았어요. 음성 없이도 대화와 표정 설정을 사용할 수 있어요.'
+                        ? tr(
+                            "The voice service isn't ready. Conversation and expressions work without a voice."
+                          )
                         : !health.voices.length
-                          ? '선택할 수 있는 화자가 없어요. 음성 모델을 준비하고 목록을 새로고침하세요.'
-                          : '설정한 화자가 설치 목록에 없어요. 사용 가능한 화자를 선택하세요.'}
+                          ? tr(
+                              'There are no speakers to choose from. Set up a voice model and refresh the list.'
+                            )
+                          : tr("The chosen speaker isn't installed. Choose one that is available.")}
                 </p>
               )}
               <div className="studio-voice">
                 <label>
-                  화자
+                  {tr('Speaker')}
                   <select
                     ref={speaker}
-                    aria-label="화자"
+                    aria-label={tr('Speaker')}
                     value={m.voice.voiceId}
                     onChange={(e) => {
                       stopSample()
@@ -860,7 +923,9 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                     }}
                   >
                     {!installed && (
-                      <option value={m.voice.voiceId}>{m.voice.voiceId} · 패키지 설정</option>
+                      <option value={m.voice.voiceId}>
+                        {tr('{voiceId} · from the package', { voiceId: m.voice.voiceId })}
+                      </option>
                     )}
                     {health?.voices.map((name) => (
                       <option key={name} value={name}>
@@ -872,8 +937,8 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 {canEdit && (
                   <button
                     className="studio-quiet"
-                    aria-label="화자 목록 새로고침"
-                    title="화자 목록 새로고침"
+                    aria-label={tr('Refresh speakers')}
+                    title={tr('Refresh speakers')}
                     disabled={reading}
                     onClick={() => {
                       stopSample()
@@ -887,7 +952,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               <div className="studio-dials">
                 {(['speed', 'pitch'] as const).map((key) => (
                   <label key={key}>
-                    {key === 'speed' ? '속도' : '음높이'} · {m.voice[key]}
+                    {key === 'speed' ? tr('Speed') : tr('Pitch')} · {m.voice[key]}
                     <input
                       type="range"
                       min={key === 'speed' ? 0.25 : -24}
@@ -904,10 +969,10 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
               </div>
               <div className="studio-voice">
                 <label>
-                  샘플 문장
+                  {tr('Sample line')}
                   <input
                     value={line}
-                    placeholder="미리 듣고 싶은 문장을 입력하세요"
+                    placeholder={tr('Type a line you want to hear')}
                     maxLength={512}
                     onChange={(e) => {
                       stopSample()
@@ -920,14 +985,14 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   onClick={sample}
                 >
                   {speech.playing ? <Square size={14} /> : <Play size={14} />}
-                  {speech.playing ? '멈추기' : '들어보기'}
+                  {speech.playing ? tr('Stop') : tr('Listen')}
                 </button>
               </div>
               <p role="status">
                 {speech.playing
                   ? speech.frame
-                    ? '재생 중 · ' + speech.caption
-                    : '음성을 준비하고 있어요…'
+                    ? tr('Playing · {caption}', { caption: speech.caption })
+                    : tr('Getting the voice ready…')
                   : sampleState}
               </p>
             </fieldset>
@@ -955,12 +1020,13 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 {dirty && (
                   <p>
                     {!valid
-                      ? '이름과 감정별 설정, 성격 길이를 확인하세요.'
+                      ? tr('Check the name, the moods and the length of the personality.')
                       : creating
-                        ? '저장한 캐릭터는 목록에서 선택하고 활성화할 수 있어요.'
-                        : '변경 저장 시 ' +
-                          current.manifest.displayName +
-                          ' 설정이 바뀌어요. 다른 이름으로 새 캐릭터를 저장하면 같은 모델을 공유해요.'}
+                        ? tr('A saved character can be chosen from the list and made active.')
+                        : tr(
+                            'Saving changes {displayName}. A new character saved under another name shares the same model.',
+                            { displayName: current.manifest.displayName }
+                          )}
                   </p>
                 )}
                 {dirty &&
@@ -968,7 +1034,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   catalog &&
                   !canCreate &&
                   rows.some((c) => c.manifest.displayName === m.displayName.trim()) && (
-                    <p>새 캐릭터에는 등록된 이름과 다른 이름을 사용하세요.</p>
+                    <p>{tr("Give a new character a name that isn't taken.")}</p>
                   )}
                 {dirty && (
                   <button
@@ -979,12 +1045,12 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                       redraw((v) => v + 1)
                     }}
                   >
-                    {creating ? '새 캐릭터 취소' : '편집 되돌리기'}
+                    {creating ? tr('Discard new character') : tr('Undo edits')}
                   </button>
                 )}
                 {!creating && (
                   <button disabled={!!busy || !dirty || !editable} onClick={() => save('edit')}>
-                    변경 저장
+                    {tr('Save changes')}
                   </button>
                 )}
                 <button
@@ -992,7 +1058,8 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   className={canCreate ? 'studio-apply' : ''}
                   onClick={() => save('create')}
                 >
-                  <UserPlus size={15} />새 캐릭터로 저장
+                  <UserPlus size={15} />
+                  {tr('Save as new character')}
                 </button>
                 {!creating && (
                   <button
@@ -1002,10 +1069,10 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                   >
                     <Check size={15} />
                     {current.active
-                      ? '활성 캐릭터'
+                      ? tr('Active character')
                       : dirty
-                        ? '저장 후 활성 캐릭터로 지정'
-                        : '활성 캐릭터로 지정'}
+                        ? tr('Save and make active')
+                        : tr('Make active')}
                   </button>
                 )}
               </footer>

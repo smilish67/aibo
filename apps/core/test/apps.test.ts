@@ -9,6 +9,7 @@ import { runScheduledApps } from '../src/apps/runtime.ts'
 import { localDay } from '../src/apps/clock.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
+import type { AppManifest } from '@aibo/protocol'
 import { fixture } from './fixture.ts'
 import type { GuardInput } from '../src/contract.ts'
 
@@ -74,14 +75,21 @@ async function setup(t: TestContext) {
 }
 
 test('§7 registered manifest only, DB card scope, idempotent promotion, no script execution', async (t) => {
-  assert.deepEqual(checkDefinition('spend', manifest.name, manifest.schedule).manifest, manifest)
+  // It says our words, in the language of whoever looks. All else is as the document has it.
+  const { manifest: ours } = checkDefinition('spend', manifest.name, manifest.schedule)
+  const wordless = ({ mcpTools, mobileSheet, ...rest }: AppManifest) => ({
+    ...rest,
+    tools: mcpTools.map(({ name }) => name),
+    widgets: mobileSheet.widgets.map(({ label: _, ...widget }) => widget)
+  })
+  assert.deepEqual(wordless(ours), wordless(manifest))
   const { app, base, id, ctx, block, actor, p, promote, artifact, db, events } = await setup(t)
   const list = async () => (await app.inject(base + '/apps')).json()
   const expected = {
     id,
     slug: manifest.id,
     name: manifest.name,
-    manifest,
+    manifest: ours,
     enabled: true,
     lastRunAt: null,
     lastStatus: null

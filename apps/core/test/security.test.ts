@@ -908,7 +908,7 @@ async function calendarReview(t: TestContext) {
   )
   const event = {
     id: 'event-metadata',
-    summary: meeting + ' １２３ ４５６ 비밀번호: hidden-value',
+    summary: meeting + ' 인증번호 １２３ ４５６ 비밀번호: hidden-value',
     start: { dateTime: '2026-03-09T10:15:00+09:00' },
     end: { dateTime: '2026-03-09T11:30:00+09:00' },
     htmlLink: 'https://calendar.google.com/event?eid=private-link'
@@ -959,7 +959,7 @@ async function calendarReview(t: TestContext) {
     assert.equal(response.status, 200)
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
     let buffer = ''
-    return async (type: string) => {
+    return async function next(type: string): Promise<any> {
       while (!buffer.includes('\n')) {
         const part = await reader.read()
         assert.ok(!part.done)
@@ -973,6 +973,8 @@ async function calendarReview(t: TestContext) {
           'Private approval preview'
         )
       buffer = buffer.slice(end + 1)
+      // Every screen is told that the question is over.
+      if (frame.type === 'answered') return next(type)
       assert.equal(frame.type, type)
       if (type === 'result' || type === 'error') {
         assert.ok(!buffer && (await reader.read()).done)
@@ -1140,7 +1142,8 @@ test('Downgrade to guest while the model reads a schedule prevents delivery', as
 test('Calendar meeting passcodes never reach synthesis, including after remembered approval', async (t) => {
   const r = await calendarReview(t)
   // Separate titles so masking the rest of one line cannot hide a missed credential on another.
-  for (const [index, label] of ['Passcode: ', '암호: ', '비밀번호 '].entries()) {
+  const labels = ['Passcode: ', '암호: ', '접속 코드: ', '비밀번호 ']
+  for (const [index, label] of labels.entries()) {
     r.event.summary = r.meeting + ' ' + label + 'hidden-value'
     r.schedule()
     r.replies.push(() => ({ content: r.interpretation }))
@@ -1149,7 +1152,7 @@ test('Calendar meeting passcodes never reach synthesis, including after remember
     assert.equal((await next('speak')).text, r.interpretation)
     await next('result')
   }
-  assert.equal(r.evidence.length, 3)
+  assert.equal(r.evidence.length, labels.length)
   assert.ok(r.evidence.every((lines) => lines[0].includes(r.meeting)))
   await r.checkPrivacy(true)
   const { binding } = await r.api(r.access)

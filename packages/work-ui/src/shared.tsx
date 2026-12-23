@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { Folder, X } from 'lucide-react'
 import type { WorkViewProps, AiboClient, Project } from '@aibo/protocol'
+import { locale, tr } from '@aibo/words'
 export type Props = WorkViewProps & {
   onReview?: (
     source: { kind: 'issue' | 'thread'; id: string },
@@ -14,7 +15,7 @@ export type Person = { id: string; name: string }
 export const base = (p: Props) => '/api/workspaces/' + p.workspaceId
 export const root = (p: Props) => 'aibo-work' + (p.compact ? ' aw-compact' : '')
 export const stamp = (iso: string) =>
-  new Date(iso).toLocaleString('ko-KR', {
+  new Date(iso).toLocaleString(locale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -62,8 +63,8 @@ export function useWork(p: Props) {
     } catch (e) {
       setError(
         (e as { code?: string })?.code === 'approval_required'
-          ? '승인이 필요해요. 받은 편지함을 확인하세요.'
-          : '작업을 완료하지 못했어요. 접근 권한과 연결을 확인하세요.'
+          ? tr('This needs a yes. Look in the inbox.')
+          : tr("Couldn't finish it. Check your access and the connection.")
       )
     }
   }, [])
@@ -75,14 +76,14 @@ export function useWork(p: Props) {
       onClick={() => setScope(scope === current ? undefined : current)}
     >
       <Folder />
-      {scope === current ? '현재 프로젝트' : '모든 프로젝트'}
+      {scope === current ? tr('This project') : tr('All projects')}
     </button>
   )
   const notice =
     error || projects.error || people.error ? (
       <p className="aw-alert" role="alert">
-        {error || '워크스페이스를 불러오지 못했어요.'}
-        <button type="button" aria-label="닫기" onClick={() => setError('')}>
+        {error || tr("Couldn't load the workspace.")}
+        <button type="button" aria-label={tr('Close')} onClick={() => setError('')}>
           <X />
         </button>
       </p>
@@ -113,7 +114,11 @@ export function Empty({
 }) {
   return (
     <p role={error ? 'alert' : 'status'} className="aw-empty">
-      {error ? '불러올 수 없어요. 권한과 연결을 확인하세요.' : loading ? '불러오는 중…' : children}
+      {error
+        ? tr("Can't load this. Check your access and the connection.")
+        : loading
+          ? tr('Loading…')
+          : children}
     </p>
   )
 }
@@ -147,7 +152,7 @@ export function Overlay({
     >
       <header className="aw-bar">
         <strong>{title}</strong>
-        <button type="button" aria-label="닫기" onClick={close}>
+        <button type="button" aria-label={tr('Close')} onClick={close}>
           <X />
         </button>
       </header>
@@ -156,5 +161,5 @@ export function Overlay({
   )
 }
 export function person(people: Person[], id: string) {
-  return people.find((x) => x.id === id)?.name ?? '알 수 없는 사용자'
+  return people.find((x) => x.id === id)?.name ?? tr('Unknown person')
 }

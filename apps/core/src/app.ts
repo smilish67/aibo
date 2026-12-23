@@ -6,6 +6,7 @@ import { sql } from '../db/connect.ts'
 import type { Database } from '../db/connect.ts'
 import type { Context, Module } from './contract.ts'
 import { fail } from './contract.ts'
+import { installLanguage } from './language.ts'
 import { protocolVersion } from '@aibo/protocol'
 
 export async function createApp(
@@ -53,6 +54,7 @@ export async function createApp(
     hooks: {},
     security: { actor: deny, principal: deny, guard: deny, publish: deny, challenge: deny }
   }
+  installLanguage(ctx)
   for (const install of modules) await install(ctx)
   app.addHook('onClose', async () => db.close())
   return app

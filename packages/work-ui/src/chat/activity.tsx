@@ -8,22 +8,23 @@
  */
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Overlay, useData, stamp } from '../shared.tsx'
 import { useBuzz } from './context.ts'
 
 type ActivityFilter = 'all' | 'threads' | 'mentions' | 'dms' | 'reactions'
 type SenderFilter = 'everyone' | 'humans' | 'agents'
 const views = [
-  { value: 'all', label: '전체' },
-  { value: 'threads', label: '스레드' },
-  { value: 'mentions', label: '멘션' },
-  { value: 'dms', label: 'DM' },
-  { value: 'reactions', label: '반응' }
+  { value: 'all', label: tr('All') },
+  { value: 'threads', label: tr('Threads') },
+  { value: 'mentions', label: tr('Mentions') },
+  { value: 'dms', label: tr('DM') },
+  { value: 'reactions', label: tr('Reactions') }
 ] as const
 const senders = [
-  { value: 'everyone', label: '모두' },
-  { value: 'humans', label: '사람' },
-  { value: 'agents', label: '에이전트' }
+  { value: 'everyone', label: tr('Everyone') },
+  { value: 'humans', label: tr('People') },
+  { value: 'agents', label: tr('Agents') }
 ] as const
 type Event = {
   id: string
@@ -63,13 +64,13 @@ export function Activity({
   const rows = data?.filter((item) => view !== 'threads' || !prefs.mutedThreads[item.parentMessageId!])
   const caughtUp = unreadOnly && view === 'all' && sender === 'everyone' && !channel && data && !offset
   return (
-    <Overlay title={search ? '메시지 검색' : '활동'} close={close}>
+    <Overlay title={search ? tr('Search messages') : tr('Activity')} close={close}>
       <div className="aw-pad bz-options">
         {search ? (
           <input
             data-autofocus
-            aria-label="검색어"
-            placeholder="메시지 검색"
+            aria-label={tr('Search words')}
+            placeholder={tr('Search messages')}
             value={query}
             maxLength={200}
             onChange={(e) => {
@@ -82,7 +83,7 @@ export function Activity({
             }}
           />
         ) : (
-          <div className="bz-move" aria-label="활동 유형">
+          <div className="bz-move" aria-label={tr('Kind of activity')}>
             {views.map(({ value, label }) => (
               <button
                 key={value}
@@ -100,14 +101,14 @@ export function Activity({
         )}
         <div className="bz-filter">
           <select
-            aria-label="대화 범위"
+            aria-label={tr('Which conversations')}
             value={channel}
             onChange={(e) => {
               limit(e.target.value)
               page(0)
             }}
           >
-            <option value="">모든 대화</option>
+            <option value="">{tr('All conversations')}</option>
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -115,7 +116,7 @@ export function Activity({
             ))}
           </select>
           <select
-            aria-label="발신자"
+            aria-label={tr('From')}
             value={sender}
             onChange={(e) => {
               from(e.target.value as SenderFilter)
@@ -139,18 +140,18 @@ export function Activity({
                   page(0)
                 }}
               />
-              미확인
+              {tr('Unread')}
             </label>
           )}
         </div>
         <div className="bz-results">
           {error ? (
-            <button onClick={w.reload}>조회 실패 · 다시 시도</button>
+            <button onClick={w.reload}>{tr("Couldn't load · try again")}</button>
           ) : !rows ? (
-            <small role="status">불러오는 중…</small>
+            <small role="status">{tr('Loading…')}</small>
           ) : !rows.length ? (
             <>
-              <p>{caughtUp ? '모두 읽었어요.' : '조건에 맞는 결과가 없어요.'}</p>
+              <p>{caughtUp ? tr("You're all caught up.") : tr('No result matches.')}</p>
               <button
                 onClick={() => {
                   only(false)
@@ -161,7 +162,7 @@ export function Activity({
                   page(0)
                 }}
               >
-                전체 보기
+                {tr('See all')}
               </button>
             </>
           ) : (
@@ -180,7 +181,7 @@ export function Activity({
                 >
                   <small>
                     {!!row.unread && <i className="bz-dot" />} {room.name} · {nameOf(row.authorId)} ·{' '}
-                    {stamp(row.createdAt)} {row.parentMessageId ? '· 답글' : ''}
+                    {stamp(row.createdAt)} {row.parentMessageId ? tr('· Reply') : ''}
                   </small>
                   <span>
                     {row.emoji && row.emoji + ' '}
@@ -195,10 +196,10 @@ export function Activity({
           <div className="bz-filter">
             <button disabled={!offset} onClick={() => page(offset - 60)}>
               <ChevronLeft />
-              이전
+              {tr('Previous')}
             </button>
             <button disabled={data?.length !== 60} onClick={() => page(offset + 60)}>
-              다음
+              {tr('Next')}
               <ChevronRight />
             </button>
           </div>

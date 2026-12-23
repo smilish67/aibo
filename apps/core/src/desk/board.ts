@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { BoardCard, Id, CardType, Payload, AppManifest, type SessionAnchor } from '@aibo/protocol'
+import { locale, tr } from '@aibo/words'
+import { timeZone } from '../apps/clock.ts'
+import { stateName } from '../work/catalog.ts'
 import { driveId } from '../../../../packages/adapters/src/google/index.ts'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
@@ -41,12 +44,12 @@ function storedPayload(type: BoardCard['cardType'], payload: BoardCard['payload'
 function unavailableDrive(code?: string) {
   return {
     refType: 'drive',
-    title: 'Google Drive 문서',
-    status: code === 'google_reauth' ? 'Google 다시 연결' : '연결 확인',
+    title: tr('Google Drive document'),
+    status: code === 'google_reauth' ? tr('Reconnect Google') : tr('Check connection'),
     summary:
       code === 'google_not_configured'
-        ? '서버의 Google 연결 설정을 확인하세요.'
-        : 'Google 계정을 다시 연결하거나 문서 소유자에게 열람 권한을 요청하세요.'
+        ? tr('Check the Google settings of the server.')
+        : tr('Connect the Google account again, or ask the owner of the document for access.')
   }
 }
 
@@ -73,11 +76,45 @@ export async function personalMaterial(tx: Query, actor: Actor, projectId: strin
   return row && card(row)
 }
 export type Bounds = Pick<Row, 'x' | 'y' | 'width' | 'height'>
+/** Until it is finished, the map of a research grows beyond its card, and then it folds into a page. */
+function grown(payload: string) {
+  const { map } = JSON.parse(payload) as { map: { branches: unknown[] } }
+  return Math.max(660, 76 + map.branches.length * 210)
+}
 export async function occupied(tx: Query, actor: Actor, project: string) {
-  return tx.rows<Bounds>(sql`SELECT b.x,b.y,b.width,b.height FROM board_cards b
-    LEFT JOIN project_documents d ON b.id=d.card_id
+  const rows = await tx.rows<Bounds & { growing: string | null }>(sql`SELECT b.x,b.y,b.width,b.height,
+    CASE WHEN b.payload_json LIKE '%"map":{"state":"looking"%'
+      OR b.payload_json LIKE '%"map":{"state":"weighing"%' THEN b.payload_json END AS growing
+    FROM board_cards b LEFT JOIN project_documents d ON b.id=d.card_id
     WHERE b.project_id=${project} AND b.removed_at IS NULL AND d.archived_at IS NULL
     AND ${visibleCard(actor)} ORDER BY b.y,b.x`)
+  return rows.map(({ growing, ...at }): Bounds =>
+    growing ? { ...at, height: Math.max(at.height ?? 0, grown(growing)) } : at
+  )
+}
+export const covers = (a: Bounds, b: Bounds) =>
+  a.x < b.x + (b.width ?? 300) &&
+  b.x < a.x + (a.width ?? 300) &&
+  a.y < b.y + (b.height ?? 176) &&
+  b.y < a.y + (a.height ?? 176)
+/** Where something can have a new size. It stays where it is, a little smaller if need be, and only
+ * moves when that leaves it less than half of what it needs. What lies on it already is no matter. */
+export function grow(rows: Bounds[], at: Bounds, width: number, height: number) {
+  const others = rows.filter((r) => !covers(r, at))
+  const free = { x: at.x, y: at.y, width, height }
+  const wide = others.filter((r) => covers(r, { ...free, height: at.height }))
+  if (wide.length) free.width = Math.min(...wide.map((r) => r.x)) - at.x - 16
+  const tall = others.filter((r) => covers(r, free))
+  if (tall.length) free.height = Math.min(...tall.map((r) => r.y)) - at.y - 16
+  if (free.width >= Math.max(width / 2, at.width ?? 0) && free.height >= Math.max(height / 2, 120))
+    return free
+  return { ...vacant(rows, { width, height }), width, height }
+}
+/** How tall something at this place can become before it covers what stands below it. */
+export function below(rows: Bounds[], at: Bounds) {
+  const right = at.x + (at.width ?? 300)
+  const next = rows.filter((r) => r.y > at.y && r.x < right && r.x + (r.width ?? 300) > at.x)
+  return Math.min(...next.map((r) => r.y)) - at.y - 16
 }
 // Find the first open row in each column. Skip even very tall cards in one
 // step. Archived cards leave no holes and user-chosen positions are preserved.
@@ -106,7 +143,7 @@ export async function makeRoom(tx: Query, actor: Actor, project: string, id: str
   )
   if (!prev) return
   const taken = await occupied(tx, actor, project)
-  if (!taken.some((r) => Math.abs(r.x - prev.x) < 10 && Math.abs(r.y - prev.y) < 10)) return
+  if (!taken.some((r) => covers(r, prev))) return
   const next = vacant(taken, prev)
   await tx.rows(
     sql`UPDATE board_cards SET x=${next.x},y=${next.y} WHERE id=${id} AND project_id=${project}`
@@ -244,10 +281,15 @@ export async function board(
     )
   const issueMap = new Map(
     (issues.length
-      ? await ctx.db.rows(sql`SELECT i.id,i.title,i.issue_key,s.name AS status FROM active_issues i
+      ? await ctx.db.rows<{
+          id: string
+          title: string
+          issue_key: string
+          status: string
+        }>(sql`SELECT i.id,i.title,i.issue_key,s.name AS status FROM active_issues i
     JOIN issue_states s ON s.id=i.state_id WHERE i.project_id=${p} AND i.id IN (${args(issues)})`)
       : []
-    ).map((i) => [i.id, i])
+    ).map((i) => [i.id, { ...i, status: stateName(i.status) }])
   )
   const messageMap = new Map(
     (messages.length
@@ -273,10 +315,10 @@ export async function board(
     if (c.cardType === 'anchor') d.status = stateMap.get(d.anchorId) ?? 'archived'
     if (c.cardType !== 'live_ref') continue
     if (d.refType === 'issue') {
-      const issue = issueMap.get(d.refId)
+      const issue = issueMap.get(String(d.refId))
       c.payload = issue
         ? { ...d, title: issue.issue_key + ' · ' + issue.title, status: issue.status }
-        : { refId: d.refId, refType: 'issue', title: '삭제된 이슈', status: '연결 끊김' }
+        : { refId: d.refId, refType: 'issue', title: tr('Deleted issue'), status: tr('Disconnected') }
     } else if (d.refType === 'drive') {
       const file = driveId(d.refId) && files.get(d.refId)
       if (file) {
@@ -286,8 +328,8 @@ export async function board(
           title: file.name,
           url: file.url,
           status: file.modifiedTime
-            ? new Date(file.modifiedTime).toLocaleString('ko-KR', {
-                timeZone: process.env.AIBO_TIMEZONE ?? 'Asia/Seoul',
+            ? new Date(file.modifiedTime).toLocaleString(locale(), {
+                timeZone: timeZone(),
                 dateStyle: 'short',
                 timeStyle: 'short'
               })
@@ -314,9 +356,9 @@ export async function board(
             title: '#' + msg.name,
             channelId: msg.channel_id,
             summary: String(msg.content_md).slice(0, 360),
-            status: '답글 ' + msg.replies
+            status: tr('{replies} {replies/reply/replies}', { replies: Number(msg.replies) })
           }
-        : { refType: 'thread', title: '표시할 수 없는 스레드', status: '연결 끊김' }
+        : { refType: 'thread', title: tr("A thread that can't be shown"), status: tr('Disconnected') }
     }
   }
   return rows
@@ -352,7 +394,7 @@ export function installBoard(ctx: Context) {
     return cards
   })
   app.post(path, async (req) => {
-    const { actor, projectId } = await access(ctx, req, '보드에 카드 추가')
+    const { actor, projectId } = await access(ctx, req, tr('Add a card to the board'))
     const data = input.parse(req.body)
     if (data.cardType === 'artifact') fail(400, 'agent_output_required')
     await validate(ctx, actor, projectId, data.cardType, data.payload)
@@ -379,7 +421,7 @@ export function installBoard(ctx: Context) {
     return value
   })
   app.put(path + '/:id', async (req) => {
-    const { actor, workspaceId, projectId } = await access(ctx, req, '보드 카드 변경')
+    const { actor, workspaceId, projectId } = await access(ctx, req, tr('Change a card on the board'))
     const { id } = projectKeys.extend({ id: Id }).parse(req.params)
     const item = BoardCard.required({ revision: true }).parse(req.body)
     if (item.id !== id || item.projectId !== projectId) fail(400, 'wrong_card')

@@ -1,3 +1,4 @@
+import '@aibo/words/test/page'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Portrait, type Character } from '../../packages/client/src/portrait.tsx'

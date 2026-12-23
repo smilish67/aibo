@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,14 +7,14 @@ import { test } from 'node:test'
 import { irreversible } from '../src/desktop/gate.ts'
 import { listening, netstat } from '../src/desktop/servers.ts'
 import { changed, source } from '../src/desktop/source.ts'
-import { readable, speech, type Language, type Line } from '../src/assistant/speech.ts'
+import { readable, speakingRules, speech, type Language, type Line } from '../src/assistant/speech.ts'
 import { internal } from '../src/assistant/page-preview.ts'
 import { vault } from '../src/arcadia/vault.ts'
 import { dream } from '../src/arcadia/dream.ts'
 
-function spoken(language: Language, chunks: string[]) {
+function spoken(language: Language, chunks: string[], shown: Language = 'ko') {
   const lines: Line[] = []
-  const voice = speech(language, (line) => lines.push(line))
+  const voice = speech(language, shown, (line) => lines.push(line))
   for (const c of chunks) voice.push(c)
   voice.flush()
   return lines
@@ -90,8 +91,47 @@ test('sentences are spoken as they arrive, without symbols, code or addresses', 
   )
   // A forgotten translation is still heard and shown.
   assert.deepEqual(spoken('ja', ['はい。']), [{ text: 'はい。', original: 'はい。' }])
-  assert.equal(readable('はい。 ⟦네.⟧\nどうぞ。 ⟦여기요.⟧', 'ja'), '네.\n여기요.')
+  assert.equal(readable('はい。 ⟦네.⟧\nどうぞ。 ⟦여기요.⟧'), '네.\n여기요.')
   assert.ok(spoken('ko', ['가'.repeat(900)]).every((l) => l.text.length <= 350))
+})
+
+test('every language is spoken sentence by sentence, with subtitles only when they differ', () => {
+  const said = (which: Language, ...chunks: string[]) => spoken(which, chunks, which).map((l) => l.text)
+  assert.deepEqual(said('en', 'Done. The build is 3.5 MB', ' smaller now! Shall I ', 'publish it?'), [
+    'Done.',
+    'The build is 3.5 MB smaller now!',
+    'Shall I publish it?'
+  ])
+  // Nothing stands between two sentences here, and they still come one by one.
+  assert.deepEqual(said('ja', '終わりました。次は', '何を', 'しますか？教えてください'), [
+    '終わりました。',
+    '次は何をしますか？',
+    '教えてください'
+  ])
+  assert.deepEqual(said('zh', '好了。', '一共改了 3.5 倍！要', '发布吗？'), [
+    '好了。',
+    '一共改了 3.5 倍！',
+    '要发布吗？'
+  ])
+  // What somebody else is quoted with is no sentence of its own.
+  assert.deepEqual(said('ja', '「直りました。', 'もう大丈夫です。」と書いてあります。次へ'), [
+    '「直りました。もう大丈夫です。」と書いてあります。',
+    '次へ'
+  ])
+  assert.deepEqual(said('zh', '他说“可以。”然后走了。完'), ['他说“可以。”然后走了。', '完'])
+  assert.ok(said('ja', 'あ、'.repeat(400)).every((l) => l.length <= 345 && l.endsWith('、')))
+  assert.deepEqual(spoken('ja', ['お疲れ様。 ⟦Well done', ' today.⟧'], 'en'), [
+    { text: 'Well done today.', original: 'お疲れ様。' }
+  ])
+  assert.deepEqual(spoken('ja', ['お疲れ様。'], 'ja'), [{ text: 'お疲れ様。' }])
+  assert.equal(readable('好。 ⟦All right.⟧\n没问题。 ⟦No problem.⟧'), 'All right.\nNo problem.')
+  assert.equal(readable(' It is ready. '), 'It is ready.')
+  assert.match(speakingRules('en', 'en'), /spoken English/)
+  assert.doesNotMatch(speakingRules('zh', 'zh'), /⟦/)
+  const paired = speakingRules('ja', 'zh')
+  assert.match(paired, /You speak Japanese/)
+  assert.match(paired, /日本語の文。 ⟦中文字幕⟧/)
+  assert.match(paired, /natural Simplified Chinese/)
 })
 
 test('memory is found again, corrected without loss, and improved overnight', async (t) => {
@@ -226,6 +266,21 @@ test('an opened file shows its changed lines and never leaves the work folder', 
   await writeFile(join(folder, 'a.js'), 'let a = 1\n')
   const next = await source('local', folder, 'a.js', version)
   assert.deepEqual([next.text, next.version === version], ['let a = 1\n', false])
+  // Committing a change clears its mark even while the file stays open and untouched.
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], {
+      cwd: folder
+    })
+  git('init', '-q')
+  git('add', 'a.js')
+  git('commit', '-qm', 'first')
+  await writeFile(join(folder, 'a.js'), 'let a = 2\n')
+  const edited = await source('local', folder, 'a.js')
+  assert.deepEqual(edited.changed, [[1, 1]])
+  git('commit', '-qam', 'second')
+  const saved = await source('local', folder, 'a.js', edited.version)
+  assert.deepEqual(saved.changed, [])
+  assert.notEqual(saved.version, edited.version)
   for (const path of ['../secret.txt', 'link.txt', '.', 'none.js'])
     await assert.rejects(source('local', folder, path), path)
 })

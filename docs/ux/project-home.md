@@ -1,31 +1,31 @@
-# 아이보 프로젝트 홈
+# The home of a project
 
-2026-12-20 · 데스크톱 고정 탭 **보드**
+20 December 2026 · the fixed tab **Board** on the PC
 
-프로젝트를 처음 열면 자료 보드가 보인다. **새 문서**로 작성하거나 **문서함**에서 기존 원고를 열고 **문서 메뉴 → 프로젝트 홈으로 지정**을 선택한다. 다른 문서에서 같은 동작을 하면 홈이 바뀐다. 홈 문서의 같은 메뉴에서 해제한다. 홈을 바꿔도 열어 둔 다른 창의 편집 위치는 유지된다.
+A project opens with its board of material. Write something with **New document**, or open a text from the **Library**, and choose **Document menu → Make it the project home**. Do the same in another document and the home changes. Take it back in the same menu of that document. A window that is already open stays where you were editing.
 
-- **← 자료**로 파일, 메모, 세션과 참조 카드가 있는 보드에 돌아간다. 자료 보드나 다른 원고에서 집 모양 버튼으로 홈을 바로 연다. 스포트라이트는 카드가 있는 자료 보드를 열고, 직접 받은 문서 링크는 그 원고를 연다.
-- 문서와 자료 카드의 ID가 같다. 홈을 열어도 새 문서나 카드가 생기지 않는다. 페이지와 캔버스는 같은 BlockSuite 편집기에서 전환한다. 열려 있던 홈은 보던 방식으로 이어지고, 새로 열 때는 문서의 기본 보기를 따른다. 캔버스로 시작하려면 문서 메뉴에서 **캔버스를 기본 보기로**를 선택한다.
-- 홈을 휴지통으로 옮기면 자료 보드를 쓴다. 원고를 복원하면 기존 지정도 다시 쓸 수 있다. 그사이 다른 홈을 고른 경우에는 새 선택을 유지한다. 저장 오류가 있으면 기존 편집기를 유지한다. 다른 작업공간에서 같은 문서를 열 수 없을 때는 원래 작업공간의 저장 상태를 먼저 확인한다.
+- **← Material** goes back to the board with files, notes, sessions and references. The button with the house opens the home from the board or from any other text. When Aibo shows you a card it opens the board, and a link to a document opens that document.
+- A document and its card have the same id. Opening the home makes no new document and no new card. Page and canvas are two sides of the same BlockSuite editor. A home that was open goes on the way you looked at it; opened anew, it follows the default of the document. To begin with the canvas choose **Open as a canvas by default** in the document menu.
+- When the home goes to the trash, the board takes its place. When it is restored, the old choice counts again, unless you have chosen another home by then. If saving fails, the editor stays. If the same document can't be opened in another work area, it first checks whether everything was saved in the first one.
 
-## 셸 연결
+## How the shell uses it
 
-`apps/desktop/src/documents/preferences.ts`의 `getProjectHome(userId, projectId)`는 이 기기의 같은 브라우저 프로필과 출처에서 개인별로 선택한 문서 ID를 반환한다. 폴더와 작업공간 ID를 키에서 제외했다. 홈 설정에는 제목과 본문을 저장하지 않는다. 같은 창의 변경 이벤트와 다른 창의 `storage` 이벤트는 표시만 갱신한다. 실제로 열 때는 프로젝트의 현재 자료 목록과 Core의 문서 권한을 사용한다.
+`getProjectHome(userId, projectId)` in `apps/desktop/src/documents/preferences.ts` returns the id of the document this person chose, in this browser profile and origin on this device. Folder and work area are left out of the key on purpose. Neither title nor text is stored. The events for the same window and the `storage` event for others only refresh what is shown. To open it, the present list of the project and the rights in Core are used.
 
-프로젝트 이름을 누르면 지정한 홈을 연다. 작업공간을 고르면 각 공간에서 마지막으로 활성화한 탭으로 복귀한다. 홈이 설정되어 있으면 새 작업공간의 첫 보드에서 같은 문서를 연다. 이미 선택한 보드를 한 번 더 누르면 홈을 열고 전역 화면에서 Esc로 복귀하면 편집 위치를 유지한다. 같은 창에서 다른 작업공간이 같은 원고를 열면 이전 편집기의 저장을 마친 뒤 넘긴다. 각 창의 문서 동기화는 기존 Core 버전과 Yjs 병합을 사용한다.
+Pressing the name of a project opens its home. Choosing a work area goes back to the tab that was last active there. If there is a home, the first board of a new work area opens the same document. Pressing the board once more opens the home, and Esc from a global screen returns to where you were editing. When another work area in the same window opens the same text, the first editor saves before it hands over. Windows are kept in step by the versions in Core and by Yjs.
 
-## 원본과 검증
+## Where it comes from and how it was checked
 
-AFFiNE 기여자의 MIT 코드 중 [문서 생성 메뉴](https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/modules/app-sidebar/views/add-page-button/index.tsx)와 [보기 전환](https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/blocksuite/block-suite-mode-switch/index.tsx)을 대조했다. 기존 `documents/workspace.tsx`, `documents/page.tsx`의 고지와 BlockSuite 0.22.4 연결을 유지했다. 홈 지정과 보드 전환은 아이보에서 구현했다. 추가로 편입한 외부 소스나 패키지는 없다. [기존 편집기 범위](editor-implementation.md)와 [라이선스 범위](upstream.md)를 따른다.
+[The menu for making documents](https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/modules/app-sidebar/views/add-page-button/index.tsx) and [changing the view](https://github.com/toeverything/AFFiNE/blob/133be91a5d7131b8a5126e94f2b1ff5278b06bb3/packages/frontend/core/src/blocksuite/block-suite-mode-switch/index.tsx) in the MIT part of AFFiNE were compared. The notices in `documents/workspace.tsx` and `documents/page.tsx` and the connection to BlockSuite 0.22.4 were kept. Choosing a home and going between home and board were made for Aibo. No further source or package was taken over. See [what the editor covers](editor-implementation.md) and [the licences](upstream.md).
 
-격리된 SQLite와 한국어 헤드리스 Chromium에서 `npm run build -w @aibo/desktop` 후 `node --import tsx --test tests/acceptance/desktop/project-home.test.mjs`로 확인한다. 서버와 편집기는 실제 구현을 쓰며 외부 모델을 연결하지 않는다.
+Run `npm run build -w @aibo/desktop` and then `node --import tsx --import @aibo/words/test/ko --test tests/acceptance/desktop/project-home.test.mjs`, with an SQLite of its own and headless Chromium in Korean. Server and editor are the real ones, and no outside model is connected.
 
-| 확인한 흐름 | 관찰한 결과 |
-| --- | --- |
-| 빈 프로젝트 → 원고 하나 → 600×800에서 메뉴를 키보드로 조작 → 캔버스 노트 더블클릭과 한글 편집 → 새로고침 | 같은 원고의 페이지와 캔버스에 변경이 남고 카드가 하나다. 보드 탭과 자료 버튼으로 돌아갈 수 있다. |
-| 웹 탭 → 보드 → 아마데우스에게 원고 참조 요청 → 다른 프로젝트와 복귀 | 해당 카드가 강조되고 다른 프로젝트에 홈이 나타나지 않는다. 복귀하면 원고가 열린다. |
-| 두 창에서 다른 원고 링크 열기, 홈 변경·해제, 저장 요청 차단과 복구, 휴지통 이동과 복원 | 입력한 제목이 남고 연결 복구 후 저장된다. 복원한 원고는 기존 창에서도 다시 편집된다. |
-| 홈 설정 저장 시 브라우저의 저장 공간 부족을 모의 | 실패 안내가 나타난다. 지금 편집 중인 원고가 그대로 보이고 이전 홈을 다시 열 수 있다. |
-| 별도 메모리 테스트에서 같은 프로젝트의 실제 Board 두 개를 동시에 마운트하고 작업공간 전환과 재선택을 모의 | 홈 표시가 즉시 동기화되고 전환 후 해당 원고의 편집기가 하나다. 저장 차단 시 원래 작업공간에서 복구된다. |
+| Flow                                                                                                                                 | What was seen                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Empty project → one text → the menu by keyboard at 600×800 → double click on a note of the canvas and writing Korean → loading again | The changes are in the page and the canvas of the same text, and there is one card. The board tab and the material button lead back.   |
+| Web tab → board → asking Amadeus to look at the text → another project and back                                                      | The card is marked. No home appears in the other project. Coming back opens the text.                                                  |
+| Different texts in two windows, changing and removing the home, blocking and restoring the save request, trash and restoring         | The title that was typed stays and is saved once the connection is back. The restored text can be edited in the old window too.        |
+| Pretending that the browser has no space left for the setting                                                                        | It says that this failed. The text being edited stays, and the old home opens again.                                                   |
+| Two real boards of the same project mounted at once, going between work areas                                                        | The mark of the home is the same at once, and there is one editor after the change. With saving blocked, the first work area recovers. |
 
-실제 다중 작업공간의 Desk 연결과 통합 검수는 코디네이터 범위다. 600px 검사는 데스크톱 창 너비를 줄여 진행했다. 화면 캡처와 녹화는 하지 않았다.
+The 600 px were reached by making the desktop window narrower.

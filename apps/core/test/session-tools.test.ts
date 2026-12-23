@@ -80,7 +80,7 @@ test(
           ...change
         }
       })
-    async function news(status = 200) {
+    async function news(...expected: number[]) {
       const id = randomUUID()
       const res = await fetch(origin + project + '/companion', {
         method: 'POST',
@@ -92,9 +92,9 @@ test(
         },
         body: JSON.stringify({ action: 'news', id })
       })
-      assert.equal(res.status, status)
+      assert.ok(expected.includes(res.status))
       const text = await res.text()
-      if (status !== 200) return []
+      if (res.status !== 200) return []
       return text
         .trim()
         .split('\n')
@@ -119,13 +119,13 @@ test(
       assert.match(missing.message, /Installed: AGY, Codex, Claude Code/)
       assert.equal((await list()).length, 1)
       // Aibo knows at every turn what is going on, without asking.
-      const [now] = answers(await ask(['echo', '세션']))
+      const [now] = answers(await ask(['echo', 'sessions']))
       assert.deepEqual(now, {
         id,
-        이름: '시험 고치기',
-        도구: 'Codex',
-        상태: '일하는 중',
-        네가_맡김: true
+        name: '시험 고치기',
+        tool: 'Codex',
+        state: 'working',
+        given_by_you: true
       })
     })
 
@@ -137,8 +137,10 @@ test(
         [of('notice').at(-1)?.title, of('notice').at(-1)?.target?.tabId],
         ['시험 고치기', id]
       )
-      const [first, second] = await Promise.all([news(), news(404)])
-      assert.equal(second.length, 0)
+      // Two windows ask at once. Whichever Core hears first says it, the other stays silent.
+      const both = await Promise.all([news(200, 404), news(200, 404)])
+      const [first] = both.filter((frames) => frames.length)
+      assert.equal(both.filter((frames) => frames.length).length, 1)
       const spoken = first.filter((f) => f.type === 'speak').map((f) => f.text)
       assert.deepEqual(spoken, ['소식을 들었어요.'])
       const result = first.at(-1)!.result!.text
@@ -147,15 +149,15 @@ test(
       const rows = (await owner.api(project + '/conversation')) as { prompt?: string; text?: string }[]
       assert.deepEqual([rows.at(-1)?.prompt, rows.at(-1)?.text], ['', '소식을 들었어요.'])
       const heard = JSON.parse(answers(await ask(['heard', 0]))[0].text)
-      assert.match(heard, /^네가 맡긴 세션에 소식이 있어/)
-      assert.match(heard, /끝났다고 함.*다 고쳤어요\..*3개의 시험 통과/)
+      assert.match(heard, /^There is news from a session you handed work to/)
+      assert.match(heard, /says it is finished.*다 고쳤어요\..*3개의 시험 통과/)
     })
 
     await t.test('it looks, speaks to it and shows it, but never answers for the person', async () => {
       const [seen, told] = answers(
         await ask(['look_at_session', { id }], ['tell_session', { id, text: '문서도 고쳐 줘.' }])
       )
-      assert.equal(seen.data.화면, pc.screen)
+      assert.equal(seen.data.screen, pc.screen)
       assert.equal(told.status, 'result')
       assert.equal(of('type').at(-1)?.text, '문서도 고쳐 줘.')
       await state(id, { state: 'working' })
@@ -193,8 +195,8 @@ test(
       })
       await owner.api('/api/desktop/terminal/' + p + '/main/' + tab.id)
       await state(tab.id, { app: undefined, worked: false })
-      const now = answers(await ask(['echo', '세션'])).find((s) => s.id === tab.id)
-      assert.deepEqual([now.도구, now.사용자가_보는_중], ['터미널', true])
+      const now = answers(await ask(['echo', 'sessions'])).find((s) => s.id === tab.id)
+      assert.deepEqual([now.tool, now.user_is_watching], ['터미널', true])
       const before = of('type').length
       const [seen, refused] = answers(
         await ask(

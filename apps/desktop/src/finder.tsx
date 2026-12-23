@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { CircleDashed, FileText, MessagesSquare, Search } from 'lucide-react'
 import { projectPath } from '@aibo/client'
+import { tr } from '@aibo/words'
 import { hue, labels, useHost, type Section } from './shared'
 import './finder.css'
 
@@ -19,6 +20,8 @@ type Item = {
   sign: ReactNode
   title: string
   hint?: string
+  /** An issue or a conversation, not a place to go. */
+  hit?: Hit['kind']
   open: () => void
 }
 type Found = { query: string; pages: Page[]; hits: Hit[]; failed: boolean }
@@ -113,7 +116,7 @@ export function Finder({
           const Sign = signs[section]!
           return {
             id: section,
-            group: '바로 가기',
+            group: tr('Go to'),
             sign: <Sign />,
             title: labels[section],
             open: () => go(section)
@@ -123,14 +126,14 @@ export function Finder({
         .filter((project) => fits(project.name) && (query || project.id !== projectId))
         .map((project) => ({
           id: project.id,
-          group: '바로 가기',
+          group: tr('Go to'),
           sign: (
             <i className="d-project-mark" style={{ '--hue': hue(project.id) } as React.CSSProperties}>
               {Array.from(project.name)[0]}
             </i>
           ),
           title: project.name,
-          hint: '프로젝트',
+          hint: tr('Projects'),
           open: () =>
             void window.dispatchEvent(
               new CustomEvent('aibo:visit', { detail: { kind: 'project', projectId: project.id } })
@@ -140,9 +143,9 @@ export function Finder({
     const names = new Map(projects.map((project) => [project.id, project.name]))
     const pages: Item[] = (found?.pages ?? []).map((page) => ({
       id: page.id,
-      group: found?.query ? '문서' : '최근 문서',
+      group: found?.query ? tr('Documents') : tr('Recent documents'),
       sign: <FileText />,
-      title: page.title || '제목 없는 문서',
+      title: page.title || tr('Untitled document'),
       hint: projects.length > 1 ? names.get(page.projectId) : undefined,
       open: () =>
         void window.dispatchEvent(
@@ -153,13 +156,14 @@ export function Finder({
     }))
     const hits: Item[] = (found?.hits ?? []).map((hit) => ({
       id: hit.id,
-      group: hit.kind === 'issue' ? '이슈' : '대화',
+      hit: hit.kind,
+      group: hit.kind === 'issue' ? tr('Issues') : tr('Conversations'),
       sign: hit.kind === 'issue' ? <CircleDashed /> : <MessagesSquare />,
       title: hit.title || hit.summary,
       hint: hit.issueKey ?? hit.summary,
       open: () => open(hit.kind, hit.id, hit.projectId ?? undefined)
     }))
-    hits.sort((a, b) => (a.group === b.group ? 0 : a.group === '이슈' ? -1 : 1))
+    hits.sort((a, b) => (a.group === b.group ? 0 : a.hit === 'issue' ? -1 : 1))
     return query ? [...places, ...pages, ...hits] : [...pages, ...places]
   }, [query, found, signs, projects, projectId, writable, go, open])
 
@@ -207,12 +211,12 @@ export function Finder({
             autoComplete="off"
             spellCheck={false}
             maxLength={200}
-            placeholder="문서, 이슈, 대화 찾기"
+            placeholder={tr('Find documents, issues and conversations')}
             value={value}
             onChange={(e) => type(e.target.value)}
           />
         </label>
-        <div className="d-found" id="d-found" role="listbox" aria-label="찾은 것" ref={list}>
+        <div className="d-found" id="d-found" role="listbox" aria-label={tr('Found')} ref={list}>
           {items.map((item, i) => (
             <Fragment key={item.group + item.id}>
               {item.group !== items[i - 1]?.group && <b>{item.group}</b>}
@@ -221,7 +225,7 @@ export function Finder({
                 role="option"
                 aria-selected={i === at}
                 tabIndex={-1}
-                className={item.group === '이슈' || item.group === '대화' ? 'aw-hit' : undefined}
+                className={item.hit ? 'aw-hit' : undefined}
                 onPointerMove={() => i !== at && choose(i)}
                 onClick={() => pick(item)}
               >
@@ -234,10 +238,10 @@ export function Finder({
           {!items.length && (
             <p role="status">
               {waiting
-                ? '찾는 중…'
+                ? tr('Looking…')
                 : found?.failed
-                  ? '찾지 못했어요. 연결을 확인하세요.'
-                  : '찾은 것이 없어요'}
+                  ? tr("Couldn't search. Check the connection.")
+                  : tr('Nothing found')}
             </p>
           )}
         </div>

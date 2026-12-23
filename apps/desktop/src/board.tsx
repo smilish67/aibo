@@ -3,6 +3,7 @@ import { mountBoard, windowKind, type CardLink, type WindowKind } from '@aibo/ca
 import { doing, post } from '@aibo/client'
 import type { BoardCard, CanvasToAiboEvent } from '@aibo/protocol'
 import { LayoutGrid, List, Maximize, Minus, NotebookPen, Paperclip, Plus } from 'lucide-react'
+import { tr } from '@aibo/words'
 import './board.css'
 import {
   Status,
@@ -123,7 +124,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       try {
         if (!(await flushDocuments(user.id, p, list))) {
           reveal()
-          notify('저장하지 못한 문서가 있어 삭제하지 않았어요.')
+          notify(tr("Not deleted, because a document isn't saved yet."))
           return
         }
         const items = await Promise.all(
@@ -136,15 +137,15 @@ function Canvas(props: Props & { tools: ReactNode }) {
         const label =
           list.length === 1
             ? list[0].payload.documentId
-              ? '문서를 휴지통으로 옮겼어요.'
+              ? tr('Moved the document to the trash.')
               : list[0].cardType === 'anchor'
-                ? '홈에서만 삭제했어요. 세션은 유지돼요.'
+                ? tr('Removed from the home only. The session goes on.')
                 : windowKind(list[0])
-                  ? '캔버스에서 치웠어요.'
+                  ? tr('Taken off the canvas.')
                   : list[0].cardType === 'live_ref'
-                    ? '홈에서 링크만 삭제했어요.'
-                    : '홈에서 삭제했어요.'
-            : '홈에서 ' + list.length + '개를 삭제했어요.'
+                    ? tr('Removed only the link from the home.')
+                    : tr('Removed from the home.')
+            : tr('Removed {count} {count/item/items} from the home.', { count: list.length })
         notify(label, () =>
           run(async () => {
             try {
@@ -153,7 +154,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
             } finally {
               reload()
             }
-          }, '복원했어요.')
+          }, tr('Restored.'))
         )
       } catch (e) {
         reveal()
@@ -280,7 +281,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       const refs = event.blockIds.map((id, i) => {
         const card = cards.find((v) => v.id === id)
         if (card && !isDrive(card)) return { id, title: titleOf(card) }
-        summaries[i] = card ? 'Google Drive 문서' : '보드 카드'
+        summaries[i] = card ? tr('Google Drive document') : tr('Board card')
         return { id, title: summaries[i] }
       })
       chooseRefs(p, refs)
@@ -288,21 +289,25 @@ function Canvas(props: Props & { tools: ReactNode }) {
         try {
           client.send({ ...event, summaries, areaId })
         } catch {
-          notify('선택한 자료는 이 창에서만 참조해요.')
+          notify(tr('What you select is only referred to in this window.'))
         }
     } else if (event.type === 'canvas:ask_amadeus') {
       // This button submits a turn directly. Its retry keeps these ids on
       // the original message, never on the next unrelated question.
       forgetRefs(p, areaId, new Set(event.blockIds))
-      void ask(p, event.prompt || '선택한 자료를 함께 검토하고 핵심 내용을 정리해 줘.', event.blockIds)
+      void ask(
+        p,
+        event.prompt || tr('Go over the selected material together and sum up what matters.'),
+        event.blockIds
+      )
     } else {
-      if (client.state !== 'online') return notify('연결을 복구한 후 승격하세요.')
+      if (client.state !== 'online') return notify(tr('Reconnect before you promote it.'))
       try {
         // The project default is implicit in the three-hook bridge.
         client.send(areaId === 'main' ? event : { ...event, areaId })
-        notify('전역 앱 승격을 요청했어요.')
+        notify(tr('Asked to make it an app for all projects.'))
       } catch {
-        notify('연결을 복구한 후 승격하세요.')
+        notify(tr('Reconnect before you promote it.'))
       }
     }
   }
@@ -384,8 +389,10 @@ function Canvas(props: Props & { tools: ReactNode }) {
         if (isDrive(c) && !c.payload.url)
           return notify(
             localReview
-              ? '이 PC에서는 Google Drive 문서를 불러올 수 없어요.'
-              : '받은 편지함에서 Google 계정을 다시 연결하거나 문서 접근 권한을 확인하세요.'
+              ? tr("This PC can't load Google Drive documents.")
+              : tr(
+                  'Connect your Google account again in the inbox, or check your access to the document.'
+                )
           )
         if (isView(c)) enlarge(c.id)
         else live.current.props.open(c)
@@ -439,7 +446,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
     if (spot.blockId && !cards.some((c) => c.id === spot.blockId)) {
       const t = setTimeout(() => {
         props.clear()
-        notify('보드에서 해당 카드를 찾지 못했어요.')
+        notify(tr("Couldn't find that card on the board."))
       }, 4000)
       return () => clearTimeout(t)
     }
@@ -454,7 +461,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
   async function memorize(text: string, at?: Place) {
     const [heading, ...body] = text.trim().split('\n')
     const rest = body.join('\n').trim() || heading
-    const title = heading.replace(/^#+\s*/, '').slice(0, 200) || '메모'
+    const title = heading.replace(/^#+\s*/, '').slice(0, 200) || tr('Note')
     await insert(p, 'material', { title, text: rest, summary: rest.slice(0, 360) }, at)
     reload()
   }
@@ -518,7 +525,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
         uploading(false)
         reload()
       }
-    }, '파일을 보드에 추가했어요.')
+    }, tr('Added the file to the board.'))
   }
   return (
     <section
@@ -573,7 +580,8 @@ function Canvas(props: Props & { tools: ReactNode }) {
       {error && <Status error={true} reload={() => retry((n) => n + 1)} />}
       {!!catalog.error && hasTools && (
         <div className="d-row d-warning">
-          도구의 실행 권한을 확인하지 못했어요. <button onClick={catalog.reload}>다시 시도</button>
+          {tr("Couldn't confirm that the tool may run.")}{' '}
+          <button onClick={catalog.reload}>{tr('Try again')}</button>
         </div>
       )}
       {memo && active && writable && !page && (
@@ -605,11 +613,11 @@ function Canvas(props: Props & { tools: ReactNode }) {
           }}
         >
           <textarea
-            aria-label="메모 내용"
+            aria-label={tr('Note text')}
             autoFocus
             maxLength={32768}
             rows={3}
-            placeholder="메모"
+            placeholder={tr('Note')}
             value={draft}
             onChange={(e) => changeDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -626,10 +634,10 @@ function Canvas(props: Props & { tools: ReactNode }) {
           />
           <div className="d-row">
             <button className="d-end" type="button" onClick={() => setMemo(false)}>
-              닫기
+              {tr('Close')}
             </button>
             <button type="submit" disabled={writing || !draft.trim()} className="d-primary">
-              추가
+              {tr('Add')}
             </button>
           </div>
         </form>
@@ -638,51 +646,70 @@ function Canvas(props: Props & { tools: ReactNode }) {
       {handle && !props.cards.length && !memo && !drop && (
         <div className="b-empty">
           <LayoutGrid />
-          <span>아이보에게 말을 걸면 하는 일이 여기에 펼쳐져요</span>
+          <span>{tr('Talk to Aibo, and what it does unfolds here')}</span>
         </div>
       )}
-      <div className="b-tools" role="toolbar" aria-label="보드 도구">
+      <div className="b-tools" role="toolbar" aria-label={tr('Board tools')}>
         {props.tools}
         {writable && !page && (
           <>
             <button
-              title="파일 업로드"
-              aria-label="파일 업로드"
+              title={tr('Upload a file')}
+              aria-label={tr('Upload a file')}
               disabled={busy}
               onClick={() => file.current?.click()}
             >
               <Paperclip />
             </button>
-            <button title="메모" aria-label="메모" onClick={() => setMemo(!memo)} aria-pressed={!!memo}>
+            <button
+              title={tr('Note')}
+              aria-label={tr('Note')}
+              onClick={() => setMemo(!memo)}
+              aria-pressed={!!memo}
+            >
               <NotebookPen />
             </button>
           </>
         )}
         <hr />
         <button
-          title="보드 보기 전환"
-          aria-label={page ? '카드 보기' : '목록 보기'}
+          title={tr('Switch board view')}
+          aria-label={page ? tr('Cards') : tr('List view')}
           onClick={() => toggle(!page)}
         >
           {page ? <LayoutGrid /> : <List />}
         </button>
         {!page && (
           <>
-            <button title="작게" aria-label="작게" onClick={() => handle?.zoom('out')}>
+            <button
+              className="b-step"
+              title={tr('Smaller')}
+              aria-label={tr('Smaller')}
+              onClick={() => handle?.zoom('out')}
+            >
               <Minus />
             </button>
             <button
               className="b-scale"
-              title="원래 크기"
-              aria-label="원래 크기"
+              title={tr('Actual size')}
+              aria-label={tr('Actual size')}
               onClick={() => handle?.zoom('reset')}
             >
               {Math.round(scale * 100)}%
             </button>
-            <button title="크게" aria-label="크게" onClick={() => handle?.zoom('in')}>
+            <button
+              className="b-step"
+              title={tr('Larger')}
+              aria-label={tr('Larger')}
+              onClick={() => handle?.zoom('in')}
+            >
               <Plus />
             </button>
-            <button title="모두 보기" aria-label="모두 보기" onClick={() => handle?.zoom('fit')}>
+            <button
+              title={tr('Show everything')}
+              aria-label={tr('Show everything')}
+              onClick={() => handle?.zoom('fit')}
+            >
               <Maximize />
             </button>
           </>
@@ -700,7 +727,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
           }}
         />
       )}
-      {drop && <div className="d-drop">보드에 파일 놓기</div>}
+      {drop && <div className="d-drop">{tr('Drop files onto the board')}</div>}
       {ghost && (
         <div className="cw-carry">
           <i

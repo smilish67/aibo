@@ -8,6 +8,7 @@ import type { BoardCard } from '@aibo/protocol'
 import { installAssistant } from '../src/assistant/index.ts'
 import type { ResearchMap } from '../src/assistant/research.ts'
 import { installCharacters } from '../src/characters/index.ts'
+import { below } from '../src/desk/board.ts'
 import { haltMaps } from '../src/desk/documents.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
@@ -114,8 +115,17 @@ test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (
 
   await t.test('the user can talk meanwhile and the last request writes it up', async () => {
     const first = ask(['research', two('느린 가', '고장')], ['say', '보고 있을게요.'])
-    await until(async () => (await cards()).some((c) => map(c)?.state === 'looking'))
+    const growing = await until(async () => (await cards()).find((c) => map(c)?.state === 'looking'))
     await new Promise((r) => setTimeout(r, 600))
+    // What comes meanwhile stands where neither the whole map nor its page will be.
+    const note = await owner.api(project + '/documents', 'POST', { title: '메모' })
+    const other = (await cards()).find((c) => c.id === note.id)!
+    const apart = (a: BoardCard, height: number) =>
+      other.x >= a.x + a.width! ||
+      other.x + (other.width ?? 300) <= a.x ||
+      other.y >= a.y + height ||
+      other.y + (other.height ?? 176) <= a.y
+    assert.ok(apart(growing, 76 + 2 * 210), JSON.stringify([growing.x, growing.y, other.x, other.y]))
     const second = ask(['say', '네, 듣고 있어요.'])
     assert.match(await first, /보고 있을게요/)
     const answer = await second
@@ -126,6 +136,19 @@ test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (
       ['found', 'failed']
     )
     assert.equal(map(card).state, 'done')
+    assert.ok(apart(card, card.height!))
+  })
+
+  await t.test('a page covers nothing that stands below it', () => {
+    const page = { x: 32, y: 36, width: 600, height: 652 }
+    const rows = [
+      page,
+      { x: 640, y: 300, width: 400, height: 200 },
+      { x: 500, y: 484, width: 400, height: 200 },
+      { x: 32, y: 900, width: null, height: null }
+    ]
+    assert.equal(below(rows, page), 484 - 36 - 16)
+    assert.equal(below(rows.slice(0, 2), page), Infinity)
   })
 
   await t.test('stopping keeps what was found', async () => {

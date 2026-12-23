@@ -1,18 +1,18 @@
 {
   "id": "api-cost-watchdog",
-  "name": "지출 점검",
+  "name": "Spending check",
   "version": "1.0.0",
   "schedule": "*/5 * * * *",
   "entrypoint": "./worker.ts",
   "mcpTools": [
-    { "name": "get_daily_spend", "description": "오늘 공급자별 API 비용 조회" },
-    { "name": "run_cost_check", "description": "즉시 비용 이상 급증 점검 실행" }
+    { "name": "get_daily_spend", "description": "What each provider's API cost today" },
+    { "name": "run_cost_check", "description": "Check now whether the costs jump" }
   ],
   "mobileSheet": {
     "widgets": [
-      { "type": "progress", "key": "spend_ratio", "label": "오늘 누적 사용량" },
+      { "type": "progress", "key": "spend_ratio", "label": "Spent today" },
       { "type": "slider", "key": "daily_limit_usd", "min": 20, "max": 80, "step": 5 },
-      { "type": "action", "tool": "run_cost_check", "label": "지금 즉시 비용 점검 실행" }
+      { "type": "action", "tool": "run_cost_check", "label": "Check the costs now" }
     ]
   }
 }

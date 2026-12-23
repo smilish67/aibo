@@ -12,6 +12,7 @@ import {
   TextQuote,
   Heading2
 } from 'lucide-react'
+import { tr } from '@aibo/words'
 
 // Load only when reading or writing an issue. Keep the source usable even if
 // an offline client lacks one of the parser chunks.
@@ -139,7 +140,7 @@ export function Markdown({ value, changeTask, taskPending }: ReadProps) {
             <input
               type="checkbox"
               checked={node.checked}
-              aria-label={literal().slice(marker?.[0].length).split('\n')[0].trim() || '할 일'}
+              aria-label={literal().slice(marker?.[0].length).split('\n')[0].trim() || tr('To-do')}
               disabled={(!changeTask && !taskPending) || offset == null}
               aria-disabled={taskPending || undefined}
               onClick={(e) => {
@@ -212,17 +213,17 @@ export function Markdown({ value, changeTask, taskPending }: ReadProps) {
 }
 
 const marks = [
-  { label: '굵게', icon: Bold, token: '**', shortcut: 'b' },
-  { label: '기울임', icon: Italic, token: '_', shortcut: 'i' },
-  { label: '취소선', icon: Strikethrough, token: '~~' },
-  { label: '코드', icon: Code, token: '`' }
+  { label: tr('Bold'), icon: Bold, token: '**', shortcut: 'b' },
+  { label: tr('Italic'), icon: Italic, token: '_', shortcut: 'i' },
+  { label: tr('Strikethrough'), icon: Strikethrough, token: '~~' },
+  { label: tr('Code'), icon: Code, token: '`' }
 ]
 const blocks = [
-  { label: '소제목', icon: Heading2, prefix: '## ' },
-  { label: '글머리 기호 목록', icon: List, prefix: '- ' },
-  { label: '번호 매기기 목록', icon: ListOrdered, prefix: '1. ' },
-  { label: '할 일 목록', icon: ListChecks, prefix: '- [ ] ' },
-  { label: '인용', icon: TextQuote, prefix: '> ' }
+  { label: tr('Heading'), icon: Heading2, prefix: '## ' },
+  { label: tr('Bulleted list'), icon: List, prefix: '- ' },
+  { label: tr('Numbered list§issue'), icon: ListOrdered, prefix: '1. ' },
+  { label: tr('To-do list'), icon: ListChecks, prefix: '- [ ] ' },
+  { label: tr('Quote'), icon: TextQuote, prefix: '> ' }
 ]
 const item = /^([ \t]*)([-+*]|(\d{1,9})[.)])[ \t]+(\[[ xX]\][ \t]+)?/
 
@@ -250,7 +251,7 @@ export function BodyInput({ value, change, autoFocus, keyDown, composing, commen
   const ref = useRef<HTMLTextAreaElement>(null)
   const ime = useRef(false)
   const parse = useParser()
-  const label = comment ? '댓글' : autoFocus ? '이슈 설명' : '설명'
+  const label = comment ? tr('Comments') : autoFocus ? tr('Issue description') : tr('Description')
   const actions = [...marks, ...blocks.filter((action) => !comment || action.icon !== Heading2)]
 
   function replace(from: number, to: number, text: string, start: number, end = start) {
@@ -353,7 +354,7 @@ export function BodyInput({ value, change, autoFocus, keyDown, composing, commen
         name={comment ? 'bodyMd' : 'descriptionMd'}
         aria-label={label}
         maxLength={comment ? 32768 : 100000}
-        placeholder={comment ? '댓글 작성' : '설명 추가…'}
+        placeholder={comment ? tr('Write a comment§issue') : tr('Add a description…')}
         value={value}
         onChange={(e) => change(e.target.value)}
         onCompositionStart={() => {
@@ -385,7 +386,7 @@ export function BodyInput({ value, change, autoFocus, keyDown, composing, commen
         }}
       />
       <div className="pl-format">
-        <div role="group" aria-label={label + ' 서식'}>
+        <div role="group" aria-label={tr('Formatting for {label}', { label })}>
           {actions.map((action) => {
             const Icon = action.icon
             const shortcut = 'shortcut' in action && action.shortcut

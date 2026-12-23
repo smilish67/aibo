@@ -150,15 +150,16 @@ test('A second question about the same needs no second word, a new matter does',
     '장부를 비울까요?',
     '정말 삭제하시겠어요? 되돌릴 수 없어요.',
     'Delete all entries?',
-    '계속할까요?',
-    '게시물 3개를 지울까요?'
+    '계속할까요?'
   ])
     assert.ok(settled(asked, clear), asked)
   for (const asked of [
     '같은 이름의 파일을 덮어쓸까요?',
     '프리미엄을 구독하시겠어요?',
     '지운 뒤 PC를 다시 시작할까요?',
-    '모두에게 알림을 보낼까요?'
+    '모두에게 알림을 보낼까요?',
+    // Another thing than the one that was named, and more of them.
+    '게시물 3개를 지울까요?'
   ])
     assert.ok(!settled(asked, clear), asked)
   const buy = consent({ title: '노트북 1,290,000원에 주문하기', detail: '' }, { says: '결제하기' })
@@ -166,6 +167,16 @@ test('A second question about the same needs no second word, a new matter does',
   // Another sum is another matter.
   assert.ok(!settled('배송비를 더해 1,293,000원을 결제할까요?', buy))
   assert.ok(!settled('장부를 비울까요?', undefined))
+  // A bare button says of what only by where it stands. What the question then names must be small.
+  const bare = consent({ title: '‘삭제’ 누르기', detail: 'shop.example' }, { name: '삭제' })
+  assert.ok(settled('선택한 파일을 완전히 삭제할까요?', bare))
+  for (const asked of [
+    '계정을 삭제할까요?',
+    '‘연말 보고서’를 삭제할까요?',
+    'Delete Bob?',
+    '12개를 삭제할까요?'
+  ])
+    assert.ok(!settled(asked, bare), asked)
   // A small window with a list or a talk in it: the next line there is not the one that was allowed.
   assert.equal(consent({ title: '‘삭제’ 누르기', detail: '' }, { question: '파일 3개' }), undefined)
 })

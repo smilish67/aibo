@@ -46,5 +46,5 @@ test('A suggested reply style belongs to one project and needs a decision', asyn
   await page.reload()
   await ask(root)
   assert.deepEqual(seen.slice(0, 3), ['', '', ''])
-  assert.match(seen[3], /자세/)
+  assert.match(seen[3], /in detail/)
 })

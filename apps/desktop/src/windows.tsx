@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, FileText, Globe, Play, RefreshCw } from 'lucide-react'
 import { windowKind, type mountBoard, type WindowKind } from '@aibo/canvas-bridge'
 import type { BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { Favicon } from './agent-icon'
 import { scopeKey, scopePath } from './areas'
 import { LocalTerminal } from './local-terminal'
@@ -226,7 +227,7 @@ function SessionWindow(props: Inside) {
           <div className="cw-rest">
             <button onClick={() => start(true)}>
               <Play />
-              {agent && agent !== 'shell' ? '이어서 열기' : '다시 열기'}
+              {agent && agent !== 'shell' ? tr('Continue here') : tr('Open again')}
             </button>
           </div>
         )
@@ -330,13 +331,17 @@ function PageWindow(props: Inside) {
         {state && (
           <>
             {state.back && (
-              <button title="뒤로" aria-label="뒤로" onClick={() => page.command('back')}>
+              <button
+                title={tr('Back§browser')}
+                aria-label={tr('Back§browser')}
+                onClick={() => page.command('back')}
+              >
                 <ArrowLeft />
               </button>
             )}
             <button
-              title="새로고침"
-              aria-label="새로고침"
+              title={tr('Reload')}
+              aria-label={tr('Reload')}
               onClick={() => (failed ? page.navigate(state.url) : page.command('reload'))}
             >
               <RefreshCw />
@@ -348,18 +353,20 @@ function PageWindow(props: Inside) {
         {!failed && <PagePicture page={page} />}
       </div>
       {!window.aiboWeb ? (
-        <div className="cw-rest">웹 페이지는 PC 앱에서 열려요</div>
+        <div className="cw-rest">{tr('Web pages open in the PC app')}</div>
       ) : state?.afar ? (
         <div className="cw-rest" role="status">
-          휴대폰에서 쓰고 있어요
-          <button onClick={() => page.command('fetch')}>여기서 하기</button>
+          {tr('Being used on the phone')}
+          <button onClick={() => page.command('fetch')}>{tr('Do it here')}</button>
         </div>
       ) : (
         failed && (
           <div className="cw-rest" role="alert">
-            {state.error === 'blocked' ? '열 수 없는 주소예요' : '페이지에 연결하지 못했어요'}
+            {state.error === 'blocked'
+              ? tr("This address can't be opened")
+              : tr("Couldn't reach the page")}
             {state.error === 'load' && (
-              <button onClick={() => page.navigate(state.url)}>다시 시도</button>
+              <button onClick={() => page.navigate(state.url)}>{tr('Try again')}</button>
             )}
           </div>
         )

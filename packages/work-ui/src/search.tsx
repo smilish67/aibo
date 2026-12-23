@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { Search, Hash, CircleDot } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { type Props, root, useWork, useData, Empty } from './shared.tsx'
 type Hit = {
   id: string
@@ -36,7 +37,7 @@ export function SearchView(p: Props & { query?: string }) {
   return (
     <section
       className={root(p)}
-      aria-label="통합 검색"
+      aria-label={tr('Search everything')}
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
           e.preventDefault()
@@ -49,9 +50,9 @@ export function SearchView(p: Props & { query?: string }) {
         <input
           ref={input}
           autoFocus
-          aria-label="통합 검색"
+          aria-label={tr('Search everything')}
           maxLength={200}
-          placeholder="이슈, 채널과 스레드 검색"
+          placeholder={tr('Search issues, channels and threads')}
           value={value}
           onChange={(e) => set(e.target.value)}
           onKeyDown={(e) => {
@@ -63,10 +64,10 @@ export function SearchView(p: Props & { query?: string }) {
       </header>
       <div className="aw-scroll">
         {!query ? (
-          <Empty>검색할 단어를 입력하세요.</Empty>
+          <Empty>{tr('Type something to look for.')}</Empty>
         ) : !data?.length ? (
           <Empty error={error} loading={!data}>
-            검색 결과가 없어요.
+            {tr('Nothing found.')}
           </Empty>
         ) : (
           data.map((hit) => (

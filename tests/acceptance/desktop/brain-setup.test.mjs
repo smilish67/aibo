@@ -31,6 +31,7 @@ async function local(t, installed = false) {
   // Also isolate the native environment read by os.homedir.
   previous.HOME = data
   process.env = {
+    AIBO_LANGUAGE: previous.AIBO_LANGUAGE,
     HOME: data,
     PATH: data,
     TMPDIR: data,

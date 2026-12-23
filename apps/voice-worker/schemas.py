@@ -14,7 +14,7 @@ MOUNT_PATH_PATTERN = re.compile(
 )
 
 Emotion = Literal["neutral", "thinking", "alert", "happy", "apologetic"]
-LanguageCode = Literal["ko", "ja", "en", "auto"]
+LanguageCode = Literal["ko", "ja", "en", "zh", "auto"]
 AllowedVoiceProvider = Literal[
     "local-tts",
     "qwen3",

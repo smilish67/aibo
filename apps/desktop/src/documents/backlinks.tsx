@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FileText, ListTree, Table2, Network } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { useEvents, useResource } from '../shared'
 import type { Link, ReferenceLocation } from './sync'
 import type { Binding } from './use-editor'
@@ -7,7 +8,7 @@ import type { Binding } from './use-editor'
 type Incoming = Link & { locations: ReferenceLocation[] }
 type Props = { path: string; project: string; open: Binding['open']; after?: string }
 const icons = { block: ListTree, database: Table2, note: Network }
-const names = { block: '본문', database: '데이터베이스', note: '캔버스 노트' }
+const names = { block: tr('Text'), database: tr('Database'), note: tr('Canvas note') }
 function Source({ item, open }: { item: Incoming; open: Props['open'] }) {
   const [count, more] = useState(3)
   function follow(place?: ReferenceLocation) {
@@ -17,7 +18,7 @@ function Source({ item, open }: { item: Incoming; open: Props['open'] }) {
     <div className="dp-origin">
       <button onClick={() => follow(item.locations[0])}>
         <FileText aria-hidden />
-        {item.title || '제목 없음'}
+        {item.title || tr('Untitled')}
       </button>
       {item.locations.slice(0, count).map((place, i) => {
         const Icon = icons[place.kind]
@@ -25,7 +26,7 @@ function Source({ item, open }: { item: Incoming; open: Props['open'] }) {
           <button className="dp-origin-line" key={place.blockId + ':' + i} onClick={() => follow(place)}>
             <Icon aria-hidden />
             <span>
-              <small>{names[place.kind]}로 이동</small>
+              <small>{tr('Go to {names}', { names: names[place.kind] })}</small>
               {place.preview && <span>{place.preview}</span>}
               {place.properties?.map((prop, j) => (
                 <small key={j}>
@@ -38,7 +39,7 @@ function Source({ item, open }: { item: Incoming; open: Props['open'] }) {
       })}
       {count < item.locations.length && (
         <button onClick={() => more(count + 10)}>
-          연결 위치 더 보기 · {item.locations.length - count}
+          {tr('More places · {note}', { note: item.locations.length - count })}
         </button>
       )}
     </div>
@@ -52,8 +53,8 @@ export function Backlinks({ path, project, open, after }: Props) {
   useEvents((event) => {
     if (event.type === 'board:changed' && event.projectId === project) reload()
   })
-  if (error) return <button onClick={reload}>연결 위치 다시 불러오기</button>
-  if (!data) return <small role="status">연결 위치를 찾는 중…</small>
+  if (error) return <button onClick={reload}>{tr('Look for places again')}</button>
+  if (!data) return <small role="status">{tr('Looking for linked places…')}</small>
   return (
     <>
       {data.items.map((item) => (
@@ -63,7 +64,7 @@ export function Backlinks({ path, project, open, after }: Props) {
         (expanded ? (
           <Backlinks key={data.next} path={path} project={project} open={open} after={data.next} />
         ) : (
-          <button onClick={() => expand(true)}>가리키는 문서 더 보기</button>
+          <button onClick={() => expand(true)}>{tr('More documents that link here')}</button>
         ))}
     </>
   )

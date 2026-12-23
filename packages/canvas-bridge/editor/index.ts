@@ -13,6 +13,7 @@ import type { DocumentMode, MountDocument } from '../src/document-types.ts'
 import { maxFileSize, openDocument, pageNote } from './document.ts'
 import { focusTextModel } from '@blocksuite/affine/rich-text'
 import { Text } from '@blocksuite/store'
+import { language, tr } from '@aibo/words'
 import { documentLinks } from './links.ts'
 import { bindPageCards, insertDocumentCard, nestedPosition } from './embed.ts'
 import { conversions } from './adapters.ts'
@@ -24,7 +25,7 @@ export const mount: MountDocument = async (container, options) => {
   const lifetime = new AbortController()
   const root = document.createElement('section')
   root.className = 'aibo-document'
-  root.lang = 'ko'
+  root.lang = language()
   const viewport = document.createElement('div')
   const changes = new Subject<DocumentMode>()
   const bookmark = options.nested ? nestedPosition(container, options.id) : undefined
@@ -94,7 +95,7 @@ export const mount: MountDocument = async (container, options) => {
       mode = next
       if (root.closest('[hidden]')) return
       viewport.className = 'affine-' + mode + '-viewport'
-      root.ariaLabel = mode === 'page' ? '문서 본문' : '자유 캔버스'
+      root.ariaLabel = mode === 'page' ? tr('Text of the document') : tr('Free canvas')
       const std = new BlockStdScope({
         store,
         extensions: [

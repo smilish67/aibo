@@ -1,11 +1,17 @@
 import { useState, useLayoutEffect, useRef } from 'react'
+import { tr } from '@aibo/words'
 import { Overlay } from '../shared.tsx'
 import { newMessageId, viewerHeaders, type Chat, type Room } from '../feed.ts'
 import { useBuzz } from './context.ts'
 import { accessKey } from './preferences.ts'
 import { forwardKey, type ForwardNote } from './transfers.ts'
 
-const kind = { public: '공개', private: '비공개', dm: '비공개 DM', group_dm: '비공개 그룹 DM' }
+const kind = {
+  public: tr('Public'),
+  private: tr('Private'),
+  dm: tr('Private DM'),
+  group_dm: tr('Private group DM')
+}
 export function ForwardDialog({
   chat,
   source,
@@ -39,8 +45,8 @@ export function ForwardDialog({
     const name = project
       ? project.name + ' (' + project.keyPrefix + ')'
       : r.projectId
-        ? '프로젝트 ' + r.projectId.slice(0, 8)
-        : '워크스페이스'
+        ? tr('Project {projectId}', { projectId: r.projectId.slice(0, 8) })
+        : tr('Workspace')
     const ambiguous = options.some(
       (o) => o.id !== r.id && o.projectId === r.projectId && o.kind === r.kind && o.name === r.name
     )
@@ -79,7 +85,7 @@ export function ForwardDialog({
       if (outbox.forwards.get(key) !== note) return
       outbox.recovery.forget(attempt.id)
       outbox.forwards.delete(key)
-      notify('메시지 링크를 전달했어요.')
+      notify(tr('Forwarded a link to the message.'))
       if (mounted.current) close()
     } catch (error) {
       if (outbox.forwards.get(key) !== note) return
@@ -91,11 +97,11 @@ export function ForwardDialog({
     }
   }
   return (
-    <Overlay title="메시지 전달" close={close}>
+    <Overlay title={tr('Forward message')} close={close}>
       <div className="aw-pad">
         <select
           data-autofocus=""
-          aria-label="전달할 대화"
+          aria-label={tr('Forward to')}
           disabled={busy}
           value={target?.id ?? ''}
           onChange={(e) => {
@@ -103,7 +109,7 @@ export function ForwardDialog({
             select(next && accessKey(next))
           }}
         >
-          <option value="">대화 선택</option>
+          <option value="">{tr('Choose a conversation')}</option>
           {options.map((r) => (
             <option key={r.id} value={r.id}>
               {label(r)}
@@ -112,8 +118,9 @@ export function ForwardDialog({
         </select>
         {target && <strong>{label(target)}</strong>}
         <p>
-          원본 링크와 덧붙인 말은 받는 대화에 공개돼요. 원문은 원래 대화에 접근할 수 있는 사람만 볼 수
-          있어요.
+          {tr(
+            'The link and your words are visible in the conversation that gets them. Only people who can open the original conversation see the original.'
+          )}
         </p>
         <textarea
           value={draft?.comment ?? ''}
@@ -128,29 +135,33 @@ export function ForwardDialog({
             })
             outbox.change()
           }}
-          aria-label="덧붙일 말"
-          placeholder="덧붙일 말"
+          aria-label={tr('Add a few words')}
+          placeholder={tr('Add a few words')}
         />
-        {selected && !target && <p role="alert">이 대화에는 더 이상 전달할 수 없어요.</p>}
+        {selected && !target && (
+          <p role="alert">{tr("It can't be forwarded to this conversation any more.")}</p>
+        )}
         {draft?.status === 'failed' && (
-          <p role="alert">전달하지 못했어요. 대화 접근 권한을 확인하세요.</p>
+          <p role="alert">{tr("Couldn't forward it. Check your access to the conversation.")}</p>
         )}
         {draft?.status === 'unknown' && (
           <p role="alert">
             {draft.attempt?.comment.trim() === draft.comment.trim()
-              ? '전달 여부를 확인하지 못했어요. 같은 내용으로 다시 전달해도 한 번만 저장돼요.'
-              : '이전 전달 여부를 확인하지 못했어요. 내용을 바꾸면 새 메시지로 전달돼요.'}
+              ? tr("Can't tell whether it was forwarded. Forwarding the same again saves it only once.")
+              : tr(
+                  "Can't tell whether the earlier one was forwarded. If you change the text, it goes out as a new message."
+                )}
           </p>
         )}
         {draft?.attempt && outbox.recovery.temporary.has(draft.attempt.id) && (
-          <small>이 전달 기록은 이 창에서만 보관돼요.</small>
+          <small>{tr('This is only kept in this window.')}</small>
         )}
         <button
           disabled={busy || !target}
           className="aw-primary"
           onClick={() => target && void send(target)}
         >
-          {busy ? '전달 중…' : '전달'}
+          {busy ? tr('Forwarding…') : tr('Forward§message')}
         </button>
       </div>
     </Overlay>

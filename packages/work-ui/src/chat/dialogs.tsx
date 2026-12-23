@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Channel } from '@aibo/protocol'
 import { Bell, Check, Link, Plus, UserMinus } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Overlay, useData, write, stamp } from '../shared.tsx'
 import { roomMutation, type Room, type Chat } from '../feed.ts'
 import { useBuzz } from './context.ts'
@@ -19,9 +20,9 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
     dm = kind.endsWith('dm')
   const recipients = w.people.filter((x) => x.id !== p.userId)
   // The default room name is saved and must survive active character changes.
-  const auto = solo ? '아이보와 대화' : dm ? people.map(nameOf).join(', ').slice(0, 200) : ''
+  const auto = solo ? tr('Talk with Aibo') : dm ? people.map(nameOf).join(', ').slice(0, 200) : ''
   return (
-    <Overlay title="새 대화" close={close}>
+    <Overlay title={tr('New conversation')} close={close}>
       {w.notice}
       <form
         className="aw-pad aw-form"
@@ -56,7 +57,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
         }}
       >
         <label>
-          유형
+          {tr('Type')}
           <select
             value={kind}
             onChange={(e) => {
@@ -64,15 +65,15 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
               set([])
             }}
           >
-            <option value="public">공개 채널</option>
-            <option value="private">비공개 채널</option>
-            <option value="dm">다이렉트 메시지</option>
-            <option value="group_dm">그룹 대화</option>
+            <option value="public">{tr('Public channel')}</option>
+            <option value="private">{tr('Private channel')}</option>
+            <option value="dm">{tr('Direct message')}</option>
+            <option value="group_dm">{tr('Group conversation')}</option>
             <option value="solo">Solo · {companionName}</option>
           </select>
         </label>
         <label>
-          프로젝트
+          {tr('Project')}
           <select
             name="projectId"
             required={solo}
@@ -81,11 +82,11 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
           >
             {waitingForProject && (
               <option value={project} disabled>
-                프로젝트 확인 중…
+                {tr('Checking projects…')}
               </option>
             )}
             <option value="" disabled={solo}>
-              {solo ? '프로젝트 선택' : '워크스페이스 공용'}
+              {solo ? tr('Choose a project') : tr('For the whole workspace')}
             </option>
             {w.projects.map((i) => (
               <option key={i.id} value={i.id}>
@@ -95,7 +96,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
           </select>
         </label>
         <label className="aw-wide">
-          대화 이름
+          {tr('Name of the conversation')}
           <input
             name="name"
             required={!dm && !solo}
@@ -106,21 +107,25 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
           />
         </label>
         <label className="aw-wide">
-          주제
+          {tr('Topic')}
           <input name="topic" maxLength={1000} />
         </label>
         {solo ? (
           <small className="aw-wide">
             {w.projects.length
-              ? companionName === '아이보'
-                ? '나만 볼 수 있어요. 메시지를 보내면 아이보가 스레드에 답해요.'
-                : '나만 볼 수 있어요. ' + companionName + ' 님의 답글은 스레드에 표시돼요.'
-              : '먼저 프로젝트를 만드세요.'}
+              ? companionName === tr('Aibo')
+                ? tr('Only you see it. Aibo answers in the thread.')
+                : tr('Only you see it. {companionName} answers in the thread.', { companionName })
+              : tr('Create a project first.')}
           </small>
         ) : (
           <fieldset className="aw-wide">
             <legend>
-              {kind === 'dm' ? '대화 상대' : kind === 'group_dm' ? '참여자 2명 이상' : '참여자'}
+              {kind === 'dm'
+                ? tr('With')
+                : kind === 'group_dm'
+                  ? tr('2 or more people')
+                  : tr('In this conversation')}
             </legend>
             {recipients.length ? (
               recipients.map((x) => (
@@ -144,7 +149,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
                 </label>
               ))
             ) : (
-              <small>다른 워크스페이스 멤버가 없어요.</small>
+              <small>{tr('There is nobody else in the workspace.')}</small>
             )}
           </fieldset>
         )}
@@ -157,7 +162,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
             (solo && !project)
           }
         >
-          대화 만들기
+          {tr('Create conversation')}
         </button>
       </form>
     </Overlay>
@@ -205,12 +210,14 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
             }}
           >
             <Link />
-            {copy === 'copied' ? '대화 링크를 복사했어요.' : '대화 링크 복사'}
+            {copy === 'copied'
+              ? tr('Copied the link to the conversation.')
+              : tr('Copy link to the conversation')}
           </button>
         )}
         {copy === 'manual' && (
           <label>
-            클립보드에 접근할 수 없어요. 링크를 직접 복사하세요.
+            {tr("Can't use the clipboard. Copy the link yourself.")}
             <input readOnly value={href} autoFocus onFocus={(e) => e.currentTarget.select()} />
           </label>
         )}
@@ -233,16 +240,16 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
             }}
           >
             <label>
-              대화 이름
+              {tr('Name of the conversation')}
               <input required maxLength={200} name="name" defaultValue={room.name} />
             </label>
             <label>
-              주제
+              {tr('Topic')}
               <input name="topic" maxLength={1000} defaultValue={room.topic} />
             </label>
             <button disabled={busy}>
               <Check />
-              정보 저장
+              {tr('Save details')}
             </button>
           </form>
         ) : (
@@ -250,7 +257,7 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
         )}
         {room.canWrite && (
           <label>
-            <Bell /> 대화 알림
+            <Bell /> {tr('Notifications for this conversation')}
             <select
               disabled={busy}
               value={room.notifyLevel ?? ''}
@@ -264,36 +271,40 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
             >
               {!room.notifyLevel && (
                 <option value="" disabled>
-                  참여 후 알림 받기
+                  {tr('Join to get notifications')}
                 </option>
               )}
-              <option value="all">모든 메시지</option>
-              <option value="mentions">내 멘션과 스레드 답글</option>
-              <option value="none">음소거 · 직접 멘션 제외</option>
+              <option value="all">{tr('All messages')}</option>
+              <option value="mentions">{tr('Mentions and replies in my threads')}</option>
+              <option value="none">{tr('Muted · except direct mentions')}</option>
             </select>
           </label>
         )}
         <MoveToSubmenu room={room} />
-        <strong>멤버 {room.memberCount}명</strong>
+        <strong>
+          {tr('{memberCount} {memberCount/member/members}', { memberCount: room.memberCount })}
+        </strong>
         {members.error ? (
-          <button onClick={w.reload}>다시 시도</button>
+          <button onClick={w.reload}>{tr('Try again')}</button>
         ) : (
           <div className="bz-people">
             {members.data?.map((x) => (
               <div key={x.userId}>
                 {x.name}
-                {room.createdBy === x.userId ? ' · 개설자' : ''}
+                {room.createdBy === x.userId ? ' ' + tr('· opened it') : ''}
                 {manageable && x.userId !== p.userId && (
                   <button
                     disabled={busy}
-                    aria-label={x.name + ' 멤버 제외'}
+                    aria-label={tr('Remove member {name}', { name: x.name })}
                     onClick={() => {
                       action(async () => {
                         const url = path + '/members/' + x.userId
                         const { undo } = await roomMutation<{ undo?: string }>(p, room, url, 'DELETE')
                         if (undo)
-                          notify('멤버를 제외했어요.', () => roomMutation(p, room, url, 'PUT', { undo }))
-                        else notify('이미 대화에서 나간 멤버예요.')
+                          notify(tr('Removed the member.'), () =>
+                            roomMutation(p, room, url, 'PUT', { undo })
+                          )
+                        else notify(tr('This member has already left.'))
                       }, true)
                     }}
                   >
@@ -306,10 +317,16 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
         )}
         {manageable && room.canWrite && members.data && candidates.length > 0 && (
           <>
-            {room.kind === 'private' && <small>멤버를 초대하면 이전 기록도 볼 수 있어요.</small>}
+            {room.kind === 'private' && (
+              <small>{tr('People you invite can also see what was written before.')}</small>
+            )}
             <div className="bz-filter">
-              <select aria-label="초대할 멤버" value={selection} onChange={(e) => pick(e.target.value)}>
-                <option value="">멤버 선택</option>
+              <select
+                aria-label={tr('Person to invite')}
+                value={selection}
+                onChange={(e) => pick(e.target.value)}
+              >
+                <option value="">{tr('Choose a member')}</option>
                 {candidates.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
@@ -326,7 +343,7 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
                 }
               >
                 <Plus />
-                초대
+                {tr('Invite')}
               </button>
             </div>
           </>
@@ -342,7 +359,7 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
                   const url = path + '/members/' + p.userId
                   await roomMutation(p, room, url, 'DELETE')
                   notify(
-                    '대화에서 나왔어요.',
+                    tr('You left the conversation.'),
                     room.kind === 'public'
                       ? () => roomMutation(p, room, url, 'PUT', { notifyLevel: room.notifyLevel })
                       : undefined
@@ -352,9 +369,9 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
           >
             {room.notifyLevel
               ? room.kind === 'private'
-                ? '비공개 대화 나가기 · 재초대 필요'
-                : '대화 나가기'
-              : '채널 참여'}
+                ? tr('Leave private conversation · needs a new invitation')
+                : tr('Leave conversation')
+              : tr('Join channel')}
           </button>
         )}
         {owner && (
@@ -363,13 +380,14 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
             onClick={() => {
               action(async () => {
                 await roomMutation(p, room, path, 'PATCH', { archived: !room.archivedAt })
-                notify(room.archivedAt ? '보관을 해제했어요.' : '대화를 보관했어요.', () =>
-                  roomMutation(p, room, path, 'PATCH', { archived: !!room.archivedAt })
+                notify(
+                  room.archivedAt ? tr('No longer archived.') : tr('Archived the conversation.'),
+                  () => roomMutation(p, room, path, 'PATCH', { archived: !!room.archivedAt })
                 )
               }, true)
             }}
           >
-            {room.archivedAt ? '보관 해제' : '대화 보관'}
+            {room.archivedAt ? tr('Take out of the archive') : tr('Archive conversation')}
           </button>
         )}
       </div>
@@ -381,17 +399,17 @@ export function Preferences({ close }: Close) {
   const { prefs, update, focusing } = useBuzz()
   const [minutes, set] = useState(30)
   return (
-    <Overlay title="대화 환경설정" close={close}>
+    <Overlay title={tr('Conversation preferences')} close={close}>
       <div className="aw-pad bz-options">
         <label>
-          새 스레드 위치
+          {tr('Where threads open')}
           <select
             value={prefs.thread}
             onChange={(e) => update({ thread: e.target.value as typeof prefs.thread })}
           >
-            <option value="right">오른쪽</option>
-            <option value="sheet">대화 위</option>
-            <option value="main">본문</option>
+            <option value="right">{tr('At the right')}</option>
+            <option value="sheet">{tr('Above the conversation')}</option>
+            <option value="main">{tr('In place')}</option>
           </select>
         </label>
         <label>
@@ -400,17 +418,17 @@ export function Preferences({ close }: Close) {
             checked={prefs.compact}
             onChange={(e) => update({ compact: e.target.checked })}
           />{' '}
-          조밀하게 표시
+          {tr('Show more compactly')}
         </label>
         {!prefs.compact && (
           <label>
-            메시지 너비
+            {tr('Width of messages')}
             <select
               value={prefs.narrow ? 'narrow' : 'wide'}
               onChange={(e) => update({ narrow: e.target.value === 'narrow' })}
             >
-              <option value="wide">넓게</option>
-              <option value="narrow">좁게</option>
+              <option value="wide">{tr('Wide')}</option>
+              <option value="narrow">{tr('Narrow')}</option>
             </select>
           </label>
         )}
@@ -420,7 +438,7 @@ export function Preferences({ close }: Close) {
             checked={prefs.format}
             onChange={(e) => update({ format: e.target.checked })}
           />{' '}
-          서식 도구와 목록 자동 완성
+          {tr('Formatting tools and automatic lists')}
         </label>
         <label>
           <input
@@ -428,7 +446,7 @@ export function Preferences({ close }: Close) {
             checked={prefs.modEnter}
             onChange={(e) => update({ modEnter: e.target.checked })}
           />{' '}
-          ⌘/Ctrl + Enter로만 전송
+          {tr('Send only with ⌘/Ctrl + Enter')}
         </label>
         <label>
           <input
@@ -436,18 +454,26 @@ export function Preferences({ close }: Close) {
             checked={prefs.viewing}
             onChange={(e) => update({ viewing: e.target.checked })}
           />{' '}
-          보고 있는 대화도 알림 받기
+          {tr("Notify me about the conversation I'm looking at, too")}
         </label>
-        <strong>집중 모드</strong>
-        <small>Solo만 목록에 남기고 다른 대화 알림을 잠시 꺼요. 검색과 미확인 기록은 유지돼요.</small>
+        <strong>{tr('Focus mode')}</strong>
+        <small>
+          {tr(
+            'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.'
+          )}
+        </small>
         {focusing ? (
-          <button onClick={() => update({ focusUntil: 0 })}>집중 종료</button>
+          <button onClick={() => update({ focusUntil: 0 })}>{tr('End focus')}</button>
         ) : (
           <div className="bz-filter">
-            <select aria-label="집중 시간" value={minutes} onChange={(e) => set(Number(e.target.value))}>
+            <select
+              aria-label={tr('How long')}
+              value={minutes}
+              onChange={(e) => set(Number(e.target.value))}
+            >
               {[15, 30, 60, 120, 240].map((n) => (
                 <option key={n} value={n}>
-                  {n}분
+                  {tr('{n} min', { n })}
                 </option>
               ))}
             </select>
@@ -457,13 +483,14 @@ export function Preferences({ close }: Close) {
                 close()
               }}
             >
-              집중 시작
+              {tr('Start focus')}
             </button>
           </div>
         )}
         <small>
-          ⌘/Ctrl + L 작성란 · ⌘/Ctrl + F 대화 검색 · 빈 작성란에서 ↑ 메시지 선택 · R 반응 · T 답글 · U
-          미확인
+          {tr(
+            '⌘/Ctrl + L write · ⌘/Ctrl + F search · ↑ in an empty box selects a message · R react · T reply · U unread'
+          )}
         </small>
       </div>
     </Overlay>

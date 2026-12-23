@@ -124,7 +124,7 @@
     color: var(--aw-muted);
     margin-right: 7px;
   }
-  & .pl-top button[aria-label='프로젝트 선택'],
+  & .pl-top button.pl-project,
   & .pl-toolbar > button:first-child {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -280,7 +280,7 @@
     padding: 10px;
   }
   & .pl-commands kbd {
-    font: 12px monospace;
+    font: 12px var(--mono, monospace);
     color: var(--aw-accent);
   }
   & :is(.pl-group, .pl-lane) {
@@ -1170,7 +1170,7 @@
     & .pl-list .pl-props > [data-prop='priority'] {
       order: -1;
     }
-    & .pl-top button[aria-label='프로젝트 선택'] {
+    & .pl-top button.pl-project {
       max-width: 110px;
     }
   }
@@ -1463,8 +1463,8 @@
     & .pl-form > textarea {
       min-height: 75px;
     }
-    & .pl-top button[aria-label='프로젝트 선택'] {
-      max-width: 90px;
+    & .pl-top button.pl-project {
+      max-width: 104px;
     }
     & .pl-detail .pl-main {
       gap: 6px;
@@ -1700,8 +1700,8 @@
       width: 17px;
       height: 17px;
     }
-    & > button[aria-label='프로젝트 선택'] {
-      max-width: 76px;
+    & > button.pl-project {
+      max-width: 92px;
     }
   }
 }

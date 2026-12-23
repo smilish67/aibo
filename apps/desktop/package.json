@@ -9,6 +9,7 @@
     "@aibo/client": "1.0.0",
     "@aibo/protocol": "1.0.0",
     "@aibo/work-ui": "1.0.0",
+    "@aibo/words": "1.0.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-search": "^0.16.0",
     "@xterm/addon-unicode11": "^0.9.0",
@@ -25,6 +26,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node ../../scripts/source-release.mjs",
-    "test": "tsx --test test/*.test.ts"
+    "test": "node --import tsx --import @aibo/words/test/ko --test test/*.test.ts"
   }
 }

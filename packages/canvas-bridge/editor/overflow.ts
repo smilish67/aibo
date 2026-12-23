@@ -1,3 +1,4 @@
+import { tr } from '@aibo/words'
 // Keep the native buttons, their enabled state, and their callbacks intact.
 // Adapt to the allocated pane, which can be far smaller than the window.
 let toolbarId = 0
@@ -7,12 +8,12 @@ export function arrangeTools(bar: HTMLElement, host: HTMLElement) {
   popup.className = 'aibo-more-tools'
   popup.id = 'aibo-tools-' + ++toolbarId
   popup.role = 'group'
-  popup.ariaLabel = '추가 편집 도구'
+  popup.ariaLabel = tr('More tools')
   popup.hidden = true
   const more = document.createElement('button')
   more.type = 'button'
   more.className = 'aibo-more'
-  more.title = '편집 도구 더 보기'
+  more.title = tr('More editing tools')
   more.ariaLabel = more.title
   more.setAttribute('aria-controls', popup.id)
   more.ariaExpanded = 'false'
@@ -105,20 +106,20 @@ export function arrangeTools(bar: HTMLElement, host: HTMLElement) {
   )
   // Leave the most frequently used actions in place on compact panes.
   const priority = [
-    '실행 취소',
-    '다시 실행',
-    '굵게',
-    '파일 첨부',
-    '가져오기',
-    '이미지',
-    '목차',
-    '기울임',
-    '링크',
-    '본문',
-    '제목 1',
-    '프레임',
-    '발표',
-    '표'
+    tr('Undo'),
+    tr('Redo'),
+    tr('Bold'),
+    tr('Attached file'),
+    tr('Bring in'),
+    tr('Picture'),
+    tr('Contents'),
+    tr('Italic'),
+    tr('Link'),
+    tr('Text'),
+    tr('Heading 1'),
+    tr('Frame'),
+    tr('Present'),
+    tr('Table')
   ]
   const buttons = parts.filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement)
   const score = (button: HTMLButtonElement) => {

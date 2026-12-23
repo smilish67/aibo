@@ -3,13 +3,23 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
-import { sql } from '../../db/connect.ts'
+import { locale, tr } from '@aibo/words'
+import { sql, type Query } from '../../db/connect.ts'
 import { localDay } from '../apps/clock.ts'
-import { states } from '../work/catalog.ts'
+import { stateName, states } from '../work/catalog.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { embedded } from '../desktop/host.ts'
 import { access, lockProject, projectKeys, projectRoot } from './access.ts'
-import { announceCard, insertCard, occupied, vacant, visibleCard, type Bounds } from './board.ts'
+import {
+  announceCard,
+  covers,
+  grow,
+  insertCard,
+  occupied,
+  vacant,
+  visibleCard,
+  type Bounds
+} from './board.ts'
 import { currentWindow } from './windows.ts'
 
 // A view is a small page Aibo writes on request and puts on the canvas. It
@@ -29,15 +39,22 @@ const policy = [
 ].join('; ')
 export const largest = 400_000
 
-// The roles of packages/client/src/look.css, by the names that views use.
+// The roles of packages/client/src/look.css, by the names that views use. Many a page names the
+// font of some system for its body out of habit, so there the letters of the app have the last word.
 const style = `
 @font-face{font-family:'Pretendard Variable';src:url(/PretendardVariable.woff2) format('woff2');font-weight:45 920}
+@font-face{font-family:'Pretendard Latin';src:url(/PretendardVariable.woff2) format('woff2');font-weight:45 920;unicode-range:U+0-2017,U+2020-2025,U+2027-2E7F,U+3130-318F,U+AC00-D7AF}
 :root{color-scheme:dark;--text:#f2f2f5;--soft:#c3c3ca;--faint:#9c9ca5;--panel:#212128;--line:#ffffff17;
---blue:#8fb2f2;--green:#68d7a1;--yellow:#f1c961;--red:#fd7273;--pink:#e79dc2;--teal:#6fcfc6;--purple:#b7a3ee}
+--blue:#8fb2f2;--green:#68d7a1;--yellow:#f1c961;--red:#fd7273;--pink:#e79dc2;--teal:#6fcfc6;--purple:#b7a3ee;
+--words:-apple-system,'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--wrap:normal}
+:root:lang(ko){--wrap:keep-all}
+:root:lang(ja){--words:-apple-system,'Pretendard Latin','Hiragino Sans','Yu Gothic UI',system-ui,sans-serif}
+:root:lang(zh){--words:-apple-system,'Pretendard Latin','PingFang SC','Microsoft YaHei UI',system-ui,sans-serif}
 *{box-sizing:border-box}
 html{padding:4px 16px 16px;background:transparent;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff2e transparent}
 body{margin:0;background:transparent;color:var(--text);
-font:14px/1.55 -apple-system,'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;letter-spacing:-.01em;word-break:keep-all;overflow-wrap:break-word}
+font:14px/1.55 var(--words);letter-spacing:-.01em;word-break:var(--wrap);overflow-wrap:break-word}
+:root:root:root body{font-family:var(--words)}
 h1,h2,h3{margin:0 0 8px;font-weight:650;line-height:1.35}h1{font-size:18px}h2{font-size:15px}h3{font-size:14px}
 p{margin:0 0 8px}small{color:var(--soft)}a{color:#8ec5ec}
 button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:#ffffff0d;padding:5px 11px}
@@ -151,9 +168,17 @@ export async function saveView(
   // Nobody waits for it when the work is called off already.
   const seen = drawn(id, version, signal?.aborted ? 0 : 9000, signal)
   if (existing) {
-    const width = input.width ?? existing.width
-    await ctx.db.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},width=${width},
-      revision=revision+1,updated_at=${new Date().toISOString()} WHERE id=${id} AND project_id=${project}`)
+    await ctx.db.transaction(async (tx) => {
+      await lockProject(tx, project)
+      const { x, y } = existing
+      let at: Bounds = { x, y, width: existing.width ?? null, height: existing.height ?? null }
+      if (input.width && input.width > (at.width ?? 640))
+        at = grow(await around(tx, actor, project, at), at, input.width, at.height ?? 360)
+      else if (input.width) at.width = input.width
+      await tx.rows(sql`UPDATE board_cards SET payload_json=${JSON.stringify(payload)},x=${at.x},y=${at.y},
+        width=${at.width},revision=revision+1,updated_at=${new Date().toISOString()}
+        WHERE id=${id} AND project_id=${project}`)
+    })
     await ctx.security.publish(
       { workspaceId: actor.workspaceId },
       { type: 'board:changed', projectId: project, blockId: id }
@@ -173,6 +198,10 @@ export async function saveView(
   }
   return { version, seen: await seen }
 }
+
+/** What else lies on the canvas. */
+const around = async (tx: Query, actor: Actor, project: string, at: Bounds) =>
+  (await occupied(tx, actor, project)).filter((r) => r.x !== at.x || r.y !== at.y)
 
 /** Every card as Aibo needs it to think about the canvas as a whole. */
 export async function layoutOf(ctx: Context, actor: Actor, project: string) {
@@ -214,7 +243,8 @@ export async function layoutOf(ctx: Context, actor: Actor, project: string) {
 export const kinds = ['project', 'issues', 'documents', 'cards'] as const
 /** What a view can ask about its project, in words its writer can rely on. */
 async function dataOf(ctx: Context, actor: Actor, project: string, kind: (typeof kinds)[number]) {
-  if (kind === 'cards') return layoutOf(ctx, actor, project)
+  // Other views are pages of their own and no business of this one.
+  if (kind === 'cards') return (await layoutOf(ctx, actor, project)).filter((one) => one.kind !== 'view')
   if (kind === 'documents')
     return ctx.db.rows(
       sql`SELECT d.card_id AS id,d.title,substr(d.plain_text,1,4000) AS text,d.updated_at AS updated
@@ -237,14 +267,18 @@ async function dataOf(ctx: Context, actor: Actor, project: string, kind: (typeof
     sql`SELECT l.issue_id AS id,n.name FROM issue_labels l JOIN labels n ON n.id=l.label_id
       WHERE l.project_id=${project} ORDER BY n.name`
   )
-  const rows = await ctx.db.rows<{ id: string }>(
+  const rows = await ctx.db.rows<{ id: string; state: string }>(
     sql`SELECT i.id,i.issue_key AS key,i.title,substr(i.description_md,1,1000) AS description,
       i.state_id AS "stateId",s.name AS state,s.state_group AS stage,i.priority,i.due_date AS due,
       u.name AS assignee,i.created_at AS created,i.updated_at AS updated FROM active_issues i
       JOIN issue_states s ON s.id=i.state_id LEFT JOIN users u ON u.id=i.assignee_id
       WHERE i.project_id=${project} ORDER BY i.sequence_id LIMIT 1000`
   )
-  return rows.map((r) => ({ ...r, labels: labels.filter((l) => l.id === r.id).map((l) => l.name) }))
+  return rows.map(({ state, ...r }) => ({
+    ...r,
+    state: stateName(state),
+    labels: labels.filter((l) => l.id === r.id).map((l) => l.name)
+  }))
 }
 export type Place = {
   id: string
@@ -253,7 +287,15 @@ export type Place = {
   width?: number | null
   height?: number | null
 }
-export async function arrange(ctx: Context, actor: Actor, project: string, places: Place[]) {
+export async function arrange(
+  ctx: Context,
+  actor: Actor,
+  project: string,
+  places: Place[],
+  /** Only cards that still lie where they were put. */
+  from?: Map<string, Bounds>
+) {
+  let moved = 0
   const before = await ctx.db.transaction(async (tx) => {
     await lockProject(tx, project)
     const old: (Bounds & { id: string })[] = []
@@ -263,6 +305,11 @@ export async function arrange(ctx: Context, actor: Actor, project: string, place
           AND b.project_id=${project} AND b.removed_at IS NULL AND ${visibleCard(actor)}`
       )
       if (!now) continue
+      const put = from?.get(place.id)
+      if (put && (['x', 'y', 'width', 'height'] as const).some((k) => put[k] !== now[k])) {
+        moved++
+        continue
+      }
       old.push(now)
       const { x, y, width, height } = { ...now, ...place }
       await tx.rows(sql`UPDATE board_cards SET x=${x},y=${y},width=${width},height=${height},
@@ -275,6 +322,7 @@ export async function arrange(ctx: Context, actor: Actor, project: string, place
       { workspaceId: actor.workspaceId },
       { type: 'board:changed', projectId: project, blockId: before[0].id }
     )
+  if (moved) fail(409, 'edit_conflict')
   return before
 }
 
@@ -302,7 +350,7 @@ export function installViews(ctx: Context) {
       .header('Referrer-Policy', 'no-referrer')
       .type('text/html; charset=utf-8')
       .send(
-        `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${style}</style><script>${bridge(newKey(id))}</script></head><body>${html}</body></html>`
+        `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}</style><script>${bridge(newKey(id))}</script></head><body>${html}</body></html>`
       )
   })
   app.post(path + '/line', async (req) => {
@@ -330,7 +378,7 @@ export function installViews(ctx: Context) {
   })
   app.put(path + '/state', async (req) => {
     local()
-    const { actor, projectId } = await access(ctx, req, '뷰 상태 저장')
+    const { actor, projectId } = await access(ctx, req, tr('Save the state of a view'))
     const { id } = keys.parse(req.params)
     const { value } = z.strictObject({ value: z.json() }).parse(req.body)
     const data = JSON.stringify(value)
@@ -359,18 +407,15 @@ export function installViews(ctx: Context) {
     const height = Math.round(Math.min(Math.max(seen.height + 52, 120), 1600))
     await ctx.db.transaction(async (tx) => {
       await lockProject(tx, projectId)
-      let { x, y } = card
-      const others = (await occupied(tx, actor, projectId)).filter((r) => r.x !== x || r.y !== y)
+      const { x, y } = card
       const width = card.width ?? 640
-      const clash = others.some(
-        (r) =>
-          r.x < x + width &&
-          r.x + (r.width ?? 300) > x &&
-          r.y < y + height &&
-          r.y + (r.height ?? 176) > y
-      )
-      if (clash && card.view === 1) ({ x, y } = vacant(others, { width, height }))
-      await tx.rows(sql`UPDATE board_cards SET x=${x},y=${y},height=${height},
+      const now = { x, y, width, height: card.height ?? 360 }
+      const others = await around(tx, actor, projectId, now)
+      let at: Bounds = { ...now, height }
+      if (card.view === 1) {
+        if (others.some((r) => covers(r, at))) at = { ...vacant(others, at), width, height }
+      } else if (height > now.height) at = grow(others, now, width, height)
+      await tx.rows(sql`UPDATE board_cards SET x=${at.x},y=${at.y},width=${at.width},height=${at.height},
         payload_json=${JSON.stringify({ ...card.payload, fitted: seen.version })},revision=revision+1
         WHERE id=${id} AND project_id=${projectId}`)
     })

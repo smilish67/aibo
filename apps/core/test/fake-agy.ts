@@ -16,6 +16,7 @@ export async function fakeAgent(root: string) {
     HOME: root,
     PATH: bin + ':/usr/bin:/bin',
     TMPDIR: root,
+    AIBO_LANGUAGE: previous.AIBO_LANGUAGE,
     AIBO_DESKTOP_TOKEN: 'a'.repeat(64)
   }
   return () => {

@@ -5,6 +5,7 @@
   "type": "module",
   "license": "MIT",
   "dependencies": {
-    "@aibo/protocol": "1.0.0"
+    "@aibo/protocol": "1.0.0",
+    "@aibo/words": "1.0.0"
   }
 }

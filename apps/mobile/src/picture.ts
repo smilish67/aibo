@@ -1,3 +1,4 @@
+import { tr } from '@aibo/words'
 const side = 2200
 /** A photo of the phone is far larger than looking at it needs, often in a format only phones read,
  * and says where it was taken. What goes to the PC is a plain picture of a sensible size. */
@@ -20,7 +21,7 @@ export async function plainPicture(file: File): Promise<File> {
     // The memory of a phone is short, and a canvas keeps its share until it is empty.
     canvas.width = canvas.height = 0
     if (!small) return file
-    const name = file.name.replace(/\.[^.]*$/, '') || '사진'
+    const name = file.name.replace(/\.[^.]*$/, '') || tr('Photo')
     return new File([small], name + (type === 'image/png' ? '.png' : '.jpg'), { type })
   } catch {
     return file

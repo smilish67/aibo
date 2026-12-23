@@ -22,7 +22,7 @@ The default origin is `http://127.0.0.1:4310`. For a private Tailscale deploymen
 - Files remain in the renderer’s viewer. Web and VM previews use its sandboxed HTTP(S) frames and may be blocked by the destination’s framing policy. Arbitrary external popups and top-level links are blocked, including the browser tab’s external link.
 - External website addresses in conversations, issue text, related links, Calendar, Drive and the browser tab have a copy control in the native client. If clipboard access is denied, the address can be selected manually. Regular browsers open these links in a new tab.
 - Only the focused Aibo main frame may request a sanitized clipboard write. The host denies clipboard reads, background windows, previews and arbitrary frames. The startup check grants no permissions.
-- “열기” on a created issue starts another sandboxed Aibo window. Only the same Core home and validated workspace links for an issue, thread or document are eligible. The host rejects POST data, fragments, extra parameters and API responses. It discards opener access and renderer window options.
+- **Open** on a created issue starts another sandboxed Aibo window. Only the same Core home and validated workspace links for an issue, thread or document are eligible. The host rejects POST data, fragments, extra parameters and API responses. It discards opener access and renderer window options.
 - Google consent opens the fixed Core `/api/google/start` route in the system browser. Sign in to that Core account in the browser first. Start and callback must share the same device session. The host never copies credentials between profiles. Refresh the desktop after consent.
 
 ## Unsigned Windows x64 archive
@@ -66,15 +66,15 @@ npm run test:packaged
 
 The tests below open the real app from the present build, one part each. They use a temporary home, a loopback-only network and a private X display.
 
-| `node test/…` | What it goes through |
-| --- | --- |
-| `local-tabs.mjs` | The plus menu, web tabs, a real shell with composed Korean, a cold restart |
-| `local-sessions.mjs` | Sessions that go on without a tab, resumed conversations, work Aibo gave away |
-| `local-canvas.mjs` | Pages, views and a research map on the canvas |
-| `local-windows.mjs` | A page, a terminal and a file as live windows on the canvas |
-| `local-phone.mjs` | Pairing a phone, a terminal taken over and given back, going on without a window |
-| `local-hand.mjs` | Aibo uses web pages in tabs, asks before a heavy press, lets go when the person takes over |
-| `local-outside.mjs` | Aibo stands in a corner of the screen while the window is folded or covered |
+| `node test/…`        | What it goes through                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `local-tabs.mjs`     | The plus menu, web tabs, a real shell with composed Korean, a cold restart                 |
+| `local-sessions.mjs` | Sessions that go on without a tab, resumed conversations, work Aibo gave away              |
+| `local-canvas.mjs`   | Pages, views and a research map on the canvas                                              |
+| `local-windows.mjs`  | A page, a terminal and a file as live windows on the canvas                                |
+| `local-phone.mjs`    | Pairing a phone, a terminal taken over and given back, going on without a window           |
+| `local-hand.mjs`     | Aibo uses web pages in tabs, asks before a heavy press, lets go when the person takes over |
+| `local-outside.mjs`  | Aibo stands in a corner of the screen while the window is folded or covered                |
 
 What needs Windows is tried from WSL with the same package in `out/unpacked`. `bash test/windows.sh` runs her hand in three programs, the hand drawn above them and the window she stands in. It uses a desktop of its own that nobody sees and neither the keyboard nor the mouse. See [Aibo's hands](../../../docs/ux/hands.md).
 

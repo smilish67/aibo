@@ -20,6 +20,7 @@ import {
   type ShellProps,
   type WorkStep
 } from '@aibo/client'
+import { tr } from '@aibo/words'
 import { failure, localReview, type RefChip, type Attempt } from './shared'
 import { bounded, type Live, type Line } from './conversation'
 
@@ -137,7 +138,8 @@ export function useConversation(
               }
             })
             access.receive(slot, id, frame)
-          } else if (frame.type === 'release') access.finish(id)
+          } else if (frame.type === 'answered') access.settle(frame.id)
+          else if (frame.type === 'release') access.finish(id)
         })
         return () => {
           detach()
@@ -217,7 +219,7 @@ export function useConversation(
 
   async function ask(project: string, text: string, ids: string[] = [], attempt?: Attempt) {
     if (/^\s*\d{6}\s*$/.test(text)) {
-      notify('인증번호는 받은 편지함에서 입력하세요.')
+      notify(tr('Enter the code in the inbox.'))
       return true
     }
     const requestId = attempt?.id ?? crypto.randomUUID()
@@ -305,14 +307,16 @@ export function useConversation(
             frame.text,
             frame.original
           )
-        } else if (stepping(frame)) step(p, requestId, frame)
-        else progress(requestId, frame, project, area)
+        } else if (stepping(frame)) {
+          if (frame.type === 'answered') access.settle(frame.id)
+          step(p, requestId, frame)
+        } else progress(requestId, frame, project, area)
       },
       delegation
     )
     try {
       const r = await send()
-      if (r.queued) notify('연결되면 자동으로 전송해요.')
+      if (r.queued) notify(tr('It is sent once the connection is back.'))
       else {
         reply(p, r.text, 'http', r.anchorId, r.links, r.id)
         if (r.reveal && r.links?.[0]) follow(requestId, r.links[0])
@@ -333,10 +337,10 @@ export function useConversation(
     const history = conversation[p] ?? []
     const reason =
       status === 409
-        ? '기존 요청과 충돌했어요. 처리 결과를 확인하세요.'
+        ? tr('It clashed with an earlier request. Check the result.')
         : status === 403
-          ? '이 프로젝트에 요청할 권한을 확인하세요.'
-          : '전송하지 못했어요. 연결과 프로젝트를 확인하세요.'
+          ? tr('Check that you may ask for this in this project.')
+          : tr("Couldn't send it. Check the connection and the project.")
     const item: Line = {
       id: 'failed/' + id,
       text: instructionLabel(prompt),

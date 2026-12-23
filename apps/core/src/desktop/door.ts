@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { FastifyInstance } from 'fastify'
+import { tr } from '@aibo/words'
 
 // The phone's own way into the app on this PC. It is a second address on this computer that only
 // Tailscale Serve hands requests to. Serve says whose device a request comes from, and takes such
@@ -29,7 +30,7 @@ export function door(app: FastifyInstance, allowed: () => Allowed | undefined) {
       const next = createServer((req, res) => {
         if (admit(req)) return app.routing(req, res)
         res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
-        res.end('이 기기에서는 열 수 없어요.')
+        res.end(tr("This can't be opened on this device."))
       })
       next.on('upgrade', (req, socket, head) => {
         if (!admit(req)) return socket.destroy()

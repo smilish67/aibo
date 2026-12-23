@@ -53,7 +53,23 @@
   --words:
     'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
     'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  /* Where a line may break. Only Korean has spaces between its words and is read more easily whole. */
+  --wrap: normal;
   --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'Pretendard Variable', monospace;
+}
+:root:lang(ko) {
+  --wrap: keep-all;
+}
+/* Japanese and Chinese draw the same characters differently, so each names letters of its own. */
+:root:lang(ja) {
+  --words:
+    'Pretendard Latin', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI',
+    'Noto Sans JP', Meiryo, system-ui, sans-serif;
+}
+:root:lang(zh) {
+  --words:
+    'Pretendard Latin', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI',
+    'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {

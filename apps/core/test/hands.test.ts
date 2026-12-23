@@ -153,8 +153,8 @@ test(
       assert.equal((await owner.api(project + '/labels')).length, 2, 'the new label is gone too')
       await undo(said.undo!.id, 410)
       const next = await ask(['told', 0])
-      assert.match(next.text, /네가 한 일을 사용자가 버튼으로 되돌렸어: 이슈 2개를 바꿨어요/)
-      assert.doesNotMatch((await ask(['told', 0])).text, /되돌렸어/)
+      assert.match(next.text, /The user took back with a button what you had done: 이슈 2개를 바꿨어요/)
+      assert.doesNotMatch((await ask(['told', 0])).text, /took back with a button/)
     })
 
     await t.test('what cannot be meant is not done', async () => {
@@ -231,11 +231,9 @@ test(
       ])
       assert.equal(moved.undo?.text, '카드 1개를 옮겼어요')
       assert.deepEqual((await place()).slice(0, 3), [900, 700, 500])
-      const past = (await ask(['echo', '되돌릴_수_있는_일'])).text
-        .split('\n')
-        .map((row) => JSON.parse(row))
+      const past = (await ask(['echo', 'can_be_undone'])).text.split('\n').map((row) => JSON.parse(row))
       assert.deepEqual(
-        past.map((x) => x['한_일']),
+        past.map((x) => x.did),
         ['이슈 2개를 만들었어요', '카드 1개를 옮겼어요']
       )
       assert.match((await ask(['take_back', { n: 0 }])).text, /Nothing like that/)
@@ -330,9 +328,9 @@ test(
         contentMd: '이 이야기 좀 봐 줘',
         clientMsgId: randomUUID()
       })
-      const seen: [string, unknown] = ['echo', '보고_있는_것']
+      const seen: [string, unknown] = ['echo', 'looking_at']
       const before = await cards()
-      assert.match((await tell({ delegation: { kind: 'issue', id } }, seen)).text, /이슈 \(visible\)/)
+      assert.match((await tell({ delegation: { kind: 'issue', id } }, seen)).text, /"issue":"DR-1 /)
       assert.match((await tell({ delegation: { kind: 'thread', id: message.id } }, seen)).text, /thread/)
       assert.deepEqual(await cards(), before)
       assert(!before.includes('옛 작업'))

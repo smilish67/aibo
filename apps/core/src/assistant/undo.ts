@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { seat, type Emit } from './progress.ts'
 
@@ -17,6 +18,13 @@ type Kept = {
   undone?: (summary: string) => unknown
 }
 
+/** Every step goes back that can, latest first. What could not is said at the end. */
+export async function backwards(steps: (() => Promise<unknown>)[]) {
+  let failed: unknown
+  for (const step of steps.splice(0).reverse()) await step().catch((error) => (failed ??= error))
+  if (failed) throw failed
+}
+
 const owner = (a: Actor) => JSON.stringify([a.workspaceId, a.user.id, seat(a)])
 const minute = 60000
 
@@ -25,11 +33,10 @@ function summary(changes: Change[]) {
   const things = new Map<string, Set<string>>()
   for (const { what, ids } of changes) things.set(what, new Set([...(things.get(what) ?? []), ...ids]))
   const verbs = new Set(changes.map((c) => c.verb))
-  return (
-    [...things].map(([what, ids]) => what + ' ' + ids.size + '개').join(', ') +
-    '를 ' +
-    (verbs.size === 1 ? changes[0].verb : '바꿨어요')
-  )
+  return tr('{note} {value}', {
+    value: [...things].map(([what, ids]) => tr('{size} × {what}', { what, size: ids.size })).join(', '),
+    note: verbs.size === 1 ? changes[0].verb : tr('changed§issue')
+  })
 }
 
 // Aibo does what it is asked without asking back. So whatever it changed goes back with one tap,
@@ -82,7 +89,7 @@ export function installUndo(ctx: Context) {
     list: (a: Actor, scope: string) =>
       of(a, scope)
         .slice(-5)
-        .map((k) => ({ n: k.n, 한_일: summary(k.changes), 분_전: age(k) })),
+        .map((k) => ({ n: k.n, did: summary(k.changes), minutes_ago: age(k) })),
     /** At a word of the person. Without a number only what was done just now is meant. */
     async take(a: Actor, scope: string, n?: number) {
       const entry = of(a, scope).findLast((k) => (n === undefined ? age(k) < 10 : k.n === n))

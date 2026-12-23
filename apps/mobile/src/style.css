@@ -28,7 +28,7 @@ body {
   touch-action: pan-x pan-y;
   -webkit-user-select: none;
   user-select: none;
-  word-break: keep-all;
+  word-break: var(--wrap);
   overflow-wrap: anywhere;
 }
 button,
@@ -880,6 +880,12 @@ svg {
   font-size: 11px;
   font-weight: 600;
   line-height: 14px;
+  white-space: nowrap;
+}
+/* The kana are set closer, so that the longest name fits under its sign. */
+:root:lang(ja) .dock nav span {
+  font-feature-settings: 'palt';
+  letter-spacing: -0.04em;
 }
 .dock nav img,
 .dock nav .noface {
@@ -1397,12 +1403,12 @@ details:not([open]) > summary svg {
 }
 .pick button {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 38px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 19px;
   overflow: hidden;
   white-space: nowrap;
@@ -2168,7 +2174,12 @@ details:not([open]) > summary svg {
   box-shadow: inset 0 0 0 2px currentColor;
 }
 .memory .pick button {
-  font-size: 14px;
+  gap: 5px;
+  font-size: 13px;
+}
+.memory .pick .dot {
+  width: 8px;
+  height: 8px;
 }
 .kept + .kept {
   background: linear-gradient(var(--line), var(--line)) 100% 0 / calc(100% - 22px) 1px no-repeat;

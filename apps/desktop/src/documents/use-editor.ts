@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { mountDocument, type DocumentHandle, type DocumentMode } from '@aibo/canvas-bridge'
+import { told, tr } from '@aibo/words'
 import { useEvents, useHost, failure } from '../shared'
 import { loadAsset } from './files'
 import { linkedPage, restoreSession } from './embedded'
@@ -95,7 +96,12 @@ export function useEditor(props: Binding) {
         getBlob: (key) => loadAsset(client, path, key, signal),
         onAttachment: (pending) => sync?.trackAttachment(pending),
         onAttachmentMoved: () => {
-          if (!signal.aborted) notify('첨부할 문단이 사라져 같은 문서에서 가장 가까운 곳에 넣었어요.')
+          if (!signal.aborted)
+            notify(
+              tr(
+                'The paragraph for the attachment was gone, so it went to the nearest place in this document.'
+              )
+            )
         },
         putBlob: readOnly
           ? undefined
@@ -111,10 +117,7 @@ export function useEditor(props: Binding) {
         },
         onError(problem) {
           if (signal.aborted) return
-          const hint =
-            problem instanceof Error && /[가-힣]/.test(problem.message)
-              ? problem.message
-              : failure(problem)
+          const hint = told(problem) ? problem.message : failure(problem)
           notify(hint)
         },
         onOpenDocument: (id) => {
@@ -212,7 +215,7 @@ export function useEditor(props: Binding) {
         .then((found) => {
           if (done) return
           seen.current = point
-          if (!found) notify('원문을 열었어요. 연결된 위치가 바뀌었거나 삭제됐어요.')
+          if (!found) notify(tr('Opened the original. The linked place has changed or was deleted.'))
         })
     })
     return () => {

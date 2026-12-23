@@ -1,39 +1,40 @@
-# 아이보에서 확인한 동작
+# What was tested
 
-[처음부터 사용해 보기](workflow.md) · [공개 소스 기준](upstream.md) · [핸드오버 13개 과제](../verification.md) · [휴대폰 검증](../field.md)
+[Using it from the start](workflow.md) · [Where the parts come from](upstream.md) · [The 13 tasks of the handover](../verification.md) · [Tests on a phone](../field.md)
 
-## 2026년 12월 23일 함께 일하는 화면과 휴대폰
+## 23 December 2026: working together, and the phone
 
-실제 앱을 임시 홈, 루프백만 있는 네트워크, 보이지 않는 화면에서 열어 확인했다. 에이전트는 시험용 프로그램이고, 모델까지 쓴 항목은 따로 적었다.
+The real app was opened with a temporary home, a network that is only loopback, and a screen nobody sees. The agent is a stand-in; where a real model was used, it says so.
 
-| 흐름 | 확인한 결과 |
-| --- | --- |
-| [탭과 터미널](../../apps/desktop/native/test/local-tabs.mjs) | 새 탭 메뉴, 웹 로그인 유지, 쓰던 주소와 쓰던 명령의 보존, 자모부터 조합한 한글, 다시 켠 뒤 같은 탭. 조합한 한글의 첫 글자가 사라지던 문제를 여기서 찾아 고쳤다. |
-| [세션](../../apps/desktop/native/test/local-sessions.mjs) | 탭을 닫아도 이어지고, 다시 켜면 나누던 대화로 돌아온다. 아이보가 맡긴 일이 끝나면 알려 준다. |
-| [캔버스](../../apps/desktop/native/test/local-canvas.mjs) | 아이보가 쓴 문서, 스스로 그리는 뷰, 자라는 조사 지도와 접힌 문서. 뷰는 바깥과 통신하지 못한다. |
-| [살아 있는 창](../../apps/desktop/native/test/local-windows.mjs) | 웹, 터미널, 파일을 캔버스에 꺼내고 다시 켜도 같은 자리에 있다. |
-| [휴대폰과 PC](../../apps/desktop/native/test/local-phone.mjs) | QR로 연결하고, 터미널을 휴대폰에서 이어 쓰고 돌려준다. 창을 닫아도 계속되고, 끄면 주소가 사라진다. |
-| [웹 페이지를 대신 쓰기](../../apps/desktop/native/test/local-hand.mjs) | 다른 탭을 보는 동안 페이지를 읽고 쓰고, 보내기 직전에 묻고, 사람이 누르면 손을 뗀다. |
-| [Windows 프로그램을 대신 쓰기](../../apps/desktop/native/test/windows.sh) | 실제 Windows의 보이지 않는 바탕화면에서 시험용 장부, 웹 기술로 만든 채팅 프로그램, 문자표를 읽고 썼다. 마우스와 키보드는 쓰지 않았다. |
-| [창 밖의 아이보](../../apps/desktop/native/test/local-outside.mjs) | 창을 접으면 구석에 나와 답하고 멈추고, 돌아오면 들어간다. 화면을 채운 프로그램 위에는 나오지 않는다. |
-| [휴대폰 앱](../../tests/acceptance/mobile/phone.test.mjs) | 아이폰 크기의 Chromium에서 대화, 이슈, 작업, 문서와 뷰, 알림 신청, 오프라인 전달. |
+| Flow                                                                        | What was confirmed                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Tabs and terminals](../../apps/desktop/native/test/local-tabs.mjs)         | The menu for new tabs, staying signed in on the web, keeping addresses and commands that were being typed, Korean composed letter by letter, the same tabs after a restart. A bug that swallowed the first composed letter was found and fixed here. |
+| [Sessions](../../apps/desktop/native/test/local-sessions.mjs)               | They go on when a tab is closed and return to their conversation after a restart. Aibo tells when work it gave away has ended.                                                                                                                       |
+| [The canvas](../../apps/desktop/native/test/local-canvas.mjs)               | Documents Aibo wrote, views that draw themselves, a growing map of research and the document it folds into. A view can't reach the outside.                                                                                                          |
+| [Live windows](../../apps/desktop/native/test/local-windows.mjs)            | The web, a terminal and a file taken out onto the canvas are at the same place after a restart.                                                                                                                                                      |
+| [Phone and PC](../../apps/desktop/native/test/local-phone.mjs)              | Connecting with a QR code, going on in a terminal from the phone and giving it back. It keeps running when the window is closed, and the address disappears when it is turned off.                                                                   |
+| [Using web pages](../../apps/desktop/native/test/local-hand.mjs)            | Reads and writes a page while another tab is open, asks right before sending, lets go when the person presses.                                                                                                                                       |
+| [Using Windows programs](../../apps/desktop/native/test/windows.sh)         | On a hidden desktop of a real Windows, a test ledger, a chat program made with web technology and the character map were read and used. Neither mouse nor keyboard was used.                                                                         |
+| [Aibo outside its window](../../apps/desktop/native/test/local-outside.mjs) | Steps out when the window is minimised, answers, stops, and goes back in. Doesn't come out over a program that fills the screen.                                                                                                                     |
+| [The phone app](../../tests/acceptance/mobile/phone.test.mjs)               | Talking, issues, work, documents and views, notifications and sending while offline, in Chromium at the size of an iPhone.                                                                                                                           |
+| [Four languages](../../packages/words/test/words.test.ts)                   | Every sentence of the app exists in English, Korean, Japanese and Chinese. The app starts in English, and [a change](../../apps/core/test/language.test.ts) reaches every open page, also when Aibo is told to make it.                              |
 
-Gemini Neon (High)으로는 조사 지도, 뷰 만들기, 사진과 PDF 읽기, 웹 페이지와 Windows 프로그램 대신 쓰기를 따로 해 보았다. [실제 아이폰](../field.md), Windows의 알림과 한글 입력기는 아직 확인하지 않았다.
+With Gemini Neon (High), research maps, making views, reading pictures and PDF files and using web pages and Windows programs were tried separately. [A real iPhone](../field.md), notifications of Windows and its Korean input method have not been checked yet.
 
-## 2026년 12월 21일 대화에서 저장까지
+## 21 December 2026: from a conversation to something saved
 
-로그인된 AGY의 `gemini-4-neon-high`와 검수용 계정·임시 DB를 사용했다. 각 시간은 특정 실행에서 요청을 보낸 뒤 잰 값이다. 사용자 파일이나 실제 채널에는 접근하지 않았다. 저장 내용은 화면과 Core에서 다시 확인했다.
+`gemini-4-neon-high` through a signed-in AGY, with an account and a database made for testing. Each time was measured once, from sending the request. No personal files and no real channel were touched. What was saved was read again on the screen and in Core.
 
-| 부탁 | 확인한 결과 |
-| --- | --- |
-| [이슈와 파일을 대조해 발표 초안 열기](../../tests/stage/agent-comparison.mjs) | 이슈가 먼저 강조되고, 사용자가 허용한 뒤 파일 내용이 같은 요청의 모델에 전달됐다. 별도 검수자가 다른 표현과 숫자로 요청했을 때 131개와 46개의 차이 85개를 먼저 말했다. 약 34초에 두 장소와 두 출처를 담은 개인 초안이 열렸다. 키보드로 고친 내용이 저장됐고 공유 문서는 0개였다. |
-| [문서 수정과 스레드에 답하기](../../tests/stage/document-channel.mjs) | 기존 문서의 특정 문구를 고치면서 같은 문서의 버전이 한 번 증가했다. 수정까지 50.4초, 이어서 채널 글에 21.9초, 답글에 11.8초가 걸렸다. 다른 멤버의 권한으로 글과 답글이 각각 한 건인지 확인했다. |
-| [오르카와 새 터미널](../../tests/stage/agent-terminal.mjs) | 실제 오르카에 연결한 검수용 워크트리와 연결하지 않은 임시 폴더를 별도로 확인했다. 연결 상태를 조회한 뒤 발화하고 Linux Electron에서 한 번만 셸을 열었다. 자동 입력은 없었고 다시 불러와도 셸이 중복 실행되지 않았다. |
-| [자막과 재생 중단](../../tests/stage/spoken-turn.mjs) | 모델 발화, Windows 한국어 합성, 브라우저 오디오 신호, 자막, 정지, 서버의 재생 위치 수신과 후속 질문을 확인했다. 한 실행에서는 5.08초 중 1.41초에 끊었다. 출력은 음소거했고 600×400 자막 배치는 고정된 도구 호출로 별도 검사했다. |
+| Request                                                                                 | What was confirmed                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Compare an issue with a file and open a draft](../../tests/stage/agent-comparison.mjs) | The issue was marked first, and after the user allowed it the text of the file went to the model in the same request. When another tester used other words and numbers, it first said that 131 and 46 differ by 85. After about 34 seconds a personal draft with two places and two sources opened. Text changed with the keyboard was saved, and there was no shared document. |
+| [Change a document and answer in a thread](../../tests/stage/document-channel.mjs)      | One phrase of a document was changed and its version went up by one. This took 50.4 seconds, the message in the channel 21.9 and the answer 11.8. Another member could see one message and one answer.                                                                                                                                                                          |
+| [Orca and a new terminal](../../tests/stage/agent-terminal.mjs)                         | Checked with a worktree connected to a real Orca and with a folder that isn't. It read the state, spoke, and opened a shell once in Electron on Linux. Nothing was typed, and loading again didn't start a second shell.                                                                                                                                                        |
+| [Subtitles and stopping](../../tests/stage/spoken-turn.mjs)                             | Speech from the model, Korean synthesis on Windows, the audio signal in the browser, subtitles, stopping, the position reaching the server, and the next question. In one run it was cut off at 1.41 of 5.08 seconds. The output was muted, and the subtitles at 600×400 were checked with a fixed tool call.                                                                   |
 
-위 실험은 지정한 장면을 확인한 기록이다. 실제 스피커·마이크와 GPU, 실제 Google 계정, 5G 휴대폰은 각각 [#17](https://github.com/smilish67/aibo/issues/17), [#20](https://github.com/smilish67/aibo/issues/20), [#21](https://github.com/smilish67/aibo/issues/21)에서 추적한다.
+These are records of particular scenes. Real speakers, microphones and a GPU, a real Google account and a phone on 5G are followed in [#17](https://github.com/smilish67/aibo/issues/17), [#20](https://github.com/smilish67/aibo/issues/20) and [#21](https://github.com/smilish67/aibo/issues/21).
 
-데스크톱을 빌드한 WSL에서 아래 명령을 개별 실행한다. 각 명령은 선택한 모델의 사용량을 소모한다. 터미널 검사는 네이티브 앱 의존성과 런타임, 오르카에 등록한 전용 검수 워크트리가 필요하다. 발화 검사는 Windows 한국어 음성을 사용한다.
+Run these one by one in a WSL where the desktop has been built. Each uses up some of the chosen model's allowance. The terminal test needs the parts of the native app and a worktree for testing registered in Orca. The speech test uses the Korean voice of Windows.
 
 ```sh
 node --import tsx tests/stage/agent-comparison.mjs --generate
@@ -42,55 +43,55 @@ xvfb-run -a node --import tsx tests/stage/agent-terminal.mjs --generate-linked
 node --import tsx tests/stage/spoken-turn.mjs --generate
 ```
 
-## 2026년 12월 20일 연결과 복구 검사
+## 20 December 2026: connecting and recovering
 
-- **대화 모델과 제작소** · 로그인된 WSL의 AGY에서 Gemini Neon (High)을 선택해 [두 가지 요청](../../tests/stage/brain.mjs)을 보냈다. 짧은 한국어 응답이 왔다. 제작소에서는 이름·말투·첫인사와 다섯 감정의 연결 초안을 받았고 저장 전 캐릭터가 그대로 남았다. 모델을 잘못 고른 뒤 다시 연결해도 터미널 설정을 유지했다.
-- **음성 입력** · [시험 마이크와 임시 서버](../../tests/acceptance/desktop/voice-recovery.test.mjs)를 사용했다. 음성 합성 없이도 받아쓰기가 됐다. 입력 중 다른 작업공간으로 이동하거나 직접 글을 고치면 늦은 결과를 버렸다. 창을 숨긴 뒤 권한이 도착했을 때와 마이크 연결이 끊겼을 때 녹음이 종료됐다.
-- **Windows 음성 출력** · 임시 프로필에서 Windows 한국어 음성으로 짧은 문장을 합성했다. 22,050Hz 오디오를 디코딩하고 자막 복원과 표정 값, 65개 프레임 순서를 확인했다. 설치된 캐릭터로 답변을 재생하고 중지한 다음 다시 재생해 렌더러에 적용된 입 모양 값과 무음 복귀를 확인했다. 출력은 음소거했다. 개인 음성 모델의 음질과 실물 마이크는 이 시험에 포함하지 않았다.
-- **Google** · [모의 계정으로 연결을 바꿔](../../apps/core/test/security.test.ts) 이전에 요청한 일정이 새 받은 편지함과 비서 답변에 남지 않는지 확인했다. 아이보 로그인이 바뀌면 이전 계정의 일정·문서와 Google 연결 안내를 함께 숨긴다. 실제 동의 화면과 Drive 권한은 시험용 Google 계정으로 확인해야 한다.
+- **The model and the studio.** With Gemini Neon (High) chosen in a signed-in AGY in WSL, [two requests](../../tests/stage/brain.mjs) were sent. A short answer in Korean came back. The studio received a draft with a name, a way of speaking, a first greeting and five feelings, and the saved character stayed as it was. After choosing a wrong model and connecting again, the settings of the terminals were still there.
+- **Speaking to it.** With [a test microphone and a temporary server](../../tests/acceptance/desktop/voice-recovery.test.mjs), speech was written down even without a voice for answering. A late result was thrown away when somebody had moved to another work area or changed the text. Recording ended when permission arrived after the window was hidden, and when the microphone was unplugged.
+- **A voice on Windows.** In a temporary profile a short sentence was spoken with the Korean voice of Windows. Audio at 22,050 Hz was decoded, and the subtitle, the values for the face and the order of 65 frames were checked. With an installed character the answer was played, stopped and played again, and the mouth moved and came to rest. The output was muted. The quality of a personal voice and a real microphone were not part of it.
+- **Google.** With [test accounts](../../apps/core/test/security.test.ts), a calendar requested earlier didn't stay in the new inbox or in the assistant's answer after the connection was changed. When the Aibo account changes, the calendar, documents and Google notice of the old one disappear. The real consent page and the permissions of Drive need a Google account made for testing.
 
-## 먼저 볼 곳
+## Where to look first
 
-2026년 12월 18일 공개한 [Windows 로컬 검토판의 기준 코드](https://github.com/smilish67/aibo/tree/7b1f9482f9db09e40a2a1abaea74e54347f92b09)는 하나의 Core와 작업공간을 사용한다. 사용자에게 공개한 앱 코드는 AGPL-3.0-only로 배포하고 편입한 파일의 고지를 유지한다. 앱 상단 **소스 코드**에서 해당 빌드의 소스 묶음을 받을 수 있다.
+[The code of the first local edition for Windows](https://github.com/smilish67/aibo/tree/7b1f9482f9db09e40a2a1abaea74e54347f92b09) of 18 December 2026 uses one Core and one workspace. The app is released under AGPL-3.0-only and keeps the notices of the files it took over. **Source code** in the app gives you the source of that very build.
 
-| 화면 | 직접 확인한 동작 | 기준 소스와 아직 남은 차이 |
-| --- | --- | --- |
-| 문서와 캔버스 | 제목에서 본문으로 이동, 블록과 표 편집, 페이지와 캔버스 왕복, 도형·연결선·프레임, 문서 간 인용·역링크의 위치 이동, 포함된 원문 편집, 버전·첨부 복구, PNG와 인쇄용 페이지 생성 | [BlockSuite 편집기](editor-implementation.md)와 [참조](reference-implementation.md), [포함 편집](embed-implementation.md). 페이지에서 동시에 화면 안에 불러오는 원문은 최대 두 개다. 읽기 전용·캔버스·중첩은 카드로 보인다. 내보낸 카드에는 문서 제목이 남는다. OS의 실제 인쇄와 모든 외부 문서의 무손실 변환은 미검증이다. |
-| 채널 | 공개·비공개·개인·그룹·Solo 대화, 검색·활동, 파일 전송과 재시도, 답글·멘션·반응·전달·읽음, 메시지에서 이슈 만들기와 원문 복귀 | [Buzz App 적용 기록](buzz-implementation.md). 대화 폴더와 일부 읽음·초안 설정은 기기별이다. 개인별 외부 봇의 가입·해제, OS 알림·배지와 내려받은 파일 추적은 적용 범위 밖이다. |
-| 이슈 | 목록·칸반·표·달력·간트 사이 이동, 두 축 드래그, 접수·사이클·모듈·저장 보기, 댓글·변경 이력, 삭제 직후 실행 취소와 재로그인 후 복원 | [Plane 커뮤니티 UI 적용 기록](plane-implementation.md). 전용 이슈 유형, 실시간 본문 공동 편집, 구독자에게 보내는 외부 알림은 제공하지 않는다. |
-| 비서와 세션 | 아이보에 부탁해 채널을 열고, 대화에서 이슈를 만들고, 열린 이슈의 상태를 바꿀 수 있다. 프로젝트에서 작업을 맡기면 세션이 열리고 담당 탭에 같은 색이 표시된다. 긴 결과는 개인 보고서로 저장하고 원문과 목차로 이동할 수 있다. | [아이보와 함께 일하기](companion.md)와 [데스크톱 설정](desktop-pc.md). 로컬판에서는 설치된 에이전트, 외부 캐릭터 폴더와 설치한 음성을 사용한다. 실제 모델 응답과 음성 품질은 사용자가 연결한 환경에 달려 있다. Google 연동과 원격 VM은 별도 서버에서 설정한다. |
+| Screen                   | What was tried                                                                                                                                                                                                                                                        | The source, and what still differs                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documents and the canvas | From the title into the text, editing blocks and tables, going between page and canvas, shapes, connectors and frames, quotes and backlinks between documents, editing an embedded original, versions and attachments, PNG and pages for printing                     | [The BlockSuite editor](editor-implementation.md), [references](reference-implementation.md) and [editing in place](embed-implementation.md). A page loads at most two originals on the screen at once. Read-only, on a canvas or nested, they are cards. An exported card keeps the title of its document. Real printing and lossless conversion of every outside document are untested. |
+| Channels                 | Public, private, personal, group and solo conversations, search and activity, sending files and trying again, replies, mentions, reactions, forwarding, read marks, making an issue from a message and going back to it                                               | [What was taken from Buzz](buzz-implementation.md). Folders of conversations and some settings for reading and drafts belong to the device. Bots that members add themselves, notifications of the system and following downloaded files are out of scope.                                                                                                                                |
+| Issues                   | Moving between list, kanban, table, calendar and Gantt, dragging along two axes, requests, cycles, modules and saved views, comments and history, undo right after deleting and restoring after signing in again                                                      | [What was taken from Plane's community edition](plane-implementation.md). There are no issue types of your own, no live editing of a description together and no outside notifications for subscribers.                                                                                                                                                                                   |
+| Aibo and sessions        | Ask Aibo to open a channel, make an issue from a conversation or change the state of the open issue. Work given away in a project opens a session, and the tab in charge has the same colour. Long results are kept as a personal report with links to the originals. | [Working with Aibo](companion.md) and [the PC guide](desktop-pc.md). The local edition uses the agents, character folder and voices that are installed. What a model answers and how a voice sounds depends on what you connect. Google and remote VMs are set up on a server.                                                                                                            |
 
-[Plane](research/plane.md), [Buzz](research/buzz.md), [AFFiNE](research/affine.md)에서 각각 조사한 45개는 사용 동작과 출처를 찾기 위한 목록이다. 상용 기능을 포함한 전체 기능 수나 동등성 점수로 환산할 수 없다.
+The 45 entries each in the notes on [Plane](research/plane.md), [Buzz](research/buzz.md) and [AFFiNE](research/affine.md) were collected to find behaviours and sources. They can't be turned into a number of features or a score of equality.
 
-## 같은 자료를 끝까지 추적한 결과
+## Following one thing to the end
 
-- **문서에서 출발해 원문으로 돌아가기** — [패키지 검사](../../apps/desktop/native/test/workspace.mjs)에서 빈 계정으로 프로젝트와 문서를 만들고 캔버스를 거쳤다. 대화 한 줄을 이슈로 만들고 댓글을 쓴 뒤 삭제·복원했다. 같은 이슈 ID, 댓글, 대화 원문과 작성 중이던 문서가 다시 열렸다. 실제 Windows 압축본을 풀어 SQLite Core와 Chromium으로 확인했다. 새 브라우저에서 다시 로그인한 결과도 같았다.
-- **서버를 다시 시작하기** — 같은 소스를 격리된 Docker Compose와 PostgreSQL 17에서 실행했다. Core가 상태 검사에서 DB, 마이그레이션 10개, 프로토콜 1을 보고했다. 같은 과정을 실행하고 Core 재시작 후 문서 본문과 복원한 이슈·댓글·스레드를 다시 읽었다. 소스 안내와 ZIP도 HTTP 200으로 열렸다. 임시 계정과 볼륨을 제거했다.
-- **파일 전송 도중 편집하기** — [문서 검사](../../tests/acceptance/desktop/documents.test.mjs)에서 포함된 원문 첨부가 실패한 뒤에도 글이 저장되고 접었다 다시 열렸다. 첨부하던 문단을 다른 쪽에서 지워도 문서에는 같은 파일이 한 번만 남았다. 다시 내려받은 바이트도 같았다.
-- **비공개 채널을 나갔다 돌아오기** — [두 계정 검사](../../tests/acceptance/work/buzz-recovery.test.mjs)에서 멤버를 제외한 동안 원문 조회는 404였다. 재초대 후에도 예전 가입 시점에 보낸 수정·고정·반응·삭제·실행 취소 요청은 403이었다. 현재 권한으로 다시 수행하면 반영됐다.
-- **삭제한 사람에게 다시 결정을 요구하지 않기** — [실제 화면 검사](../../tests/acceptance/desktop/deep-links.test.mjs)에서 삭제 시 보드와 검색, 대화의 이슈 연결이 함께 바뀌었다. 메뉴는 390~1366px의 일곱 폭에서 오른쪽 패널과 겹치지 않았다. 높이 650px, 너비 641px에서 더 보기 버튼을 더블클릭해도 이슈가 지워지지 않았다.
+- **From a document back to the original.** [The packaged test](../../apps/desktop/native/test/workspace.mjs) starts with an empty account, makes a project and a document and goes through the canvas. A line of a conversation becomes an issue, gets a comment, is deleted and restored. The same issue id, the comment, the conversation and the unfinished document open again. This was done with the unpacked Windows ZIP, its SQLite Core and Chromium, and again after signing in with a new browser.
+- **Restarting the server.** The same source ran in a separate Docker Compose with PostgreSQL 17. Core reported the database, 10 migrations and protocol 1. After a restart the document, the restored issue, its comment and the thread were read again. The source page and its ZIP opened with HTTP 200. The temporary account and volumes were removed.
+- **Editing while a file is on its way.** [The document test](../../tests/acceptance/desktop/documents.test.mjs) saves the text even when attaching to an embedded original fails, also after folding and unfolding it. If the paragraph is deleted elsewhere, the file is in the document only once. The bytes that were downloaded again are the same.
+- **Leaving a private channel and coming back.** In [a test with two accounts](../../tests/acceptance/work/buzz-recovery.test.mjs), reading while removed was a 404. After a new invitation, edits, pins, reactions, deletions and undos from the earlier membership were still a 403. Done again with the present rights, they worked.
+- **Not asking twice about a deletion.** In [a test on the real screen](../../tests/acceptance/desktop/deep-links.test.mjs), deleting changes the board, the search and the link in the conversation together. The menu didn't overlap the panel on the right at seven widths from 390 to 1366 px. A double click on “more” at 641×650 px deletes nothing.
 
-## 독립 검수 기록
+## Independent checks
 
-[사용자 규칙 6절](../UX-RULES.md)에 따라 각 작성자와 별도 검수자가 점검했다. 열은 순서대로 에이전트 전용 항목 수동 생성 방지, 예시 고정 방지, 불필요한 단계 방지, 폐지 UI 방지, 동결 E2E 통과를 뜻한다. 각 행의 트리는 병합 전 독립 검수용 사본의 Git 트리다. 저장소의 통합 커밋과는 구별한다.
+As section 6 of [the UX rules](../UX-RULES.md) demands, each author and a separate tester looked at the work. The columns stand for: things only an agent makes can't be made by hand, no example is built in, no needless steps, nothing that was abolished, and the frozen end-to-end test passes. The tree is the Git tree of the copy that was tested before merging, not the commit in this repository.
 
-| 후보 | ① | ② | ③ | ④ | ⑤ | 검수 트리와 판정 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 로컬판과 마지막 창 종료 | O | O | O | O | O | `66cb5c20` PASS |
-| 편집기·역링크·포함 편집·문서 호스트 | O | O | O | O | O | `486fd5ca` PASS |
-| 이슈·채널·권한·화면 간 이동 | O | O | O | O | O | `559e528d` PASS |
-| Electron·모바일 시험과 압축본 복구 | O | O | O | O | O | `9bc3ed52` PASS |
-| 채널 생성·개인 보고서·홈 삭제와 복구 | O | O | O | O | O | `edec4761` PASS |
+| Candidate                                                            | 1   | 2   | 3   | 4   | 5   | Tree and result |
+| -------------------------------------------------------------------- | --- | --- | --- | --- | --- | --------------- |
+| Local edition and closing the last window                            | yes | yes | yes | yes | yes | `66cb5c20` PASS |
+| Editor, backlinks, editing in place, document host                   | yes | yes | yes | yes | yes | `486fd5ca` PASS |
+| Issues, channels, permissions, moving between screens                | yes | yes | yes | yes | yes | `559e528d` PASS |
+| Electron, phone tests and recovery of the ZIP                        | yes | yes | yes | yes | yes | `9bc3ed52` PASS |
+| Making channels, personal reports, deleting on the home and recovery | yes | yes | yes | yes | yes | `edec4761` PASS |
 
-동결한 [UX 검사](../../tests/e2e/ux-rules.spec.ts)의 SHA-256은 `ed7cfe3a60eb617677bb866791e39d132102cdebb81a875da8708c6219065669`다. 이 검사는 제품 전체의 사용성을 보증하지 않는다.
+The SHA-256 of the frozen [UX test](../../tests/e2e/ux-rules.spec.ts) is `ed7cfe3a60eb617677bb866791e39d132102cdebb81a875da8708c6219065669`. It doesn't prove that the whole product is easy to use.
 
-- 문서 독립 검수에서 브리지 51건, 데스크톱 단위 검사 8건, 브라우저 검사 36건을 통과했다. 첨부 재시도 중 상태 문구가 일부 도구를 가리는 현상이 발견됐다.
-- 업무 독립 검수에서 63건 중 한 건은 스레드를 닫은 직후 키보드로 복사 메뉴를 찾다 시간 제한을 넘었다. 단독 재실행과 전체 재실행은 통과했다. 후속 관찰 54회에서는 재현되지 않았다.
-- Windows에서는 임시 프로필로 실행해 로그인 화면까지 연 뒤 종료 코드를 확인했다. 창 두 개의 동작과 복귀는 Linux Electron과 가상 화면에서, 전체 흐름은 압축본의 Core와 브라우저로 확인했다. 서명, Windows 실물 입력기, 5G 휴대폰, 실제 Google 동의, GPU·마이크·Live2D의 조합은 이 검토판의 검사에 포함되지 않는다.
+- For documents 51 tests of the bridge, 8 unit tests of the desktop and 36 browser tests passed. A status text that covered some tools while attaching again was found.
+- Of 63 tests for work, one ran out of time while looking for the copy menu with the keyboard right after closing a thread. It passed alone and in a full second run, and didn't come back in 54 further runs.
+- On Windows the app was started with a temporary profile up to the sign-in screen, and its exit code was checked. Two windows were tested in Electron on Linux with a virtual screen, the whole flow with the Core of the ZIP and a browser. Signing, a real input method on Windows, a phone on 5G, real Google consent, and the combination of GPU, microphone and Live2D are not part of this.
 
-## 다시 검사하기
+## Running it again
 
-전체 Git 체크아웃에서 Node.js 22.17 이상, Docker Compose, Chromium을 준비한다. 검증 명령은 커밋된 소스를 별도 폴더에서 검사한다. 실행 중인 아이보와 데이터 경로를 공유하지 않는다.
+You need the whole Git checkout, Node.js 22.17 or later, Docker Compose and Chromium. The command tests the committed source in a folder of its own and shares no data with an Aibo that is running.
 
 ```sh
 npm ci
@@ -98,4 +99,4 @@ npx playwright install --only-shell chromium
 npm run verify:release
 ```
 
-Linux에서 Electron을 포함하려면 `AIBO_VERIFY_NATIVE=1 npm run verify:release`를 사용한다. [네이티브 앱 준비 사항](../../apps/desktop/native/README.md)을 참고한다. 실기기 확인이 끝나기 전까지 모바일 소스는 별도 후보로 유지한다.
+On Linux, `AIBO_VERIFY_NATIVE=1 npm run verify:release` includes Electron. See [what the native app needs](../../apps/desktop/native/README.md).

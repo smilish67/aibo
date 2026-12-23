@@ -1,5 +1,6 @@
 import { Id, type AiboClient } from '@aibo/protocol'
 import { mountDocument, type DocumentHandle } from '@aibo/canvas-bridge'
+import { Told, tr } from '@aibo/words'
 import { decode, DocumentSync, readDraft, type Link, type PageData, type SaveState } from './sync'
 import { loadAsset } from './files'
 
@@ -79,7 +80,7 @@ export function linkedPage(options: Options) {
       targetId !== parentId &&
       Id.safeParse(targetId).success &&
       documents().some((doc) => doc.id === targetId)
-    if (!allowed()) throw Error('연결된 문서를 열 수 없어요.')
+    if (!allowed()) throw new Told(tr("Can't open the linked document."))
     const key = prefix(scope, targetId) + crypto.randomUUID()
     if (closing.has(targetId)) await closing.get(targetId)
     if (signal.aborted) return
@@ -87,10 +88,10 @@ export function linkedPage(options: Options) {
     const first = await client.request<PageData>(detail, { signal })
     if (signal.aborted) return
     if (!allowed() || first.id !== targetId || first.archivedAt)
-      throw Error('연결된 문서를 열 수 없어요.')
+      throw new Told(tr("Can't open the linked document."))
     const wrap = document.createElement('section')
     wrap.dataset.aiboEmbedded = targetId
-    wrap.ariaLabel = '포함된 문서'
+    wrap.ariaLabel = tr('Embedded document')
     const note = document.createElement('div')
     note.role = 'status'
     note.hidden = true
@@ -126,7 +127,11 @@ export function linkedPage(options: Options) {
       const finish = async () => {
         try {
           if (session.dirty && !(await session.flush()) && !lifetime.aborted)
-            notify('포함한 문서를 저장하지 못했어요. 이 창에서 원본을 다시 열어 확인하세요.')
+            notify(
+              tr(
+                "Couldn't save the embedded document. Open the original again in this window to check it."
+              )
+            )
         } finally {
           session.dispose()
           children.delete(session)
@@ -142,22 +147,26 @@ export function linkedPage(options: Options) {
       if (stopped || signal.aborted) return
       note.replaceChildren()
       const lost = state.phase === 'revoked' || state.phase === 'archived'
-      wrap.ariaLabel = lost ? '포함된 문서' : '포함된 문서 · ' + (state.title || '제목 없음')
+      wrap.ariaLabel = lost
+        ? tr('Embedded document')
+        : tr('Embedded document · {note}', { note: state.title || tr('Untitled') })
       note.hidden = !lost && !state.message && state.phase === 'ready'
       if (lost) {
         note.textContent =
-          state.phase === 'archived' ? '휴지통에 있는 문서예요.' : '문서를 볼 수 없어요.'
+          state.phase === 'archived'
+            ? tr('This document is in the trash.')
+            : tr("Can't show the document.")
         stop()
         return
       }
       if (state.phase === 'error') {
-        note.textContent = state.message || '원본을 저장하지 못했어요.'
+        note.textContent = state.message || tr("Couldn't save the original.")
         const retry = document.createElement('button')
-        retry.textContent = '다시 시도'
+        retry.textContent = tr('Try again')
         retry.onclick = () => void sync?.pull()
         note.append(retry)
       } else if (!note.hidden) {
-        note.textContent = state.message || '원본에 저장 중…'
+        note.textContent = state.message || tr('Saving to the original…')
       }
     }
     signal.addEventListener(
@@ -181,7 +190,12 @@ export function linkedPage(options: Options) {
         getBlob: (key) => loadAsset(client, path, key, signal),
         onAttachment: (pending) => sync?.trackAttachment(pending),
         onAttachmentMoved: () => {
-          if (!lifetime.aborted) notify('첨부할 문단이 사라져 원본 문서에서 가장 가까운 곳에 넣었어요.')
+          if (!lifetime.aborted)
+            notify(
+              tr(
+                'The paragraph for the attachment was gone, so it went to the nearest place in the original document.'
+              )
+            )
         },
         putBlob: readOnly
           ? undefined
@@ -198,7 +212,7 @@ export function linkedPage(options: Options) {
           if (!stopped && documents().some((doc) => doc.id === id)) open(id)
         },
         onError() {
-          if (!stopped) notify('포함한 문서의 편집 상태를 확인하세요.')
+          if (!stopped) notify(tr('Check how the embedded document is being edited.'))
         }
       })
       if (stopped || signal.aborted) {

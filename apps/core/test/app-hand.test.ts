@@ -381,7 +381,7 @@ test(
       assert.deepEqual(acts(), [])
       const over = await ask(
         [look('202'), ['hand_over', { window: '202', what: '카카오톡에 로그인해 주세요.' }]],
-        [[/^카카오톡에 로그인해 주세요\.$/, '다 했어요']]
+        [[/^카카오톡에 로그인해 주세요\.$/, 'done']]
       )
       assert.deepEqual(
         pc.of('app.leave').map((m) => m.person),
@@ -391,7 +391,7 @@ test(
       // It knows the window from before. The person need not wait for another look.
       const at = await ask(
         [['hand_over', { window: '202', what: '카카오톡에 로그인해 주세요.' }]],
-        [[/^카카오톡에 로그인해 주세요\.$/, '다 했어요']]
+        [[/^카카오톡에 로그인해 주세요\.$/, 'done']]
       )
       assert.match(at.said[0].page, /메시지 입력/)
     })
@@ -400,12 +400,9 @@ test(
       next = Error('taken')
       const wait = await ask(
         [look('101'), use('101', { do: 'click', on: 2 }, { do: 'click', on: 2 })],
-        [[/^직접 하시는 동안 기다릴게요$/, '이어서 해 주세요']]
+        [[/^직접 하시는 동안 기다릴게요$/, 'go on']]
       )
-      assert.match(
-        wait.said[1].message,
-        /did something on the window themself and now says: 이어서 해 주세요/
-      )
+      assert.match(wait.said[1].message, /did something on the window themself and now says: go on/)
       assert.equal(pc.of('app.leave').at(-1)?.person, false)
       next = Error('closed')
       const gone = await ask([look('101'), use('101', { do: 'click', on: 2 })])

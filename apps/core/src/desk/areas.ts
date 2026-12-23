@@ -3,6 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { Id, Label, ProjectArea } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { access, lockProject, projectRoot } from './access.ts'
@@ -21,7 +22,7 @@ const create = firstArea.extend({
   branch: z
     .string()
     .trim()
-    .regex(/^[A-Za-z0-9가-힣][A-Za-z0-9가-힣._/-]{0,119}$/)
+    .regex(/^[\p{L}\p{N}][\p{L}\p{N}._/-]{0,119}$/u)
     .optional()
 })
 export async function selectedFolder(directory: z.infer<typeof picked>) {
@@ -42,17 +43,24 @@ export async function selectedFolder(directory: z.infer<typeof picked>) {
 }
 const plain: ProjectArea = {
   id: 'main',
-  name: '기본',
+  get name() {
+    return tr('Main')
+  },
   kind: 'managed',
   host: 'local',
   folder: null,
   branch: null
 }
+/** The first one is made by the app and has no name of its own. */
+const read = (row: unknown) => {
+  const area = ProjectArea.parse(row)
+  return area.id === 'main' ? { ...area, name: plain.name } : area
+}
 export async function getArea(tx: Query, a: Actor, p: string, id: string) {
   const row = await tx.one(
     sql`SELECT ${fields} FROM project_areas WHERE project_id=${p} AND user_id=${a.user.id} AND id=${id}`
   )
-  return row ? ProjectArea.parse(row) : undefined
+  return row ? read(row) : undefined
 }
 async function insert(tx: Query, a: Actor, p: string, area: ProjectArea) {
   return tx.one(sql`INSERT INTO project_areas(project_id,user_id,id,name,kind,folder,host,branch) VALUES(
@@ -78,7 +86,7 @@ async function claim(dataRoot: string, a: Actor, p: string, id: string, names: s
       .replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ')
       .replace(/\s+/g, ' ')
       .replace(/^[. ]+|[. ]+$/g, '')
-      .slice(0, 60) || '프로젝트'
+      .slice(0, 60) || tr('Project')
   await mkdir(root, { recursive: true })
   for (let n = 1; n < 1000; n++) {
     const path = join(root, n === 1 ? name : name + ' ' + n)
@@ -188,7 +196,7 @@ export function installAreas(ctx: Context) {
     return [main, ...rows.map((r) => ProjectArea.parse(pc ? r : { ...r, folder: null }))]
   })
   app.post(root, async (req) => {
-    const { actor: a, projectId: p } = await access(ctx, req, '작업공간 만들기')
+    const { actor: a, projectId: p } = await access(ctx, req, tr('Create work area'))
     return createArea(ctx, a, p, req.body)
   })
   app.get(root + '/:areaId/info', async (req) => {

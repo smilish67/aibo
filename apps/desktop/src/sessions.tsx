@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { ChevronRight, Smartphone, X } from 'lucide-react'
 import { doing, post, projectPath, RequestError, workspacePath } from '@aibo/client'
 import { TabSpace, type AgentChoice } from '@aibo/protocol'
+import { locale, tr } from '@aibo/words'
+import { rich } from '@aibo/words/react'
 import { AgentIcon } from './agent-icon'
 import { scopeKey, scopePath } from './areas'
 import { carry } from './carry'
@@ -177,14 +179,14 @@ export function SessionStore({
           (async () => {
             if (s.open) await closeTab(s)
             if (s.alive) await client.request(path + '/' + encodeURIComponent(s.id) + '/end', post())
-            notify('‘' + s.title + '’ 세션을 끝냈어요', () => open(s))
+            notify(tr('Ended the session “{title}”', { title: s.title }), () => open(s))
             reload()
           })()
         ),
       putAway: (s) =>
         say(
           change(s.id, { hidden: true }).then(() =>
-            notify('‘' + s.title + '’ 세션을 목록에서 지웠어요', () =>
+            notify(tr('Removed the session “{title}” from the list', { title: s.title }), () =>
               say(change(s.id, { hidden: false }))
             )
           )
@@ -213,13 +215,13 @@ export function SessionIcon({
 function since(iso: string) {
   const at = new Date(iso)
   const minutes = Math.round((Date.now() - at.getTime()) / 60000)
-  if (minutes < 1) return '방금'
-  if (minutes < 60) return minutes + '분 전'
+  if (minutes < 1) return tr('Just now')
+  if (minutes < 60) return tr('{minutes}m ago', { minutes })
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5)
-  if (!days) return Math.round(minutes / 60) + '시간 전'
-  if (days === 1) return '어제'
-  if (days < 7) return days + '일 전'
-  return at.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
+  if (!days) return tr('{round}h ago', { round: Math.round(minutes / 60) })
+  if (days === 1) return tr('Yesterday')
+  if (days < 7) return tr('{days}d ago', { days })
+  return at.toLocaleDateString(locale(), { month: 'long', day: 'numeric' })
 }
 
 function Row({ session: s, past, mini }: { session: Session; past?: boolean; mini?: boolean }) {
@@ -233,7 +235,7 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
       <input
         ref={input}
         className="ws-rename"
-        aria-label="세션 이름"
+        aria-label={tr('Session name')}
         defaultValue={s.title}
         maxLength={200}
         autoFocus
@@ -278,8 +280,8 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
           <>
             <span className="d-truncate">{s.title}</span>
             {s.phone && (
-              <Smartphone className="ws-phone" role="img" aria-label="휴대폰에서 보는 중">
-                <title>휴대폰에서 보는 중</title>
+              <Smartphone className="ws-phone" role="img" aria-label={tr('On the phone now')}>
+                <title>{tr('On the phone now')}</title>
               </Smartphone>
             )}
             {past ? <small>{since(s.changedAt)}</small> : s.state === 'blocked' && <em>{label}</em>}
@@ -289,8 +291,8 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
       {!mini && (
         <button
           className="ws-close"
-          title={past ? '목록에서 지우기' : '세션 끝내기'}
-          aria-label={s.title + (past ? ' 목록에서 지우기' : ' 세션 끝내기')}
+          title={past ? tr('Remove from the list') : tr('End session')}
+          aria-label={s.title + (past ? ' ' + tr('Remove from the list') : ' ' + tr('End session'))}
           onClick={() => (past ? putAway(s) : end(s))}
         >
           <X />
@@ -301,9 +303,9 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
           {...menu}
           close={() => show(undefined)}
           rows={[
-            ['캔버스에 꺼내기', () => takeOut(s)],
-            ['이름 바꾸기', () => edit(true)],
-            past ? ['목록에서 지우기', () => putAway(s)] : ['세션 끝내기', () => end(s)]
+            [tr('Take out onto the canvas'), () => takeOut(s)],
+            [tr('Rename'), () => edit(true)],
+            past ? [tr('Remove from the list'), () => putAway(s)] : [tr('End session'), () => end(s)]
           ]}
         />
       )}
@@ -332,7 +334,7 @@ export function SessionList({
   const past = brief || mini ? [] : mine.filter((s) => !now.includes(s)).reverse()
   if (!now.length && !past.length) return null
   return (
-    <div className="ws-list" role="group" aria-label="세션">
+    <div className="ws-list" role="group" aria-label={tr('Sessions')}>
       {now.map((s) => (
         <div key={s.id}>
           <Row session={s} mini={mini} />
@@ -353,7 +355,7 @@ export function SessionList({
       {past.length > 0 && (
         <button className="ws-past" aria-expanded={unfolded} onClick={() => unfold(!unfolded)}>
           <ChevronRight />
-          지난 세션 <small>{past.length}</small>
+          {rich('Earlier sessions {count}', { count: <small>{past.length}</small> })}
         </button>
       )}
       {unfolded && past.map((s) => <Row key={s.id} session={s} past />)}

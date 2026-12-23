@@ -861,6 +861,7 @@ async function bridge(page) {
       resolveDir: process.cwd(),
       loader: 'tsx',
       contents: `
+      import '@aibo/words/test/page'
       import {createRoot} from 'react-dom/client'
       import {IssuesView} from '@aibo/work-ui'
       import {request} from '@aibo/client'

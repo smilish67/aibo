@@ -294,6 +294,11 @@ static class Hand {
     static void Type(IntPtr root, IElement e, string text, bool add, bool message, bool own) {
         bool secret = Has(e, 30019);
         if (secret && !own) throw new Trouble("secret");
+        var window = (IntPtr)Now(e, 30020, 0);
+        if (window != IntPtr.Zero && Dates.Is(Desk.Kind(window))) {
+            if (!Dates.Write(window, text)) throw new Trouble("no_date");
+            return;
+        }
         var field = Old(e, edits);
         if (field != IntPtr.Zero && !Has(e, 30046) && Put(field, text, add, secret)) return;
         if (Has(e, 30043) && !Has(e, 30046)) {
@@ -393,7 +398,22 @@ static class Hand {
         }
         return window;
     }
+    static readonly Regex reports = new Regex(@"^(SysListView32|WindowsForms\d+\.SysListView32\..*)$", RegexOptions.IgnoreCase);
     static void Scroll(IntPtr root, IElement area, Point at, string to, int times) {
+        // Ask a report view to reveal the actual row. A percentage change may still be
+        // pending when the next read asks the control which rows are on screen.
+        if (area != null && (to == "top" || to == "bottom")) {
+            var list = Old(area, reports);
+            if (list != IntPtr.Zero && (GetWindowLong(list, -16) & 3) == 1) {
+                int count = Ask(list, 0x1004); // LVM_GETITEMCOUNT
+                if (count == 0) return;
+                int row = to == "top" ? 0 : count - 1;
+                if (count < 0 || Ask(list, 0x1013, row) <= 0) throw new Trouble("stuck"); // LVM_ENSUREVISIBLE
+                int first = Ask(list, 0x1027), page = Ask(list, 0x1028);
+                if (first < 0 || row < first || row >= first + Math.Max(1, page)) throw new Trouble("stuck");
+                return;
+            }
+        }
         var scroll = area != null && Has(area, 30034) ? Reader.As<IScroll>(area, 10004) : null;
         if (scroll != null && Has(area, 30058)) {
             if (to == "top" || to == "bottom") Soon(1500, () => scroll.SetPercent(-1, to == "top" ? 0 : 100));

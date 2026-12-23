@@ -15,7 +15,7 @@ const validTarget = (t) =>
 
 function installTerminal(win, origin, resolveLaunch, sessions) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || new URL(origin).origin !== origin)
-    throw new Error('로컬 창에서만 터미널을 사용할 수 있어요.')
+    throw new Error('Terminals only work in a window of this PC.')
   const wc = win.webContents
   const { ipc, session } = wc
   const viewers = new Map()

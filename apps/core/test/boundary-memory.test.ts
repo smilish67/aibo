@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, before, after, type TestContext } from 'node:test'
+import { sql } from '../db/connect.ts'
+import { dream } from '../src/arcadia/dream.ts'
+import { installArcadia } from '../src/arcadia/index.ts'
+import { noted, vault } from '../src/arcadia/vault.ts'
+import { installAssistant } from '../src/assistant/index.ts'
+import { installCharacters } from '../src/characters/index.ts'
+import { installDesk } from '../src/desk/index.ts'
+import { installDesktop } from '../src/desktop/index.ts'
+import { installWork } from '../src/work/index.ts'
+import { fakeAgent } from './fake-agy.ts'
+import { live } from './live.ts'
+
+const note = (title: string, body: string) => ({ title, body, kind: 'preference' as const })
+const date = '2032-03-01'
+let root: string
+let restore: () => void
+before(async () => {
+  root = await mkdtemp(join(tmpdir(), 'aibo-forget-'))
+  restore = await fakeAgent(root)
+})
+after(async () => {
+  restore()
+  await rm(root, { recursive: true, force: true, maxRetries: 3 })
+})
+async function setup(t: TestContext) {
+  const { owner, base, project, p, w, db, data, app, origin } = await live(t, [
+    installWork,
+    installCharacters,
+    installDesk,
+    installDesktop,
+    installArcadia,
+    installAssistant
+  ])
+  const memory = vault(data, { workspaceId: w, userId: owner.userId })
+  const path = base + '/arcadia/vault'
+  const ask = async (...steps: [string, unknown][]) =>
+    (
+      await owner.api(project + '/instructions', 'POST', {
+        id: randomUUID(),
+        projectId: p,
+        blockIds: [],
+        prompt: JSON.stringify(steps)
+      })
+    ).text as string
+  const night = async (reply: object, beforeReply?: () => Promise<void>) => {
+    await memory.journal(date, '## 09:00 봄\n' + noted('asked', '표부터 보여 줘.'))
+    const result = await dream(
+      memory,
+      date,
+      [],
+      async () => {
+        await beforeReply?.()
+        return JSON.stringify({ digest: '정리함', ...reply })
+      },
+      true
+    )
+    assert.equal(result?.date, date)
+    return result!
+  }
+  const attempt = async (action: string, payload: object) => {
+    const response = await app.inject({
+      url: path + action,
+      method: 'POST',
+      headers: { origin, host: new URL(origin).host, cookie: owner.cookie },
+      payload
+    })
+    assert.equal([200, 409].includes(response.statusCode), true)
+    return response.statusCode
+  }
+  return { memory, night, attempt, ask, path, api: owner.api, db, p, w, user: owner.userId }
+}
+
+test('M1: reopening an empty vault cannot bring back an imported rule the person forgot', async (t) => {
+  const { path, ask, api, db, p, w, user } = await setup(t)
+  const source = randomUUID()
+  const title = '회의에서는 표부터'
+  await db.rows(sql`INSERT INTO arcadia_notes(id,workspace_id,user_id,project_id,source_transcript_id,content_md)
+    VALUES(${randomUUID()},${w},${user},${p},${source},${title})`)
+  await db.rows(sql`INSERT INTO arcadia_morning_questions(id,workspace_id,user_id,pattern_summary,proposed_rule_md,evidence_transcript_ids_json,status,shown_date)
+    VALUES(${randomUUID()},${w},${user},'세 번',${title},${JSON.stringify([source])},'accepted','2032-02-29')`)
+  assert.equal((await api(path)).memories[0].title, title)
+  assert.match(await ask(['forget', { title }]), /Forgotten/)
+  assert.equal((await api(path)).memories.length, 0)
+})
+
+test('M1: forgetting a preference during the night survives a late reply based on the old journal', async (t) => {
+  const { memory, ask, night } = await setup(t)
+  const first = note('보고서 모양', '표부터 보여 줘.')
+  await memory.save(first)
+  await night({ changes: [{ op: 'save', ...first, body: '표부터 보여 준다.' }] }, async () => {
+    assert.match(await ask(['forget', { title: first.title }]), /Forgotten/)
+    assert.equal((await memory.list()).length, 0)
+  })
+  assert.deepEqual(
+    (await memory.list()).map((m) => m.title),
+    []
+  )
+})
+
+test('M1: a rejected guess stays gone when the next night spells the same title in decomposed Unicode', async (t) => {
+  const { memory, night, path, api } = await setup(t)
+  const first = note('요약', '표를 먼저 본다.')
+  await memory.guess(first, undefined, ['첫 번째'])
+  await api(path + '/guess', 'POST', { title: first.title, right: false })
+  assert.equal((await memory.refused())[0].title, first.title)
+  await night({ guesses: [{ ...first, title: first.title.normalize('NFD'), seen: [1] }] })
+  assert.equal((await memory.list()).length, 0)
+})
+
+test('M1: forgetting a fact also removes an exact copy from recall', async (t) => {
+  const { ask } = await setup(t)
+  const body = '일정표 색상은 보라색이다.'
+  await ask(['remember', note('일정표', body)], ['remember', note('색상 선택', body)])
+  assert.match(await ask(['forget', { title: '일정표' }]), /Forgotten/)
+  assert.doesNotMatch(await ask(['recall', { query: '보라색' }]), /보라색/)
+})
+
+test('M2: a guess is marked in both recall and the briefing and yields to a correction', async (t) => {
+  const { memory, ask, path, api } = await setup(t)
+  const first = note('도표', '원 그래프')
+  await memory.guess(first, undefined, ['하나', '둘', '셋'])
+  assert.match(await memory.brief(), /a guess/)
+  assert.match(await ask(['recall', { query: '도표' }]), /The user never said it/)
+  await api(path + '/note', 'PUT', { title: first.title, body: '막대 그래프' })
+  await memory.guess(first, undefined, ['넷'])
+  assert.match(await memory.brief(), /막대 그래프/)
+  assert.doesNotMatch(await memory.brief(), /a guess|원 그래프/)
+})
+
+test('M2: a night pass cannot replace a confirmed decision by spelling its title differently', async (t) => {
+  const { memory, night } = await setup(t)
+  const first = note('회신', '전화로만')
+  await memory.save(first, undefined, true)
+  await night({
+    changes: [{ op: 'save', ...first, title: first.title.normalize('NFD'), body: '문자로만' }]
+  })
+  const [saved] = await memory.list()
+  assert.deepEqual([saved.body, saved.confirmed], [first.body, true])
+})
+
+test('M2: saying yes to a displayed guess cannot confirm a different guess under the same title', async (t) => {
+  const { memory, night, api, path, attempt } = await setup(t)
+  const first = note('회의 순서', '발표 먼저')
+  await memory.guess(first, undefined, ['하나', '둘', '셋'])
+  await night({})
+  assert.equal((await api(path + '/question')).body, first.body)
+  await memory.guess({ ...first, body: '질문 먼저' }, undefined, ['넷'])
+  const status = await attempt('/question', { date, decision: 'accept' })
+  const [saved] = await memory.list()
+  assert.equal(saved.confirmed && saved.body !== first.body, false)
+  if (status === 200) assert.equal(saved.body, first.body)
+})
+
+test('C1: taking back two nightly changes to one memory returns it to the start of the night', async (t) => {
+  const { memory, night, path, api } = await setup(t)
+  const first = note('차례', '월요일')
+  await memory.save(first)
+  for (const body of ['화요일', '수요일']) await night({ changes: [{ op: 'save', ...first, body }] })
+  assert.equal((await memory.list())[0].body, '수요일')
+  await api(path + '/undo', 'POST', { date })
+  assert.equal((await memory.list())[0].body, first.body)
+})
+
+test('C2: restoring an old memory keeps a correction saved under its title since then', async (t) => {
+  const { memory, api, path, attempt } = await setup(t)
+  const first = note('배포일', '월요일')
+  await memory.save(first)
+  const { name } = await api(path + '/archive', 'POST', { title: first.title })
+  await memory.save({ ...first, body: '금요일' }, undefined, true)
+  await attempt('/restore', { name })
+  const [saved] = await memory.list()
+  assert.deepEqual([saved.body, saved.confirmed], ['금요일', true])
+})
+
+test('C1: undo restores the project boundary of a preference that the night made global', async (t) => {
+  const { memory, night, path, api, p } = await setup(t)
+  const first = note('검토자', '노란 팀만 검토')
+  await memory.save(first, { id: p, name: '드래곤' })
+  const other = randomUUID()
+  assert.equal(await memory.brief(other), '')
+  await night({ changes: [{ op: 'save', ...first, body: '모든 팀 검토', project: null }] })
+  await api(path + '/undo', 'POST', { date })
+  assert.match(await memory.brief(p), /노란 팀만 검토/)
+  assert.equal(await memory.brief(other), '')
+})

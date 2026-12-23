@@ -37,6 +37,7 @@ async function call(method, params) {
         },
         (res) => {
           let body = ''
+          res.setEncoding('utf8')
           res.on('data', (chunk) => (body += chunk)).on('end', () => resolve(body))
         }
       )
@@ -72,32 +73,35 @@ const verdicts = [
   { id: 'b2', kept: false, why: '비싸다' }
 ]
 async function aibo(text) {
-  if (text.includes('앱 알림: 네가 맡긴 세션')) {
-    news = text.split('앱 알림: ').at(-1)
+  if (text.includes('App notice: There is news from a session')) {
+    news = text.split('App notice: ').at(-1)
     return say('소식을 들었어요.')
   }
   // What it asked to look at comes with a message of its own.
-  if (text.includes('보려던 것이')) return say('봤어요: ' + shown.join(', '))
-  if (text.includes('앱 알림: ')) {
+  if (text.includes('what you wanted to look at')) return say('봤어요: ' + shown.join(', '))
+  if (text.includes('App notice: ')) {
     await gather(verdicts)
     return say('다 봤어요.')
   }
-  for (const [name, value] of JSON.parse(text.split('사용자: ').at(-1))) {
+  for (const [name, value] of JSON.parse(text.split('User: ').at(-1))) {
     if (stopped) return
     if (name === 'say') say(value)
     // What the app told it: about its state now, or about something it looks after.
     else if (name === 'echo')
       say(
-        [JSON.parse(/^지금: (.*)$/m.exec(text)[1])[value] ?? []]
+        [JSON.parse(/^Now: (.*)$/m.exec(text)[1])[value] ?? []]
           .flat()
           .map((x) => JSON.stringify(x))
           .join('\n')
       )
     // The pictures and pages that came with the request, and what the app says about them.
     else if (name === 'seen')
-      say(shown.join(', ') + ' | ' + (/^건네받은 자료: (.*)$/m.exec(text)?.[1] ?? ''))
+      say(shown.join(', ') + ' | ' + (/^Material you were given: (.*)$/m.exec(text)?.[1] ?? ''))
+    // The words of the files that came with the request.
+    else if (name === 'papers')
+      say(JSON.stringify({ papers: /^Files you were given[^]*?(?=\n\nUser: )/m.exec(text)?.[0] ?? '' }))
     // Everything the app said before the state of things.
-    else if (name === 'told') say(JSON.stringify(text.split('지금: ')[0]))
+    else if (name === 'told') say(JSON.stringify(text.split('Now: ')[0]))
     // What it could use here.
     else if (name === 'tools')
       say(JSON.stringify({ tools: (await call('tools/list')).tools.map((t) => t.name) }))
@@ -140,7 +144,7 @@ function permission(call) {
   })
 }
 async function researcher(text) {
-  const direction = /맡은 방향: (.*)/.exec(text)[1]
+  const direction = /Your direction: (.*)/.exec(text)[1]
   say(direction + '부터 볼게요.')
   step('s1', 'search', { query: direction + ' 가격' }, 'in_progress')
   await sleep(150)

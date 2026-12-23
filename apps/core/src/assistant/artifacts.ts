@@ -1,4 +1,5 @@
 import type { BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { checkDefinition, resolveCheck } from '../apps/checks.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
@@ -21,11 +22,15 @@ type Output = {
 function tool({ title, metric, cron }: Arguments<'artifact'>): Output | Answer {
   if (!metric)
     return {
-      text: '지금 계산할 수 있는 값은 프로젝트의 이슈 완료율, 마감 현황, 등록된 지출 내역이에요. 어떤 값을 언제 확인할까요?'
+      text: tr(
+        'What I can work out now is how many issues of the project are done, how the due dates stand, and the expenses entered. Which should I check, and when?'
+      )
     }
   // A parseable cron can still fall outside the schedules allowed for promotion.
   const invalid = {
-    text: '확인할 주기를 알려 주세요. 분이나 시간 간격 또는 매일·평일·요일과 시각을 함께 적을 수 있어요.'
+    text: tr(
+      'Tell me how often to check: every so many minutes or hours, or daily, on weekdays or on certain days with a time.'
+    )
   }
   if (!cron) return invalid
   let manifest
@@ -64,7 +69,9 @@ export async function produce(
     )
   )
     return {
-      text: '개인 문서나 대화, 인증 정보를 공동 보드에 복사하지 않았어요. 공유할 수 있는 내용만 따로 보내 주세요.'
+      text: tr(
+        "I didn't copy personal documents, conversations or credentials to the shared board. Send only what may be shared."
+      )
     }
   const personal = cards.some((c) => c.personal) || excerpts
   let payload: Output
@@ -79,8 +86,9 @@ export async function produce(
       const refs: string[] = []
       if (source === 'issues') {
         const { rows, total } = await issueAgenda(ctx, actor, projectId, { state: 'open' })
-        if (!rows.length) refs.push('이 프로젝트에 남은 이슈가 없어요.')
-        if (total > rows.length) refs.push('미완료 이슈 ' + total + '건 중 첫 ' + rows.length + '건')
+        if (!rows.length) refs.push(tr('No issues are left in this project.'))
+        if (total > rows.length)
+          refs.push(tr('First {count} of {total} open issues', { total, count: rows.length }))
         for (const row of rows)
           refs.push(
             row.key +
@@ -102,7 +110,7 @@ export async function produce(
         await checkMaterials(ctx, actor, projectId, cards)
         body =
           (await model(actor, {
-            prompt: (subtitle ? 'SRT 자막' : '문서') + ' · ' + title,
+            prompt: (subtitle ? tr('SRT subtitles') : tr('Document')) + ' · ' + title,
             purpose: 'artifact',
             references: refs.slice(0, 24).map((r) => scrub(r).slice(0, 1200)),
             fallback: '',
@@ -114,14 +122,16 @@ export async function produce(
     }
     if (!body.trim())
       return {
-        text: '정리할 내용을 보내거나 보드에서 자료를 먼저 골라 주세요.'
+        text: tr('Send me what to sum up, or choose material on the board first.')
       }
     const text = scrub(body).slice(0, 64000)
     if (
       subtitle &&
       !/^(?:\d{2,}:)?\d\d:\d\d[,.]\d{3}[ \t]+-->[ \t]+(?:\d{2,}:)?\d\d:\d\d[,.]\d{3}/m.test(text)
     )
-      return { text: '자막에 쓸 시작과 종료 시각이 필요해요. SRT나 VTT 본문을 같이 보내 주세요.' }
+      return {
+        text: tr('Subtitles need start and end times. Please send the SRT or VTT text with them.')
+      }
     payload = { title, text, summary: text.trim().slice(0, 360), artifactType: kind }
   }
   await checkMaterials(ctx, actor, projectId, cards)
@@ -129,9 +139,15 @@ export async function produce(
     checkRevisions(tx, actor, projectId, cards)
   )
   const tail =
-    kind === 'tool' && !personal ? ' 내용을 확인하고 전역 앱으로 승격하면 예약 실행이 시작돼요.' : ''
+    kind === 'tool' && !personal
+      ? ' ' + tr('Check it and make it an app to start the scheduled runs.')
+      : ''
   return {
-    text: '“' + title + '”을 ' + (personal ? '나만 보는 ' : '') + '보드에 저장했어요.' + tail,
+    text: tr('Saved “{title}” to the board{note}.{tail}', {
+      title,
+      note: personal ? tr(' that only you see') + ' ' : '',
+      tail
+    }),
     links: [
       {
         kind: kind === 'document' ? 'report' : 'board',
@@ -156,7 +172,7 @@ export async function saveArtifact(
   await ctx.security.guard(actor, {
     tier: 1,
     action: 'board.add',
-    label: personal ? '나만 보는 결과 저장' : '작업 결과를 프로젝트에 저장',
+    label: personal ? tr('Save a result only you see') : tr('Save the result to the project'),
     projectId
   })
   const id = 'out-' + sessionId

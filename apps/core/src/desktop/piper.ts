@@ -33,7 +33,7 @@ const config = z.object({
 })
 const metadata = z.strictObject({ file: filename, digest: z.string().regex(/^[a-f0-9]{64}$/) })
 type Model = { file: string; size: number; language: string; speakers: number }
-type Voice = { name: string; dir: string; index: number }
+type Voice = { name: string; dir: string; index: number; language: string }
 type Python = { file: string; version: string }
 const exists = async (path: string) => !!(await lstat(path).catch(() => null))?.isFile()
 const voicesDir = (root: string) => join(root, 'voices', 'piper')
@@ -231,7 +231,12 @@ async function inventory(root: string) {
               (i + 1) +
               ')'
             : ''
-        input.push({ dir, index: i, name: 'Piper · ' + file.slice(0, -5) + speaker + ' · ' + id })
+        input.push({
+          dir,
+          index: i,
+          language: model.language,
+          name: 'Piper · ' + file.slice(0, -5) + speaker + ' · ' + id
+        })
       }
     } catch {
       /* A partial or invalid install is never offered for synthesis. */
@@ -250,6 +255,13 @@ export async function piperStatus(root: string) {
     installed,
     voices: ready ? input.map((v) => v.name) : []
   }
+}
+/** What can speak this moment. */
+export async function piperVoices(root: string) {
+  const python = await tool()
+  return python && (await exists(join(engine(root, python), 'ready')))
+    ? (await inventory(root)).input
+    : []
 }
 export async function piperSpeak(
   root: string,

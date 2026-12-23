@@ -32,6 +32,15 @@ await build({
       name: 'aibo-blocksuite',
       enforce: 'pre',
       transform(code, id) {
+        // Its menus open beside the document, so its own fonts would show there. The app's instead.
+        if (id.endsWith('/@toeverything/theme/dist/index.js')) {
+          const fonts = code
+            .replace(/(\bfont(?:Sans)?Family): `[^`]*`/g, "$1: 'var(--words)'")
+            .replace(/(\bfont(?:Mono|Code)Family): `[^`]*`/g, "$1: 'var(--mono)'")
+          if (fonts.split('var(--').length - code.split('var(--').length !== 8)
+            throw Error('The fonts of the AFFiNE theme changed')
+          return fonts
+        }
         if (!id.includes('/@blocksuite/')) return
         const adapted = adapt(code, id)
         if (adapted) return adapted
@@ -94,6 +103,8 @@ await build({
       formats: ['es'],
       fileName: (_, name) => name + '.js'
     },
+    // One language for the editor and the page around it, so not a copy of its own.
+    rollupOptions: { external: ['@aibo/words'] },
     emptyOutDir: true
   }
 })

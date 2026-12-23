@@ -17,18 +17,32 @@ async function within(job, ms, code) {
 }
 
 // --- Asked of an element, in a world of its own the page cannot see into -----------------------
+/** What someone sees and hears of it. Two readings of the same thing are the same. */
+function sign(el) {
+  return JSON.stringify([
+    el.tagName,
+    (el.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 400),
+    el.getAttribute?.('aria-label') ?? '',
+    el.getAttribute?.('title') ?? '',
+    /^(button|submit|reset|image)$/.test(el.type ?? '') ? el.value : '',
+    el.type ?? '',
+    el.href ?? ''
+  ])
+}
 /** A point where a click really lands on it, or what lies over it. */
-function place(centre, expected) {
+function place(centre, expected, signed) {
   if (!this.isConnected) return { gone: true }
   if (
-    expected !== undefined &&
-    expected !== (this.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
+    (signed !== undefined && signed !== sign(this)) ||
+    (expected !== undefined &&
+      expected !== (this.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160))
   )
     return { changed: true }
   if (centre) this.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
   const boxes = [...this.getClientRects()].filter((r) => r.width > 0 && r.height > 0)
-  if (!boxes.length) return { hidden: true }
   const labels = [...(this.labels ?? [])]
+  if (!boxes.length)
+    return labels.some((l) => l.getClientRects().length) ? { label: true } : { hidden: true }
   // From the page down to the part of it that holds this element, which may be closed to others.
   const roots = []
   for (let root = this.getRootNode(); root; root = root.host?.getRootNode()) roots.unshift(root)
@@ -71,37 +85,60 @@ function place(centre, expected) {
   const box = over.closest('dialog,[role=dialog],[role=alertdialog],[aria-modal=true]') ?? over
   return { over: (box.innerText || box.getAttribute('aria-label') || box.tagName).slice(0, 120) }
 }
-function facts() {
-  const form = this.form ?? this.closest?.('form')
-  const field = this.matches?.('input,textarea,select') ? this : undefined
-  const link = this.closest?.('a[href]')
-  const button = this.closest?.('button,input[type=submit],input[type=image],[role=button]')
+function facts(climb) {
+  // A place on a picture may be a part of the thing that is really pressed.
+  let self = this.nodeType === 1 ? this : (this.parentElement ?? this.getRootNode().host)
+  if (climb)
+    for (let el = self; el; el = el.getRootNode().host) {
+      const whole = el.closest(
+        'button,a[href],input,select,textarea,summary,label,[contenteditable]:not([contenteditable=false]),[role=button],[role=link],[role=menuitem],[role=option],[role=tab],[role=checkbox],[role=switch],[role=radio],[onclick]'
+      )
+      if (!whole) continue
+      self = whole
+      break
+    }
+  const form = self.form ?? self.closest?.('form')
+  const field = self.matches?.('input,textarea,select') ? self : undefined
+  const link = self.closest?.('a[href]')
+  const button = self.closest?.('button,input[type=submit],input[type=image],[role=button]')
   const submits =
     !!form && !!button && (button.type === 'submit' || button.type === 'image') && !button.disabled
   const main = form?.querySelector('button[type=submit],button:not([type]),input[type=submit]')
   // A small window that only asks something, and does not hold a conversation or a form of its own.
-  let box = this
+  let box = self
   while (box && !box.matches?.('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'))
     box = box.parentNode ?? box.host
   const asks = box ? (box.innerText ?? '').replace(/\s+/g, ' ').trim() : ''
   const holds = box?.querySelector('textarea,[contenteditable]:not([contenteditable=false])')
   return {
     question: asks && asks.length <= 300 && !holds ? asks : undefined,
-    tag: this.tagName,
-    says: (this.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
-    first: (this.innerText ?? '').trim().split('\n')[0].trim().slice(0, 80),
+    // Where it really is. A frame may belong to someone else than the page around it.
+    url: location.href,
+    sign: sign(self),
+    writes:
+      !!self.isContentEditable ||
+      !!self.matches?.(
+        'textarea,select,input:not([type=button],[type=submit],[type=reset],[type=image],[type=checkbox],[type=radio],[type=file])'
+      ),
+    acts: !!self.closest?.(
+      'button,a[href],summary,input[type=button],input[type=submit],input[type=reset],input[type=image],[role=button],[role=link],[role=menuitem],[onclick]'
+    ),
+    tag: self.tagName,
+    says: (self.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    first: (self.innerText ?? '').trim().split('\n')[0].trim().slice(0, 80),
     type: field?.type,
-    autocomplete: this.getAttribute?.('autocomplete') ?? undefined,
-    name: this.getAttribute?.('name') ?? undefined,
-    id: this.id || undefined,
+    autocomplete: self.getAttribute?.('autocomplete') ?? undefined,
+    name: self.getAttribute?.('name') ?? undefined,
+    id: self.id || undefined,
+    aria: self.getAttribute?.('aria-label') || self.getAttribute?.('title') || undefined,
     label: (
-      this.labels?.[0]?.innerText ??
-      this.getAttribute?.('aria-label') ??
-      this.getAttribute?.('placeholder') ??
+      self.labels?.[0]?.innerText ??
+      self.getAttribute?.('aria-label') ??
+      self.getAttribute?.('placeholder') ??
       ''
     ).slice(0, 200),
-    rich: !!this.isContentEditable,
-    many: this.tagName === 'TEXTAREA' || !!this.isContentEditable,
+    rich: !!self.isContentEditable,
+    many: self.tagName === 'TEXTAREA' || !!self.isContentEditable,
     link: link?.href,
     submits,
     ...(form
@@ -465,7 +502,52 @@ function handOn(
   }
   const asks = () => question && { kind: question.kind, text: question.text }
 
-  const run = (code) => within(wc.executeJavaScriptInIsolatedWorld(world, [{ code }]), 4000, 'stuck')
+  // Through the browser's own line, since the usual way waits until every last picture is there.
+  const run = async (code, most = 4000) => {
+    if (!bug.isAttached())
+      return within(wc.executeJavaScriptInIsolatedWorld(world, [{ code }]), most, 'stuck')
+    const { value } = await within(evaluate(await home(), code, true), most, 'stuck')
+    return value
+  }
+  const home = async () => ({ sid: '', frame: (await send('Page.getFrameTree')).frameTree.frame.id })
+  async function evaluate(where, expression, returnByValue = false) {
+    for (let again = false; ; again = true) {
+      const contextId = await context(where)
+      try {
+        const { result, exceptionDetails } = await send(
+          'Runtime.evaluate',
+          { contextId, expression, returnByValue },
+          where.sid
+        )
+        if (exceptionDetails) throw trouble('failed')
+        return result
+      } catch (error) {
+        if (again || error.code) throw error.code ? error : trouble('gone')
+        contexts.delete(where.sid + '|' + where.frame)
+      }
+    }
+  }
+  /** What has the keyboard, in whatever frame it is. */
+  async function focused() {
+    let where = await home()
+    for (let depth = 0; depth < 8; depth++) {
+      const { objectId } = await evaluate(
+        where,
+        `(() => {
+          let now = document.activeElement
+          while (now?.shadowRoot?.activeElement) now = now.shadowRoot.activeElement
+          return now && now !== document.body ? now : null
+        })()`
+      )
+      if (!objectId) return
+      const { node } = await send('DOM.describeNode', { objectId }, where.sid)
+      const found = { ...where, node: node.backendNodeId }
+      const inner = /^I?FRAME$/.test(node.nodeName) && (node.frameId ?? node.contentDocument?.frameId)
+      if (!inner) return found
+      const own = [...frames].find(([, frame]) => frame.id === inner)
+      where = { sid: own ? own[0] : where.sid, frame: inner }
+    }
+  }
   async function draw(what) {
     if (moving || question || wc.isDestroyed()) return
     await run(`(${drawing})(); aiboHand.draw(${JSON.stringify(what)})`)
@@ -591,7 +673,7 @@ function handOn(
         await wait(60)
         continue
       }
-      const quiet = await run(watching).catch(() => 0)
+      const quiet = await run(watching, Math.max(200, start + most - Date.now())).catch(() => 0)
       const since = Date.now() - start
       // A page that never rests, such as one with a clock, is as good as calm after a moment.
       const rested = quiet > 160 || since > 1300
@@ -630,7 +712,7 @@ function handOn(
           'Runtime.callFunctionOn',
           {
             objectId: object.objectId,
-            functionDeclaration: String(fn),
+            functionDeclaration: `function (...args) { ${sign}\nreturn (${fn}).apply(this, args) }`,
             arguments: args.map((value) => (value === undefined ? {} : { value })),
             returnByValue: true
           },
@@ -655,7 +737,7 @@ function handOn(
     return { x: outer.x + model.content[0], y: outer.y + model.content[1] }
   }
   /** Bring it into view and find where to press. */
-  async function aim(thing, expected) {
+  async function aim(thing, expected, signed) {
     const { sid, node: backendNodeId } = thing
     if (sid) {
       const { parent, owner } = frames.get(sid) ?? {}
@@ -665,11 +747,12 @@ function handOn(
     let before
     let centre = false
     for (let n = 0; n < 16; n++) {
-      const at = await ask(thing, place, centre, expected)
+      const at = await ask(thing, place, centre, expected, signed)
       centre = false
       if (at.gone) throw trouble('gone')
       if (at.changed) throw trouble('changed')
-      if (at.hidden || at.label) return { hidden: true }
+      if (at.hidden) throw trouble('hidden')
+      if (at.label) return { hidden: true }
       const now = JSON.stringify(at)
       if (now !== before) {
         // Still on its way, such as a menu that slides open.
@@ -724,8 +807,10 @@ function handOn(
     if (theirs) throw trouble('taken')
     await mouse('mouseMoved', at)
   }
-  async function click(at, { count = 1, button = 'left' } = {}) {
+  async function click(at, { count = 1, button = 'left', still } = {}) {
     await goTo(at)
+    // Some things turn into something else as soon as the pointer is over them.
+    await still?.()
     await draw({ at: pointer, down: true, wave: true })
     const buttons = button === 'right' ? 2 : 1
     for (let n = 1; n <= count; n++) {
@@ -737,8 +822,14 @@ function handOn(
     void draw({ at: pointer, down: false }).catch(() => {})
   }
   async function press(thing, how) {
-    const at = await aim(thing, how?.expect)
-    if (!at.hidden) return click(at, how)
+    const known = weighed?.node === thing.node ? weighed.sign : undefined
+    const at = await aim(thing, how?.expect, known)
+    const still = async () => {
+      const now = await ask(thing, place, false, how?.expect, known)
+      if (now.gone) throw trouble('gone')
+      if (now.changed) throw trouble('changed')
+    }
+    if (!at.hidden) return click(at, { ...how, still })
     // Nothing of it is on screen, although the page says it can be pressed.
     await perhaps(ask(thing, function () { this.click() })) // prettier-ignore
   }
@@ -774,6 +865,7 @@ function handOn(
     }
     await press(thing)
     if (question) return
+    if (!own) await open()
     const at = await aim(thing).catch(() => undefined)
     if (at?.box) await draw({ at: pointer, ring: at.box })
     // Pressing it may have led to a field elsewhere, such as the box a search button opens.
@@ -788,6 +880,7 @@ function handOn(
       return !!now && (now.matches('input,textarea') || now.isContentEditable)
     })
     if (!writable) throw trouble('not_a_field')
+    if (!own) await open()
     if (!add) {
       await key('Control+a')
       if (!text) await key('Backspace')
@@ -801,10 +894,16 @@ function handOn(
       const size = watched() ? Math.max(1, Math.ceil(letters.length / 40)) : letters.length
       for (let from = 0; from < letters.length; from += size) {
         if (theirs) throw trouble('taken')
+        if (from && !own) await open()
         await send('Input.insertText', { text: letters.slice(from, from + size).join('') })
         if (from + size < letters.length) await wait(16)
       }
     }
+  }
+  /** What is written now must not land in a field that only the person fills in. */
+  async function open() {
+    const now = await focused()
+    if (now && secret(await ask(now, facts))) throw trouble('secret')
   }
   const plain = (value) => value.replace(/\s+/g, ' ').trim().toLowerCase()
   async function pick(thing, option) {
@@ -847,6 +946,8 @@ function handOn(
       list.find((t) => plain(t.name).includes(plain(option)))
     const one = match(listed) ?? match(all.filter((t) => t.kind === 'area' || t.kind === 'button'))
     if (!one) throw trouble('no_option')
+    // What was weighed is the word that was given, not another one that only holds it.
+    if (plain(one.name) !== plain(option)) throw trouble('near', one.name)
     await press(one)
   }
   async function drag(from, to) {
@@ -913,40 +1014,83 @@ function handOn(
       y: Math.round(point.y + v.pageY),
       includeUserAgentShadowDOM: false
     }).catch(() => ({}))
-    return {
-      point,
-      wide: v.clientWidth,
-      thing: backendNodeId && { sid: '', frame: frameId, node: backendNodeId }
+    let found = backendNodeId && { sid: '', frame: frameId, node: backendNodeId }
+    // A frame of another site keeps what is in it to itself, and has to be asked on its own.
+    for (let depth = 0; found && depth < 6; depth++) {
+      const inner = [...frames].find(([, f]) => f.owner === found.node && f.parent === found.sid)
+      if (!inner) break
+      const [sid] = inner
+      const from = await offset(sid)
+      const { cssLayoutViewport: own } = await send('Page.getLayoutMetrics', {}, sid)
+      const deeper = await send(
+        'DOM.getNodeForLocation',
+        {
+          x: Math.round(point.x - from.x + own.pageX),
+          y: Math.round(point.y - from.y + own.pageY),
+          includeUserAgentShadowDOM: false
+        },
+        sid
+      ).catch(() => undefined)
+      if (!deeper?.backendNodeId) break
+      found = { sid, frame: deeper.frameId, node: deeper.backendNodeId }
     }
+    return { point, wide: v.clientWidth, thing: found }
   }
 
   /** Everything that says how serious a step is, before anything happens. */
+  /** What was looked at last before a step, to be the same thing when the step is done. */
+  let weighed
+  const addressOf = (url) => (/^https?:/.test(url ?? '') ? url : wc.getURL())
   async function about(step) {
     await hold()
+    weighed = undefined
     if (step.at) {
       const { thing } = await under(step.at)
       if (!thing) return { url: wc.getURL() }
-      const near = await ask(thing, function () {
-        const el = this.nodeType === 1 ? this : this.parentElement
-        const own = el?.closest('a[href],button,input,select,textarea,label,[role],[onclick]') ?? el
-        return (own?.getAttribute('aria-label') || own?.innerText || own?.value || '').slice(0, 160)
-      }).catch(() => '')
-      return { url: wc.getURL(), name: cut(near, 160), kind: 'spot', ...(await ask(thing, facts)) }
+      const known = await ask(thing, facts, true)
+      weighed = { at: JSON.stringify(step.at), sign: known.sign }
+      return {
+        ...known,
+        url: addressOf(known.url),
+        name: cut(known.aria || known.label || known.says, 160),
+        field: known.name,
+        kind: known.tag === 'BUTTON' ? 'button' : 'spot',
+        secret: secret(known)
+      }
     }
     if (step.on === undefined) {
       // A key goes to whatever has the keyboard.
-      const focused = await run(`(() => {
-        let now = document.activeElement
-        while (now?.shadowRoot?.activeElement) now = now.shadowRoot.activeElement
-        return now && now !== document.body ? (${facts}).call(now) : undefined
-      })()`).catch(() => undefined)
-      return { url: wc.getURL(), ...focused, secret: focused && secret(focused) }
+      const now = await focused().catch(() => undefined)
+      const known = now && (await ask(now, facts).catch(() => undefined))
+      if (!known) return { url: wc.getURL() }
+      return {
+        ...known,
+        url: addressOf(known.url),
+        name: cut(known.label || known.says, 160),
+        field: known.name,
+        secret: secret(known)
+      }
     }
     const one = thing(step.on)
     const known = await ask(one, facts)
+    if (/^(button|link|menuitem|tab|option)$/.test(one.kind) && one.said !== undefined) {
+      const { nodes } = await send(
+        'Accessibility.getPartialAXTree',
+        { backendNodeId: one.node, fetchRelatives: false },
+        one.sid
+      )
+      // A number in it may count on. The words may not change.
+      const words = (text = '') =>
+        text
+          .replace(/[\p{Co}\p{Cf}]/gu, '')
+          .replace(/[\d\s.,:]+/g, ' ')
+          .trim()
+      if (nodes[0]?.name && words(nodes[0].name.value) !== words(one.said)) throw trouble('changed')
+    }
+    weighed = { node: one.node, sign: known.sign }
     return {
-      url: wc.getURL(),
       ...known,
+      url: addressOf(known.url),
       name: one.name,
       kind: one.kind,
       field: known.name,
@@ -954,6 +1098,7 @@ function handOn(
     }
   }
 
+  const sends = (key) => /^(?:(?:control|ctrl|meta|cmd)\+)?(?:enter|return)$/i.test(key)
   async function act(step) {
     await hold()
     calmAt = 0
@@ -963,14 +1108,23 @@ function handOn(
     try {
       switch (step.do) {
         case 'click':
-          if (step.at) await click((await under(step.at)).point, step)
-          else await press(thing(step.on), step)
+          if (step.at) {
+            const { point, thing } = await under(step.at)
+            const known = weighed?.at === JSON.stringify(step.at) ? weighed.sign : undefined
+            const still = async () => {
+              if (known === undefined) return
+              const now = await under(step.at)
+              if (!now.thing) throw trouble('gone')
+              if ((await ask(now.thing, facts, true)).sign !== known) throw trouble('changed')
+            }
+            if (thing) await still()
+            await click(point, { ...step, still })
+          } else await press(thing(step.on), step)
           break
         case 'type':
           if (step.on !== undefined) await write(thing(step.on), step.text ?? '', step)
           else {
-            const { secret: hidden } = await about({})
-            if (hidden && !step.own) throw trouble('secret')
+            if (!step.own) await open()
             await send('Input.insertText', { text: step.text ?? '' })
           }
           if (step.enter && !question) {
@@ -982,8 +1136,19 @@ function handOn(
           await choose(thing(step.on), step.text ?? '')
           break
         case 'key':
-          if (step.on !== undefined) await press(thing(step.on))
-          for (let n = 0; n < Math.min(step.times ?? 1, 40) && !question; n++) await key(step.key)
+          if (step.on !== undefined) {
+            const one = thing(step.on)
+            const { writes, tag, acts } = await ask(one, facts)
+            // The key is meant, not a press of the button that gets it.
+            if (acts && !writes && tag !== 'CANVAS')
+              await ask(one, function () { this.focus({ preventScroll: true }) }) // prettier-ignore
+            else await press(one)
+          }
+          if (!step.own && /^(?:shift\+)?.$/iu.test(step.key)) await open()
+          // Enter may send or order something, and a yes for that is a yes for once.
+          for (let n = 0; n < (sends(step.key) ? 1 : Math.min(step.times ?? 1, 40)) && !question; n++)
+            await key(step.key)
+          if (sends(step.key) && step.times > 1) events.push('Enter was pressed once')
           break
         case 'hover':
           await goTo(await aim(thing(step.on)))

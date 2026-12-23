@@ -32,7 +32,7 @@ type Message = {
   key?: string
   keys?: string[]
   url?: string
-  step?: { do: string; on?: number; text?: string; url?: string; files?: string[] }
+  step?: { do: string; on?: number; text?: string; url?: string; files?: string[]; times?: number }
   person?: boolean
   yes?: boolean
   width?: number

@@ -53,12 +53,13 @@ export async function stage(bundle = join(process.env.HOME, 'app')) {
     'apps/core',
     'packages/protocol',
     'packages/adapters',
+    'packages/words',
     'apps/desktop/dist',
     'apps/mobile/dist'
   ])
     await cp(resolve('../../..', folder), dest(folder), { recursive: true })
   const pkg = JSON.parse(await readFile(dest('apps/core/package.json'), 'utf8'))
-  for (const name of Object.keys(pkg.dependencies)) {
+  for (const name of new Set([...Object.keys(pkg.dependencies), '@aibo/words'])) {
     const target = dest('node_modules/' + name)
     await mkdir(join(target, '..'), { recursive: true })
     await symlink(resolve('../../../node_modules', name), target)
@@ -79,8 +80,8 @@ export async function stage(bundle = join(process.env.HOME, 'app')) {
   await writeFile(
     index,
     (await readFile(index, 'utf8')).replace(
-      '<html lang="ko">',
-      '<html lang="ko" data-aibo-edition="local">'
+      '<html lang="en">',
+      '<html lang="en" data-aibo-edition="local">'
     )
   )
   await writeFile(
@@ -100,7 +101,12 @@ export function alone() {
   assert.deepEqual(Object.keys(networkInterfaces()), ['lo'])
   assert.match(process.env.HOME, /^\/tmp\/aibo-local\.[a-zA-Z0-9_]+$/)
 }
-export async function open(bundle, env = {}, switches = []) {
+export async function open(bundle, env = {}, switches = [], language = 'ko') {
+  // The first start is in English. These tests read Korean, as somebody who has chosen it.
+  const config = env.XDG_CONFIG_HOME ?? join(process.env.HOME, '.config')
+  const kept = join(config, 'AiboLocalReview', 'core', 'language')
+  await mkdir(join(kept, '..'), { recursive: true })
+  await writeFile(kept, language + '\n')
   const host = await _electron.launch({
     executablePath: electron,
     args: ['--ozone-platform=x11', '--disable-gpu', ...switches, bundle],

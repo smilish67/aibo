@@ -89,7 +89,9 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   )
   const dist = new URL('../dist/', import.meta.url)
   app.get('/', async (_, reply) =>
-    reply.type('text/html').send(await readFile(new URL('index.html', dist)))
+    reply
+      .type('text/html')
+      .send((await readFile(new URL('index.html', dist), 'utf8')).replace('lang="en"', 'lang="ko"'))
   )
   app.get('/assets/:file', async (req, reply) => {
     const { file } = req.params as { file: string }
@@ -431,7 +433,7 @@ test('§9 · desktop production build, Core and native BlockSuite', { timeout: 6
   assert.equal(accepted.status, 'accepted')
   await page.getByText('문서 작업 · ' + rule, { exact: true }).waitFor()
   const index = await (await page.request.get(origin + ws + '/arcadia/index')).json()
-  assert.equal(index.contentMd, '- [프로젝트 ' + projectId + '] ' + rule)
+  assert.equal(index.contentMd, '- [project ' + projectId + '] ' + rule)
   await title('받은 편지함').click()
   await button('보드에 참조').click()
   await cards.getByText('격리 문서').waitFor()

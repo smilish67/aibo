@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { tr } from '@aibo/words'
 
 type Props = { href?: string; title?: string; children: ReactNode; compact?: boolean }
 
@@ -42,7 +43,7 @@ function CopyAddress({ url, compact, children }: { url: URL; compact?: boolean; 
       return () => clearTimeout(timer)
     }
   }, [status])
-  const label = status === 'copied' ? '복사됨' : '주소 복사'
+  const label = status === 'copied' ? tr('Copied') : tr('Copy address')
   const Icon = status === 'copied' ? Check : Copy
   return (
     <span className="aw-address" onClick={(e) => e.stopPropagation()}>
@@ -69,11 +70,11 @@ function CopyAddress({ url, compact, children }: { url: URL; compact?: boolean; 
       </button>
       {status === 'manual' && (
         <input
-          aria-label="외부 주소 직접 복사"
+          aria-label={tr('Copy the web address yourself')}
           ref={input}
           readOnly
           value={url.href}
-          title="주소를 선택한 뒤 Ctrl+C 또는 ⌘C로 복사하세요."
+          title={tr('Select the address and press Ctrl+C or ⌘C to copy it.')}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={() => setStatus('idle')}
           onKeyDown={(e) => {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FilePlus2, FileText } from 'lucide-react'
+import { tr } from '@aibo/words'
 import type { Link } from './sync'
 
 export function CardPicker({ items, insert }: { items: Link[]; insert: (id: string) => void }) {
@@ -10,19 +11,19 @@ export function CardPicker({ items, insert }: { items: Link[]; insert: (id: stri
     return (
       <button onClick={() => setTerm('')}>
         <FilePlus2 />
-        문서 카드 넣기
+        {tr('Insert a document card')}
       </button>
     )
   const results = items.filter((item) =>
-    (item.title || '제목 없음').toLocaleLowerCase().includes(term.trim().toLocaleLowerCase())
+    (item.title || tr('Untitled')).toLocaleLowerCase().includes(term.trim().toLocaleLowerCase())
   )
   return (
     <>
       <input
         autoFocus
         type="search"
-        aria-label="연결할 문서 찾기"
-        placeholder="연결할 문서 찾기"
+        aria-label={tr('Find a document to link')}
+        placeholder={tr('Find a document to link')}
         value={term}
         onChange={(e) => {
           setTerm(e.currentTarget.value)
@@ -44,11 +45,13 @@ export function CardPicker({ items, insert }: { items: Link[]; insert: (id: stri
       {results.slice(0, limit).map((item) => (
         <button key={item.id} onClick={() => insert(item.id)}>
           <FileText aria-hidden />
-          {item.title || '제목 없음'}
+          {item.title || tr('Untitled')}
         </button>
       ))}
-      {results.length > limit && <button onClick={() => more(limit + 12)}>문서 더 보기</button>}
-      {!results.length && <small role="status">제목이 일치하는 문서가 없어요.</small>}
+      {results.length > limit && (
+        <button onClick={() => more(limit + 12)}>{tr('More documents')}</button>
+      )}
+      {!results.length && <small role="status">{tr('No document has a matching title.')}</small>}
       <hr />
     </>
   )

@@ -33,6 +33,23 @@ type Entry = Omit<Builtin, 'tools'> & {
   tools: ReadonlyMap<string, Tool & { description: string }>
 }
 
+// The words on it are ours: English in the definition, said in the language of whoever looks. Tools
+// from earlier versions have Korean ones. Whatever they say, only ours are ever shown.
+function worded(checked: AppManifest, input: object, own: AppManifest) {
+  const copy = structuredClone(input) as AppManifest
+  if (
+    checked.mcpTools.length !== own.mcpTools.length ||
+    checked.mobileSheet.widgets.length !== own.mobileSheet.widgets.length
+  )
+    return copy
+  copy.mcpTools.forEach((tool, i) => (tool.description = own.mcpTools[i].description))
+  copy.mobileSheet.widgets.forEach((widget, i) => {
+    const { label } = own.mobileSheet.widgets[i]
+    if (label !== undefined) widget.label = label
+  })
+  return copy
+}
+
 export class Registry {
   private readonly entries = new Map<string, Entry>()
 
@@ -80,7 +97,10 @@ export class Registry {
     if (this.generated) {
       const data = AppManifest.safeParse(input)
       const generated = data.success && this.generated(data.data)
-      if (generated && isDeepStrictEqual(input, generated.manifest))
+      if (
+        generated &&
+        isDeepStrictEqual(worded(data.data, input, generated.manifest), generated.manifest)
+      )
         return new Registry([generated]).resolveStatic(input.id)
     }
     fail(422, 'unregistered_app')

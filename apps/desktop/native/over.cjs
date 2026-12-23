@@ -3,6 +3,7 @@
 // window of the program (windows/watch.cs). What is drawn in it is the same as on a web page.
 const { BaseWindow, WebContentsView } = require('electron')
 const { drawing } = require('./hand-drawing.cjs')
+const { tr } = require('./words.cjs')
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Where it waits. It has to be shown there first, or Chromium never paints it when the helper does. */
@@ -73,7 +74,7 @@ function handAbove() {
       now = it
       made ??= make()
       const { win, handle } = await made
-      await draw({ name: it.name || '아이보', on: true, at })
+      await draw({ name: it.name || tr('Aibo'), on: true, at })
       if (!win.isVisible()) win.showInactive()
       return handle
     },

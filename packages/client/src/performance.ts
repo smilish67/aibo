@@ -60,6 +60,10 @@ export function usePerformance(
   const { speak, stop } = audio
   const [line, show] = useState<Spoken>()
   const [talking, talk] = useState(false)
+  // With a voice or without: a page that has to start anew waits for it (transport.ts).
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-speaking', talking)
+  }, [talking])
   const actions = useRef({ cancel: () => {}, say: (_: Spoken) => {} })
   useEffect(() => {
     const queue: (Speech | Spoken)[] = []

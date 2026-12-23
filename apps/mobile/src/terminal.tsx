@@ -6,6 +6,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { doing, post } from '@aibo/client'
+import { tr } from '@aibo/words'
 import theme from '../../desktop/native/terminal-theme.json'
 import { updated, useHost, useLatest, type Page } from './host'
 import { AgentIcon } from './work'
@@ -17,21 +18,21 @@ type Scene =
   | { type: 'moved' | 'stopped' | 'error' }
 type State = Scene['type'] | 'opening'
 const ended: Partial<Record<State, string>> = {
-  moved: 'PC에서 보고 있어요',
-  stopped: '연결이 끊겼어요',
-  error: '세션을 열지 못했어요',
-  exit: '끝났어요'
+  moved: tr('Being viewed on the PC'),
+  stopped: tr('Connection lost'),
+  error: tr("Couldn't open the session"),
+  exit: tr("It's finished")
 }
 const keys = [
   ['Esc', '\x1b'],
   ['Tab', '\t'],
   ['⇧Tab', '\x1b[Z', 'Shift Tab'],
-  ['↑', '\x1b[A', '위로'],
-  ['↓', '\x1b[B', '아래로'],
-  ['←', '\x1b[D', '왼쪽으로'],
-  ['→', '\x1b[C', '오른쪽으로'],
+  ['↑', '\x1b[A', tr('Up')],
+  ['↓', '\x1b[B', tr('Down')],
+  ['←', '\x1b[D', tr('Left')],
+  ['→', '\x1b[C', tr('Right')],
   ['⏎', '\r', 'Enter'],
-  ['Ctrl C', '\x03', 'Ctrl C, 멈추기']
+  ['Ctrl C', '\x03', tr('Ctrl C, stop')]
 ] as const
 // What answers a question in every program: a number, or the choice that is moved to.
 const answers = [
@@ -245,8 +246,8 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
       else lines.push(words)
     }
     navigator.clipboard.writeText(lines.join('\n').trim()).then(
-      () => notify('화면의 글을 복사했어요.'),
-      () => notify('복사하지 못했어요.')
+      () => notify(tr('Copied the text on the screen.')),
+      () => notify(tr("Couldn't copy it."))
     )
   }
   function end() {
@@ -256,7 +257,7 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
       if (done) back()
     })
   }
-  const title = known?.title ?? page.title ?? '터미널'
+  const title = known?.title ?? page.title ?? tr('Terminal')
   // A plain terminal that came to its end is gone. An agent takes up its conversation again.
   const gone = state === 'exit' && (!known || known.agent === 'shell')
   const word = known && doing(known)
@@ -265,7 +266,7 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
   return (
     <section className="terminal" aria-label={title} data-own-touch="">
       <header>
-        <button className="icon" aria-label="뒤로" onClick={back}>
+        <button className="icon" aria-label={tr('Back')} onClick={back}>
           <ChevronLeft />
         </button>
         {known && <AgentIcon agent={known.agent} />}
@@ -277,7 +278,7 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
             }}
           >
             <input
-              aria-label="세션 이름"
+              aria-label={tr('Session name')}
               defaultValue={title}
               maxLength={200}
               autoFocus
@@ -297,15 +298,20 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
           <h1>{title}</h1>
         )}
         {word && <em data-state={known.state}>{word}</em>}
-        <button className="icon" aria-label="세션 메뉴" aria-expanded={menu} onClick={() => show(!menu)}>
+        <button
+          className="icon"
+          aria-label={tr('Session menu')}
+          aria-expanded={menu}
+          onClick={() => show(!menu)}
+        >
           <Ellipsis />
         </button>
         {menu && (
           <>
-            <button className="scrim" aria-label="메뉴 닫기" onClick={() => show(false)} />
+            <button className="scrim" aria-label={tr('Close menu')} onClick={() => show(false)} />
             <div className="popup" role="menu">
               <button role="menuitem" onClick={copy}>
-                화면 글 복사
+                {tr('Copy screen text')}
               </button>
               {known && (
                 <button
@@ -315,12 +321,12 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
                     rename(true)
                   }}
                 >
-                  이름 바꾸기
+                  {tr('Rename')}
                 </button>
               )}
               {(known?.alive || state === 'ready') && (
                 <button role="menuitem" className="bad" onClick={end}>
-                  끝내기
+                  {tr('End')}
                 </button>
               )}
             </div>
@@ -329,23 +335,23 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
       </header>
       <div className="screen">
         <div ref={box} />
-        {state === 'opening' && <div className="waiting" role="status" aria-label="여는 중" />}
+        {state === 'opening' && <div className="waiting" role="status" aria-label={tr('Opening')} />}
         {over && (
           <div className="over">
             <span role="status">{over}</span>
             <button className="soft" onClick={() => (gone ? back() : open((n) => n + 1))}>
               {gone
-                ? '닫기'
+                ? tr('Close')
                 : state === 'moved'
-                  ? '여기서 보기'
+                  ? tr('View here')
                   : state === 'exit'
-                    ? '이어서 열기'
-                    : '다시 연결'}
+                    ? tr('Continue here')
+                    : tr('Reconnect')}
             </button>
           </div>
         )}
       </div>
-      <div className="keys" role="toolbar" aria-label="키" data-scroll="">
+      <div className="keys" role="toolbar" aria-label={tr('Keys')} data-scroll="">
         {asking &&
           answers.map(([face, code, label]) => (
             <button key={face} className="answer" aria-label={label} onClick={() => type(code)}>
@@ -370,8 +376,8 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
         <textarea
           rows={1}
           value={text}
-          aria-label="세션에 입력"
-          placeholder="입력"
+          aria-label={tr('Type into the session')}
+          placeholder={tr('Enter§code')}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -387,7 +393,7 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
         />
         <button
           className="round send"
-          aria-label={text ? '보내기' : 'Enter'}
+          aria-label={text ? tr('Send') : 'Enter'}
           disabled={state !== 'ready'}
         >
           <ArrowUp />

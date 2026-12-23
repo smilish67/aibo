@@ -417,7 +417,7 @@ test(
     const unrelated = '다른 대화에는 별도 원고가 있어요'
     const row = await api(messages, 'POST', {
       client_msg_id: randomUUID(),
-      contentMd: single + '\n비밀번호: test-hidden-secret\n2028-06-24 약속. １２３ ４５６'
+      contentMd: single + '\n비밀번호: test-hidden-secret\n2028-06-24 약속, 인증번호 １２３ ４５６'
     })
     await api(messages, 'POST', { client_msg_id: randomUUID(), contentMd: unrelated })
     const subject = { kind: 'thread', id: row.id, joinedAt }
@@ -460,7 +460,7 @@ test(
         let frame
         do {
           frame = await next()
-        } while (frame.type === 'speak' || frame.type === 'show')
+        } while (['speak', 'show', 'answered'].includes(frame.type))
         assert.equal(frame.type, 'result')
         while (!(await reader.read()).done) {}
         return frame.result

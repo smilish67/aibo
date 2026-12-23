@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { ChannelKind, Id, Label, type Channel } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { membership } from '../security/identity.ts'
@@ -119,11 +120,11 @@ async function nextName(tx: Query, a: Actor, projectId?: string) {
   const used = new Set(
     (
       await tx.rows<{ name: string }>(sql`SELECT c.name FROM channels c
-    WHERE ${allowed(a, projectId)} AND c.name LIKE '새 채널%'`)
+    WHERE ${allowed(a, projectId)} AND c.name LIKE ${tr('New channel') + '%'}`)
     ).map((r) => r.name)
   )
-  let name = '새 채널'
-  for (let i = 2; used.has(name); i++) name = '새 채널 ' + i
+  let name = tr('New channel')
+  for (let i = 2; used.has(name); i++) name = tr('New channel {i}', { i })
   return name
 }
 
@@ -185,7 +186,7 @@ async function ensure(
     tier: 1,
     action: 'channel.create',
     projectId,
-    label: kind === 'private' ? '비공개 채널 만들기' : '공개 채널 만들기',
+    label: kind === 'private' ? tr('Create a private channel') : tr('Create a public channel'),
     payload: { id, name: name ?? null, kind, topic }
   })
   const result = await ctx.db.transaction(async (tx) => {

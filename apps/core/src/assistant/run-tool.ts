@@ -1,4 +1,5 @@
 import type { AssistantLink, AssistantSubject, BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { editDocument, readDocument } from './edit-document.ts'
 import { postMessage } from './post-message.ts'
 import type { Capture } from './turn-sources.ts'
@@ -49,35 +50,37 @@ export type Turn = {
   undoable?: (change: import('./undo.ts').Change) => void
 }
 export type Result = { answer: Answer; refused?: boolean; page?: IssuePage; facts?: unknown }
-const missing = { text: '대상을 하나만 짚어 주세요. 화면에서 열어 두거나 이름을 알려 주셔도 돼요.' }
+const missing = (): Answer => ({
+  text: tr('Point at just one thing. You can open it on the screen or tell me its name.')
+})
 
 function view(p: string, name: Arguments<'navigate'>['view'], last?: AssistantLink): Answer {
   const views = {
-    search: '통합 검색',
-    inbox: '받은 편지함',
-    issues: '이슈',
-    channels: '채널',
-    arcadia: '아르카디아',
-    apps: '전역 앱',
-    studio: '캐릭터 제작소'
+    search: tr('Search everything'),
+    inbox: tr('Inbox'),
+    issues: tr('Issue'),
+    channels: tr('Channel'),
+    arcadia: tr('Arcadia'),
+    apps: tr('Apps'),
+    studio: tr('Character studio§title')
   }
   const settings = {
-    brain: '아이보 설정',
-    appearance: '캐릭터 표시',
-    agents: '세션 에이전트',
-    voice: '음성 설정'
+    brain: tr('Aibo settings'),
+    appearance: tr('Character on screen'),
+    agents: tr('Session agents'),
+    voice: tr('Voice settings')
   }
   const link: AssistantLink | undefined =
     name === 'recent'
       ? last
       : name === 'home'
         ? p
-          ? { kind: 'board', projectId: p, label: '프로젝트 홈' }
+          ? { kind: 'board', projectId: p, label: tr('Project home') }
           : undefined
         : name === 'brain' || name === 'appearance' || name === 'agents' || name === 'voice'
           ? { kind: 'settings', page: name, label: settings[name] }
           : { kind: 'section', section: name, label: views[name] }
-  return link ? { text: '여기에서 볼 수 있어요.', links: [link], reveal: true } : missing
+  return link ? { text: tr('You can see it here.'), links: [link], reveal: true } : missing()
 }
 
 async function materials(
@@ -199,7 +202,7 @@ async function review(
     return reviewIssue(ctx, a, p, input, info, ref, read)
   }
   const available = await materials(ctx, a, p, input, options.source)
-  if (!available) return { text: '확인할 문서나 자료를 1개에서 24개까지 골라 주세요.' }
+  if (!available) return { text: tr('Choose between 1 and 24 documents or materials to look at.') }
   const { cards, excerpts } = available
   if (
     cards.some((c) => c.cardType === 'anchor' || ['thread', 'drive'].includes(String(c.payload.refType)))
@@ -228,7 +231,7 @@ async function review(
   const context = permitted ? await projectRules(ctx, a, p) : ''
   await checkMaterials(ctx, a, p, cards)
   if (!permitted) {
-    const summary = structured ? localReport(cards, options.layout) : undefined
+    const summary = structured ? localReport(cards) : undefined
     return summary ? report(ctx, a, p, id, text, summary, cards, 'selection') : fallback
   }
   const body = await model(a, {
@@ -240,7 +243,7 @@ async function review(
     context
   })
   await checkMaterials(ctx, a, p, cards)
-  if (!body) return { text: '자료를 읽었지만 모델에 연결되지 않았어요. 저장하지 않았어요.' }
+  if (!body) return { text: tr('I read the material but no model is connected, so nothing was saved.') }
   if (options.format !== 'speech' && (substantial(body) || (structured && body.trim().startsWith('#'))))
     return report(ctx, a, p, id, text, body, cards, 'model')
   return options.format === 'speech' ? { text: body } : { text: body, links: fallback.links }
@@ -288,28 +291,32 @@ export async function runTool(
   if (call.name === 'navigate') return done(view(p, call.args.view, last))
   if (call.name === 'remember') {
     if (await input.nominate?.(call.args.topic))
-      return done({ text: '기억 후보로 남겼어요. 반복되면 규칙으로 저장할지 물어볼게요.' })
-    return { answer: { text: '이 대화는 기억 후보로 남기지 않았어요.' }, refused: true }
+      return done({
+        text: tr(
+          "Kept as something to remember. If it comes up again, I'll ask whether to make it a rule."
+        )
+      })
+    return { answer: { text: tr("This talk wasn't kept as something to remember.") }, refused: true }
   }
   if (call.name === 'preference') return done(await proposeStyle(ctx, a, p, id, call.args.style))
   if (call.name === 'show') {
     const link =
       input.results?.[(call.args.index ?? 1) - 1] ?? (!call.args.index ? input.last : undefined)
-    if (!link) return done(missing)
+    if (!link) return done(missing())
     const target =
       link.kind === 'board' && link.id
         ? { tabId: 'board', blockId: link.id }
         : link.kind === 'issue'
           ? { tabId: 'issues', blockId: link.id }
           : undefined
-    return done({ text: '이 항목을 열었어요.', links: [link], target, reveal: true })
+    return done({ text: tr('Opened it.'), links: [link], target, reveal: true })
   }
   if (call.name === 'speak') return done({ text: scrub(call.args.text) })
-  if (call.name === 'release') return done({ text: '강조를 마쳤어요.' })
+  if (call.name === 'release') return done({ text: tr('No longer highlighted.') })
   if (!p) return { answer: await projectNeeded(ctx, a), refused: true }
   if (call.name === 'orca' || call.name === 'terminal') {
     if (call.name === 'terminal' && call.args.number && !input.terminalId)
-      return { answer: { text: '현재 작업공간의 터미널 목록을 먼저 확인해 주세요.' }, refused: true }
+      return { answer: { text: tr('Look first at which terminals this work area has.') }, refused: true }
     const result =
       call.name === 'orca'
         ? await input.tools?.orca?.(a, p, call.args, input.signal)
@@ -320,20 +327,26 @@ export async function runTool(
             input.signal
           )
     return (
-      result ?? { answer: { text: '이 환경에서는 오르카와 터미널에 연결할 수 없어요.' }, refused: true }
+      result ?? { answer: { text: tr("Orca and the terminal can't be reached here.") }, refused: true }
     )
   }
   if (call.name === 'edit_document') return editDocument(ctx, a, p, id, call.args, input)
   if (call.name === 'read_document') {
     const read = () => readDocument(ctx, a, p, call.args.title, input)
     const doc = await read()
-    if (!doc) return { answer: missing, refused: true }
+    if (!doc) return { answer: missing(), refused: true }
     const cards = await board(ctx, a, p, false, [doc.id])
-    if (cards.length !== 1) return { answer: missing, refused: true }
+    if (cards.length !== 1) return { answer: missing(), refused: true }
     const answer: Answer = {
-      text: '“' + doc.title + '” 문서를 열었어요.',
+      text: tr('Opened the document “{title}”.', { title: doc.title }),
       links: [
-        { kind: 'document', projectId: p, id: doc.id, label: doc.title || '제목 없음', mode: doc.mode }
+        {
+          kind: 'document',
+          projectId: p,
+          id: doc.id,
+          label: doc.title || tr('Untitled'),
+          mode: doc.mode
+        }
       ],
       reveal: true
     }
@@ -356,7 +369,9 @@ export async function runTool(
   }
   if (call.name === 'web') {
     const address = input.addresses?.[call.args.address - 1]
-    return done(address ? await browse(ctx, a, p, id, address) : { text: '지금 열 주소를 알려 주세요.' })
+    return done(
+      address ? await browse(ctx, a, p, id, address) : { text: tr('Tell me the address to open now.') }
+    )
   }
   if (call.name === 'present') {
     const markdown = call.args.markdown
@@ -400,7 +415,7 @@ export async function runTool(
     }
     case 'promote':
       if (subject?.kind !== 'thread')
-        return done({ text: '이슈로 연결할 메시지의 스레드를 열어 주세요.' })
+        return done({ text: tr('Open the thread with the message to link to an issue.') })
       return done(await discussion(ctx, a, p, subject, true))
     case 'delegate': {
       const thread = call.args.target === 'thread'
@@ -411,15 +426,17 @@ export async function runTool(
         !(await input.reading.enabled())
       ) {
         const summary = await discussion(ctx, a, p, subject, false)
-        return done({ ...summary, text: '비공개 원문은 전달하지 않았어요. ' + summary.text })
+        return done({
+          ...summary,
+          text: tr("The private original wasn't passed on. {text}", { text: summary.text })
+        })
       }
       const row = thread ? undefined : await resolveIssue(ctx, a, p, call.args.target, source)
       if (!thread && !row && !['visible', 'recent'].includes(call.args.target))
         return done({
-          text:
-            '이 프로젝트에서 ' +
-            call.args.target +
-            ' 이슈를 찾지 못했어요. 번호와 휴지통을 확인해 주세요.'
+          text: tr("Couldn't find issue {target} in this project. Check the number and the trash.", {
+            target: call.args.target
+          })
         })
       const ref = thread ? (subject?.kind === 'thread' ? subject.id : undefined) : row?.id
       return done(
@@ -439,7 +456,7 @@ export async function runTool(
               id,
               input.reading
             )
-          : missing
+          : missing()
       )
     }
     case 'reopen': {
@@ -453,7 +470,7 @@ export async function runTool(
       const link = answer.links?.[0]
       if (!input.capture || !call.args.read || link?.kind !== 'report') return done(answer)
       const result = await materials(ctx, a, p, { ...input, last: link }, 'recent')
-      if (!result) return { answer: missing, refused: true }
+      if (!result) return { answer: missing(), refused: true }
       const { cards } = result
       return done(
         await input.capture(answer, {
@@ -520,9 +537,9 @@ export async function runTool(
         : call.args.source === 'visible'
           ? 'visible'
           : undefined
-      if (!source && call.args.source === 'selection') return done(missing)
+      if (!source && call.args.source === 'selection') return done(missing())
       const values = source ? await materials(ctx, a, p, input, source) : { cards: [], excerpts: false }
-      if (!values) return done(missing)
+      if (!values) return done(missing())
       return done(
         await produce(ctx, a, p, id, call.args, values.cards, model, values.excerpts, input.reading)
       )
@@ -530,14 +547,14 @@ export async function runTool(
     case 'git_status':
       return done(
         (await input.gitStatus?.(a, p, 'status')) ?? {
-          text: '이 작업공간의 터미널이 연결되어 있지 않아요.'
+          text: tr("The terminal of this work area isn't connected.")
         }
       )
     case 'work': {
       const { action, day } = call.args
       const target = call.args.source ?? (input.blockIds.length ? 'selection' : 'latest')
       const items = await materials(ctx, a, p, input, target)
-      if (!items) return done(missing)
+      if (!items) return done(missing())
       const task =
         action === 'start'
           ? {

@@ -1,3 +1,5 @@
+const { tr } = require('./words.cjs')
+
 // Two moments when the app speaks through the computer itself: a session needs someone who is
 // looking elsewhere, and the app closes while agents are in the middle of something.
 function attention({ BrowserWindow, Notification, dialog, sessions, name, staying, reopen }) {
@@ -40,12 +42,14 @@ function attention({ BrowserWindow, Notification, dialog, sessions, name, stayin
     asking = true
     const question = {
       type: 'question',
-      title: '아이보',
+      title: tr('Aibo'),
       message:
         busy.length > 1
-          ? '세션 ' + busy.length + '개가 일하고 있어요'
-          : '‘' + (name(busy[0].target.tabId) ?? '세션') + '’ 일을 하고 있어요',
-      detail: '끄면 거기서 멈춰요. 대화는 남아 있어서 다음에 이어서 열 수 있어요.',
+          ? tr('{count} sessions are at work', { count: busy.length })
+          : tr('“{name}” is at work', { name: name(busy[0].target.tabId) ?? tr('A session') }),
+      detail: tr(
+        'If you close Aibo it stops there. The conversation is kept, so you can open it again and go on.'
+      ),
       buttons,
       defaultId: 0,
       cancelId: buttons.length > 2 ? 2 : 0,
@@ -64,18 +68,20 @@ function attention({ BrowserWindow, Notification, dialog, sessions, name, stayin
     const busy = atWork()
     if (!busy.length) return
     event.preventDefault()
-    void sure(busy, ['창만 내리고 계속하기', '멈추고 끄기', '취소'], win).then((choice) => {
-      if (win.isDestroyed()) return
-      if (choice === 0) win.minimize()
-      if (choice !== 1) return
-      agreed.add(win)
-      win.close()
-    })
+    void sure(busy, [tr('Minimise and keep working'), tr('Stop and close'), tr('Cancel')], win).then(
+      (choice) => {
+        if (win.isDestroyed()) return
+        if (choice === 0) win.minimize()
+        if (choice !== 1) return
+        agreed.add(win)
+        win.close()
+      }
+    )
   }
   /** Whoever ends the app where it has no window is asked the same. */
   async function mayQuit() {
     const busy = atWork()
-    return !busy.length || (await sure(busy, ['계속 켜 두기', '멈추고 끄기'])) === 1
+    return !busy.length || (await sure(busy, [tr('Keep it running'), tr('Stop and close')])) === 1
   }
   return { notice, closing, mayQuit }
 }

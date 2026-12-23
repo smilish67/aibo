@@ -105,21 +105,24 @@ _KANA_VISEME = {ch: vis for chars, vis in _KANA_VOWEL_GROUPS for ch in chars}
 
 
 def detect_language(text: str, requested: str | None = None) -> str:
-    if requested in {"ko", "ja", "en"}:
+    if requested in {"ko", "ja", "en", "zh"}:
         return requested
     hangul = 0
     kana = 0
+    han = 0
     for ch in text:
         code = ord(ch)
         if 0xAC00 <= code <= 0xD7A3 or 0x1100 <= code <= 0x11FF or 0x3130 <= code <= 0x318F:
             hangul += 1
         elif 0x3040 <= code <= 0x30FF:
             kana += 1
+        elif 0x4E00 <= code <= 0x9FFF or 0x3400 <= code <= 0x4DBF:
+            han += 1
     if hangul > 0 and hangul >= kana:
         return "ko"
     if kana > 0:
         return "ja"
-    return "en"
+    return "zh" if han > 0 else "en"
 
 
 def split_speech_segments(text: str, max_chars: int = 140) -> list[str]:

@@ -6,6 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { FileText, Download, X, RotateCw } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { Overlay } from '../shared.tsx'
 import { viewerHeaders, type Chat, type FileInfo } from '../feed.ts'
 import type { Upload } from './transfers.ts'
@@ -31,7 +32,7 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
     const files = editor.current.current.files
     const added = ready.filter((f) => !files.some((item) => item.id === f.id))
     if (added.length + files.length > 8) {
-      fail('첨부할 자리가 없어요. 파일을 제거해 주세요.')
+      fail(tr('There is no room for more. Remove a file first.'))
       return
     }
     if (added.length) editor.change({ files: [...files, ...added] })
@@ -67,10 +68,10 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
       const status = (e as { status?: number }).status
       const error =
         status === 413
-          ? '32 MB를 초과했어요.'
+          ? tr('Over 32 MB.')
           : status === 403 || status === 404
-            ? '첨부 권한이 없어요.'
-            : '업로드 실패 · 연결을 확인하세요.'
+            ? tr('You may not attach files.')
+            : tr('Upload failed · check the connection.')
       tray.items = tray.items.map((u) => (u === item ? { ...u, error } : u))
       outbox.change()
       if (status === 403 || status === 404) chat.w.reload()
@@ -78,7 +79,7 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
   }
   function add(files: FileList) {
     const free = Math.max(0, 8 - tray.items.length - editor.current.current.files.length)
-    fail(files.length > free ? '한 번에 8개까지 첨부할 수 있어요.' : '')
+    fail(files.length > free ? tr('You can attach up to 8 at a time.') : '')
     for (const file of Array.from(files).slice(0, free)) void upload(file)
   }
   return {
@@ -95,13 +96,13 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
         {error && (
           <div role="alert">
             {error}
-            <button onClick={() => fail('')} aria-label="알림 닫기">
+            <button onClick={() => fail('')} aria-label={tr('Close notice')}>
               <X />
             </button>
           </div>
         )}
         {uploads.some((item) => !item.ready) && (
-          <small>업로드가 끝나기 전에 새로고침하면 파일을 다시 첨부해야 해요.</small>
+          <small>{tr('If you reload before the upload ends, attach the file again.')}</small>
         )}
         <div className="bz-files">
           {editor.draft.files.map((f) => (
@@ -109,10 +110,10 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
               <Preview file={previews.get(f.id)} />
               <span>
                 {f.filename}
-                <small>{size(f.sizeBytes)} · 준비됨</small>
+                <small>{tr('{size} · ready', { size: size(f.sizeBytes) })}</small>
               </span>
               <button
-                aria-label={f.filename + ' 제거'}
+                aria-label={tr('Remove {filename}', { filename: f.filename })}
                 onClick={() => {
                   previews.delete(f.id)
                   editor.change({ files: editor.draft.files.filter((x) => x.id !== f.id) })
@@ -128,7 +129,8 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
               <span>
                 {item.file.name}
                 <small role="status">
-                  {size(item.file.size)} · {item.error ? '실패' : item.ready ? '준비됨' : '업로드 중…'}
+                  {size(item.file.size)} ·{' '}
+                  {item.error ? tr('Failed') : item.ready ? tr('Ready') : tr('Uploading…')}
                 </small>
               </span>
               {item.error && (
@@ -136,7 +138,7 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
                   <small role="alert">{item.error}</small>
                   {item.file.size <= 32 * 1024 * 1024 && (
                     <button
-                      aria-label={item.file.name + ' 다시 시도'}
+                      aria-label={tr('Try {name} again', { name: item.file.name })}
                       onClick={() => {
                         remove(item)
                         void upload(item.file)
@@ -147,7 +149,10 @@ export function useUploads(chat: Chat, editor: ReturnType<typeof useDraft>) {
                   )}
                 </>
               )}
-              <button aria-label={item.file.name + ' 제거'} onClick={() => remove(item)}>
+              <button
+                aria-label={tr('Remove {name}', { name: item.file.name })}
+                onClick={() => remove(item)}
+              >
                 <X />
               </button>
             </div>
@@ -182,7 +187,10 @@ export function Attachment({ path, file }: { path: string; file: FileInfo }) {
   return (
     <div className="bz-attachment">
       {file.mimeType.startsWith('image/') && (
-        <button aria-label={file.filename + ' 미리 보기'} onClick={() => show(true)}>
+        <button
+          aria-label={tr('Preview {filename}', { filename: file.filename })}
+          onClick={() => show(true)}
+        >
           <img src={url} alt={file.filename} loading="lazy" />
         </button>
       )}

@@ -29,6 +29,7 @@ import {
   X,
   Type
 } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { mentionsName } from '../feed.ts'
 import type { Chat, useFeed, Row } from '../feed.ts'
 import { useData } from '../shared.tsx'
@@ -38,48 +39,48 @@ import { Markdown } from './markdown.tsx'
 import { useUploads } from './attachments.tsx'
 
 export const emoji = [
-  ['👍', '좋아요 thumbsup'],
-  ['❤️', '하트 heart'],
-  ['🎉', '축하 tada'],
-  ['👀', '확인 eyes'],
-  ['✅', '완료 check'],
-  ['🙏', '감사 pray'],
-  ['🔥', '불 fire'],
-  ['👏', '박수 clap'],
-  ['😂', '웃음 joy'],
-  ['😊', '미소 smile'],
-  ['💡', '아이디어 bulb'],
-  ['🚀', '로켓 rocket'],
-  ['🤔', '생각 thinking'],
-  ['🙌', '만세 raised'],
-  ['💯', '백점 hundred'],
-  ['⭐', '별 star'],
-  ['😢', '눈물 cry'],
-  ['👋', '인사 wave'],
-  ['📝', '메모 memo'],
-  ['☕', '커피 coffee'],
-  ['🤝', '악수 shake'],
-  ['💪', '힘 muscle'],
-  ['🎯', '목표 target'],
-  ['👌', '오케이 ok']
+  ['👍', tr('like thumbsup')],
+  ['❤️', tr('heart love')],
+  ['🎉', tr('celebrate tada')],
+  ['👀', tr('look eyes')],
+  ['✅', tr('done check')],
+  ['🙏', tr('thanks pray')],
+  ['🔥', tr('fire')],
+  ['👏', tr('clap')],
+  ['😂', tr('laugh joy')],
+  ['😊', tr('smile')],
+  ['💡', tr('idea bulb')],
+  ['🚀', tr('rocket')],
+  ['🤔', tr('think thinking')],
+  ['🙌', tr('hooray raised')],
+  ['💯', tr('hundred')],
+  ['⭐', tr('star')],
+  ['😢', tr('cry tears')],
+  ['👋', tr('hello wave')],
+  ['📝', tr('note memo')],
+  ['☕', tr('coffee')],
+  ['🤝', tr('handshake shake')],
+  ['💪', tr('strong muscle')],
+  ['🎯', tr('goal target')],
+  ['👌', tr('okay ok')]
 ]
 const commands = [
-  ['search', '대화 검색'],
-  ['pins', '고정 메시지'],
-  ['members', '대화 정보'],
-  ['attach', '파일 첨부'],
-  ['agent', '아이보 멘션'],
-  ['settings', '대화 환경설정']
+  ['search', tr('Search this conversation')],
+  ['pins', tr('Pinned messages')],
+  ['members', tr('About this conversation')],
+  ['attach', tr('Attach file')],
+  ['agent', tr('Mention Aibo')],
+  ['settings', tr('Conversation preferences')]
 ]
 const formats: [string, ReactNode, string, string, string?][] = [
-  ['굵게', <Bold />, '**', '**', 'b'],
-  ['기울임', <Italic />, '*', '*', 'i'],
-  ['취소선', <Strikethrough />, '~~', '~~', 's'],
-  ['인라인 코드', <Code />, '`', '`', 'e'],
-  ['코드 블록', <CodeXml />, '```\n', '\n```'],
-  ['인용', <MessageSquareQuote />, '> ', ''],
-  ['글머리 목록', <List />, '- ', ''],
-  ['번호 목록', <ListOrdered />, '1. ', '']
+  [tr('Bold'), <Bold />, '**', '**', 'b'],
+  [tr('Italic'), <Italic />, '*', '*', 'i'],
+  [tr('Strikethrough'), <Strikethrough />, '~~', '~~', 's'],
+  [tr('Inline code'), <Code />, '`', '`', 'e'],
+  [tr('Code block'), <CodeXml />, '```\n', '\n```'],
+  [tr('Quote'), <MessageSquareQuote />, '> ', ''],
+  [tr('Bulleted list§message'), <List />, '- ', ''],
+  [tr('Numbered list'), <ListOrdered />, '1. ', '']
 ]
 type Choice = { value: string; label: string; hint: string; companion?: string }
 export function Composer({
@@ -95,7 +96,7 @@ export function Composer({
 }) {
   const { p, w, room, parent, members } = chat
   const { prefs, nameOf, companionName } = useBuzz()
-  const companion = companionName === '아이보' ? undefined : companionName
+  const companion = companionName === tr('Aibo') ? undefined : companionName
   const editor = useDraft(draftKey(p, room, parent))
   const { draft, change, conflict } = editor
   const text = draft.text
@@ -134,10 +135,10 @@ export function Composer({
   const choices: Choice[] = []
   if (trigger === '@') {
     choices.push({
-      value: '@아이보',
-      label: '@아이보',
+      value: tr('@Aibo'),
+      label: tr('@Aibo'),
       companion,
-      hint: room.projectId ? '스레드 정리와 이슈 조회' : '스레드 정리'
+      hint: room.projectId ? tr('Sum up threads, look up issues') : tr('Sum up threads')
     })
     for (const person of w.people) {
       const joined = members.some((m) => m.userId === person.id)
@@ -145,7 +146,7 @@ export function Composer({
       choices.push({
         value: '@' + person.name,
         label: '@' + person.name,
-        hint: joined ? '참여자' : '미가입'
+        hint: joined ? tr('In this conversation') : tr('Not a member')
       })
     }
   } else if (trigger === ':') {
@@ -235,7 +236,7 @@ export function Composer({
       replace(start, caret, '')
       if (choice.value === 'attach') files.current?.click()
       else chat.onCommand(choice.value)
-    } else replace(start, caret, choice.value === 'agent' ? '@아이보 ' : choice.value + ' ')
+    } else replace(start, caret, choice.value === 'agent' ? tr('@Aibo ') : choice.value + ' ')
   }
   function format(before: string, after: string) {
     const el = input.current!
@@ -266,7 +267,7 @@ export function Composer({
   function submit() {
     if (blocked || composing.current || !editor.ready() || input.current?.closest('[inert]')) return
     const body = text.trim() || draft.files.map((f) => f.filename).join(', ')
-    const content = room.isSolo && !hasAgent ? '@아이보 ' + body : body
+    const content = room.isSolo && !hasAgent ? tr('@Aibo {body}', { body }) : body
     feed.send(
       content,
       draft.files,
@@ -399,14 +400,16 @@ export function Composer({
       {uploads.dragging && (
         <div className="bz-drop">
           <Paperclip />
-          여기에 놓아 첨부
+          {tr('Drop here to attach')}
         </div>
       )}
       {!!matches.length && (
         <div
           className="aw-suggest"
           role="listbox"
-          aria-label={trigger === '@' ? '멘션 추천' : trigger === ':' ? '이모지' : '명령어'}
+          aria-label={
+            trigger === '@' ? tr('Suggested mentions') : trigger === ':' ? tr('Emoji') : tr('Commands')
+          }
         >
           {matches.map((m, i) => (
             <button
@@ -428,14 +431,15 @@ export function Composer({
       <div className="bz-tray">
         {conflict && (
           <div role="alert">
-            다른 창에서 초안이 변경됐어요.<button onClick={editor.load}>저장본 불러오기</button>
-            <button onClick={editor.keep}>내 초안 유지</button>
+            {tr('The draft changed in another window.')}
+            <button onClick={editor.load}>{tr('Load the saved one')}</button>
+            <button onClick={editor.keep}>{tr('Keep my draft')}</button>
           </div>
         )}
-        {editor.temporary && <small>이 초안은 현재 창에서만 유지돼요.</small>}
+        {editor.temporary && <small>{tr('This draft is only kept in this window.')}</small>}
         {room.isSolo && (
           <small>
-            <Sparkles /> 아이보에게 보내기{companion && ' · ' + companion}
+            <Sparkles /> {tr('Send to Aibo{note}', { note: companion && ' · ' + companion })}
           </small>
         )}
         {draft.target && (
@@ -443,15 +447,19 @@ export function Composer({
             <div>
               {replying ? (
                 <>
-                  {nameOf(replying.authorId)} 님에게 답글<p>{replying.contentMd}</p>
+                  {tr('Reply to {nameOf}', { nameOf: nameOf(replying.authorId) })}
+                  <p>{replying.contentMd}</p>
                 </>
               ) : targetData.error ? (
-                '답글 대상을 찾을 수 없어요.'
+                tr("Can't find what you are replying to.")
               ) : (
-                '대상 확인 중…'
+                tr('Checking who you reply to…')
               )}
             </div>
-            <button aria-label="답글 지정 취소" onClick={() => change({ target: undefined })}>
+            <button
+              aria-label={tr("Don't reply to a message")}
+              onClick={() => change({ target: undefined })}
+            >
               <X />
             </button>
           </div>
@@ -459,8 +467,13 @@ export function Composer({
         {outside.map((x) => (
           <div key={x.id}>
             <span>
-              {x.name} 님은 미가입 상태라 알림을 받지 못해요.{' '}
-              {canInvite && room.kind === 'private' && '초대하면 이전 기록도 공개돼요.'}
+              {tr("{name} isn't in this conversation and won't be told. {note}", {
+                name: x.name,
+                note:
+                  canInvite &&
+                  room.kind === 'private' &&
+                  tr('Inviting them also shows them what was written before.')
+              })}
             </span>
             {canInvite && (
               <label>
@@ -471,7 +484,7 @@ export function Composer({
                     invite(e.target.checked ? [...selected, x.id] : selected.filter((id) => id !== x.id))
                   }
                 />
-                전송할 때 초대
+                {tr('Invite when I send')}
               </label>
             )}
           </div>
@@ -483,7 +496,9 @@ export function Composer({
               checked={includeAgent}
               onChange={(e) => allowAgent(e.target.checked)}
             />
-            이 메시지를 아이보에게 보내고 대화에 답글 받기{companion && ' · ' + companion}
+            {tr('Send this message to Aibo and get a reply in the conversation{note}', {
+              note: companion && ' · ' + companion
+            })}
           </label>
         )}
         {uploads.tray}
@@ -503,8 +518,8 @@ export function Composer({
             </button>
           ))}
           <button
-            title="서식 미리 보기"
-            aria-label="서식 미리 보기"
+            title={tr('Preview formatting')}
+            aria-label={tr('Preview formatting')}
             aria-pressed={preview}
             onClick={() => showPreview(!preview)}
           >
@@ -517,13 +532,13 @@ export function Composer({
         ref={input}
         maxLength={room.isSolo ? 32760 : 32768}
         value={text}
-        aria-label={parent ? '스레드 답장' : '메시지'}
+        aria-label={parent ? tr('Reply in thread') : tr('Message')}
         placeholder={
           parent
-            ? '스레드에 답장'
+            ? tr('Reply in this thread')
             : room.isSolo
-              ? companionName + '에게 요청하기'
-              : (dm ? '' : '#') + room.name + '에 메시지 보내기'
+              ? tr('Ask {companionName}', { companionName })
+              : tr('Message {note}{name}', { note: dm ? '' : '#', name: room.name })
         }
         onChange={(e) => {
           change({ text: e.target.value })
@@ -560,28 +575,32 @@ export function Composer({
             e.target.value = ''
           }}
         />
-        <button aria-label="파일 첨부" title="파일 첨부" onClick={() => files.current?.click()}>
+        <button
+          aria-label={tr('Attach file')}
+          title={tr('Attach file')}
+          onClick={() => files.current?.click()}
+        >
           <Paperclip />
         </button>
         {prefs.format && (
           <button
-            aria-label="서식 도구"
-            title="서식 도구"
+            aria-label={tr('Formatting')}
+            title={tr('Formatting')}
             aria-pressed={tools}
             onClick={() => showTools(!tools)}
           >
             <Type />
           </button>
         )}
-        <button aria-label="이모지" title="이모지" onClick={() => insert(':')}>
+        <button aria-label={tr('Emoji')} title={tr('Emoji')} onClick={() => insert(':')}>
           <Smile />
         </button>
-        <button aria-label="멘션" title="멘션" onClick={() => insert('@')}>
+        <button aria-label={tr('Mentions')} title={tr('Mentions')} onClick={() => insert('@')}>
           <AtSign />
         </button>
         <button
-          aria-label="명령어"
-          title="명령어"
+          aria-label={tr('Commands')}
+          title={tr('Commands')}
           onClick={() => {
             if (text.trim()) replace(0, 0, '/ ', 1, 1, true)
             else insert('/')
@@ -589,11 +608,13 @@ export function Composer({
         >
           <Slash />
         </button>
-        <small>{prefs.modEnter ? '⌘/Ctrl + Enter로 전송' : 'Shift + Enter로 줄바꿈'}</small>
+        <small>
+          {prefs.modEnter ? tr('⌘/Ctrl + Enter to send') : tr('Shift + Enter for a new line')}
+        </small>
         <button
           className="aw-primary"
           disabled={blocked}
-          aria-label={parent ? '답장 보내기' : '보내기'}
+          aria-label={parent ? tr('Send reply') : tr('Send')}
           onClick={submit}
         >
           <SendHorizontal />
@@ -606,7 +627,7 @@ export function Composer({
             checked={!!draft.share}
             onChange={(e) => change({ share: e.target.checked })}
           />
-          채널에도 보내기
+          {tr('Also send to the channel')}
         </label>
       )}
     </div>

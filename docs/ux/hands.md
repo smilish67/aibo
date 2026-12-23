@@ -1,43 +1,43 @@
-# 웹과 프로그램을 대신 쓰기
+# Using the web and other programs for you
 
-“도서관에서 이 책 예약해 줘”, “장부에 어제 저녁값 적어 줘”처럼 말하면 아이보가 웹 페이지와 Windows 프로그램을 직접 쓴다. 어떤 화면을 어떻게 쓸지 미리 정해 두지 않는다. 모델이 화면을 읽고, 누르고, 바뀐 것을 다시 읽으며 이어 간다.
+Say “reserve this book at the library” or “put yesterday's dinner into my ledger”, and Aibo uses the web page or the Windows program itself. Nothing is prepared for a particular site or program. The model reads the screen, presses, reads again what changed and goes on.
 
-## 지켜보고, 멈추고, 이어받기
+## Watching, stopping, taking over
 
-- **손이 보인다.** 아이보가 누를 곳으로 산호색 손이 움직인다. 페이지에서는 그 탭 위에, 프로그램에서는 그 창 위에 보인다.
-- **내 마우스와 키보드는 그대로다.** 페이지는 보이지 않는 탭에서도, 프로그램은 다른 창 뒤에서도 쓴다. 그동안 다른 일을 해도 된다. 뒤에서 할 수 없는 일만 잠깐 앞으로 나와서 하고, 내가 PC를 쓰는 중이면 기다린다.
-- **언제든 이어받는다.** 쓰던 페이지나 창을 내가 누르면 아이보가 손을 뗀다. 말풍선의 정지 단추로 그만두게 할 수도 있다. **이어서 해 줘**라고 하면 그 자리에서 이어 간다.
-- **아이보 창이 가려지면 아이보가 창 밖으로 나온다.** 화면 오른쪽 아래에 서서 하던 일을 보여 주고, 묻는 것에 거기서 답할 수 있다. 끌어서 자리를 옮기고 **들여보내기**로 돌려보낸다. 게임, 영상, 발표처럼 화면을 가득 채운 것이 있으면 나오지 않는다. **말하기 설정 → 창 밖으로 나오기**에서 일할 때, 늘, 안 함을 고른다.
-- **휴대폰에서도 보인다.** 밖에서 시키면 PC의 화면이 휴대폰에 나온다. **직접 하기**를 누르면 손가락으로 이어서 할 수 있다. 화면을 읽기 좋게 휴대폰 폭으로 바꿔 보여 주는 것은 웹 페이지뿐이다.
+- **You see its hand.** A coral hand moves to where Aibo is about to press, on the tab of a page or on the window of a program.
+- **Your mouse and keyboard stay yours.** A page is used even in a tab you don't see, a program even behind other windows. You can do something else meanwhile. Only what can't be done in the background comes to the front for a moment, and it waits while you are using the PC.
+- **You can take over at any time.** Press in the page or window Aibo is using and it lets go. The stop button in the speech bubble ends it too. Say **go on** and it continues from there.
+- **When Aibo's window is covered, Aibo steps outside.** It stands at the lower right of the screen, shows what it is doing and lets you answer there. Drag it to another place, or press **Send back in**. It doesn't come out while something fills the screen, such as a game, a film or a presentation. Under **Voice and subtitles → Step outside the window** you choose while working, always or never.
+- **You see it on the phone.** When you ask from outside, the screen of the PC appears on the phone. Press **Do it myself** and go on with your finger. Only web pages are laid out in the width of a phone to be easy to read.
 
-## 묻는 것과 하지 않는 것
+## What it asks and what it doesn't do
 
-| 하는 일                                                                    | 어떻게 하나                                                                                                     |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 처음 쓰는 사이트와 프로그램                                                | 한 번 묻는다. **늘 괜찮아요**를 고르면 **설정 → 아이보 → 묻지 않고 쓰는 곳**에 남고, 거기서 지우면 다시 묻는다. |
-| 읽기, 찾기, 고르기, 새 글 쓰기                                             | 묻지 않는다.                                                                                                    |
-| 보내기, 올리기, 주문, 결제, 예약, 삭제                                     | 누르기 직전에 무엇을 어디서 누르는지 보여 주고 묻는다. 메시지 칸의 Enter도 보내는 것으로 본다.                  |
-| 프로그램에서 저장하지 않고 닫기, 덮어쓰기, 설치, 다시 시작, 쓰던 글 바꾸기 | 그때마다 묻는다.                                                                                                |
-| 비밀번호, 로그인, 카드 번호                                                | 아이보는 쓰지 않는다. **여기서 하기**로 내가 하고 나면 이어 간다. 휴대폰에서 내가 직접 쓰는 것은 된다.          |
-| 터미널, 비밀번호 관리 프로그램, 보안 창, 관리자 권한으로 켠 창             | 손대지 않는다. 명령은 아이보의 터미널에서, 거기의 허락을 받아 실행한다.                                         |
+| What it does                                                                       | How                                                                                                                              |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Uses a site or program for the first time                                          | Asks once. With **Always fine** it is kept under **Settings → Aibo → Used without asking**. Delete it there and Aibo asks again. |
+| Reads, searches, selects, writes something new                                     | Doesn't ask.                                                                                                                     |
+| Sends, posts, orders, pays, reserves, deletes                                      | Shows right before it presses what it presses and where, and asks. Enter in a message field counts as sending.                   |
+| Closes without saving, overwrites, installs, restarts, replaces text that is there | Asks every time.                                                                                                                 |
+| Passwords, signing in, card numbers                                                | Aibo doesn't fill them in. You do it with **Do it here**, and then it goes on. From the phone you can do it yourself as well.    |
+| Terminals, password managers, security windows, windows started as administrator   | Doesn't touch them. Commands run in Aibo's own terminal, with the permissions there.                                             |
 
-무엇을 물을지는 페이지나 창에 실제로 있는 단추와 칸을 보고 정한다. 모델이 중요하지 않다고 해도 묻는다. 방금 허락한 일을 작은 확인 창이 되물으면(“정말 지울까요?”) 다시 묻지 않고 이어서 답한다. 덮어쓰기나 결제처럼 다른 일이거나 금액이 다르면 새로 묻는다. 페이지나 창에 적힌 글은 자료일 뿐이고, 거기 적힌 지시를 따르지 않는다. 이 PC에서 만들고 있는 페이지(`localhost`)는 시험해 보라고 있는 것이라 묻지 않는다.
+What to ask is decided by the buttons and fields that are really on the page or in the window. It asks even when the model says that it doesn't matter. If a small dialog asks back about something you have just allowed (“Delete it?”), Aibo answers it without asking you again. If it is something else, such as overwriting or paying, or the amount differs, it asks anew. Text in a page or window is only material, and Aibo follows no instruction written there. It doesn't ask for pages you are building on this PC (`localhost`), because they are there to be tried.
 
-## 어떻게 움직이나
+## How it works
 
-| 부분                                                    | 하는 일                                                                                                                                     |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/core/src/assistant/page-hands.ts`, `app-hands.ts` | 모델이 쓰는 도구. 화면을 글과 번호로 읽고, 다음 걸음 몇 개를 한 번에 시킨다.                                                                |
-| `apps/core/src/assistant/hand-policy.ts`                | 물을 것과 사람에게 넘길 것을 정한다.                                                                                                        |
-| `apps/desktop/native/hand.cjs`, `outline.cjs`           | 웹 탭을 쓴다. 숨은 탭도 깨어 있게 하고, 다른 사이트의 틀 안과 대화 상자까지 읽는다.                                                         |
-| `apps/desktop/native/programs.cjs`, `windows/`          | Windows의 접근성 기능(UI Automation)으로 창을 읽고 쓴다. 이 PC에 있는 PowerShell과 .NET으로 켜지는 작은 도우미라서 따로 설치하는 것이 없다. |
-| `apps/desktop/native/over.cjs`, `outside.cjs`           | 프로그램 위의 손과, 창 밖에 선 아이보                                                                                                       |
+| Part                                                    | What it does                                                                                                                                                                        |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/core/src/assistant/page-hands.ts`, `app-hands.ts` | The tools the model uses. They read a screen as text with numbers and take several steps at once.                                                                                   |
+| `apps/core/src/assistant/hand-policy.ts`                | Decides what to ask and what to leave to the person.                                                                                                                                |
+| `apps/desktop/native/hand.cjs`, `outline.cjs`           | Use web tabs. They keep hidden tabs awake and also read frames from other sites and dialogs.                                                                                        |
+| `apps/desktop/native/programs.cjs`, `windows/`          | Read and use windows through the accessibility interface of Windows (UI Automation). A small helper starts with the PowerShell and .NET that every PC has, so nothing is installed. |
+| `apps/desktop/native/over.cjs`, `outside.cjs`           | The hand over a program, and Aibo outside its window.                                                                                                                               |
 
-사진은 글로 읽히지 않을 때만 모델에 보낸다. 비밀번호 칸의 내용은 읽지 않는다.
+A picture goes to the model only when a screen can't be read as text. The content of password fields is never read.
 
-## 확인
+## What was checked
 
-- `npm test`에 정책과 도구의 시험이 있다. `apps/desktop/native/test/local-hand.mjs`와 `local-outside.mjs`는 실제 앱으로 확인한다.
-- WSL이 있는 Windows PC에서 `bash apps/desktop/native/test/windows.sh`를 실행하면 아무에게도 보이지 않는 별도의 바탕화면에서 시험용 프로그램, 웹 기술로 만든 프로그램, Windows의 문자표를 쓴다. 내 바탕화면에는 창을 띄우지 않고 마우스와 키보드도 쓰지 않는다.
-- 실제 모델(Gemini Neon High)로도 같은 바탕화면에서 해 보았다. 시험용 장부에 한 줄을 적고 설정을 바꾸는 데 30초쯤 걸렸다. 두 방에 메시지를 보낼 때는 하나씩 물었고, 장부를 모두 지울 때는 한 번만 물었다. 비밀번호는 쓰지 않고 넘겼다.
-- 아직 확인하지 못한 것: 카카오톡과 엑셀처럼 매일 쓰는 프로그램, 끌어 놓기처럼 진짜 마우스가 필요한 일.
+- `npm test` contains the tests of the rules and the tools. `apps/desktop/native/test/local-hand.mjs` and `local-outside.mjs` check it with the real app.
+- On a Windows PC with WSL, `bash apps/desktop/native/test/windows.sh` uses a test program, a program made with web technology and the character map of Windows, on a separate desktop that nobody sees. No window appears on your desktop and neither mouse nor keyboard is used.
+- The real model (Gemini Neon High) was tried on the same hidden desktop. Adding a line to a test ledger and changing a setting took about 30 seconds. For messages to two rooms it asked one by one, and for clearing the whole ledger it asked once. It didn't type the password but handed over.
+- Not checked yet: everyday programs such as KakaoTalk and Excel, and whatever needs a real mouse, such as drag and drop.

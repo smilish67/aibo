@@ -1,77 +1,82 @@
-# 아르카디아
+# Arcadia
 
-Core에 `installSecurity`와 `installArcadia`를 등록한다. 세션을 시작할 때
-`await ctx.hooks.context(actor)`로 승인된 개인 규칙을 가져온다. 반환값의 프로젝트
-표시를 유지한다. 같은 워크스페이스 안에서도 사용자별로 구분한다.
+Core registers `installSecurity` and `installArcadia`. When a session starts,
+`await ctx.hooks.context(actor)` returns the confirmed personal rules. Keep the project that stands
+in front of a rule. Even inside one workspace every person has their own.
 
-대화의 각 턴에서 아래 호출을 기다린다. `role`은 `user`, `assistant`, `tool` 중 하나다.
-인증 입력, 원시 요청, 도구 인수는 전달하지 않는다. 추가 필드는 저장하지 않고
-인증번호나 자격 증명 패턴이 감지된 문장은 전체를 가린다.
+Await the call below for every turn of a conversation. `role` is `user`, `assistant` or `tool`. Never
+pass codes, raw requests or the arguments of a tool. Other fields aren't stored, and a sentence that
+looks like it holds a code or a credential is covered as a whole.
 
 ```ts
-await ctx.hooks.transcript(actor, sessionId, {role, text, projectId})
+await ctx.hooks.transcript(actor, sessionId, { role, text, projectId })
 ```
 
-## 저장소
+## Storage
 
-모든 Core 인스턴스가 같은 DB와 같은 영속 볼륨을 사용해야 한다. 개인 루트는
-`<DATA_ROOT>/arcadia/<workspaceId>/<userId>/`다. Core 서비스 계정만 쓰도록 설정한다.
+Every Core has to use the same database and the same lasting volume. The personal folder is
+`<DATA_ROOT>/arcadia/<workspaceId>/<userId>/`. Only the account that runs Core may write there.
 
-- `transcripts/YYYY-MM-DD/<sessionId>.jsonl`에 대화 원본을 추가한다. 기존 줄은 변경하지 않는다.
-- `notes/<projectId>/<timestamp>_<id>.md`는 새 파일로만 생성한다. DB의 불변
-  `sourceTranscriptId`는 줄바꿈을 포함한 원본 한 줄의 SHA-256이다. 파일의 주석에 날짜,
-  세션과 바이트 위치가 들어간다. 파일과 DB를 함께 백업한다. 저장 도중 중단되어
-  DB에 연결되지 않은 파일은 규칙의 근거로 사용하지 않는다.
-- `wiki/<roomId>/`는 운영자가 읽기 전용으로 마운트하고 해당 사용자가 직접 활성화한다.
-  위키는 자동 주입과 규칙 추출에서 제외한다.
-- `_index.md`는 승인되고 원본이 검증된 규칙을 최신순으로 최대 200줄, UTF-8 25,000바이트까지
-  온전한 줄 단위로 저장한다. 임시 파일을 원자적으로 교체한다. 주입 시에 다시 검증하므로
-  이 파일만 직접 수정해도 규칙이 추가되지 않는다.
+- `transcripts/YYYY-MM-DD/<sessionId>.jsonl` holds the conversation. Lines are added, never changed.
+- `notes/<projectId>/<timestamp>_<id>.md` are only ever new files. `sourceTranscriptId` in the
+  database never changes: it is the SHA-256 of the original line, with its line break. A comment in
+  the file names the day, the session and the position in bytes. Back up the files and the database
+  together. A file that was cut off before it reached the database is never evidence for a rule.
+- `wiki/<roomId>/` is mounted read-only by the operator and switched on by the person. It is never
+  added to a conversation by itself, and no rule comes out of it.
+- `_index.md` holds rules that were confirmed and whose original was checked, newest first, whole
+  lines only, up to 200 lines and 25,000 bytes of UTF-8. A temporary file replaces it in one step. It
+  is checked again whenever it is used, so editing this file alone adds no rule.
 
-## 야간 검증과 승인
+What the person sees as **Memory** is a second place with its own files: `vault.ts` keeps memories as
+Markdown with `[[links]]`, which also open in Obsidian, and `deeds.ts` writes down what somebody
+changed or threw away of the things Aibo made.
 
-대화 모델은 현재 발화가 지속적인 선호나 결정, 정정에 해당할 때 `remember`로
-주제 하나를 추천한다. 예를 들어 “답장에서는 출처를 앞에 두는 편이 읽기 편해”라고 말해도
-후보가 될 수 있다. 특정 단어로 후보를 결정하지 않는다. 모델이 없거나 대화만 하면
-대화 기록만 남는다. 일반적인 대화 길이 설정은 별도의 확인 절차로 바로 바꿀 수 있다.
+## The night and the confirmation
 
-추천은 원본을 기록한 요청 안에서만 가능하다. 한 발화에서 후보를 한 건까지 남긴다.
-추천 도구는 주제만 받는다. 문장은 해당 사용자가 직접 말한 내용만 정규화해 쓰며,
-도구 출력과 첨부 자료, 링크, 민감한 문장과 모델의 답변을 후보로 만들지 않는다.
-수정된 문장은 이전 근거를 남기고 같은 주제의 횟수를 다시 센다. 서로 다른 표현을 임의로
-합치지 않으며, 모델이 같은 내용을 다른 주제로 분류하면 연결하지 못할 수 있다.
+The model recommends one topic with `remember` when what somebody says is a lasting preference, a
+decision or a correction. “It's easier to read when the sources come first” can be one. No particular
+word decides it. Without a model, or when it only talks, there is only the record of the talk. How
+long answers should be can be changed right away, with a confirmation of its own.
 
-후보 ID는 `a1-주제해시-UUID` 형태다. 원문 검증은 주제와 독립적으로 매번 수행한다.
-주제 정보가 없는 구버전 기록은 파일을 바꾸지 않고 프로젝트 안에서 하나의 변경 이력으로
-검토한다. 주제가 섞여 최근 두 근거가 다르면 이전 규칙을 자동으로 적용하지 않는다.
+A recommendation is possible only inside the request that recorded the original, one for each thing
+said. The tool takes only a topic. The sentence is what the person said themself, tidied up. Output of
+tools, attachments, links, sensitive sentences and the model's own answers never become one. A
+corrected sentence keeps the old evidence and starts counting anew for the same topic. Different ways
+of saying it aren't merged, so they stay apart if the model files them under different topics.
 
-`AIBO_TIMEZONE`의 매일 03시 00분에 동작한다. 기본값은 `Asia/Seoul`이다.
-그 분에 Core가 실행 중이어야 한다. `worker_leases`에서 다음 실행 시각까지 유효한
-한 건을 같은 트랜잭션으로 선점한다. PostgreSQL은 멤버십 행을 잠그고 SQLite는
-`BEGIN IMMEDIATE`를 사용해 파일 추가, 검증, 승인을 직렬화한다.
-원본과 메모가 일치한 반복 패턴 중 하루에 사용자별로 한 건만 질문한다.
-`arcadia:question`은 해당 사용자에게만 보낸다. 보류 중이거나 거절된 규칙은 주입하지 않는다.
+The id of a candidate is `a1-<hash of the topic>-<UUID>`. The original is checked every time, whatever
+the topic. Older records without a topic stay as they are and count as one history inside a project.
+If topics got mixed and the last two pieces of evidence differ, the earlier rule isn't applied.
 
-모든 경로 앞에 `/api/workspaces/:workspaceId/arcadia`를 붙인다.
+It runs every day at 03:00 in `AIBO_TIMEZONE`, or in the time zone of the PC. Core has to be running
+in that minute. One lease in `worker_leases`, valid until the next run, is taken in the same
+transaction. PostgreSQL locks the membership row, SQLite uses `BEGIN IMMEDIATE`, so that adding files,
+checking and confirming happen one after the other. Of the patterns whose originals and notes agree,
+each person is asked about one a day. `arcadia:question` goes to that person only. A rule that waits or
+was refused is never used.
 
-| 경로 | 동작 |
-| --- | --- |
-| `GET /notes` | 최근 후보부터 조회한다. `?projectId=...`로 범위를 좁힐 수 있다. |
-| `GET /questions` | 날짜 역순으로 질문과 상태, 원본 근거 ID를 조회한다. |
-| `POST /questions/:id` | `{"decision":"accept"}`로 저장하거나 `{"decision":"dismiss"}`로 닫는다. 중복 결정 또는 승인 시점의 근거 변경은 409다. |
-| `GET /index` | 검증된 `{contentMd}`를 반환한다. |
-| `PUT /wiki/:roomId` | `{"enabled":true}`로 개인 문서방 읽기를 허용한다. 기본값은 꺼짐이다. |
-| `GET /wiki/:roomId/:name` | 활성화된 방의 `<name>.md` 한 파일을 최대 1MiB까지 읽는다. |
+Every path begins with `/api/workspaces/:workspaceId/arcadia`.
 
-## §9 확인
+| Path                      | What it does                                                                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /notes`              | The candidates, newest first. `?projectId=...` narrows them down.                                                                            |
+| `GET /questions`          | The questions, newest first, with their state and the ids of the evidence.                                                                   |
+| `POST /questions/:id`     | `{"decision":"accept"}` saves it, `{"decision":"dismiss"}` closes it. A second decision, or evidence that changed in the meantime, is a 409. |
+| `GET /index`              | The checked `{contentMd}`.                                                                                                                   |
+| `PUT /wiki/:roomId`       | `{"enabled":true}` allows a personal document room to be read. It is off at first.                                                           |
+| `GET /wiki/:roomId/:name` | One file `<name>.md` of a room that is switched on, up to 1 MiB.                                                                             |
 
-저장소 루트에서 `npm ci` 후 `npm run verify`를 실행한다. 두 트랙만 확인하려면 아래 명령을 쓴다.
+## Checking it (§9)
+
+Run `npm ci` and `npm run verify` at the root of the repository. For these two parts alone:
 
 ```sh
-node_modules/.bin/tsx --test apps/core/test/apps*.test.ts apps/core/test/arcadia*.test.ts
+node --import tsx --import @aibo/words/test/ko --test apps/core/test/apps*.test.ts apps/core/test/arcadia*.test.ts
 ```
 
-`apps-arcadia.test.ts`는 Core 두 프로세스와 실제 인증 모듈로 임시 파일과 SQLite를 공유한다.
-PostgreSQL은 테스트 전용 새 DB의 연결 URL을 `AIBO_TRACK_G_TEST_DB`로 지정하고 그 테스트만
-실행한다. 이 테스트는 계정, 질문과 예약 실행 임대 기록을 생성하므로 운영 DB에서 실행하지 않는다.
-시간과 비용 입력은 모의 값이다. 모바일 바텀시트와 대화 화면에서의 최종 확인은 통합 단계에서 진행한다.
+`apps-arcadia.test.ts` lets two Core processes with the real sign-in share a temporary folder and an
+SQLite file. For PostgreSQL, set the URL of a new database made for testing in `AIBO_TRACK_G_TEST_DB`
+and run only that test. It creates accounts, questions and leases, so never point it at a database in
+use. Times and costs are made up. The sheet on the phone and the conversation are checked with the
+whole app.

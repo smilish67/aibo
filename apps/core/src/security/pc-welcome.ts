@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import type { Context } from '../contract.ts'
 import { digest, newWorkspace, startSession } from './identity.ts'
@@ -31,16 +32,16 @@ export function installPcWelcome(
         // The common User contract requires a unique email. This one cannot
         // receive mail, and its password verifier matches no password.
         await tx.rows(sql`INSERT INTO users(id,email,name,password_hash)
-          VALUES (${id},${id + '@pc.invalid'},'나',${'pc-v1$auto$' + digest(randomUUID())})`)
-        const { id: workspaceId } = await newWorkspace(tx, id, '내 작업실', 'personal-' + id)
+          VALUES (${id},${id + '@pc.invalid'},${tr('Me')},${'pc-v1$auto$' + digest(randomUUID())})`)
+        const { id: workspaceId } = await newWorkspace(tx, id, tr('My workspace'), 'personal-' + id)
         // The first minute is for talking to Aibo, not for naming a project. It is
         // made here, with the account, so that it can only ever be made once.
-        const user = { id, email: id + '@pc.invalid', name: '나' }
+        const user = { id, email: id + '@pc.invalid', name: tr('Me') }
         await addProject(
           tx,
           dataRoot,
           { workspaceId, user, deviceId: '', role: 'owner' },
-          { name: '내 작업' }
+          { name: tr('My work') }
         )
       }
       // The windows of this PC start afresh. A phone stays signed in.

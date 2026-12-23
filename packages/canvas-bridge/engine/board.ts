@@ -1,5 +1,6 @@
 import { AiboToCanvasEvent, spotlightDuration, type BoardCard } from '@aibo/protocol'
 import { BlockStdScope, GfxController } from '#blocksuite'
+import { tr } from '@aibo/words'
 import type { mountBoard } from '../src/index.ts'
 import { inserted, projectCards } from '../src/cards.ts'
 import { interactions } from './interactions.ts'
@@ -29,7 +30,7 @@ export const mount: typeof mountBoard = async (container, options) => {
   viewport.className = page ? 'page' : 'edgeless'
   viewport.tabIndex = -1
   viewport.toggleAttribute('data-remove', !readOnly && !!options.onRemove)
-  viewport.ariaLabel = '프로젝트 보드'
+  viewport.ariaLabel = tr('Project board')
   viewport.toggleAttribute('data-readonly', readOnly)
   viewport.toggleAttribute('data-open', !!options.onOpen)
   viewport.toggleAttribute('data-close', !!options.onCloseTabs)
@@ -110,7 +111,7 @@ export const mount: typeof mountBoard = async (container, options) => {
     }
     const count = gfx.selection.selectedIds.length
     ask.hidden = readOnly || !count
-    ask.textContent = '✦ 아이보에게 묻기  ·  ' + count
+    ask.textContent = tr('✦ Ask Aibo  ·  {count}', { count })
   }
   function setCards(next: BoardCard[]) {
     if (disposed) return

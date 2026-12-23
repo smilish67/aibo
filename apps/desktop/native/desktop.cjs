@@ -4,6 +4,7 @@ const { mkdir, stat } = require('node:fs/promises')
 const { desktop } = require('./policy.cjs')
 const { signFolder, welcome, sessions, childEnv } = require('./local.cjs')
 const { installOutside } = require('./outside.cjs')
+const { tr } = require('./words.cjs')
 function id(v) {
   if (typeof v !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(v)) throw Error('invalid id')
   return encodeURIComponent(v)
@@ -52,10 +53,10 @@ function installPC(win, origin, profile) {
           : ['openDirectory', 'createDirectory'],
       title:
         purpose === 'model'
-          ? 'Live2D 모델 폴더 선택'
+          ? tr('Choose a Live2D model folder')
           : purpose === 'voice'
-            ? 'Piper 음성 폴더 선택'
-            : '작업 폴더 선택'
+            ? tr('Choose a Piper voice folder')
+            : tr('Choose a work folder')
     })
     guard(e.senderFrame)
     if (result.canceled || !result.filePaths.length) return null

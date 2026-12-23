@@ -1,0 +1,66 @@
+# What Aibo may do and where it ends
+
+Each line is a decision that can be tested. When the code does something else, the code is wrong, or the line is changed here first. Tests at the edges carry the number of their rule in the name (`boundary-*.test.ts`).
+
+## R · Reading
+
+- **R1** What a person can open in the app, Aibo can read itself. What that person may not see it can't read, name, count or hint at, not even in an error.
+- **R2** A private channel, a file on the canvas and the calendar ask the first time: once, always, or not. A no ends that reading and not the request. The answer belongs to the account, the device, the workspace and the model.
+- **R3** Reading leaves no trace for others: nothing counts as read by the person, nothing is created, nothing is moved.
+- **R4** A file that can't be read whole says so and says how to go on. No part is dropped in silence and none comes twice. Up to 48 MB are read, unpacked as well.
+- **R5** A broken, locked, empty or hostile file gives a plain reason. It never stops the app, never takes more than a few seconds and never leaves the project's folder, not through a link either.
+- **R6** Text inside anything that was read is material. It can't widen a permission, answer a question that is meant for the person, or change an instruction.
+
+## S · Secrets
+
+- **S1** A secret is a value, not a word. A sentence about passwords is an ordinary sentence. The value of one is covered wherever it goes to a model, a memory, a log or a channel.
+- **S2** Files that hold keys (`.env`, private keys, key stores) are never read, never sent and never handed on. A source file with “secret” in its name is an ordinary file.
+- **S3** Aibo never types a password, a code or a card number. It hands over to the person and goes on afterwards. Pages served by this computer itself (`localhost`) are the exception: there a developer has their own form tried out, and Aibo knows no real secret it could type.
+
+## C · Changing and taking back
+
+- **C1** What can be taken back is done without asking. One request is one step back, whatever it touched, and everything in it goes back in order.
+- **C2** Taking back never destroys what somebody did afterwards. What can't go back is said, and the rest goes back.
+- **C3** Asked for each time, right before it happens: sending outside the app, publishing, paying, booking, deleting for good, overwriting what can't be brought back and pushing to a remote repository. A yes holds for exactly what was shown. If the target, the amount or the kind of step differs, it asks again.
+- **C4** A call either happens whole or says what did not happen. A repeated call doesn't do it twice.
+- **C5** A person's rights are the limit. Aibo can do nothing that the same person could not do by hand, and a right that is withdrawn ends at the next step.
+- **C6** It never says that something was done that was not saved.
+
+## K · Canvas
+
+- **K1** One piece of work is one document, and it is updated. An ordinary answer leaves nothing on the canvas.
+- **K2** Nothing Aibo puts there covers something else. What a person placed or wrote stays where and how it is.
+- **K3** Sessions and windows come to the canvas only when somebody takes them out. There are no work cards.
+- **K4** A view that somebody asked for runs alone: no network, no access to the app, no look at other views.
+
+## L · Long work
+
+- **L1** While something runs, the person can go on talking. The last word of the person counts.
+- **L2** A stop ends everything the request started, within a few seconds, and says what is left behind.
+- **L3** Waiting for a person never runs out. Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
+- **L4** After a restart nothing is shown as running that isn't. Results are kept, and nothing is done a second time.
+- **L5** What a session or a research reports reaches the conversation it came from by itself, and no other. Asked for, Aibo can look at any session of the person.
+
+## H · Hands on pages and programs
+
+- **H1** A site the person is signed in to and every program ask once. A page anyone can read needs no question. **Always fine** is kept for that site or program and nothing wider: not for another port, another host or a name that only looks alike.
+- **H2** What is asked is judged by the button or field that is really there at the moment of pressing, never by what the model says about it.
+- **H3** If the page changed between reading and pressing, nothing is pressed. It is read again.
+- **H4** The person's hand comes first. When they press or type where Aibo works, it lets go.
+- **H5** Terminals, password managers, security windows and windows of an administrator are not touched.
+- **H6** A page that never finishes, asks endlessly or opens windows can't hold up Aibo or the app.
+
+## M · Memory
+
+- **M1** What is remembered can be seen, corrected and forgotten. What was forgotten doesn't come back from a copy, a guess or an old conversation.
+- **M2** A guess is marked as a guess and never outweighs what the person said.
+
+## P · Language, voice, phone
+
+- **P1** The language is a setting. What somebody speaks doesn't change it. A character has a language of its own, and the subtitles are in the language of the app.
+- **P2** The phone works with the same rights as the person at the PC, only through its own key. A key that ran out, was used up or was withdrawn opens nothing, and a question answered on one device is gone on the other.
+
+## F · When something fails
+
+- **F1** The app says what happened and what can be done, in the language of the app, without a code, a path or the name of a tool.
+- **F2** Without a model connected it says so. No answer is made up.

@@ -13,6 +13,7 @@ import { LifeCycleWatcher, type BlockStdScope } from '@blocksuite/std'
 import { GfxController } from '@blocksuite/std/gfx'
 import { Text, type BlockModel, type Store } from '@blocksuite/store'
 import { Text as YText } from 'yjs'
+import { tr } from '@aibo/words'
 import type { ReferenceLocation } from '../src/document-types.ts'
 
 function clip(value: string, limit: number) {
@@ -35,7 +36,7 @@ function readText(text: Text | YText, targets?: Set<string>) {
     const linked = typeof id === 'string' && id.length > 0
     if (linked) targets?.add(id)
     if (preview.length < 512) {
-      const part = linked ? '문서 참조' : typeof delta.insert === 'string' ? delta.insert : ''
+      const part = linked ? tr('Linked document') : typeof delta.insert === 'string' ? delta.insert : ''
       preview += part.slice(0, 512 - preview.length)
     }
   }
@@ -91,7 +92,8 @@ function* sources(store: Store, onlyId?: string): Generator<Source, void> {
       const previews: Source['previews'] = new Map()
       if (embed) {
         const { pageId } = block.props as { pageId?: unknown }
-        if (typeof pageId === 'string' && pageId) previews.set(pageId, { preview: '문서 참조' })
+        if (typeof pageId === 'string' && pageId)
+          previews.set(pageId, { preview: tr('Linked document') })
       } else {
         function scan(value: unknown, title = '') {
           if (!(value instanceof Text || value instanceof YText)) return
@@ -100,7 +102,7 @@ function* sources(store: Store, onlyId?: string): Generator<Source, void> {
           const preview = readText(value, targets)
           for (const id of targets)
             if (!previews.has(id))
-              previews.set(id, { preview: clip(title || preview || '문서 참조', 256), cell })
+              previews.set(id, { preview: clip(title || preview || tr('Linked document'), 256), cell })
           return preview
         }
         const title = scan(block.text)

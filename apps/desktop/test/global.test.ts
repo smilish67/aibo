@@ -106,7 +106,7 @@ test('아르카디아 · 승인 근거, 프로젝트 범위와 이름, 비공개
   await view.getByText('새 질문이 없어요.').waitFor()
   assert.ok(
     (await readFile(join(home, '_index.md'), 'utf8')).includes(
-      '- [프로젝트 ' + projectId + '] ' + pending
+      '- [project ' + projectId + '] ' + pending
     )
   )
 

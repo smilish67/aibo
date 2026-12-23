@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowUp, ChevronLeft, CornerDownLeft, Square } from 'lucide-react'
 import { HandSight, post, projectPath, RequestError } from '@aibo/client'
+import { tr } from '@aibo/words'
 import { failure, useHost, useLatest } from './host'
 import { AskCard, Steps } from './stage'
 import type { Talk } from './talk'
@@ -46,7 +47,7 @@ export default function HandPage({ talk, start }: { talk: Talk; start: boolean }
     line.current = sent.catch(() => {})
     return sent.catch((error) => {
       const code = error instanceof RequestError ? error.code : ''
-      if (code === 'not_yours') notify('PC에서 이어서 쓰고 있어요.')
+      if (code === 'not_yours') notify(tr('Being used on the PC.'))
       else if (code !== 'nothing_in_hand') notify(failure(error))
       if (code === 'not_yours' || code === 'nothing_in_hand') take(false)
       return undefined
@@ -126,19 +127,19 @@ export default function HandPage({ talk, start }: { talk: Talk; start: boolean }
   return (
     <section className="hand" aria-label={title} data-mine={mine || undefined} data-own-touch="">
       <header>
-        <button className="icon" aria-label="뒤로" onClick={back}>
+        <button className="icon" aria-label={tr('Back')} onClick={back}>
           <ChevronLeft />
         </button>
         <h1>{title}</h1>
         {mine ? (
           <button className="hand-over" onClick={() => void finish()}>
-            {self?.options[0]?.label ?? '이어서 해 줘'}
+            {self?.options[0]?.label ?? tr('Please go on')}
           </button>
         ) : (
           hand &&
           !self && (
             <button className="hand-over" onClick={() => take(true)}>
-              직접 하기
+              {tr('Do it myself')}
             </button>
           )
         )}
@@ -191,7 +192,7 @@ export default function HandPage({ talk, start }: { talk: Talk; start: boolean }
           {turn && !ask && (
             <button className="stop" onClick={talk.stop}>
               <Square />
-              그만
+              {tr('Stop here')}
             </button>
           )}
         </div>
@@ -218,7 +219,7 @@ function Line({
   useEffect(() => input.current?.focus({ preventScroll: true }), [])
   if (options)
     return (
-      <div className="hand-line" role="radiogroup" aria-label={label || '고르기'}>
+      <div className="hand-line" role="radiogroup" aria-label={label || tr('Choose')}>
         <div className="hand-options">
           {options.map((o, i) => (
             <button
@@ -239,8 +240,8 @@ function Line({
   const shared = {
     ref: input,
     value: text,
-    placeholder: label || '여기에 쓰면 화면에 들어가요',
-    'aria-label': label || '화면에 쓸 말',
+    placeholder: label || tr('What you type here goes onto the page'),
+    'aria-label': label || tr('Text for the page'),
     autoComplete: 'off',
     autoCapitalize: 'off',
     onChange: (e: { target: { value: string } }) => {
@@ -269,7 +270,7 @@ function Line({
         />
       )}
       {(!many || adds) && (
-        <button className="round send" aria-label={adds ? '넣기' : '엔터'}>
+        <button className="round send" aria-label={adds ? tr('Put in') : tr('Enter')}>
           {adds ? <ArrowUp /> : <CornerDownLeft />}
         </button>
       )}
@@ -294,15 +295,15 @@ function PageAsks({
         answer(true, words)
       }}
     >
-      <b>{text || '계속할까요?'}</b>
+      <b>{text || tr('Continue?')}</b>
       {kind === 'prompt' && (
         <input value={words} autoFocus aria-label={text} onChange={(e) => set(e.target.value)} />
       )}
       <div className="choices">
-        <button>확인</button>
+        <button>{tr('OK')}</button>
         {kind !== 'alert' && (
           <button type="button" onClick={() => answer(false)}>
-            취소
+            {tr('Cancel')}
           </button>
         )}
       </div>

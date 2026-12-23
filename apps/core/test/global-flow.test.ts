@@ -35,7 +35,7 @@ test('Arcadia excludes archived project evidence from reads, decisions and regen
   await night(2)
   const [second] = await read('questions')
   assert.equal(second.status, 'pending')
-  const saved = '- [프로젝트 ' + p + '] ' + rule
+  const saved = '- [project ' + p + '] ' + rule
   assert.equal(await ctx.hooks.context!(actor), saved)
 
   await db.rows(sql`UPDATE projects SET archived_at='2037-05-04' WHERE id=${p}`)

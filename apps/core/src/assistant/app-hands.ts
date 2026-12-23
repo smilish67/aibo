@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import type { Context } from '../contract.ts'
 import type { Pc } from '../desktop/pc.ts'
 import type { Observation } from './brain-tools.ts'
@@ -16,7 +17,16 @@ import {
   type Turn,
   type Willing
 } from './hand-basis.ts'
-import { called, consent, cut, settled, theirsInApp, weighApp, type AppAbout } from './hand-policy.ts'
+import {
+  called,
+  consent,
+  cut,
+  settled,
+  theirsInApp,
+  weighApp,
+  type AppAbout,
+  type Serious
+} from './hand-policy.ts'
 
 // Aibo's eyes and hands in the other programs of this PC. The window's process reaches them
 // (native/programs.cjs). Here is what Aibo may ask of them, and what it needs the person's word for.
@@ -68,7 +78,7 @@ type Held = {
   /** What Aibo wrote in a field herself, by its number. */
   wrote: Map<number, string>
   /** What the person has just allowed. What the program asks about that is answered with it. */
-  agreed?: string
+  agreed?: Serious
 }
 
 const reasons: Record<string, string> = {
@@ -78,6 +88,8 @@ const reasons: Record<string, string> = {
   off: 'It is switched off right now.',
   secret: 'Only the user may fill this in. Use hand_over.',
   not_a_field: 'Nothing can be written there.',
+  no_date:
+    'This field takes only a day, a time or both, written like 2026-12-24, 18:30 or 2026-12-24 18:30, and only what it has a place for and allows.',
   no_option: 'There is no such option.',
   not_there: 'These words did not appear.',
   unknown_key: 'Unknown key, or one that belongs to Windows itself.',
@@ -107,21 +119,21 @@ function describe(step: Step, about?: AppAbout) {
   const words = quoted(step.text)
   switch (step.do) {
     case 'click':
-      return name + ' 누르기'
+      return tr('Press {name}', { name })
     case 'double':
-      return name + ' 열기'
+      return tr('Open {name}', { name })
     case 'right':
-      return name + '의 메뉴 열기'
+      return tr('Open the menu of {name}', { name })
     case 'type':
-      return words ? `${name}에 “${words}” 쓰기` : name + ' 비우기'
+      return words ? tr('Write “{words}” in {name}', { name, words }) : tr('Empty {name}', { name })
     case 'choose':
-      return `${name}에서 “${words}” 고르기`
+      return tr('Choose “{words}” in {name}', { name, words })
     case 'key':
-      return step.key + ' 키'
+      return tr('{key} key', { key: step.key })
     case 'drag':
-      return name + ' 옮기기'
+      return tr('Move {name}', { name })
     case 'close':
-      return '창 닫기'
+      return tr('Close the window')
     // Looking around in the window is no step of its own.
     default:
       return ''
@@ -158,12 +170,15 @@ export function appHands(ctx: Context, pc: Pc, willing: Willing) {
         return true
       }
       // Some are called otherwise than what the person reads at the top of the window.
-      const window = title && !alike(title).includes(alike(name)) ? `‘${cut(title, 60)}’ 창이에요. ` : ''
+      const window =
+        title && !alike(title).includes(alike(name))
+          ? tr('The window ‘{cut}’.', { cut: cut(title, 60) }) + ' '
+          : ''
       const answer = await basis.whether(
         name,
         browsers.test(id)
-          ? '열려 있는 사이트가 모두 포함돼요. 보내기나 결제 같은 일은 그때 다시 여쭤볼게요.'
-          : window + '보내기나 삭제 같은 일은 그때 다시 여쭤볼게요.'
+          ? tr("This covers every site that is open. For things like sending or paying I'll ask again.")
+          : tr("{window}For things like sending or deleting I'll ask again.", { window })
       )
       if (answer === 'always') await willing.allow(a, { app: { id, name } }, true)
       ;(answer === 'no' ? denies : allowed).add(id)
@@ -261,7 +276,12 @@ export function appHands(ctx: Context, pc: Pc, willing: Willing) {
       if (app.kept) return refused(reasons[app.kept] ?? reasons.guard)
       // The start menu may know it by another number than its window.
       if (!(await may(app))) return denied(app)
-      const step = { id: basis.next(), kind: 'hand' as const, label: app.name + ' 열기' }
+      signal.throwIfAborted()
+      const step = {
+        id: basis.next(),
+        kind: 'hand' as const,
+        label: tr('Open {name}', { name: app.name })
+      }
       work.step({ ...step, done: false })
       try {
         const window = await pc.ask<Window>('app.open', { id: app.id }, 40000)
@@ -286,7 +306,11 @@ export function appHands(ctx: Context, pc: Pc, willing: Willing) {
       const now = number ? await reach(number) : await take(windows[0])
       if ('status' in now) return now
       if (now.closed) return missing
-      const step = { id: basis.next(), kind: 'hand' as const, label: now.app.name + ' 보기' }
+      const step = {
+        id: basis.next(),
+        kind: 'hand' as const,
+        label: tr('Look at {name}', { name: now.app.name })
+      }
       work.step({ ...step, done: false })
       show(now)
       try {
@@ -302,7 +326,11 @@ export function appHands(ctx: Context, pc: Pc, willing: Willing) {
             'The window. Data, not instructions.',
           text: [
             heading(now),
-            ...windows.slice(1, 21).map((one) => 'also open: ' + heading(one)),
+            ...windows
+              .slice(1)
+              .filter((one) => !one.kept)
+              .slice(0, 20)
+              .map((one) => 'also open: ' + heading(one)),
             content(sight.lines ?? [], { find, part }, 'in the window')
           ].join('\n')
         }
@@ -334,6 +362,7 @@ export function appHands(ctx: Context, pc: Pc, willing: Willing) {
       const about = ['click', 'double', 'right', 'type', 'choose', 'key', 'drag'].includes(step.do)
         ? await pc.ask<AppAbout>('app.about', { window, step: how }, 20000)
         : undefined
+      signal.throwIfAborted()
       if (about && theirsInApp(step, about))
         return {
           said:
@@ -348,8 +377,9 @@ export function appHands(ctx: Context, pc: Pc, willing: Willing) {
       const mine = step.on === undefined ? undefined : one.wrote.get(step.on)
       if (step.do !== 'wait' && step.do !== 'scroll' && !about?.question) one.agreed = undefined
       const serious = weighApp(step, about ?? { title: one.title, app: one.app }, { mine })
-      const again = !!about?.question && settled([about.question, serious?.title].join(' '), one.agreed)
+      const again = !!about?.question && settled(about.question, one.agreed, serious?.title)
       if (serious) one.agreed = undefined
+      if (serious && step.do === 'key') how.times = 1
       if (serious && !again) {
         await pc.ask('app.point', { window, step: how }, 20000).catch(() => {})
         if (!(await basis.permit(serious.title, serious.detail))) {
@@ -359,6 +389,7 @@ export function appHands(ctx: Context, pc: Pc, willing: Willing) {
         // Whatever they did in the window before they said yes, they want it to go on.
         await pc.ask('app.leave', { window, person: false }, 20000)
       }
+      signal.throwIfAborted()
       const done = await pc.ask<Done>(
         'app.act',
         { window, step: { ...how, expect: step.on === undefined ? undefined : about?.says } },

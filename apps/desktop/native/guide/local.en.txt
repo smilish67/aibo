@@ -1,0 +1,43 @@
+Aibo for Windows
+
+Unpack the whole ZIP into a new folder and open Aibo.exe. If a window of an earlier Aibo is open, save there and close it first.
+The first time, Windows looks through the new files, so it can take about a minute.
+There is no login. What you already have goes on in the same Windows account.
+Closing the last window also ends Aibo and its terminals. With a phone connected, Aibo stays at the right end of the taskbar and keeps working.
+
+Language
+Aibo starts in English. Choose English, 한국어, 日本語 or 简体中文 in the bar that appears the first time, or later under Aibo settings (bottom left) > Language.
+The character speaks the same language. For another one, or for subtitles, open "Voice and subtitles" above her.
+
+Getting started
+1. Say something to Aibo. With the microphone on you can keep talking, and cut in while she speaks.
+2. Research unfolds on the board as a map and ends up as one document. Ask for the view you want and she makes it.
+3. The + beside the tabs opens a web page, a terminal, a document or an installed agent. Ctrl+T is a new web tab.
+   Closing a tab doesn't stop the agent in it. Open it again under the project on the left.
+4. The + beside Projects makes a new project or takes a folder you have. New folders go into Aibo in your user folder.
+
+Letting her use web pages and other programs
+Ask, and Aibo works in web pages and Windows programs herself. It happens in the background, so you can keep using the PC.
+She asks once for every new place, and again right before sending, paying or deleting. Passwords and logins stay with you.
+Click into a window she is using and she lets go of it. When the window of Aibo is covered, she comes out to the corner of the screen and shows you what she does.
+
+On your phone (iPhone)
+1. Install Tailscale on this PC and on the iPhone, and log in with the same account.
+2. Turn it on with the phone button at the bottom left, and point the camera of the iPhone at the QR code.
+3. In Safari, share the page and add it to the Home Screen. It opens like an app.
+You can talk, look at issues and at what needs you, and go on with the terminals and agents of this PC. The PC has to be on.
+
+Voices
+Voices and dictation run on this PC only. Aibo uses the Windows voice of your language, or a voice you installed.
+If an Amadeus voice is installed on this PC, she finds it and speaks Japanese and English with it.
+
+Arcadia
+What you decided together and what she learned is kept as Markdown files and tidied up every night. You can correct it, forget it and undo that.
+"Open folder" shows them in any other editor, such as Obsidian.
+
+Good to know
+Talking and working uses the account and quota of the agent you are logged in to on this PC (AGY or Codex).
+She asks before sending something outside, paying, deploying, or deleting for good. Everything else goes ahead without asking.
+Your data is in %APPDATA%\AiboLocalReview. Deleting that folder deletes your work.
+The public ZIP has no character, no Live2D runtime, no voice model and no agent in it.
+This is a Windows x64 build without a code signature. Source code and notices: resources\app\apps\desktop\dist\source.html

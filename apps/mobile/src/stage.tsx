@@ -23,11 +23,13 @@ import {
   HandSight,
   Portrait,
   projectPath,
+  subtitle,
   unbroken,
   type HandNow,
   type ReadRequest
 } from '@aibo/client'
 import type { AssistantLink, BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { failure, useHost, type Subject } from './host'
 import { Mark } from './mark'
 import { plainPicture } from './picture'
@@ -116,7 +118,7 @@ export function Figure({
       ) : (
         <div className="nobody">
           <Mark calm />
-          <p>PC의 캐릭터제작소에서 캐릭터를 고를 수 있어요</p>
+          <p>{tr('Choose a character in the character studio on your PC')}</p>
         </div>
       )}
     </div>
@@ -129,12 +131,9 @@ export function Subtitle({ voice, open }: { voice: Voice; open: () => void }) {
   if (!line) return null
   // Someone who only reads still sees the answer, even with subtitles off.
   if (style.subtitles === 'off' && !line.silent) return null
-  const foreign = style.language !== 'ko'
-  const main = foreign && style.subtitles === 'original' ? (line.original ?? line.text) : line.text
-  const under =
-    foreign && style.subtitles === 'both' && line.original !== line.text ? line.original : undefined
+  const { main, under } = subtitle(line, style)
   return (
-    <button className="subtitle" key={line.text} onClick={open} title="지난 대화">
+    <button className="subtitle" key={line.text} onClick={open} title={tr('Earlier talk')}>
       <span role="status">{unbroken(main)}</span>
       {under && (
         <small lang={style.language} aria-hidden="true">
@@ -166,7 +165,7 @@ export function AskCard({
       <div className="choices">
         {here && (
           <button className="here" onClick={here}>
-            여기서 하기
+            {tr('Do it here')}
           </button>
         )}
         {ask.options.map((o) => (
@@ -181,17 +180,18 @@ export function AskCard({
 
 /** Whether something of the person's own may go to the model she thinks with. */
 function Permit({ request: { frame, status, decide } }: { request: ReadRequest }) {
-  if (status === 'expired') return null
   const [model] = frame.provider.split(' · ')
   return (
-    <div className="card ask" role="group" aria-label="보여 줄까요?" aria-busy={status === 'sending'}>
+    <div className="card ask" role="group" aria-label={tr('Show it?')} aria-busy={status === 'sending'}>
       <small>{frame.subject}</small>
-      <b>{model}에 보여 줄까요?</b>
-      {status === 'failed' && <small role="alert">전하지 못했어요. 다시 골라 주세요.</small>}
+      <b>{tr('Show it to {model}?', { model })}</b>
+      {status === 'failed' && (
+        <small role="alert">{tr("Couldn't pass it on. Please choose again.")}</small>
+      )}
       <div className="choices">
-        <button onClick={() => decide('once')}>이번만</button>
-        <button onClick={() => decide('allow')}>앞으로도</button>
-        <button onClick={() => decide('skip')}>아니요</button>
+        <button onClick={() => decide('once')}>{tr('Just this once')}</button>
+        <button onClick={() => decide('allow')}>{tr('From now on too')}</button>
+        <button onClick={() => decide('skip')}>{tr('No')}</button>
       </div>
     </div>
   )
@@ -199,7 +199,7 @@ function Permit({ request: { frame, status, decide } }: { request: ReadRequest }
 
 export function Steps({ steps: all }: { steps: Turn['steps'] }) {
   return (
-    <ol aria-label="지금까지 한 일">
+    <ol aria-label={tr('What was done so far')}>
       {all.slice(-7).map((s) => {
         const Icon = steps[s.kind]
         return (
@@ -226,7 +226,7 @@ export function Working({ turn, stop }: { turn: Turn; stop: () => void }) {
           role="status"
           disabled={!step}
           aria-expanded={step ? all : undefined}
-          aria-label={step ? undefined : '생각하고 있어요'}
+          aria-label={step ? undefined : tr('Thinking about it')}
           onClick={() => show(!all)}
         >
           {Icon ? (
@@ -243,7 +243,7 @@ export function Working({ turn, stop }: { turn: Turn; stop: () => void }) {
             </span>
           )}
         </button>
-        <button className="stop" aria-label="그만" onClick={stop}>
+        <button className="stop" aria-label={tr('Stop here')} onClick={stop}>
           <Square />
         </button>
       </div>
@@ -275,7 +275,7 @@ function HandCard({ hand }: { hand: HandNow }) {
   return (
     <button
       className="sight"
-      aria-label={hand.title + ', 크게 보기'}
+      aria-label={tr('{title}, view larger', { title: hand.title })}
       onClick={() => push({ at: 'hand' })}
     >
       <HandSight
@@ -307,18 +307,18 @@ export function Words({
   const { turn, answer, unsent } = talk
   const hand = route.pages.at(-1)?.at === 'hand' ? undefined : turn?.hand
   const ask = quiet ? undefined : turn?.asks[0]
-  const open = requests.find((r) => r.status !== 'expired')
+  const open = requests[0]
   const problem = voice.ears.problem
   const reasons: Record<string, string> = {
-    lost: '답을 받지 못했어요.',
-    companion_unavailable: 'PC에서 아이보의 두뇌를 먼저 연결해 주세요.'
+    lost: tr('Got no answer.'),
+    companion_unavailable: tr("Connect Aibo's brain on the PC first.")
   }
   const fault = unsent
     ? network === 'online' && talk.linked
-      ? '보내지 못했어요.'
-      : '연결되면 보낼게요.'
+      ? tr("Couldn't send it.")
+      : tr('It goes out once connected.')
     : answer?.failed
-      ? (reasons[answer.failed] ?? '하지 못했어요.')
+      ? (reasons[answer.failed] ?? tr("That didn't work."))
       : undefined
   return (
     <div className="words">
@@ -338,8 +338,8 @@ export function Words({
       {fault && (
         <div className="fault" role="alert">
           <span>{fault}</span>
-          {unsent && <button onClick={talk.resend}>다시 보내기</button>}
-          <button aria-label="닫기" onClick={talk.forget}>
+          {unsent && <button onClick={talk.resend}>{tr('Send again')}</button>}
+          <button aria-label={tr('Close')} onClick={talk.forget}>
             <X />
           </button>
         </div>
@@ -348,8 +348,8 @@ export function Words({
         <div className="fault" role="alert">
           <span>
             {problem === 'permission'
-              ? '마이크를 쓸 수 없어요. 설정에서 허용해 주세요.'
-              : '방금 말을 받아쓰지 못했어요.'}
+              ? tr("Can't use the microphone. Allow it in the settings.")
+              : tr("Couldn't make out what you just said.")}
           </span>
         </div>
       )}
@@ -377,7 +377,7 @@ export function Capsule({
   const { ears, listening, microphone, performance } = voice
   const waiting = files.some((f) => !f.card && !f.failed)
   const ready = !!text.trim() || files.some((f) => f.card)
-  const name = character?.manifest.displayName ?? '아이보'
+  const name = character?.manifest.displayName ?? tr('Aibo')
   useEffect(() => {
     const box = input.current
     if (!box) return
@@ -388,7 +388,7 @@ export function Capsule({
     if (!ready || waiting) return
     performance.clear()
     const ids = files.flatMap((f) => (f.card ? [f.card] : []))
-    say(text.trim() || '이거 봐 줘', {
+    say(text.trim() || tr('Look at this'), {
       label: '',
       ...subject,
       ...(ids.length ? { subject: undefined, ids: [...(subject?.ids ?? []), ...ids] } : {})
@@ -437,7 +437,7 @@ export function Capsule({
             >
               {f.picture ? <img src={f.picture} alt={f.name} /> : <span>{f.name}</span>}
               <button
-                aria-label={f.name + ' 빼기'}
+                aria-label={tr('Leave out {name}', { name: f.name })}
                 onClick={() => {
                   if (f.picture) URL.revokeObjectURL(f.picture)
                   attach((all) => all.filter((x) => x.id !== f.id))
@@ -468,7 +468,7 @@ export function Capsule({
         <button
           type="button"
           className="round"
-          aria-label="사진이나 파일 보여 주기"
+          aria-label={tr('Show a photo or file')}
           disabled={!projectId}
           onClick={() => picker.current?.click()}
         >
@@ -478,15 +478,15 @@ export function Capsule({
           ref={input}
           rows={1}
           value={text}
-          aria-label={name + '에게 말하기'}
+          aria-label={tr('Talk to {name}', { name })}
           placeholder={
             listening
               ? ears.state === 'opening'
-                ? '마이크 켜는 중'
-                : '듣고 있어요'
+                ? tr('Turning on the microphone')
+                : tr('Listening')
               : subject?.label
-                ? subject.label + '에 대해 말하기'
-                : '말 걸기'
+                ? tr('Talk about {label}', { label: subject.label })
+                : tr('Say something')
           }
           enterKeyHint="send"
           onChange={(e) => write(e.target.value)}
@@ -502,14 +502,14 @@ export function Capsule({
           }}
         />
         {ready ? (
-          <button className="round send" aria-label="보내기" disabled={waiting}>
+          <button className="round send" aria-label={tr('Send')} disabled={waiting}>
             <ArrowUp />
           </button>
         ) : (
           <button
             type="button"
             className="round mic"
-            aria-label={listening ? '마이크 끄기' : '마이크 켜기'}
+            aria-label={listening ? tr('Turn microphone off') : tr('Turn microphone on')}
             aria-pressed={listening}
             ref={ears.level as RefObject<HTMLButtonElement | null>}
             style={{ '--level': 0 } as CSSProperties}

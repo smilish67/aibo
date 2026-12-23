@@ -19,6 +19,7 @@ import {
   Tags
 } from 'lucide-react'
 import { StateGroup } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { levels } from './level.tsx'
 import { person, stamp, type Person } from '../shared.tsx'
 import { Pop, usePlane } from './context.tsx'
@@ -67,8 +68,8 @@ export function Multi({
       {items.length > 6 && (
         <input
           type="search"
-          placeholder="검색"
-          aria-label="항목 검색"
+          placeholder={tr('Search')}
+          aria-label={tr('Search items')}
           value={filter}
           onChange={(e) => set(e.target.value)}
         />
@@ -84,7 +85,7 @@ export function Multi({
           {values.includes(x.id) && <Check />}
         </button>
       ))}
-      {!filtered.length && <small>선택할 항목이 없어요.</small>}
+      {!filtered.length && <small>{tr('Nothing to choose from.')}</small>}
     </div>
   )
 }
@@ -106,8 +107,8 @@ export function Property({ row: r, name, detail = false }: { row: Row; name: Pro
         {next && !disabled ? (
           <button
             type="button"
-            title={next.name + ' 상태로 전환'}
-            aria-label={r.issueKey + ' ' + next.name + ' 상태로 전환'}
+            title={tr('Change to {name}', { name: next.name })}
+            aria-label={tr('Change {issueKey} to {name}', { issueKey: r.issueKey, name: next.name })}
             onClick={() => void patch(r, { stateId: next.id })}
           >
             <Icon style={{ color: state?.color }} />
@@ -153,12 +154,12 @@ export function Property({ row: r, name, detail = false }: { row: Row; name: Pro
     const late =
       name === 'dueDate' && value && value < day() && !['completed', 'cancelled'].includes(group)
     return (
-      <label className="pl-date" title={title + ' ' + (value ?? '없음')} data-late={!!late}>
+      <label className="pl-date" title={title + ' ' + (value ?? tr('None'))} data-late={!!late}>
         <CalendarDays />
         {value ? (
           <span>{detail ? value : value.slice(5).replace('-', '/')}</span>
         ) : (
-          detail && <span>미지정</span>
+          detail && <span>{tr('Not set')}</span>
         )}
         <input
           type="date"
@@ -186,7 +187,7 @@ export function Property({ row: r, name, detail = false }: { row: Row; name: Pro
         aria-label={title}
         onChange={(e) => void patch(r, { [field]: e.target.value || null })}
       >
-        <option value="">{propNames[name]} 없음</option>
+        <option value="">{tr('No {propNames}', { propNames: propNames[name] })}</option>
         <Options items={name === 'module' ? lib.modules : lib.cycles} />
       </select>
     )
@@ -213,7 +214,7 @@ export function Property({ row: r, name, detail = false }: { row: Row; name: Pro
       {!detail && values.length > 2 && <small>+{values.length - 2}</small>}
     </>
   ) : detail ? (
-    <span>{isLabel ? '없음' : '미지정'}</span>
+    <span>{isLabel ? tr('None') : tr('Not set')}</span>
   ) : isLabel ? (
     <Tags />
   ) : (
@@ -262,7 +263,11 @@ export function seed(row: Row): Patch {
 export function Actions({ row: r }: { row: Row }) {
   const { edit, open, canWrite, copy, link, patch, removeIssue, moving } = usePlane()
   return (
-    <Pop label={r.issueKey + ' 더 보기'} trigger={<Ellipsis />} className="pl-actions">
+    <Pop
+      label={tr('More for {issueKey}', { issueKey: r.issueKey })}
+      trigger={<Ellipsis />}
+      className="pl-actions"
+    >
       {(close) => (
         <>
           <button
@@ -272,7 +277,7 @@ export function Actions({ row: r }: { row: Row }) {
             }}
           >
             <ExternalLink />
-            상세 페이지 열기
+            {tr('Open as a page')}
           </button>
           <button
             onClick={() => {
@@ -281,7 +286,7 @@ export function Actions({ row: r }: { row: Row }) {
             }}
           >
             <Link2 />
-            링크 복사
+            {tr('Copy link')}
           </button>
           <button
             onClick={() => {
@@ -290,7 +295,7 @@ export function Actions({ row: r }: { row: Row }) {
             }}
           >
             <Copy />
-            식별번호 복사
+            {tr('Copy number')}
           </button>
           {canWrite && (
             <>
@@ -302,7 +307,7 @@ export function Actions({ row: r }: { row: Row }) {
                   }}
                 >
                   <Pencil />
-                  이슈 수정
+                  {tr('Edit issue')}
                 </button>
               )}
               <button
@@ -310,12 +315,12 @@ export function Actions({ row: r }: { row: Row }) {
                   close()
                   edit({
                     project: r.projectId,
-                    seed: { ...seed(r), title: '사본 · ' + r.title.slice(0, 250) }
+                    seed: { ...seed(r), title: tr('Copy · {title}', { title: r.title.slice(0, 250) }) }
                   })
                 }}
               >
                 <Copy />
-                사본 만들기
+                {tr('Make a copy')}
               </button>
               <button
                 onClick={() => {
@@ -326,12 +331,12 @@ export function Actions({ row: r }: { row: Row }) {
                 {r.archivedAt ? (
                   <>
                     <ArchiveRestore />
-                    복원
+                    {tr('Restore')}
                   </>
                 ) : (
                   <>
                     <Archive />
-                    보관
+                    {tr('Archive')}
                   </>
                 )}
               </button>
@@ -344,7 +349,7 @@ export function Actions({ row: r }: { row: Row }) {
                 }}
               >
                 <Trash2 />
-                삭제
+                {tr('Delete')}
               </button>
             </>
           )}

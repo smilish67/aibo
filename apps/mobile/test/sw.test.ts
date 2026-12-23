@@ -4,6 +4,7 @@ import { test } from 'node:test'
 
 const source = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
 const home = 'https://pc.example/mobile/'
+const books = { ko: './assets/ko.js', ja: './assets/ja.js' }
 type Handler = (event: any) => void
 
 /** The worker of the app, with caches in memory and a network that can be taken away. */
@@ -16,6 +17,7 @@ function worker(shell = 'aibo-1', kept = new Map<string, Map<string, Response>>(
       match: async (r: Request | string) => files.get(key(r))?.clone(),
       put: async (r: Request | string, value: Response) => void files.set(key(r), value),
       delete: async (r: Request | string) => files.delete(key(r)),
+      add: async (path: string) => void files.set(key(path), await net(new Request(key(path)))),
       addAll: async (list: string[]) => {
         for (const path of list) files.set(key(path), await net(new Request(key(path))))
       }
@@ -57,7 +59,7 @@ function worker(shell = 'aibo-1', kept = new Map<string, Map<string, Response>>(
   }
   Function(
     ...['self', 'caches', 'fetch', 'location', 'navigator'],
-    `const shell = ${JSON.stringify(shell)}, assets = ['./', './assets/app.js']\n${source}`
+    `const shell = ${JSON.stringify(shell)}, assets = ['./', './assets/app.js'], books = ${JSON.stringify(books)}\n${source}`
   )(self, caches, net, { origin: 'https://pc.example' }, navigator)
   const fire = async (name: string, event: object) => {
     const work: Promise<unknown>[] = []
@@ -98,6 +100,33 @@ test('the app opens without the PC, and is fresh when the PC is there', async ()
   // The PC answers, but Aibo is not running there.
   w.answers(() => new Response('bad gateway', { status: 502 }))
   assert.equal(await (await w.get('./', 'navigate'))!.text(), 'new ' + home)
+})
+
+test('without the PC it still speaks the language that was chosen, also after a change', async () => {
+  const w = worker()
+  let lang = 'ko'
+  w.answers((r) => {
+    const { pathname } = new URL(r.url)
+    if (!pathname.endsWith('/')) return new Response(pathname)
+    return new Response(`<html lang="${lang}"><script src="./assets/app.js"></script>`)
+  })
+  await w.fire('install', {})
+  const kept = () => [...w.kept.get('aibo-1')!.keys()].map((url) => url.replace(home, './')).sort()
+  assert.deepEqual(kept(), ['./', './assets/app.js', './assets/ko.js'], 'and only that one')
+
+  // The page comes anew after a change, and asks for its own words.
+  lang = 'ja'
+  await w.get('./', 'navigate')
+  await w.get('./assets/ja.js')
+  w.answers(() => Promise.reject(Error('no network')))
+  assert.match(await (await w.get('./', 'navigate'))!.text(), /lang="ja"/)
+  assert.equal(await (await w.get('./assets/ja.js'))!.text(), '/mobile/assets/ja.js')
+
+  // A page of a newer app waits for that app, or it would ask for files nobody has kept.
+  w.answers(() => new Response('<html lang="en"><script src="./assets/newer.js"></script>'))
+  await w.get('./', 'navigate')
+  w.answers(() => Promise.reject(Error('no network')))
+  assert.match(await (await w.get('./', 'navigate'))!.text(), /lang="ja"/)
 })
 
 test('a new version leaves nothing of the old one', async () => {

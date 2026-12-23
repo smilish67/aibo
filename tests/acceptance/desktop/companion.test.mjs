@@ -200,7 +200,7 @@ test('Brief conversation, a personal comparison on the canvas, real source navig
   const env = await scripted(
     t,
     [
-      { name: 'review', args: { source: 'selection', format: 'report', layout: 'table' } },
+      { name: 'review', args: { source: 'selection', format: 'report' } },
       { name: 'reopen', args: { target: 'recent' } }
     ],
     [

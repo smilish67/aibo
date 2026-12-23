@@ -91,7 +91,10 @@ export function onlookers() {
         say(opening(turn)(device))
         for (const frame of turn.steps.values()) say(frame)
         if (turn.hand) say(turn.hand)
-        for (const ask of asked.values()) if (ask.id === turn.id) say(ask.frame)
+        // The same number may stand in another project.
+        for (const ask of asked.values())
+          if (ask.id === turn.id && ask.projectId === turn.projectId && ask.userId === turn.userId)
+            say(ask.frame)
         // Said while nobody was here. It is read, not spoken again.
         if (turn.said?.type === 'speak') say({ ...turn.said, late: true })
       }

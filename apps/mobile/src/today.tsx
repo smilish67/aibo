@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Bell, CircleCheck, ShieldCheck, X } from 'lucide-react'
 import { post, type ShellProps } from '@aibo/client'
 import type { Issue } from '@aibo/protocol'
+import { locale, tr } from '@aibo/words'
 import { failure, useHost, useRead, type Read, type Session } from './host'
 import { dueNow, IssueRow, useIssueData } from './issues'
 import { allowNotices, noticesPossible } from './notices'
@@ -49,7 +50,7 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
   const soon = issues.list?.filter((i) => dueNow(i, issues, user.id)) ?? none
   const next = agenda.data?.items.find((e) => e.start.length > 10 && Date.parse(e.start) > Date.now())
   const clock = (iso: string) =>
-    new Date(iso).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })
+    new Date(iso).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
   const today = {
     asks,
     approvals,
@@ -94,7 +95,7 @@ function Code({ code, reload }: { code: Code; reload: () => void }) {
         set(true)
         void run(
           () => client.request('/api/auth/2fa/' + encodeURIComponent(code.id), post({ code: value })),
-          '인증번호를 전했어요.'
+          tr('The code was passed on.')
         ).then(() => {
           set(false)
           reload()
@@ -103,7 +104,7 @@ function Code({ code, reload }: { code: Code; reload: () => void }) {
     >
       <b>{code.label}</b>
       <input
-        aria-label="인증번호"
+        aria-label={tr('Sign-in code')}
         inputMode="numeric"
         autoComplete="one-time-code"
         pattern="[0-9]{6}"
@@ -130,21 +131,25 @@ function Notices() {
   return (
     <div className="card row">
       <Bell />
-      <b>자리를 비우면 폰으로 알려드릴까요?</b>
+      <b>{tr("Shall your phone tell you when you're away?")}</b>
       <button
         onClick={() =>
           void allowNotices(client).then(
             (on) => {
-              notify(on ? '이제 답과 질문을 알려드릴게요.' : '아이폰 설정에서 알림을 켤 수 있어요.')
+              notify(
+                on
+                  ? tr("You'll hear about answers and questions from now on.")
+                  : tr("Turn notifications on in the iPhone's Settings.")
+              )
               hide(true)
             },
             (e) => notify(failure(e))
           )
         }
       >
-        켜기
+        {tr('Turn on')}
       </button>
-      <button className="icon" aria-label="알림 안내 닫기" onClick={never}>
+      <button className="icon" aria-label={tr('Close the hint about notifications')} onClick={never}>
         <X />
       </button>
     </div>
@@ -175,7 +180,7 @@ export function Today({
     settle(id)
     const done = await run(
       () => client.request(root + '/approvals/' + encodeURIComponent(id), post({ decision })),
-      decision === 'approve' ? '허용했어요.' : '거절했어요.'
+      decision === 'approve' ? tr('Allowed.') : tr('Declined.')
     )
     if (!done) reopen(id)
     t.approvals.reload()
@@ -205,12 +210,12 @@ export function Today({
       {pending.map((a) => (
         <div className="card ask" key={a.id} role="group" aria-label={a.label}>
           <small>
-            <ShieldCheck /> {nameOf(a.projectId) ?? '확인이 필요해요'}
+            <ShieldCheck /> {nameOf(a.projectId) ?? tr('Needs your OK')}
           </small>
           <b>{a.label}</b>
           <div className="choices">
-            <button onClick={() => void decide(a.id, 'approve')}>허용</button>
-            <button onClick={() => void decide(a.id, 'reject')}>거절</button>
+            <button onClick={() => void decide(a.id, 'approve')}>{tr('Allow')}</button>
+            <button onClick={() => void decide(a.id, 'reject')}>{tr('Decline')}</button>
           </div>
         </div>
       ))}
@@ -218,7 +223,7 @@ export function Today({
         <Code key={c.id} code={c} reload={t.codes.reload} />
       ))}
       {!!t.blocked.length && (
-        <section aria-label="답을 기다리는 세션">
+        <section aria-label={tr('Sessions waiting for an answer')}>
           {t.blocked.map((s) => (
             <SessionRow key={s.id} session={s} />
           ))}
@@ -226,14 +231,14 @@ export function Today({
       )}
       {question && (
         <div className="card ask" role="group" aria-label={question.text}>
-          <small>밤사이 생각해 봤어요</small>
+          <small>{tr('Thought about it overnight')}</small>
           <b>{question.text}</b>
           {question.body && <p>{question.body}</p>}
           <div className="choices">
             {(
               [
-                ['accept', '네, 늘 그렇게'],
-                ['dismiss', '아니요']
+                ['accept', tr('Yes, always')],
+                ['dismiss', tr('No')]
               ] as const
             ).map(([decision, label]) => (
               <button
@@ -254,10 +259,10 @@ export function Today({
       )}
       {!!events.length && (
         <section>
-          <h2>일정</h2>
+          <h2>{tr('Calendar')}</h2>
           {events.map((e) => (
             <div className="line" key={e.id}>
-              <time>{e.start.length === 10 ? '종일' : t.clock(e.start)}</time>
+              <time>{e.start.length === 10 ? tr('All day') : t.clock(e.start)}</time>
               <span>{e.title}</span>
             </div>
           ))}
@@ -265,7 +270,7 @@ export function Today({
       )}
       {!!soon.length && (
         <section>
-          <h2>마감</h2>
+          <h2>{tr('Due')}</h2>
           {soon.map((i: Issue) => (
             <IssueRow key={i.id} issue={i} data={t.issues} />
           ))}
@@ -273,14 +278,14 @@ export function Today({
       )}
       {!!t.finished.length && (
         <section>
-          <h2>끝난 작업</h2>
+          <h2>{tr('Finished work')}</h2>
           {t.finished.slice(0, 5).map((s) => (
             <SessionRow key={s.id} session={s} />
           ))}
         </section>
       )}
       {!known ? (
-        <div className="waiting" role="status" aria-label="불러오는 중" />
+        <div className="waiting" role="status" aria-label={tr('Loading')} />
       ) : (
         !waits &&
         !events.length &&
@@ -288,13 +293,13 @@ export function Today({
         !t.finished.length && (
           <div className="empty">
             <CircleCheck />
-            지금 확인할 건 없어요
+            {tr('Nothing needs you right now')}
           </div>
         )
       )}
       {!!t.tools.length && (
         <section>
-          <h2>전역 앱</h2>
+          <h2>{tr('Apps')}</h2>
           {t.tools.map((tool) => (
             <ToolRow key={tool.id} tool={tool} />
           ))}

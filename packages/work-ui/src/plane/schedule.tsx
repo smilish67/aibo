@@ -9,12 +9,13 @@
  */
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from 'lucide-react'
+import { locale, tr } from '@aibo/words'
 import { usePlane } from './context.tsx'
 import { day, handleSortOrder, plusDays, type Row } from './model.ts'
 import { OpenRow } from './list.tsx'
 import { QuickAdd } from './create.tsx'
 
-const weekdays = ['일', '월', '화', '수', '목', '금', '토']
+const weekdays = [tr('Sun'), tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat')]
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
 function mondayOffset(iso: string) {
   return (new Date(iso).getUTCDay() + 6) % 7
@@ -44,7 +45,7 @@ export function Calendar() {
     setDrag(undefined)
     if (!drag || drag.dueDate === destinationDate) return
     if (drag.startDate && days(drag.startDate, destinationDate) < 0) {
-      setError('마감일은 시작일보다 빠를 수 없어요.')
+      setError(tr("The due date can't be before the start date."))
       return
     }
     void patch(drag, { dueDate: destinationDate })
@@ -73,24 +74,27 @@ export function Calendar() {
   return (
     <>
       <div className="pl-dates">
-        <button aria-label="이전 기간" onClick={() => step(-1)}>
+        <button aria-label={tr('Earlier')} onClick={() => step(-1)}>
           <ChevronLeft />
         </button>
         <strong>
           {week
             ? start + ' – ' + plusDays(start, 6).slice(5)
-            : focus.slice(0, 4) + '년 ' + Number(focus.slice(5, 7)) + '월'}
+            : new Date(focus + 'T00:00').toLocaleDateString(locale(), {
+                year: 'numeric',
+                month: 'long'
+              })}
         </strong>
-        <button aria-label="다음 기간" onClick={() => step(1)}>
+        <button aria-label={tr('Later')} onClick={() => step(1)}>
           <ChevronRight />
         </button>
-        <button onClick={() => setFocus(today)}>오늘</button>
-        <button onClick={() => toggle(!week)}>{week ? '월간' : '주간'}</button>
+        <button onClick={() => setFocus(today)}>{tr('Today')}</button>
+        <button onClick={() => toggle(!week)}>{week ? tr('Month') : tr('Week')}</button>
       </div>
       <div className="aw-scroll">
         {byDay.has('') && (
           <div className="pl-unscheduled">
-            <small>마감일 없음</small>
+            <small>{tr('No due date')}</small>
             {byDay.get('')?.map(card)}
           </div>
         )}
@@ -122,7 +126,7 @@ export function Calendar() {
                   <time>{Number(iso.slice(8))}</time>
                   {canWrite && project && (
                     <button
-                      aria-label={iso + ' 이슈 추가'}
+                      aria-label={tr('Add an issue on {iso}', { iso })}
                       onClick={() => edit({ project, seed: { dueDate: iso } })}
                     >
                       <Plus />
@@ -176,7 +180,7 @@ function GanttTrack({
         disabled={!enabled}
         data-handle={edge}
         aria-label={row.issueKey + ' ' + label}
-        title={range + ' · 방향키로 조정'}
+        title={tr('{range} · arrow keys adjust it', { range })}
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
             e.preventDefault()
@@ -219,9 +223,9 @@ function GanttTrack({
                 backgroundColor: opt.states.get(row.stateId)?.color
               }}
             >
-              {control('start', '시작일 조정')}
-              {control('move', '일정 이동')}
-              {control('end', '마감일 조정')}
+              {control('start', tr('Change start date'))}
+              {control('move', tr('Move dates'))}
+              {control('end', tr('Change due date'))}
               {drag && <output>{range}</output>}
             </div>
           )
@@ -238,7 +242,7 @@ function GanttTrack({
                 void patch(row, { startDate: d, dueDate: plusDays(d, 1) })
               }}
             >
-              ＋ 일정 추가
+              {tr('＋ Add dates')}
             </button>
           )}
     </div>
@@ -255,22 +259,24 @@ export function Gantt() {
   return (
     <>
       <div className="pl-dates">
-        <button aria-label="이전 주" onClick={() => set(plusDays(start, -7))}>
+        <button aria-label={tr('Previous week')} onClick={() => set(plusDays(start, -7))}>
           <ChevronLeft />
         </button>
         <input
           type="date"
-          aria-label="간트 시작일"
+          aria-label={tr('First day shown')}
           value={start}
           onChange={(e) => {
             if (e.target.value) set(e.target.value)
           }}
         />
-        <button aria-label="다음 주" onClick={() => set(plusDays(start, 7))}>
+        <button aria-label={tr('Next week§calendar')} onClick={() => set(plusDays(start, 7))}>
           <ChevronRight />
         </button>
-        <button onClick={() => set(plusDays(today, -3))}>오늘</button>
-        <button onClick={() => zoom(unit === 38 ? 24 : 38)}>{unit === 38 ? '축소' : '확대'}</button>
+        <button onClick={() => set(plusDays(today, -3))}>{tr('Today')}</button>
+        <button onClick={() => zoom(unit === 38 ? 24 : 38)}>
+          {unit === 38 ? tr('Zoom out') : tr('Zoom in')}
+        </button>
       </div>
       <div className="aw-scroll">
         <div
@@ -278,7 +284,7 @@ export function Gantt() {
           style={{ '--unit': unit + 'px', '--days': count } as React.CSSProperties}
         >
           <div className="pl-scale">
-            <strong>이슈</strong>
+            <strong>{tr('Issues')}</strong>
             {Array.from({ length: count }, (_, idx) => {
               const iso = plusDays(start, idx)
               return (
@@ -319,7 +325,7 @@ export function Gantt() {
                 {reorder && !row.archivedAt && (
                   <span
                     draggable
-                    title="행 순서 변경"
+                    title={tr('Change row order')}
                     onDragStart={(e) => {
                       e.dataTransfer.setData('text/plain', row.id)
                       move(row)
@@ -332,7 +338,7 @@ export function Gantt() {
                 <OpenRow row={row} />
                 {(row.startDate || row.dueDate) && (
                   <button
-                    aria-label={row.issueKey + ' 일정으로 이동'}
+                    aria-label={tr('Go to the dates of {issueKey}', { issueKey: row.issueKey })}
                     onClick={(e) => {
                       e.currentTarget.closest('.aw-scroll')?.scrollTo({ left: 0 })
                       set(plusDays(row.startDate ?? row.dueDate!, -2))

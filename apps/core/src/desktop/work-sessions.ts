@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { join } from 'node:path'
 import { z } from 'zod'
 import { AgentChoice, Id, Label, type Tab } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
@@ -115,8 +116,7 @@ export type Scene =
   | { type: 'exit'; exitCode: number }
   | { type: 'moved' | 'stopped' | 'error' }
 
-export const agentNames: Record<Agent, string> = {
-  shell: '터미널',
+const agentNames: Record<Exclude<Agent, 'shell'>, string> = {
   agy: 'AGY',
   codex: 'Codex',
   gemini: 'Gemini CLI',
@@ -124,6 +124,7 @@ export const agentNames: Record<Agent, string> = {
   copilot: 'Copilot',
   claude: 'Claude Code'
 }
+export const agentName = (agent: Agent) => (agent === 'shell' ? tr('Terminal') : agentNames[agent])
 // What the programs call themselves in their status reports.
 const apps: Record<string, Agent> = {
   antigravity: 'agy',
@@ -198,6 +199,8 @@ async function build(ctx: Context, pc: Pc) {
   /** Conversation numbers handed to an agent that has not used them yet. */
   const planned = new Map<string, string>()
   const resumed = new Map<string, number>()
+  /** What Aibo fetched last from each, in case it can't tell it after all. */
+  const fetched = new Map<string, NonNullable<Kept['news']>>()
   /** Sessions shown by a tab. A session started by Aibo has none until someone looks. */
   const shown = new Set<string>()
   for (const file of await readdir(folder)) {
@@ -237,12 +240,14 @@ async function build(ctx: Context, pc: Pc) {
     if ((s.inside ?? s.agent) === 'shell') return
     const what =
       s.state === 'done'
-        ? '끝났어요'
+        ? tr("It's finished")
         : s.state === 'error'
-          ? '문제가 생겨 멈췄어요'
-          : { permission: '확인이 필요해요', question: '물어볼 것이 있어요', auth: '로그인이 필요해요' }[
-              s.kind ?? 'permission'
-            ]
+          ? tr('Something went wrong and it stopped')
+          : {
+              permission: tr('Needs your OK'),
+              question: tr('It has a question'),
+              auth: tr('It needs a login')
+            }[s.kind ?? 'permission']
     pc.send({ op: 'notice', target: targetOf(s), title: titleOf(s), body: s.say ?? what, what })
     void phoneAccess(ctx)?.notify(s.userId, {
       title: titleOf(s),
@@ -285,7 +290,7 @@ async function build(ctx: Context, pc: Pc) {
   const targetOf = (s: Kept) => ({ projectId: s.projectId, areaId: s.areaId, tabId: s.id })
 
   function titleOf(s: Kept) {
-    return s.name ?? s.title ?? s.first ?? agentNames[s.inside ?? s.agent]
+    return s.name ?? s.title ?? s.first ?? agentName(s.inside ?? s.agent)
   }
   function view(s: Kept): WorkSession {
     const { progress, parts = [] } = live.get(s.id) ?? {}
@@ -353,7 +358,11 @@ async function build(ctx: Context, pc: Pc) {
     }
     s.state = change.state
     s.kind = change.kind
-    s.say = change.say ? line(change.say, 400) : change.state === before ? s.say : undefined
+    s.say = change.say
+      ? line(change.say, 400)
+      : change.state === before || !change.alive
+        ? s.say
+        : undefined
     s.used ||= change.used
     if (change.title) s.title = line(change.title, 120)
     else if ((s.inside ?? s.agent) === 'claude' && change.heading) {
@@ -679,12 +688,25 @@ async function build(ctx: Context, pc: Pc) {
         (s) => s.news && s.userId === a.user.id && s.projectId === p && s.areaId === area
       )
       const told = fresh.map((s) => ({ ...view(s), news: s.news! }))
+      // All at once, before anything waits: another window may ask at the same moment.
       for (const s of fresh) {
         s.news = undefined
-        await save(s)
+        fetched.set(s.id, told.find((x) => x.id === s.id)!.news)
       }
+      for (const s of fresh) await save(s)
       if (told.length) news()
       return told
+    },
+    /** They were fetched and never told. */
+    async again(a: Actor, ids: string[]) {
+      for (const id of ids) {
+        const s = all.get(id)
+        const last = fetched.get(id)
+        if (!s || !last || s.userId !== a.user.id || s.news || s.asked) continue
+        s.news = last
+        await save(s)
+      }
+      news()
     },
     settled: () => writing
   }

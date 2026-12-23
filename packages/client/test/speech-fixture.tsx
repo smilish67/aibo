@@ -1,3 +1,4 @@
+import '@aibo/words/test/page'
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useSpeech } from '../src/speech.ts'

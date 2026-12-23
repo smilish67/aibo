@@ -450,9 +450,10 @@ test('private material, credentials, invalid model decisions and offline turns f
   assert.doesNotMatch(reply.contentMd, /개인 대화|가림|@/)
   const root = await send('일정 협의')
   for (const raw of [
-    'token=hidden',
+    'token=hunter2',
     '인증번호 １２３４５６',
     'https://example.invalid',
+    'https://example.invalid/?token=hunter2',
     'person@example.invalid'
   ]) {
     const result = await ask(root.id, '@아이보 ' + raw)
@@ -545,7 +546,7 @@ test('project reads exclude promoted copies, other projects, descriptions, unsaf
   const create = (title: string) =>
     api('/projects/' + p + '/issues', { title, descriptionMd: '본문 제외', dueDate: '2026-12-23' })
   const active = await create('현재 작업')
-  await create('token=hidden')
+  await create('token=hunter2')
   const deleted = await create('휴지통')
   await api('/issues/' + deleted.id, undefined, 'DELETE')
   for (const workspace of [w, randomUUID()]) {
@@ -571,7 +572,7 @@ test('project reads exclude promoted copies, other projects, descriptions, unsaf
   assert.equal(rows.length, 1)
   assert.equal(rows[0].key, active.issueKey)
   assert.equal(rows[0].due, '2026-12-23')
-  assert.doesNotMatch(evidence(), /다른 범위|본문 제외|이전 대화|hidden|휴지통|원본/)
+  assert.doesNotMatch(evidence(), /다른 범위|본문 제외|이전 대화|hunter2|휴지통|원본/)
   await ask(root.id)
   assert.deepEqual(JSON.parse(evidence()).issues, [])
 })

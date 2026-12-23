@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Id, type BoardCard } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { access, audience, lockProject, projectRoot } from './access.ts'
@@ -40,13 +41,13 @@ export function installTrash(ctx: Context) {
       const title =
         r.card_type === 'live_ref' && data.refType !== 'window'
           ? data.refType === 'thread'
-            ? '스레드 링크'
+            ? tr('Link to a thread')
             : data.refType === 'issue'
-              ? '이슈 링크'
-              : 'Google Drive 링크'
+              ? tr('Link to an issue')
+              : tr('Link to Google Drive')
           : typeof data.title === 'string' && data.title.trim()
             ? data.title.slice(0, 255)
-            : '제목 없음'
+            : tr('Untitled')
       return { id: r.id, revision: r.revision, cardType: r.card_type, title, removedAt: r.removed_at }
     })
   })
@@ -56,7 +57,7 @@ export function installTrash(ctx: Context) {
     if (versions.size !== items.length) fail(400, 'duplicate_card')
     const { actor, projectId } = await access(ctx, req, {
       action: 'document.edit',
-      label: restore ? '보드에서 복원' : '보드에서 삭제'
+      label: restore ? tr('Restore on the board') : tr('Delete from the board')
     })
     const rows = await moveCards(ctx, actor, projectId, [...versions.keys()], restore, versions)
     return rows.map(({ id, revision }) => ({ id, revision }))

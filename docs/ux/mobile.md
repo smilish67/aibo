@@ -1,54 +1,54 @@
-# 휴대폰의 아이보
+# Aibo on the phone
 
-아이폰 홈 화면에 두고 쓰는 앱이다. 열면 캐릭터가 화면 가득 서 있고, 말을 걸면 자막으로 답한다. 채팅창은 없다. 일은 PC에서 돌아가고, 휴대폰에서는 말하고 확인하고 이어서 시킨다.
+An app for the home screen of your iPhone. When you open it, the character fills the screen, and when you speak to it, it answers with subtitles. There is no chat window. The work runs on the PC; on the phone you talk, check and let it go on.
 
-## 아래 막대
+## The bar at the bottom
 
-| 자리 | 하는 일 |
-| --- | --- |
-| **오늘** | 내 답을 기다리는 것이 맨 위에 온다. 그 아래로 일정, 마감, 끝난 작업, 전역 앱이 이어진다. |
-| **이슈** | 찾고, 만들고, 상태와 기한을 바꾸고, 댓글을 남긴다. 설명의 체크리스트는 누르면 바로 표시된다. 아이보에게 바로 맡길 수 있다. |
-| **아이보** | 말하거나 쓴다. 사진과 PDF를 보여 주며 물을 수 있다. |
-| **작업** | PC의 터미널과 에이전트를 그대로 보고 입력한다. 새로 열거나 끝난 대화를 이어 갈 수도 있다. |
-| **프로젝트** | 캔버스에 놓인 문서, 조사, 뷰를 읽는다. |
+| Place       | What it does                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Today**   | What waits for your answer is at the top. Below come appointments, due dates, finished work and your apps.                                          |
+| **Issues**  | Find, make, change state and due date, comment. A checklist in the description is ticked with one touch. You can hand an issue to Aibo right there. |
+| **Aibo**    | Talk or type. Show a picture or a PDF and ask about it.                                                                                             |
+| **Work**    | See the terminals and agents of the PC as they are and type into them. Open a new one, or go on with a conversation that has ended.                 |
+| **Project** | Read the documents, research and views on the canvas.                                                                                               |
 
-채널, 기억, 지난 대화, 설정은 메뉴에 있다.
+Channels, memory, earlier talk and settings are in the menu.
 
-## 캔버스는 읽는 곳이 된다
+## The canvas becomes something to read
 
-작은 화면에서 카드를 끌고 확대하는 일은 하지 않는다. 대신 두 가지로 본다.
+Dragging and zooming cards doesn't belong on a small screen. There are two ways to look instead.
 
-- **최근**: 새로 바뀐 것부터 한 줄씩 나온다. 누르면 문서는 읽기 좋게, 조사는 지도에서 접힌 단계로, 뷰는 화면에 맞춰 열린다.
-- **지도**: 어디에 무엇이 놓였는지 한눈에 본다. 누르면 그것이 열린다.
+- **Recent** lists what changed, newest first, one line each. Touch one: a document opens in a form that is good to read, research as the steps of its map, a view in the width of the screen.
+- **Map** shows at a glance what lies where. Touch something and it opens.
 
-고치고 싶으면 열어 둔 채로 아이보에게 말한다. 아이보는 무엇을 보고 있는지 안다. 바뀐 뒤에는 위에 **되돌리기**가 잠깐 떠서, 한 번 누르면 그 부탁에서 바뀐 것이 모두 돌아온다.
+To change something, leave it open and tell Aibo. It knows what you are looking at. Afterwards **Undo** appears at the top for a moment, and one touch takes back everything that request changed.
 
-## PC의 웹과 프로그램
+## The web and programs of the PC
 
-밖에서 “장부 열어서 어제 저녁값 적어 줘”라고 하면 PC의 아이보가 한다. 아이보가 보고 있는 화면이 말풍선 아래에 나오고, 누르면 크게 보인다. **직접 하기**로 손가락으로 이어서 누르고 쓴다. 비밀번호는 여기서 내가 쓴다. 끝나면 **이어서 해 줘**를 누른다. [무엇을 묻는지](hands.md)
+Say “open the ledger and put in yesterday's dinner” from outside, and Aibo does it on the PC. The screen it is looking at appears under its speech bubble; touch it to see it large. With **Do it myself** you go on pressing and writing with your finger. Passwords are typed here by you. When you are done, press **Please go on**. [What it asks](hands.md)
 
-## PC와 한 자리에서
+## One place together with the PC
 
-- 휴대폰에서 부탁한 일은 PC의 아이보에게도 자막으로 보인다. 소리는 물어본 쪽에서만 난다.
-- 아이폰은 화면을 한 번 누른 뒤부터 소리를 낸다. 그 전에는 자막만 나온다.
-- 앱을 열면 PC가 목소리를 준비한다. 한동안 쓰지 않았다면 1분 가까이 걸릴 수 있다. 그동안에는 자막으로 바로 답하고, 준비되면 목소리가 이어진다.
-- 터미널은 한 번에 한 곳에서 본다. 휴대폰에서 열면 PC에는 **휴대폰에서 보고 있어요**가 뜨고, 내려놓으면 PC로 돌아온다.
-- 창을 닫아도 휴대폰이 연결되어 있으면 작업은 계속된다. 전원에 꽂혀 있는 동안 PC가 잠들지 않는다.
-- PC와 휴대폰 어디에서도 아이보를 보고 있지 않을 때만 알림이 온다. 답이 왔거나, 허락이 필요하거나, 맡긴 작업이 묻거나 끝났을 때다.
+- What you ask on the phone is also shown as subtitles by Aibo on the PC. Only the side that asked makes a sound.
+- An iPhone makes sounds only after the screen has been touched once. Until then there are only subtitles.
+- When you open the app, the PC gets the voice ready. After a long pause this can take close to a minute. Meanwhile it answers at once with subtitles, and the voice joins in when it is ready.
+- A terminal is watched in one place at a time. When you open it on the phone, the PC says so, and it goes back to the PC when you put it down.
+- Even if you close the window, the work goes on while a phone is connected. The PC doesn't fall asleep as long as it is plugged in.
+- A notification comes only when you are looking at Aibo neither on the PC nor on the phone: when there is an answer, when it needs your OK, or when work you gave away asks something or has ended.
 
-## 연결
+## Connecting
 
-PC의 **설정 → 휴대폰**에서 켜고 QR을 비춘다. 두 기기에 같은 계정의 [Tailscale](https://tailscale.com/docs/features/tailscale-serve)이 필요하다. 인터넷에 주소를 공개하지 않고, 내 기기끼리만 통하는 HTTPS 주소를 쓴다.
+Turn it on under **Settings → Phone** on the PC and point the camera at the QR code. Both devices need [Tailscale](https://tailscale.com/docs/features/tailscale-serve) with the same account. No address is opened to the internet; an HTTPS address is used that works only between your own devices.
 
-- QR은 한 번만 쓸 수 있고 30분 뒤 못 쓰게 된다. QR 없이 주소로 들어오면 두 화면의 번호를 PC에서 맞춰 본다.
-- 휴대폰의 요청은 PC 안의 별도 입구로만 들어온다. Tailscale이 알려 준 계정이 이 PC의 계정과 다르면 열리지 않는다.
-- 설정 목록에서 언제든 끊을 수 있다. 끄면 주소도 함께 사라진다.
-- 알림 내용은 그 휴대폰만 풀 수 있게 암호화해 보낸다.
+- The QR code works once and for 30 minutes. If you come with the address instead, you compare the number on both screens and confirm it on the PC.
+- Requests from the phone come in only through a door of their own on the PC. It doesn't open if the account that Tailscale names isn't the account of this PC.
+- You can disconnect a phone in the settings at any time. When you turn it off, the address disappears as well.
+- What stands in a notification is encrypted so that only that phone can read it.
 
-## 서버판에서
+## With a server
 
-계정으로 로그인하는 서버에서도 같은 앱이 열린다. 다만 PC의 터미널, 알림, 폴더에 쌓이는 기억은 PC판에만 있다.
+The same app opens on a server where you sign in with an account. The terminals of a PC, notifications and the memory in a folder exist only in the PC app.
 
-## 확인
+## Checking it
 
-`npm run test:mobile`이 앱을 새로 빌드해 아이폰 크기의 Chromium에서 짝짓기부터 오프라인까지 확인한다. PC 앱과 함께 쓰는 흐름은 `apps/desktop/native/test/local-phone.mjs`가 실제 Electron에서 확인한다. 실제 아이폰에서만 알 수 있는 것은 [확인 목록](../field.md)에 있다.
+`npm run test:mobile` builds the app and checks it in Chromium at the size of an iPhone, from pairing to being offline. How it works together with the PC app is checked by `apps/desktop/native/test/local-phone.mjs` in the real Electron. What only a real iPhone can show is on [a list of its own](../field.md).

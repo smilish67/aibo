@@ -73,7 +73,11 @@ function choices(node) {
 
 /** What the policy and the hand have to know of a thing. */
 function about(node, window) {
-  const kind = node.type === page && node.fixed ? 'text' : (kinds[node.type] ?? 'area')
+  const kind = node.date
+    ? 'date'
+    : node.type === page && node.fixed
+      ? 'text'
+      : (kinds[node.type] ?? 'area')
   const value = node.value ?? ''
   const [, , width = 0, height = 0] = node.box ?? []
   const [, , wide = 1, high = 1] = window?.box ?? []
@@ -88,7 +92,7 @@ function about(node, window) {
       : kind === 'textbox'
         ? secret({ label: node.name, id: node.id })
         : undefined,
-    writes: node.type === 50004 || node.type === page || node.type === combobox || node.text,
+    writes: node.date || node.type === 50004 || node.type === page || node.type === combobox || node.text,
     many: node.type === page || height > 34 * ((window?.scale ?? 1) || 1) || /\n/.test(value),
     /** How much of the window it takes up: what one writes a text in is large. */
     share: (width * height) / (wide * high),
@@ -122,7 +126,7 @@ function windowOutline(windows, number) {
     if (facts.secret) {
       kind = facts.secret
       state.push('only the user fills this in')
-    } else if (['textbox', 'combobox', 'number'].includes(kind)) {
+    } else if (['textbox', 'combobox', 'number', 'date'].includes(kind)) {
       const held = node.value ?? (node.number === undefined ? '' : String(node.number))
       if (kind === 'textbox' && long(held)) written = held
       else value = held.trim() ? JSON.stringify(cut(held, 300)) : 'empty'
@@ -157,6 +161,7 @@ function windowOutline(windows, number) {
   }
   function walk(node, window, depth = 0, parent) {
     const { type } = node
+    if (node.date) return control(node, window)
     if (skipped.has(type)) return
     const inside = (deeper = depth) => {
       // What one chooses a page with stands above the page.

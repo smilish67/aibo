@@ -10,6 +10,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessagesSquare, Plus, X } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { type Props, type Person, person, root, useData, useWork } from './shared.tsx'
 import { mentionsName, type Room, type Row } from './feed.ts'
 import { Context, type Workspace } from './chat/context.ts'
@@ -143,7 +144,7 @@ function Channels(p: ChannelProps) {
     if (sidebar || !restoreList.current) return
     restoreList.current = false
     const root = container.current
-    const opener = root?.querySelector<HTMLElement>('.bz-mobile[aria-label="대화 목록 열기"]')
+    const opener = root?.querySelector<HTMLElement>('.bz-mobile.bz-open')
     if (opener?.getClientRects().length) opener.focus({ preventScroll: true })
     else root?.querySelector<HTMLElement>('.bz-blank .bz-mobile')?.focus()
   }, [sidebar])
@@ -295,7 +296,11 @@ function Channels(p: ChannelProps) {
       session.remember(previous)
       link({ id: previous.id, projectId: previous.projectId, grant: grantKey(previous) })
       if (source === 'channel')
-        notify({ label: '이전 대화로 돌아왔어요. 방금 본 채널에 더 이상 접근할 수 없어요.' })
+        notify({
+          label: tr(
+            'Back in the earlier conversation. You can no longer open the channel you were just in.'
+          )
+        })
       p.onChannelLink?.(previous.id, !w.scope)
     } else {
       link('missing')
@@ -480,7 +485,11 @@ function Channels(p: ChannelProps) {
           messageId: m.id,
           label:
             target.name +
-            (mentioned ? ' · 나를 멘션했어요.' : m.parentMessageId ? ' · 새 답글' : ' · 새 메시지')
+            (mentioned
+              ? ' ' + tr('· mentioned you.')
+              : m.parentMessageId
+                ? ' ' + tr('· new reply')
+                : ' ' + tr('· new message'))
         })
       }),
     [
@@ -535,7 +544,7 @@ function Channels(p: ChannelProps) {
   }, [room?.id, sidebar])
   const options = dialog?.type === 'options' ? rooms.find((r) => r.id === dialog.id) : undefined
   // Core stores a single assistant ID. Character switches only change its display name.
-  const companionName = p.companionName?.trim() || '아이보'
+  const companionName = p.companionName?.trim() || tr('Aibo')
   const value: Workspace = {
     ...settings,
     companionName,
@@ -565,22 +574,26 @@ function Channels(p: ChannelProps) {
       <section
         ref={container}
         className={root(p) + ' bz'}
-        aria-label="채널"
+        aria-label={tr('Channels')}
         data-density={prefs.compact ? 'compact' : prefs.narrow ? 'narrow' : 'wide'}
       >
         {!dialog && w.notice}
-        {settings.unsaved && <small role="alert">설정을 저장할 수 없어 이 창에만 적용해요.</small>}
+        {settings.unsaved && (
+          <small role="alert">{tr("Can't save the setting, so it only applies to this window.")}</small>
+        )}
         {jump.missing && channel !== 'missing' && (
           <div className="aw-alert" role="alert">
-            연결된 메시지를 찾을 수 없어요.
-            <button onClick={() => jumpTo({ version: jump.version })}>닫기</button>
+            {tr("Can't find the linked message.")}
+            <button onClick={() => jumpTo({ version: jump.version })}>{tr('Close')}</button>
           </div>
         )}
         {focused.error === 'offline' && (
           <div className="aw-alert" role="alert">
-            연결된 메시지를 불러오지 못했어요.
-            <button onClick={() => jumpTo({ ...jump, version: jump.version + 1 })}>다시 시도</button>
-            <button onClick={() => changeFocus()}>닫기</button>
+            {tr("Couldn't load the linked message.")}
+            <button onClick={() => jumpTo({ ...jump, version: jump.version + 1 })}>
+              {tr('Try again')}
+            </button>
+            <button onClick={() => changeFocus()}>{tr('Close')}</button>
           </div>
         )}
         <div className="aw-body bz-layout">
@@ -602,8 +615,8 @@ function Channels(p: ChannelProps) {
                 <>
                   <strong role="alert">
                     {jump.missing
-                      ? '연결된 메시지를 찾을 수 없어요.'
-                      : '채널을 찾을 수 없거나 접근 권한이 없어요.'}
+                      ? tr("Can't find the linked message.")
+                      : tr("This channel doesn't exist, or you may not open it.")}
                   </strong>
                   <button
                     onClick={() => {
@@ -611,33 +624,34 @@ function Channels(p: ChannelProps) {
                       jumpTo({ version: jump.version })
                     }}
                   >
-                    다른 대화 보기
+                    {tr('See other conversations')}
                   </button>
                 </>
               ) : error ? (
                 <>
                   <strong role="alert">
                     {error === 'missing'
-                      ? '대화 목록을 볼 권한이 없어요.'
-                      : '대화 목록을 불러오지 못했어요.'}
+                      ? tr("You aren't allowed to see the conversations.")
+                      : tr("Couldn't load the conversations.")}
                   </strong>
-                  <button onClick={w.reload}>다시 시도</button>
+                  <button onClick={w.reload}>{tr('Try again')}</button>
                 </>
               ) : focused.error === 'offline' ? null : !data || jump.message || channel ? (
-                <small role="status">불러오는 중…</small>
+                <small role="status">{tr('Loading…')}</small>
               ) : (
                 <>
                   <MessagesSquare />
-                  <strong>아직 대화가 없어요.</strong>
+                  <strong>{tr('No conversations yet.')}</strong>
                   {!guest && (
                     <button className="aw-primary" onClick={() => value.create()}>
-                      <Plus />새 대화
+                      <Plus />
+                      {tr('New conversation')}
                     </button>
                   )}
                 </>
               )}
               <button className="bz-mobile" onClick={() => open(true)}>
-                대화 목록 열기
+                {tr('Open conversations')}
               </button>
             </div>
           )}
@@ -679,10 +693,10 @@ function Channels(p: ChannelProps) {
                   })
                 }}
               >
-                실행 취소
+                {tr('Undo')}
               </button>
             )}
-            <button onClick={() => notify(undefined)} aria-label="알림 닫기">
+            <button onClick={() => notify(undefined)} aria-label={tr('Close notice')}>
               <X />
             </button>
           </div>

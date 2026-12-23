@@ -1,3 +1,4 @@
+import '@aibo/words/test/page'
 import { mount } from '../dist/editor.js'
 import type { DocumentHandle, DocumentOptions } from '../src/document-types.ts'
 

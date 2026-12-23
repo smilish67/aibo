@@ -27,6 +27,7 @@ import {
   PanelBottom,
   Menu
 } from 'lucide-react'
+import { tr } from '@aibo/words'
 import { useData, Empty, stamp } from '../shared.tsx'
 import {
   useFeed,
@@ -49,10 +50,10 @@ export const roomIcon = (room: Room) =>
     ? Sparkles
     : { public: Hash, private: Lock, dm: MessageSquare, group_dm: MessagesSquare }[room.kind]
 const labels = {
-  public: '공개 채널',
-  private: '비공개 채널',
-  dm: '다이렉트 메시지',
-  group_dm: '그룹 메시지'
+  public: tr('Public channel'),
+  private: tr('Private channel'),
+  dm: tr('Direct message'),
+  group_dm: tr('Group message')
 }
 export const kindOf = (room: Room) => (room.isSolo ? 'Solo' : labels[room.kind])
 function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
@@ -75,22 +76,22 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
       <div>
         {kindOf(room)} ·{' '}
         {room.isSolo
-          ? companionName === '아이보'
-            ? '아이보와 나'
-            : '나와 ' + companionName
+          ? companionName === tr('Aibo')
+            ? tr('Aibo and me')
+            : tr('{companionName} and me', { companionName })
           : dm
             ? members.map((x) => x.name).join(', ')
-            : nameOf(room.createdBy) + ' 님이 개설'}{' '}
+            : tr('Opened by {nameOf}', { nameOf: nameOf(room.createdBy) })}{' '}
         · {stamp(room.createdAt)}
       </div>
       {room.topic && <p>{room.topic}</p>}
       {empty && (
         <p>
           {!room.canWrite
-            ? '아직 메시지가 없어요'
+            ? tr('No messages yet')
             : dm || room.isSolo
-              ? '첫 메시지를 남겨 보세요'
-              : '@아이보로 부르면 함께 이야기해요'}
+              ? tr('Write the first one')
+              : tr('Call @Aibo and it joins in')}
         </p>
       )}
       {!dm && !room.isSolo && (
@@ -105,16 +106,16 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
               }
             >
               <Users />
-              채널 참여
+              {tr('Join channel')}
             </button>
           )}
           {canInvite && (
             <button onClick={() => options(room)}>
               <Users />
-              멤버 초대
+              {tr('Invite members')}
             </button>
           )}
-          <button onClick={() => options(room)}>대화 정보</button>
+          <button onClick={() => options(room)}>{tr('About this conversation')}</button>
         </div>
       )}
     </div>
@@ -125,7 +126,11 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
   const { room, mode, parent } = chat
   const older = feed.more && (
     <button className="bz-older" onClick={() => void feed.older()}>
-      {feed.pageError ? '다시 시도' : feed.gapBefore ? '사이의 메시지 불러오기' : '이전 메시지'}
+      {feed.pageError
+        ? tr('Try again')
+        : feed.gapBefore
+          ? tr('Load messages in between')
+          : tr('Earlier messages')}
     </button>
   )
   const [target, setTarget] = useState<Row>()
@@ -137,7 +142,7 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
           className="aw-scroll aw-feed"
           role="log"
           tabIndex={0}
-          aria-label={parent ? '답글 목록' : '메시지 목록'}
+          aria-label={parent ? tr('Replies') : tr('Messages')}
           ref={feed.list}
           onScroll={feed.scroll}
         >
@@ -146,8 +151,10 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
               <>
                 <MessageItem root m={source} chat={chat} feed={feed} target={setTarget} />
                 <div className="bz-divider">
-                  답글 {source.replyCount}개
-                  {feed.rows[0] && !feed.more ? ' · ' + dateLabel(feed.rows[0].createdAt) : ''}
+                  {tr('{replyCount} {replyCount/reply/replies}{note}', {
+                    replyCount: source.replyCount,
+                    note: feed.rows[0] && !feed.more ? ' · ' + dateLabel(feed.rows[0].createdAt) : ''
+                  })}
                 </div>
               </>
             )}
@@ -156,9 +163,9 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
               <>
                 <div className="bz-state" role="alert">
                   {feed.error === 'denied'
-                    ? '메시지를 볼 권한이 없어요.'
-                    : '메시지를 불러오지 못했어요.'}
-                  <button onClick={feed.reload}>다시 시도</button>
+                    ? tr("You aren't allowed to see the messages.")
+                    : tr("Couldn't load the messages.")}
+                  <button onClick={feed.reload}>{tr('Try again')}</button>
                 </div>
                 {feed.error === 'offline' &&
                   feed.rows
@@ -183,14 +190,14 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
                 {!feed.rows.length && mode !== 'main' && (
                   <p className="bz-state">
                     {chat.search
-                      ? '일치하는 메시지가 없어요.'
+                      ? tr('No message matches.')
                       : mode === 'pinned'
-                        ? '고정된 메시지가 없어요.'
-                        : '나를 멘션한 메시지가 없어요.'}
+                        ? tr('Nothing is pinned.')
+                        : tr('Nobody mentioned you.')}
                   </p>
                 )}
                 {!feed.rows.length && parent && room.canWrite && (
-                  <p className="bz-state">첫 답글을 남겨 보세요.</p>
+                  <p className="bz-state">{tr('Write the first reply.')}</p>
                 )}
                 {feed.rows.map((m, i) => {
                   const gap = feed.gapBefore === m.id
@@ -208,7 +215,7 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
                       )}
                       {boundary && (
                         <div className="bz-divider bz-new" data-new-messages-boundary="">
-                          <span>새 메시지</span>
+                          <span>{tr('New messages')}</span>
                           {chat.manual && (
                             <button
                               onClick={() =>
@@ -220,7 +227,7 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
                                 })
                               }
                             >
-                              읽음 처리
+                              {tr('Mark as read')}
                             </button>
                           )}
                         </div>
@@ -250,7 +257,11 @@ function Feed({ chat, source }: { chat: Chat; source?: Row }) {
         (room.canWrite ? (
           <Composer chat={chat} feed={feed} target={target} consume={() => setTarget(undefined)} />
         ) : (
-          <div className="bz-state">{room.archivedAt ? '보관된 대화예요.' : '읽기 전용 대화예요.'}</div>
+          <div className="bz-state">
+            {room.archivedAt
+              ? tr('This conversation is archived.')
+              : tr('This conversation is read only.')}
+          </div>
         ))}
     </>
   )
@@ -429,14 +440,14 @@ export function Conversation({
     >
       <section ref={main} className="aw-conversation bz-pane" inert={mainCovered}>
         <header className="bz-header">
-          <button className="bz-mobile" aria-label="대화 목록 열기" onClick={navigate}>
+          <button className="bz-mobile bz-open" aria-label={tr('Open conversations')} onClick={navigate}>
             <Menu />
           </button>
           <button
             className="bz-title"
             data-aibo-room={room.id}
             data-aibo-joined={room.kind === 'public' ? undefined : (room.joinedAt ?? undefined)}
-            title="대화 정보"
+            title={tr('About this conversation')}
             onClick={() => options(room)}
           >
             <Icon />
@@ -445,8 +456,8 @@ export function Conversation({
           </button>
           <button
             className="bz-star"
-            title="즐겨찾기"
-            aria-label="즐겨찾기"
+            title={tr('Favourites')}
+            aria-label={tr('Favourites')}
             aria-pressed={starred}
             onClick={() =>
               update({ placement: { ...prefs.placement, [room.id]: starred ? '' : 'starred' } })
@@ -460,12 +471,12 @@ export function Conversation({
           {!room.projectId && (
             <select
               className="bz-project"
-              aria-label="이슈와 위임 대상 프로젝트"
+              aria-label={tr('Project for issues and handed-over work')}
               value={project ?? ''}
               onChange={(e) => setTarget(e.target.value)}
             >
               <option disabled value="">
-                대상 프로젝트
+                {tr('For project')}
               </option>
               {w.projects.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -474,14 +485,19 @@ export function Conversation({
               ))}
             </select>
           )}
-          <button className="bz-members" title="멤버" aria-label="멤버" onClick={() => options(room)}>
+          <button
+            className="bz-members"
+            title={tr('Members')}
+            aria-label={tr('Members')}
+            onClick={() => options(room)}
+          >
             <Users />
             {room.memberCount}
           </button>
           {!room.isSolo && (
             <button
-              title="고정 메시지"
-              aria-label="고정 메시지"
+              title={tr('Pinned messages')}
+              aria-label={tr('Pinned messages')}
               aria-pressed={mode === 'pinned'}
               onClick={() => switchMode('pinned')}
             >
@@ -489,33 +505,37 @@ export function Conversation({
             </button>
           )}
           <button
-            title="내 멘션"
-            aria-label="내 멘션"
+            title={tr('Mentions of me')}
+            aria-label={tr('Mentions of me')}
             aria-pressed={mode === 'mentions'}
             onClick={() => switchMode('mentions')}
           >
             <AtSign />
           </button>
-          <button title="대화 검색" aria-label="대화 검색" onClick={() => explore('search', room.id)}>
+          <button
+            title={tr('Search this conversation')}
+            aria-label={tr('Search this conversation')}
+            onClick={() => explore('search', room.id)}
+          >
             <Search />
           </button>
         </header>
         {unsent?.parentMessageId && (
           <button className="bz-unsent" onClick={() => thread(unsent.parentMessageId!)}>
-            {unsent.pending === 'sending' ? '전송 중인 답글 보기' : '미전송 답글 보기'}
+            {unsent.pending === 'sending' ? tr('See replies being sent') : tr('See unsent replies')}
           </button>
         )}
         {mode !== 'main' && (
           <div className="bz-filter">
-            <strong>{mode === 'pinned' ? '고정 메시지' : '내 멘션'}</strong>
+            <strong>{mode === 'pinned' ? tr('Pinned messages') : tr('Mentions of me')}</strong>
             <input
               maxLength={200}
-              placeholder="결과에서 검색"
-              aria-label="결과에서 검색"
+              placeholder={tr('Search in the results')}
+              aria-label={tr('Search in the results')}
               value={search}
               onChange={(e) => find(e.target.value)}
             />
-            <button aria-label="목록 닫기" onClick={() => switchMode('main')}>
+            <button aria-label={tr('Close list')} onClick={() => switchMode('main')}>
               <X />
             </button>
           </div>
@@ -536,36 +556,36 @@ export function Conversation({
           className="aw-detail aw-thread bz-pane"
           data-aibo-thread={source.data?.id === parent ? parent : undefined}
           data-aibo-joined={room.kind === 'public' ? undefined : (room.joinedAt ?? undefined)}
-          aria-label="스레드"
+          aria-label={tr('Threads')}
         >
           <header className="bz-header">
-            <strong>스레드</strong>
+            <strong>{tr('Threads')}</strong>
             <span className="bz-subject">{room.name}</span>
             <button
-              aria-label="대화 위에 열기"
-              title="대화 위에 열기"
+              aria-label={tr('Open above the conversation')}
+              title={tr('Open above the conversation')}
               aria-pressed={placement === 'sheet'}
               onClick={() => moveThread('sheet')}
             >
               <PanelBottom />
             </button>
             <button
-              aria-label="본문에서 열기"
-              title="본문에서 열기"
+              aria-label={tr('Open in place')}
+              title={tr('Open in place')}
               aria-pressed={placement === 'main'}
               onClick={() => moveThread('main')}
             >
               <Maximize2 />
             </button>
             <button
-              aria-label="오른쪽에 열기"
-              title="오른쪽에 열기"
+              aria-label={tr('Open at the right')}
+              title={tr('Open at the right')}
               aria-pressed={placement === 'right'}
               onClick={() => moveThread('right')}
             >
               <PanelRight />
             </button>
-            <button aria-label="스레드 닫기" title="스레드 닫기" onClick={close}>
+            <button aria-label={tr('Close thread')} title={tr('Close thread')} onClick={close}>
               <X />
             </button>
           </header>
@@ -577,7 +597,8 @@ export function Conversation({
             />
           ) : source.error ? (
             <div className="bz-state" role="alert">
-              원본 메시지를 볼 수 없어요.<button onClick={w.reload}>다시 시도</button>
+              {tr("You can't see the original message.")}
+              <button onClick={w.reload}>{tr('Try again')}</button>
             </div>
           ) : (
             <Empty loading />

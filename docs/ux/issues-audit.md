@@ -1,25 +1,25 @@
-# 아이보 이슈 사용성 검수 · 2026-12-20
+# Working with issues, checked · 20 December 2026
 
-기준 커밋 `7bd64323`의 데스크톱 빌드에서 [회귀 검사](../../tests/acceptance/work/issues-lifecycle.test.mjs) 다섯 건이 실패했다. 아래 수정 뒤에는 업로드 취소와 속성 저장 거절을 포함해 여섯 건을 검사했다. 임시 사용자와 프로필, 루프백 Core, SQLite, 실제 인증과 웹소켓을 사용했다. 네트워크 지연, 응답 유실, 503과 업로드 중단은 Playwright로 재현했다.
+In the desktop build of commit `7bd64323`, five of [these tests](../../tests/acceptance/work/issues-lifecycle.test.mjs) failed. After the changes below six were run, including giving up an upload and a refused change. They use temporary users and profiles, Core on loopback, SQLite, the real sign-in and the WebSocket. Playwright produced the slow network, lost answers, 503 and broken uploads.
 
-| 출발점과 조작 | 확인한 결과 |
-| --- | --- |
-| 빈 워크스페이스에서 C 또는 새 프로젝트 → 한글 이름 → Enter | 식별자가 없어도 Core가 키를 정한다. 새 범위에서 C → 제목 → Enter로 만든 이슈를 열고 Esc로 해당 행에 복귀한다. 전체 보기에서 포인터로 다른 프로젝트를 지정해도 각 목록에는 한 건만 남는다. |
-| 저장 응답을 멈추고 I 두 번, 상태 두 번, 마감일 변경 | 목록과 상세가 즉시 바뀐다. 같은 이슈의 쓰기를 순서대로 처리해 최종 담당자, 상태 필터, 키보드로 조정한 날짜가 DB와 일치한다. 503에서는 원래 상태로 돌아가며 다시 변경할 수 있다. |
-| Ctrl+Enter로 댓글 등록 후 저장된 응답 유실 | 같은 초안으로 재시도하면 한 건이다. 새로 작성한 같은 문구는 두 건이다. 다른 내용으로 같은 댓글 ID를 쓰면 거절한다. |
-| 파일 업로드 성공 후 연결 실패 → 상세 왕복 → 재시도 | 업로드 한 번으로 원본 바이트와 별도로 연결한 파일이 모두 남는다. 한 파일만 해제할 수 있다. 다른 프로젝트 파일은 거부한다. 업로드 실패 후 취소하면 댓글 초안은 남고 파일은 다시 전송되지 않는다. |
-| 600×400 데스크톱에서 한 행에 Delete | 대기 중에도 행이 사라진다. 실패하면 행과 초점이 복귀한다. 성공하면 삭제 건에 한정된 실행 취소를 클릭하거나 Ctrl+Z로 복원한다. 승인 큐는 비어 있다. |
+| Beginning and what was done                                                       | What was seen                                                                                                                                                                                                                                         |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In an empty workspace, C or New project → a name in Korean → Enter                | Core chooses the key when none is given. C → title → Enter in the new project makes an issue; open it, and Esc returns to its row. With another project chosen by pointer in the view of all, each list still has just one.                           |
+| With the answer of saving held back: I twice, the state twice, the due date       | List and detail change at once. Changes of one issue are sent in order, and in the end the assignee, the filter by state and the date set by keyboard are the same in the database. On a 503 the earlier state returns and can be changed again.      |
+| A comment with Ctrl+Enter, and the answer is lost after it was saved              | Trying again with the same draft leaves one comment. Writing the same words anew makes two. The same id with other content is refused.                                                                                                                |
+| A file is uploaded, linking it fails → leave the detail and come back → try again | One upload, and both the original bytes and a file linked separately are there. One file can be taken off alone. A file of another project is refused. After giving up a failed upload the draft of the comment stays, and the file isn't sent again. |
+| Delete on a row at 600×400 on the desktop                                         | The row disappears while it waits. If it fails, the row and the cursor return. If it works, undo by click or Ctrl+Z brings back just that deletion. Nothing waits for approval.                                                                       |
 
-[기존 Plane 검증](../../tests/acceptance/work/plane.test.mjs)에서 칸반 이동, 보관 후 삭제와 복원, 새로고침 뒤 휴지통 복원, 댓글·첨부와 이력, 권한 철회를 다뤘다. [모바일](../../tests/acceptance/work/plane-mobile.mjs)은 320×568 터치 에뮬레이션을 포함한다.
+[The earlier test of Plane](../../tests/acceptance/work/plane.test.mjs) is about moving on the kanban, archiving, deleting and restoring, restoring from the trash after loading again, comments, attachments and history, and losing access. [The one for the phone](../../tests/acceptance/work/plane-mobile.mjs) includes touch at 320×568.
 
-추가로 600×400에서 포인터로 생성, 상태 변경, 댓글, 보관과 실행 취소를 마쳤다. 한글 조합 중 Ctrl+Enter 이벤트를 모의했을 때 제출되지 않았고, 생성 요청을 503으로 거절한 뒤에는 제목을 다시 쓰지 않고 한 건을 만들었다. 채널에서 만든 이슈를 실제 휴지통에 넣으면 원문 조회가 404였고 복원 후 원문 → 스레드 → 이슈로 이동해 같은 ID를 확인했다. [채널 링크 검사](../../tests/acceptance/work/buzz-links.test.mjs) 세 건에서는 별도로 DB에서 삭제 상태를 모의했다.
+In addition, making, changing the state, commenting, archiving and undoing were done with the pointer at 600×400. Ctrl+Enter while Korean was being composed didn't send, and after a 503 one issue was made without typing the title again. When an issue made from a channel really went to the trash, its original was a 404, and after restoring, the way original → thread → issue led to the same id. Three [tests of links in channels](../../tests/acceptance/work/buzz-links.test.mjs) imitated the deleted state in the database.
 
-[§9 T2.1](../../tests/acceptance/work/work.test.mjs)에서 두 프로필 간 변경 전파, 다섯 상태 그룹과 단축키를 확인했다. 인증된 루프백 HTTP 한 회에서 생성 12.5 ms, 상태 변경 11.1 ms, 필터 4.7 ms, 댓글 8.5 ms였다. 전체 화면 렌더링 시간은 측정하지 않았다.
+[T2.1 of §9](../../tests/acceptance/work/work.test.mjs) showed changes reaching a second profile, the five groups of states and the shortcuts. In one run over HTTP on loopback, signed in, making took 12.5 ms, changing the state 11.1 ms, a filter 4.7 ms and a comment 8.5 ms. The time for drawing the whole screen wasn't measured.
 
-UX 규칙 §6 자체 점검은 ① 수동 에이전트 객체 생성 없음 ② 예시 프리셋 없음 ③ 추가 확인 없음 ④ 폐지 UI 없음 ⑤ 원본 `npm run test:ux` 통과다. 통합 전 독립 판정은 별도다.
+Checked by the author against §6 of the UX rules: ① nothing for an agent can be made by hand ② no sample presets ③ no additional question ④ nothing abolished ⑤ the original `npm run test:ux` passes. An independent verdict before merging is separate.
 
-## 범위와 차이
+## How far this goes, and differences
 
-- [Plane 고정 근거](research/plane-sources.md)의 P01, F01–05, K02–03, L04, I04, B03과 [로컬 이식본](plane-implementation.md)을 대조했다. 외부 접근 없이 확인해 `488355438d88a82de8a806e7e19c5eef295124df` 원본 전체를 다시 열지는 못했다. 기존 AGPL-3.0-only 고지와 파일별 링크를 유지했다. 새 외부 코드는 없다. 아이보에서는 식별자 자동 할당과 확인창 없는 휴지통을 사용한다.
-- Core의 댓글 POST는 선택적 `clientCommentId`로 동일 이슈·작성자·본문을 확인한다. 이슈 PATCH는 선택적 `attachmentChange`로 잠금 안에서 파일 하나만 연결하거나 해제한다. 기존 전체 목록 쓰기와 동시에 사용할 수 없다.
-- 파일 재시도는 같은 이슈 화면의 조회 범위를 유지하는 동안 메모리에 남는다. 새로고침하면 사라지고, 업로드 뒤 연결을 취소한 파일은 프로젝트에 남는다. 이슈 생성 응답 유실 후 중복 방지, 실기기, PostgreSQL은 이번 검증 범위 밖이다. 위임은 코드상 이슈 키로 검토 세션을 열며 실제 후속 업무 수행은 검증하지 않았다.
+- P01, F01–05, K02–03, L04, I04 and B03 of [the pinned evidence for Plane](research/plane-sources.md) were compared with [what was ported](plane-implementation.md). This was done without the internet, so the whole original `488355438d88a82de8a806e7e19c5eef295124df` wasn't opened again. The AGPL-3.0-only notices and the links in each file were kept. There is no new outside code. Aibo chooses the key itself and has a trash without a question.
+- The POST of a comment in Core checks issue, author and text with an optional `clientCommentId`. The PATCH of an issue links or takes off a single file under a lock with an optional `attachmentChange`. It can't be used together with writing the whole list.
+- A file to be tried again stays in memory as long as the same issue stays on the screen. It is gone after loading again, and a file that was uploaded and then not linked stays in the project. Not making an issue twice after a lost answer, real devices and PostgreSQL are outside of this. Handing over opens a review session with the key of the issue in the code; whether the work after that is really done wasn't checked.

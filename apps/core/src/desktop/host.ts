@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { AgentChoice } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor } from '../contract.ts'
 
@@ -334,10 +335,10 @@ async function localGitDirectory(folder: string) {
 
 export async function localGitStatus(folder: string) {
   const directory = await localGitDirectory(folder)
-  if (!directory) return '이 작업공간은 Git 저장소가 아니에요. 저장소가 있는 작업공간을 선택해 주세요.'
+  if (!directory) return tr("This work area isn't a Git repository. Choose one with a repository.")
   // Reading a split index refreshes its mtime even with --no-optional-locks.
   if ((await readdir(directory)).some((name) => /^sharedindex\./i.test(name)))
-    return '분할 인덱스를 사용하는 저장소는 읽기 전용으로 상태를 확인할 수 없어요.'
+    return tr("The state of a repository with a split index can't be read without writing.")
 
   // Explicit roots prevent parent discovery and core.worktree redirection. Do not
   // load machine-wide commands or fetch missing objects from partial clones.
@@ -368,7 +369,8 @@ export async function localGitStatus(folder: string) {
   const keys = await read('config', '--list', '--name-only', '--no-includes')
   const unsafe =
     /^(?:include(?:if)?\.|filter\.|extensions\.partialclone$|remote\..*\.promisor$|diff\..*\.(?:textconv|command)$|diff\.external$|core\.alternaterefscommand$)/im
-  if (unsafe.test(keys)) return '이 저장소의 Git 설정으로는 안전하게 상태를 조회할 수 없어요.'
+  if (unsafe.test(keys))
+    return tr("With the Git settings of this repository its state can't be read safely.")
 
   const output = await read(
     'status',
@@ -377,7 +379,7 @@ export async function localGitStatus(folder: string) {
     '--ignore-submodules=all',
     '--no-ahead-behind'
   )
-  if (!output) return '현재 작업 트리에 변경된 파일이 없어요. (하위 모듈 제외)'
+  if (!output) return tr('No changed files in the working tree. (without submodules)')
   let staged = 0,
     modified = 0,
     untracked = 0,
@@ -391,7 +393,10 @@ export async function localGitStatus(folder: string) {
       if (line[3] !== '.') modified++
     } else throw Error('invalid_status')
   }
-  return `Git 상태 (하위 모듈 제외) · 스테이징 ${staged}개 · 수정 ${modified}개 · 미추적 ${untracked}개 · 충돌 ${conflicts}개`
+  return tr(
+    'Git (without submodules) · staged {staged} · changed {modified} · untracked {untracked} · conflicts {conflicts}',
+    { staged, modified, untracked, conflicts }
+  )
 }
 export async function worktreeDestination(host: string, path: string) {
   if (host === 'local') return path

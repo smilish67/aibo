@@ -338,7 +338,7 @@ test('Core persists one private card and original bytes after a lost acknowledge
 
 test('Drop a private file onto the portrait, read a short answer, open the report and follow the source back to the canvas', async (t) => {
   /** @type {import('../../../apps/core/src/assistant/toolkit.ts').Call[]} */
-  const steps = [{ name: 'review', args: { source: 'selection', format: 'report', layout: 'sections' } }]
+  const steps = [{ name: 'review', args: { source: 'selection', format: 'report' } }]
   const histories = []
   let synthesized = 0
   /** @type {import('../../../apps/core/src/assistant/brain-tools.ts').Planner} */

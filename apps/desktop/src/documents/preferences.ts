@@ -1,6 +1,7 @@
 import type { DocumentMode } from '@aibo/canvas-bridge'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Id } from '@aibo/protocol'
+import { locale } from '@aibo/words'
 
 // One independent key so a stale star or template change in another area
 // cannot overwrite home. Project IDs are shared across local worktrees.
@@ -100,7 +101,7 @@ export function useDocumentPreferences(scope: string) {
 }
 export type PreferenceActions = ReturnType<typeof useDocumentPreferences>
 export const date = (value: string) =>
-  new Intl.DateTimeFormat('ko-KR', {
+  new Intl.DateTimeFormat(locale(), {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',

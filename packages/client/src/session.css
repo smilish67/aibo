@@ -49,6 +49,7 @@
 }
 .aibo-access input {
   padding: 11px 13px;
+  font: inherit;
   font-size: 16px;
   background: var(--fill);
   border: 1px solid transparent;
@@ -80,6 +81,17 @@
 }
 .aibo-access button[type='button']:hover {
   background: var(--fill);
+  color: var(--ink);
+}
+.aibo-access .aibo-languages {
+  display: flex;
+  justify-content: center;
+}
+.aibo-access .aibo-languages button {
+  padding: 7px 10px;
+  font-weight: 500;
+}
+.aibo-access .aibo-languages button[aria-pressed='true'] {
   color: var(--ink);
 }
 .aibo-access :focus-visible {

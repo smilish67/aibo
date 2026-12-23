@@ -1,46 +1,46 @@
-# 캐릭터 제작소
+# The character studio
 
-2026-12-20 · 캐릭터 편집과 설치 · 데스크톱 중앙 화면
+20 December 2026 · editing and installing characters · in the centre of the PC app
 
-## 시작과 복귀
+## Beginning and coming back
 
-워크스페이스 소유자가 제작소를 열면 활성 캐릭터 또는 마지막으로 고른 캐릭터를 본다. 데스크톱 소유자는 **Live2D 폴더 가져오기**로 `.model3.json`이 있는 로컬 폴더에서 시작할 수 있다. 기존 마운트 목록과 아이보 패키지 ZIP 등록도 지원한다. 폴더 탐색 권한은 기존 Core의 인스턴스 운영자 제한을 유지한다. 자동으로 컴퓨터 전체를 검색하지 않는다. ZIP 맨 위에는 Aibo manifest.json이 있어야 한다. 모델만 담긴 ZIP은 지원하지 않는다. 관리자용 런타임은 외부 설치 대상이다.
+When the owner of a workspace opens the studio, it shows the active character or the one chosen last. On the PC you can begin with **Import a Live2D folder**, a folder with a `.model3.json`. The list of mounted characters and a ZIP package made for Aibo work as well. Looking through folders stays limited to the operator of the installation, as before, and the computer is never searched by itself. A ZIP needs an Aibo manifest.json at its top level; one with only a model isn't supported. The runtime files are installed from outside.
 
-- **새 캐릭터**를 누르면 선택한 모델을 유지하고 이름과 성격을 비운다. 에이전트 입력으로 초점이 이동한다. 직접 작성할 수도 있다.
-- **초안 만들기**는 요청 문장과 선택 가능한 표정·모션 이름을 전달한다. 결과로 온 이름, 성격, 말투, 첫인사, 감정별 연결을 같은 편집기에서 검토한다. **요청 전으로**를 누르면 직전 초안으로 돌아간다. 에이전트 실패 시 입력을 유지한다.
-- **변경 저장**은 현재 항목을 바꾼다. **새 캐릭터로 저장**은 별도 항목을 추가한다. 새 항목은 **활성 캐릭터로 지정**을 눌러야 작업공간에 적용된다. 기존 활성 항목의 수정과 활성화는 종전 Core 경로와 이벤트를 사용한다. 저장 직전 원본을 다시 읽어 다른 기기의 변경을 확인한다. 기존 PUT에는 원자적 버전 검사가 없어 조회와 쓰기 사이의 경합은 남는다.
-- **감정 설정 저장**은 다섯 감정의 expression과 motion만 담은 JSON을 내려받는다. 불러오기에서는 16 KiB 상한, 프로토콜의 엄격한 형식, 현재 패키지에서 선택 가능한 이름을 확인한다. 실행 코드나 새 원본 모션, 모델 파라미터 곡선을 생성하지 않는다.
-- 저장 전 편집은 클라이언트와 작업공간, 캐릭터별로 메모리에 남는다. 같은 클라이언트에서 전역 화면을 나갔다 돌아오거나 캐릭터를 바꿔도 이어 쓸 수 있다. 새로고침 또는 재로그인 후에는 서버에 저장한 내용만 복원된다. 말투는 personaPrompt의 마지막 ‘말투’ 단락에 저장한다. 첫인사 샘플은 미리보기 전용이다.
-- 화자는 기존 음성 상태 API가 반환하는 설치 목록에서 고른다. 패키지의 화자 식별자는 음성 파일이나 사용 권한의 증거가 아니다. 음성이 없으면 듣기만 비활성화된다. 설치 후 **화자 목록 새로고침**으로 확인한다. 별도 설치 UI를 넣는 속성은 `CharacterStudio.voiceSetup?: React.ReactNode`이다.
+- **New character** keeps the model and empties the name and personality. The cursor goes to the field for the agent. You can also write everything yourself.
+- **Write a draft** sends your words and the names of the expressions and motions that can be chosen. The name, personality, way of speaking, greeting and what belongs to each feeling come back into the same editor for you to look at. **Back to before** returns to the draft you had. If the agent fails, what you typed stays.
+- **Save changes** changes this character. **Save as new character** adds another one. A new one counts in the work areas only after **Make active**. Changing and activating the active one use the paths and events Core already had. Right before saving, the original is read again to notice a change from another device. The old PUT has no version check in one step, so a small gap between reading and writing remains.
+- **Save moods to a file** downloads JSON with nothing but the expression and motion of five feelings. When it is loaded, at most 16 KiB are taken, the strict form of the protocol is checked, and the names have to exist in this package. It never makes code, new motions or curves for the parameters of a model.
+- What you haven't saved stays in memory for each client, workspace and character, also when you leave the screen or change the character in the same window. After loading the page or signing in again only what the server has is there. The way of speaking is kept in the last paragraph of the instructions, under its own heading. The greeting is only for the preview.
+- The speaker is chosen from the installed ones that the voice reports. A name of a speaker in a package proves neither that there is a voice nor that it may be used. Without a voice only listening is turned off. After installing one, press **Refresh speakers**. `CharacterStudio.voiceSetup?: React.ReactNode` is the place for another way to set one up.
 
-### Windows 데스크톱의 모델 폴더
+### Model folders on Windows
 
-이 PC의 최초 소유자는 **Live2D 폴더 가져오기**로 일반 모델도 등록할 수 있다. 앱이 서명한 폴더의 바로 아래에 있는 `.model3.json`을 검사한다. 참조한 파일과 생성한 설정만 런타임 캐릭터 폴더로 복사한다. 여러 후보가 있으면 모델을 고른다. 누락된 자산, 심볼릭 링크, 상위 경로, 실행 파일 참조 등은 제외한다. 원본과 기존 캐릭터를 유지하고 활성화는 별도다. 절차와 준비물은 [데스크톱 사용법](desktop-pc.md)을 따른다.
+The first owner of this PC can also register an ordinary model with **Import a Live2D folder**. The app looks at the `.model3.json` right inside the folder it signed. Only the files it refers to and the settings that were made are copied into the folder for characters. If there are several candidates, you choose. Missing files, symbolic links, paths that lead upwards, references to programs and the like are left out. The original and the existing characters stay, and activating is a step of its own. What to prepare is in [the guide for the PC](desktop-pc.md).
 
-## 서버 연결
+## The server side
 
-Core의 기존 캐릭터 모듈과 함께 `await installStudio(ctx, generate)`를 등록한다. `generate(actor, prompt)`는 응답 문자열 또는 null을 돌려주는 비동기 함수이다. 등록된 작업공간 캐릭터만 대상으로 하며 모든 경로에서 소유자를 확인한다. 제안과 새 캐릭터 생성에는 Tier 1 검사를 적용한다.
+Next to the character module of Core, `await installStudio(ctx, generate)` is registered. `generate(actor, prompt)` returns the answer as text, or null. It only works on characters registered in the workspace and checks the owner on every path. Drafts and new characters go through the checks of tier 1.
 
-| 경로 | 입력과 결과 |
-| --- | --- |
-| `GET /api/workspaces/:workspaceId/characters/:handle/studio` | 참조 파일을 검사한 뒤 expressions, motions, bindings, textures, missingRuntime을 반환한다. |
-| `POST …/studio/draft` | brief를 받아 displayName, personaPrompt, speechStyle, sample, emotionMap을 검증해 반환한다. 쓰기나 활성화는 없다. |
-| `POST …/studio/create` | displayName, personaPrompt, voice, emotionMap을 받아 새 비활성 Character를 반환한다. handle과 경로는 서버에서 결정한다. |
+| Path                                                         | What goes in and comes out                                                                                                                   |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/workspaces/:workspaceId/characters/:handle/studio` | Checks the files referred to and returns expressions, motions, bindings, textures and missingRuntime.                                        |
+| `POST …/studio/draft`                                        | Takes brief and returns displayName, personaPrompt, speechStyle, sample and emotionMap, checked. It writes and activates nothing.            |
+| `POST …/studio/create`                                       | Takes displayName, personaPrompt, voice and emotionMap and returns a new character that isn't active. The server decides on handle and path. |
 
-모델에 이름이 있는 표정과 비어 있지 않은 모션 그룹을 우선한다. 각 종류가 없으면 외부 manifest에 선언된 해당 종류의 이름을 후보로 쓴다. 목록은 파일 참조 검사와 패키지 선언을 구분한다. 런타임이 실제로 지원하는 파라미터나 화면 재생 성공은 파일 검사만으로 확인할 수 없다. 이전 서버에서도 기존 편집과 활성화는 사용할 수 있다.
+Expressions with a name in the model and motion groups that aren't empty come first. If there are none of a kind, the names declared in the manifest are offered. The list keeps apart what was checked in the files and what the package merely declares. Whether the runtime supports a parameter, or something really plays, can't be known from the files. An older server can still be used for editing and activating.
 
-새 캐릭터는 외부 characters 디렉터리에 독립된 manifest를 갖는다. 대화 지침은 작업공간 DB에만 둔다. 참조된 모델 정의와 자원만 하드 링크로 공유한다. 같은 파일 시스템의 쓰기 가능한 마운트가 필요하다. 원본 파일을 제자리에서 바꾸면 공유 항목에도 반영되며 파일을 교체하면 기존 링크는 이전 파일을 유지한다. 링크 실패 시 복사로 우회하지 않는다. DB 삽입 실패 시 새 폴더를 정리한다.
+A new character has a manifest of its own in the folder for characters. The instructions for talking are only in the database of the workspace. The model and its files are shared with hard links, so the mount has to be writable and on one file system. If you change an original file in place, everything that shares it changes; if you replace the file, the old links keep the old one. When linking fails it isn't replaced by copying. When saving to the database fails, the new folder is cleared away.
 
-## 출처와 검증 범위
+## Where it comes from and what was checked
 
-동작 참고는 Orca 기반 `smilish67/aibo` 커밋 `2f5fbb386e049c78a6d344535b952dc29abdfdcb`의 `src/renderer/src/components/aibo/characters/` 아래 CharacterStudio.tsx, StudioCharacter.tsx, MotionEditor.tsx, VoiceSettings.tsx, exchange/CharacterReview.tsx이다. MIT License, Copyright (c) 2026 Lovecast Inc. 선택과 별도 초안, 표정 재생, 화자 재검사, 저장 전 검토 흐름을 참고했다. 원본 코드와 자산을 복제하지 않았다. 아이보는 Live2D 렌더러와 인라인 검토를 사용한다. 데스크톱에서는 **아이보 설정**에서 캐릭터별로 브레인을 선택한다. 현재 제작소는 VRM 편집을 지원하지 않는다.
+CharacterStudio.tsx, StudioCharacter.tsx, MotionEditor.tsx, VoiceSettings.tsx and exchange/CharacterReview.tsx under `src/renderer/src/components/aibo/characters/`, commit `2f5fbb386e049c78a6d344535b952dc29abdfdcb` of `smilish67/aibo`, which is based on Orca, were looked at for how they behave. MIT License, Copyright (c) 2026 Lovecast Inc. Choosing with a draft of its own, playing expressions, checking the speaker again and looking before saving come from there. No code or asset was copied. Aibo uses a Live2D renderer and reviews in place. On the PC the model for each character is chosen in **Aibo settings**. VRM can't be edited.
 
-- `apps/core/test/studio.test.ts`는 임시 SQLite와 모의 인증으로 권한, 출력 검증, 참조 범위, 동일 inode, 저장 실패 정리, 별도 활성화를 확인한다.
-- `node --import tsx --test tests/acceptance/desktop/studio.test.mjs`는 격리한 Chromium과 실제 React 제작소, Core, 임시 파일을 사용한다. 1100×720과 390×620에서 가로 넘침을 확인한다. 빈 화면에서 ZIP 등록, 단일 항목에서 새 캐릭터 선택, Tab과 Enter로 생성 실패 후 재시도, 포인터로 미리보기와 JSON 반출입, 키보드 활성화, 새로고침, 항목 간 초안 보존, 동시 편집 충돌과 폴더 재검사를 다룬다.
-- 위 두 테스트의 모델 파일은 형식 검사용 임시 바이트이며 에이전트 응답은 모의 데이터다. 실제 Live2D 렌더링, 음성·립싱크, AGY 응답, 실제 모바일 기기, 데스크톱 셸 복귀와 9절 통합 인수는 이 검사 범위 밖이다. UX 게이트와 독립 검수는 통합 담당자가 수행한다.
+- `apps/core/test/studio.test.ts` checks permissions, the output, which files may be referred to, the same inode, clearing up after a failure and activating as a separate step, with a temporary SQLite and a stand-in for signing in.
+- `node --import tsx --import @aibo/words/test/ko --test tests/acceptance/desktop/studio.test.mjs` uses Chromium on its own, the real studio, Core and temporary files. It looks for sideways overflow at 1100×720 and 390×620, registers a ZIP on an empty screen, chooses a new character with a single one there, fails to make one with Tab and Enter and tries again, previews and moves JSON in and out with the pointer, activates by keyboard, loads again, keeps drafts apart, and handles two people editing at once and a folder checked again.
+- The model files in both tests are temporary bytes with the right form, and the answers of the agent are made up. Real Live2D, voice and lip sync, answers of AGY, real phones and coming back into the shell are outside of them.
 
-### 설치된 AGY로 확인하기
+### Checking it with an installed AGY
 
-[브레인 연결 검사](../../tests/stage/brain.mjs)는 사용 중인 작업공간과 분리한 임시 계정과 임시 DB에서 진행한다. 로컬 AGY에 로그인한 상태에서 `node --import tsx tests/stage/brain.mjs`를 실행하면 사용할 수 없는 모델을 고른 뒤 기본 모델로 다시 연결한다. 터미널 기본값이 유지되는지 확인하며 질문을 전송하지 않는다.
+[The connection check](../../tests/stage/brain.mjs) uses a temporary account and database, apart from the workspace you use. Signed in to AGY on this computer, `node --import tsx tests/stage/brain.mjs` chooses a model that doesn't work and then connects the default one again. It checks that the default of the terminals stays, and sends no question.
 
-`--generate`를 붙이면 해당 계정의 사용량을 쓰는 두 가지 시험이 추가된다. 짧은 한국어 답변과 제작소의 캐릭터 초안을 각각 요청한다. 임시 모델 목록을 기준으로 말투·첫인사와 다섯 감정의 표정·모션 연결을 검증하고, 현재 캐릭터가 저장 전에 바뀌지 않았는지 대조한다. 응답 본문은 출력하지 않는다.
+`--generate` adds two tries that use up some of the allowance of that account: a short answer in Korean, and a draft for a character. It checks the way of speaking, the greeting and the expressions and motions of five feelings against a temporary list of a model, and that the present character didn't change before saving. The text of the answers isn't printed.

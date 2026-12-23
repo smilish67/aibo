@@ -9,9 +9,10 @@ import type { AgentFile } from '../desktop/agent-session.ts'
 import { scrub } from './model.ts'
 
 const attachment = z.uuid()
-const graphemes = new Intl.Segmenter('ko', { granularity: 'grapheme' })
-const sensitiveName =
-  /(?:^\.|[\\/\x00-\x1f]|(?:^|[._ -])(?:env|pem|keys?|p12|pfx|id_rsa|id_ed25519|netrc|npmrc|auth|kubeconfig|cookies?)(?:[._ -]|$)|secret|credential|password|passwd|token|api[-_ ]?key|private[-_ ]?key|service[-_ ]?account|비밀번호|인증키)/iu
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' })
+/** A file that exists to hold keys. One that is only about passwords is work like any other. */
+export const keyStore =
+  /[\\/\x00-\x1f]|^\.?env(?!\.(?:example|sample|template)$)(?:\.|$)|\.(?:pem|p12|pfx|jks|keystore|ppk|kdbx|key)$|^id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?(?:\.(?!pub$)[^.]*)?$|^\.?(?:netrc|npmrc|pypirc|pgpass|htpasswd|kubeconfig)$|^(?:credentials?|secrets?|cookies?|tokens?|api[-_]?keys?)(?:\.(?:json|ya?ml|toml|txt|ini|env|csv))?$|service[-_ ]?account.*\.json$/iu
 const privateData =
   /-----BEGIN [^-]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-[a-zA-Z0-9_-]{12}|AKIA[A-Z0-9]{16})/u
 
@@ -73,7 +74,7 @@ export async function handedOver(ctx: Context, a: Actor, p: string, ids: string[
     const size = Number(row.size_bytes)
     const name = row.filename.normalize('NFKC').trim()
     const data =
-      size <= left && !sensitiveName.test(name)
+      size <= left && !keyStore.test(name)
         ? await readProjectFile(ctx, row).catch(() => undefined)
         : undefined
     if (data) left -= size
@@ -141,7 +142,7 @@ export async function selectedMaterials(
       AND ((b.personal=0 AND f.storage_path='project-' || f.id)
         OR (b.personal=1 AND b.created_by=m.user_id AND f.created_by=m.user_id AND f.storage_path='companion-' || f.id))`)
   for (const row of rows) {
-    if (sensitiveName.test(row.filename.normalize('NFKC').trim())) continue
+    if (keyStore.test(row.filename.normalize('NFKC').trim())) continue
     if (JSON.parse(row.payload_json)?.attachmentId !== row.id) continue
     const source = await projectText(ctx, row)
     const lines = source && excerpt(source.text, source.partial)

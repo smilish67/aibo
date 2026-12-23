@@ -1,5 +1,6 @@
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Nodes } from 'mdast'
+import { tr } from '@aibo/words'
 import { WebLink } from './web-link.tsx'
 
 function webUrl(value: string) {
@@ -127,7 +128,7 @@ function renderReport(source: string, parse?: Parser | null, rowHeading?: RowHea
                 type="checkbox"
                 checked={node.checked}
                 disabled={!tick || !marker}
-                aria-label={literal().slice(marker.length).split('\n')[0].trim() || '할 일'}
+                aria-label={literal().slice(marker.length).split('\n')[0].trim() || tr('To-do')}
                 onChange={(e) =>
                   tick?.(source.slice(0, at) + (e.target.checked ? 'x' : ' ') + source.slice(at + 1))
                 }

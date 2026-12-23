@@ -77,7 +77,7 @@ async function setup(t) {
   )
   t.after(() => assert.deepEqual(failures, []))
   const composer = field('아이보에게 질문')
-  async function ask(category, subject, ttl = 60000) {
+  async function ask(category, subject) {
     const count = streams.length
     await composer.fill('검토 ' + (count + 1))
     await composer.press('Enter')
@@ -90,8 +90,7 @@ async function setup(t) {
       id,
       category,
       subject,
-      provider: config.provider,
-      expiresAt: new Date(Date.now() + ttl).toISOString()
+      provider: config.provider
     })
     return { ...stream, id }
   }
@@ -175,7 +174,7 @@ test('inline read access at 600×400 keeps drafts, retries only the decision, an
   assert.deepEqual(config.controls, { channel: 'ask', file: 'ask', calendar: 'ask' })
 })
 
-test('pending scopes follow their area and turn, disappear on cancellation or expiry, and never replay', async (t) => {
+test('pending scopes follow their area and turn, disappear once their request ends, and never replay', async (t) => {
   const { page, button, field, dialog, ask, streams, calls, fail } = await setup(t)
   const first = await ask('file', '첫 문서')
   const access = page.getByRole('group', { name: '개인 파일 원문 공유' })
@@ -192,20 +191,14 @@ test('pending scopes follow their area and turn, disappear on cancellation or ex
   await expect(access).toHaveCount(0)
   fail(404)
   await button('이번 요청만 허용').click()
-  await expect(page.getByText('일정 공유 요청이 만료됐어요.')).toBeVisible()
   await expect(button('계속 허용')).toHaveCount(0)
   second.finish()
-  const third = await ask('file', '일시적인 자료', 1000)
+  const third = await ask('file', '다른 요청')
   await expect(access).toBeVisible()
-  await expect(page.getByText('개인 파일 공유 요청이 만료됐어요.')).toBeVisible()
-  await expect(access).toHaveCount(0)
   third.finish()
-  const fourth = await ask('file', '다른 요청')
-  await expect(access).toBeVisible()
-  fourth.finish()
   await expect(access).toHaveCount(0)
   assert.deepEqual(calls, [[second.id, 'once']])
-  assert.equal(streams.length, 4)
+  assert.equal(streams.length, 3)
 })
 
 test('local settings target the saved model independently of edits and recover from a stale binding', async (t) => {

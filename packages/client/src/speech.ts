@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { VoiceFrame, type Emotion, type CharacterManifest } from '@aibo/protocol'
+import { language } from '@aibo/words'
 import { workspacePath } from './transport.ts'
 import { spokenAnswer } from './answer-voice.ts'
 import { everyFrame } from './beat.ts'
@@ -50,12 +51,12 @@ function partialSpeech(text: string, captions: VoiceFrame[], playedMs: number, d
     // A single up-front caption gives no partial timing. Wait for the full
     // duration before estimating by proportion and allow for uneven pacing.
     if (!durationMs) return
-    const segments = Array.from(new Intl.Segmenter('ko').segment(text))
+    const segments = Array.from(new Intl.Segmenter(language()).segment(text))
     const count = Math.floor((segments.length * playedMs * 0.8) / durationMs)
     limit = segments[count]?.index ?? 0
   }
   let boundary = 0
-  for (const word of new Intl.Segmenter('ko', { granularity: 'word' }).segment(text)) {
+  for (const word of new Intl.Segmenter(language(), { granularity: 'word' }).segment(text)) {
     const end = word.index + word.segment.length
     if (end > limit) break
     if (word.isWordLike) boundary = end

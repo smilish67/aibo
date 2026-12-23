@@ -84,6 +84,12 @@ class Reader {
         var box = Value<double[]>(e, 30001, null);
         if (box != null && box.Length == 4 && !Double.IsInfinity(box[0]))
             node["box"] = new[] { (int)box[0], (int)box[1], (int)box[2], (int)box[3] };
+        var own = (IntPtr)Value(e, 30020, 0);
+        if (own != IntPtr.Zero && Dates.Is(Desk.Kind(own))) {
+            node["date"] = true;
+            node["value"] = Dates.TextOf(own);
+            return node;
+        }
         bool writes = Value(e, 30043, false);
         if (writes && !password) {
             node["value"] = Words(e, 30045, 20000);

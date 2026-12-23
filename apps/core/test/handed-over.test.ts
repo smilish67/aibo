@@ -89,7 +89,7 @@ test(
     await t.test('only when the person lets it be read', async () => {
       const { text, wanted } = await ask([photo], seen, 'skip')
       assert.equal(wanted, 1)
-      assert.match(text, /^\s*\| 화이트보드\.png \(보도록 허락하지 않았어\)/)
+      assert.match(text, /^\s*\| 화이트보드\.png \(they didn't allow you to see it\)/)
     })
     await t.test('a picture and a page as they are, and once', async () => {
       const first = await ask([photo, paper], seen, 'allow')
@@ -98,19 +98,19 @@ test(
         first.text,
         new RegExp(`image image/png ${png.length}, resource application/pdf ${pdf.length} \\|`)
       )
-      assert.match(first.text, /화이트보드\.png \(여기 붙어 있어\), 확인서\.pdf \(여기 붙어 있어\)/)
+      assert.match(first.text, /화이트보드\.png \(attached here\), 확인서\.pdf \(attached here\)/)
       const second = await ask([photo], seen)
       assert.equal(second.wanted, 0)
-      assert.match(second.text, /^\s*\| 화이트보드\.png \(아까 본 것\)/)
+      assert.match(second.text, /^\s*\| 화이트보드\.png \(you saw it before\)/)
       assert.match((await ask([], seen)).text, /^\s*\|\s*$/)
     })
     await t.test('and what lies on the canvas when it wants to look', async () => {
       const cards = (await ask([], [['look_at_canvas', {}]])).text
       assert.match(cards, /"kind":"picture","title":"화이트보드.png"/)
       assert.match(cards, /"kind":"pdf"/)
-      const { text } = await ask([], [['look_at_material', { ids: [paper.id] }]])
+      const { text } = await ask([], [['read_files', { files: [paper.id] }]])
       assert.match(text, new RegExp('봤어요: resource application/pdf ' + pdf.length))
-      assert.match((await ask([], [['look_at_material', { ids: ['none'] }]])).text, /no picture or PDF/)
+      assert.match((await ask([], [['read_files', { files: ['none'] }]])).text, /no such file/)
     })
     await t.test('never against the setting', async () => {
       const { binding } = await owner.api(access)
@@ -118,8 +118,8 @@ test(
       const other = await add('다른 사진.png', png)
       const { text, wanted } = await ask([other], seen)
       assert.equal(wanted, 0)
-      assert.match(text, /다른 사진\.png \(보도록 허락하지 않았어\)/)
-      assert.match((await ask([], [['look_at_material', { ids: [other.id] }]])).text, /does not want/)
+      assert.match(text, /다른 사진\.png \(they didn't allow you to see it\)/)
+      assert.match((await ask([], [['read_files', { files: [other.id] }]])).text, /does not want/)
     })
   }
 )

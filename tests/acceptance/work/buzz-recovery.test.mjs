@@ -319,6 +319,8 @@ test('Buzz revision · archived access removal can be undone without opening the
   await page.locator('.bz-title').click()
   await response(member, () => button('가을 멤버 제외').click(), 'DELETE')
   await peer.api(path, undefined, 'GET', 404)
+  // The server response can precede React dismissing the member dialog.
+  await until(async () => (await page.getByRole('dialog').count()) === 0)
   assert.equal(await page.getByRole('dialog').count(), 0)
   await response(member, () => button('실행 취소').click(), 'PUT')
   assert.equal((await api(path + '/members')).length, 2)

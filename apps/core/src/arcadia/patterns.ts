@@ -1,11 +1,17 @@
 import { indexLimit } from '@aibo/protocol'
+import { tr } from '@aibo/words'
+import { wasHidden } from '../assistant/hidden.ts'
+import { holdsSecret } from '../secrets.ts'
 import { verifiedText, type Note, type Scope } from './files.ts'
 import { readEvidence } from './reader.ts'
 
-const sensitive =
-  /(?:\p{Nd}[\s.-]*){6}|비밀번호|암호|인증\s*(?:번호|코드)|토큰|비밀키|api[ _-]?key|password|passphrase|otp\b|2fa\b|bearer\b|secret|token\b|authorization\b|cookie\s*[:=]|-----BEGIN|(?:sk|ghp|xox[baprs])[-_][\w-]+|[\w-]{32,}|:\/\/[^\s/]*@/iu
+// A line of letters without an end is a key more often than a word.
+const endless = /[\w-]{32,}/u
 export function redact(text: string) {
-  return text.includes('[가림]') || sensitive.test(text.normalize('NFKC')) ? '[민감한 내용 제외]' : text
+  const plain = text.normalize('NFKC')
+  return wasHidden(text) || holdsSecret(plain) || endless.test(plain)
+    ? tr('[private details left out]')
+    : text
 }
 
 // The model may nominate a topic. It cannot supply text for the candidate.
@@ -127,7 +133,7 @@ export function approvedIndex(questions: Question[], active: Pattern[]) {
   for (const q of questions) {
     if (q.status !== 'accepted') continue
     const verified = active.find((p) => supports(q, p))
-    if (verified) entries.push('- [프로젝트 ' + verified.projectId + '] ' + verified.rule)
+    if (verified) entries.push('- [project ' + verified.projectId + '] ' + verified.rule)
   }
   return compact(entries)
 }

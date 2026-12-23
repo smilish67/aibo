@@ -12,15 +12,16 @@ import {
   Awareness,
   YDoc
 } from '#blocksuite'
+import { Told, tr } from '@aibo/words'
 
 // One ephemeral document per mount. Core owns persistence and project membership.
 // No network provider, clipboard document import, or cross-project navigation.
 export function boardDocument(id: string): Doc {
   const spaceDoc = new YDoc({ guid: id })
   const awarenessStore = new AwarenessStore(new Awareness(spaceDoc))
-  const meta = { id, title: '보드', tags: [], createDate: Date.now() }
+  const meta = { id, title: tr('Board'), tags: [], createDate: Date.now() }
   const unsupported = (): never => {
-    throw new Error('프로젝트 보드만 사용할 수 있어요.')
+    throw new Told(tr('Only the board of a project works here.'))
   }
   const workspace: Workspace = {
     id,

@@ -19,7 +19,7 @@
     "verify:release": "bash scripts/verify-release.sh",
     "relay": "tsx scripts/relay.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test packages/protocol/test/*.test.ts apps/core/test/*.test.ts",
+    "test": "node --import tsx --import @aibo/words/test/ko --test packages/protocol/test/*.test.ts packages/words/test/*.test.ts apps/core/test/*.test.ts",
     "contracts": "node scripts/contracts.mjs",
     "source:index": "node scripts/source-release.mjs --index",
     "source:check": "node scripts/source-release.mjs --check",
@@ -31,11 +31,11 @@
     "test:microphone": "node tests/stage/microphone.mjs",
     "test:tailnet": "bash tests/stage/tailnet.sh",
     "test:postgres": "bash tests/stage/postgres.sh",
-    "test:work": "node --import tsx --test --test-concurrency=1 tests/acceptance/work/*.test.mjs tests/acceptance/work/plane-mobile.mjs",
-    "test:desktop": "npm test -w @aibo/canvas-bridge && npm test -w @aibo/desktop && node --import tsx --test --test-concurrency=1 tests/acceptance/desktop/*.test.mjs",
-    "test:mobile": "npm test -w @aibo/client && npm test -w @aibo/mobile && node --import tsx --test --test-concurrency=1 tests/acceptance/mobile/*.test.mjs",
-    "test:limits": "node --import tsx --test tests/acceptance/memory/limits.test.mjs",
-    "test:cross": "node --import tsx --test tests/acceptance/memory/arcadia.test.mjs tests/acceptance/memory/watchdog.test.mjs"
+    "test:work": "node --import tsx --import @aibo/words/test/ko --test --test-concurrency=1 tests/acceptance/work/*.test.mjs tests/acceptance/work/plane-mobile.mjs",
+    "test:desktop": "npm test -w @aibo/canvas-bridge && npm test -w @aibo/desktop && node --import tsx --import @aibo/words/test/ko --test --test-concurrency=1 tests/acceptance/desktop/*.test.mjs",
+    "test:mobile": "npm test -w @aibo/client && npm test -w @aibo/mobile && node --import tsx --import @aibo/words/test/ko --test --test-concurrency=1 tests/acceptance/mobile/*.test.mjs",
+    "test:limits": "node --import tsx --import @aibo/words/test/ko --test tests/acceptance/memory/limits.test.mjs",
+    "test:cross": "node --import tsx --import @aibo/words/test/ko --test tests/acceptance/memory/arcadia.test.mjs tests/acceptance/memory/watchdog.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

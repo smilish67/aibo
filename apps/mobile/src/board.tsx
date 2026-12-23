@@ -14,6 +14,7 @@ import {
   Workflow
 } from 'lucide-react'
 import { projectPath } from '@aibo/client'
+import { tr } from '@aibo/words'
 import { NewProject, Quiet, since, useHost, useRead } from './host'
 
 export type Kind = keyof typeof icons
@@ -77,14 +78,14 @@ export function Board({ tall }: { tall: () => void }) {
     localStorage.setItem('aibo:canvas', way)
   }, [way])
   useEffect(() => {
-    about({ label: '캔버스' })
+    about({ label: tr('the canvas') })
     return () => about(undefined)
   }, [about])
   if (!path)
     return (
       <div className="page">
         <div className="empty">
-          {workspace.role === 'guest' ? '아직 프로젝트가 없어요' : '첫 프로젝트를 만들어 보세요'}
+          {workspace.role === 'guest' ? tr('No projects yet') : tr('Create your first project')}
         </div>
         {workspace.role !== 'guest' && (
           <section className="rows">
@@ -95,11 +96,11 @@ export function Board({ tall }: { tall: () => void }) {
     )
   return (
     <div className="page board" data-way={way}>
-      <div className="pick" role="radiogroup" aria-label="캔버스 보는 방법">
+      <div className="pick" role="radiogroup" aria-label={tr('How to view the canvas')}>
         {(
           [
-            ['recent', '최근'],
-            ['map', '지도']
+            ['recent', tr('Recent')],
+            ['map', tr('Map')]
           ] as const
         ).map(([key, label]) => (
           <button key={key} role="radio" aria-checked={way === key} onClick={() => choose(key)}>
@@ -108,10 +109,10 @@ export function Board({ tall }: { tall: () => void }) {
         ))}
       </div>
       <div className="readonly">
-        <small>읽기 전용</small>
+        <small>{tr('Read only')}</small>
         <button onClick={write}>
           <Sparkles />
-          아이보에게 수정 요청
+          {tr('Ask Aibo to change it')}
         </button>
       </div>
       <Quiet
@@ -119,7 +120,7 @@ export function Board({ tall }: { tall: () => void }) {
         empty={
           cards.data &&
           !cards.data.length &&
-          (pc ? '아이보에게 부탁한 결과가 여기에 놓여요' : '아직 놓인 것이 없어요')
+          (pc ? tr('What you ask Aibo for ends up here') : tr('Nothing here yet'))
         }
       >
         {way === 'map' ? (

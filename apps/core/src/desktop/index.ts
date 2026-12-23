@@ -208,14 +208,17 @@ export const installDesktop: Module = async (ctx) => {
       fail(422, 'host_unavailable')
     if (session.agent !== 'shell' && !host.agents.includes(session.agent)) fail(422, 'missing_tool')
     if (next.voicePort === 4317 || next.voicePort === Number(process.env.PORT)) fail(422, 'invalid_port')
+    // A slow or changed catalog must not block an unrelated voice or appearance setting.
+    const { current: before } = await settings(ctx, a, hosts)
     await Promise.all(
       (
         [
-          [brain.host, brain],
-          [host.id, session]
+          [brain.host, brain, before.brain.host, before.brain],
+          [host.id, session, before.preferredHost, before.session]
         ] as const
-      ).map(async ([id, choice]) => {
+      ).map(async ([id, choice, oldHost, previous]) => {
         if (choice.agent !== 'agy' || !choice.model) return
+        if (id === oldHost && choice.agent === previous.agent && choice.model === previous.model) return
         const list = await models(id).catch(() => null)
         if (list?.length && !list.some((entry) => entry.id === choice.model))
           fail(422, 'unavailable_model')

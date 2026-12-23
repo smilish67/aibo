@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { Id, type AssistantSubject } from '@aibo/protocol'
+import { tr, word } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { assistantIssueTitle, issueLink } from './actions.ts'
@@ -25,11 +26,11 @@ const compact = (s: string, limit: number) => {
 }
 const cell = (s: string) => compact(s, 255).replace(/([\\|*_~<>\[\]\x60])/gu, '\\$1')
 const priority = new Map([
-  ['urgent', '긴급'],
-  ['high', '높음'],
-  ['medium', '보통'],
-  ['low', '낮음'],
-  ['none', '미정']
+  ['urgent', word('Urgent')],
+  ['high', word('High')],
+  ['medium', word('Medium')],
+  ['low', word('Low')],
+  ['none', word('Not set§undecided')]
 ])
 // A visible report outranks the last chat answer. Read the immutable order of
 // references, not a newly sorted list, rendered Markdown or a title supplied by a client.
@@ -63,9 +64,11 @@ async function openIssue(
   n: number
 ): Promise<Answer> {
   if (!ids?.length)
-    return { text: '기준이 될 이슈 목록을 찾지 못했어요. 목록을 다시 보거나 보고서를 열어 주세요.' }
+    return {
+      text: tr("Couldn't find the list this goes by. Look at the list again or open the report.")
+    }
   const id = ids[n - 1]
-  if (!id) return { text: '이 목록에는 이슈가 ' + ids.length + '건 있어요.' }
+  if (!id) return { text: tr('This list has {count} {count/issue/issues}.', { count: ids.length }) }
   const row = await ctx.db.one<{
     id: string
     issueKey: string
@@ -73,9 +76,9 @@ async function openIssue(
   }>(sql`SELECT i.id,i.issue_key AS "issueKey",${assistantIssueTitle} AS title
     FROM active_issues i LEFT JOIN issue_details d ON d.issue_id=i.id
     WHERE i.id=${id} AND i.project_id=${p} AND d.archived_at IS NULL`)
-  if (!row) return { text: '그 이슈를 지금은 열 수 없어요. 보관함이나 휴지통을 확인해 주세요.' }
+  if (!row) return { text: tr("That issue can't be opened now. Look in the archive or the trash.") }
   return {
-    text: row.issueKey + ' 이슈예요.',
+    text: tr('This is issue {issueKey}.', { issueKey: row.issueKey }),
     links: [issueLink(row, row.title && compact(row.title, 150))],
     target: { tabId: 'issues', blockId: row.id },
     reveal: true
@@ -110,7 +113,9 @@ export async function issueBriefing(
         (prior.reportId !== visible ||
           !isDeepStrictEqual(await issueOrder(ctx, a, p, visible), prior.ids))))
   )
-    return { answer: { text: '이 보고서의 목록을 이어 볼 수 없어요. 조회할 조건을 다시 알려 주세요.' } }
+    return {
+      answer: { text: tr("I can't go on with the list of this report. Tell me again what to look for.") }
+    }
   let changed = false
   if (more && prior) {
     // An insertion or a change of priority can shift every following row.
@@ -123,7 +128,7 @@ export async function issueBriefing(
         prior.ids
       )
     if (!changed && prior.start + prior.ids.length > prior.total)
-      return { answer: { text: '이 목록의 마지막 이슈까지 확인했어요.' }, page: prior }
+      return { answer: { text: tr('That was the last issue of this list.') }, page: prior }
   }
   const query = request.name === 'briefing' ? request.args : prior!.query
   const offset = more && prior ? (changed ? 1 : prior.start + prior.ids.length) : undefined
@@ -133,10 +138,10 @@ export async function issueBriefing(
     return {
       answer: {
         text: total
-          ? label + '는 총 ' + total + '건이에요. ' + start + '번부터는 결과가 없어요.'
-          : label === '미완료 이슈'
-            ? '이 프로젝트에 남은 이슈가 없어요.'
-            : label + '가 없어요.'
+          ? tr('{label}: {total} in all. Nothing from number {start} on.', { label, total, start })
+          : page.open
+            ? tr('No issues are left in this project.')
+            : tr('{label}: none.', { label })
       }
     }
 
@@ -159,7 +164,7 @@ export async function issueBriefing(
     issueLink({ id: r.id, issueKey: r.key }, r.linked ? null : compact(r.title, 140))
   )
   const form = query.format
-  const headline = label + '가 ' + total + '건이에요.'
+  const headline = tr('{label}: {total}.', { label, total })
   if (form === 'count') return { answer: { text: headline }, facts: { label, total } }
   const details = rows.map(
     (r) =>
@@ -168,7 +173,7 @@ export async function issueBriefing(
       compact(r.title, 70) +
       ' — ' +
       compact(r.state, 24) +
-      (r.dueDate ? ' · ' + r.dueDate + ' 마감' : ' · 기한 미정')
+      (r.dueDate ? ' ' + tr('· due {dueDate}', { dueDate: r.dueDate }) : ' ' + tr('· no due date'))
   )
   if (form === 'speech')
     return {
@@ -188,25 +193,26 @@ export async function issueBriefing(
       },
       answer: {
         text: headline,
-        links: rows.length <= 3 ? links : [{ kind: 'section', section: 'issues', label: '이슈 보기' }]
+        links:
+          rows.length <= 3 ? links : [{ kind: 'section', section: 'issues', label: tr('See issues') }]
       }
     }
   if (form !== 'report' && !changed && !partial && rows.length <= 3 && details.join('').length < 245)
     return { page: info, facts, answer: { text: details.join('\n'), links } }
 
   const summary =
-    (changed ? '목록이 바뀌어 첫 항목부터 다시 확인했어요. ' : '') +
+    (changed ? tr('The list changed, so I started again from the first one.') + ' ' : '') +
     label +
     (partial
-      ? ' ' + total + '건 중 ' + start + '번부터 ' + end + '번까지 정리했어요.'
-      : ' ' + total + '건을 정리했어요.') +
-    (end < total ? ' “나머지도 보여 줘”로 이어 볼 수 있어요.' : '')
+      ? ' ' + tr('Showing {start} to {end} of {total}.', { total, start, end })
+      : ' ' + tr('Showing all {total}.', { total })) +
+    (end < total ? ' ' + tr('Say “show the rest” for more.') : '')
   const body = [
     '# ' + cell(label),
     '',
     summary,
     '',
-    '| 이슈 | 제목 | 상태 | 마감일 | 우선순위 |',
+    tr('| Issue | Title | Status | Due | Priority |'),
     '| --- | --- | --- | --- | --- |',
     ...rows.map(
       (r) =>
@@ -215,13 +221,13 @@ export async function issueBriefing(
           cell(r.key),
           cell(r.title),
           cell(r.state),
-          r.dueDate ?? '미정',
-          priority.get(r.priority) ?? '미정'
+          r.dueDate ?? tr('Not set§undecided'),
+          tr(priority.get(r.priority) ?? 'Not set§undecided')
         ].join(' | ') +
         ' |'
     ),
     '',
-    '> 요청 당시의 목록이에요. 이슈 번호를 누르면 현재 내용을 확인할 수 있어요.'
+    tr('> The list as it was when you asked. Press a number to see the issue as it is now.')
   ].join('\n')
   const result = await report(
     ctx,

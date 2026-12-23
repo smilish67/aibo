@@ -26,7 +26,8 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
   const root = await mkdtemp(join(tmpdir(), 'studio-local-'))
   const pickerKey = randomBytes(32).toString('hex')
   for (const key of Object.keys(process.env)) {
-    if (/^(GOOGLE_|PUBLIC_ORIGIN|VOICE_URL|AIBO_|DATABASE_URL)/.test(key)) delete process.env[key]
+    if (/^(GOOGLE_|PUBLIC_ORIGIN|VOICE_URL|AIBO_(?!LANGUAGE)|DATABASE_URL)/.test(key))
+      delete process.env[key]
   }
   process.env.AIBO_DESKTOP_TOKEN = pickerKey
   const voice = Fastify({ logger: false })
@@ -120,6 +121,15 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
     args: ['--disable-gpu', '--mute-audio'],
     executablePath: process.env.CHROMIUM_PATH
   })
+  // Saving a voice port must not consult the user's installed agent or its model list.
+  process.env.HOME = root
+  process.env.PATH = root
+  if (process.platform !== 'win32')
+    await writeFile(
+      join(root, 'agy'),
+      '#!/bin/sh\n[ "$1" = models ] || exit 1\nprintf "different-model\\tDifferent model\\n"\n',
+      { mode: 0o700 }
+    )
   const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1200, height: 740 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.name))
@@ -266,6 +276,17 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
   await dialog.getByRole('button', { name: '저장', exact: true }).click()
   const result = await saved
   assert.equal(result.status(), 200)
+  const { settings, character } = await result.json()
+  assert.equal(settings.voicePort, Number(port))
+  if (process.platform !== 'win32') {
+    assert.equal(settings.brain.agent, 'agy')
+    const changed = await page.request.put(origin + '/api/' + base + 'desktop', {
+      headers: { origin },
+      data: { settings: { ...settings, brain: { ...settings.brain, model: 'missing' } }, character }
+    })
+    assert.equal(changed.status(), 422)
+    assert.equal((await changed.json()).code, 'unavailable_model')
+  }
   await expect(dialog).toHaveCount(0)
   await expect(field('화자').locator('option')).toHaveCount(2)
   await button('음성 모델 관리').click()

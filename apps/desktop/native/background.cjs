@@ -1,4 +1,5 @@
 const { existsSync, writeFileSync } = require('node:fs')
+const { tr } = require('./words.cjs')
 
 // While a phone may come in, Aibo goes on without a window. The page is gone, and the microphone
 // with it. The sessions stay, and the PC does not fall asleep under them.
@@ -55,26 +56,33 @@ function background({
     } catch {
       // Saying it again is better than not saying it.
     }
-    const title = '아이보는 계속 켜져 있어요'
-    const content = '휴대폰에서 이어서 쓸 수 있어요. 끄려면 작업 표시줄 오른쪽의 아이보를 누르세요.'
+    const title = tr('Aibo is still running')
+    const content = tr(
+      'You can go on from your phone. To quit, click Aibo at the right end of the taskbar.'
+    )
     if (process.platform === 'win32') tray.displayBalloon({ title, content, respectQuietTime: true })
     else if (Notification.isSupported()) new Notification({ title, body: content }).show()
   }
+  function label() {
+    tray.setToolTip(tr('Aibo'))
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: tr('Open Aibo'), click: open },
+        { type: 'separator' },
+        { label: tr('Quit'), click: quit }
+      ])
+    )
+  }
   return {
     set,
+    /** The phone chose another language while no window is open. */
+    renew: () => tray && label(),
     staying: () => stay,
     /** The last window is closed. Without this sign nobody would know that Aibo is still there. */
     rest() {
       if (!tray) {
         tray = new Tray(face())
-        tray.setToolTip('아이보')
-        tray.setContextMenu(
-          Menu.buildFromTemplate([
-            { label: '아이보 열기', click: open },
-            { type: 'separator' },
-            { label: '끝내기', click: quit }
-          ])
-        )
+        label()
         tray.on('click', open)
       }
       explain()

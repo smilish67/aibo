@@ -43,7 +43,7 @@ const digest = { name: 'review', args: { source: 'visible', format: 'speech' } }
 /** @type {Call} */
 const promote = { name: 'promote', args: {} }
 /** @type {Call} */
-const summarize = { name: 'review', args: { source: 'visible', format: 'report', layout: 'sections' } }
+const summarize = { name: 'review', args: { source: 'visible', format: 'report' } }
 
 function askFrom({ field, root, response }) {
   const chat = field('아이보에게 질문')
@@ -281,7 +281,7 @@ for (const kind of ['document', 'report']) {
         [
           { name: 'find', args: { resource: 'document', name: '인쇄 규칙', open: true } },
           ...(kind === 'report' ? [summarize] : []),
-          { name: 'review', args: { source: 'selection', format: 'report', layout: 'table' } },
+          { name: 'review', args: { source: 'selection', format: 'report' } },
           { name: 'calendar', args: { range: 'tomorrow' } }
         ],
         kind === 'report' ? ['# 인쇄 검토\n\n## 인쇄 규칙\n\n납품 기준은 초판 200부입니다.'] : []
@@ -343,9 +343,9 @@ for (const kind of ['document', 'report']) {
       assert.deepEqual(next.sent.blockIds, [])
       assert.match(next.answer.text, /Google/)
       await page.locator('.d-message [data-result=report]').last().click()
-      const table = page.locator('article[data-report="' + result.id + '"] table')
-      await expect(table).toContainText('200부')
-      await expect(table).toContainText('350부')
+      const shown = page.locator('article[data-report="' + result.id + '"]')
+      await expect(shown).toContainText('200부')
+      await expect(shown).toContainText('350부')
     }
   )
 }

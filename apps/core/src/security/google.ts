@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { language, tr } from '@aibo/words'
+import { timeZone as here } from '../apps/clock.ts'
 import * as google from '../../../../packages/adapters/src/google/index.ts'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
@@ -11,7 +13,7 @@ function configuration() {
     GOOGLE_CLIENT_ID: clientId,
     GOOGLE_CLIENT_SECRET: clientSecret,
     GOOGLE_REDIRECT_URI: redirect,
-    AIBO_TIMEZONE: timeZone = 'Asia/Seoul',
+    AIBO_TIMEZONE: timeZone = here(),
     PUBLIC_ORIGIN: origin
   } = process.env
   if (!clientId || !clientSecret || !redirect) return
@@ -75,21 +77,21 @@ function consentError(reply: FastifyReply, status: number, mobile = false) {
   // Only fixed, same-origin links. Do not reflect codes, state or provider messages.
   const message =
     status === 400
-      ? '연결 요청이 만료되었거나 로그인한 기기가 달라요.'
+      ? tr('The request to connect ran out, or you are signed in on another device.')
       : status === 503
-        ? 'Google에 연결할 수 없어요. 잠시 후 다시 시도하세요.'
-        : 'Google 계정을 연결하지 못했어요.'
+        ? tr("Google can't be reached. Try again in a moment.")
+        : tr("Couldn't connect the Google account.")
   return reply
     .code(status)
     .header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
     .type('text/html; charset=utf-8')
     .send(
-      '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-        '<title>Google 계정 연결</title><main><h1>' +
+      `<!doctype html><html lang="${language()}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+        `<title>${tr('Connect a Google account')}</title><main><h1>` +
         message +
         '</h1>' +
-        `<p><a href="/api/google/start${mobile ? '?from=mobile' : ''}">다시 연결</a></p>` +
-        `<a href="${mobile ? returnToBriefing : '/'}">아이보로 돌아가기</a></main></html>`
+        `<p><a href="/api/google/start${mobile ? '?from=mobile' : ''}">${tr('Reconnect')}</a></p>` +
+        `<a href="${mobile ? returnToBriefing : '/'}">${tr('Back to Aibo')}</a></main></html>`
     )
 }
 
@@ -165,7 +167,7 @@ async function agenda(access: string, { period, at }: Agenda, timeZone: string) 
       const parsed = appointment.safeParse(entry)
       if (!parsed.success || parsed.data.status === 'cancelled') continue
       const { id, summary, start, end, htmlLink } = parsed.data
-      const event = { id, title: summary?.trim() || '제목 없음', url: eventLink(htmlLink) }
+      const event = { id, title: summary?.trim() || tr('Untitled'), url: eventLink(htmlLink) }
       if ('date' in start && 'date' in end) {
         // Google all-day dates are local, with an exclusive end date.
         if (start.date < until && end.date > from && start.date < end.date)
@@ -193,7 +195,7 @@ export async function readPersonal(
     tier: 0,
     action: 'google.read',
     projectId,
-    label: 'Google 자료 확인'
+    label: tr('Check material on Google')
   })
   const read = readers.get(ctx)
   return read ? read(actor.user.id, query) : { kind: 'error', code: 'google_not_configured' }

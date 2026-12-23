@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { addPage, dropPage, movePage, pagesOf } from '../browser/index.ts'
 import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
@@ -20,11 +21,20 @@ import {
   type Turn,
   type Willing
 } from './hand-basis.ts'
-import { called, consent, homemade, settled, theirs, weigh, type About } from './hand-policy.ts'
+import {
+  called,
+  consent,
+  homemade,
+  settled,
+  theirs,
+  weigh,
+  type About,
+  type Serious
+} from './hand-policy.ts'
 
 // Aibo's eyes and hands on the web pages of this PC. The pages live with the window
 // (native/hands.cjs). Here is what Aibo may ask of them, and what it needs the person's word for.
-const page = z.string().trim().min(4).max(64).describe('From 웹_탭 or an earlier result')
+const page = z.string().trim().min(4).max(64).describe('From web_tabs or an earlier result')
 const Step = z.strictObject({
   do: z.enum([
     'click',
@@ -102,7 +112,7 @@ type Held = Open & {
   /** Opened for this request, and only read so far. */
   passing?: boolean
   /** What the person has just allowed. What the page asks about that is answered with it. */
-  agreed?: string
+  agreed?: Serious
 }
 /** The same as `scopeKey` of the window: a tab belongs to a project and one of its folders. */
 const keyOf = (a: Actor, p: string, tab: string) =>
@@ -118,6 +128,7 @@ const reasons: Record<string, string> = {
   secret: 'Only the user may fill this in. Use hand_over.',
   not_a_field: 'Nothing can be written there.',
   no_option: 'There is no such option.',
+  near: 'No option is called exactly that. Give the words of the option as they stand there.',
   wrong_value:
     'The field does not take this. A date looks like 2026-12-24, a time like 14:30, a colour like #aabbcc.',
   no_history: 'There is no page to go to that way.',
@@ -135,27 +146,27 @@ function describe(step: Step, about?: About) {
   const words = quoted(step.text)
   switch (step.do) {
     case 'click':
-      return name + ' 누르기'
+      return tr('Press {name}', { name })
     case 'type':
-      return words ? `${name}에 “${words}” 쓰기` : name + ' 비우기'
+      return words ? tr('Write “{words}” in {name}', { name, words }) : tr('Empty {name}', { name })
     case 'choose':
-      return `${name}에서 “${words}” 고르기`
+      return tr('Choose “{words}” in {name}', { name, words })
     case 'key':
-      return step.key + ' 키'
+      return tr('{key} key', { key: step.key })
     case 'open':
-      return host(step.url ?? '') + ' 열기'
+      return tr('Open {host}', { host: host(step.url ?? '') })
     case 'back':
-      return '뒤로 가기'
+      return tr('Go back')
     case 'forward':
-      return '앞으로 가기'
+      return tr('Go forward')
     case 'reload':
-      return '새로고침'
+      return tr('Reload')
     case 'drag':
-      return name + ' 옮기기'
+      return tr('Move {name}', { name })
     case 'attach':
-      return basename((step.file ?? '').replaceAll('\\', '/')) + ' 올리기'
+      return tr('Upload {basename}', { basename: basename((step.file ?? '').replaceAll('\\', '/')) })
     case 'answer':
-      return step.yes ? '확인 누르기' : '취소 누르기'
+      return step.yes ? tr('Press OK') : tr('Press Cancel')
     // Looking around on the page is no step of its own.
     default:
       return ''
@@ -203,21 +214,25 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
     const allowed = new Set<string>()
     const denies = new Set<string>()
     let front: string | undefined
+    /** Where the person was in it. It may lead somewhere else while Aibo works. */
+    let place: string | undefined
     const ready = pagesOf(ctx, a, p).then((tabs) => {
-      front = tabs.find((tab) => tab.front)?.id
+      const tab = tabs.find((tab) => tab.front)
+      front = tab?.id
+      place = tab && host(tab.url)
     })
 
     /** Whether Aibo may be on this site as the person. Asked once for each. */
     async function may({ site, personal }: Site, url: string, tab?: string) {
       if (!personal || homemade(url) || allowed.has(site)) return true
       if (denies.has(site)) return false
-      if ((tab && tab === front) || (await willing.all(a)).sites.includes(site)) {
+      if ((tab && tab === front && place === host(url)) || (await willing.all(a)).sites.includes(site)) {
         allowed.add(site)
         return true
       }
       const answer = await basis.whether(
         site,
-        '로그인되어 있는 곳이에요. 보내기나 결제 같은 일은 그때 다시 여쭤볼게요.'
+        tr("You are signed in here. For things like sending or paying I'll ask again.")
       )
       if (answer === 'always') await willing.allow(a, { site }, true)
       ;(answer === 'no' ? denies : allowed).add(site)
@@ -227,7 +242,11 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
     async function carries(url: string, { site }: Site, words: string) {
       if (!read.size || read.has(site) || allowed.has(site) || homemade(url) || words.length < 24)
         return true
-      const yes = await permit(host(url) + '에 글 보내기', words.slice(0, 300), '보내기')
+      const yes = await permit(
+        tr('Send text to {host}', { host: host(url) }),
+        words.slice(0, 300),
+        tr('Send')
+      )
       if (yes) allowed.add(site)
       return yes
     }
@@ -304,13 +323,18 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       if (!tab && !url) return refused('No web page is in front of the user. Give a url.')
       const address = tab?.url ?? url!
       const whose = await pc.ask<Site>('page.owner', { url: address })
-      const step = { id: basis.next(), kind: 'page' as const, label: host(address) + ' 읽기' }
+      const step = {
+        id: basis.next(),
+        kind: 'page' as const,
+        label: tr('Read {host}', { host: host(address) })
+      }
       const stop = (observation: Observation) => {
         work.step({ ...step, done: true, failed: true })
         return observation
       }
       if (!(await may(whose, address, tab?.id))) return denied(whose.site)
       if (!tab && !(await carries(address, whose, new URL(address).search))) return denied(whose.site)
+      signal.throwIfAborted()
       work.step({ ...step, done: false })
       if (!tab) {
         const made = await add(address)
@@ -318,6 +342,7 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
         tab = made.tab
       }
       const now = hold(tab, whose.site, fresh)
+      signal.throwIfAborted()
       show(now)
       const sight = await look(now, true, address)
       if (sight.file) {
@@ -332,7 +357,7 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       await follow(now, sight)
       work.page(sight.url)
       const looks = seen && (await picture(now))
-      work.step({ ...step, label: host(sight.url) + ' 읽기', done: true })
+      work.step({ ...step, label: tr('Read {host}', { host: host(sight.url) }), done: true })
       return {
         status: 'result',
         message:
@@ -383,6 +408,10 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       const about = ['click', 'type', 'choose', 'key', 'drag', 'attach'].includes(step.do)
         ? await pc.ask<About>('page.about', { key, step: how })
         : undefined
+      // The page may have led somewhere else by itself, or the thing belongs to another site.
+      if (about?.site && !(await may(about, about.url, tab.id)))
+        return { said: denied(about.site).message!, stop: true }
+      signal.throwIfAborted()
       if (about && theirs(step, about))
         return {
           said:
@@ -406,8 +435,9 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
         return failed('The user does not want this to be written there.')
       if (!['wait', 'scroll', 'answer'].includes(step.do) && !about?.question) tab.agreed = undefined
       const serious = about && weigh(step, about)
-      const again = !!about?.question && settled([about.question, serious?.title].join(' '), tab.agreed)
+      const again = !!about?.question && settled(about.question, tab.agreed, serious?.title)
       if (serious) tab.agreed = undefined
+      if (serious && step.do === 'key') how.times = 1
       if (serious && !again) {
         await pc.ask('page.point', { key, step: how }).catch(() => {})
         if (!(await permit(serious.title, serious.detail)))
@@ -416,6 +446,8 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
         await pc.ask('page.leave', { key, person: false })
         tab.agreed = consent(serious, about)
       }
+      // The person can stop while the browser identifies the target or waits for consent.
+      signal.throwIfAborted()
       const done =
         step.do === 'answer'
           ? await answers(key, step, tab)
@@ -437,7 +469,10 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       const said = [...done.events]
       // What the page asks about a step the person has just allowed is answered with it.
       if (question?.kind === 'confirm' && settled(question.text, tab.agreed)) {
+        signal.throwIfAborted()
         const next = await pc.ask<Done>('page.answer', { key, yes: true }, 40000)
+        // One yes is for one time.
+        tab.agreed = undefined
         said.push(`The page asked ${JSON.stringify(question.text)} and was told yes.`, ...next.events)
         question = next.question
         Object.assign(done, next)
@@ -465,11 +500,13 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       const { question } = await pc.ask<Now>('page.now', { key })
       if (question && step.yes && !settled(question.text, tab.agreed) && !homemade(tab.url)) {
         const text = question.text.replace(/\s+/g, ' ').slice(0, 160)
-        if (!(await permit(`“${text}”에 확인 누르기`, tab.site))) {
+        if (!(await permit(tr('Press OK on “{text}”', { text }), tab.site))) {
           await pc.ask('page.answer', { key, yes: false }, 40000)
           return
         }
       }
+      tab.agreed = undefined
+      signal.throwIfAborted()
       return pc.ask<Done>('page.answer', { key, yes: step.yes, words: step.text }, 40000)
     }
     async function uses({ page, steps }: Args<'use_page'>): Promise<Observation> {
@@ -598,7 +635,7 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
             short(id),
             title.slice(0, 80),
             host(url),
-            front ? '사용자 앞에 있음' : canvas ? '캔버스에 있음' : ''
+            front ? 'in front of the user' : canvas ? 'on the canvas' : ''
           ]
             .filter(Boolean)
             .join(' · ')

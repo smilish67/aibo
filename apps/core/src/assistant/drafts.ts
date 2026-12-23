@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import { Id, Label } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context, type Security } from '../contract.ts'
 import { access, audience, projectKeys, projectRoot } from '../desk/access.ts'
@@ -125,7 +126,7 @@ export function installDrafts(ctx: Context) {
   }
   ctx.app.put(path, async (req) => {
     const data = edit.parse(req.body)
-    const target = await resolve(req, '개인 초안 저장')
+    const target = await resolve(req, tr('Save a personal draft'))
     const saved = await ctx.db.transaction(async (tx) => {
       const { revision, payload } = await locked(tx, target)
       if (revision !== data.revision) fail(409, 'stale_draft')
@@ -162,7 +163,7 @@ export function installDrafts(ctx: Context) {
   })
   ctx.app.post(path + '/share', async (req) => {
     const { revision, expires, token } = confirmation.parse(req.body)
-    const target = await resolve(req, '프로젝트에 공유 문서 만들기')
+    const target = await resolve(req, tr('Create a shared document in the project'))
     const { actor, projectId } = target
     const events: Parameters<Security['publish']>[] = []
     const result = await ctx.db.transaction(async (tx) => {

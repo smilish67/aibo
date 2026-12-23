@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { challengeTtlMs, Id, TabSpace } from '@aibo/protocol'
 import { z } from 'zod'
+import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Module, type Actor, type Context } from '../contract.ts'
 import { access, projectKeys, projectRoot, audience, lockProject } from '../desk/access.ts'
@@ -96,6 +97,33 @@ export const openPage = (ctx: Context, a: Actor, p: string, raw: string) =>
 export const addPage = (ctx: Context, a: Actor, p: string, raw: string) =>
   localTab(ctx, a, p, raw, pageAddress, true)
 
+/** A file of the project folder as a tab in front of the person, coloured and with its changes. */
+export async function openFile(ctx: Context, a: Actor, p: string, path: string): Promise<Answer> {
+  if (!(await operator(ctx.db, a))) fail(403, 'operator_only')
+  // The desktop keeps a file under a host name that can never exist.
+  const url = 'http://folder.invalid/' + path.split(/[/\\]/).map(encodeURIComponent).join('/')
+  await ctx.security.guard(a, {
+    tier: 1,
+    projectId: p,
+    action: 'browser.tab',
+    label: tr('Open a file as a tab')
+  })
+  return ctx.db.transaction(async (tx) => {
+    await lockProject(tx, p)
+    const space = await getTabs(tx, a, p)
+    let tab = space.tabs.find((t) => t.kind === 'file' && t.url === url)
+    if (!tab) {
+      if (space.tabs.length >= 128)
+        return { text: tr("There is no room for more tabs. Close one you don't use and ask again.") }
+      tab = { id: randomUUID(), kind: 'file', url, title: path.split(/[/\\]/).pop()!.slice(0, 160) }
+      space.tabs.push(tab)
+    }
+    space.activeTabId = tab.id
+    await saveTabs(tx, a, p, TabSpace.parse(space))
+    return { text: tr('Opened the file as a tab.'), target: { tabId: tab.id } }
+  })
+}
+
 /** The pages a person has open in this project, in a tab or on the canvas. */
 export async function pagesOf(ctx: Context, a: Actor, p: string) {
   const { tabs, activeTabId } = await getTabs(ctx.db, a, p)
@@ -155,13 +183,15 @@ async function localTab(
   const url = accept(ctx, raw)
   if (!url)
     return {
-      text: '이 주소는 열 수 없어요. 인증 정보와 쿼리가 없는 일반 HTTP 또는 HTTPS 외부 주소 하나를 보내 주세요.'
+      text: tr(
+        "This address can't be opened. Send one ordinary outside HTTP or HTTPS address without credentials or a query."
+      )
     }
   await ctx.security.guard(a, {
     tier: 1,
     projectId: p,
     action: 'browser.tab',
-    label: '이 PC에서 웹 탭 열기'
+    label: tr('Open a web tab on this PC')
   })
   return ctx.db.transaction(async (tx) => {
     await lockProject(tx, p)
@@ -179,13 +209,13 @@ async function localTab(
     const tabId = existing?.id ?? randomUUID()
     if (!existing) {
       if (space.tabs.length >= 128)
-        return { text: '탭이 가득 찼어요. 사용하지 않는 탭을 닫고 다시 요청해 주세요.' }
+        return { text: tr("There is no room for more tabs. Close one you don't use and ask again.") }
       space.tabs.push({ id: tabId, kind: 'web', url: url.href, title: url.hostname.slice(0, 160) })
     }
     if (!quiet) space.activeTabId = tabId
     await saveTabs(tx, a, p, TabSpace.parse(space))
     return {
-      text: existing ? '열려 있는 웹 탭을 선택했어요.' : '이 PC에 웹 탭을 추가했어요.',
+      text: existing ? tr('Chose the web tab that is open.') : tr('Added a web tab on this PC.'),
       target: { tabId }
     }
   })
@@ -203,7 +233,9 @@ export async function browse(
   if (tools && embedded()) return localTab(ctx, a, p, raw)
   if (!tools?.allowed.size)
     return {
-      text: '서버에 브라우저 워커용 주소가 등록되어 있지 않아요. 탭의 + 메뉴에서 웹을 직접 열 수 있어요.'
+      text: tr(
+        'The server has no address for a browser worker. You can open the web yourself in the + menu of the tabs.'
+      )
     }
   await tools.verifyOwner(a)
   // Check the original authority too. URL drops empty userinfo and blob: can
@@ -217,24 +249,27 @@ export async function browse(
     u.password ||
     u.href.length > 4096
   )
-    return { text: '로그인 정보나 검색 매개변수가 없는 웹 주소를 사용해 주세요.' }
+    return { text: tr('Use a web address without sign-in details or search parameters.') }
   if (!tools.allowed.has(u.origin))
-    return { text: '브라우저 워커에 허용된 사이트가 아니어서 열지 않았어요.' }
+    return { text: tr("The browser worker may not open this site, so I didn't.") }
   const tabId = 'web-' + id
   await ctx.security.guard(a, {
     tier: 1,
     projectId: p,
     action: 'browser.tab',
-    label: '세션에서 웹 탭 열기'
+    label: tr('Open a web tab in the session')
   })
   const current = await getTabs(ctx.db, a, p)
   if (current.tabs.length >= 128 && !current.tabs.some((t) => t.id === tabId))
-    return { text: '프로젝트의 탭이 가득 찼어요. 사용하지 않는 탭을 먼저 닫아 주세요.' }
+    return { text: tr("There is no room for more tabs in the project. Close one you don't use first.") }
   const entry = await createAnchor(
     ctx,
     a,
     p,
-    { title: '웹 페이지 확인', goalPrompt: '허용된 사이트의 페이지와 로그인 필요 여부를 확인해요.' },
+    {
+      title: tr('Look at a web page'),
+      goalPrompt: tr('Looks at a page of an allowed site and whether it needs a login.')
+    },
     id
   )
   await ctx.db.transaction(async (tx) => {
@@ -267,13 +302,13 @@ export async function browse(
     return {
       anchorId: id,
       text: opened.challengeId
-        ? '인증번호가 필요해요. 이 기기의 받은 편지함이나 브리핑에서 요청을 확인해 주세요.'
-        : '로그인 화면을 열었어요. 탭에서 직접 진행하고 제어권을 반환해 주세요.'
+        ? tr('A sign-in code is needed. See the request in the inbox or the briefing on this device.')
+        : tr('Opened the login page. Log in yourself in the tab, then give control back.')
     }
   }
   return {
     anchorId: id,
-    text: '브라우저에서 “' + opened.title + '” 페이지를 확인했어요.',
+    text: tr('Looked at the page “{title}” in the browser.', { title: opened.title }),
     target: { tabId }
   }
 }
@@ -465,7 +500,7 @@ export const installBrowser: Module = async (ctx) => {
       await ctx.security.guard(actor, {
         tier: 0,
         action: 'browser.read',
-        label: '브라우저 열기',
+        label: tr('Open browser'),
         projectId
       })
       isolated = await (
@@ -520,7 +555,7 @@ export const installBrowser: Module = async (ctx) => {
         .catch(() => {})
       if ((await field.count()) === 1) {
         const expected = page.url()
-        const label = '인증번호 입력 · ' + url.host.slice(0, 126)
+        const label = tr('Enter the sign-in code · {host}', { host: url.host.slice(0, 126) })
         if ((await current()) !== persistedUrl) fail(409, 'tab_changed')
         await changeStatus(ctx, actor, projectId, anchorId, 'waiting_approval')
         session.state = 'challenge'
@@ -543,7 +578,7 @@ export const installBrowser: Module = async (ctx) => {
               await changeStatus(ctx, actor, projectId, anchorId, 'active')
               await ctx.security.publish(audience(actor), {
                 type: 'auth:notice',
-                label: '인증번호를 입력했어요. 브라우저에서 결과를 확인하세요.'
+                label: tr('Entered the sign-in code. See the result in the browser.')
               })
             } catch (error) {
               live.state = 'failed'
