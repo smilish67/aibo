@@ -139,11 +139,14 @@ const words: Record<string, string> = {
   file_too_large: tr('The file is too large.'),
   session_without_copy: tr('This session has no copy of its own.'),
   session_working: tr('The session is still working. Try again when it has stopped.'),
+  merge_busy: tr('The project is in the middle of a merge or a revert. Finish that first.'),
   merge_unfinished: tr('Not everything in the copy is committed yet.'),
   merge_conflict: tr('The project changed in the same places in the meantime.'),
   merge_in_the_way: tr('You have changes in these files that are not committed.'),
   merge_other_branch: tr('The project folder is on another branch now.'),
   merge_failed: tr("The work couldn't be brought in."),
+  merge_held: tr('Another program is using these files. Close it and try again.'),
+  merge_half: tr('The project is left half changed. Check these files.'),
   merge_gone: tr('The work is not in the project any more.')
 }
 const numbers: Record<number, string> = {
@@ -157,7 +160,8 @@ const numbers: Record<number, string> = {
 }
 export function failure(error: unknown) {
   if (!(error instanceof RequestError)) return tr('Not connected to your PC.')
-  return words[error.code] ?? numbers[error.status] ?? tr("That didn't work. Please try again.")
+  if (words[error.code]) return words[error.code] + error.files
+  return numbers[error.status] ?? tr("That didn't work. Please try again.")
 }
 export const updated = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) })
 

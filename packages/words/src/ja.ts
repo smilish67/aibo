@@ -265,6 +265,8 @@ export const ja: Words = {
   'Another change was saved first.': 'ほかの変更が先に保存されました。',
   'Another change was saved first. Check what is there now.':
     'ほかの変更が先に保存されました。今の内容を確認してください。',
+  'Another program is using these files. Close it and try again.':
+    '別のプログラムがこれらのファイルを使っています。閉じてからもう一度お試しください。',
   'Another title': '別のタイトル',
   'Answer differently': '別の返事をする',
   'Any time': '全期間',
@@ -2469,6 +2471,10 @@ export const ja: Words = {
   'The project folder is on another branch now.': 'プロジェクトフォルダーは今、別のブランチにあります。',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     'プロジェクトのホームと文書は共有します。ファイル、タブ、セッションはここで別に管理します。',
+  'The project is in the middle of a merge or a revert. Finish that first.':
+    'プロジェクトフォルダーで始めたマージか取り消しがまだ終わっていません。先に終えてください。',
+  'The project is left half changed. Check these files.':
+    'プロジェクトは一部だけ変更されたままです。これらのファイルを確認してください。',
   'The request has expired.': '依頼の期限が切れました。',
   'The request to connect ran out, or you are signed in on another device.':
     '接続の依頼が期限切れになったか、ログインした端末が違います。',

@@ -228,7 +228,7 @@ test('whatever stands in the way is named, and nothing has changed', async (t) =
   await commit(copy.root, { 'a.txt': 'mine and two\n', '새 화면/c.txt': 'both\n' }, 'both')
   assert.equal((await bring())?.behind, 0)
   await put(folder, { 'a.txt': 'going on\n' })
-  await unchanged(() => takeOut(home, copy, id), 'merge_in_the_way')
+  await unchanged(() => takeOut(home, copy, id), 'merge_in_the_way', 'a.txt')
 })
 
 test('a copy leaves the disk and comes back as it was', async (t) => {
@@ -539,3 +539,223 @@ test('C4: when what was taken out no longer fits, nothing changes', async (t) =>
   assert.deepEqual(where(), before)
   assert.equal(copy.undone?.length, 1)
 })
+
+for (const what of ['revert', 'cherry-pick', 'merge', 'rebase'])
+  test(`C2: nothing is brought in or taken out while the person is in a ${what}`, async (t) => {
+    const { home, folder, git, put, commit, text, state, make } = await project(t, {
+      'a.txt': 'one\n',
+      'mine.txt': '1\n'
+    })
+    const { copy } = await make()
+    await commit(copy.root, { 'a.txt': 'two\n' })
+    await bringIn(home, copy, 'Two')
+    await commit(copy.root, { 'next.txt': '' })
+    git(folder, 'switch', '-qc', 'other')
+    await commit(folder, { 'mine.txt': 'other\n' })
+    git(folder, 'switch', '-q', 'main')
+    await commit(folder, { 'mine.txt': '2\n' })
+    await commit(folder, { 'mine.txt': '3\n' })
+    const begin = {
+      revert: ['revert', '--no-edit', 'HEAD~1'],
+      'cherry-pick': ['cherry-pick', 'other'],
+      merge: ['merge', 'other'],
+      rebase: ['rebase', 'other']
+    }[what]!
+    assert.throws(() => git(folder, ...begin))
+    await put(folder, { 'mine.txt': 'an hour of settling\n' })
+    git(folder, 'add', 'mine.txt')
+    const before = state()
+    await assert.rejects(takeOut(home, copy, id), stops('merge_busy'))
+    await assert.rejects(bringIn(home, copy, 'Next'), stops('merge_busy'))
+    assert.deepEqual(state(), before)
+    assert.equal(await text(folder, 'mine.txt'), 'an hour of settling\n')
+  })
+
+test('L6: a merge its agent has not concluded is not thrown away', async (t) => {
+  const { home, git, commit, make } = await project(t)
+  const { copy } = await make()
+  git(copy.root, 'switch', '-qc', 'side')
+  await commit(copy.root, { 'a.txt': 'side\n' })
+  git(copy.root, 'switch', '-q', copy.branch)
+  await commit(copy.root, { 'a.txt': 'own\n' })
+  assert.throws(() => git(copy.root, 'merge', 'side'))
+  git(copy.root, 'checkout', '--ours', 'a.txt')
+  git(copy.root, 'add', 'a.txt')
+  await assert.rejects(bringIn(home, copy, 'Own'), stops('merge_unfinished'))
+  git(copy.root, 'rev-parse', '--verify', 'MERGE_HEAD')
+})
+
+test('C2: what was already pushed is taken out by a commit, so that a pull does not bring it back', async (t) => {
+  const { root, home, folder, git, commit, text, make } = await project(t)
+  const remote = join(root, 'remote.git')
+  git(root, 'init', '-q', '--bare', '-b', 'main', remote)
+  git(folder, 'remote', 'add', 'origin', remote)
+  git(folder, 'push', '-qu', 'origin', 'main')
+  const { copy } = await make()
+  await commit(copy.root, { 'a.txt': 'two\n' })
+  await bringIn(home, copy, 'Two')
+  git(folder, 'push', '-q')
+  await takeOut(home, copy, id)
+  git(folder, 'pull', '-q', '--no-rebase', '--no-edit')
+  assert.equal(await text(folder, 'a.txt'), 'one\n')
+  assert.match(git(folder, 'log', '-1', '--format=%s'), /^Revert/)
+  assert.equal((await bringIn(home, copy, 'Two again'))?.files.length, 1)
+  assert.equal(await text(folder, 'a.txt'), 'two\n')
+})
+
+// A folder that nobody may write in stands for a file that a program holds. Windows has no such folder.
+const locked = { skip: process.platform === 'win32' || process.getuid?.() === 0 }
+const many = Object.fromEntries(
+  Array.from({ length: 500 }, (_, i) => ['made/' + 'long-name-'.repeat(8) + i, i + '\n'])
+)
+for (const how of ['brought in', 'taken out by cutting back', 'taken out by a commit'])
+  test(`L6: work is ${how} whole or not at all when a file cannot be replaced`, locked, async (t) => {
+    const { home, folder, git, put, commit, there, make } = await project(t, {
+      'apps/a.txt': 'one\n',
+      'apps/:odd [1].txt': 'one\n',
+      'apps/「말」 "q".txt': 'one\n',
+      'apps/locked/b.txt': 'one\n',
+      'apps/gone.txt': 'gone\n',
+      'apps/file': 'a file\n',
+      'apps/folder/f.txt': 'in a folder\n',
+      'mine.txt': 'old\n'
+    })
+    const inner = { ...home, folder: join(folder, 'apps') }
+    const { copy } = await makeCopy(join(folder, '..'), inner, id)
+    git(copy.root, 'rm', '-qr', 'apps/gone.txt', 'apps/file', 'apps/folder')
+    await commit(copy.root, {
+      // What was a file is a folder now, and the other way round.
+      'apps/file/now.txt': 'in a folder\n',
+      'apps/folder': 'a file\n',
+      ...many,
+      'apps/a.txt': 'two\n',
+      'apps/:odd [1].txt': 'two\n',
+      ...(process.platform === 'win32' ? {} : { 'apps/「말」 "q".txt': 'two\n' }),
+      'apps/locked/b.txt': 'two\n',
+      'apps/new/deep/c.txt': 'c\n'
+    })
+    if (how !== 'brought in') await bringIn(inner, copy, 'Two')
+    if (how === 'taken out by a commit') await commit(folder, { 'later.txt': '' })
+    await put(folder, { 'mine.txt': 'being written\n' })
+    const around = () => [
+      git(folder, 'rev-parse', 'HEAD'),
+      git(folder, 'status', '--porcelain', '--untracked-files=all')
+    ]
+    const before = around()
+    const made = await there(join(folder, 'made'))
+    const shut = join(folder, 'apps/locked')
+    await chmod(shut, 0o500)
+    const step = () => (how === 'brought in' ? bringIn(inner, copy, 'Two') : takeOut(inner, copy, id))
+    await assert
+      .rejects(step(), stops('merge_held', 'apps/locked/b.txt'))
+      .finally(() => chmod(shut, 0o700))
+    assert.deepEqual(around(), before)
+    assert.equal(await there(join(folder, 'made')), made)
+    await step()
+    assert.equal(git(folder, 'status', '--porcelain'), 'M mine.txt'.padStart(11))
+  })
+
+test('L6: when what Git wrote cannot be put back either, that is said', locked, async (t) => {
+  const { home, folder, git, commit, make } = await project(t, {
+    'a.txt': 'one\n',
+    'locked/b.txt': 'one\n',
+    '.gitattributes': 'a.txt filter=once\n'
+  })
+  const { copy } = await make()
+  await commit(copy.root, { 'a.txt': 'two\n', 'locked/b.txt': 'two\n' })
+  // Writes the file a first time and not a second.
+  const flag = join(folder, '.git', 'written')
+  git(folder, 'config', 'filter.once.smudge', `test ! -e '${flag}' && touch '${flag}' && cat`)
+  git(folder, 'config', 'filter.once.clean', 'cat')
+  git(folder, 'config', 'filter.once.required', 'true')
+  const shut = join(folder, 'locked')
+  await chmod(shut, 0o500)
+  await assert
+    .rejects(bringIn(home, copy, 'Two'), stops('merge_half', 'a.txt'))
+    .finally(() => chmod(shut, 0o700))
+})
+
+test(
+  'C2: what somebody writes in the very moment that Git fails is not thrown away',
+  locked,
+  async (t) => {
+    const { home, folder, git, commit, text, make } = await project(t, {
+      'a.txt': 'one\n',
+      'b.txt': 'one\n',
+      'locked/c.txt': 'one\n',
+      'z.txt': 'one\n',
+      '.gitattributes': 'z.txt filter=somebody\n'
+    })
+    const { copy } = await make()
+    await commit(copy.root, {
+      'a.txt': 'two\n',
+      'b.txt': 'two\n',
+      'locked/c.txt': 'two\n',
+      'z.txt': 'two\n'
+    })
+    // Git writes a.txt first. By the time it comes to z.txt somebody has written there, too.
+    git(folder, 'config', 'filter.somebody.smudge', `echo theirs > '${join(folder, 'a.txt')}' && cat`)
+    git(folder, 'config', 'filter.somebody.clean', 'cat')
+    const shut = join(folder, 'locked')
+    await chmod(shut, 0o500)
+    await assert
+      .rejects(bringIn(home, copy, 'Two'), stops('merge_half', 'a.txt'))
+      .finally(() => chmod(shut, 0o700))
+    assert.equal(await text(folder, 'a.txt'), 'theirs\n')
+    assert.equal(await text(folder, 'b.txt'), 'one\n')
+  }
+)
+
+test(
+  'L6: a file that a program on Windows holds keeps all of the work out',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const { home, folder, commit, text, state, make } = await project(t, {
+      'a.txt': 'one\n',
+      'z.txt': 'one\n'
+    })
+    const { copy } = await make()
+    await commit(copy.root, { 'a.txt': 'two\n', 'z.txt': 'two\n', 'new.txt': 'n\n' })
+    const script = "$f=[IO.File]::Open($env:HELD,'Open','Read','None'); 'held'; [Console]::ReadLine()"
+    const program = spawn('powershell.exe', ['-NoProfile', '-Command', script], {
+      env: { ...process.env, HELD: join(folder, 'z.txt') }
+    })
+    await once(program.stdout, 'data')
+    const before = state()
+    await assert.rejects(bringIn(home, copy, 'Two'), stops('merge_held', 'z.txt')).finally(async () => {
+      program.stdin.end('\n')
+      await once(program, 'exit')
+    })
+    assert.deepEqual(state(), before)
+    assert.equal(await text(folder, 'a.txt'), 'one\n')
+  }
+)
+
+// What is left when the app stops while it puts back a work that was taken out: the copy is on the
+// project's commit and not on its branch. A hook cannot stop Git there, so the mark is set by hand.
+for (const found of ['taken up', 'looked at', 'put away', 'brought in'])
+  test(`L7: a copy the app stopped in the middle of is back on its branch when ${found}`, async (t) => {
+    const { home, folder, git, commit, there, make } = await project(t)
+    const { copy } = await make()
+    await commit(copy.root, { 'work.txt': '1\n' })
+    await bringIn(home, copy, 'Work')
+    await commit(folder, { 'later.txt': '' })
+    await takeOut(home, copy, id)
+    await commit(copy.root, { 'more.txt': '2\n' })
+    git(copy.root, 'symbolic-ref', 'refs/worktree/aibo-lift', 'refs/heads/' + copy.branch)
+    git(copy.root, 'checkout', '-q', '--detach', git(folder, 'rev-parse', 'HEAD'))
+    // It was in the middle of reverting the revert.
+    git(copy.root, 'revert', '--no-commit', 'HEAD')
+    const branch = copy.branch
+    if (found === 'looked at') await madeIn(home, copy, id)
+    if (found === 'put away') await away(home, copy, id, 'Work')
+    if (found === 'taken up' || found === 'put away') await takeUp(home, copy, id)
+    if (found !== 'brought in') {
+      assert.equal(git(copy.root, 'symbolic-ref', '--short', 'HEAD'), branch)
+      assert.equal(await there(join(copy.root, 'more.txt')), true)
+    }
+    await bringIn(home, copy, 'Again')
+    assert.equal(copy.branch, branch)
+    assert.equal(await there(join(folder, 'work.txt')), true)
+    assert.equal(await there(join(folder, 'more.txt')), true)
+  })

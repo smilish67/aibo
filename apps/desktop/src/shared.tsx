@@ -114,16 +114,19 @@ export function failure(e: unknown) {
       undo_incomplete: tr('Later changes were left as they are.§pc'),
       session_without_copy: tr('This session has no copy of its own.'),
       session_working: tr('The session is still working. Try again when it has stopped.'),
+      merge_busy: tr('The project is in the middle of a merge or a revert. Finish that first.'),
       merge_unfinished: tr('Not everything in the copy is committed yet.'),
       merge_conflict: tr('The project changed in the same places in the meantime.'),
       merge_in_the_way: tr('You have changes in these files that are not committed.'),
       merge_other_branch: tr('The project folder is on another branch now.'),
       merge_failed: tr("The work couldn't be brought in."),
+      merge_held: tr('Another program is using these files. Close it and try again.'),
+      merge_half: tr('The project is left half changed. Check these files.'),
       merge_gone: tr('The work is not in the project any more.'),
       duplicate_prefix: tr('Choose another project key.')
     }
+    if (known[e.code]) return known[e.code] + e.files
     return (
-      known[e.code] ??
       (
         {
           400: tr('Check what you entered and its form.'),
@@ -134,8 +137,7 @@ export function failure(e: unknown) {
           413: tr('The file or text is too large.'),
           503: tr('Check the connection to the service.')
         } as Record<number, string>
-      )[e.status] ??
-      tr("Couldn't handle the request.")
+      )[e.status] ?? tr("Couldn't handle the request.")
     )
   }
   return tr('Check the connection and try again.')

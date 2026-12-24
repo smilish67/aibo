@@ -104,10 +104,26 @@ test('L8: what the person writes meanwhile is not sent off', { timeout: 20000 },
   sessions.open(target, viewer, 120, 34)
   sessions.type(target, 'also the tests')
   await delay(1200)
-  sessions.write(target, viewer, 'no, ')
+  // The dialog is gone, and they start on something of their own.
   report('working')
+  sessions.write(target, viewer, 'no, ')
   await delay(600)
   assert.equal(enters(), 0)
+})
+
+test('L8: an answer to a dialog does not stay behind as a draft', { timeout: 20000 }, async () => {
+  const { sessions, target } = working('four')
+  const viewer = { send() {} }
+  sessions.open(target, viewer, 120, 34)
+  assert.equal(sessions.type(target, 'also the tests'), 'sent')
+  await delay(1500)
+  // Some dialogs take a number without Enter.
+  sessions.write(target, viewer, '1')
+  report('working')
+  await delay(600)
+  assert.equal(enters(), 1)
+  assert.doesNotThrow(() => sessions.type(target, 'and then the manual'))
+  sessions.end(target)
 })
 
 test('L5: why a session ended at its start goes along with the news of it', () => {

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
-import { cp, lstat, rename, stat } from 'node:fs/promises'
+import { cp, lstat, readlink, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { git, homeFile, homeOn, linuxPath, removeFolder, windows, worktreeDestination } from './host.ts'
@@ -45,11 +45,14 @@ export class Obstacle extends Error {
       | 'copy_no_repository'
       | 'copy_no_commit'
       | 'copy_failed'
+      | 'merge_busy'
       | 'merge_unfinished'
       | 'merge_conflict'
       | 'merge_in_the_way'
       | 'merge_other_branch'
       | 'merge_failed'
+      | 'merge_held'
+      | 'merge_half'
       | 'merge_gone',
     readonly files: string[] = [],
     readonly branch = ''
@@ -87,6 +90,13 @@ async function signed(at: Hand) {
 }
 const kept = (id: string) => 'refs/aibo/' + id.replace(/[^A-Za-z0-9_-]/g, '')
 const folderAt = async (path: string) => !!(await stat(path).catch(() => undefined))?.isDirectory()
+/** Somebody is in the middle of a merge, a revert, a cherry-pick or a rebase there. */
+async function busy(at: Hand) {
+  for (const head of ['MERGE_HEAD', 'REVERT_HEAD', 'CHERRY_PICK_HEAD'])
+    if (await commitOf(at, head)) return true
+  // Git may leave this one behind. During a rebase HEAD is on no branch.
+  return !!(await commitOf(at, 'REBASE_HEAD')) && !(await branchOf(at))
+}
 /** A copy on its way off the disk. If the app stops in between, it is either there or gone, never half. */
 const aside = (copy: Copy) => copy.root + '~'
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean)
@@ -209,8 +219,12 @@ async function clear({ host }: Home, copy: Copy) {
  * with what was in it, or fresh when the project has all of that. */
 export async function takeUp(home: Home, copy: Copy, id: string) {
   if (!copy.away) {
-    if (await folderAt(copy.root)) return
-    if (await folderAt(aside(copy))) return rename(aside(copy), copy.root)
+    if (!(await folderAt(copy.root)) && (await folderAt(aside(copy))))
+      await rename(aside(copy), copy.root)
+    if (await folderAt(copy.root))
+      return land(hand(home.host, copy.root)).catch(() => {
+        throw new Obstacle('copy_failed')
+      })
   }
   const at = hand(home.host, home.folder)
   try {
@@ -274,6 +288,7 @@ export async function putAway(
   if (!(await folderAt(copy.root)) && (await folderAt(aside(copy)))) await rename(aside(copy), copy.root)
   if (await folderAt(copy.root)) {
     const inIt = hand(home.host, copy.root)
+    await land(inIt)
     const left = await loose(inIt, false, 'all')
     // The repository of somebody else would lose its files here.
     if (left.some((path) => path.endsWith('/'))) return
@@ -325,6 +340,7 @@ export async function madeIn(home: Home, copy: Copy, id: string) {
     return { files: await waiting(at, copy, last), left: [] }
   }
   const inIt = hand(home.host, copy.root)
+  await land(inIt)
   const tip = await inIt(['rev-parse', 'HEAD'])
   const [files, left] = await Promise.all([waiting(at, copy, tip), loose(inIt)])
   if (left.length || !(await inProject(at, copy, tip))) copy.waits = true
@@ -352,10 +368,24 @@ async function step(inIt: Hand, what: 'merge' | 'revert', args: string[], on: st
   }
 }
 
+/** Stands in a copy while it is away from its branch, and says which that is. */
+const lifting = 'refs/worktree/aibo-lift'
+/** Brings a copy back to its branch, also one the app stopped in the middle of. */
+async function land(inIt: Hand) {
+  const branch = await inIt(['symbolic-ref', '--quiet', lifting]).catch(() => '')
+  const was = branch.replace(/^refs\/heads\//, '') || (await commitOf(inIt, lifting))
+  if (!was) return
+  // The folder was clean when this began, so a revert under way there is the app's own.
+  if (await commitOf(inIt, 'REVERT_HEAD')) await inIt(['reset', '--quiet', '--merge'])
+  await inIt(['checkout', '--quiet', was])
+  await inIt(['update-ref', '--no-deref', '-d', lifting])
+}
+
 /** Puts back what was taken out of the project: on top of the project's commit first, and that into the
  * branch of the copy. The other way round the work would vanish from the copy. */
 async function lift(inIt: Hand, who: string[], before: string, undone: string[], on: string) {
-  const was = (await branchOf(inIt)) || (await inIt(['rev-parse', 'HEAD']))
+  const branch = await inIt(['symbolic-ref', '--quiet', 'HEAD']).catch(() => '')
+  await inIt(branch ? ['symbolic-ref', lifting, branch] : ['update-ref', lifting, 'HEAD'])
   let lifted: string
   try {
     await inIt(['checkout', '--quiet', '--detach', before])
@@ -363,7 +393,7 @@ async function lift(inIt: Hand, who: string[], before: string, undone: string[],
       await step(inIt, 'revert', [...who, 'revert', '--no-edit', commit], on)
     lifted = await inIt(['rev-parse', 'HEAD'])
   } finally {
-    await inIt(['checkout', '--quiet', was])
+    await land(inIt)
   }
   await step(inIt, 'merge', [...who, 'merge', '--quiet', '--no-edit', lifted], on)
 }
@@ -382,14 +412,161 @@ async function inTheWay(at: Hand, top: string, paths: string[]) {
   return own
 }
 
+/** Git puts a name with a quote, a backslash or a line end in quotes, as C writes a text. (Its other
+ * way, with NUL between names, does not come through `run`.) */
+const escapes: Record<string, string> = {
+  a: '\x07',
+  b: '\b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+  v: '\v'
+}
+const unquoted = (name: string) =>
+  !name.startsWith('"')
+    ? name
+    : name
+        .slice(1, -1)
+        .replace(/\\([0-7]{3}|.)/g, (_, code: string) =>
+          code.length === 3 ? String.fromCharCode(parseInt(code, 8)) : (escapes[code] ?? code)
+        )
+/** Windows takes no more than 32,000 letters in one command. */
+function portions(paths: string[]) {
+  const all: string[][] = []
+  let room = 0
+  for (const path of paths) {
+    if (room < path.length + 3) {
+      all.push([])
+      room = 20_000
+    }
+    all.at(-1)!.push(path)
+    room -= path.length + 3
+  }
+  return all
+}
+/** The folders above a path, the nearest first. */
+const above = (path: string) =>
+  path
+    .split('/')
+    .slice(0, -1)
+    .map((_, i, parts) => parts.slice(0, parts.length - i).join('/'))
+
+/** Changes the project's folder by one step of Git, all of it or nothing. Git writes one file after
+ * the other and goes on past one that a program holds, so what a failed step has written is put back.
+ * `from` and `to` say which files the step is about, and what it writes where there was none. */
+async function whole(
+  home: Home,
+  copy: Copy,
+  [from, to]: [string, string],
+  step: () => Promise<unknown>
+) {
+  const top = topOf(home, copy)
+  const git = hand(home.host, top)
+  // A name is a name here, whatever signs it holds.
+  const at: Hand = (args, most) => git(['--literal-pathspecs', ...args], most)
+  const raw = lines(await at(['diff', '--raw', '--no-renames', '--no-abbrev', from, to]))
+  const files = raw.flatMap((row) => {
+    const [facts, name] = row.split('\t')
+    const [was, mode, , blob] = facts.slice(1).split(' ')
+    // A submodule is not a file that Git writes.
+    return was === '160000' || mode === '160000' ? [] : [{ path: unquoted(name), mode, blob }]
+  })
+  const head = await at(['rev-parse', 'HEAD'])
+  /** What the last commit has of these files. */
+  const has = new Map<string, string>()
+  for (const some of portions(files.map((file) => file.path)))
+    for (const row of lines(await at(['ls-tree', '-r', 'HEAD', '--', ...some]))) {
+      const [facts, name] = row.split('\t')
+      has.set(unquoted(name), facts.split(' ')[2])
+    }
+  /** What differs from the last commit, in the folder or set aside for the next one. */
+  const differ = async () => {
+    const list = ['diff', '--name-only', '--no-renames']
+    const both = await Promise.all([at([...list, 'HEAD']), at([...list, '--cached', 'HEAD'])])
+    return new Set(both.flatMap(lines).map(unquoted))
+  }
+  const there = (path: string) => onDisk(join(top, path))
+  // What is the person's already stays as it is, and so does every folder that stands already.
+  const before = await differ()
+  const mine = new Set<string>()
+  const folders = new Set<string>()
+  for (const { path } of files) {
+    if (before.has(path) || (!has.has(path) && (await there(path)))) mine.add(path)
+    if (!has.has(path))
+      for (const folder of above(path))
+        if (!folders.has(folder) && (await there(folder))) folders.add(folder)
+  }
+  try {
+    await step()
+  } catch (error) {
+    if ((await at(['rev-parse', 'HEAD'])) !== head) throw error
+    const now = await differ()
+    const theirs = files.filter(({ path }) => !mine.has(path))
+    const held = theirs.flatMap(({ path, blob }) =>
+      has.has(path) && !now.has(path) && has.get(path) !== blob ? [path] : []
+    )
+    // A file is put back only when it is, to the letter, what Git was about to write. Anything else
+    // was written by somebody in this very moment.
+    const changed: string[] = []
+    const written: string[] = []
+    const left: string[] = []
+    const settle = ({ path }: (typeof files)[number], same: boolean) => {
+      if (same) (has.has(path) ? changed : written).push(path)
+      else if (has.has(path)) left.push(path)
+    }
+    const plain: typeof files = []
+    for (const file of theirs) {
+      if (has.has(file.path) && !now.has(file.path)) continue
+      const found = await lstat(join(top, file.path)).catch(() => undefined)
+      // A folder there was made for new files, which go first.
+      if (!found || found.isDirectory()) {
+        if (has.has(file.path)) changed.push(file.path)
+        else if (file.mode !== '000000') held.push(file.path)
+      } else if (found.isFile()) plain.push(file)
+      else if (found.isSymbolicLink())
+        settle(
+          file,
+          (await readlink(join(top, file.path))) === (await at(['cat-file', 'blob', file.blob]))
+        )
+    }
+    const blobs: string[] = []
+    for (const some of portions(plain.map((file) => file.path)))
+      blobs.push(...lines(await at(['hash-object', '--', ...some])))
+    for (const [i, file] of plain.entries()) settle(file, blobs[i] === file.blob)
+    if (!changed.length && !written.length && !left.length) throw error
+    // The new ones first, for one of them may stand where a folder or a file has to come back.
+    for (const path of written) await rm(join(top, path)).catch(() => {})
+    for (const some of portions(written))
+      await at(['rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...some]).catch(() => {})
+    const made = [...new Set(written.flatMap(above))].filter((folder) => !folders.has(folder))
+    for (const folder of made.sort((x, y) => y.length - x.length))
+      await rmdir(join(top, folder)).catch(() => {})
+    for (const some of portions(changed))
+      await at(['checkout', '--quiet', 'HEAD', '--', ...some], 5 * minutes).catch(() => {})
+    const still = await differ()
+    left.push(...changed.filter((path) => still.has(path)))
+    for (const path of written) if (await there(path)) left.push(path)
+    if (left.length) throw new Obstacle('merge_half', left)
+    // Why a step was stopped that took too long is not known.
+    const stopped = error instanceof Obstacle || (error as Error).message === 'timed_out'
+    if (!stopped && held.length) throw new Obstacle('merge_held', held)
+    throw error
+  }
+}
+
 /** Brings what was made in a copy into the project's folder, as one merge. First everything is put
  * together inside the copy, so that a conflict never reaches the folder of the person. Nothing when
  * there is nothing to bring. */
 export async function bringIn(home: Home, copy: Copy, title: string) {
   const at = hand(home.host, home.folder)
   const inIt = hand(home.host, copy.root)
+  if (await busy(at)) throw new Obstacle('merge_busy')
   const on = await branchOf(at)
   if (on !== copy.from) throw new Obstacle('merge_other_branch', [], on)
+  await land(inIt)
+  // Its agent may have settled a merge and not committed it. That one is its own to finish.
+  if (await busy(inIt)) throw new Obstacle('merge_unfinished')
   const left = await loose(inIt)
   if (left.length) throw new Obstacle('merge_unfinished', left)
   const before = await at(['rev-parse', 'HEAD'])
@@ -412,8 +589,9 @@ export async function bringIn(home: Home, copy: Copy, title: string) {
       // This only ever moves the folder forward. Git stops before it writes over a file that differs,
       // and, being told so, over one that it ignores.
       const onto = ['merge', '--quiet', '--ff-only', '--no-overwrite-ignore', merge]
-      await at([...who, ...onto], 5 * minutes)
-    } catch {
+      await whole(home, copy, [before, merge], () => at([...who, ...onto], 5 * minutes))
+    } catch (error) {
+      if (error instanceof Obstacle) throw error
       const paths = files.flatMap((file) => file.paths)
       const own = await inTheWay(at, topOf(home, copy), paths)
       throw new Obstacle(own.length ? 'merge_in_the_way' : 'merge_failed', own)
@@ -436,27 +614,49 @@ export async function takeOut(home: Home, copy: Copy, id: string, merge = copy.m
   const brought = copy.merges ?? (copy.merge ? [copy.merge] : [])
   if (!merge || !brought.includes(merge) || !(await within(at, merge, 'HEAD')))
     throw new Obstacle('merge_gone')
+  if (await busy(at)) throw new Obstacle('merge_busy')
   const on = await branchOf(at)
   if (on !== copy.from) throw new Obstacle('merge_other_branch', [], on)
   // Git would write a file that comes back over one of the person that it ignores.
   const own: string[] = []
-  for (const { mark, paths } of await changes(at, ['--no-renames', merge, merge + '^1']))
+  const files = await changes(at, ['--no-renames', merge, merge + '^1'])
+  for (const { mark, paths } of files)
     if (mark === 'A' && (await onDisk(join(topOf(home, copy), paths[0]))))
       if (!(await holds(at(['ls-files', '--error-unmatch', '--', ':(top,literal)' + paths[0]]))))
         own.push(paths[0])
   if (own.length) throw new Obstacle('merge_in_the_way', own)
-  if ((await at(['rev-parse', 'HEAD'])) === merge) {
+  const back = async (step: () => Promise<unknown>) => {
+    try {
+      await whole(home, copy, [merge, merge + '^1'], step)
+    } catch (error) {
+      if (error instanceof Obstacle) throw error
+      const paths = files.flatMap((file) => file.paths)
+      const own = await inTheWay(at, topOf(home, copy), paths)
+      throw new Obstacle(own.length ? 'merge_in_the_way' : 'merge_failed', own)
+    }
+  }
+  // What a remote branch has would come back with the next pull, were it only cut off here.
+  const shared = await at(['branch', '--remotes', '--contains', merge])
+  if (!shared && (await at(['rev-parse', 'HEAD'])) === merge) {
     // What is kept already may hold more than this merge did.
     if (!(await within(at, merge + '^2', kept(id)))) await at(['update-ref', kept(id), merge + '^2'])
     // Leaves alone what the person has not committed, and stops when it cannot.
-    if (!(await holds(at(['reset', '--quiet', '--keep', merge + '^1']))))
-      throw new Obstacle('merge_in_the_way')
+    await back(() => at(['reset', '--quiet', '--keep', merge + '^1'], 5 * minutes))
   } else {
-    if (!(await holds(at([...(await signed(at)), 'revert', '--no-edit', '-m', '1', merge])))) {
-      // Others have built on it since, so it would have gone by a commit of its own.
-      await at(['revert', '--abort']).catch(() => {})
-      throw new Obstacle('merge_conflict')
-    }
+    // Others have built on it since, or have it already, so it goes by a commit of its own.
+    const who = await signed(at)
+    await back(async () => {
+      try {
+        await at([...who, 'revert', '--no-edit', '-m', '1', merge], 5 * minutes)
+      } catch (error) {
+        // Only a revert that began here is undone here. This also leaves a longer one of the
+        // person's where it is.
+        if ((await commitOf(at, 'REVERT_HEAD')) !== merge) throw error
+        const files = lines(await at(['diff', '--name-only', '--diff-filter=U']).catch(() => ''))
+        await at(['reset', '--quiet', '--merge'])
+        throw new Obstacle(files.length ? 'merge_conflict' : 'merge_failed', files)
+      }
+    })
     copy.undone = [...(copy.undone ?? []), await at(['rev-parse', 'HEAD'])]
   }
   copy.waits = true

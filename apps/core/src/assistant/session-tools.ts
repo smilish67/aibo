@@ -88,6 +88,8 @@ const obstacles: Record<Obstacle['code'], (o: Obstacle) => string> = {
   copy_no_commit: () =>
     'Nothing was started. Nothing in the folder of this project is committed yet, so a copy would be empty. Without own_copy one session after the other can work in it.',
   copy_failed: () => 'Git could not make the copy. Look at the folder of the project with git status.',
+  merge_busy: () =>
+    'Nothing was changed. The folder of the project is in the middle of a merge, a revert, a cherry-pick or a rebase that the user began. Tell them, and do not finish or abort it unless they ask.',
   merge_unfinished: () =>
     'Nothing was brought in. These files in its copy are not committed. Tell it to commit what belongs to the work and to remove the rest.',
   merge_conflict: ({ branch }) =>
@@ -98,6 +100,10 @@ const obstacles: Record<Obstacle['code'], (o: Obstacle) => string> = {
     `Nothing was brought in. The folder of the project is on ${branch ? 'the branch ' + branch : 'no branch'} now, and this work began on another one. Ask the user where it belongs.`,
   merge_failed: () =>
     'Nothing was brought in, Git could not do it. Look at the folder of the project with git status. Something may be going on there.',
+  merge_held: () =>
+    'Nothing was changed. Another program is using these files, so Git could not write them. Tell the user to close it, then try again.',
+  merge_half: () =>
+    'Git stopped halfway and these files could not be put back, so the folder of the project is half changed. Tell the user, and look at it with git status before doing anything else there.',
   merge_gone: () => 'It is not in the project any more.'
 }
 /** Setting up Git is no step for a folder the person brought along, unless they say so. */

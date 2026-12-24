@@ -177,10 +177,13 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
   })
 
   await t.test('what is in the way is said, and can be left to Aibo', async () => {
-    brought = () => ({ status: 409, json: { code: 'merge_in_the_way' } })
+    const files = ['src/a.ts', '가격표.md', 'c.txt', 'd.txt']
+    brought = () => ({ status: 409, json: { code: 'merge_in_the_way', files } })
     await button('프로젝트로 가져오기').tap()
     const toast = page.locator('.toast')
-    await expect(toast).toContainText('이 파일들에 커밋하지 않은 변경이 있어요.')
+    await expect(toast).toContainText(
+      '이 파일들에 커밋하지 않은 변경이 있어요. (src/a.ts, 가격표.md, c.txt …)'
+    )
     const leave = toast.getByRole('button')
     await touchable(leave)
     await picture(page, 'in-the-way')

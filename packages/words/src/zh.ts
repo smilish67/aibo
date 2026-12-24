@@ -259,6 +259,8 @@ export const zh: Words = {
   'And§filter': '且',
   'Another change was saved first.': '其他更改已先保存。',
   'Another change was saved first. Check what is there now.': '其他更改已先保存，请查看现有内容。',
+  'Another program is using these files. Close it and try again.':
+    '其他程序正在使用这些文件。请关闭后重试。',
   'Another title': '其他标题',
   'Answer differently': '换个回答',
   'Any time': '全部时间',
@@ -2396,6 +2398,9 @@ export const zh: Words = {
   'The project folder is on another branch now.': '项目文件夹现在位于另一个分支。',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     '项目主页和文档共享，文件、标签页和会话在这里单独管理。',
+  'The project is in the middle of a merge or a revert. Finish that first.':
+    '项目文件夹中的合并或撤销尚未完成。请先完成它。',
+  'The project is left half changed. Check these files.': '项目只改了一部分。请检查这些文件。',
   'The request has expired.': '请求已过期。',
   'The request to connect ran out, or you are signed in on another device.':
     '连接请求已过期，或登录的设备不同。',

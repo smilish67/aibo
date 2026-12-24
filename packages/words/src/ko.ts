@@ -265,6 +265,8 @@ export const ko: Words = {
   'Another change was saved first.': '다른 변경이 먼저 저장됐어요.',
   'Another change was saved first. Check what is there now.':
     '다른 변경이 먼저 저장됐어요. 기존 내용을 확인해 주세요.',
+  'Another program is using these files. Close it and try again.':
+    '다른 프로그램이 이 파일들을 쓰고 있어요. 그 프로그램을 닫고 다시 해 주세요.',
   'Another title': '다른 제목',
   'Answer differently': '다르게 답하기',
   'Any time': '전체 기간',
@@ -2456,6 +2458,10 @@ export const ko: Words = {
   'The project folder is on another branch now.': '프로젝트 폴더가 지금은 다른 브랜치에 있어요.',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     '프로젝트 홈과 문서는 공유해요. 파일과 탭, 세션은 여기서 따로 관리해요.',
+  'The project is in the middle of a merge or a revert. Finish that first.':
+    '프로젝트 폴더에서 하던 병합이나 되돌리기가 아직 끝나지 않았어요. 먼저 끝내 주세요.',
+  'The project is left half changed. Check these files.':
+    '프로젝트가 일부만 바뀐 상태예요. 이 파일들을 확인해 주세요.',
   'The request has expired.': '요청이 만료됐어요.',
   'The request to connect ran out, or you are signed in on another device.':
     '연결 요청이 만료되었거나 로그인한 기기가 달라요.',

@@ -234,7 +234,10 @@ export function SessionStore({
           )
         )
       } catch (e) {
-        const inTheWay = e instanceof RequestError && e.code.startsWith('merge_')
+        // What only the person can settle is not offered to Aibo.
+        const theirs = ['merge_busy', 'merge_held']
+        const inTheWay =
+          e instanceof RequestError && e.code.startsWith('merge_') && !theirs.includes(e.code)
         notify(failure(e), inTheWay ? () => handOver(s) : undefined, tr('Leave it to Aibo'))
       }
     }

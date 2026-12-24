@@ -28,6 +28,12 @@ export class RequestError extends Error {
   ) {
     super(code)
   }
+  /** The files it is about, a few of them, to stand behind the sentence that says what happened. */
+  get files() {
+    const { files } = this.details
+    if (!Array.isArray(files) || !files.length) return ''
+    return ` (${files.slice(0, 3).join(', ')}${files.length > 3 ? ' …' : ''})`
+  }
 }
 function sameOrigin(path: string) {
   const url = new URL(path, location.origin)
