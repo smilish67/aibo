@@ -154,6 +154,19 @@ const shift = (day: string, by: number) =>
   new Date(Date.parse(day) + by * 86400000).toISOString().slice(0, 10)
 const short = (text: string, size: number) => Array.from(text.trim()).slice(0, size).join('')
 const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+type Refused = Awaited<ReturnType<Vault['refused']>>
+/** Whether the person turned this down. Its words count everywhere. Its title counts only while no
+ * page has it, and one of a project says nothing about another. */
+const turnedDown = (
+  refused: Refused,
+  pages: Memory[],
+  { title, body, projectId }: { title: string; body: string; projectId?: string }
+) =>
+  refused.some(
+    (r) =>
+      same(r.body, body) ||
+      (sameTitle(r.title, title) && !pageOf(pages, title) && (!r.projectId || r.projectId === projectId))
+  )
 /** Something to keep even where the person had no part in an entry. */
 const gist = (entry: Entry) => witness(entry) ?? evidence(entry, entry.text.split('\n')[1] ?? '')
 
@@ -195,6 +208,8 @@ function remembered(existing: Memory[], part: Entry[]) {
 /** What the model proposes, as far as the journal bears it out. */
 async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
   const [existing, refused] = await Promise.all([memory.list(), memory.refused(Infinity)])
+  // What they taught again since is alive.
+  const gone = refused.filter((r) => !pageOf(existing, r.title))
   // A habit shows over days. What the person did earlier can still be pointed at.
   const earlier = read.filter(deed).slice(-40)
   const entries = [...part, ...earlier]
@@ -205,9 +220,9 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
       `Today: ${night.today}`,
       `Projects: ${JSON.stringify(night.projects.map((p) => p.name))}`,
       remembered(existing, part),
-      ...(refused.length
+      ...(gone.length
         ? [
-            `What the person refused or had forgotten:\n${refused
+            `What the person refused or had forgotten:\n${gone
               .slice(0, 40)
               .map((r) => JSON.stringify({ title: r.title, body: short(r.body, 300) }))
               .join('\n')}`
@@ -259,7 +274,7 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
     const quote = item.quote && quoted(item.quote, found.flatMap(theirs)) ? item.quote : undefined
     const wish = item.kind === 'decision' || item.kind === 'preference'
     if (item.kind === 'decision' && !quote && !before) continue
-    if (refused.some((r) => sameTitle(r.title, item.title) || same(r.body, item.body))) continue
+    if (turnedDown(refused, existing, { ...item, projectId: project?.id })) continue
     proposals.push({
       op: 'save',
       note: {
@@ -371,10 +386,11 @@ async function tidy(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
         : proposal.note
     const because = [...seen, proposal.because].filter(Boolean).join('\n')
     // Thinking takes minutes, and the person may have changed something meanwhile.
-    const now = pageOf(await memory.list(), note.title)
+    const pages = await memory.list()
+    const now = pageOf(pages, note.title)
     if (now?.body !== before?.body || now?.confirmed !== before?.confirmed) continue
     const refused = await memory.refused(Infinity)
-    if (!now && refused.some((r) => sameTitle(r.title, note.title))) continue
+    if (!now && turnedDown(refused, pages, { ...note, projectId: project?.id })) continue
     const drop = verdict.verdict === 'drop'
     if (drop && (op === 'archive' || since)) {
       // Whatever takes its place has to be there, and gets its evidence.

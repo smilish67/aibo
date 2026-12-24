@@ -360,8 +360,9 @@ export function vault(dataRoot: string, scope: Scope) {
         return true
       }),
     async refused(max = 40) {
-      const out: { title: string; body: string }[] = []
-      for await (const { title, body } of turnedDown()) if (out.push({ title, body }) >= max) break
+      const out: { title: string; body: string; projectId?: string }[] = []
+      for await (const { title, body, projectId } of turnedDown())
+        if (out.push({ title, body, projectId }) >= max) break
       return out
     },
     archive: (title: string) =>

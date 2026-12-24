@@ -645,6 +645,36 @@ test('M2: a byte order mark changes nothing about what a page is', async (t) => 
   assert.deepEqual([page.body, page.guess, page.confirmed, page.projectId], ['짧게.', true, false, 'p1'])
 })
 
+test('a memory taught again after it was forgotten is kept up to date', async (t) => {
+  const { memory, entry, night, find } = await setup(t)
+  const other = { id: 'p2', name: '별똥별' }
+  const day = (body: string) => ({ title: '출시일', kind: 'fact' as const, body })
+  await memory.save(day('금요일.'))
+  await memory.forget('출시일')
+  await memory.save({ ...day('목요일.'), title: '마감' }, other)
+  await memory.forget('마감')
+  await memory.save(day('월요일.'))
+  await entry('2032-03-01 09:00', '이제 화요일에 출시해')
+  let told = ''
+  await night({
+    projects: [project],
+    propose: (n, prompt) => {
+      told = prompt.split('had forgotten:')[1].split('\nNew entries:')[0]
+      return {
+        save: [
+          { ...day('화요일.'), seen: [n('화요일')] },
+          // What one project turned down says nothing about another.
+          { ...day('수요일.'), title: '마감', project: '달맞이', seen: [n('화요일')] }
+        ]
+      }
+    }
+  })
+  assert.equal((await find('출시일'))!.body, '화요일.')
+  assert.equal((await find('마감'))!.body, '수요일.')
+  assert.doesNotMatch(told, /금요일/)
+  assert.match(told, /목요일/)
+})
+
 test('M3: a quote is a whole thing they said, or enough of one to be no chance', () => {
   assert(quoted('네', ['네']))
   assert(quoted('네, 영어로 해요.', ['아니. 네, 영어로 해요. 그리고 짧게.']))
