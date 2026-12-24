@@ -30,7 +30,7 @@ A new PC takes AGY when it is there and Codex when only that is. The choice stan
 
 ## Which model, and how much effort
 
-That is your choice, and it can change any day. Nothing in the app counts on one of them. Each did all three of these requests. What differs is how long the thing itself takes, much more than how soon Aibo answers. Seconds after the words, one try each on 25 December 2026 with AGY 1.6.4:
+That is your choice, and it can change any day. Nothing in the app counts on one of them. Each did all three of these requests. What differs is how long the thing itself takes, much more than how soon Aibo answers. Seconds after the words, one try each on 25 December 2026 with AGY 1.6.4 and Codex 0.180.0:
 
 | Model and effort         | First word | Two fields of an issue | A page, changed while it was written | A score sheet | How it came out                                         |
 | ------------------------ | ---------- | ---------------------- | ------------------------------------ | ------------- | ------------------------------------------------------- |
@@ -40,6 +40,7 @@ That is your choice, and it can change any day. Nothing in the app counts on one
 | Gemini Hydrogen (Medium) | 3.2        | 5.8                    | 16.3                                 | 24.2          | Right                                                   |
 | Gemini Neon (Medium)     | 4.8        | 9.9                    | 32.0                                 | 57.1          | Right                                                   |
 | Gemini Carbon (Medium)   | 5.6        | 10.9                   | 115.3                                | 188.2         | Right, but it takes minutes for what the others do soon |
+| Codex, as it comes       | 2.4        | 8.1                    | 26.2                                 | 36.3          | Right                                                   |
 
 For talk, issues and short pages a small model with little effort is enough. It is quicker to add something nobody asked for. One try each says which way it goes, not how long it will take on your PC.
 

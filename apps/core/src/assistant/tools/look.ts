@@ -81,7 +81,7 @@ export const lookTools = ({ ctx }: Shared) => ({
     doing: word('Reading'),
     about: ({ things }) => things.join(', '),
     description: ({ pages }) =>
-      `Read up to 8 things of the app at once, each whole: an issue with its comments, files and sub-issues, a document, a view, a conversation, a file of any kind with pictures and PDF. Name each the way the user would: DR-3, #design, a title, a file name or path, an id. ${pages ? 'A web address they give you is read in their browser, which gets to places that your own tools can’t. ' : ''}Or project (how it is set up), canvas (every card with id, place and size), screen (what the user looks at). Name everything you need in one call. Nobody notices that you read.`,
+      `Read up to 8 things of the app at once, each whole: an issue with its comments, files and sub-issues, a document, a view, a conversation, a file of any kind with pictures and PDF. Name each the way the user would: DR-3, #design, a title, a file name or path, an id. ${pages ? 'A web address they give you is read in their browser, which gets to places that your own tools can’t. ' : ''}Or project (how it is set up), canvas (every card with id, place and size), screen (what the user looks at). Name everything you need in one call. Nobody notices that you read. Only for a private channel the user is asked first, so name one only if the request needs it.`,
     args: z.strictObject({
       things: z.array(z.string().trim().min(1).max(1000)).min(1).max(8),
       from: z
