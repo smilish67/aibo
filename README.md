@@ -85,7 +85,7 @@ The same conversation goes on from your iPhone's home screen. Check issues, pick
 ## Get started
 
 1. **Download.** Unpack the [ZIP for Windows](https://github.com/smilish67/aibo/releases/latest) and open `Aibo.exe`. The app isn't signed, so Windows stops it once. Choose **More info → Run anyway**. The first start can take about a minute.
-2. **Log in to an agent.** Install [AGY](https://antigravity.google/docs/getting-started/?tab=cli) (Google) or [Codex](https://github.com/openai/codex) (OpenAI) on your PC and log in. Aibo is free. Talking and working use that account's quota.
+2. **Log in to an agent.** Install [AGY](https://antigravity.google/docs/getting-started/?tab=cli) (Google) or [Codex](https://github.com/openai/codex) (OpenAI) on your PC and log in. Aibo finds it and connects by itself. Aibo is free. Talking and working use that account's quota.
 3. **Say hello.** Aibo starts in English. Korean, Japanese and Chinese are one click away, at the bottom of the first screen. Then type “hi” in the box at the lower right.
 
 <details>
@@ -94,9 +94,8 @@ The same conversation goes on from your iPhone's home screen. Check issues, pick
 
 The download contains no character and no voice. Bring ones that you are allowed to use.
 
-1. In **Character studio**, press **Import a Live2D folder** and choose the folder with your `.model3.json`. If you have no model, there are [official Live2D samples](https://www.live2d.com/en/learn/sample/).
-2. Press **Open character folder**, create a folder called `runtime` in it, and add the three files that move the model, under exactly these names: [`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
-3. Press **Make active**.
+1. In **Character studio**, press **Import a Live2D folder** and choose the folder with your `.model3.json`. If you have no model, there are [official Live2D samples](https://www.live2d.com/en/learn/sample/). Your first character is made active at once.
+2. Where the studio lists the files that move the character, press **Get** for each ([`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)), save it with Ctrl+S, then press **Add the saved files**.
 
 For the voice, choose one that is installed in Windows or a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice. The [PC guide](docs/ux/desktop-pc.md) has every step.
 

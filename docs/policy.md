@@ -90,4 +90,4 @@ Each line is a decision that can be tested. When the code does something else, t
 ## F · When something fails
 
 - **F1** The app says what happened and what can be done, in the language of the app, without a code, a path or the name of a tool.
-- **F2** Without a model connected it says so. No answer is made up.
+- **F2** Without a model connected it says so. No answer is made up. It says it where one is looking, beside Aibo, and on a PC leads to where one can be connected.

@@ -82,7 +82,7 @@
 ## 开始使用
 
 1. **下载。** 解压 [Windows 版 ZIP](https://github.com/smilish67/aibo/releases/latest)，打开 `Aibo.exe`。这个应用没有签名，Windows 会拦一次，点 **更多信息 → 仍要运行** 即可。第一次打开可能需要一分钟左右。
-2. **登录智能体。** 在 PC 上安装 [AGY](https://antigravity.google/docs/getting-started/?tab=cli)（Google）或 [Codex](https://github.com/openai/codex)（OpenAI）并登录。Aibo 本身免费，聊天和工作会消耗该账号的额度。
+2. **登录智能体。** 在 PC 上安装 [AGY](https://antigravity.google/docs/getting-started/?tab=cli)（Google）或 [Codex](https://github.com/openai/codex)（OpenAI）并登录。Aibo 会自己找到并连接它。Aibo 本身免费，聊天和工作会消耗该账号的额度。
 3. **打个招呼。** 首次打开是英文。在第一个画面下方选 **简体中文**，马上就会切换。然后在右下角的输入框里写一句“你好”。
 
 <details>
@@ -91,9 +91,8 @@
 
 下载的文件里没有角色，也没有声音。请放入你有权使用的素材。
 
-1. 在 **角色工坊** 里点 **导入 Live2D 文件夹**，选择含有 `.model3.json` 的文件夹。没有模型的话，可以用 [Live2D 官方示例](https://www.live2d.com/zh-CHS/learn/sample/)。
-2. 点 **打开角色文件夹**，在里面新建 `runtime` 文件夹，放入让模型动起来的三个文件，文件名保持不变：[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
-3. 点 **设为当前角色**。
+1. 在 **角色工坊** 里点 **导入 Live2D 文件夹**，选择含有 `.model3.json` 的文件夹。没有模型的话，可以用 [Live2D 官方示例](https://www.live2d.com/zh-CHS/learn/sample/)。第一个角色会直接成为当前角色。
+2. 在工坊的 **让角色动起来的文件** 里，对三个文件（[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)）分别点 **获取**，按 Ctrl+S 保存，再点 **添加已保存的文件**。
 
 声音可以选 Windows 自带的语音，或 [Piper](https://github.com/OHF-Voice/piper1-gpl) 的语音。详细步骤见 [PC 指南](docs/ux/desktop-pc.md)（英文）。
 
