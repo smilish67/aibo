@@ -32,11 +32,17 @@ const pair = /^([\s\S]*?)⟦([\s\S]*?)⟧/
 const sentence =
   /^(?:「[^」\n]*」|『[^』\n]*』|“[^”\n]*[。！？]”|「(?![^」\n]*」)|『(?![^』\n]*』)|[^「『])*?(?:[.!?…。！？]+["'”’)\]」』）】]*(?=\s)|[。！？]+["'”’)\]」』）】]*(?=[^\s"'”’)\]」』）】。！？])|\n)/
 
+/** An end mark that nothing follows for this long, in milliseconds, was one. The pieces of what goes on
+ * come six a second, and a digit before it may mean that a number is only half there. */
+const pause = 250
+const ending = /[^\s\d][.!?…。！？]+["'”’)\]」』）】]*$/
+
 /** Turns a stream of tokens into sentences that can be spoken as they arrive. */
 export function speech(spoken: Language, shown: Language, say: (line: Line) => void) {
   const paired = spoken !== shown
   let buffer = ''
   let fenced = false
+  let timer: NodeJS.Timeout | undefined
   function emit(raw: string, translation?: string) {
     const original = plain(raw)
     if (!/[\p{L}\p{N}]/u.test(original)) return
@@ -89,10 +95,15 @@ export function speech(spoken: Language, shown: Language, say: (line: Line) => v
   }
   return {
     push(chunk: string) {
+      clearTimeout(timer)
       buffer += chunk
       drain(false)
+      if (!paired && !fenced && ending.test(buffer)) timer = setTimeout(drain, pause, true)
     },
-    flush: () => drain(true)
+    flush() {
+      clearTimeout(timer)
+      drain(true)
+    }
   }
 }
 

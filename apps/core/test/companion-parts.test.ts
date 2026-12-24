@@ -40,6 +40,28 @@ test('sentences are spoken as they arrive, without symbols, code or addresses', 
   assert.ok(spoken('ko', ['가'.repeat(900)]).every((l) => l.text.length <= 350))
 })
 
+test('a sentence that is whole is not kept back until something follows it', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const said: string[] = []
+  const voice = speech('ko', 'ko', (line) => said.push(line.text))
+  voice.push('네, 바로 ')
+  voice.push('정리할게요…')
+  assert.deepEqual(said, [])
+  t.mock.timers.tick(250)
+  assert.deepEqual(said, ['네, 바로 정리할게요…'])
+  // The pieces of a number or a name come one soon after the other.
+  voice.push('버전 3.')
+  t.mock.timers.tick(1000)
+  voice.push('5는 README.')
+  t.mock.timers.tick(200)
+  voice.push('md에 있어요.')
+  assert.equal(said.length, 1)
+  voice.flush()
+  assert.deepEqual(said.splice(1), ['버전 3.5는 README.md에 있어요.'])
+  t.mock.timers.tick(1000)
+  assert.equal(said.length, 1)
+})
+
 test('every language is spoken sentence by sentence, with subtitles only when they differ', () => {
   const said = (which: Language, ...chunks: string[]) => spoken(which, chunks, which).map((l) => l.text)
   assert.deepEqual(said('en', 'Done. The build is 3.5 MB', ' smaller now! Shall I ', 'publish it?'), [

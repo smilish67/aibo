@@ -215,8 +215,9 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     assert.match(over, /The user answered: 초록/)
     assert.equal(over.split('The rest did not fit in here.').length, 4)
   })
-  await t.test('L2: after a stop nothing that still waited its turn is done', async () => {
+  await t.test('L2: after a stop nothing that still waited its turn is said or done', async () => {
     const first = ask([
+      ['lingers', '아직 하고 있어요.'],
       ['together', [question, ['write_issues', { issues: [{ title: '멈춘 뒤에 생긴 이슈' }] }]]]
     ])
     await until(asking)

@@ -239,6 +239,46 @@ test('L2: stopping while a session starts also stops the new session', unix, asy
   assert.equal(!!remains, false)
 })
 
+test('L2: a stop also ends its sessions when the agent breaks down over it', unix, async (t) => {
+  const { stream, pc, stop } = await setup(t)
+  const next = await stream([
+    ['quiet', ['start_session', { title: '기록', task: '검토해 줘', agent: 'opencode' }]],
+    ['say', '맡겼어요.\n'],
+    ['fragile', '']
+  ])
+  assert.equal((await next('speak')).text, '맡겼어요.')
+  const [{ target }] = pc.of('start')
+  await pc.receive({ change: { target, alive: true, used: true, worked: true, state: 'working' } })
+  await stop()
+  await next('result')
+  assert.deepEqual(
+    pc.of('end').map((m) => m.target?.tabId),
+    [target!.tabId]
+  )
+})
+
+test(
+  'L2: an agent that breaks down in the middle of a tool still hears what came of it',
+  unix,
+  async (t) => {
+    const { ask, ctx } = await setup(t)
+    const { guard } = ctx.security
+    const [busy, over] = [gate<void>(), gate<void>()]
+    ctx.security.guard = async (...args) => {
+      busy.open()
+      await over.wait
+      return guard(...args)
+    }
+    const first = ask(['fragile', ['write_issues', { issues: [{ title: '무너지던 중' }] }]])
+    await busy.wait
+    const second = ask(['whole', ''])
+    setTimeout(over.open, 600)
+    const { whole } = JSON.parse((await second).text)
+    assert.equal((await first).text, '…')
+    assert.match(whole, /went on talking[^]*had made or changed: DR-\d+ [^]*무너지던 중\./)
+  }
+)
+
 test('P2: two devices answering a live question settle it only once', unix, async (t) => {
   const { stream, answer, owner, asks, create } = await setup(t)
   const second = await create()

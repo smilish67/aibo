@@ -148,14 +148,22 @@ async function play(steps, text) {
       setTimeout(() => process.exit(1), 300)
       return say('…')
     }
-    // It breaks down when somebody cuts in.
+    // It breaks down when somebody cuts in, also in the middle of a tool.
     else if (name === 'fragile') {
       turn.fragile = true
+      if (value) await tool(...value)
       await sleep(20_000)
     }
-    // Several calls that do not wait for each other.
+    // Some words are still on their way when somebody cuts in.
+    else if (name === 'lingers') turn.lingers = value
+    // Several calls that do not wait for each other. They get there in this order.
     else if (name === 'together') {
-      const all = await Promise.all(value.map((step) => tool(...step)))
+      const all = await Promise.all(
+        value.map(async (step, i) => {
+          await sleep(i * 50)
+          return tool(...step)
+        })
+      )
       if (all.some((result) => result.page?.includes('End your turn now'))) return say('…')
       say(JSON.stringify(all) + '\n')
     } else {

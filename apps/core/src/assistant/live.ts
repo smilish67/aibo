@@ -650,6 +650,16 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         told: new Map(),
         kept: new Set([...kept, ...(entry.confided.get(id)?.kept ?? [])])
       })
+    /** A tool that is in the middle of something still says what came of it. After a stop its sessions
+     * stop as well. */
+    async function settled() {
+      await run.pending
+      if (!stopped(input.signal)) return
+      for (const id of run.sessions)
+        await workSessions(ctx)
+          ?.end(a, id)
+          .catch(() => {})
+    }
     const stop = () => entry.session.interrupt()
     signal.addEventListener('abort', stop, { once: true })
     const memory = memoryOf(ctx, a)
@@ -804,6 +814,8 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       parts.push((input.news ? 'App notice: ' : 'User: ') + scrub(input.text))
       const events: AgentEvents = {
         text(chunk) {
+          // What is still on its way when they cut in is no answer any more.
+          if (input.signal.aborted) return
           segment += chunk
           closing = true
           voice.push(chunk)
@@ -938,11 +950,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       }
       run.segment(false)
       signal.throwIfAborted()
-      if (stopped(input.signal))
-        for (const id of run.sessions)
-          await workSessions(ctx)
-            ?.end(a, id)
-            .catch(() => {})
+      await settled()
       if (stopped(input.signal)) return await close('stopped')
       return await close(ended === 'done' ? 'done' : input.signal.aborted ? 'cut' : 'stopped')
     } catch (error) {
@@ -951,13 +959,13 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       if (input.signal.aborted) {
         // It was called off anyway. The next words begin a new session, which hears of these.
         entry.session.close()
+        await settled()
         if (!input.news) entry.unsent = { text: leftOff(run), files: [] }
         return await close(stopped(input.signal) ? 'stopped' : 'cut')
       }
-      // The agent is gone. Nobody would do anything with the answer to a question of its, and a tool
-      // that is in the middle of something still says what came of it.
+      // The agent is gone, and nobody would do anything with the answer to a question of its.
       entry.halt?.abort(calledOff('next'))
-      await run.pending.catch(() => {})
+      await settled()
       work.finish(false)
       drop(entry)
       const plain = input.news?.plain
