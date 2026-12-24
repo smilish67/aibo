@@ -5,10 +5,10 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { doing, post } from '@aibo/client'
+import { doing, post, RequestError } from '@aibo/client'
 import { tr } from '@aibo/words'
 import theme from '../../desktop/native/terminal-theme.json'
-import { updated, useHost, useLatest, type Page } from './host'
+import { failure, updated, useHost, useLatest, type Page, type Session as SessionData } from './host'
 import { AgentIcon } from './work'
 
 type Scene =
@@ -45,7 +45,7 @@ const sizeKey = 'aibo:terminal-size'
 
 /** A session of the PC in the hand. What runs keeps running there. */
 export default function Session({ page }: { page: Extract<Page, { at: 'session' }> }) {
-  const { client, root, sessions, back, notify, run } = useHost()
+  const { client, root, sessions, back, go, say, notify, run, character } = useHost()
   const { id, project } = page
   const known = sessions.data?.find((s) => s.id === id)
   const box = useRef<HTMLDivElement>(null)
@@ -56,6 +56,7 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
   const [menu, show] = useState(false)
   const [text, write] = useState('')
   const [naming, rename] = useState(false)
+  const [bringing, setBringing] = useState(false)
   const current = useLatest(state)
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -258,6 +259,36 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
     })
   }
   const title = known?.title ?? page.title ?? tr('Terminal')
+  async function bring(session: SessionData) {
+    const path = root + '/sessions/' + encodeURIComponent(session.id) + '/bring'
+    setBringing(true)
+    try {
+      const { files } = await client.request<{ files: string[] }>(path, post({}))
+      if (!files.length) return notify(tr('There was nothing to bring in.'))
+      notify(
+        tr('{count} {count/file is/files are} in the project now.', { count: files.length }),
+        () =>
+          void run(() => client.request(path, { method: 'DELETE' }), tr('Undone.')).then(sessions.reload)
+      )
+    } catch (error) {
+      // What is in the way in the project, Aibo can settle.
+      const inTheWay = error instanceof RequestError && error.code.startsWith('merge_')
+      const leave = () => {
+        const asked = tr(
+          'Bring the work of the session “{title}” into the project and settle what is in the way.',
+          { title }
+        )
+        go('aibo')
+        say(asked, { label: title }, session.projectId)
+      }
+      const name = character?.manifest.displayName ?? tr('Aibo')
+      if (inTheWay) notify(failure(error), leave, tr('Give it to {name}', { name }))
+      else notify(failure(error))
+    } finally {
+      setBringing(false)
+      sessions.reload()
+    }
+  }
   // A plain terminal that came to its end is gone. An agent takes up its conversation again.
   const gone = state === 'exit' && (!known || known.agent === 'shell')
   const word = known && doing(known)
@@ -333,6 +364,24 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
           </>
         )}
       </header>
+      {/* It is there from the start, so that the screen keeps its size when the work is done. */}
+      {(known?.issue || known?.copy) && (
+        <div className="about">
+          {known.issue && (
+            <button
+              className="soft key"
+              onClick={() => go('issues', { at: 'issue', id: known.issue!.id })}
+            >
+              {known.issue.key}
+            </button>
+          )}
+          {known.copy?.waits && !(known.alive && known.state === 'working') && (
+            <button className="main" disabled={bringing} onClick={() => void bring(known)}>
+              {tr('Bring into the project')}
+            </button>
+          )}
+        </div>
+      )}
       <div className="screen">
         <div ref={box} />
         {state === 'opening' && <div className="waiting" role="status" aria-label={tr('Opening')} />}

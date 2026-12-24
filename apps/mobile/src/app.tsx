@@ -14,11 +14,13 @@ import {
   post,
   projectPath,
   request,
+  RequestError,
   useReadRequests,
   workspacePath,
+  type ScheduledTask,
   type ShellProps
 } from '@aibo/client'
-import type { AssistantLink } from '@aibo/protocol'
+import type { AssistantLink, ProjectArea } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { rich } from '@aibo/words/react'
 import {
@@ -36,7 +38,7 @@ import {
 import { Mark } from './mark'
 import { Capsule, Figure, Words } from './stage'
 import { Sheet, useLeaving } from './sheet'
-import { useTalk } from './talk'
+import { useTalk, type Talk } from './talk'
 import { useVoice } from './voice'
 import { Today, useToday } from './today'
 import { ToolPage } from './apps'
@@ -139,6 +141,86 @@ function useLetters(open: (to: string) => void) {
     }
   }, [latest])
 }
+/** Aibo tells how the work went that she gave away or did at its set time, once she has time. What
+ * belongs to the open project comes first. News from elsewhere is told there, and said here. */
+function useNews(
+  { client, workspace, projects, projectId, selectProject }: ShellProps,
+  sessions: Session[] | undefined,
+  tasks: ScheduledTask[] | undefined,
+  talk: Talk,
+  go: (place: Place) => void,
+  notify: Host['notify']
+) {
+  const entry = (project: string, area: string, what: string) => ({
+    project,
+    area,
+    mark: [project, area, what].join()
+  })
+  const listed = [
+    ...(sessions ?? []).filter((s) => s.news).map((s) => entry(s.projectId, s.areaId, s.id + s.news)),
+    ...(tasks ?? [])
+      .filter((one) => one.news)
+      .map((one) => entry(projectId!, 'main', one.id + one.last?.at))
+  ]
+  // What was asked for already, for as long as it is still listed.
+  const asked = useRef(new Set<string>())
+  const open = listed.filter((one) => !asked.current.has(one.mark))
+  const next = open.find((one) => one.project === projectId && one.area === 'main') ?? open[0]
+  const [fetching, fetch] = useState(false)
+  const [again, retry] = useState(0)
+  useEffect(() => {
+    const now = new Set(listed.map((one) => one.mark))
+    for (const mark of asked.current) if (!now.has(mark)) asked.current.delete(mark)
+  }, [sessions, tasks])
+  useEffect(() => {
+    const seen = () => document.hidden || retry((n) => n + 1)
+    document.addEventListener('visibilitychange', seen)
+    return () => document.removeEventListener('visibilitychange', seen)
+  }, [])
+  useEffect(() => {
+    if (!next || !projectId || talk.turn || !talk.linked || fetching) return
+    const { project, area } = next
+    const timer = setTimeout(async () => {
+      if (document.hidden) return
+      // One answer tells everything that is new in one conversation.
+      const marks = open.filter((o) => o.project === project && o.area === area).map((o) => o.mark)
+      marks.forEach((mark) => asked.current.add(mark))
+      fetch(true)
+      const path = projectPath(workspace.id, project)
+      try {
+        await client.request(
+          path + '/companion' + (area === 'main' ? '' : '?area=' + encodeURIComponent(area)),
+          post({ action: 'news', id: crypto.randomUUID() })
+        )
+        if (project === projectId && area === 'main') return
+        const areas =
+          area === 'main' ? [] : await client.request<ProjectArea[]>(path + '/areas').catch(() => [])
+        const place = [
+          projects.find((p) => p.id === project)?.name,
+          areas.find((a) => a.id === area)?.name
+        ]
+        notify(
+          tr('An answer arrived in {place}.', { place: place.filter(Boolean).join(' · ') }),
+          () => {
+            selectProject(project)
+            go('aibo')
+          },
+          tr('See result')
+        )
+      } catch (error) {
+        // Busy, or the line broke: worth another try. Any other answer stays the same.
+        if (error instanceof RequestError && error.code !== 'conversation_busy') return
+        setTimeout(() => {
+          marks.forEach((mark) => asked.current.delete(mark))
+          retry((n) => n + 1)
+        }, 8000)
+      } finally {
+        fetch(false)
+      }
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [client, workspace.id, projectId, next?.mark, again, !talk.turn, talk.linked, fetching])
+}
 /** The keyboard of the phone covers the page instead of making it smaller. */
 function useKeyboard() {
   useEffect(() => {
@@ -186,7 +268,7 @@ const names: Partial<Record<Page['at'], string>> = {
 }
 /** These need the whole screen. */
 const whole = new Set<Page['at']>(['session', 'view', 'channels', 'all-issues', 'hand'])
-type Toast = { text: string; undo?: () => void; id: number }
+type Toast = { text: string; action?: () => void; label?: string; id: number }
 
 export function App(props: ShellProps & { pc?: boolean }) {
   const { client, workspace, projects, projectId, character, network, selectProject } = props
@@ -197,12 +279,13 @@ export function App(props: ShellProps & { pc?: boolean }) {
   const slot = projectId ?? ''
   const [toast, tell] = useState<Toast>()
   const notify = useCallback(
-    (text: string, undo?: () => void) => tell({ text, undo, id: Math.random() }),
+    (text: string, action?: () => void, label?: string) =>
+      tell({ text, action, label, id: Math.random() }),
     []
   )
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => tell(undefined), toast.undo ? 7000 : 4000)
+    const timer = setTimeout(() => tell(undefined), toast.action ? 7000 : 4000)
     return () => clearTimeout(timer)
   }, [toast])
   const run = useCallback(
@@ -279,39 +362,28 @@ export function App(props: ShellProps & { pc?: boolean }) {
   }, [!talk.turn, voice.look])
   // On her stage her question stands in front of her, so only what else waits is counted there.
   const waiting = count - Number(!!talk.turn?.asks.length)
-  // Aibo tells how the work went that she gave away or did at its set time, once she has time.
-  const news = [
-    ...(sessions.data ?? [])
-      .filter((s) => s.news && s.projectId === projectId && s.areaId === 'main')
-      .map((s) => s.id + s.news),
-    ...(today.tasks.data ?? []).filter((one) => one.news).map((one) => one.id + one.last?.at)
-  ].join()
-  const [again, retry] = useState(0)
-  useEffect(() => {
-    if (!news || !projectId || talk.turn || !talk.linked) return
-    const timer = setTimeout(() => {
-      if (document.hidden) return
-      client
-        .request(
-          projectPath(workspace.id, projectId) + '/companion',
-          post({ action: 'news', id: crypto.randomUUID() })
-        )
-        .catch((e) => e?.code === 'conversation_busy' && setTimeout(() => retry((n) => n + 1), 8000))
-    }, 1500)
-    return () => clearTimeout(timer)
-  }, [client, workspace.id, projectId, news, again, !talk.turn, talk.linked])
+  useNews(props, sessions.data, today.tasks.data, talk, go, notify)
 
   const [subject, about] = useState<Subject>()
   const input = useRef<HTMLTextAreaElement>(null)
   const [draft, begin] = useState<{ text: string }>()
+  // Words for another project wait until that one is open.
+  const [later, sayLater] = useState<{ text: string; on?: Subject; project: string }>()
   const say = useCallback(
-    (text: string, on?: Subject) => {
+    (text: string, on?: Subject, project?: string) => {
       voice.performance.clear()
-      talk.say(text, on ?? subject)
+      if (!project || project === projectId) return talk.say(text, on ?? subject)
+      selectProject(project)
+      sayLater({ text, on, project })
     },
-    [voice.performance.clear, talk.say, subject]
+    [voice.performance.clear, talk.say, subject, projectId, selectProject]
   )
   speech.current = say
+  useEffect(() => {
+    if (!later || later.project !== projectId) return
+    sayLater(undefined)
+    talk.say(later.text, later.on)
+  }, [later, projectId, talk.say])
 
   useLetters((to) => {
     const [kind, id = ''] = to.split('/')
@@ -537,14 +609,14 @@ export function App(props: ShellProps & { pc?: boolean }) {
         {toast && (
           <div className="toast" role="status" key={toast.id}>
             <span>{toast.text}</span>
-            {toast.undo && (
+            {toast.action && (
               <button
                 onClick={() => {
                   tell(undefined)
-                  toast.undo!()
+                  toast.action!()
                 }}
               >
-                {tr('Undo§what Aibo did')}
+                {toast.label ?? tr('Undo§what Aibo did')}
               </button>
             )}
           </div>
