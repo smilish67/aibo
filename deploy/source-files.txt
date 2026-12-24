@@ -53,7 +53,6 @@ apps/core/skills/aibo/references/channels.md
 apps/core/skills/aibo/references/server/app.md
 apps/core/skills/delegate/SKILL.md
 apps/core/skills/operate/SKILL.md
-apps/core/skills/operate/references/programs.md
 apps/core/skills/research/SKILL.md
 apps/core/skills/research/aibo.md
 apps/core/skills/research/references/looking.md
@@ -83,6 +82,7 @@ apps/core/src/apps/runtime.ts
 apps/core/src/apps/scheduled.ts
 apps/core/src/apps/worker.ts
 apps/core/src/arcadia/README.md
+apps/core/src/arcadia/along.ts
 apps/core/src/arcadia/deeds.ts
 apps/core/src/arcadia/dream.ts
 apps/core/src/arcadia/index.ts
@@ -97,6 +97,7 @@ apps/core/src/assistant/answer.ts
 apps/core/src/assistant/app-files.ts
 apps/core/src/assistant/app-hands.ts
 apps/core/src/assistant/asks.ts
+apps/core/src/assistant/circling.ts
 apps/core/src/assistant/confided.ts
 apps/core/src/assistant/conversation.ts
 apps/core/src/assistant/edit-document.ts
@@ -112,6 +113,7 @@ apps/core/src/assistant/issue-link.ts
 apps/core/src/assistant/issue-tools.ts
 apps/core/src/assistant/live.ts
 apps/core/src/assistant/local-catalog.ts
+apps/core/src/assistant/makings.ts
 apps/core/src/assistant/materials.ts
 apps/core/src/assistant/mentions.ts
 apps/core/src/assistant/onlookers.ts
@@ -143,6 +145,7 @@ apps/core/src/assistant/tools/index.ts
 apps/core/src/assistant/tools/issues.ts
 apps/core/src/assistant/tools/lines.ts
 apps/core/src/assistant/tools/look.ts
+apps/core/src/assistant/tools/make.ts
 apps/core/src/assistant/tools/memory.ts
 apps/core/src/assistant/tools/pages.ts
 apps/core/src/assistant/tools/places.ts
@@ -161,6 +164,7 @@ apps/core/src/assistant/turns.ts
 apps/core/src/assistant/undo.ts
 apps/core/src/assistant/why.ts
 apps/core/src/assistant/works.ts
+apps/core/src/assistant/written.ts
 apps/core/src/browser/index.ts
 apps/core/src/characters/index.ts
 apps/core/src/characters/local-model.ts
@@ -190,6 +194,7 @@ apps/core/src/desk/views.ts
 apps/core/src/desk/windows.ts
 apps/core/src/desktop/copies.ts
 apps/core/src/desktop/door.ts
+apps/core/src/desktop/folder-pages.ts
 apps/core/src/desktop/host.ts
 apps/core/src/desktop/index.ts
 apps/core/src/desktop/kurisu-voice.py
@@ -240,6 +245,9 @@ apps/core/src/work/plane-trash.ts
 apps/core/test/a-night.ts
 apps/core/test/agent-codex.test.ts
 apps/core/test/agent-session.test.ts
+apps/core/test/agent-split.test.ts
+apps/core/test/along-handed.test.ts
+apps/core/test/along.test.ts
 apps/core/test/app-checks.test.ts
 apps/core/test/app-hand.test.ts
 apps/core/test/apps-registry.test.ts
@@ -271,6 +279,7 @@ apps/core/test/calls.test.ts
 apps/core/test/channel-service.test.ts
 apps/core/test/character-files.ts
 apps/core/test/characters.test.ts
+apps/core/test/circling.test.ts
 apps/core/test/commands.test.ts
 apps/core/test/companion-files.test.ts
 apps/core/test/companion-parts.test.ts
@@ -293,6 +302,7 @@ apps/core/test/file-privacy.test.ts
 apps/core/test/file-text.test.ts
 apps/core/test/finding-agents.test.ts
 apps/core/test/fixture.ts
+apps/core/test/folder-pages.test.ts
 apps/core/test/glance.test.ts
 apps/core/test/hand-policy.test.ts
 apps/core/test/handed-over.test.ts
@@ -306,6 +316,7 @@ apps/core/test/local-catalog.test.ts
 apps/core/test/local-model.test.ts
 apps/core/test/long-answers.test.ts
 apps/core/test/looking.test.ts
+apps/core/test/makings.test.ts
 apps/core/test/markdown.test.ts
 apps/core/test/model.test.ts
 apps/core/test/nights.test.ts
@@ -351,13 +362,16 @@ apps/core/test/system-voice.test.ts
 apps/core/test/take-out.test.ts
 apps/core/test/taste-turns.test.ts
 apps/core/test/taste.test.ts
+apps/core/test/typed-to-sessions.test.ts
 apps/core/test/upgrade.test.ts
 apps/core/test/views.test.ts
 apps/core/test/voice-engine.test.ts
+apps/core/test/watching.ts
 apps/core/test/windows.test.ts
 apps/core/test/work-sessions.test.ts
 apps/core/test/work.test.ts
 apps/core/test/writing.test.ts
+apps/core/test/written.test.ts
 apps/desktop/README.md
 apps/desktop/index.html
 apps/desktop/native/ORCA-LICENSE.txt
@@ -410,6 +424,7 @@ apps/desktop/native/test/local-app.mjs
 apps/desktop/native/test/local-canvas.mjs
 apps/desktop/native/test/local-hand.mjs
 apps/desktop/native/test/local-outside.mjs
+apps/desktop/native/test/local-pages.mjs
 apps/desktop/native/test/local-phone.mjs
 apps/desktop/native/test/local-sessions.mjs
 apps/desktop/native/test/local-tabs.mjs
@@ -486,6 +501,7 @@ apps/desktop/src/global.tsx
 apps/desktop/src/guidance.ts
 apps/desktop/src/hand-sites.tsx
 apps/desktop/src/hand.tsx
+apps/desktop/src/hands.ts
 apps/desktop/src/languages.tsx
 apps/desktop/src/link-icon.tsx
 apps/desktop/src/links.ts
@@ -496,6 +512,7 @@ apps/desktop/src/local-web.tsx
 apps/desktop/src/machine.css
 apps/desktop/src/machine.tsx
 apps/desktop/src/main.tsx
+apps/desktop/src/makings.ts
 apps/desktop/src/memory-graph.ts
 apps/desktop/src/memory.css
 apps/desktop/src/memory.tsx
@@ -528,6 +545,7 @@ apps/desktop/src/tab-strip.css
 apps/desktop/src/tab-strip.tsx
 apps/desktop/src/views.tsx
 apps/desktop/src/voice-library.tsx
+apps/desktop/src/way-back.tsx
 apps/desktop/src/web-history.ts
 apps/desktop/src/web-page.tsx
 apps/desktop/src/windows.css
@@ -554,6 +572,7 @@ apps/mobile/src/hand.tsx
 apps/mobile/src/host.tsx
 apps/mobile/src/issues.tsx
 apps/mobile/src/main.tsx
+apps/mobile/src/making.tsx
 apps/mobile/src/mark.tsx
 apps/mobile/src/menu.tsx
 apps/mobile/src/notices.ts
@@ -598,6 +617,7 @@ deploy/source-files.txt
 deploy/voice-mounted.yml
 docs/AIBO-HANDOVER-SPEC.md
 docs/UX-RULES.md
+docs/agentic-space.md
 docs/agents.md
 docs/arcadia.md
 docs/brand/aibo.svg
@@ -691,6 +711,7 @@ packages/canvas-bridge/editor/url.ts
 packages/canvas-bridge/engine/blocksuite.ts
 packages/canvas-bridge/engine/board.ts
 packages/canvas-bridge/engine/document.ts
+packages/canvas-bridge/engine/glass.ts
 packages/canvas-bridge/engine/interactions.ts
 packages/canvas-bridge/engine/keyboard.d.ts
 packages/canvas-bridge/engine/map.ts
@@ -717,6 +738,8 @@ packages/canvas-bridge/test/reference.test.ts
 packages/canvas-bridge/tsconfig.json
 packages/client/package.json
 packages/client/src/agents.ts
+packages/client/src/along.css
+packages/client/src/along.tsx
 packages/client/src/animation-clock.ts
 packages/client/src/answer-voice.ts
 packages/client/src/beat.ts
@@ -728,6 +751,7 @@ packages/client/src/index.ts
 packages/client/src/instruction-stream.ts
 packages/client/src/language.ts
 packages/client/src/look.css
+packages/client/src/makings.ts
 packages/client/src/mark.tsx
 packages/client/src/memory.ts
 packages/client/src/part.tsx
@@ -748,6 +772,7 @@ packages/client/src/transport.ts
 packages/client/src/view-line.ts
 packages/client/test/beat.test.ts
 packages/client/test/days.test.ts
+packages/client/test/makings.test.ts
 packages/client/test/portrait-browser.test.mjs
 packages/client/test/portrait-fixture.tsx
 packages/client/test/portrait-motion.test.ts
@@ -834,6 +859,7 @@ scripts/ux-rules.mjs
 scripts/verify-release.sh
 tests/acceptance/desktop/agent-attention.test.mjs
 tests/acceptance/desktop/alone.test.mjs
+tests/acceptance/desktop/along.test.mjs
 tests/acceptance/desktop/areas.test.mjs
 tests/acceptance/desktop/artifact.test.mjs
 tests/acceptance/desktop/assistant-terminal.test.mjs
@@ -861,6 +887,7 @@ tests/acceptance/desktop/issue-brief.test.mjs
 tests/acceptance/desktop/issue-briefing.test.mjs
 tests/acceptance/desktop/kit.test.mjs
 tests/acceptance/desktop/late-result.test.mjs
+tests/acceptance/desktop/makings.test.mjs
 tests/acceptance/desktop/part.test.mjs
 tests/acceptance/desktop/project-home.test.mjs
 tests/acceptance/desktop/queued-instructions.test.mjs
@@ -870,6 +897,7 @@ tests/acceptance/desktop/report-focus.test.mjs
 tests/acceptance/desktop/report.test.mjs
 tests/acceptance/desktop/room-link.test.mjs
 tests/acceptance/desktop/scheduled.test.mjs
+tests/acceptance/desktop/screen-moves.test.mjs
 tests/acceptance/desktop/seat.test.mjs
 tests/acceptance/desktop/selection-restore.test.mjs
 tests/acceptance/desktop/source.test.mjs
@@ -884,10 +912,13 @@ tests/acceptance/desktop/welcome.test.mjs
 tests/acceptance/memory/arcadia.test.mjs
 tests/acceptance/memory/fixture.mjs
 tests/acceptance/memory/watchdog.test.mjs
+tests/acceptance/mobile/along.test.mjs
 tests/acceptance/mobile/at-work.test.mjs
 tests/acceptance/mobile/earlier-talk.test.mjs
 tests/acceptance/mobile/fixture.mjs
 tests/acceptance/mobile/hosted.test.mjs
+tests/acceptance/mobile/makings.test.mjs
+tests/acceptance/mobile/parts.test.mjs
 tests/acceptance/mobile/phone.test.mjs
 tests/acceptance/mobile/views.test.mjs
 tests/acceptance/work/answering.test.mjs
