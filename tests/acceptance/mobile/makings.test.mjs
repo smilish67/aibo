@@ -214,7 +214,10 @@ test('a view shows the parts of its sketch and never its source', { timeout: 600
 
   // The link in what she says about it leads to the view, not to its source.
   await button('닫기').tap()
-  await page.locator('.words .results').getByRole('button', { name: /회의 시간/ }).tap()
+  await page
+    .locator('.words .results')
+    .getByRole('button', { name: /회의 시간/ })
+    .tap()
   await expect(page.getByRole('region', { name: '회의 시간' })).toBeVisible()
   await expect(page.locator('body')).not.toContainText('secretSource')
 })
@@ -363,12 +366,15 @@ test('after the line was down only what is still going on is there', { timeout: 
   const { aibo, button, tell, lines, line, owner, project, paper, sheet } = it
   const seen = await watching(t, it)
   await tell('첫 번째 써 줘')
-  await aibo.desk('첫 번째 문서')
+  const first = await aibo.desk('첫 번째 문서')
   await tell('두 번째 써 줘')
   await aibo.desk('두 번째 문서')
   await expect(lines).toHaveCount(2)
   await button(/첫 번째 문서.*만드는 중/).tap()
   await expect(paper.getByRole('heading', { level: 1 })).toHaveText('첫 번째 문서')
+  // What shows written words is loaded when they first show. The line is cut only after that.
+  first.write('<document title="첫 번째 문서">\n## 지금 상황\n\n첫 줄\n')
+  await expect(paper.locator('.md')).toContainText('첫 줄')
 
   line.reach(false)
   // Meanwhile somebody stops the first one elsewhere.
@@ -377,6 +383,7 @@ test('after the line was down only what is still going on is there', { timeout: 
   await seen.making('첫 번째 문서', ({ state }) => state === 'stopped')
   line.reach(true)
   // The page of what is gone closes by itself, and only the other one is left.
+  // The phone comes back by itself, a little later with every try.
   await expect(sheet).toHaveCount(0, { timeout: 15000 })
   await expect(lines).toHaveText([/두 번째 문서/])
 })
