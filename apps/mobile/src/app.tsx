@@ -9,7 +9,14 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { CalendarCheck2, ChevronDown, CircleDot, LayoutDashboard, SquareTerminal } from 'lucide-react'
+import {
+  CalendarCheck2,
+  ChevronDown,
+  ChevronLeft,
+  CircleDot,
+  LayoutDashboard,
+  SquareTerminal
+} from 'lucide-react'
 import {
   Part,
   post,
@@ -53,10 +60,19 @@ import { MakingPage } from './making'
 import { Memory, Menu, Settings, Talks } from './menu'
 import HandPage from './hand'
 
-const Terminal = lazy(() => import('./terminal'))
-const View = lazy(() => import('./view'))
-const Channels = lazy(() => import('./original').then((m) => ({ default: m.Channels })))
-const AllIssues = lazy(() => import('./original').then((m) => ({ default: m.AllIssues })))
+/** A part that is fetched when it is first opened. While it can't be, the page stays on its way, for
+ * boot.ts to load it anew. A part that is still missing after that says that something is wrong. */
+const held =
+  <T,>(load: () => Promise<T>) =>
+  () =>
+    load().catch((error): Promise<T> => {
+      if (sessionStorage.getItem('aibo:again')) throw error
+      return new Promise(() => {})
+    })
+const Terminal = lazy(held(() => import('./terminal')))
+const View = lazy(held(() => import('./view')))
+const Channels = lazy(held(() => import('./original').then((m) => ({ default: m.Channels }))))
+const AllIssues = lazy(held(() => import('./original').then((m) => ({ default: m.AllIssues }))))
 
 const first: Route = { place: 'aibo', pages: [] }
 type Kept = { aibo?: Route; depth?: number } | null
@@ -632,7 +648,16 @@ export function App(props: ShellProps & { pc?: boolean }) {
         {over && (
           <div className="whole" key={JSON.stringify(over)}>
             <Part leave={back}>
-              <Suspense fallback={<div className="waiting" role="status" aria-label={tr('Opening')} />}>
+              <Suspense
+                fallback={
+                  <>
+                    <button className="icon" aria-label={tr('Back')} onClick={back}>
+                      <ChevronLeft />
+                    </button>
+                    <div className="waiting" role="status" aria-label={tr('Opening')} />
+                  </>
+                }
+              >
                 {over.at === 'session' ? (
                   <Terminal page={over} />
                 ) : over.at === 'view' ? (

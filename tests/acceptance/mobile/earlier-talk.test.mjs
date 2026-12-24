@@ -71,8 +71,8 @@ test('earlier talk on the phone', { timeout: 60000 }, async (t) => {
     await page.goto(await it.key())
     // The part of the app it needs is gone, as after an update.
     await page.route(/assets\/original-.*\.js$/, (route) => route.abort())
-    // It has started afresh once already, as it does by itself for a missing part.
-    await page.evaluate(() => sessionStorage.setItem('aibo:again', '1'))
+    let loaded = 0
+    page.on('load', () => loaded++)
     await button(/메뉴 열기/).tap()
     await sheet.getByRole('button', { name: '채널' }).tap()
     const whole = page.locator('.whole')
@@ -104,7 +104,9 @@ test('earlier talk on the phone', { timeout: 60000 }, async (t) => {
         }
       }
     }
+    // It has started afresh once by itself, as it does for a missing part, and not again.
     await expect(whole).toContainText('여기에서 문제가 생겼어요.')
+    assert.equal(loaded, 1)
     await expect(whole.getByRole('button', { name: '닫기' })).toBeVisible()
     await side('broken')
     await page.evaluate(() => (window.same = true))

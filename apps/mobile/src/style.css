@@ -2452,8 +2452,12 @@ details:not([open]) > summary svg {
   flex: 1;
   min-height: 0;
 }
-.whole > .waiting {
+.whole > .waiting,
+.whole > .icon {
   flex: none;
+}
+.whole > .icon {
+  margin: 4px 0 0 8px;
 }
 .view {
   display: flex;

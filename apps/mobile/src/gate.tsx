@@ -25,7 +25,7 @@ export const Splash = ({ children }: { children?: ReactNode }) => (
 
 async function arrive(): Promise<At> {
   if (installed()) {
-    history.replaceState(null, '', location.pathname + location.hash)
+    history.replaceState(history.state, '', location.pathname + location.hash)
     return 'ready'
   }
   if (localStorage.getItem(here) || !navigator.maxTouchPoints) return 'ready'
