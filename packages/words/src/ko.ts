@@ -809,6 +809,7 @@ export const ko: Words = {
   "Couldn't send the message.": '메시지를 보내지 못했어요.',
   "Couldn't show the character. Have a look in the character studio.":
     '캐릭터를 보여 주지 못했어요. 캐릭터 제작소에서 확인해 주세요.',
+  "Couldn't show this character.": '이 캐릭터를 보여 주지 못했어요.',
   "Couldn't turn on the voice. Please try again.": '목소리를 켜지 못했어요. 다시 시도해 주세요.',
   "Couldn't upload it.": '올리지 못했어요.',
   "Couldn't upload the file.": '파일을 업로드하지 못했어요.',

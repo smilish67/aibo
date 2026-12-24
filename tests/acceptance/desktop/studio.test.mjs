@@ -120,13 +120,16 @@ test('Studio ZIP → review → create → activate → reload, including an off
     const fits = async () =>
       assert(await page.locator('.aibo-studio').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     await page.goto(origin + '/?' + w + '#studio')
-    await expect(page.getByText('첫 캐릭터 등록')).toBeVisible()
+    await expect(page.getByRole('heading', { name: '첫 캐릭터를 데려오세요' })).toBeVisible()
     const choose = page.waitForEvent('filechooser')
     await button('ZIP 등록').click()
     await (
       await choose
     ).setFiles({ name: 'test.zip', mimeType: 'application/zip', buffer: await archive() })
     await expect(field('표시 이름')).toHaveValue('봄')
+    // The first one there is comes on without being asked for.
+    await expect(button('활성 캐릭터')).toBeDisabled()
+    assert.equal((await list())[0].active, true)
     await expect(page.getByText(/런타임 설치 필요/)).toBeVisible()
     await expect(button('들어보기')).toBeDisabled()
     await expect(page.locator('nav button[aria-pressed]')).toHaveCount(1)
@@ -173,6 +176,8 @@ test('Studio ZIP → review → create → activate → reload, including an off
     await button('새 캐릭터로 저장').click()
     await expect(page.getByText(/새 캐릭터로 저장했어요/)).toBeVisible()
     assert.equal((await list()).length, 2)
+    // Another one never takes its place unasked.
+    assert.equal((await list()).find((c) => c.active).manifest.displayName, '봄')
     await button('활성 캐릭터로 지정').press('Enter')
     await expect(page.getByText(/활성 캐릭터로 지정했어요/)).toBeVisible()
     await page.reload()

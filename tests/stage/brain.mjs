@@ -72,7 +72,7 @@ try {
   )
   assert.equal((await check(brain)).status, 'ready')
   assert.deepEqual((await api(config)).settings, settings)
-  console.log('Connection recovered, Neon selected, separate terminal choice preserved')
+  console.log('Connection recovered with Gemini Helium (High), the choice for work kept')
   if (generate) {
     const answer = await api(path + '/instructions', {
       id: randomUUID(),

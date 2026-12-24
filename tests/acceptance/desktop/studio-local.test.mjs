@@ -160,7 +160,11 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
       .digest('hex')
   }
   await page.addInitScript((selection) => {
-    window.aiboPC = { pickDirectory: async () => selection, revealLibrary: async () => false }
+    window.aiboPC = {
+      pickDirectory: async () => selection,
+      revealLibrary: async () => false,
+      openPage: async () => true
+    }
   }, directory)
   async function api(path, data, status = 200, client = page.request) {
     const res = await client.fetch(origin + '/api/' + path, {
@@ -196,22 +200,22 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
   const field = (name) => studio.getByLabel(name, { exact: true })
   const fits = async () => assert(await studio.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   await page.getByTestId('nav-studio').click()
+  const refreshed = page.waitForResponse(
+    async (r) => r.url().endsWith('/desktop') && (await r.json()).character !== 'amadeus'
+  )
   await button('Live2D 폴더 가져오기').press('Enter')
   await expect(field('표시 이름')).toHaveValue('첫 모델')
   await expect(studio.locator('nav button[aria-pressed]')).toHaveCount(1)
   await expect(studio.locator('[data-stage=failed]')).toBeVisible()
-  await expect(studio.getByText(/런타임 설치 필요/)).toBeVisible()
+  await expect(studio.getByRole('region', { name: '캐릭터를 움직이는 파일' })).toBeVisible()
   const [original] = await api(chars)
   const first = chars + '/' + original.manifest.handle
   await api(first + '/studio/draft', { brief: '검수' }, 403, peer.request)
   await api(first + '/activate', {}, 403, peer.request)
   assert.equal(calls, 0)
-  const refreshed = page.waitForResponse(
-    (r) => r.url().endsWith('/desktop') && r.request().method() === 'GET'
-  )
-  await button('활성 캐릭터로 지정').click()
+  // The first one there is comes on without being asked for.
   assert.equal((await (await refreshed).json()).character, original.manifest.handle)
-  await expect(button('활성 캐릭터')).toBeVisible()
+  await expect(button('활성 캐릭터')).toBeDisabled()
   await button('새 캐릭터').click()
   await expect(field('원하는 성격과 말투')).toBeFocused()
   await field('원하는 성격과 말투').fill('차분한 문서 검토')
@@ -239,6 +243,8 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
   await expect(field('표시 이름')).toHaveValue('두 번째')
   await studio.locator('nav button').filter({ hasText: '첫 모델' }).click()
   const second = (await api(chars)).find((c) => c.id !== original.id)
+  // Another one never takes its place unasked.
+  assert.equal(second.active, false)
   const model = field('새 캐릭터의 모델')
   await model.selectOption(second.manifest.handle)
   await expect(field('기쁨 모션')).toHaveValue('Still')
@@ -268,12 +274,11 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
   assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   await expect(button('설치')).toBeDisabled()
   await dialog.getByText('음성 인식 및 별도 음성 서버 연결').click()
-  await dialog.getByLabel('로컬 음성 포트').fill(port)
-  await expect(button('캐릭터 제작소에서 목소리 선택')).toBeDisabled()
   const saved = page.waitForResponse(
     (r) => r.url().endsWith('/desktop') && r.request().method() === 'PUT'
   )
-  await dialog.getByRole('button', { name: '저장', exact: true }).click()
+  await dialog.getByLabel('로컬 음성 포트').fill(port)
+  await dialog.getByLabel('로컬 음성 포트').press('Enter')
   const result = await saved
   assert.equal(result.status(), 200)
   const { settings, character } = await result.json()
@@ -287,12 +292,13 @@ test('local studio · signed models, retained draft, voice provisioning, playbac
     assert.equal(changed.status(), 422)
     assert.equal((await changed.json()).code, 'unavailable_model')
   }
-  await expect(dialog).toHaveCount(0)
+  const answering = dialog.getByText(/음성 합성 가능 · 받아쓰기 준비 안 됨 · reader/)
+  await expect(answering).toBeVisible()
   await expect(field('화자').locator('option')).toHaveCount(2)
+  await page.keyboard.press('Escape')
   await button('음성 모델 관리').click()
   await dialog.getByText('음성 인식 및 별도 음성 서버 연결').click()
-  await button('저장된 연결 확인').click()
-  await expect(dialog.getByText(/음성 합성 가능 · 받아쓰기 준비 안 됨 · reader/)).toBeVisible()
+  await expect(answering).toBeVisible()
   await button('캐릭터 제작소에서 목소리 선택').click()
   await expect(field('화자')).toBeFocused()
   await field('화자').selectOption('reader')

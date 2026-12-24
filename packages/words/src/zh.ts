@@ -780,6 +780,7 @@ export const zh: Words = {
   "Couldn't send the message.": '没能发送消息。',
   "Couldn't show the character. Have a look in the character studio.":
     '无法显示角色，请到角色工坊里查看。',
+  "Couldn't show this character.": '无法显示这个角色。',
   "Couldn't turn on the voice. Please try again.": '没能开启声音，请重试。',
   "Couldn't upload it.": '没能上传。',
   "Couldn't upload the file.": '没能上传文件。',

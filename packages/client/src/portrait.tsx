@@ -321,7 +321,9 @@ export function Portrait(props: PortraitProps) {
           {!m
             ? tr('Choose a companion in the character studio')
             : error
-              ? tr("Couldn't show the character. Have a look in the character studio.")
+              ? props.studioPreview
+                ? tr("Couldn't show this character.")
+                : tr("Couldn't show the character. Have a look in the character studio.")
               : tr('Loading {displayName}', { displayName: m.displayName })}
         </span>
       )}

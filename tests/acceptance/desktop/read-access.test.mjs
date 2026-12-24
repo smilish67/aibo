@@ -201,7 +201,7 @@ test('pending scopes follow their area and turn, disappear once their request en
   assert.equal(streams.length, 3)
 })
 
-test('local settings target the saved model independently of edits and recover from a stale binding', async (t) => {
+test('local settings ask about private things again for another model, and recover from a stale binding', async (t) => {
   const { page, ws, dialog, button, config, fail } = await setup(t)
   const origin = new URL(page.url()).origin
   await page.route(origin + '/', async (route) => {
@@ -214,29 +214,42 @@ test('local settings target the saved model independently of edits and recover f
       )
     })
   })
-  await page.route(origin + ws + '/desktop', (route) =>
-    route.fulfill({
-      json: {
-        character: 'default',
-        configured: true,
-        runtime: false,
-        machines: [{ id: 'local', name: '검수', agents: ['codex'], git: false }],
-        settings: {
-          preferredHost: 'local',
-          brain: { agent: 'codex', host: 'local', model: 'saved' },
-          session: { agent: 'shell' },
-          portraitHeight: 340,
-          portraitCrop: 'bust',
-          portraitVisible: false,
-          voicePort: null
-        }
-      }
-    })
+  const status = {
+    character: 'default',
+    configured: true,
+    runtime: false,
+    machines: [{ id: 'local', name: '검수', agents: ['codex'], git: false }],
+    settings: {
+      preferredHost: 'local',
+      brain: { agent: 'codex', host: 'local', model: 'saved' },
+      session: { agent: 'shell' },
+      portraitHeight: 340,
+      portraitCrop: 'bust',
+      portraitVisible: false,
+      voicePort: null
+    }
+  }
+  // Core takes a moment to save, and until then the former model is the one that is asked about.
+  const saving = Promise.withResolvers()
+  await page.route(origin + ws + '/desktop', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fulfill({ json: status })
+    status.settings = route.request().postDataJSON().settings
+    await saving.promise
+    config.binding = randomUUID()
+    config.provider = '새로 고른 모델'
+    config.controls = { channel: 'ask', file: 'ask', calendar: 'ask' }
+    await route.fulfill({ json: status })
+  })
+  await page.route(origin + ws + '/desktop/brain/check', (route) =>
+    route.fulfill({ json: { status: 'ready' } })
+  )
+  await page.route(
+    (url) => url.pathname === ws + '/desktop/models',
+    (route) => route.fulfill({ json: [{ id: 'other', name: '다른 모델' }] })
   )
   await page.reload()
   await page.setViewportSize({ width: 600, height: 400 })
   await button('아이보 설정').click()
-  await dialog.getByRole('textbox', { name: '모델', exact: true }).fill('unsaved')
   await expect(dialog).toContainText(config.provider)
   const group = dialog.getByRole('group', { name: '개인 파일' })
   const allow = group.getByRole('button', { name: '계속 허용' })
@@ -245,11 +258,16 @@ test('local settings target the saved model independently of edits and recover f
   await expect(dialog).toContainText('저장 여부를 확인할 수 없어요.')
   assert.equal(config.controls.file, 'ask')
   config.binding = randomUUID()
-  config.provider = '새로 저장한 모델'
   await button('다시 불러오기').click()
-  await expect(dialog).toContainText(config.provider)
   await allow.click()
   await expect(allow).toHaveAttribute('aria-pressed', 'true')
   assert.equal(config.controls.file, 'allow')
+  const before = config.provider
+  await dialog.getByRole('combobox', { name: '모델', exact: true }).selectOption('other')
+  await expect(dialog.getByRole('status').filter({ hasText: '준비됐어요' })).toBeVisible()
+  await expect(dialog).toContainText(before)
+  saving.resolve()
+  await expect(dialog).toContainText('새로 고른 모델')
+  await expect(group.getByRole('button', { name: '매번 묻기' })).toHaveAttribute('aria-pressed', 'true')
   assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
 })

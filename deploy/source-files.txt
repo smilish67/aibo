@@ -851,6 +851,7 @@ tests/acceptance/desktop/desktop.test.mjs
 tests/acceptance/desktop/documents.test.mjs
 tests/acceptance/desktop/drive.test.mjs
 tests/acceptance/desktop/earlier-talk.test.mjs
+tests/acceptance/desktop/first-character.test.mjs
 tests/acceptance/desktop/fixture.mjs
 tests/acceptance/desktop/global-flow.test.mjs
 tests/acceptance/desktop/guidance.test.mjs

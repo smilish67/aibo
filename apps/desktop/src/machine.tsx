@@ -114,6 +114,8 @@ export function Machine({ children }: { children: ReactNode }) {
     () => state && { ...state, settings: { ...state.settings, ...wanted } },
     [state, wanted]
   )
+  /** The choice Core has stored, which is shown a moment after the one that is pressed. */
+  const engine = state && JSON.stringify(state.settings.brain)
   const open = useRef(false)
   open.current = !!tab
   const again = useRef(() => {})
@@ -141,6 +143,7 @@ export function Machine({ children }: { children: ReactNode }) {
             page={tab}
             select={show}
             status={status}
+            engine={engine}
             change={change}
             looking={looking}
             look={() => load(true)}
@@ -160,7 +163,7 @@ export function Machine({ children }: { children: ReactNode }) {
       </Dialog>
     ),
     status,
-    engine: state && JSON.stringify(state.settings.brain),
+    engine,
     open: (value = 'brain') => show(value)
   }
   useEffect(() => {
@@ -200,6 +203,7 @@ const figures = { bust: tr('Upper body'), full: tr('Full figure'), hidden: tr('H
 /** What is chosen here applies at once. */
 function Settings({
   status,
+  engine,
   page,
   select,
   change,
@@ -208,6 +212,7 @@ function Settings({
   close
 }: {
   status: DesktopStatus
+  engine?: string
   page: SettingsPage
   select: (t: SettingsPage) => void
   change: (patch: Partial<DesktopSettings>) => Promise<boolean>
@@ -269,7 +274,7 @@ function Settings({
               }
               logIn={logIn}
             >
-              <ReadSettings key={JSON.stringify(brain)} />
+              <ReadSettings key={engine} />
               <HandSites />
             </Agents>
           )}

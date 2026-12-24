@@ -4,7 +4,6 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
 import { chromium } from 'playwright'
 import { expect } from 'playwright/test'
 import { connect } from '../../../apps/core/db/connect.ts'
@@ -17,8 +16,9 @@ import { installDesktop } from '../../../apps/core/src/desktop/index.ts'
 import { installCharacters } from '../../../apps/core/src/characters/index.ts'
 import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
 
+const usual = 'gemini-helium-high'
 const neon = 'gemini-4-neon-high'
-const standard = neon + '\tGemini Neon (High)\n'
+const standard = usual + '\tGemini Helium (High)\n'
 const alternate = 'other:low\tOther (Low)\n'
 
 /** Puts a Codex on this PC that says it has these models. */
@@ -95,6 +95,11 @@ async function local(t, installed = false) {
       )
     })
   })
+  const opened = []
+  await page.exposeFunction('openedPage', (name) => opened.push(name))
+  await page.addInitScript(() => {
+    window.aiboPC = { openPage: async (name) => (await window.openedPage(name), true) }
+  })
   const registered = await page.request.post(origin + '/api/auth/register', {
     headers: { origin },
     data: { email: randomUUID() + '@example.invalid', name: '검수자', password: randomUUID() }
@@ -102,384 +107,245 @@ async function local(t, installed = false) {
   assert.equal(registered.status(), 200)
   const [workspace] = await (await page.request.get(origin + '/api/workspaces')).json()
   const endpoint = origin + '/api/workspaces/' + workspace.id + '/desktop'
-  const checks = []
-  const checkUrl = endpoint + '/brain/check'
-  await page.route(checkUrl, async (route) => {
-    const expected = checks.shift()
-    const request = route.request()
-    if (
-      !expected ||
-      request.method() !== 'POST' ||
-      !isDeepStrictEqual(request.postDataJSON(), expected.body)
-    ) {
-      errors.push('Unexpected brain check')
-      return route.abort()
-    }
-    const status = await expected.status
-    if (!status) return route.abort()
-    await route.fulfill({ json: { status } })
+  // Whether an agent would answer is scripted. A test may hold an answer back.
+  const check = { asked: [], answer: () => 'ready' }
+  await page.route(endpoint + '/brain/check', async (route) => {
+    const body = route.request().postDataJSON()
+    check.asked.push(body)
+    const status = await check.answer(body)
+    // The window may have stopped waiting for this one.
+    await route.fulfill({ json: { status } }).catch(() => {})
   })
-  t.after(() => assert.equal(checks.length, 0))
   const dialog = page.getByRole('dialog')
   const button = (name) => dialog.getByRole('button', { name, exact: true })
-  const field = (name) =>
-    dialog
-      .getByRole('combobox', { name, exact: true })
-      .or(dialog.getByRole('textbox', { name, exact: true }))
-  const models = async (text) => {
+  const agent = (name) => dialog.getByRole('button', { name })
+  const model = dialog.getByRole('combobox', { name: '모델', exact: true })
+  const state = dialog.locator('.pc-state[data-state]')
+  const settings = page.getByRole('button', { name: '아이보 설정', exact: true })
+  const install = async (name, script) => {
     const next = join(data, 'next')
-    await writeFile(
-      next,
+    await writeFile(next, script, { mode: 0o700 })
+    await rename(next, join(data, name))
+  }
+  const models = (text) =>
+    install(
+      'agy',
       `#!/bin/sh
 [ "$#" = 1 ] && [ "$1" = models ] || exit 1
 ${text === null ? 'exit 1' : "printf '%s' '" + text + "'"}
-`,
-      { mode: 0o700 }
+`
     )
-    await rename(next, join(data, 'agy'))
+  const codex = () => codexWith(data, [['lab/project-2', 'Project 2']])
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const stored = async () => (await (await page.request.get(endpoint)).json()).settings
+  const fits = async () =>
+    assert(
+      await dialog.evaluate((el) =>
+        [el, ...el.querySelectorAll('.pc-settings, .d-stack, .pc-empty')].every(
+          (part) => part.scrollWidth <= part.clientWidth + 1
+        )
+      )
+    )
+  if (installed) {
+    await models(standard + alternate)
+    await codex()
   }
-  if (installed) await models(standard + alternate)
   await machines(true)
   await page.goto(origin)
-  await page.getByRole('button', { name: '아이보 설정', exact: true }).waitFor()
-  return { page, dialog, button, field, models, data, endpoint, checks, checkUrl }
+  await settings.waitFor()
+  return {
+    ...{ page, dialog, button, agent, model, state, settings, data, endpoint, origin },
+    ...{ check, opened, models, codex, comeBack, stored, fits }
+  }
 }
+const skip = { skip: process.platform === 'win32' }
+const pressed = (locator) => expect(locator).toHaveAttribute('aria-pressed', 'true')
 
 test(
-  'local settings follow detection, preserve deliberate choices and isolate one-off launches',
-  { skip: process.platform === 'win32' },
+  'somebody without an agent is told what to install, is connected on coming back, and a choice stays',
+  skip,
   async (t) => {
-    const { page, dialog, button, field, models, data, endpoint } = await local(t)
-    const keyboard = (key) => page.keyboard.press(key)
-    const model = field('모델')
-    const save = button('저장')
-    const agents = button('에이전트와 터미널')
-    const brain = button('아이보')
-    const select = field('대화 에이전트')
-    const session = field('작업 에이전트')
-    const rescan = button('다시 찾기')
-    const reload = button('모델 목록 다시 불러오기')
-    await page.getByRole('button', { name: '아이보 설정', exact: true }).click()
-    await expect(select).toHaveValue('shell')
-    await expect(button('연결 확인')).toHaveCount(0)
-    await agents.click()
-    await expect(session).toHaveValue('shell')
-    await expect(dialog).toContainText('설치된 에이전트 없음')
-    await models(standard)
-    await rescan.click()
-    await expect(session).toHaveValue('agy')
-    await expect(model).toHaveValue(neon)
-    await brain.click()
-    await expect(select).toHaveValue('agy')
-    await expect(model.locator('option')).toHaveCount(1)
-    await expect(reload).toBeEnabled()
-    await expect(model).toHaveValue(neon)
-    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    const env = await local(t)
+    const { page, dialog, button, agent, state, settings, stored, fits, check, opened } = env
+    await settings.click()
+    await expect(dialog).toContainText('아이보가 쓸 에이전트가 필요해요')
+    await expect(dialog).toContainText('AGY나 Codex')
+    await fits()
+    await agent(/^AGY/).click()
+    await agent(/^Codex/).click()
+    await expect.poll(() => opened).toEqual(['agy', 'codex'])
+    await button('다시 찾기').click()
+    await expect(dialog).toContainText('아직 없어요')
+    assert.equal((await stored()).brain.agent, 'off')
 
-    await agents.click()
-    await expect(reload).toBeEnabled()
-    await models(standard + alternate)
-    await rescan.click()
-    await expect(model.locator('option[value="other:low"]')).toHaveCount(1)
-    await model.selectOption('other:low')
-    await codexWith(data, [
-      ['lab/project-2', 'Project 2'],
-      ['lab/small', 'Small']
-    ])
-    await rescan.click()
-    await expect(session.locator('option[value="codex"]')).toHaveCount(1)
-    // Its models are chosen like AGY's, and none at all is the first of them.
-    await session.selectOption('codex')
-    await expect(model.locator('option')).toHaveText(['Codex 기본값', 'Project 2', 'Small'])
-    await expect(model).toHaveValue('')
-    await expect(reload).toBeEnabled()
-    await session.selectOption('agy')
-    await expect(model).toHaveValue('other:low')
-    await brain.click()
-    await select.selectOption('codex')
-    await expect(model.locator('option')).toHaveText(['Codex 기본값', 'Project 2', 'Small'])
-    await expect(model).toHaveValue('')
-    await model.selectOption('lab/project-2')
-    await select.selectOption('agy')
-    await agents.click()
-    await expect(model).toHaveValue('other:low')
-    await brain.click()
-    await select.selectOption('codex')
-    await expect(model).toHaveValue('lab/project-2')
+    await env.models(standard)
+    await env.codex()
+    await env.comeBack()
+    await pressed(agent(/^AGY/))
+    await expect(state).toContainText('준비됐어요')
+    assert.deepEqual(check.asked.at(-1), { agent: 'agy', host: 'local', model: usual })
 
-    let attempts = 0
-    await page.route(endpoint, (route) => {
-      if (route.request().method() === 'PUT' && ++attempts === 1)
-        return route.fulfill({ status: 503, json: { code: 'unavailable' } })
-      return route.continue()
-    })
-    await save.press('Enter')
-    await expect(dialog.getByRole('alert')).toBeVisible()
-    await expect(model).toHaveValue('lab/project-2')
-    await save.dblclick()
-    await expect(dialog).toHaveCount(0)
-    assert.equal(attempts, 2)
+    // Once something was connected, a deliberate choice outlives what is found.
+    await button('연결 안 함').click()
+    await pressed(button('연결 안 함'))
+    await expect(state).toHaveCount(0)
+    await expect.poll(async () => (await stored()).brain.agent).toBe('off')
     await page.reload()
-    await page.getByRole('button', { name: '아이보 설정', exact: true }).waitFor()
-    await keyboard('Control+,')
-    await expect(model).toHaveValue('lab/project-2')
-    await agents.click()
-    await expect(model).toHaveValue('other:low')
-    await keyboard('Escape')
-    // This account was not made by the PC app, so it has no first project yet.
-    await page.locator('.d-welcome button').click()
-    await page.getByLabel('프로젝트 이름', { exact: true }).fill('작업')
-    await page.keyboard.press('Enter')
-    await page.getByRole('tab', { name: '보드', exact: true }).waitFor()
-    // The plus menu starts what is installed: the chosen model for the usual
-    // agent, that agent's own default for any other.
-    for (const [name, launch] of [
-      ['AGY', { agent: 'agy', model: 'other:low' }],
-      ['Codex', { agent: 'codex' }]
-    ]) {
-      await page.getByTitle('새 탭', { exact: true }).click()
-      const [tabs] = await Promise.all([
-        page.waitForResponse((r) => r.url().endsWith('/tabs') && r.request().method() === 'PUT'),
-        button(name).click()
-      ])
-      assert.equal(tabs.status(), 200)
-      assert.deepEqual((await tabs.json()).tabs.at(-1).launch, launch)
-    }
+    await settings.click()
+    await pressed(button('연결 안 함'))
+    await fits()
 
-    await models(standard)
-    await keyboard('Control+,')
-    await agents.click()
-    await expect(model.locator('option:checked')).toContainText('목록에 없음')
-    await expect(model).toHaveValue('other:low')
-    await save.click()
-    await expect(dialog).toBeVisible()
-    assert.equal(attempts, 2)
-    await brain.click()
-    await save.click()
-    await expect(session).toBeVisible()
-    assert.equal(attempts, 2)
-    await models(null)
-    await reload.click()
-    await expect(dialog).toContainText('모델을 불러오지 못했어요')
-    await expect(model).toHaveValue('other:low')
-    await models('')
-    await reload.click()
-    await expect(dialog).toContainText('모델 목록이 비어 있어요')
-    await models(standard + alternate)
-    await reload.press('Enter')
-    await expect(model.locator('option:checked')).toHaveText('Other (Low)')
-    await expect(model).toHaveValue('other:low')
-    assert.equal(attempts, 2)
-    await unlink(join(data, 'agy'))
-    await unlink(join(data, 'codex'))
-    await rescan.click()
-    await expect(dialog).toContainText('설치된 에이전트 없음')
-    await session.selectOption('shell')
-    await brain.click()
-    await select.selectOption('shell')
-    await save.click()
+    await agent(/^Codex/).click()
+    await pressed(agent(/^Codex/))
+    await expect(state).toContainText('준비됐어요')
+    assert.deepEqual(check.asked.at(-1), { agent: 'codex', host: 'local' })
+    await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
-    await page.getByTitle('새 탭', { exact: true }).click()
-    await expect(button('터미널')).toBeEnabled()
-    await expect(button('AGY')).toHaveCount(0)
-    await expect(button('Codex')).toHaveCount(0)
-    const { settings } = await (await page.request.get(endpoint)).json()
-    assert.deepEqual(settings.session, { agent: 'shell' })
-    assert.deepEqual(settings.brain, { agent: 'off', host: 'local' })
+    await page.keyboard.press('Control+,')
+    await pressed(agent(/^Codex/))
+    await page.reload()
+    await settings.click()
+    await pressed(agent(/^Codex/))
+    assert.equal((await stored()).brain.agent, 'codex')
   }
 )
 
 test(
-  'AGY on first launch, host round trip and reopening settings during one slow save',
-  { skip: process.platform === 'win32' },
+  'a late answer about an earlier choice says nothing, and a lost login is named until it is back',
+  skip,
   async (t) => {
-    const { page, dialog, button, field, endpoint, checks } = await local(t, true)
+    const { page, dialog, button, model, state, settings, check, comeBack } = await local(t, true)
+    const late = Promise.withResolvers()
+    check.answer = (body) => (body.model === usual ? late.promise : 'ready')
+    await settings.click()
+    await expect.poll(() => check.asked.length).toBe(1)
+    await expect(state).toHaveCount(0)
+    await expect(dialog).toContainText('확인 중…')
+    await model.selectOption('other:low')
+    await expect(state).toContainText('준비됐어요')
+    late.resolve('login_required')
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 500)))
+    await expect(state).toContainText('준비됐어요')
+    await expect(dialog).not.toContainText('로그인해야')
+
+    check.answer = () => 'login_required'
+    await model.selectOption(usual)
+    await expect(state).toContainText('AGY에 로그인해야 해요.')
+    await expect(state).toContainText('터미널에서 이 명령을 실행하고 돌아와 주세요')
+    await expect(button('agy login')).toBeVisible()
+    check.answer = () => 'ready'
+    await comeBack()
+    await expect(state).toContainText('준비됐어요')
+  }
+)
+
+test(
+  'every choice works by keyboard, keeps the model of each agent and goes back when Core refuses it',
+  skip,
+  async (t) => {
+    const env = await local(t, true)
+    const { page, dialog, button, agent, model, state, data, endpoint, stored, fits, models } = env
+    const notice = page.locator('.d-toast')
     await page.keyboard.press('Control+,')
-    const model = field('모델')
-    await expect(model.locator('option[value="other:low"]')).toHaveCount(1)
+    await expect(state).toContainText('준비됐어요')
     await model.press('End')
     await expect(model).toHaveValue('other:low')
-    const agents = button('에이전트와 터미널')
-    const host = field('실행 위치')
-    await agents.click()
-    await expect(model).toHaveValue(neon)
-    const other = 'wsl:' + 'x'.repeat(96)
+    await expect.poll(async () => (await stored()).brain.model).toBe('other:low')
+    await fits()
+    await agent(/^Codex/).press('Enter')
+    await pressed(agent(/^Codex/))
+    await expect(model.locator('option')).toHaveText(['Codex 기본값', 'Project 2'])
+    await model.press('End')
+    await expect.poll(async () => (await stored()).brain.model).toBe('lab/project-2')
+    await agent(/^AGY/).press('Space')
+    await expect(model).toHaveValue('other:low')
+    await agent(/^Codex/).press('Enter')
+    await expect(model).toHaveValue('lab/project-2')
+    await agent(/^AGY/).press('Enter')
+
+    await model.selectOption(usual)
+    await expect.poll(async () => (await stored()).brain.model).toBe(usual)
+    await expect(state).toContainText('준비됐어요')
+    // Core goes by what the agent said last, which may be newer than the list on screen.
+    await expect(model.locator('option')).toHaveCount(2)
+    await models(standard)
+    await page.request.get(endpoint + '/models?host=local&agent=agy')
+    await model.selectOption('other:low')
+    await expect(notice).toContainText('선택한 모델이 설치된 에이전트의 목록에 없어요.')
+    await expect(model).toHaveValue(usual)
+
+    await unlink(join(data, 'codex'))
+    await agent(/^Codex/).click()
+    await expect(notice).toContainText('선택한 실행 위치에 에이전트가 없어요.')
+    await pressed(agent(/^AGY/))
+    assert.equal((await stored()).brain.agent, 'agy')
+
     // Only simulate the list entry. No operation may target a WSL distribution.
+    const other = 'wsl:' + 'x'.repeat(96)
     await page.route(endpoint + '?refresh=1', async (route) => {
       const response = await route.fetch()
       const value = await response.json()
-      value.machines.push({ id: other, name: other.slice(4) + ' (WSL)', agents: [], git: false })
+      value.machines.push({ id: other, name: other.slice(4) + ' (WSL)', agents: ['codex'], git: false })
       await route.fulfill({ response, json: value })
     })
-    await button('다시 찾기').click()
-    await expect(host.locator('option')).toHaveCount(2)
-    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
-    await host.selectOption(other)
-    await expect(field('작업 에이전트')).toHaveValue('shell')
-    await host.selectOption('local')
-    await expect(model).toHaveValue(neon)
-    await button('아이보').click()
-    checks.push({ body: { agent: 'agy', host: 'local', model: 'other:low' }, status: 'ready' })
-    await button('연결 확인').click()
-    await expect(dialog).toContainText('AGY 연결과 모델 선택을 확인했어요')
-    await host.selectOption(other)
-    await expect(field('대화 에이전트')).toHaveValue('shell')
-    await expect(dialog).not.toContainText('AGY 연결과 모델 선택을 확인했어요')
-    await host.selectOption('local')
-    await expect(model).toHaveValue('other:low')
-    await expect(button('연결 확인')).toBeVisible()
-    const finish = Promise.withResolvers()
-    let saves = 0
-    await page.route(endpoint, async (route) => {
-      if (route.request().method() === 'PUT') {
-        saves++
-        await finish.promise
+    await button('작업 에이전트').press('Enter')
+    await button('다시 찾기').press('Enter')
+    await agent(/^Codex.*WSL/).click()
+    await expect(notice).toContainText('설치 위치와 에이전트를 다시 확인하세요.')
+    await pressed(agent(/^AGY/))
+    await fits()
+    assert.equal((await stored()).preferredHost, 'local')
+
+    // Somebody chose this earlier, and now the list cannot be had.
+    await models(neon + '\tGemini Neon (High)\n')
+    await page.request.get(endpoint + '/models?host=local&agent=agy')
+    const saved = await page.request.put(endpoint, {
+      headers: { origin: env.origin },
+      data: {
+        character: 'amadeus',
+        settings: { ...(await stored()), brain: { agent: 'agy', host: 'local', model: neon } }
       }
-      await route.continue()
     })
-    try {
-      await Promise.all([
-        page.waitForRequest((r) => r.url() === endpoint && r.method() === 'PUT'),
-        button('저장').press('Enter')
-      ])
-      await page.keyboard.press('Escape')
-      await page.keyboard.press('Control+,')
-      await expect(dialog).toBeVisible()
-    } finally {
-      finish.resolve()
-    }
-    await expect(model).toHaveValue('other:low')
-    assert.equal(saves, 1)
-    await agents.click()
-    await expect(model).toHaveValue(neon)
-  }
-)
-
-test(
-  'AGY checks only the draft, ignores late results and keeps keyboard retry in place',
-  { skip: process.platform === 'win32' },
-  async (t) => {
-    const { page, dialog, button, field, endpoint, models, checks, checkUrl } = await local(t, true)
-    const model = field('모델')
-    const check = button('연결 확인')
-    const retry = button('다시 확인')
-    const result = dialog.locator('.pc-brain-check').getByRole('status')
-    const body = { host: 'local', agent: 'agy', model: 'other:low' }
-    const writes = []
-    page.on('request', (r) => {
-      // Warming the assistant up is not a settings write.
-      if (r.method() !== 'GET' && r.url() !== checkUrl && !r.url().endsWith('/companion'))
-        writes.push(r.method())
-    })
-    await page.keyboard.press('Control+,')
-    await expect(model.locator('option')).toHaveCount(2)
-    await expect(result).toContainText('질문은 보내지 않고')
-    const late = Promise.withResolvers()
-    checks.push({ body: { ...body, model: neon }, status: late.promise })
-    try {
-      await Promise.all([page.waitForRequest(checkUrl), check.dblclick()])
-      await expect(button('확인 중…')).toBeDisabled()
-      await expect(button('저장')).toBeEnabled()
-      const aborted = page.waitForEvent('requestfailed', (r) => r.url() === checkUrl)
-      await model.press('End')
-      await aborted
-      await expect(model).toHaveValue(body.model)
-      await model.press('Tab')
-      await page.keyboard.press('Tab')
-      await expect(check).toBeFocused()
-      checks.push({ body, status: 'login_required' })
-      await page.keyboard.press('Enter')
-      await expect(result).toContainText('선택한 실행 위치에서 AGY CLI에 로그인')
-    } finally {
-      late.resolve('ready')
-    }
-    await expect(model).toHaveValue(body.model)
-    await expect(retry).toBeFocused()
-    await expect(result).toBeInViewport()
-    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
-    checks.push({ body, status: 'ready' })
-    await page.keyboard.press('Space')
-    await expect(result).toContainText('AGY 연결과 모델 선택을 확인했어요. 답변은 요청하지 않았어요.')
-    await models(alternate)
-    await button('모델 목록 다시 불러오기').click()
-    await expect(model.locator('option')).toHaveCount(1)
-    await expect(check).toBeVisible()
-    await expect(model).toHaveValue(body.model)
-    for (const [status, message] of [
-      [null, '확인 결과를 받지 못했어요'],
-      ['busy', '다른 요청'],
-      ['timeout', '시간이 초과'],
-      ['unavailable', '네트워크'],
-      ['missing_tool', 'CLI를 설치'],
-      ['unsupported_model', '모델 ID를 확인'],
-      ['ready', 'AGY 연결과 모델 선택을 확인했어요']
-    ]) {
-      checks.push({ body, status })
-      await check.or(retry).click()
-      await expect(result).toContainText(message)
-      await expect(model).toHaveValue(body.model)
-    }
-    await button('에이전트와 터미널').click()
-    await expect(result).toHaveCount(0)
-    await expect(model).toHaveValue(neon)
-    await page.keyboard.press('Escape')
-    assert.deepEqual(writes, [])
-    const { configured, settings } = await (await page.request.get(endpoint)).json()
-    assert.equal(configured, false)
-    assert.equal(settings.brain.model, neon)
-    assert.equal(settings.session.model, neon)
-  }
-)
-
-test(
-  'manual AGY fallback preserves IDs across catalog recovery and Codex only checks CLI login',
-  { skip: process.platform === 'win32' },
-  async (t) => {
-    const { page, dialog, button, field, models, data, checks, endpoint } = await local(t, true)
+    assert.equal(saved.status(), 200)
     await models(null)
-    await writeFile(join(data, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
-    await page.getByRole('button', { name: '아이보 설정', exact: true }).click()
-    await button('에이전트와 터미널').click()
-    await button('다시 찾기').click()
-    await expect(field('작업 에이전트').locator('option[value="codex"]')).toHaveCount(1)
-    await button('아이보').click()
-    const manual = dialog.getByRole('textbox', { name: '모델' })
-    const check = button('연결 확인')
-    const body = { host: 'local', agent: 'agy', model: neon }
-    await expect(dialog).toContainText('모델 ID를 직접 입력')
-    await manual.fill('')
-    checks.push({ body, status: 'ready' })
-    await check.click()
-    await expect(dialog).toContainText('AGY 연결과 모델 선택을 확인했어요')
-    await manual.fill('invalid id')
-    await expect(check).toHaveCount(0)
-    await button('에이전트와 터미널').click()
-    await button('저장').click()
-    await expect(manual).toHaveValue('invalid id')
-    await manual.fill('other:low')
-    checks.push({ body: { ...body, model: 'other:low' }, status: 'login_required' })
-    await check.click()
-    await expect(dialog).toContainText('AGY CLI에 로그인')
-    await expect(manual).toHaveValue('other:low')
-    await models(standard + alternate)
-    await button('모델 목록 다시 불러오기').click()
-    await expect(field('모델').locator('option:checked')).toHaveText('Other (Low)')
-    await expect(check).toBeVisible()
-    await field('대화 에이전트').selectOption('codex')
-    await expect(dialog).toContainText('모델 ID를 직접 입력')
-    await expect(manual).toHaveAttribute('placeholder', 'Codex 기본값')
-    await manual.fill('lab/project-2')
-    checks.push({ body: { host: 'local', agent: 'codex' }, status: 'ready' })
-    await check.click()
-    await expect(dialog).toContainText('Codex CLI 로그인을 확인했어요. 모델은 확인하지 않았어요.')
-    await manual.fill('another')
-    await expect(check).toBeVisible()
-    await field('대화 에이전트').selectOption('agy')
-    await expect(field('모델')).toHaveValue('other:low')
-    await button('저장').click()
+    await page.reload()
+    await env.settings.press('Enter')
+    await expect(model.locator('option:checked')).toHaveText('Gemini Neon (High)')
+    await expect(dialog).toContainText('모델을 불러오지 못했어요.')
+    await fits()
+    await models(standard + neon + '\tGemini Neon (High)\n')
+    await button('다시 불러오기').press('Enter')
+    await expect(model.locator('option')).toHaveCount(2)
+    await expect(model).toHaveValue(neon)
+    await expect(dialog).not.toContainText('불러오지 못했어요')
+    await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
-    const { settings } = await (await page.request.get(endpoint)).json()
-    assert.deepEqual(settings.brain, { ...body, model: 'other:low' })
-    assert.deepEqual(settings.session, { agent: 'agy', model: neon })
   }
 )
+
+test('the plus menu starts what is installed, with the model chosen for work', skip, async (t) => {
+  const { page, button, model, settings, stored } = await local(t, true)
+  await settings.click()
+  await button('작업 에이전트').click()
+  await model.selectOption('other:low')
+  await expect.poll(async () => (await stored()).session.model).toBe('other:low')
+  await page.keyboard.press('Escape')
+  // This account was not made by the PC app, so it has no first project yet.
+  await page.locator('.d-welcome button').click()
+  await page.getByLabel('프로젝트 이름', { exact: true }).fill('작업')
+  await page.keyboard.press('Enter')
+  await page.getByRole('tab', { name: '보드', exact: true }).waitFor()
+  // The chosen model is for the usual agent, any other takes its own default.
+  for (const [name, launch] of [
+    ['AGY', { agent: 'agy', model: 'other:low' }],
+    ['Codex', { agent: 'codex' }]
+  ]) {
+    await page.getByTitle('새 탭', { exact: true }).click()
+    const [tabs] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/tabs') && r.request().method() === 'PUT'),
+      page.getByRole('button', { name, exact: true }).click()
+    ])
+    assert.equal(tabs.status(), 200)
+    assert.deepEqual((await tabs.json()).tabs.at(-1).launch, launch)
+  }
+})

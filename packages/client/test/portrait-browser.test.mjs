@@ -114,7 +114,11 @@ function syntheticRuntime() {
   window.Live2DCubismCore = {}
 }
 
-test('mounted Portrait follows input, resizes, recovers and releases a late model', async (t) => {
+const origin = 'http://127.0.0.1:45678'
+const assets = '/api/workspaces/test/characters/'
+
+/** The fixture page with the runtime files still missing, until `files.arrive()`. */
+async function fixture(t) {
   const built = await build({
     configFile: false,
     logLevel: 'error',
@@ -134,8 +138,6 @@ test('mounted Portrait follows input, resizes, recovers and releases a late mode
   page.setDefaultTimeout(6000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const origin = 'http://127.0.0.1:45678'
-  const assets = '/api/workspaces/test/characters/'
   const ids = [
     'ParamAngleX',
     'ParamEyeBallX',
@@ -150,6 +152,11 @@ test('mounted Portrait follows input, resizes, recovers and releases a late mode
     release = resolve
   })
   let offline = true
+  const files = {
+    arrive: () => {
+      offline = false
+    }
+  }
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
     if (url.origin !== origin) return route.abort()
@@ -174,13 +181,18 @@ test('mounted Portrait follows input, resizes, recovers and releases a late mode
   await page.goto(origin)
   const show = (handle, props) => page.evaluate(([h, p]) => window.show(h, p), [handle, props])
   const stage = page.locator('.portrait')
+  return { page, show, stage, files, errors, release }
+}
+
+test('mounted Portrait follows input, resizes, recovers and releases a late model', async (t) => {
+  const { page, show, stage, files, errors, release } = await fixture(t)
   await expect(stage).toContainText('동료를 선택')
   await show('one')
   await expect(stage).toHaveAttribute('data-stage', 'failed')
-  await expect(stage).toContainText('런타임을 확인')
+  await expect(stage).toContainText('캐릭터를 보여 주지 못했어요. 캐릭터 제작소에서 확인해 주세요.')
   await show(null)
   await expect(stage).toHaveAttribute('data-stage', 'idle')
-  offline = false
+  files.arrive()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
   await expect(stage).toHaveAttribute('data-stage', 'ready')
@@ -267,5 +279,27 @@ test('mounted Portrait follows input, resizes, recovers and releases a late mode
   assert.equal(await page.evaluate(() => rig.listeners), 0)
   await show(null)
   await expect(stage.locator('iframe')).toHaveCount(0)
+  assert.deepEqual(errors, [])
+})
+
+test('a portrait that could not be shown tries again by itself when something may have changed', async (t) => {
+  const { page, show, stage, files, errors } = await fixture(t)
+  const tell = (name) => page.evaluate((event) => window.dispatchEvent(new Event(event)), name)
+  await show('one')
+  await expect(stage).toHaveAttribute('data-stage', 'failed')
+  files.arrive()
+  // The studio says so when it has taken the files in.
+  await tell('aibo-runtime')
+  await expect(stage).toHaveAttribute('data-stage', 'ready')
+  await page.evaluate(() => {
+    rig.fail = true
+  })
+  await expect(stage).toHaveAttribute('data-stage', 'failed')
+  await page.evaluate(() => {
+    rig.fail = false
+  })
+  // Somebody may have put something right elsewhere and come back.
+  await tell('focus')
+  await expect(stage).toHaveAttribute('data-stage', 'ready')
   assert.deepEqual(errors, [])
 })

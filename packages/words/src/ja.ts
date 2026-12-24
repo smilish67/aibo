@@ -815,6 +815,7 @@ export const ja: Words = {
   "Couldn't send the message.": 'メッセージを送れませんでした。',
   "Couldn't show the character. Have a look in the character studio.":
     'キャラクターを表示できませんでした。キャラクター工房で確認してください。',
+  "Couldn't show this character.": 'このキャラクターを表示できませんでした。',
   "Couldn't turn on the voice. Please try again.":
     '声をオンにできませんでした。もう一度お試しください。',
   "Couldn't upload it.": 'アップロードできませんでした。',
