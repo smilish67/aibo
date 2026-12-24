@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import {
+  Along,
   acceptLine,
   answerView,
   isAboutKeeping,
@@ -111,6 +112,7 @@ export default function View({ project, id }: { project: string; id: string }) {
     <section className="view" aria-label={data?.title ?? tr('View')}>
       <header>
         <h1>{data?.title}</h1>
+        <Along id={id} project={project} />
         <button className="icon" aria-label={tr('Close')} onClick={back}>
           <X />
         </button>

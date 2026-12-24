@@ -2878,3 +2878,15 @@ details:not([open]) > summary svg {
   color: var(--ink);
   background: var(--lifted);
 }
+
+/* The end of a title line is kept for what the thing went by, so that nothing moves when it comes. */
+.titled {
+  position: relative;
+  padding-right: 36px;
+}
+.titled > .along-sign {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  margin: 0;
+}

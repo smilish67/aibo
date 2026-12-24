@@ -1,6 +1,7 @@
 import { ChevronLeft } from 'lucide-react'
 import { ChannelsView, IssuesView } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
+import { Along } from '@aibo/client'
 import { useHost, type Page } from './host'
 import { AtWork } from './work'
 
@@ -63,6 +64,7 @@ export function AllIssues() {
         {...shared}
         projectId={projectId ?? undefined}
         atWork={(id, brief) => <AtWork issue={id} brief={brief} />}
+        beside={(id, project) => <Along id={id} project={project} />}
       />
     </Frame>
   )

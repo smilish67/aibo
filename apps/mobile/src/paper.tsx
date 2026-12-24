@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, FileText, Globe, Pencil, Search, Share, SquareTerminal } from 'lucide-react'
-import { post, projectPath } from '@aibo/client'
+import { Along, post, projectPath } from '@aibo/client'
 import { useReportMarkdown } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
 import type { Card } from './board'
@@ -225,7 +225,10 @@ export function Paper({ project, id }: { project: string; id: string }) {
   const open = !body || map?.state === 'looking' || map?.state === 'weighing'
   return (
     <article className="page paper">
-      <h1>{title}</h1>
+      <div className="titled">
+        <h1>{title}</h1>
+        <Along id={id} project={project} />
+      </div>
       <small>{since(page.at)}</small>
       {page.file && (
         <Attached url={base + '/files/' + page.file} name={title!} picture={page.kind === 'picture'} />
