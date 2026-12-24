@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
@@ -75,7 +75,10 @@ const words = () => ({
   ),
   removed: tr('Removed.'),
   undo: tr('Undo'),
-  undated: tr('No due date')
+  undated: tr('No due date'),
+  unsaved: tr('Not saved yet. Trying again.'),
+  full: tr('This holds more than can be kept. Remove something to save it.'),
+  unkept: tr("What you enter here can't be kept at the moment.")
 })
 
 // This runs before anything Aibo wrote. It keeps the only line to the app to
@@ -174,6 +177,21 @@ function drawn(id: string, version: number, ms: number, signal?: AbortSignal) {
     signal?.addEventListener('abort', () => end(), { once: true })
     watching.set(key, end)
   })
+}
+
+/** What a view keeps, and a mark of it that says whether it is still what somebody has read. */
+async function kept(ctx: Context, id: string) {
+  const text = await readFile(join(folder(ctx, id), 'state.json'), 'utf8').catch(() => 'null')
+  return { text, version: createHash('sha256').update(text).digest('base64url') }
+}
+// Comparing and writing must not be parted by another save of the same view.
+const turns = new Map<string, Promise<unknown>>()
+function inTurn<T>(id: string, work: () => Promise<T>) {
+  const next = (turns.get(id) ?? Promise.resolve()).then(work, work)
+  turns.set(id, next)
+  const done = () => turns.get(id) === next && turns.delete(id)
+  next.then(done, done)
+  return next
 }
 
 type Card = Bounds & { payload: string; title: string }
@@ -424,20 +442,27 @@ export function installViews(ctx: Context) {
     const { actor, projectId } = await access(ctx, req)
     const { id } = keys.parse(req.params)
     if (!(await find(ctx, actor, projectId, id))) fail(404, 'unknown_card')
-    const saved = await readFile(join(folder(ctx, id), 'state.json'), 'utf8').catch(() => 'null')
-    return { value: JSON.parse(saved) }
+    const { text, version } = await kept(ctx, id)
+    return { value: JSON.parse(text), version }
   })
   app.put(path + '/state', async (req) => {
     local()
     const { actor, projectId } = await access(ctx, req, tr('Save the state of a view'))
     const { id } = keys.parse(req.params)
-    const { value } = z.strictObject({ value: z.json() }).parse(req.body)
+    // Without a version the last one wins.
+    const { value, version } = z
+      .strictObject({ value: z.json(), version: z.string().max(64).optional() })
+      .parse(req.body)
     const data = JSON.stringify(value)
     if (data.length > 200_000) fail(413, 'view_too_large')
     if (!(await find(ctx, actor, projectId, id))) fail(404, 'unknown_card')
-    await put(join(folder(ctx, id), 'state.json'), data)
+    const next = await inTurn(id, async () => {
+      if (version && (await kept(ctx, id)).version !== version) fail(409, 'view_changed')
+      await put(join(folder(ctx, id), 'state.json'), data)
+      return (await kept(ctx, id)).version
+    })
     entered(ctx, actor, projectId, id)
-    return { ok: true }
+    return { ok: true, version: next }
   })
   app.post(path + '/drawn', async (req) => {
     local()

@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import {
   acceptLine,
   answerView,
+  isAboutKeeping,
   isNews,
   noted,
   projectPath,
@@ -40,8 +41,10 @@ export default function View({ project, id }: { project: string; id: string }) {
     }
     function receive(port: MessagePort, message: ViewMessage) {
       if (!message || typeof message.type !== 'string') return
-      if (line.current?.port === port) noted(line.current, message)
-      if (message.id === undefined) return message.type === 'problem' && fail(true)
+      const own = line.current?.port === port ? line.current : undefined
+      if (own) noted(own, message)
+      if (message.id === undefined)
+        return message.type === 'problem' && !isAboutKeeping(message) && fail(true)
       const { say, go, show, notify, run, workspace } = latest.current
       const answer = answerView(
         {
@@ -66,7 +69,8 @@ export default function View({ project, id }: { project: string; id: string }) {
               () => void run(undo, tr('Undone.'))
             )
         },
-        message
+        message,
+        own
       )
       answer.then(
         (value) => port.postMessage({ id: message.id, value }),

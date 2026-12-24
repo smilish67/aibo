@@ -69,7 +69,7 @@ export function useViews(options: {
       const { card, big } = found
       if (message.id === undefined) return told(card, message, big, source)
       const reply = (result: object) => line.port.postMessage({ id: message.id, ...result })
-      answer(card, message).then(
+      answer(card, message, line).then(
         (value) => reply({ value }),
         (error) => reply({ error: error instanceof Error ? error.message : tr("That didn't work.") })
       )
@@ -100,7 +100,7 @@ export function useViews(options: {
         .request(base(card.id) + '/drawn', post({ version, problem, height, unread }))
         .catch(() => {})
     }
-    const answer = (card: BoardCard, message: Message) =>
+    const answer = (card: BoardCard, message: Message, line: ViewLine) =>
       answerView(
         {
           client,
@@ -129,7 +129,8 @@ export function useViews(options: {
               run(undo, tr('Undone.'))
             )
         },
-        message
+        message,
+        line
       )
     window.addEventListener('message', listen)
     return () => window.removeEventListener('message', listen)

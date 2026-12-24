@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import type { BoardCard } from '@aibo/protocol'
+import { answerView, type ViewLine } from '../../../packages/client/src/view-line.ts'
 import type { Actor } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { helpers, parts } from '../src/desk/kit.ts'
@@ -92,6 +93,32 @@ test('views', async (t) => {
     assert.equal((await card()).height, 552)
     await owner.api(url + '/state', 'PUT', { value: 'a'.repeat(200_001) }, 413)
     await assert.rejects(save('a'.repeat(400_001)), { code: 'view_too_large' })
+  })
+  await t.test('C2: a save does not replace what was saved since it was read', async () => {
+    const read = async () => await owner.api(url + '/state')
+    const { version } = await read()
+    const next = await owner.api(url + '/state', 'PUT', { value: { votes: [1] }, version })
+    assert.equal(next.version, (await read()).version)
+    await owner.api(url + '/state', 'PUT', { value: { votes: [2] }, version }, 409)
+    assert.deepEqual((await read()).value, { votes: [1] })
+    // Of two at the very same moment one is told, and a page that keeps things itself still writes.
+    const both = await Promise.allSettled(
+      [3, 4].map((n) => owner.api(url + '/state', 'PUT', { value: n, version: next.version }))
+    )
+    assert.deepEqual(both.map((one) => one.status).sort(), ['fulfilled', 'rejected'])
+    await owner.api(url + '/state', 'PUT', { value: { votes: [3, 1] } })
+  })
+  await t.test('the last thing entered arrives while the save before it is on its way', async () => {
+    const client = {
+      request: <T>(path: string, init?: { method?: string; body?: unknown }) =>
+        owner.api(path, init?.method, init?.body && JSON.parse(String(init.body))) as Promise<T>
+    }
+    const options = { client, base: url } as Parameters<typeof answerView>[0]
+    const line = { view: id, keeps: true } as ViewLine
+    await answerView(options, { type: 'load' }, line)
+    await Promise.all(['a', 'ab'].map((value) => answerView(options, { type: 'save', value }, line)))
+    assert.equal((await owner.api(url + '/state')).value, 'ab')
+    await owner.api(url + '/state', 'PUT', { value: { votes: [3, 1] } })
   })
   await t.test('a page from before the ready parts keeps its look', async () => {
     assert.doesNotMatch(pageOf('<p class="tag">그대로</p>', 'k'), /\.tag\{/)

@@ -48,6 +48,7 @@ th,td{vertical-align:baseline}
 [data-carried]{position:fixed!important;z-index:9;margin:0!important;pointer-events:none;background-color:#2b2b33!important;box-shadow:0 12px 32px #000a;transition:none!important}[data-carried]::before{display:none}
 [data-there]{border-radius:12px;outline:2px solid color-mix(in srgb,var(--c,#fff) 50%,transparent);outline-offset:4px}
 .cols>[data-drop]{align-self:stretch}
+[data-unsaved]{margin:0 0 8px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:#2b2b33;font-size:13px}[data-unsaved][hidden]{display:none}
 [data-undo]{position:fixed;z-index:9;display:flex;align-items:center;gap:10px;padding:5px 6px 5px 14px;border:1px solid var(--line);border-radius:12px;background:#2b2b33;box-shadow:0 12px 32px #000a;font-size:13px;white-space:nowrap}[data-undo][hidden]{display:none}
 [data-gap]{position:fixed;z-index:9;border-radius:2px;background:var(--text);pointer-events:none}
 .t-time{display:grid}
@@ -228,25 +229,42 @@ const lost=(a,b)=>{const x=tally(a),y=tally(b);return[...x.ids].some(id=>!y.ids.
 const keep=first=>{
 if(keeps.length)throw Error('keep() can be called once in a view. Put everything into one object.')
 const own=JSON.parse(JSON.stringify(first)),json=()=>JSON.stringify(own)
-let saved=json(),shown=saved,due=false,busy=false,asked=1,open=false,misses=0
-const put=x=>{if(Array.isArray(own))own.splice(0,own.length,...x);else{for(const k of Object.keys(own))if(!(k in x))delete own[k];Object.assign(own,x)}}
+const begins=JSON.parse(json())
+let saved=json(),shown=saved,due=false,busy=false,asked=1,open=false,misses=0,stuck=false
+const clash=(a,b)=>Array.isArray(a)?plain(b):plain(a)&&(Array.isArray(b)||plain(b)&&Object.keys(a).some(k=>Object.hasOwn(b,k)&&clash(a[k],b[k])))
+const put=x=>{const used=new Set()
+const into=(old,next)=>{
+const list=Array.isArray(old)&&Array.isArray(next)
+if(old===next||used.has(old)||!(list||plain(old)&&plain(next)&&(old===own||old.id===next.id)))return next
+used.add(old)
+if(list){const byId=new Map(old.filter(y=>y?.id!=null).map(y=>[y.id,y]));old.splice(0,old.length,...next.map((y,i)=>into(y?.id!=null?byId.get(y.id):old[i],y)))}
+else{for(const k of Object.keys(old))if(!Object.hasOwn(next,k))delete old[k];for(const k of Object.keys(next))old[k]=into(old[k],next[k])}
+return old}
+into(own,x)}
 const draw=late=>{shown=json();for(const f of shows)f(late)}
 const sync=async()=>{
-if(busy)return;busy=true
+if(busy||stuck)return false;busy=true
 try{while(asked||json()!==saved){
 if(asked){
 const n=asked,there=await aibo.load();if(n===asked)asked=0
 if(there!=null){
-if(Array.isArray(there)!==Array.isArray(own)||!holds(there))throw Object.assign(Error('What was saved in this view before has another shape than keep() begins with: '+JSON.stringify(there).slice(0,200)),{final:true})
+if(Array.isArray(there)!==Array.isArray(own)||!holds(there)||clash(begins,there)){stuck=true;throw Object.assign(Error('What was saved in this view before has another shape than keep() begins with: '+JSON.stringify(there).slice(0,200)),{final:true})}
 if(!open)put(Array.isArray(own)?there:{...own,...there})
 else if(JSON.stringify(there)!==saved)put(merge(JSON.parse(saved),JSON.parse(json()),there))
 saved=open?JSON.stringify(there):json()}
 if(!open)shown=json();else if(json()!==shown)draw(true)
 open=true
-}else{const now=json();await aibo.save(JSON.parse(now));saved=now;await new Promise(f=>setTimeout(f,150))}
-}}finally{busy=false}}
-const settle=()=>sync().then(()=>{misses=0},x=>{
-if(x.final||++misses%3===0)setTimeout(()=>{throw x})
+}else{const now=json()
+try{await aibo.save(JSON.parse(now));saved=now}catch(x){if(x.message!=='view_changed')throw x;asked++}
+await new Promise(f=>setTimeout(f,150))}
+}}finally{busy=false}
+return true}
+const unsaved=h('div',{role:'status',hidden:true});unsaved.dataset.unsaved='';document.body.prepend(unsaved)
+const say=text=>{unsaved.textContent=text||'';unsaved.hidden=!text}
+const settle=()=>sync().then(ran=>{if(ran){misses=0;say()}},x=>{
+const full=x.message==='view_too_large';misses++
+if(x.final)say(words.unkept);else if(full)say(words.full);else if(misses>1&&json()!==saved)say(words.unsaved)
+if(x.final||full&&misses===1)setTimeout(()=>{throw x})
 if(!x.final)setTimeout(settle,Math.min(30,misses*1.5)*1000)})
 const past=[],ahead=[],chip=h('div',{role:'status',hidden:true});chip.dataset.undo='';document.body.append(chip);let going
 const turn=(from,to)=>{
@@ -257,7 +275,7 @@ const fade=()=>{clearTimeout(going);going=setTimeout(()=>chip.matches(':hover,:f
 const noted=(before,after)=>{
 const at=document.activeElement,by=pressed?.matches('[type=range]')?pressed:!acted&&writing(at)?at:null,last=past.at(-1)
 ahead.length=0
-if(by&&last?.by===by)last.after=after;else past.push({before,after,by});if(past.length>50)past.shift()
+if(by&&last?.by===by){last.before=JSON.stringify(merge(JSON.parse(last.after),JSON.parse(last.before),JSON.parse(before)));last.after=after}else past.push({before,after,by});if(past.length>50)past.shift()
 chip.hidden=true
 if(!lost(JSON.parse(before),JSON.parse(after)))return
 chip.replaceChildren(words.removed,h('button',{onclick:()=>turn(past,ahead)},words.undo));chip.hidden=false
@@ -270,7 +288,7 @@ const redo=e.code==='KeyY'||e.code==='KeyZ'&&e.shiftKey,from=redo?ahead:e.code==
 if(from.length){e.preventDefault();turn(from,redo?past:ahead)}})
 keeping();keeps.push(settle())
 aibo.onchange(()=>{asked++;settle()})
-on('pagehide',()=>{if(open&&json()!==saved)aibo.save(JSON.parse(json()))})
+on('pagehide',()=>{if(open&&!stuck&&json()!==saved)aibo.save(JSON.parse(json()))})
 return watch(own,()=>{
 if(due)return;due=true
 queueMicrotask(()=>{due=false;const now=json();if(now===shown)return;if(open)noted(shown,now);draw();settle()})})}

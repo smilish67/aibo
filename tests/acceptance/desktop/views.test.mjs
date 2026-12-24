@@ -84,7 +84,7 @@ test('View · what is entered elsewhere arrives, and its own saving disturbs nob
     const { h, show, keep } = aibo
     const state = keep({ notes: [] })
     show(() => [h('.rows', state.notes.map((n) => h('div', h('.main', n.text)))),
-      h('button', { onclick: () => state.notes.push({ id: 'pc', text: '여기서 쓴 글' }) }, '쓰기')])
+      h('button', { onclick: () => state.notes.push({ id: 'pc' + (state.notes.length || ''), text: '여기서 쓴 글' }) }, '쓰기')])
   </script>`)
   const notes = view.locator('.main')
   await view.getByRole('button', { name: '쓰기' }).click()
@@ -97,6 +97,14 @@ test('View · what is entered elsewhere arrives, and its own saving disturbs nob
   const phone = { id: 'phone', text: '폰에서 쓴 글' }
   await api(state, { value: { notes: [...(await api(state)).value.notes, phone] } }, 'PUT')
   await expect(notes).toHaveText(['여기서 쓴 글', '폰에서 쓴 글'])
+
+  // Saved before the news of the phone's next one has come: both stay.
+  const later = { id: 'late', text: '방금 폰에서 쓴 글' }
+  await api(state, { value: { notes: [...(await api(state)).value.notes, later] } }, 'PUT')
+  await view.getByRole('button', { name: '쓰기' }).click()
+  await expect
+    .poll(async () => (await api(state)).value.notes.map((n) => n.id.replace(/\d/, '')).sort())
+    .toEqual(['late', 'pc', 'pc', 'phone'])
 
   // A page that keeps things in its own way would lose what somebody is writing if its own saving
   // came back as news. What somebody else does still is.
@@ -144,6 +152,17 @@ test('View · project data, changes with undo, saved state, a larger look and a 
   await button('실행 취소').click()
   await expect(line).toHaveText('none 1')
   assert.equal((await api(root + '/issues'))[0].priority, 'none')
+
+  // What somebody changed since is not taken back over their head.
+  const one = root.replace(/\/projects\/.*/, '/issues/') + issue.id
+  await view.locator('#up').click()
+  await expect(line).toHaveText('urgent 1')
+  await api(one, { priority: 'low' }, 'PATCH')
+  await button('실행 취소').click()
+  await expect(page.getByText('그 뒤에 또 바뀐 것은 그대로 두었어요.')).toBeVisible()
+  assert.equal((await api(root + '/issues'))[0].priority, 'low')
+  await api(one, { priority: 'none' }, 'PATCH')
+  await expect(line).toHaveText('none 1')
 
   await card.getByRole('button', { name: '크게 보기' }).click()
   const large = page.getByRole('region', { name: '내 화면' })

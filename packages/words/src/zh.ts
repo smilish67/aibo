@@ -1624,6 +1624,7 @@ export const zh: Words = {
   'Not handled': '未处理',
   'Not here any more: {name}': '已不存在：{name}',
   'Not saved': '保存失败',
+  'Not saved yet. Trying again.': '还没有保存，正在重试。',
   'Not set': '未指定',
   'Not started': '未开始',
   'Not this time': '这次拒绝',
@@ -2475,6 +2476,8 @@ export const zh: Words = {
   'This file is too large': '文件过大',
   "This filter doesn't work any more": '此筛选已失效',
   'This folder is already registered. Refresh the list.': '该文件夹已登记，请刷新列表。',
+  'This holds more than can be kept. Remove something to save it.':
+    '内容超过了可保存的量，删掉一部分就能保存。',
   'This identifier is already in use.': '该标识符已被使用。',
   'This is done already.': '这件事已经完成了。',
   'This is now the active character of the workspace.': '已设为此工作区的当前角色。',
@@ -2699,6 +2702,7 @@ export const zh: Words = {
   'What was done so far': '目前做过的事',
   'What will you do together, and how should it talk?': '想一起做什么，希望它怎样说话？',
   'What you ask Aibo for ends up here': '拜托 Aibo 的结果会放在这里',
+  "What you enter here can't be kept at the moment.": '目前无法保存在这里输入的内容。',
   "What you say and a summary of what you select go to this agent's service, on that account's quota.":
     '对话和所选资料的摘要会发送到该智能体的服务，用量也计入该账号。',
   'What you see': '显示范围',

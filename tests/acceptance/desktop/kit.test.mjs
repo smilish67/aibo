@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { chromium } from 'playwright'
 import { expect } from 'playwright/test'
 import { pageOf, policy, withParts } from '../../../apps/core/src/desk/views.ts'
+import { isAboutKeeping } from '../../../packages/client/src/view-line.ts'
 
 // The ready parts of a view, on the page as Core serves it and closed off in the same way. The app at
 // the other end of the line is played here, so that a change of the project can come at the very moment
@@ -31,9 +32,14 @@ async function open(t, script, issues, width = 640, { kept = null, finger = fals
       window.line = port
       port.onmessage = ({ data: { id, type, value, pressed } }) => {
         window.said.push({ type, value, pressed })
-        if (type === 'save' && !window.cut) window.kept = value
+        // Another device saved since this one read: the first save is refused.
+        const moved = type === 'save' && window.moved
+        if (moved) window.moved = false
+        const full = type === 'save' && JSON.stringify(value).length > window.room
+        if (type === 'save' && !window.cut && !moved && !full) window.kept = value
         const answer = { data: window.issues, load: window.kept }[type] ?? null
-        const error = window.cut && 'No connection'
+        const error =
+          (window.cut && 'No connection') || (moved && 'view_changed') || (full && 'view_too_large')
         if (id)
           setTimeout(() => port.postMessage({ id, ...(error ? { error } : { value: answer }) }), 10)
       }
@@ -699,4 +705,86 @@ test('View · who does what in a week: every bar readable, what lies outside nam
     await task('Release').click()
     await expect.poll(async () => (await said('open')).map((m) => m.value.issue)).toEqual(['r'])
   }
+})
+
+const memo = `const { h, show, keep } = aibo
+const state = keep({ notes: [], memo: '' })
+show(() => [
+  h('textarea', { ariaLabel: 'Memo', value: state.memo, oninput: (e) => { state.memo = e.target.value } }),
+  h('.rows', state.notes.map((n) => h('button', { onclick: () => { n.done = !n.done } }, n.id + (n.done ? ' done' : '')))),
+  h('button', { onclick: () => state.notes.push({ id: 'here' }) }, 'Add'),
+  h('p', 'end')])`
+const elsewhere = (page, value) => page.evaluate((value) => void (window.kept = value), value)
+
+test('View · C2: a save that comes too late is joined with what is there', async (t) => {
+  const { page, keeps, problems } = await open(t, memo, [])
+  await page.evaluate(() => void (window.moved = true))
+  await elsewhere(page, { notes: [{ id: 'phone' }], memo: '' })
+  await page.getByRole('button', { name: 'Add' }).click()
+  await expect.poll(async () => (await keeps()).notes.map((n) => n.id).sort()).toEqual(['here', 'phone'])
+  await expect(page.getByRole('status')).toBeHidden()
+  assert.deepEqual(problems, [])
+})
+
+test('View · C2: undo after typing leaves what another device added meanwhile', async (t) => {
+  const { page, change, keeps } = await open(t, memo, [], 640, { kept: { notes: [], memo: '' } })
+  await page.getByLabel('Memo').click()
+  await page.keyboard.type('ab')
+  await expect.poll(async () => (await keeps()).memo).toBe('ab')
+  await elsewhere(page, { notes: [{ id: 'phone' }], memo: 'ab' })
+  await change([])
+  await expect(page.locator('.rows button')).toHaveText(['phone'])
+  await page.keyboard.type('cd')
+  await page.getByText('end').click()
+  await page.keyboard.press('Control+z')
+  await expect.poll(keeps).toEqual({ notes: [{ id: 'phone' }], memo: '' })
+})
+
+test('View · a press counts when news arrives while the button is held', async (t) => {
+  const { page, change, keeps } = await open(t, memo, [], 640, {
+    kept: { notes: [{ id: 'first' }], memo: '' }
+  })
+  const box = await page.getByRole('button', { name: 'first' }).boundingBox()
+  await page.mouse.move(box.x + 5, box.y + 5)
+  await page.mouse.down()
+  await elsewhere(page, { notes: [{ id: 'phone' }, { id: 'first' }], memo: 'hi' })
+  await change([])
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+  await expect.poll(keeps).toEqual({ notes: [{ id: 'phone' }, { id: 'first', done: true }], memo: 'hi' })
+  await expect(page.locator('.rows button')).toHaveText(['phone', 'first done'])
+})
+
+test('View · a new version with another shape writes over nothing that was saved', async (t) => {
+  for (const kept of [[{ id: 'a' }], { notes: { a: 1 }, memo: '' }]) {
+    const { page, keeps, said, problems } = await open(t, memo, [], 640, { kept, wrong: true })
+    await expect(page.getByRole('status')).toHaveText('지금은 여기에 적은 것을 저장할 수 없어요.')
+    await page.getByLabel('Memo').fill('new')
+    await page.waitForTimeout(500)
+    assert.deepEqual([await keeps(), await said('save')], [kept, []])
+    assert.match(problems.join(), /another shape than keep\(\)/)
+    // The phone leaves the telling to the view.
+    assert(isAboutKeeping({ type: 'problem', value: problems[0] }))
+  }
+})
+
+test('View · C6: it says that nothing is saved, until it is again', async (t) => {
+  const { page, keeps } = await open(t, memo, [], 640, { wrong: true })
+  const line = page.getByRole('status')
+  await page.evaluate(() => void (window.cut = true))
+  await page.getByLabel('Memo').fill('offline')
+  await expect(line).toHaveText('아직 저장하지 못했어요. 다시 시도하고 있어요.')
+  // It stands above the page and takes no place of anything that can be pressed.
+  const [above, field] = [await line.boundingBox(), await page.getByLabel('Memo').boundingBox()]
+  assert(above.y + above.height <= field.y, JSON.stringify([above, field]))
+  await page.evaluate(() => void (window.cut = false))
+  await expect(line).toBeHidden()
+  assert.equal((await keeps()).memo, 'offline')
+
+  await page.evaluate(() => void (window.room = 100))
+  await page.getByLabel('Memo').fill('x'.repeat(200))
+  await expect(line).toHaveText('저장할 수 있는 양을 넘었어요. 일부를 지우면 저장돼요.')
+  await page.getByLabel('Memo').fill('short')
+  await expect(line).toBeHidden()
+  await expect.poll(async () => (await keeps()).memo).toBe('short')
 })
