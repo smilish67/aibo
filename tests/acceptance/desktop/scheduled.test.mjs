@@ -53,6 +53,12 @@ test('[T1][T5] what is set by talking is seen, done now, told and taken away in 
   await page.keyboard.type('10시로')
   await expect(input).toHaveValue('“아침 정리” 바꿔 줘: 10시로')
 
+  // What was typed stays, and the suggestion follows it.
+  await input.fill('그리고 내일은 ')
+  await button('바꾸기').click()
+  await page.keyboard.type('쉬어')
+  await expect(input).toHaveValue('그리고 내일은 “아침 정리” 바꿔 줘: 쉬어')
+
   await button('삭제').click()
   await expect(stage).toContainText('때맞춰 할 일을 말해 주세요')
   await button('실행 취소').click()

@@ -259,6 +259,10 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     await sheet.getByRole('switch').click()
     const kept = async () => (await owner.api(base + '/scheduled'))[0]
     await expect.poll(async () => (await kept()).on).toBe(false)
+    await speak.fill('그리고 내일은 ')
+    await sheet.getByRole('button', { name: '바꾸기' }).tap()
+    await expect(speak).toHaveValue('그리고 내일은 “아침 정리” 바꿔 줘: ')
+    await speak.fill('')
     await sheet.getByRole('button', { name: '바꾸기' }).tap()
     await expect(speak).toHaveValue('“아침 정리” 바꿔 줘: ')
     await speak.fill('')

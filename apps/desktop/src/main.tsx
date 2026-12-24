@@ -520,7 +520,11 @@ function Shell(props: ShellProps) {
     forgetRefs,
     suggest: (text) => {
       const key = conversationSlot
-      write((all) => ({ ...all, [key]: { text, refs: all[key]?.refs ?? [] } }))
+      write((all) => {
+        const typed = all[key]?.text.trimEnd()
+        const next = typed ? typed + ' ' + text : text
+        return { ...all, [key]: { ...all[key], text: next, refs: all[key]?.refs ?? [] } }
+      })
       document.querySelector<HTMLElement>('.st-bar textarea')?.focus()
     },
     chooseRefs: (id, refs) => {
