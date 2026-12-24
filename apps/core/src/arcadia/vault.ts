@@ -23,6 +23,7 @@ import {
   encode,
   filename,
   followed,
+  labelled,
   linksIn,
   pageOf,
   sameTitle,
@@ -53,7 +54,7 @@ const bare = (body: string) => body.normalize('NFKC').replace(/\s+/g, ' ').trim(
 const print = (entry: Entry) => createHash('sha256').update(entry.text).digest('hex').slice(0, 12)
 const address = (seen: string) => seen.slice(0, 16)
 
-async function replace(path: string, text: string) {
+export async function replace(path: string, text: string) {
   // A name of its own, since the one of the page may be as long as a name can be.
   const tmp = join(dirname(path), randomUUID() + '.tmp')
   await writeFile(tmp, text, { mode: 0o600, flag: 'wx' })
@@ -260,6 +261,18 @@ export function vault(dataRoot: string, scope: Scope) {
       2 * Math.exp(-(now - Date.parse(m.updated)) / (30 * 86400000))
     )
   }
+  /** What Aibo goes by in a project, the most useful first. */
+  async function standing(projectId?: string) {
+    const now = Date.now()
+    return relevant(await all(), projectId)
+      .filter(followed)
+      .sort((x, y) => useful(y, now) - useful(x, now))
+  }
+  const fitting = (rows: Memory[], query: string) =>
+    search(
+      rows.map((item) => ({ item, title: item.title + ' ' + (item.when ?? ''), text: item.body })),
+      query
+    ).map(({ item }) => item)
   const dayFile = (day: string) => at('journal', z.iso.date().parse(day) + '.md')
   const written = async (day: string) =>
     entriesIn(day, await readFile(dayFile(day), 'utf8').catch(() => ''))
@@ -437,22 +450,25 @@ export function vault(dataRoot: string, scope: Scope) {
         else await retire(known)
         return true
       }),
-    /** What Aibo goes by in a project, the most useful first. */
-    async standing(projectId?: string) {
-      const now = Date.now()
-      return relevant(await all(), projectId)
-        .filter(followed)
-        .sort((x, y) => useful(y, now) - useful(x, now))
+    standing,
+    /** What goes along when something is made: of what Aibo goes by, the likely ones first, as many as
+     * there is room for. */
+    async along(words: string, projectId: string | undefined, skills: string[], room = 1500) {
+      const rows = await standing(projectId)
+      const fit = new Set(fitting(rows, words).slice(0, 6))
+      const rank = (m: Memory) => {
+        if (m.skill && skills.includes(m.skill)) return 0
+        if (fit.has(m)) return 1
+        if (m.kind === 'preference' || m.kind === 'lesson') return m.when ? 3 : 2
+      }
+      const chosen = rows.filter((m) => rank(m) !== undefined).sort((x, y) => rank(x)! - rank(y)!)
+      const end = chosen.findIndex((m, i) => (room -= labelled(m, 'm' + (i + 1)).length) < 0)
+      return end < 0 ? chosen : chosen.slice(0, end)
     },
     /** The memories that fit these words best. */
     async recall(query: string, projectId?: string, max = 5) {
       const rows = relevant(await all(), projectId)
-      const found = search(
-        rows.map((item) => ({ item, title: item.title + ' ' + (item.when ?? ''), text: item.body })),
-        query
-      )
-        .slice(0, max)
-        .map(({ item }) => item)
+      const found = fitting(rows, query).slice(0, max)
       // Follow links one step: a decision often explains the note it points at.
       for (const title of found.flatMap((m) => m.links)) {
         const linked = pageOf(rows, title)

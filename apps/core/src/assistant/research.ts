@@ -38,6 +38,8 @@ type Start = {
   under?: string
   /** What the user said and what is already known. */
   context: string
+  /** How the user wants such things. */
+  tastes?: string
   /** Branches of an earlier round on the same page. */
   earlier?: Branch[]
   describe: (step: AgentStep, folder: string) => { kind: StepKind; label: string } | undefined
@@ -210,7 +212,8 @@ export function researchers(ctx: Context, know = '') {
             `The whole question: ${input.title}`,
             input.context && `Background: ${input.context}`,
             `Your direction: ${direction.title}`,
-            `What to find out: ${direction.look_for}`
+            `What to find out: ${direction.look_for}`,
+            input.tastes
           ]
             .filter(Boolean)
             .join('\n'),

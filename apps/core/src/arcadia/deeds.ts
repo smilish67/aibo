@@ -19,7 +19,7 @@ const kinds = {
   view: word('view'),
   issue: word('issue')
 }
-type Kind = keyof typeof kinds
+export type Kind = keyof typeof kinds
 type Thing = {
   id: string
   kind: Kind
@@ -34,6 +34,9 @@ type Made = Omit<Thing, 'changed' | 'gone'> & {
   made: string
   left: string
   kept?: boolean
+  /** The last lines of what the person changed in it, and when they last did. */
+  corrected?: string[]
+  correctedAt?: string
 }
 const day = 86400000
 
@@ -202,13 +205,18 @@ export function deeds(ctx: Context, a: Actor) {
       WHERE workspace_id=${a.workspaceId} AND user_id<>${a.user.id} AND role<>'guest' LIMIT 1`)
     return !others
   }
-  function inTurn<T>(job: () => Promise<T>): Promise<T | undefined> {
+  function queued<T>(job: () => Promise<T>): Promise<T | undefined> {
     const next = (queues.get(folder) ?? Promise.resolve())
-      .then(async () => ((await alone()) ? job() : undefined))
+      .then(job)
       .catch(() => void ctx.app.log.warn({ worker: 'arcadia' }, 'A deed was not noted'))
     queues.set(folder, next)
     return next as Promise<T | undefined>
   }
+  const inTurn = <T>(job: () => Promise<T>) => queued(async () => ((await alone()) ? job() : undefined))
+  const ids = async () =>
+    (await readdir(folder).catch(() => [] as string[]))
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => name.slice(0, -5))
   const known = async (id: string) => {
     const text = await readFile(file(id), 'utf8').catch(() => undefined)
     if (text === undefined) return
@@ -259,7 +267,16 @@ export function deeds(ctx: Context, a: Actor) {
         noted('did', tr('changed {names}', { names: names(made) })),
         ...lines
       ])
-    const next = { ...made, title: now.title, text: now.text, left: now.changed }
+    const next = {
+      ...made,
+      title: now.title,
+      text: now.text,
+      left: now.changed,
+      ...(lines.length && {
+        corrected: [...(made.corrected ?? []), ...lines].slice(-6),
+        correctedAt: now.changed
+      })
+    }
     await keep(next)
     return next
   }
@@ -271,7 +288,33 @@ export function deeds(ctx: Context, a: Actor) {
         if (!now || now.gone || (now.kind === 'document' && !now.text)) return
         const { changed: _, gone: __, ...thing } = now
         const time = new Date().toISOString()
-        await keep({ ...thing, made: made?.made ?? time, left: time, kept: made?.kept })
+        await keep({ ...made, ...thing, made: made?.made ?? time, left: time })
+      }),
+    /** The things of this kind of the last month that the person corrected by hand, the latest first. */
+    lately: async (kind: Kind) =>
+      (await inTurn(async () => {
+        const found: Made[] = []
+        for (const id of await ids()) {
+          const made = await known(id)
+          if (made?.kind !== kind || Date.now() - Date.parse(made.made) > 30 * day) continue
+          const now = await compare(id)
+          if (now?.corrected) found.push(now)
+        }
+        return found.sort((x, y) => y.correctedAt!.localeCompare(x.correctedAt!)).slice(0, 3)
+      })) ?? [],
+    /** What was corrected in one thing, as far as that still counts. */
+    correction: async (id: string) => {
+      const made = await known(id)
+      if (made?.corrected) return { id, title: made.title, lines: made.corrected }
+    },
+    /** The person did not mean it like that. */
+    disown: (id: string) =>
+      queued(async () => {
+        const made = await known(id)
+        if (!made?.corrected) return false
+        const { corrected: _, correctedAt: __, ...rest } = made
+        await keep(rest)
+        return true
       }),
     /** Before Aibo writes in it again, or its own words would pass for the person's. */
     look: (id: string) => inTurn(() => compare(id)),
@@ -292,9 +335,8 @@ export function deeds(ctx: Context, a: Actor) {
       inTurn(async () => {
         const stayed = new Map<string, string[]>()
         const now = new Date().toISOString()
-        for (const name of await readdir(folder).catch(() => [] as string[])) {
-          if (!name.endsWith('.json')) continue
-          const made = await compare(name.slice(0, -5))
+        for (const id of await ids()) {
+          const made = await compare(id)
           if (!made) continue
           const old = Date.parse(now) - Date.parse(made.made)
           if (old > 30 * day) await rm(file(made.id), { force: true })
