@@ -149,6 +149,21 @@ test('V4 · whoever goes on writing after asking keeps the screen, also when let
   await intact('이어서')
 })
 
+test('V4 · whoever goes on in a web page after asking keeps the screen', async (t) => {
+  let answer
+  const looked = new Promise((resolve) => (answer = resolve))
+  const [open, done] = see('DOC-1')
+  const { page, say, answered, moved, link } = await scene(t, [() => looked.then(() => open), done])
+  const request = say('로그인 문제 보여 줘')
+  await expect(page.getByRole('status', { name: '생각하고 있어요' })).toBeVisible()
+  // A page in a tab is drawn beside the app, which only hears from Electron that somebody is at it.
+  await page.evaluate(() => document.dispatchEvent(new Event('aibo:touched')))
+  answer()
+  await answered(request)
+  await expect(link.first()).toBeVisible()
+  await expect(moved).toHaveCount(0)
+})
+
 test('V1 · a letter being composed is finished before the screen changes, and it is there afterwards', async (t) => {
   const env = await scene(t, see('DOC-1'))
   const { page, say, answered, moved, shown, back } = env

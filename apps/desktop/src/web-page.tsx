@@ -43,10 +43,11 @@ export type Message =
   | { type: 'found'; at: number; of: number }
   | ({ type: 'key' } & Shortcut)
 type Picture = { type: 'picture'; image: Uint8Array<ArrayBuffer> }
+type Touched = { type: 'touched' }
 declare global {
   interface Window {
     aiboWeb?: {
-      listen(id: string, callback: (message: Message | Picture) => void): () => void
+      listen(id: string, callback: (message: Message | Picture | Touched) => void): () => void
       /** `key` names the tab. A page that already runs for it is taken over as it is. */
       navigate(id: string, url: string, key: string): void
       command(id: string, action: Command): void
@@ -85,6 +86,7 @@ function join(key: string, me: Holder) {
       stop: () => {}
     }
     made.stop = api.listen(made.id, (m) => {
+      if (m.type === 'touched') return void document.dispatchEvent(new Event('aibo:touched'))
       if (m.type === 'picture') {
         made.picture = m.image
         for (const draw of made.draws) draw(m.image)

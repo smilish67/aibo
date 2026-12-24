@@ -103,7 +103,12 @@ function guardPage(wc, allowed, tab, ses) {
       })
   })
   wc.on('before-input-event', (_event, input) => {
-    if (input.type === 'keyDown' && !tab.guest?.gives(input)) typed?.(wc.getURL())
+    if (input.type !== 'keyDown' || tab.guest?.gives(input)) return
+    typed?.(wc.getURL())
+    touched(tab)
+  })
+  wc.on('input-event', (_event, { type }) => {
+    if (['mouseDown', 'mouseWheel', 'touchStart'].includes(type) && !tab.guest?.acting()) touched(tab)
   })
   wc.on('will-attach-webview', deny)
   wc.on('will-prevent-unload', deny)
@@ -156,6 +161,12 @@ const stageSize = { x: 0, y: 0, width: 1400, height: 2800 }
 
 function tell(tab, message) {
   tab.desk?.send(tab.id, message)
+}
+/** The person is at a page themself, which the app around it can't see. */
+function touched(tab) {
+  if (Date.now() - (tab.touched ?? 0) < 200) return
+  tab.touched = Date.now()
+  tell(tab, { type: 'touched' })
 }
 function picture(tab, image) {
   if (image && !image.isEmpty()) tell(tab, { type: 'picture', image: image.toJPEG(82) })

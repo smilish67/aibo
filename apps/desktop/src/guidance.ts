@@ -199,6 +199,7 @@ export function useAttention(cancelTab: (id: string) => void) {
       'input',
       'wheel',
       'touchmove',
+      'aibo:touched',
       'visibilitychange'
     ] as const
     // Pasting can begin with input alone. Let React commit the new controlled

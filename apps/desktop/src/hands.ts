@@ -1,6 +1,13 @@
 // What the person's hands are doing, told from facts of the app alone.
 export const justNow = 5000
 
+declare global {
+  interface DocumentEventMap {
+    /** The person pressed, typed or scrolled in a web page inside the app, which tells it. */
+    'aibo:touched': Event
+  }
+}
+
 type Field = HTMLInputElement | HTMLTextAreaElement
 /** The element that really has the keyboard, also inside a shadow root. */
 export function focused() {
@@ -50,7 +57,7 @@ function released(event: PointerEvent) {
 const listen = <K extends keyof DocumentEventMap>(name: K, hear: (event: DocumentEventMap[K]) => void) =>
   document.addEventListener(name, hear, { capture: true, passive: true })
 // An editor that writes by itself takes `beforeinput` and lets no `input` follow.
-for (const name of ['keydown', 'beforeinput', 'paste', 'wheel', 'touchmove'] as const)
+for (const name of ['keydown', 'beforeinput', 'paste', 'wheel', 'touchmove', 'aibo:touched'] as const)
   listen(name, typed)
 listen('input', (event) => {
   const on = origin(event)

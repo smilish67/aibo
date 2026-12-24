@@ -108,6 +108,18 @@ async function journey(t) {
   await expect.poll(guest).toBe(null)
   await page.keyboard.press('Escape')
   await expect.poll(guest).toBe(site + '/first')
+  // The app hears that somebody is at the page, with the pointer or the keyboard.
+  const touches = () => page.evaluate(() => window.touches)
+  await page.evaluate(() => {
+    window.touches = 0
+    document.addEventListener('aibo:touched', () => window.touches++)
+  })
+  await host.evaluate(({ BrowserWindow }) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0].contentView.children[0]
+    webContents.sendInputEvent({ type: 'mouseWheel', x: 200, y: 200, deltaX: 0, deltaY: -40 })
+  })
+  await expect.poll(touches).toBe(1)
+  await page.waitForTimeout(250)
   // The page has the keyboard, and Ctrl+L still leads to the address.
   await host.evaluate(({ BrowserWindow }) => {
     const { webContents } = BrowserWindow.getAllWindows()[0].contentView.children[0]
@@ -116,6 +128,7 @@ async function journey(t) {
       webContents.sendInputEvent({ type, keyCode: 'L', modifiers: ['control'] })
   })
   await expect(address()).toBeFocused()
+  assert.equal(await touches(), 2)
   await page.keyboard.press('Escape')
   // A link meant for a new tab becomes a tab, not a window.
   await inGuest('document.querySelector("a").click()')
