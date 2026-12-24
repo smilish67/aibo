@@ -144,11 +144,12 @@ app.whenReady().then(async () => {
     her = await she()
     assert.ok(her.is.includes('silent') && her.is.includes('through') && !her.is.includes('bar'))
 
-    // The page of the app hears when it is put away, and when other windows cover it.
+    // The page of the app hears when it is put away, and when other windows cover it. The second
+    // comes from Chromium, which stops looking while the display is switched off.
     win.minimize()
     await wait(600)
     said('folded', await js('[document.hidden, now.gone, now.out]'))
-    assert.deepEqual(await js('[document.hidden, now.gone, now.out]'), [true, true, true])
+    assert.deepEqual(await js('[now.gone, now.out]'), [true, true])
     win.restore()
     await wait(600)
     const cover = new BrowserWindow({ ...win.getBounds(), show: false, backgroundColor: '#445566' })

@@ -36,7 +36,7 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     await rm(root, { recursive: true, force: true, maxRetries: 3 })
   })
   await machines(true)
-  await writeFile(join(root, 'hold'), '')
+  await writeFile(join(root, 'deaf'), '')
   // Never the program that is installed on this PC.
   assert.equal((await binaries('local')).get(agent), join(root, 'bin', agent))
   const { owner, project, base, p, origin } = await live(t, [
@@ -109,7 +109,7 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
       await new Promise((r) => setTimeout(r, 200))
     }
     assert.deepEqual([(await said[0]).text, (await said[1]).text], ['…', '…'])
-    await rm(join(root, 'hold'))
+    await rm(join(root, 'deaf'))
     const { whole } = JSON.parse((await said[2]).text)
     // Once what it has to know, and every word in its order.
     assert.equal(whole.split('Project: ').length, 2)

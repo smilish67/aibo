@@ -145,8 +145,8 @@ async function researcher(text) {
   await sleep(direction.includes('느린') ? 2500 : 300)
   say('**' + direction + '**는 ' + allowed + '. [근거](https://one.example/' + direction.length + ')')
 }
-/** A test can have it take its time before it is ready. */
-const held = () => existsSync(join(process.env.HOME ?? '.', 'hold'))
+/** A test can have it take its time before it is ready. The sessions of the real app have a file `hold` of their own. */
+const held = () => existsSync(join(process.env.HOME ?? '.', 'deaf'))
 async function begin() {
   while (held()) await sleep(20)
   wire.serve(async (request) => {

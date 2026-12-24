@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -421,9 +422,14 @@ test('L7: a copy that cannot be put away stays as it was', async (t) => {
   await assert.rejects(away(home, copy, id, 'Half'))
   await rm(lock)
   assert.deepEqual(around(), before)
-  // The folder cannot be moved, as when a program on Windows holds it.
-  await writeFile(copy.root + '~', '')
-  await away(home, copy, id, 'Half')
+  // The folder cannot be moved. On Windows it is enough that a program works in it.
+  const program =
+    process.platform === 'win32' && spawn('cmd.exe', ['/d', '/c', 'pause'], { cwd: copy.root })
+  if (program) await once(program, 'spawn')
+  else await writeFile(copy.root + '~', '')
+  await away(home, copy, id, 'Half').finally(async () => {
+    if (program && program.kill()) await once(program, 'exit')
+  })
   assert.deepEqual([copy.away, copy.rest, ...around()], [undefined, undefined, ...before])
   assert.equal(await text(copy.root, 'a.txt'), 'half\n')
   assert.equal(await there(join(folder, '.git', 'worktrees')), true)
