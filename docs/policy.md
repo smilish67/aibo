@@ -44,6 +44,14 @@ Each line is a decision that can be tested. When the code does something else, t
 - **K3** Sessions and windows come to the canvas only when somebody takes them out. There are no work cards.
 - **K4** A view that somebody asked for runs alone: no network, no access to the app, no look at other views.
 
+## V · Where the person looks
+
+- **V1** What somebody asks to see comes up at once, whatever they are doing. If they are dragging something or in the middle of composing a letter, it waits until that is over.
+- **V2** What somebody asks to be made never takes the screen from them while they are at something: typing, pasting, dragging, scrolling, selecting, composing, with words at the cursor that are not saved yet, or with another window in front. It is announced where Aibo stands and waits there. If their hands are off, the screen goes there once.
+- **V3** What ends long after, was set for a time or comes from elsewhere never moves the screen.
+- **V4** Whoever presses, types or scrolls takes the lead back. For that request it does not return.
+- **V5** After Aibo moved the screen, one press leads back to where the person was: the tab, the place in it, what was selected and the cursor.
+
 ## L · Long work
 
 - **L1** While something runs, the person can go on talking. The last word of the person counts. What Aibo hadn't heard yet by then comes along with it.

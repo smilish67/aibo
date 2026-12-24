@@ -560,7 +560,8 @@ export function pageHands(ctx: Context, pc: Pc, willing: Willing) {
       show(tab)
       await look(tab, false, known.url)
       await pc.ask('page.leave', { key: tab.key, person: true })
-      emit?.({ type: 'tab', tabId: tab.id })
+      // Aibo asks for the person here. That does not take them out of what they are at.
+      emit?.({ type: 'tab', tabId: tab.id, made: true })
       const answer = await basis.leaves(what, host(known.url))
       await pc.ask('page.leave', { key: tab.key, person: false }).catch(() => {})
       signal.throwIfAborted()

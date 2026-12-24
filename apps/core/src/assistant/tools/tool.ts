@@ -91,11 +91,12 @@ export function made(run: Running, links: AssistantLink[]) {
 export function carry(run: Running, id: string, title: string) {
   run.entry.pages = [{ id, title }, ...run.entry.pages.filter((x) => x.id !== id)].slice(0, 5)
 }
-/** Brings it in front of the person. A document Aibo wrote unfolds on the canvas instead, unless
- * they are in it already. */
+/** Shows what was made. A document Aibo wrote unfolds on the canvas, unless the person is in it
+ * already. */
 export function reveal(run: Running, link: AssistantLink, unfold = false) {
   run.input.emit?.({
     type: 'show',
+    made: true,
     link:
       unfold && link.kind === 'document' && run.input.subject?.kind !== 'document'
         ? { kind: 'board', projectId: link.projectId, id: link.id, label: link.label }

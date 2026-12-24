@@ -9,7 +9,7 @@ import { filesNamed } from '../app-files.ts'
 import type { Observation } from '../turn.ts'
 import type { Running } from '../turn.ts'
 import { candidates, linkTo, thingsBy, type Thing } from './things.ts'
-import { refused, reveal, tool, type Shared } from './tool.ts'
+import { refused, tool, type Shared } from './tool.ts'
 
 /** The parts of the app a person can go to. */
 export const places = [
@@ -45,7 +45,7 @@ const noProject = () => refused('Open or create a project first.')
 function open(run: Running, link: AssistantLink) {
   run.last = link
   run.met.push(link)
-  reveal(run, link)
+  run.input.emit?.({ type: 'show', link })
   return shown
 }
 function openTab(run: Running, tabId: string, more: { session?: true; startShell?: true } = {}) {
