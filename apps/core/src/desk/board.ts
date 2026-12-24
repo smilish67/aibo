@@ -4,6 +4,7 @@ import { BoardCard, Id, CardType, Payload, AppManifest, type SessionAnchor } fro
 import { locale, tr } from '@aibo/words'
 import { timeZone } from '../apps/clock.ts'
 import { stateName } from '../work/catalog.ts'
+import { visible, type InFront } from '../work/common.ts'
 import { driveId } from '../../../../packages/adapters/src/google/index.ts'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
@@ -219,8 +220,7 @@ async function validate(
   if (refType === 'thread') {
     const target = await ctx.db.one(sql`SELECT m.id FROM messages m JOIN channels c ON m.channel_id=c.id
       JOIN projects p ON p.workspace_id=c.workspace_id WHERE p.id=${p} AND (c.project_id=p.id OR c.project_id IS NULL)
-      AND (c.kind='public' OR EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=c.id AND cm.user_id=${actor.user.id}))
-      AND m.id=${refId} AND m.deleted_at IS NULL`)
+      AND ${visible(actor)} AND m.id=${refId} AND m.deleted_at IS NULL`)
     if (!target) fail(403, 'private_or_unavailable_thread')
     // The shared copy contains only an opaque reference. Hydrate on each read.
     for (const key of Object.keys(payload)) if (key !== 'refType' && key !== 'refId') delete payload[key]
@@ -234,15 +234,16 @@ async function validate(
 // builds put them on the board. They stay stored but are not drawn.
 // The PC app lists its sessions beside the canvas. Cards for them, which earlier versions put on
 // it, stay out of sight there.
-export const visibleCard = (
-  actor: Actor
-) => sql`(b.personal=0 OR b.created_by=${actor.user.id}) AND (b.card_type <> 'anchor' ${
-  embedded()
-    ? sql.empty()
-    : sql`OR EXISTS(
+export const visibleCard = (actor: InFront) =>
+  actor.among
+    ? sql`b.personal=0 AND b.card_type <> 'anchor' AND b.id NOT LIKE 'work-%'`
+    : sql`(b.personal=0 OR b.created_by=${actor.user.id}) AND (b.card_type <> 'anchor' ${
+        embedded()
+          ? sql.empty()
+          : sql`OR EXISTS(
   SELECT 1 FROM session_anchors s WHERE s.id=b.id AND s.project_id=b.project_id
   AND s.area_id=${actor.areaId ?? 'main'} AND s.user_id=${actor.user.id})`
-})
+      })
   AND b.id NOT LIKE 'work-%'`
 export async function board(
   ctx: Context,
@@ -306,8 +307,7 @@ export async function board(
     (SELECT COUNT(*) FROM messages r WHERE r.parent_message_id=m.id AND r.deleted_at IS NULL) AS replies FROM messages m
     JOIN channels c ON c.id=m.channel_id JOIN projects p ON p.workspace_id=c.workspace_id
     WHERE p.id=${p} AND (c.project_id IS NULL OR c.project_id=p.id)
-    AND (c.kind='public' OR EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=c.id AND cm.user_id=${actor.user.id}))
-    AND m.deleted_at IS NULL AND m.id IN (${args(messages)})`)
+    AND ${visible(actor)} AND m.deleted_at IS NULL AND m.id IN (${args(messages)})`)
       : []
     ).map((m) => [m.id, m])
   )

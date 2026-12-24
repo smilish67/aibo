@@ -6,8 +6,8 @@ import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, now } from '../security/identity.ts'
 import { assistantChannels } from '../work/channel-service.ts'
 import { dropStaged, safeName, stageFile } from '../work/attachments.ts'
-import { announce, bodyText, getChannel, visible } from '../work/common.ts'
-import { sendAssistantMessage } from '../work/messages.ts'
+import { bodyText, getChannel, visible } from '../work/common.ts'
+import { announceMessage, sendAssistantMessage } from '../work/messages.ts'
 import { scrub } from '../secrets.ts'
 
 const request = z.strictObject({
@@ -234,7 +234,7 @@ async function deliver(
       fail(409, 'message_changed')
     return saved
   }
-  if (inserted) await announce(ctx, a, { type: 'channel:message', channelId, message: row })
+  if (inserted) await announceMessage(ctx, a, row)
   return {
     id: row.id,
     link: { kind: 'thread', id: row.id, label: parentMessageId ? tr('See reply') : tr('See message') }

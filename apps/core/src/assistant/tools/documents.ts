@@ -83,7 +83,7 @@ export const documentTools = ({ ctx }: Shared) => ({
         status: 'result',
         message:
           `The document “${scrub(doc.title)}” is written` +
-          (run.input.alone ? '.' : ' and in front of the user.'),
+          (run.input.apart ? '.' : ' and in front of the user.'),
         data: { id: doc.id, title: scrub(doc.title) }
       }
     }

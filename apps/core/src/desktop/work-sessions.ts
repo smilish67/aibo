@@ -64,6 +64,7 @@ const Change = z.object({
     .optional()
 })
 type Change = z.infer<typeof Change>
+const From = z.object({ id: Id, room: z.string() })
 const Kept = z.object({
   id: Id,
   userId: Id,
@@ -85,6 +86,8 @@ const Kept = z.object({
   news: News.optional(),
   /** The issue it works on. */
   issue: Id.optional(),
+  /** The message in a channel, and its room, that called Aibo for this. */
+  from: From.optional(),
   /** It works in a copy of the project that is its own. */
   copy: Copy.optional(),
   state: State.optional(),
@@ -120,6 +123,7 @@ export type WorkSession = {
   by?: 'aibo' | 'phone'
   news?: z.infer<typeof News>
   issue?: { id: string; key: string }
+  from?: z.infer<typeof From>
   /** It works in a copy of its own. `waits`: something in there is not in the project yet. */
   copy?: { branch: string; waits?: true }
   startedAt: string
@@ -131,6 +135,7 @@ type Order = {
   model?: string
   title: string
   issue?: string
+  from?: z.infer<typeof From>
   /** It gets a copy of the project for itself. */
   ownCopy?: boolean
   /** The words it begins with. They may need to say what is not in its copy. */
@@ -418,6 +423,7 @@ async function build(ctx: Context, pc: Pc) {
       by: s.by,
       news: s.news,
       issue: issues.get(s.issue ?? ''),
+      from: s.from,
       copy: s.copy && { branch: s.copy.branch, waits: s.copy.waits },
       startedAt: s.startedAt,
       changedAt: s.changedAt
@@ -695,13 +701,13 @@ async function build(ctx: Context, pc: Pc) {
         .sort((x, y) => x.startedAt.localeCompare(y.startedAt))
         .map((s) => (listed(s) ? view(s) : { ...view(s), plain: true as const }))
     },
-    async start(a: Actor, p: string, { agent, model, title, issue, ownCopy, task }: Order) {
+    async start(a: Actor, p: string, { agent, model, title, issue, from, ownCopy, task }: Order) {
       const s = remember(
         a,
         p,
         randomUUID(),
         { agent, model },
-        { by: 'aibo', asked: true, name: line(title, 80), issue }
+        { by: 'aibo', asked: true, name: line(title, 80), issue, from }
       )
       let made: Made | undefined
       try {

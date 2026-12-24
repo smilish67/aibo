@@ -2,6 +2,7 @@ import { constants, lstat, open, realpath, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import { imageType, messageFile } from '../work/attachments.ts'
 import { list, visible } from '../work/common.ts'
+import { visibleCard } from '../desk/board.ts'
 import { keepProjectFile, readProjectFile, type ProjectFile } from '../desk/files.ts'
 import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
@@ -51,7 +52,7 @@ function rows(ctx: Context, a: Actor, p: string, where: ReturnType<typeof sql>) 
       (f.message_id IS NULL AND f.project_id=${p} AND (f.storage_path='project-' || f.id
         OR (f.storage_path='companion-' || f.id AND f.created_by=${a.user.id} AND EXISTS (
           SELECT 1 FROM board_cards b WHERE b.project_id=f.project_id AND b.created_by=f.created_by
-          AND b.personal=1 AND b.card_type='material' AND b.removed_at IS NULL
+          AND b.personal=1 AND b.card_type='material' AND b.removed_at IS NULL AND ${visibleCard(a)}
           AND (${payload(ctx)} ->> 'attachmentId')=f.id))))
       OR (m.id IS NOT NULL AND ${visible(a)}))
     ORDER BY f.created_at DESC,f.id LIMIT 200`)
@@ -149,7 +150,7 @@ export async function fileBy(
     file: string | null
   }>(sql`SELECT ${payload(ctx)} ->> 'attachmentId' AS file
     FROM board_cards b WHERE b.id=${ref} AND b.project_id=${p} AND b.card_type='material'
-    AND b.removed_at IS NULL AND (b.personal=0 OR b.created_by=${a.user.id})`)
+    AND b.removed_at IS NULL AND ${visibleCard(a)}`)
   const [row] = await rows(ctx, a, p, sql`f.id=${card?.file ?? ref}`)
   if (row) return found(ctx, row)
   return card || !folder ? undefined : inFolder(folder, ref)
@@ -160,7 +161,7 @@ export async function filesOn(ctx: Context, a: Actor, p: string, cards: string[]
   if (!cards.length) return []
   const rows = await ctx.db.rows<{ id: string }>(sql`SELECT b.id FROM board_cards b
     WHERE b.id IN (${list(cards.slice(0, 8))}) AND b.project_id=${p} AND b.card_type='material'
-    AND b.removed_at IS NULL AND (b.personal=0 OR b.created_by=${a.user.id})
+    AND b.removed_at IS NULL AND ${visibleCard(a)}
     AND (${payload(ctx)} ->> 'attachmentId') IS NOT NULL`)
   return cards.filter((id) => rows.some((row) => row.id === id))
 }
@@ -177,7 +178,7 @@ export async function filesNamed(ctx: Context, a: Actor, p: string, name = '') {
       await ctx.db.rows<{ id: string; file: string; personal: number }>(sql`SELECT b.id,b.personal,
         ${payload(ctx)} ->> 'attachmentId' AS file FROM board_cards b
         WHERE b.project_id=${p} AND b.card_type='material' AND b.removed_at IS NULL
-        AND (b.personal=0 OR b.created_by=${a.user.id})
+        AND ${visibleCard(a)}
         AND (${payload(ctx)} ->> 'attachmentId') IN (${list(all.map((f) => f.ref))})`)
     ).map((card) => [card.file, card])
   )

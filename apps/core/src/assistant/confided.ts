@@ -23,7 +23,8 @@ export type Confided = {
   /** Who should not. A later yes may be about something else, so it holds for its request only. */
   kept: Set<string>
 }
-const everybody = 'everybody'
+/** Everybody in the workspace, where a room could stand as well. */
+export const everybody = 'everybody'
 
 /** The same, and what was opened is noted at the conversation. */
 export const noting = (entry: Entry, request: string, reading: ReadSession): ReadSession => ({
@@ -43,8 +44,8 @@ export const noting = (entry: Entry, request: string, reading: ReadSession): Rea
   until: (signal) => noting(entry, request, reading.until(signal))
 })
 
-/** Whether somebody would get to see it who cannot see where it comes from. */
-async function reaches({ db }: Context, a: Actor, whom: string, from?: string) {
+/** Whether somebody else would get to see it. From a room, somebody who is not in there. */
+export async function reaches({ db }: Context, a: Actor, whom: string, from?: string) {
   const inside = (room: string) =>
     sql`EXISTS(SELECT 1 FROM channel_members c WHERE c.channel_id=${room} AND c.user_id=m.user_id)`
   return !!(await db.one(sql`SELECT 1 FROM workspace_members m

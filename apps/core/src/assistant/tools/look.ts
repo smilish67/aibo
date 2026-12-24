@@ -93,6 +93,7 @@ export const lookTools = ({ ctx }: Shared) => ({
   }),
   whats_new: tool({
     always: true,
+    own: true,
     doing: word('Looking at what is new'),
     description:
       'The day at a glance, over all projects: what waits for a yes from the user, work that runs, unread messages, issues that are due or in progress. For a greeting that asks what to do, for what is new, urgent or was missed. One call is enough. The calendar is not in it.',

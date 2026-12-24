@@ -2,6 +2,7 @@ import type { Words } from './index.ts'
 
 export const ko: Words = {
   '- Answer: {text}': '- 답: {text}',
+  '- Called in {place}': '- {place}에서 부름',
   '- Cut in while something else was going on': '- 앞선 일을 하던 중에 끼어든 부탁',
   '- Failed steps: {failed}': '- 실패한 단계: {failed}',
   '- Made: {made}': '- 만든 것: {made}',
@@ -1227,6 +1228,8 @@ export const ko: Words = {
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscale 설정에서 HTTPS 인증서를 켜야 해요.',
   hundred: '백점 hundred',
+  "I couldn't post my answer, because the conversation has changed since.":
+    '그사이 대화가 바뀌어서 답을 올리지 못했어요.',
   "I couldn't prepare an answer just now. Mention me again in a moment.":
     '지금은 답변을 준비하지 못했어요. 잠시 후 다시 멘션해 주세요.',
   "I'll do the rest": '내가 할게',
@@ -2237,6 +2240,8 @@ export const ko: Words = {
   'Solid§line': '실선',
   "Some blocks couldn't be brought in.": '일부 블록을 가져오지 못했어요.',
   'Some content is not on the canvas.': '일부 내용은 캔버스에 표시되지 않아요.',
+  'Somebody joined while I was at work, so I left the answer out. Ask me once more.':
+    '그사이 누가 들어와서 답을 뺐어요. 다시 한번 불러 주세요.',
   'Something in its copy is not in the project yet': '복사본에 아직 프로젝트에 없는 것이 있어요',
   "Something isn't saved yet. Save the document and try again.":
     '저장하지 못한 내용이 있어요. 문서를 저장한 뒤 다시 시도하세요.',

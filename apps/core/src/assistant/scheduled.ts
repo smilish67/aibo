@@ -46,7 +46,7 @@ type Parts = {
   readSession: ReturnType<typeof installReadAccess>
   playback: Feedback
   /** Reaches somebody who is not at the PC. */
-  letter: (a: Actor, p: string, tag: string, body: string) => Promise<void>
+  letter: (a: Actor, to: string, tag: string, body: string) => Promise<void>
 }
 type Done = Answer & Pick<Last, 'failed' | 'told'> & { made?: AssistantLink[]; limit?: UsageLimit }
 
@@ -144,7 +144,7 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
         scope,
         text: told(one, due, new Date()),
         news: {},
-        alone: { held, conversation: conversationKey(a, p) },
+        apart: { held, conversation: conversationKey(a, p) },
         blockIds: [],
         history: [],
         recall: async () => [],
@@ -211,7 +211,7 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
     // What the person has not heard yet does not go away because nothing new came of it.
     else await settle(ctx, one, quiet && one.last && !one.last.told ? one.last : last, made)
     if (!known && !(failed && one.last?.failed))
-      await letter(a, one.projectId, 'scheduled-' + one.id, text)
+      await letter(a, 'aibo/' + one.projectId, 'scheduled-' + one.id, text)
   }
   function start(one: Scheduled, a: Actor, due?: Date) {
     const halt = new AbortController()

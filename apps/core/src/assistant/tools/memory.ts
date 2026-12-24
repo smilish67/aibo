@@ -95,6 +95,7 @@ export const memoryTools = ({ ctx }: Shared) => {
     }),
     recall: tool({
       always: true,
+      own: true,
       description:
         'Look up what you remember about this user and project, and what happened on earlier days. Use it before you ask something they may have told you, before you go against an earlier decision or repeat earlier work, and when they speak of another day. With days alone you get what happened on them. If nothing fits, try once more in other words.',
       args: z
@@ -130,6 +131,7 @@ export const memoryTools = ({ ctx }: Shared) => {
       }
     }),
     forget: tool({
+      own: true,
       description:
         'Forget one memory. Only when the user says that something you remember is wrong, no longer true or should be forgotten. Use its exact title.',
       args: z.strictObject({ title: z.string().trim().min(1).max(80) }),

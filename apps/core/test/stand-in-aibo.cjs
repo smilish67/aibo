@@ -77,7 +77,9 @@ async function aibo(text) {
     return say('다 봤어요.')
   }
   // A key in the words of the person never gets this far. A test has the agent say one with a ¦ in it.
-  const steps = JSON.parse((noted ?? text.split('User: ').at(-1)).replaceAll('¦', ''))
+  // In a channel the person has to call Aibo first.
+  const said = (noted ?? text.split('User: ').at(-1)).replace(/^@\S+ /, '')
+  const steps = JSON.parse(said.replaceAll('¦', ''))
   for (const [name, value] of steps) {
     if (turn.stopped) return
     if (name === 'say') say(value)

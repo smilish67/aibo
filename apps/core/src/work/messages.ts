@@ -22,7 +22,9 @@ import {
 import { writableChannel, invite, checkViewer, checkGrant, mentioned } from './buzz.ts'
 import { installIssueLinks, issueLinks } from './buzz-links.ts'
 import { claimFiles } from './attachments.ts'
+import { calls, withCalls } from './calls.ts'
 import { changed, createIssue, issue } from './issues.ts'
+import { withNames } from './names.ts'
 
 type Message = WireMessage & { replyCount: number; replyToId: string | null; sharedToChannel: number }
 const fields = sql`m.id,m.reply_to_id AS "replyToId",m.shared_to_channel AS "sharedToChannel",m.channel_id AS "channelId",m.parent_message_id AS "parentMessageId",m.author_id AS "authorId",m.author_type AS "authorType",m.content_md AS "contentMd",m.is_pinned AS "isPinned",m.linked_issue_id AS "linkedIssueId",m.created_at AS "createdAt",m.client_msg_id AS "clientMsgId",m.edited_at AS "editedAt",m.deleted_at AS "deletedAt",
@@ -77,6 +79,11 @@ export async function message(db: Query, a: Actor, id: string, channelId?: strin
   return (await enrich(db, a, [row]))[0]
 }
 export type Seen = Awaited<ReturnType<typeof message>>
+/** Everybody in the room gets a new message as they would find it there. */
+export async function announceMessage(ctx: Context, a: Actor, row: Seen) {
+  const [message] = await withNames(ctx.db, a, [row])
+  await announce(ctx, a, { type: 'channel:message', channelId: row.channelId, message })
+}
 const sendInput = z
   .strictObject({
     forwardFrom: z
@@ -92,9 +99,6 @@ const sendInput = z
     replyToId: Id.nullish(),
     sharedToChannel: z.boolean().optional(),
     inviteIds: z.array(Id).max(32).optional(),
-    /** Asked before a message that calls Aibo leaves a private conversation: it may read it for
-     * this once, or the message goes out without Aibo. Else the setting of the person decides. */
-    reading: z.enum(['once', 'skip']).optional(),
     contentMd: bodyText,
     attachmentIds: z.array(Id).max(8).default([]),
     projectId: Id.optional()
@@ -213,13 +217,14 @@ export async function unsend(ctx: Context, a: Actor, id: string) {
 export async function replyToMention(
   ctx: Context,
   actor: Actor,
+  /** The message as it was when Aibo was called. */
   source: WireMessage,
   projectId: string,
-  answer: string | ((tx: Query) => Promise<string>)
+  answer: string
 ) {
   const { row, inserted } = await ctx.db.transaction(async (tx) => {
-    // Read the thread and post under the same channel lock used by edits,
-    // removals and invitations. Never act on a changed or withdrawn request.
+    // Post under the same channel lock used by edits, removals and invitations.
+    // Never answer a changed or withdrawn request.
     const c = await getChannel(tx, actor, source.channelId, true)
     if (c.projectId && c.projectId !== projectId) fail(400, 'project_mismatch')
     if (projectId) await checkProject(tx, actor, projectId)
@@ -227,9 +232,7 @@ export async function replyToMention(
     if (
       parent.authorId !== actor.user.id ||
       parent.authorType !== 'user' ||
-      parent.editedAt ||
-      parent.contentMd !== source.contentMd ||
-      !assistantMention.test(parent.contentMd)
+      parent.contentMd !== source.contentMd
     )
       fail(403, 'invalid_mention')
     if (
@@ -240,15 +243,13 @@ export async function replyToMention(
       ${tx.dialect === 'pg' ? sql`FOR SHARE` : sql.empty()}`))
     )
       fail(403, 'membership_changed')
-    const text = typeof answer === 'string' ? answer : await answer(tx)
     return sendAssistantMessage(tx, actor, c, {
-      contentMd: text,
+      contentMd: answer,
       clientMsgId: source.id,
       parentMessageId: parent.parentMessageId ?? parent.id
     })
   })
-  if (inserted)
-    await announce(ctx, actor, { type: 'channel:message', channelId: row.channelId, message: row })
+  if (inserted) await announceMessage(ctx, actor, row)
   return row
 }
 const cursorFields = sql`last_read_message_id AS "lastReadMessageId",unread_count AS "unreadCount"`
@@ -306,8 +307,33 @@ export async function promoteMessage(
 export function messages(ctx: Context) {
   installIssueLinks(ctx)
   const { app, db } = ctx
+  const { running } = calls(ctx)
   const path = channel + '/messages'
-  app.get(base + '/messages/:id', async (req) => message(db, await actor(ctx, req), params(req).id))
+  /** Messages as this person finds them: what they speak of leads there, and where Aibo was called
+   * stands what it is at. */
+  const forReader = async (a: Actor, rows: Seen[]) => withCalls(ctx, a, await withNames(db, a, rows))
+  /** Hands a message that calls Aibo over to it. The answer comes in its own time. */
+  async function call(a: Actor, row: Seen, projectId?: string | null) {
+    if (!assistantMention.test(row.contentMd)) return
+    try {
+      if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')
+      // A conversation of the whole workspace needs no project, and never implies permission to
+      // access one.
+      await ctx.hooks.delegate(a, projectId ?? '', row.contentMd, row.id)
+    } catch {
+      await ctx.security.publish(
+        { workspaceId: a.workspaceId, userId: a.user.id },
+        {
+          type: 'auth:notice',
+          label: tr("The message was sent, but the work couldn't be handed over.")
+        }
+      )
+    }
+  }
+  app.get(base + '/messages/:id', async (req) => {
+    const a = await actor(ctx, req)
+    return (await forReader(a, [await message(db, a, params(req).id)]))[0]
+  })
   app.get(path, async (req) => {
     const a = await actor(ctx, req)
     const c = await getChannel(db, a, params(req).channelId)
@@ -343,7 +369,7 @@ export function messages(ctx: Context) {
  ${q.mentions ? sql`AND ${mentioned(db, a.user.name)}` : sql.empty()}
  ${cursor ? sql`AND (m.created_at,m.id)<(${cursor.createdAt},${cursor.id})` : sql.empty()}
  ORDER BY m.created_at DESC,m.id DESC LIMIT ${q.limit}`)
-    return enrich(db, a, rows.reverse())
+    return forReader(a, await enrich(db, a, rows.reverse()))
   })
   app.post(path, async (req) => {
     const a = await actor(ctx, req)
@@ -368,28 +394,20 @@ export function messages(ctx: Context) {
       return { c, ...(await send(tx, a, c, d)) }
     })
     if (inserted) {
-      await announce(ctx, a, { type: 'channel:message', channelId: c.id, message: row })
-      const projectId = c.projectId ?? d.projectId
-      if (!d.forwardFrom && d.reading !== 'skip' && assistantMention.test(row.contentMd)) {
-        try {
-          if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')
-          // Match the assistant's workspace-only scope. Reading the conversation
-          // needs no project, and never implies permission to access one. The words are handed
-          // over only where they may go to a model.
-          const cleared = c.kind === 'public' || d.reading === 'once' ? row.contentMd : ''
-          await ctx.hooks.delegate(a, projectId ?? '', cleared, row.id)
-        } catch {
-          await ctx.security.publish(
-            { workspaceId: a.workspaceId, userId: a.user.id },
-            {
-              type: 'auth:notice',
-              label: tr("The message was sent, but the work couldn't be handed over.")
-            }
-          )
-        }
-      }
+      await announceMessage(ctx, a, row)
+      if (!d.forwardFrom) await call(a, row, c.projectId ?? d.projectId)
     }
-    return row
+    return (await forReader(a, [row]))[0]
+  })
+  /** The one who called has had enough. */
+  app.delete(path + '/:id/answer', async (req, reply) => {
+    const a = await actor(ctx, req)
+    const { channelId, id } = params(req)
+    await message(db, a, id, channelId)
+    const call = running.get(id)
+    if (call && call.userId !== a.user.id) fail(403, 'not_author')
+    call?.stop()
+    return reply.code(204).send()
   })
   app.post(channel + '/read', async (req) => {
     // The sole write here is the identified reader's own cursor. Guests may
@@ -411,7 +429,7 @@ export function messages(ctx: Context) {
   app.post(path + '/:id/restore', async (req) => {
     const a = await actor(ctx, req)
     const { channelId, id } = params(req)
-    const row = await db.transaction(async (tx) => {
+    const { row, c } = await db.transaction(async (tx) => {
       const c = await getChannel(tx, a, channelId, true)
       await writableChannel(tx, channelId)
       await checkViewer(tx, req, a, c)
@@ -427,12 +445,13 @@ export function messages(ctx: Context) {
       await tx.rows(sql`UPDATE read_cursors SET unread_count=unread_count+1
         WHERE channel_id=${channelId} AND user_id<>${a.user.id}
         AND (last_read_message_id IS NULL OR (SELECT created_at FROM messages WHERE id=last_read_message_id)<${deleted.stamp})`)
-      return message(tx, a, id, channelId)
+      return { c, row: await message(tx, a, id, channelId) }
     })
     await announce(ctx, a, { type: 'channel:changed', channelId, messageId: id })
     if (row.parentMessageId)
       await announce(ctx, a, { type: 'channel:changed', channelId, messageId: row.parentMessageId })
-    return row
+    await call(a, row, c.projectId)
+    return (await forReader(a, [row]))[0]
   })
   for (const action of ['reactions', 'promote', 'edit', 'remove'] as const) {
     const method = action === 'edit' ? 'PATCH' : action === 'remove' ? 'DELETE' : 'POST'
@@ -474,8 +493,20 @@ export function messages(ctx: Context) {
             if (row.authorId !== a.user.id) fail(403, 'not_author')
             return remove(tx, row)
           }
-          return message(tx, a, id, c.id)
+          const next = await message(tx, a, id, c.id)
+          return { ...next, room: c, rewritten: next.contentMd !== row.contentMd }
         })
+        const before = running.get(id)
+        if ('parent' in result) before?.drop()
+        else if ('rewritten' in result) {
+          const { room, rewritten, ...row } = result
+          if (rewritten) {
+            before?.drop()
+            await call(a, row, room.projectId ?? before?.p)
+          }
+          await announce(ctx, a, { type: 'channel:changed', channelId, messageId: id })
+          return (await forReader(a, [row]))[0]
+        }
         await announce(ctx, a, { type: 'channel:changed', channelId, messageId: id })
         if ('parent' in result && result.parent)
           await announce(ctx, a, { type: 'channel:changed', channelId, messageId: result.parent })

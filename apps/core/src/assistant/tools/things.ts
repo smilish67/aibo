@@ -113,9 +113,12 @@ export async function thingsBy(
   )
   all.push(...projects.map(({ id, name }) => ({ kind: 'project' as const, id, name })))
   if (p) {
-    const areas = await db.rows<{ id: string; name: string }>(
-      sql`SELECT id,name FROM project_areas WHERE project_id=${p} AND user_id=${a.user.id}`
-    )
+    // A work area belongs to one person.
+    const areas = a.among
+      ? []
+      : await db.rows<{ id: string; name: string }>(
+          sql`SELECT id,name FROM project_areas WHERE project_id=${p} AND user_id=${a.user.id}`
+        )
     all.push(...areas.map(({ id, name }) => ({ kind: 'area' as const, id, name })))
     for (const { file } of await filesNamed(ctx, a, p, text))
       if (!all.some((thing) => thing.kind === 'card' && plain(thing.name) === plain(file.name)))

@@ -264,7 +264,10 @@ export async function cardPart(ctx: Context, run: Running, thing: Thing, from: n
   )
   if (!row) return nothing(thing.name, gone)
   const data = cardData(row.type, row.payload)
-  if (data.refType === 'drive') return drivePart(ctx, run, thing, from)
+  if (data.refType === 'drive')
+    return a.among
+      ? nothing(thing.name, 'Everybody sees of it what their own Google account may see, so not here.')
+      : drivePart(ctx, run, thing, from)
   // What the person keeps to themselves leaves the PC only with their word.
   const shared = !Number(row.personal)
   if (
@@ -345,7 +348,7 @@ const page = 40
 export async function talkPart(
   ctx: Context,
   run: Running,
-  room: Room,
+  room: Pick<Room, 'id' | 'name' | 'kind'>,
   before: string | undefined,
   root?: string
 ): Promise<Part> {

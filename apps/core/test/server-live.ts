@@ -2,14 +2,14 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { sql } from '../db/connect.ts'
-import { installAssistant } from '../src/assistant/index.ts'
+import { assistant } from '../src/assistant/index.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { live } from './live.ts'
 import { scripts, standIn, type Asked } from './stand-in-endpoint.ts'
 
-type Options = Parameters<typeof standIn>[1]
+type Options = Parameters<typeof standIn>[1] & Pick<Parameters<typeof assistant>[0] & {}, 'patience'>
 export type Step = [string, unknown]
 export type Frame = {
   type: string
@@ -40,7 +40,8 @@ const current = ({ messages }: Asked) =>
 /** A server with a stand-in for its model, and someone signed in who asks Aibo there. */
 export async function serverLive(t: TestContext, options?: Options) {
   const model = await standIn(t, options)
-  const app = await live(t, [installWork, installCharacters, installDesk, installAssistant])
+  const aibo = assistant({ patience: options?.patience })
+  const app = await live(t, [installWork, installCharacters, installDesk, aibo])
   const { origin, project, p, w, base, owner, db } = app
   const access = base + '/assistant/read-access'
 

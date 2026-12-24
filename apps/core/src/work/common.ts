@@ -53,9 +53,13 @@ export async function checkMembers(db: Query, a: Actor, ids: string[]) {
   )
     fail(400, 'invalid_member')
 }
-export function visible(a: Actor) {
+/** Somebody Aibo works for in a room, by its id, where others read along. Of all this person may see,
+ * Aibo opens there only what everybody in that room can see. */
+export type InFront = Actor & { among?: string }
+export function visible(a: InFront) {
   return sql`c.workspace_id=${a.workspaceId} AND (c.kind='public' OR EXISTS (
  SELECT 1 FROM channel_members cm WHERE cm.channel_id=c.id AND cm.user_id=${a.user.id}))
+ ${a.among ? sql`AND (c.kind='public' OR c.id=${a.among})` : sql.empty()}
  AND EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=c.workspace_id AND wm.user_id=${a.user.id})
  AND (c.project_id IS NULL OR EXISTS(SELECT 1 FROM projects p WHERE p.id=c.project_id AND p.archived_at IS NULL))`
 }

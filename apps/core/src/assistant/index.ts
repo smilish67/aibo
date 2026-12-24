@@ -3,19 +3,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { z } from 'zod'
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import {
-  Id,
-  spotlightDuration,
-  type AssistantLink,
-  AssistantSubject,
-  InstructionResult
-} from '@aibo/protocol'
+import { Id, type AssistantLink, AssistantSubject, InstructionResult } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
 import { access, projectRoot, audience, inArea } from '../desk/access.ts'
 import { board } from '../desk/board.ts'
 import { activeSession, digest, membership } from '../security/identity.ts'
-import { message, replyToMention } from '../work/messages.ts'
 import { activeCharacter } from '../agents/aibo.ts'
 import { connection } from '../agents/connection.ts'
 import { embedded, operator } from '../desktop/host.ts'
@@ -36,7 +29,7 @@ import { Touch } from './hands.ts'
 import { live } from './live.ts'
 import { loadSkills } from './skills.ts'
 import { handedOver } from './subject.ts'
-import { channelModel, mentionAnswer } from './mentions.ts'
+import { installMentions } from './mentions.ts'
 import { noModel } from './why.ts'
 import type { OpenTerminal } from './terminal.ts'
 import { installScheduled } from './scheduled.ts'
@@ -85,7 +78,12 @@ const signalled = (error: unknown) => (error as Error | undefined)?.name === 'Ab
 function prune<K, V>(map: Map<K, V>, max: number) {
   while (map.size > max) map.delete(map.keys().next().value!)
 }
-export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Module {
+type Options = {
+  terminal?: OpenTerminal
+  /** How long a question in a channel waits, in milliseconds. */
+  patience?: number
+}
+export function assistant({ terminal, patience }: Options = {}): Module {
   return async (ctx) => {
     const readSession = installReadAccess(ctx)
     const playback = feedback(ctx)
@@ -103,7 +101,6 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
     // The agent itself is Aibo: on a PC the one its owner chose, on a server the model that is set
     // for it.
     const companion = connection() ? live(ctx, await loadSkills(undefined, !embedded())) : undefined
-    const askModel = channelModel(ctx)
     const closing = new Set<() => void>()
     ctx.app.addHook('preClose', async () => {
       for (const over of closing) over()
@@ -235,14 +232,14 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
     // A person who put the PC and the phone away hears from Aibo on the phone.
     const phone = phoneAccess(ctx)
     phone?.hooks.waiting.push((userId) => looking.asking(userId).length)
-    async function write(a: Actor, p: string, tag: string, body: string) {
+    async function write(a: Actor, to: string, tag: string, body: string) {
       if (!phone?.on) return
       const row = await activeCharacter(ctx, a).catch(() => undefined)
-      await phone.notify(a.user.id, { title: row?.name ?? tr('Aibo'), body, tag, to: 'aibo/' + p })
+      await phone.notify(a.user.id, { title: row?.name ?? tr('Aibo'), body, tag, to })
     }
     const scheduled = installScheduled(ctx, { companion, readSession, playback, letter: write })
     const carry =
-      (a: Actor, p: string, emit: Emit): Emit =>
+      (a: Actor, to: string, emit: Emit): Emit =>
       (frame) => {
         emit(frame)
         if (frame.type !== 'ask' || !phone?.on) return
@@ -250,9 +247,19 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
         // Whoever is there answers within a moment.
         setTimeout(() => {
           if (looking.waits(id))
-            void write(a, p, 'ask-' + id, [title, detail].filter(Boolean).join('\n'))
+            void write(a, to, 'ask-' + id, [title, detail].filter(Boolean).join('\n'))
         }, 2500).unref()
       }
+    installMentions(ctx, {
+      companion,
+      readSession,
+      ask,
+      looking,
+      playback,
+      letter: write,
+      carry,
+      patience
+    })
     const turnId = (sid: string, id: string) => 'turn-' + digest(sid + '\\n' + id)
     async function dispatch(a: Actor, d: Input, foreground = false, emit?: Emit) {
       const sid = conversationKey(a, d.projectId)
@@ -274,13 +281,14 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
       }
       const shown = companion && looking.begin(sid, about, emit)
       const work = turns.run(sid, (control) =>
-        answer(a, d, id, foreground, control, shown ? carry(a, d.projectId, shown.emit) : emit)
+        answer(a, d, id, foreground, control, shown ? carry(a, 'aibo/' + d.projectId, shown.emit) : emit)
       )
       void work.then(
         (result) => {
           shown?.end(result)
           // What the app itself brought up has a notification of its own.
-          if (shown && !d.news && result.text) void write(a, d.projectId, 'turn-' + sid, result.text)
+          if (shown && !d.news && result.text)
+            void write(a, 'aibo/' + d.projectId, 'turn-' + sid, result.text)
         },
         (error) =>
           shown?.end({
@@ -486,34 +494,6 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
           blockIds: event.blockIds,
           prompt: event.prompt?.trim() || tr('Sum up the chosen material.')
         })
-      )
-    }
-    ctx.hooks.delegate = async (a, p, cleared, sourceId) => {
-      await membership(ctx.db, a, a.workspaceId, true, p || undefined)
-      const source = await message(ctx.db, a, sourceId)
-      if (source.authorId !== a.user.id || source.authorType !== 'user') fail(403, 'invalid_mention')
-      await ctx.security.guard(a, {
-        tier: 1,
-        action: 'channel.reply',
-        projectId: p || undefined,
-        label: tr('Aibo replies in the thread')
-      })
-      const reading = readSession(a, AbortSignal.timeout(120_000))
-      const answer = await mentionAnswer(ctx, a, p, source, askModel, !!cleared, reading)
-      const posted = await replyToMention(ctx, a, source, p, answer)
-      // The channel has already received its message. Workspace-only recaps
-      // have no project for a spotlight, session or project transcript.
-      if (!p) return
-      await ctx.security.publish(
-        { ...audience(a), channelId: source.channelId },
-        {
-          type: 'aibo:spotlight',
-          projectId: p,
-          tabId: 'channels',
-          channelId: source.channelId,
-          blockId: posted.id,
-          durationMs: spotlightDuration
-        }
       )
     }
   }

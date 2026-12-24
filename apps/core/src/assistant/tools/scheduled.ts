@@ -82,6 +82,7 @@ export const scheduledTools = ({ ctx }: Shared) => {
 
   return {
     schedule_task: tool({
+      own: true,
       doing: word('Setting a time'),
       about: ({ name }) => name,
       description:

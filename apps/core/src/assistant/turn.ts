@@ -1,7 +1,7 @@
 import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
 import type { Language } from '@aibo/words'
-import type { Actor } from '../contract.ts'
 import { ways, type AgentSession, type Engine } from '../agents/session.ts'
+import type { InFront } from '../work/common.ts'
 import type { Ask } from './asks.ts'
 import type { Answer } from './answer.ts'
 import type { Confided } from './confided.ts'
@@ -45,6 +45,24 @@ export type ToTell = Omit<News, 'told'> & {
   over: (told: boolean) => Promise<void>
 }
 
+/** Aibo works beside the conversation the person has with it: at a time they set (scheduled.ts), or
+ * where they called it in a channel (mentions.ts). Nobody hears what it says on the way. */
+export type Apart = {
+  /** That conversation. What Aibo changes can be taken back there too. */
+  conversation: string
+  /** What a yes was missing for, because nobody was there to give it. */
+  held: string[]
+  /** Missing at a time that was set. Then nobody is there at all. */
+  called?: {
+    /** The room, as the app writes it. */
+    room: string
+    /** Where it is, who reads along and what was said before, for the model. */
+    place: (run: Running) => Promise<string>
+    /** What it changed was taken back. */
+    gone: () => void
+  }
+}
+
 /** One request of the person, or something the app has to tell Aibo. */
 export type LiveInput = {
   id: string
@@ -69,9 +87,7 @@ export type LiveInput = {
   asked: () => { title: string; projectId: string }[]
   /** The app speaks. The person said nothing. */
   news?: News
-  /** Aibo works by itself at a time the person set (scheduled.ts). What a yes was missing for is
-   * noted here, and what it changes is taken back in the conversation the person has with it. */
-  alone?: { held: string[]; conversation: string }
+  apart?: Apart
   /** Handed over with the button on an issue or a thread. */
   handed?: boolean
 }
@@ -90,7 +106,7 @@ export type Running = {
   entry: Entry
   /** When the person asked for it. The journal and what is remembered from it carry this time. */
   at: Date
-  a: Actor
+  a: InFront
   p: string
   input: LiveInput
   work: Work
@@ -157,9 +173,14 @@ export type Entry = {
   read: Map<string, number>
   /** What the person took back since it last spoke. */
   undone: string[]
+  /** What it was called for in a channel since then, and answered there. */
+  elsewhere: string[]
   /** What it was let in to read although others cannot see it. */
   confided: Map<string, Confided>
 }
+
+/** The conversation in which the person can take back what a request changes. */
+export const besides = ({ apart, scope }: LiveInput) => apart?.conversation ?? scope
 
 /** What the agent behind this request can do by itself. */
 export const wayOf = (run: Running) => ways[run.entry.engine.agent]

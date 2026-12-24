@@ -2,6 +2,7 @@ import type { Words } from './index.ts'
 
 export const zh: Words = {
   '- Answer: {text}': '- 回答: {text}',
+  '- Called in {place}': '- 在{place}被叫到',
   '- Cut in while something else was going on': '- 在进行其他工作时插入的请求',
   '- Failed steps: {failed}': '- 失败的步骤: {failed}',
   '- Made: {made}': '- 制作: {made}',
@@ -1189,6 +1190,8 @@ export const zh: Words = {
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     '需要在 Tailscale 设置中开启 HTTPS 证书。',
   hundred: '满分 hundred',
+  "I couldn't post my answer, because the conversation has changed since.":
+    '这期间对话有了变化，所以没能发布我的回答。',
   "I couldn't prepare an answer just now. Mention me again in a moment.":
     '暂时没能准备好回答，请稍后再次提及我。',
   "I'll do the rest": '剩下的我来',
@@ -2184,6 +2187,8 @@ export const zh: Words = {
   'Solid§line': '实线',
   "Some blocks couldn't be brought in.": '部分内容块没能导入。',
   'Some content is not on the canvas.': '部分内容没有显示在画布上。',
+  'Somebody joined while I was at work, so I left the answer out. Ask me once more.':
+    '我处理期间有人加入了，所以没有给出回答。请再叫我一次。',
   'Something in its copy is not in the project yet': '副本中还有未进入项目的内容',
   "Something isn't saved yet. Save the document and try again.": '有内容尚未保存，请保存文档后重试。',
   "Something private is in it, so it isn't kept here.": '其中有私密内容，所以没有留在这里。',

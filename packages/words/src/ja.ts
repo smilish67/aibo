@@ -2,6 +2,7 @@ import type { Words } from './index.ts'
 
 export const ja: Words = {
   '- Answer: {text}': '- 答え: {text}',
+  '- Called in {place}': '- {place}で呼ばれた',
   '- Cut in while something else was going on': '- 前の作業中に割り込んだ依頼',
   '- Failed steps: {failed}': '- 失敗した手順: {failed}',
   '- Made: {made}': '- 作ったもの: {made}',
@@ -1233,6 +1234,8 @@ export const ja: Words = {
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscaleの設定でHTTPS証明書をオンにする必要があります。',
   hundred: '満点 hundred',
+  "I couldn't post my answer, because the conversation has changed since.":
+    'その間に会話が変わったため、回答を投稿できませんでした。',
   "I couldn't prepare an answer just now. Mention me again in a moment.":
     '今は答えを用意できませんでした。少ししてからもう一度メンションしてください。',
   "I'll do the rest": 'あとは自分でやる',
@@ -2248,6 +2251,8 @@ export const ja: Words = {
   'Solid§line': '実線',
   "Some blocks couldn't be brought in.": '一部のブロックを取り込めませんでした。',
   'Some content is not on the canvas.': '一部の内容はキャンバスに表示されません。',
+  'Somebody joined while I was at work, so I left the answer out. Ask me once more.':
+    '作業中に誰かが参加したので、回答は控えました。もう一度呼んでください。',
   'Something in its copy is not in the project yet': 'コピーにまだプロジェクトにないものがあります',
   "Something isn't saved yet. Save the document and try again.":
     '保存できていない内容があります。文書を保存してから、もう一度お試しください。',

@@ -27,7 +27,8 @@ export const skillTools = (
           : refused('It has these parts: ' + (Object.keys(skill.references).join(', ') || 'none'))
       }
       run.skills.add(skill.name)
-      const learned = (await memoryOf(ctx, run.a).standing(run.p || undefined))
+      const standing = run.a.among ? [] : await memoryOf(ctx, run.a).standing(run.p || undefined)
+      const learned = standing
         .filter((m) => m.skill === skill.name)
         .slice(0, 12)
         .map((m) => `- ${m.title}${m.when ? ` (${m.when})` : ''}: ${m.body}`)

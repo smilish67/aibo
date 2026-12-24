@@ -258,6 +258,34 @@ test(
       assert.deepEqual([by[cut], by[ended]], ['ended', undefined])
     })
 
+    await t.test('what it was asked for in a channel is told there as well', async () => {
+      const { id: room } = await owner.api(base + '/channels', 'POST', { name: '개발', projectId: p })
+      const path = base + '/channels/' + room + '/messages'
+      const steps = [
+        ['open', { thing: 'issues' }],
+        ['start_session', { title: '불러서 맡긴 일', task: '해 줘', agent: 'claude' }]
+      ]
+      const contentMd = '@아이보 ' + JSON.stringify(steps)
+      const called = await owner.api(path, 'POST', { clientMsgId: randomUUID(), contentMd })
+      let answer: { contentMd: string } | undefined
+      for (let i = 0; i < 200 && !answer; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        ;[answer] = await owner.api(path + '?parentMessageId=' + called.id)
+      }
+      const [started] = answers(answer!.contentMd)
+      assert.match(started.message, /and then you write here again/)
+      const { id: given } = started.data
+      const kept = (await list()).find((s) => s.id === given)!
+      assert.deepEqual(kept.from, { id: called.id, room: '#개발' })
+
+      await state(given, { state: 'done', app: 'claude-code', say: '다 했어요.' })
+      await news(200)
+      const heard = JSON.parse(answers(await ask(['heard', 0]))[0].text)
+      assert.ok(heard.includes(`"called_from":"message ${called.id} in #개발"`))
+      assert.match(heard, /there they wait for it as well.*reply_to/)
+      await owner.api(base + '/sessions/' + given + '/end', 'POST', {})
+    })
+
     await t.test('an open terminal can be read but gets no words', async () => {
       const tab: Tab = { id: randomUUID(), title: '셸', kind: 'terminal', launch: { agent: 'shell' } }
       await owner.api(project + '/tabs', 'PUT', {

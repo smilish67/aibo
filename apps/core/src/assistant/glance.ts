@@ -1,9 +1,10 @@
 import { sql } from '../../db/connect.ts'
 import { localDay } from '../apps/clock.ts'
 import { isOver, scheduledBy } from '../apps/scheduled.ts'
-import type { Actor, Context } from '../contract.ts'
+import type { Context } from '../contract.ts'
 import { visibleCard } from '../desk/board.ts'
 import { stateName } from '../work/catalog.ts'
+import type { InFront } from '../work/common.ts'
 import { scrub } from '../secrets.ts'
 import { issueLine, issueRows } from './tools/lines.ts'
 import { channelsOf } from './tools/things.ts'
@@ -31,7 +32,7 @@ type Named = { kind: string; id: string; name: string }
 
 /** The project in a few lines, each under a name of its own, so that later only what is different
  * has to be told. */
-export async function glance(ctx: Context, a: Actor, p: string): Promise<Map<string, string>> {
+export async function glance(ctx: Context, a: InFront, p: string): Promise<Map<string, string>> {
   const { db } = ctx
   const today = localDay(new Date())
   const [named, cycles, issues, documents, cards, channels, set] = await Promise.all([
@@ -74,7 +75,8 @@ export async function glance(ctx: Context, a: Actor, p: string): Promise<Map<str
       LEFT JOIN project_documents d ON d.card_id=b.id
       WHERE b.project_id=${p} AND b.removed_at IS NULL AND d.card_id IS NULL AND ${visibleCard(a)}`),
     channelsOf(ctx, { a }),
-    scheduledBy(ctx, a)
+    // What somebody set and has not read yet is no business of whoever reads along.
+    a.among ? [] : scheduledBy(ctx, a)
   ])
   const scheduled = set.filter((one) => !isOver(one))
 
@@ -138,6 +140,7 @@ export async function glance(ctx: Context, a: Actor, p: string): Promise<Map<str
 
   const rooms = channels
     .filter((room) => !room.archivedAt && (!room.projectId || room.projectId === p))
+    .map((room) => (a.among ? { ...room, unreadCount: 0 } : room))
     // What waits to be read comes first. How much of it there is does not move a channel around.
     .sort(
       (x, y) =>

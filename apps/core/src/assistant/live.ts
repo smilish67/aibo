@@ -31,6 +31,7 @@ import { workSessions } from '../desktop/work-sessions.ts'
 import { callPages, inLanguage } from '../language.ts'
 import { googleHere } from '../security/google.ts'
 import { activeSession } from '../security/identity.ts'
+import type { InFront } from '../work/common.ts'
 import { filesOn } from './app-files.ts'
 import { holdsBack, keptBack, noting } from './confided.ts'
 import { glance } from './glance.ts'
@@ -49,7 +50,9 @@ import { calledOff, stopped } from './stop.ts'
 import { toolbox } from './tools/index.ts'
 import { carry, refused as refuse, reveal, type Tool } from './tools/tool.ts'
 import {
+  besides,
   wayOf,
+  type Apart,
   type Entry,
   type LiveInput,
   type LiveOutcome,
@@ -122,7 +125,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     for (const entry of entries.values()) drop(entry)
   })
 
-  async function enter(a: Actor, p: string, scope: string, alone = false) {
+  async function enter(a: Actor, p: string, scope: string, apart?: Apart) {
     const engine = await engineFor(ctx, a)
     if (!engine) return
     const [who, set, place] = await Promise.all([
@@ -131,7 +134,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       workFolder(ctx, a, p)
     ])
     // Nobody hears it. What it says is read, or said again later.
-    const voice = alone ? { ...set, language: language() } : set
+    const voice = apart ? { ...set, language: language() } : set
+    const called = !!apart?.called
     const identity = JSON.stringify([engine, who, voice.language, language(), place.folder, a.role])
     const existing = entries.get(scope)
     if (existing && !existing.session.closed && existing.identity === identity) {
@@ -155,9 +159,13 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       tools: { url: `http://${host}:${port}/api/companion/tools`, token: token.toString('base64url') },
       instructions: [
         `You are ${who?.name || 'Aibo'}.`,
-        who?.persona_prompt,
-        speakingRules(voice.language, language()),
-        ...rules(skillIndex(skills), { own: ways[engine.agent].own, calendar: googleHere() }),
+        who?.persona_prompt && scrub(who.persona_prompt),
+        !called && speakingRules(voice.language, language()),
+        ...rules(skillIndex(skills), {
+          own: ways[engine.agent].own,
+          calendar: googleHere(),
+          called
+        }),
         ...writing(),
         ...ways[engine.agent].notes()
       ]
@@ -181,6 +189,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       seen: new Set(),
       read: new Map(),
       undone: [],
+      elsewhere: [],
       confided: new Map()
     }
     entries.set(scope, entry)
@@ -272,10 +281,16 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         `Nothing was done. ${z.prettifyError(parsed.error).slice(0, 600)}\nIt takes: ${shape(name)}`
       )
     if (spec.needs === 'project' && !p) return refuse('Open or create a project first.')
-    const { alone } = run.input
-    if (spec.facing && alone)
+    const { apart } = run.input
+    if (spec.facing && apart && !(apart.called && spec.facing === 'person'))
       return refuse(
-        'The user is not there. Decide yourself what can be decided, and name in your last words what they have to see or decide.'
+        apart.called
+          ? 'They read this in a channel and see nothing you open. Name the thing in your answer: its name leads there.'
+          : 'The user is not there. Decide yourself what can be decided, and name in your last words what they have to see or decide.'
+      )
+    if (spec.own && a.among)
+      return refuse(
+        'This is for the user alone, and here others read along. Say that they should ask you for it directly.'
       )
     const id =
       'turn-' +
@@ -283,7 +298,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         .update(run.input.scope + '/' + request + '/' + ++run.count)
         .digest('hex')
     const over = trace(run, name, spec, parsed.data, id)
-    const before = alone?.held.length
+    const before = apart?.held.length
     const observation = await activeSession(ctx, a, p)
       .then(() => keptBack(ctx, run, spec, parsed.data))
       .then((no) => no ?? spec.run(run, parsed.data, id))
@@ -294,7 +309,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         return refuse('The app could not do this (' + code + ').')
       })
     over?.(observation.status === 'refused')
-    const left = alone?.held.slice(before)
+    const left = apart?.held.slice(before)
     if (left?.length)
       observation.message = `This needs a yes from the user, who is not there: ${left.join(' / ')}. Leave it, go on with the rest, and name in your last words what is left for them.`
     return observation
@@ -399,8 +414,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   })
 
   // --- One request ----------------------------------------------------------
-  async function start(a: Actor, p: string, input: LiveInput): Promise<LiveOutcome | undefined> {
-    const opened = await enter(a, p, input.scope, !!input.alone)
+  async function start(a: InFront, p: string, input: LiveInput): Promise<LiveOutcome | undefined> {
+    const opened = await enter(a, p, input.scope, input.apart)
     if (!opened) return
     const { entry, voice, place } = opened
     const { signal } = input
@@ -428,7 +443,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   }
 
   async function turn(
-    a: Actor,
+    a: InFront,
     p: string,
     input: LiveInput,
     /** The request itself is gone. A stop still has an answer. */
@@ -438,19 +453,21 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     folder: string,
     interrupted: boolean
   ): Promise<LiveOutcome> {
-    const { emit, feedback } = input
+    const { emit, feedback, apart } = input
     const work = startWork(ctx, emit)
     let whole = ''
     let segment = ''
     /** What it said last, after everything it did. */
     let words = ''
+    /** What it said last, whatever it did afterwards. */
+    let latest = ''
     let spokenHere = 0
     let spoken = 0
     let refused = false
     let closing = true
     const say = (line: Line) => {
       // A long read-out is tiring. The rest stays readable in the subtitles.
-      if (spokenHere > 600) return
+      if (apart || spokenHere > 600) return
       spokenHere += line.text.length
       spoken++
       feedback.speak(input.scope, line.text, emit, line.original)
@@ -467,10 +484,14 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       folder,
       touched: [...(input.news?.links ?? [])],
       met: [],
-      undoable: undo.begin(a, input.alone?.conversation ?? input.scope, emit, (summary) => {
-        const there = input.alone ? entries.get(input.alone.conversation) : entry
-        there?.undone.push(summary)
-        return deeds(ctx, a).undone(summary, p)
+      undoable: undo.begin(a, {
+        scope: besides(input),
+        emit,
+        gone: apart?.called?.gone,
+        undone(summary) {
+          entries.get(besides(input))?.undone.push(summary)
+          return deeds(ctx, a).undone(summary, p)
+        }
       }),
       views: new Map(),
       chosen: [],
@@ -497,12 +518,15 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         spokenIn = spoken
         run.shown = language()
         voice = speech(spoken, run.shown, say)
-        return ['From here on:', speakingRules(spoken, run.shown), ...writing()].join('\n')
+        const how = apart?.called ? [] : [speakingRules(spoken, run.shown)]
+        return ['From here on:', ...how, ...writing()].join('\n')
       },
       segment(tool) {
         voice.flush()
-        if (segment.trim()) whole += (whole ? '\n' : '') + segment.trim()
-        words = tool ? '' : segment.trim() || words
+        const text = segment.trim()
+        if (text) whole += (whole ? '\n' : '') + text
+        latest = text || latest
+        words = tool ? '' : text || words
         segment = ''
         if (tool) spokenHere = 0
       }
@@ -514,7 +538,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     try {
       const first = !entry.told
       if (first) await moveIn(ctx, a)
-      if (first && p && !entry.pages.length && !input.alone)
+      if (first && p && !entry.pages.length && !apart)
         entry.pages = await ctx.db.rows<{ id: string; title: string }>(
           sql`SELECT d.card_id AS id,d.title FROM project_documents d JOIN board_cards b ON b.id=d.card_id
             WHERE b.project_id=${p} AND b.created_by=${a.user.id} AND b.id LIKE 'turn-%'
@@ -524,8 +548,9 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       const maps = (p ? await mapsOf(ctx, a, p) : [])
         .slice(0, 3)
         .map(({ title, map }) => ({ title, branches: map.branches.map((b) => b.id + ' ' + b.title) }))
-      // What belongs to a skill comes along when the skill is read.
-      const standing = (await memory.standing(p || undefined)).filter((m) => !m.skill)
+      // What belongs to a skill comes along when the skill is read. What it knows about the user
+      // it does not take along to where others read.
+      const standing = a.among ? [] : (await memory.standing(p || undefined)).filter((m) => !m.skill)
       const known = new Map(standing.map((m) => [m.title, brief(m)]))
       if (first) {
         const saved = input.history.length ? input.history : await input.recall()
@@ -541,7 +566,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
 ${inFront(standing)}`)
         if (saved.length)
           parts.push(
-            `Earlier conversation:
+            `${apart ? 'What you last talked about with them, not here' : 'Earlier conversation'}:
 ${saved
   .slice(-8)
   .map((h) => (h.role === 'user' ? 'User: ' : 'You: ') + h.content.slice(0, 600))
@@ -578,10 +603,13 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       const undone = entry.undone.splice(0)
       if (undone.length)
         parts.push(`The user took back with a button what you had done: ${undone.join(' / ')}`)
+      const elsewhere = entry.elsewhere.splice(0).slice(-5)
+      if (elsewhere.length)
+        parts.push(`Meanwhile the user called you in a channel:\n${elsewhere.join('\n')}`)
       const heard = feedback.take(input.scope)
       const sessions = await sessionsNow(ctx, a, p)
       const pages = await onHand?.now(a, p)
-      const past = undo.list(a, input.scope)
+      const past = apart && !apart.called ? [] : undo.list(a, besides(input))
       const chosen = new Set(input.blockIds)
       const views = (p ? await viewsOf(ctx, a, p) : [])
         .map((v) => (chosen.has(v.id) ? { ...v, selected: true } : v))
@@ -641,6 +669,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
             (embedded() ? 'Give it to a session when it takes long. ' : '') +
             'Do not ask whether to begin or to finish it. Ask only when something is missing that you cannot find out, or before what cannot be taken back.'
         )
+      if (apart?.called) parts.push(await apart.called.place(run))
       parts.push((input.news ? 'App notice: ' : 'User: ') + scrub(input.text))
       const events: AgentEvents = {
         text(chunk) {
@@ -720,9 +749,13 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           'App notice: all the research you handed out is finished. Collect it with research_results, finish with conclude_research and tell the user the result in one or two sentences.'
         )
       }
+      if (apart && !words && ended === 'done' && !refused && !input.signal.aborted)
+        ended = await tell(
+          'App notice: only what you write after your last step gets to them, and there was nothing. Write it now.'
+        )
       if (refused && !closing) {
         const line = word("All right, I'll leave that and stop here.")
-        const what = input.alone?.held.at(-1)
+        const what = apart?.held.at(-1)
         const last = what
           ? tr('This needs your OK, so I stopped there: {what}', { what: shorten(what) })
           : trIn(spokenIn, line) + (spokenIn === language() ? '' : ` ⟦${tr(line)}⟧`)
@@ -760,7 +793,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
 
     async function close(state: 'done' | 'stopped'): Promise<LiveOutcome> {
       // To somebody who was not there only the end of it matters.
-      const text = scrub(readable(input.alone ? words : whole))
+      const text = scrub(readable(apart ? words || latest : whole))
       for (const url of addresses(whole)) work.page(url)
       const found = await linksOf(run, text)
       let answer: Answer = {
@@ -769,7 +802,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       }
       // Text meant for reading becomes a page of its own instead of a wall of
       // chat. Files or documents the agent already made say it better.
-      const long = state === 'done' && p && text.length > 900 && substantial(text)
+      const long = state === 'done' && p && !apart?.called && text.length > 900 && substantial(text)
       if (long && !work.outputs.length && !(await holdsBack(ctx, run))) {
         const title = /^#{1,3}\s+(.+)$/m.exec(text)?.[1].trim() || input.text.replace(/\s+/g, ' ').trim()
         const id =
@@ -817,8 +850,18 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         .filter((s) => s.failed)
         .map((s) => s.label)
         .slice(0, 5)
+      // On a server, what was read with the person's word stays out of its files.
+      const closed = !embedded() && !!(await input.reading.destination())
+      const place = apart?.called?.room
+      // The conversation beside this one goes on, and knows of it.
+      if (apart && place && state === 'done' && !closed)
+        entries
+          .get(apart.conversation)
+          ?.elsewhere.push(
+            `${place}. User: ${one(input.text).slice(0, 600)} / You: ${one(answer.text).slice(0, 900)}`
+          )
       // What it did by itself is told to the person first. That conversation has its entry.
-      if (!input.alone)
+      if (!apart || place)
         await memory
           .journal(
             localDay(run.at),
@@ -829,8 +872,8 @@ ${fresh.map(([, text]) => text).join('\n')}`)
                     text: input.news.secret ? '…' : one(input.text).slice(0, 400)
                   })
                 : noted('asked', one(input.text).slice(0, 1200)),
-              // On a server, what was read with the person's word stays out of its files.
-              ...(input.news?.secret || (!embedded() && (await input.reading.destination()))
+              ...(place ? [tr('- Called in {place}', { place })] : []),
+              ...(input.news?.secret || closed
                 ? []
                 : [tr('- Answer: {text}', { text: one(answer.text).slice(0, 1200) })]),
               ...run.chosen.map((choice) => noted('chose', one(choice).slice(0, 400))),
@@ -867,6 +910,8 @@ ${fresh.map(([, text]) => text).join('\n')}`)
   }
   return {
     run: start,
+    /** What was changed and can go back. */
+    undo,
     /** A picture of the page Aibo has in hand, for whoever does not have it in front of them. */
     sight: (scope: string, width: number) => entries.get(scope)?.running?.hand?.sight(width),
     touch: (scope: string, step: Touch) => entries.get(scope)?.running?.hand?.touch(step),
