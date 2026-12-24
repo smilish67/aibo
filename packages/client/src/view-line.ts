@@ -24,15 +24,23 @@ const reasons = {
 }
 const send = (method: string, body: object) => ({ method, body: JSON.stringify(body) })
 
-export async function answerView(o: Options, { type, value, pressed }: ViewMessage): Promise<unknown> {
+export async function answerView(
+  o: Options,
+  { type, value, pressed }: ViewMessage,
+  line?: ViewLine
+): Promise<unknown> {
   const { client, base } = o
   if (type === 'data')
     return (
       await client.request<{ value: unknown }>(base + '/data/' + encodeURIComponent(String(value)))
     ).value
-  if (type === 'load') return (await client.request<{ value: unknown }>(base + '/state')).value
+  if (type === 'load') {
+    const saved = await client.request<{ value: unknown; version: string }>(base + '/state')
+    if (line) line.version = saved.version
+    return saved.value
+  }
   if (type === 'save') {
-    await client.request(base + '/state', send('PUT', { value: value ?? null }))
+    await save(o, value ?? null, line)
     return true
   }
   if (pressed !== true) throw Error(reasons.closed)
@@ -68,12 +76,41 @@ export async function answerView(o: Options, { type, value, pressed }: ViewMessa
   }
   throw Error(reasons.unknown)
 }
+// A page that keeps() joins what others saved with its own, so it may only write over what it has
+// seen. A save that is still on its way counts as seen: the last one of a page that is being closed
+// follows it without having heard of it.
+async function save({ client, base }: Options, value: unknown, line?: ViewLine) {
+  const held = line?.keeps ? line.version : undefined
+  const before = line?.keeps ? line.saving : undefined
+  const next = (async () => {
+    const version = (await before?.catch(() => undefined)) ?? held
+    const saved = await client.request<{ version: string }>(
+      base + '/state',
+      send('PUT', { value, version })
+    )
+    if (line) line.version = saved.version
+    return saved.version
+  })()
+  if (line) line.saving = next
+  try {
+    await next
+  } finally {
+    if (line?.saving === next) line.saving = undefined
+  }
+}
+/** A page says for itself when nothing is kept of what is entered in it. The rest of what goes wrong
+ * with a page is a fault of the page. */
+export const isAboutKeeping = ({ type, value }: ViewMessage) =>
+  type === 'problem' && /view_too_large|another shape than keep\(\)/.test(String(value))
 /** The line to one page that is open here. */
 export type ViewLine = {
   port: MessagePort
   view: string
   /** It keeps what the person enters with keep(), and takes in what was changed elsewhere. */
   keeps?: true
+  /** The mark of what it last read or wrote of what is kept, and the save that is on its way. */
+  version?: string
+  saving?: Promise<string>
   /** When it last saved something. */
   saved?: number
 }

@@ -1677,6 +1677,7 @@ export const ja: Words = {
   'Not handled': '未処理',
   'Not here any more: {name}': 'もうない項目: {name}',
   'Not saved': '保存失敗',
+  'Not saved yet. Trying again.': 'まだ保存できていません。もう一度試しています。',
   'Not set': '未指定',
   'Not started': '開始前',
   'Not this time': '今回は拒否',
@@ -2555,6 +2556,8 @@ export const ja: Words = {
   "This filter doesn't work any more": 'この絞り込みは使えなくなりました',
   'This folder is already registered. Refresh the list.':
     '登録済みのフォルダーです。一覧を更新してください。',
+  'This holds more than can be kept. Remove something to save it.':
+    '保存できる量を超えています。一部を消すと保存されます。',
   'This identifier is already in use.': 'すでに使われている識別子です。',
   'This is done already.': 'これはもう終わっています。',
   'This is now the active character of the workspace.':
@@ -2791,6 +2794,7 @@ export const ja: Words = {
   'What will you do together, and how should it talk?':
     'どんなことを一緒にして、どう話してほしいですか？',
   'What you ask Aibo for ends up here': 'Aiboに頼んだ結果がここに置かれます',
+  "What you enter here can't be kept at the moment.": '今はここに入力した内容を保存できません。',
   "What you say and a summary of what you select go to this agent's service, on that account's quota.":
     '会話と選んだ資料の要約が、このエージェントのサービスに送られます。利用枠もそのアカウントのものです。',
   'What you see': '見える姿',

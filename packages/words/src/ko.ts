@@ -1668,6 +1668,7 @@ export const ko: Words = {
   'Not handled': '미처리',
   'Not here any more: {name}': '이제 없는 항목: {name}',
   'Not saved': '저장 실패',
+  'Not saved yet. Trying again.': '아직 저장하지 못했어요. 다시 시도하고 있어요.',
   'Not set': '미지정',
   'Not started': '시작 전',
   'Not this time': '이번만 거절',
@@ -2538,6 +2539,8 @@ export const ko: Words = {
   'This file is too large': '너무 큰 파일이에요',
   "This filter doesn't work any more": '이제 쓸 수 없는 필터예요',
   'This folder is already registered. Refresh the list.': '등록된 폴더예요. 목록을 새로고침하세요.',
+  'This holds more than can be kept. Remove something to save it.':
+    '저장할 수 있는 양을 넘었어요. 일부를 지우면 저장돼요.',
   'This identifier is already in use.': '이미 사용 중인 식별자예요.',
   'This is done already.': '이미 끝난 일이에요.',
   'This is now the active character of the workspace.': '이 워크스페이스의 활성 캐릭터로 지정했어요.',
@@ -2770,6 +2773,7 @@ export const ko: Words = {
   'What will you do together, and how should it talk?':
     '어떤 일을 함께하고, 어떻게 이야기하면 좋을까요?',
   'What you ask Aibo for ends up here': '아이보에게 부탁한 결과가 여기에 놓여요',
+  "What you enter here can't be kept at the moment.": '지금은 여기에 적은 것을 저장할 수 없어요.',
   "What you say and a summary of what you select go to this agent's service, on that account's quota.":
     '대화와 고른 자료의 요약이 이 에이전트의 서비스로 전달돼요. 사용량도 그 계정에 잡혀요.',
   'What you see': '보이는 모습',
