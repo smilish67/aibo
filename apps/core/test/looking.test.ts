@@ -128,7 +128,7 @@ test(
       assert.match(
         found,
         new RegExp(
-          `^${social.issueKey} 소셜로그인 화면 · .* · overdue since ${day(-2)} · high · 아이보$`,
+          `^${social.issueKey} 소셜로그인 화면 · .* · overdue since ${day(-2)} · high · 아이보 \\(the user\\)$`,
           'm'
         )
       )
@@ -228,7 +228,7 @@ test(
         '없는것'
       ])
       assert.match(got.page, /State: .* · Priority: high · Due: /)
-      assert.match(got.page, /Who: 아이보\n/)
+      assert.match(got.page, /Who: 아이보 \(the user\)\n/)
       assert.match(
         got.page,
         /카카오로 들어오는 화면\n\nComments, oldest first:\n아이보 .*: 지문 인식도 넣기/

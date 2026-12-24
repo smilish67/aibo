@@ -56,7 +56,10 @@ export async function whoIs(db: Query, a: Actor, ids: string[]) {
           WHERE w.workspace_id=${a.workspaceId} AND u.id IN (${list(wanted)})`
       )
     : []
-  const names = new Map(rows.map((row) => [row.id, scrub(row.name)]))
+  // Somebody who is spoken to should not be spoken of like one of the others.
+  const names = new Map(
+    rows.map(({ id, name }) => [id, scrub(name) + (id === a.user.id ? ' (the user)' : '')])
+  )
   return (id: string) => names.get(id) ?? 'somebody who left'
 }
 

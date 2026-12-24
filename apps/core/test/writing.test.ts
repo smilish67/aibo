@@ -72,7 +72,7 @@ test('Aibo writes issues and documents', { skip: process.platform === 'win32' },
       part('Social')
     )
     assert.match(lines[0], /^DR-1 Release · .* · nobody \(new\)$/)
-    assert.match(lines[1], /^DR-2 Screen · .* · 아이보 · part of DR-1 \(new\)$/)
+    assert.match(lines[1], /^DR-2 Screen · .* · 아이보 \(the user\) · part of DR-1 \(new\)$/)
     assert.equal((await all()).length, 4)
     assert.deepEqual(await names('labels'), ['design', 'login'])
     assert.deepEqual(await names('cycles'), ['Sprint 1'])
