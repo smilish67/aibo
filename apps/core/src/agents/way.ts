@@ -91,6 +91,9 @@ export type Connection = {
   prompt: (input: string, files: AgentFile[]) => Promise<'done' | 'cancelled'>
   /** Stops what it is doing. It remembers everything so far. */
   cancel: () => void
+  /** A second conversation that begins with all this one has heard and said by now, also in the middle
+   * of an answer. It has tools of its own, and the two don't hear each other. */
+  split?: (tools: AgentOptions['tools'], link: Link) => Connection
 }
 /** One kind of agent. */
 export type Way = {

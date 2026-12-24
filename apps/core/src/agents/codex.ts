@@ -322,7 +322,7 @@ export const codex: Way = {
         if (!login.account && login.requiresOpenaiAuth) throw Error('login_required')
         const { thread } = await peer.request<any>('thread/start', {
           cwd,
-          // Aibo keeps its conversations itself.
+          // Aibo keeps its conversations itself. So there is no split: this one can't be forked.
           ephemeral: true,
           model: model || null,
           // It asks before every command, and the app decides which of them the user has to answer.

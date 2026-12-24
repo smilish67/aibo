@@ -9,6 +9,8 @@ import {
   type AgentKind,
   type AgentOptions,
   type AgentUsage,
+  type Connection,
+  type Link,
   type Way
 } from './way.ts'
 
@@ -34,9 +36,26 @@ const quiet = 180_000
 const working = 20 * 60_000
 const idle = 30 * 60_000
 
-// One conversation, one process, one folder. The process stays open between
-// turns, so the agent keeps what it saw and answers without starting again.
-export function createAgentSession(options: AgentOptions) {
+export type AgentSession = {
+  ready: () => Promise<void>
+  prompt: (input: string, events: AgentEvents, files?: AgentFile[]) => Promise<Ended>
+  interrupt: () => void
+  during: <T>(answer: Promise<T>) => Promise<T>
+  close: () => void
+  /** Nothing when this kind of agent can't do it, or the conversation has not begun or is over. */
+  split: (tools?: AgentOptions['tools']) => AgentSession | undefined
+  readonly usage: AgentUsage | undefined
+  readonly busy: boolean
+  readonly closed: boolean
+}
+
+// One conversation in one folder. It stays open between turns, so the agent
+// keeps what it saw and answers without starting again.
+export function createAgentSession(options: AgentOptions): AgentSession {
+  return conversation(options, (link) => ways[options.agent].connect(options, link))
+}
+
+function conversation(options: AgentOptions, connect: (link: Link) => Connection): AgentSession {
   const lifetime = new AbortController()
   let turn: Turn | undefined
   let timer: NodeJS.Timeout | undefined
@@ -79,7 +98,7 @@ export function createAgentSession(options: AgentOptions) {
     }
   }
 
-  const connection = ways[options.agent].connect(options, {
+  const connection = connect({
     signal: lifetime.signal,
     alive: watch,
     stop,
@@ -111,7 +130,7 @@ export function createAgentSession(options: AgentOptions) {
         throw Error('unsupported_model')
       const starting = setTimeout(() => stop(Error('agent_timeout')), 45_000).unref()
       try {
-        await connection.open()
+        await Promise.race([connection.open(), gone])
       } finally {
         clearTimeout(starting)
       }
@@ -167,12 +186,22 @@ export function createAgentSession(options: AgentOptions) {
     }, 8000).unref()
   }
 
+  function split(tools?: AgentOptions['tools']) {
+    const divide = connection.split
+    if (!divide || !started || lifetime.signal.aborted) return
+    const other = conversation({ ...options, tools }, (link) => divide(tools, link))
+    // Opened at once, so that it holds what was said up to now and nothing later.
+    other.ready().catch(() => {})
+    return other
+  }
+
   return {
     ready,
     prompt,
     interrupt,
     during,
     close,
+    split,
     get usage() {
       return usage
     },
@@ -184,4 +213,3 @@ export function createAgentSession(options: AgentOptions) {
     }
   }
 }
-export type AgentSession = ReturnType<typeof createAgentSession>
