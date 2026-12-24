@@ -243,3 +243,18 @@ test('A password said to Aibo stands in no record of a day', async (t) => {
   assert.match(text, /안내 문구를 다듬어 줘/)
   assert.doesNotMatch(text, /Pine!978/)
 })
+
+test('An empty Arcadia says that it fills up by itself and offers nothing that does nothing', async (t) => {
+  const { desktop } = await fixture(t)
+  const { page } = await desktop()
+  await page.getByTestId('nav-arcadia').click()
+  const room = page.locator('.mr')
+  await expect(room.getByText('함께 일하면 여기에 쌓여요')).toBeVisible()
+  await expect(room).toContainText('매일 밤, 다음 날에도 알아 둘 것을 아이보가 골라 남겨요.')
+  await expect(room.getByRole('searchbox')).toHaveCount(0)
+  await expect(room.locator('button:disabled')).toHaveCount(0)
+  await expect(room.locator('.d-void button')).toHaveCount(0)
+  await room.getByRole('button', { name: /밤사이/ }).click()
+  await expect(room.getByRole('region', { name: '밤사이 정리한 것' })).toBeVisible()
+  await expect(room.locator('button:disabled')).toHaveCount(0)
+})
