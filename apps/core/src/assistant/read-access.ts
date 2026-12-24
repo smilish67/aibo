@@ -11,7 +11,7 @@ import { modelName } from '../agents/choice.ts'
 import { connection } from '../agents/connection.ts'
 import { scrub } from '../secrets.ts'
 import { preferencePath, profileDevice, readPreference, replacePreference } from './preferences.ts'
-import type { Emit } from './progress.ts'
+import { seat, type Emit } from './progress.ts'
 
 const category = z.enum(['channel', 'file', 'calendar'])
 export type Category = z.infer<typeof category>
@@ -54,17 +54,25 @@ export type ReadSession = {
   /** The same, called off by this signal as well. */
   until: (signal: AbortSignal) => ReadSession
 }
+/** What a question ends with. */
+type Choice = 'once' | 'allow' | false
 type Ticket = {
   owner: string
+  /** Who asked. What is said for good goes into their settings, whichever device says it. */
+  by: Actor
+  /** Those settings. */
+  settings: string
   category: Category
-  binding: string
-  finish: (allowed: boolean, binding?: string) => void
+  /** The model the question named. A yes holds for that one only. */
+  model: string
+  finish: (choice: Choice) => void
 }
 
 type Target = { provider: string | null; key: string }
 const modelKey = (p: { agent: string; model: string; host: string }) =>
   digest(JSON.stringify([p.host, p.agent, p.model]))
-const principal = (a: Actor) => digest(JSON.stringify([a.workspaceId, a.user.id, a.deviceId]))
+// Like every other question it is for the person: on their own PC it can be answered on the phone.
+const principal = (a: Actor) => digest(JSON.stringify([a.workspaceId, a.user.id, seat(a)]))
 const display = (name: string) =>
   scrub(name)
     .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
@@ -98,7 +106,12 @@ export function installReadAccess(ctx: Context) {
     if (host !== 'local') parts.push(host.replace(/^wsl:(.*)/, '$1 (WSL)'))
     return { provider: display(parts.join(' · ')), key: modelKey(pc) }
   }
-  async function state(a: Actor, change?: z.output<typeof update>) {
+  async function state(
+    a: Actor,
+    change?: { category: Category; policy: z.output<typeof policy> } & (
+      { binding: string } | { model: string }
+    )
+  ) {
     if (a.role === 'guest') fail(403, 'forbidden')
     const { provider, key } = await target(a)
     const scope = digest(JSON.stringify([a.workspaceId, a.user.id, await profileDevice(ctx, a), key]))
@@ -113,14 +126,22 @@ export function installReadAccess(ctx: Context) {
       const controls = current?.controls ?? defaults()
       let binding = digest(scope + '/' + (current?.revision ?? 'empty'))
       if (change) {
-        if (!provider || change.binding !== binding) fail(409, 'settings_changed')
+        // The settings screen changes what it showed. An answer to a question only has to be about
+        // the model the question named: other answers may have been saved meanwhile.
+        const stale = 'binding' in change ? change.binding !== binding : change.model !== key
+        if (!provider || stale) fail(409, 'settings_changed')
         controls[change.category] = change.policy
         const revision = randomUUID()
         await replacePreference(path, { scope, revision, controls })
         binding = digest(scope + '/' + revision)
       }
-      return { provider, binding, controls, key }
+      return { provider, binding, controls, key, scope }
     })
+  }
+  /** A choice for good answers the other questions of this kind as well. */
+  function settle(settings: string, category: Category, allowed: boolean) {
+    for (const ticket of waiting.values())
+      if (ticket.settings === settings && ticket.category === category) ticket.finish(allowed && 'allow')
   }
   const params = z.object({ workspaceId: Id })
   ctx.app.route({
@@ -131,11 +152,9 @@ export function installReadAccess(ctx: Context) {
       const { workspaceId } = params.parse(req.params)
       const a = await ctx.security.actor(req, workspaceId, true)
       const changed = req.method === 'PUT' ? update.parse(req.body) : undefined
-      const { provider, binding, controls } = await state(a, changed)
-      if (changed)
-        for (const ticket of waiting.values()) {
-          if (ticket.owner === principal(a) && ticket.category === changed.category) ticket.finish(false)
-        }
+      const { provider, binding, controls, scope } = await state(a, changed)
+      if (changed && changed.policy !== 'ask')
+        settle(scope, changed.category, changed.policy === 'allow')
       return { provider, binding, controls }
     }
   })
@@ -152,18 +171,16 @@ export function installReadAccess(ctx: Context) {
         ticket.finish(false)
         return { ok: true }
       }
-      const record = await state(
-        a,
-        input.decision === 'once'
-          ? undefined
-          : {
-              binding: ticket.binding,
-              category: ticket.category,
-              policy: input.decision
-            }
-      )
-      if (input.decision === 'once' && record.binding !== ticket.binding) fail(409, 'settings_changed')
-      ticket.finish(input.decision !== 'deny', record.binding)
+      const { by, category, model } = ticket
+      if (input.decision === 'once') {
+        if ((await state(by)).key !== model) fail(409, 'settings_changed')
+        ticket.finish('once')
+      } else {
+        await state(by, { category, policy: input.decision, model })
+        const allowed = input.decision === 'allow'
+        ticket.finish(allowed && 'allow')
+        settle(ticket.settings, category, allowed)
+      }
       return { ok: true }
     } catch (error) {
       ticket.finish(false)
@@ -177,6 +194,8 @@ export function installReadAccess(ctx: Context) {
     const always = new Set<Category>()
     const once = new Map<Category, Set<string>>()
     let destination: string | undefined
+    /** Questions of this request that are open, so that one thing is asked about once. */
+    const asking = new Map<string, Promise<Choice>>()
     const given = () => always.size + once.size > 0
     const at = (signal: AbortSignal): ReadSession => ({
       permit: (kind, things) => permit(signal, kind, things),
@@ -202,36 +221,44 @@ export function installReadAccess(ctx: Context) {
       const agreed = once.get(kind) ?? new Set<string>()
       const open = things.filter(({ id, room }) => !agreed.has(id) && !agreed.has(room ?? id))
       if (always.has(kind) || !open.length) return valid(signal)
-      const { binding, provider, controls, key } = await state(a)
+      const { provider, controls, key, scope } = await state(a)
       if (!provider || controls[kind] === 'deny' || (destination && destination !== key)) return false
       destination = key
       if (controls[kind] === 'allow') {
         always.add(kind)
         return true
       }
-      // One person's open questions must not use up the room for everybody's.
-      const waits = [...waiting.values()].filter((ticket) => ticket.owner === principal(a))
-      if (!emit || waits.length >= 100) return false
-      signal.throwIfAborted()
-      const id = randomUUID()
-      const choice = await new Promise<'once' | 'allow' | false>((resolve) => {
-        const abort = () => finish(false)
-        function finish(ok: boolean, next?: string) {
-          waiting.delete(id)
-          signal.removeEventListener('abort', abort)
-          emit?.({ type: 'answered', id })
-          resolve(ok ? (binding === next ? 'once' : 'allow') : false)
-        }
-        signal.addEventListener('abort', abort, { once: true })
-        waiting.set(id, { owner: principal(a), binding, category: kind, finish })
-        emit({
-          type: 'read-access',
-          id,
-          category: kind,
-          subject: display([...new Set(open.map(({ name, what }) => what ?? name))].join(', ')),
-          provider
+      const what = JSON.stringify([kind, open.map((thing) => thing.id).sort()])
+      let question = asking.get(what)
+      if (!question) {
+        // One person's open questions must not use up the room for everybody's.
+        const waits = [...waiting.values()].filter((ticket) => ticket.owner === principal(a))
+        if (!emit || waits.length >= 100) return false
+        signal.throwIfAborted()
+        const id = randomUUID()
+        question = new Promise<Choice>((resolve) => {
+          const abort = () => finish(false)
+          function finish(choice: Choice) {
+            waiting.delete(id)
+            asking.delete(what)
+            signal.removeEventListener('abort', abort)
+            emit?.({ type: 'answered', id })
+            resolve(choice)
+          }
+          signal.addEventListener('abort', abort, { once: true })
+          const owner = principal(a)
+          waiting.set(id, { owner, by: a, settings: scope, category: kind, model: key, finish })
+          emit({
+            type: 'read-access',
+            id,
+            category: kind,
+            subject: display([...new Set(open.map(({ name, what }) => what ?? name))].join(', ')),
+            provider
+          })
         })
-      })
+        asking.set(what, question)
+      }
+      const choice = await question
       if (!choice) return false
       if (choice === 'allow') always.add(kind)
       else once.set(kind, new Set([...agreed, ...open.map((thing) => thing.id)]))

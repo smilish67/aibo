@@ -242,12 +242,16 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       (a: Actor, to: string, emit: Emit): Emit =>
       (frame) => {
         emit(frame)
-        if (frame.type !== 'ask' || !phone?.on) return
-        const { id, title, detail } = frame
+        if ((frame.type !== 'ask' && frame.type !== 'read-access') || !phone?.on) return
+        const { id } = frame
+        // Whoever reads the lock screen learns no names of what is private.
+        const words =
+          frame.type === 'ask'
+            ? [frame.title, frame.detail].filter(Boolean).join('\n')
+            : tr('Show it to {model}?', { model: frame.provider.split(' · ')[0] })
         // Whoever is there answers within a moment.
         setTimeout(() => {
-          if (looking.waits(id))
-            void write(a, to, 'ask-' + id, [title, detail].filter(Boolean).join('\n'))
+          if (looking.waits(id)) void write(a, to, 'ask-' + id, words)
         }, 2500).unref()
       }
     installMentions(ctx, {

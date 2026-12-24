@@ -15,11 +15,12 @@ import { Sources } from './menu'
 import { allowNotices, noticesPossible } from './notices'
 import { ToolRow, type Tool } from './apps'
 import { TaskRow } from './scheduled'
-import { AskCard } from './stage'
-import type { Ask } from './talk'
+import { AskCard, Permit } from './stage'
+import type { Ask, Reading } from './talk'
 import { SessionRow } from './work'
 
-type Waiting = Omit<Ask, 'type'> & { projectId: string; prompt: string }
+type Question = Omit<Ask, 'type'> | (Omit<Reading, 'type'> & { kind: 'read-access' })
+type Waiting = Question & { projectId: string; prompt: string }
 type Approval = { id: string; projectId?: string; label: string; action: string }
 type Code = { id: string; label: string; approvalId: string; approvalStatus: string }
 type Agenda = { timeZone: string; items: { id: string; title: string; start: string; end: string }[] }
@@ -234,23 +235,34 @@ export function Today({
   return (
     <div className="page today">
       <Notices />
-      {asks.map((a) => (
-        <AskCard
-          key={a.id}
-          ask={a}
-          about={[nameOf(a.projectId), a.prompt].filter(Boolean).join(' · ')}
-          answer={(value) => {
-            settle(a.id)
-            void reply(a, value).then(
-              () => t.asks.reload(),
-              (e) => {
-                reopen(a.id)
-                notify(failure(e))
-              }
-            )
-          }}
-        />
-      ))}
+      {asks.map((a) => {
+        const about = [nameOf(a.projectId), a.prompt].filter(Boolean).join(' · ')
+        const send = (answered: Promise<unknown>) => {
+          settle(a.id)
+          void answered.then(
+            () => t.asks.reload(),
+            (e) => {
+              reopen(a.id)
+              notify(failure(e))
+              t.asks.reload()
+            }
+          )
+        }
+        return a.kind === 'read-access' ? (
+          <Permit
+            key={a.id}
+            about={about}
+            request={{
+              frame: { ...a, type: 'read-access' },
+              status: 'waiting',
+              decide: (decision) =>
+                send(client.request(root + '/assistant/read-access/' + a.id, post({ decision })))
+            }}
+          />
+        ) : (
+          <AskCard key={a.id} ask={a} about={about} answer={(value) => send(reply(a, value))} />
+        )
+      })}
       {pending.map((a) => (
         <div className="card ask" key={a.id} role="group" aria-label={a.label}>
           <small>

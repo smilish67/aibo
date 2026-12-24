@@ -276,9 +276,7 @@ export function installMentions(ctx: Context, parts: Parts) {
       p,
       own(viewer) {
         // It can only be answered where the answer counts.
-        const question = [...open.values()].find((frame) =>
-          frame.type === 'ask' ? seat(viewer) === seat(a) : viewer.deviceId === a.deviceId
-        )
+        const question = seat(viewer) === seat(a) ? [...open.values()][0] : undefined
         return { ...(step ? { step } : {}), ...(question ? { question } : {}) }
       },
       stop() {

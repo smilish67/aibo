@@ -271,3 +271,54 @@ test('A7: three calls of one person wait for each other, and nobody else waits f
   assert.equal((await answered(calls[2]))!.contentMd, '셋')
   await me.stop(calls[1])
 })
+
+test('R2: a choice for good answers the other open question of its kind as well', async (t) => {
+  const { room, me, answered, question, asked, policy } = await setup(t)
+  const two = async () => {
+    const calls = []
+    for (const name of ['하나', '둘']) {
+      const private_ = await room(name + ' ' + randomUUID().slice(0, 4), 'private')
+      calls.push(await me.call(private_, name + ' 정리 ' + calls.length, [say(name + ' 답')]))
+    }
+    return { calls, questions: [await question(calls[0]), await question(calls[1])] }
+  }
+  const texts = async (calls: Awaited<ReturnType<typeof me.call>>[]) =>
+    Promise.all(calls.map(async (call) => (await answered(call))?.contentMd))
+
+  const yes = await two()
+  await me.answer(yes.questions[0], 'allow')
+  assert.deepEqual(await texts(yes.calls), ['하나 답', '둘 답'])
+  await me.answer(yes.questions[1], 'once', 404)
+
+  await policy('channel', 'ask')
+  const before = asked.length
+  const no = await two()
+  await me.answer(no.questions[1], 'deny')
+  assert.deepEqual(await texts(no.calls), [undefined, undefined])
+  assert.equal(asked.length, before)
+})
+
+test('R2: a setting changed by hand settles an open question only where it decides it', async (t) => {
+  const { room, me, answered, question, policy } = await setup(t)
+  const pay = await room('연봉 이야기', 'private')
+  const call = async (words: string) => {
+    const called = await me.call(pay, words, [say('정리했어요.')])
+    return { called, asked: await question(called) }
+  }
+
+  // Another kind of reading, or asking every time, leaves the question to be answered.
+  const open = await call('정리해 줘')
+  await policy('file', 'allow')
+  await policy('channel', 'ask')
+  await me.answer(open.asked, 'once')
+  assert.equal((await answered(open.called))!.contentMd, '정리했어요.')
+
+  const allowed = await call('또 정리해 줘')
+  await policy('channel', 'allow')
+  assert.equal((await answered(allowed.called))!.contentMd, '정리했어요.')
+
+  await policy('channel', 'ask')
+  const denied = await call('다시 정리해 줘')
+  await policy('channel', 'deny')
+  assert.equal(await answered(denied.called), undefined)
+})

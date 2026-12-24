@@ -20,7 +20,7 @@ import { tr } from '@aibo/words'
 import { failure, useLatest, type Subject } from './host'
 
 export type Ask = Extract<InstructionProgress, { type: 'ask' }>
-type Reading = Extract<InstructionProgress, { type: 'read-access' }>
+export type Reading = Extract<InstructionProgress, { type: 'read-access' }>
 export type Turn = {
   id: string
   prompt: string
@@ -95,6 +95,8 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
       if (frame?.type === 'turn') {
         const { id = '', prompt = '', mine = false } = frame
         const known = now.current?.id === id ? now.current : undefined
+        // What is still open is told again. What was answered while the line was down is not.
+        if (now.current) latest.current.released(now.current.id)
         return begin({ id, prompt, mine: mine || !!known?.mine, steps: [], asks: [] })
       }
       const event = progressFrame(raw)
@@ -127,7 +129,7 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
       else if (event.type === 'answered') {
         latest.current.answered(event.id)
         change(undefined, (t) => ({ ...t, asks: t.asks.filter((a) => a.id !== event.id) }))
-      } else if (event.type === 'read-access') mine && latest.current.reading(id, event)
+      } else if (event.type === 'read-access') latest.current.reading(id, event)
       else if (event.type === 'undo') mine && latest.current.undo(event)
       else if (event.type === 'show') mine && latest.current.show(event.link)
     },

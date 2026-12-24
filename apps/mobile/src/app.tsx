@@ -362,7 +362,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
     if (!talk.turn) void voice.look()
   }, [!talk.turn, voice.look])
   // On her stage her question stands in front of her, so only what else waits is counted there.
-  const waiting = count - Number(!!talk.turn?.asks.length)
+  const waiting = count - Number(!!talk.turn?.asks.length || !!reading.requests.length)
   useNews(props, sessions.data, today.tasks.data, talk, go, notify)
 
   const [subject, about] = useState<Subject>()
