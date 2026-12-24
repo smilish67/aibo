@@ -78,6 +78,8 @@ export type LiveInput = {
   reading: ReadSession
   history: Said[]
   signal: AbortSignal
+  /** They pressed stop before it could begin. */
+  stopped?: () => boolean
   emit?: Emit
   feedback: Feedback
   ask: Ask

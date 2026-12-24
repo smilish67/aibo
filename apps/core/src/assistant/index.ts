@@ -158,6 +158,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         scope: sid,
         history: topic,
         signal,
+        stopped: control.stopped,
         emit: foregroundStream,
         feedback: playback,
         ask,
@@ -393,7 +394,10 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         if (!id) fail(400, 'invalid_action')
         return bring(req, res, actor, projectId, id)
       }
-      if (action === 'stop') return { ok: !!companion?.interrupt(sid) }
+      if (action === 'stop') {
+        turns.stop(sid)
+        return { ok: !!companion?.interrupt(sid) }
+      }
       return { ok: !!(await companion?.warm(actor, projectId, sid).catch(() => false)) }
     })
     ctx.app.get('/api/workspaces/:workspaceId/assistant/asks', async (req, res) => {

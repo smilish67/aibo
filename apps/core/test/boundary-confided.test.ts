@@ -65,7 +65,10 @@ test('R7: what was read in private is written down nowhere for as long as Aibo h
     ((await owner.api(project + '/conversation')) as { restricted: boolean }[]).map(
       (one) => one.restricted
     )
-  await ask([read, again], once)
+  // What it asks says as much as what it answers.
+  const choices = ['네', '아니요']
+  const question: Step = ['ask', { question: words + '으로 할까요?', choices }]
+  await ask([read, question, again], { ...once, reply: '네' })
   // Said once more, without looking there again.
   await ask([again])
   assert.deepEqual(await hidden(), [true, true])

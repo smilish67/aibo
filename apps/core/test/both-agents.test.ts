@@ -95,6 +95,12 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     return { ...last!.result!, asked, open: open.size }
   }
   const issues = async () => JSON.stringify(await api(project + '/issues'))
+  const question = ['ask', { question: '어느 색이 좋아요?', choices: ['파랑', '초록'] }] as [
+    string,
+    unknown
+  ]
+  /** The question that is on the screen now. */
+  const asking = async () => (await api(base + '/assistant/asks'))[0]?.id as string | undefined
   const until = async <T>(find: () => Promise<T | undefined | false>): Promise<T> => {
     for (let i = 0; i < 100; i++) {
       const value = await find()
@@ -149,10 +155,6 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     assert.deepEqual(asked, ['어느 색이 좋아요?'])
     assert.match(text, /The user answered: 초록/)
   })
-  const question = ['ask', { question: '어느 색이 좋아요?', choices: ['파랑', '초록'] }] as [
-    string,
-    unknown
-  ]
   await t.test('L3: they think it over for longer than the agent waits', async (t) => {
     const { waits } = ways[agent]
     if (waits) ways[agent].waits = 200
@@ -190,9 +192,86 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     )
     assert.match(text, /^기다리다 말았어요\.\n[^]*The user answered: 초록[^]*\n끝났어요\.$/)
   })
-  await t.test('a question of an agent that is gone leaves the screen', async () => {
+  await t.test('L3: what comes together afterwards is no more than it can take in', async (t) => {
+    const { waits } = ways[agent]
+    if (!waits) return
+    ways[agent].waits = 200
+    t.after(() => (ways[agent].waits = waits))
+    const names = ['긴 글 하나', '긴 글 둘', '긴 글 셋']
+    for (const title of names)
+      await api(project + '/documents', 'POST', {
+        title,
+        markdown: ('보고서의 한 문장이에요. '.repeat(20) + '\n\n').repeat(140)
+      })
+    const { text } = await ask(
+      [['together', [question, ...names.map((name) => ['read', { things: [name] }])]]],
+      '초록',
+      [],
+      1000
+    )
+    const { over } = JSON.parse(text.slice(text.indexOf('{"over"')).split('\n')[0])
+    assert.ok(Buffer.byteLength(over) < 210_000, String(Buffer.byteLength(over)))
+    // What is short comes whole, and each of the long ones as far as there is room.
+    assert.match(over, /The user answered: 초록/)
+    assert.equal(over.split('The rest did not fit in here.').length, 4)
+  })
+  await t.test('L2: after a stop nothing that still waited its turn is done', async () => {
+    const first = ask([
+      ['together', [question, ['write_issues', { issues: [{ title: '멈춘 뒤에 생긴 이슈' }] }]]]
+    ])
+    await until(asking)
+    await api(project + '/companion', 'POST', { action: 'stop' })
+    assert.equal((await first).text, '멈췄어요.')
+    // Time enough for one that should not come.
+    await new Promise((r) => setTimeout(r, 500))
+    assert.doesNotMatch(await issues(), /멈춘 뒤에/)
+  })
+  await t.test('L3: another voice or model leaves what is going on as it is', async () => {
+    const speak = (language: string) =>
+      api(base + '/assistant/speaking', 'PUT', { language, subtitles: 'both' })
+    const act = (action: string) => api(project + '/companion', 'POST', { action })
+    const first = ask([question, ['say', '끝났어요.']])
+    const id = await until(asking)
+    await speak('ja')
+    // The page gets ready for the next word, as it does whenever it is opened.
+    await act('warm')
+    await api(base + '/assistant/asks/' + id, 'POST', { answer: '초록' }, 204)
+    assert.match((await first).text, /The user answered: 초록[^]*끝났어요\.$/)
+    // Said in the middle of it, the next word calls it off and comes to the new one with the one before.
+    const second = ask([['write_issues', { issues: [{ title: '말투 바꾸기 전' }] }], question])
+    await until(asking)
+    await speak('ko')
+    const third = await ask([['whole', '']])
+    assert.doesNotMatch((await second).text, /연결이 끊겨서|멈췄어요/)
+    assert.match(
+      JSON.parse(third.text).whole,
+      /User: .*어느 색이[^]*went on talking[^]*had made or changed: DR-\d+ [^]*말투 바꾸기 전\.[^]*User: .*whole/
+    )
+  })
+  await t.test('one that breaks down when they cut in is followed by one that knows of it', async () => {
+    const first = ask([
+      ['write_issues', { issues: [{ title: '무너지기 전' }] }],
+      ['fragile', '']
+    ])
+    await until(async () => (await issues()).includes('무너지기 전'))
+    await new Promise((r) => setTimeout(r, 200))
+    const { whole } = JSON.parse((await ask([['whole', '']])).text)
+    assert.doesNotMatch((await first).text, /연결이 끊겨서|멈췄어요/)
+    assert.match(
+      whole,
+      /User: .*fragile[^]*went on talking[^]*changed: DR-\d+ [^]*무너지기 전\.[^]*User: .*whole/
+    )
+  })
+  await t.test('a question of an agent that is gone leaves the screen', async (t) => {
     const { text, open } = await ask([['dies', question]])
     assert.deepEqual([/^연결이 끊겨서/.test(text), open], [true, 0])
+    const { waits } = ways[agent]
+    if (!waits) return
+    // Also when its turn was over already, and they still think it over.
+    ways[agent].waits = 200
+    t.after(() => (ways[agent].waits = waits))
+    const late = await ask([['leaves', question]])
+    assert.deepEqual([/연결이 끊겨서/.test(late.text), late.open], [true, 0])
   })
   await t.test('a command that cannot be taken back, and the person says no', async () => {
     const { text, asked } = await ask([['permit', 'git push']], 'no')

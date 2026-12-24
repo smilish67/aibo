@@ -133,6 +133,53 @@ test(
   }
 )
 
+test('L2: a stop also reaches what still waits its turn', { timeout: 30000 }, async (t) => {
+  const { asked } = await standIn(t, {
+    answer: async (body) => {
+      const script = said(body).split('User: ').at(-1)!
+      if (!script.startsWith('[')) return { text: '네.' }
+      const [[name, args]] = JSON.parse(script)
+      return { calls: [{ name, args }] }
+    }
+  })
+  const [busy, over] = [gate(), gate()]
+  const { project, p, owner } = await live(t, [
+    // The first one is in the middle of something that nobody can break off.
+    async ({ security }) => {
+      const { guard } = security
+      security.guard = async (...args) => {
+        busy.open()
+        await over.wait
+        return guard(...args)
+      }
+    },
+    installWork,
+    installDesk,
+    installAssistant
+  ])
+  const ask = async (prompt: string) => {
+    const id = randomUUID()
+    const { text } = await owner.api(project + '/instructions', 'POST', { id, projectId: p, prompt })
+    return text as string
+  }
+  const first = ask(writes('하나'))
+  await busy.wait
+  const second = ask('둘')
+  await new Promise((r) => setTimeout(r, 200))
+  const third = ask('셋')
+  await new Promise((r) => setTimeout(r, 200))
+  await owner.api(project + '/companion', 'POST', { action: 'stop' })
+  over.open()
+  assert.deepEqual(await Promise.all([first, second, third]), ['…', '멈췄어요.', '멈췄어요.'])
+  assert.ok(!asked.some((body) => /User: [둘셋]/.test(said(body))))
+  // The next words count again, and it knows what was said before them.
+  assert.equal(await ask('넷'), '네.')
+  assert.match(
+    said(asked.at(-1)!),
+    /User: 둘\n[^]*pressed stop[^]*User: 셋\n[^]*pressed stop[^]*User: 넷$/
+  )
+})
+
 test('L1: nothing gets lost when one sentence follows the other', { timeout: 30000 }, async (t) => {
   const begun = gate()
   const { asked } = await standIn(t, {

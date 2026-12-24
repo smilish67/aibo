@@ -329,6 +329,14 @@ test(
       assert.equal((await issue('DR-1'))!.title, title)
     })
 
+    await t.test('one that begins anew hears as well what was taken back', async () => {
+      const said = await ask(['write_issues', { issues: [{ key: 'DR-1', title: '잠깐' }] }])
+      await undo(said.undo!.id)
+      await owner.api(base + '/assistant/speaking', 'PUT', { language: 'ja', subtitles: 'both' })
+      const { text } = await ask(['told', 0])
+      assert.match(text, /^"Project: [^]*took back with a button what you had done: 이슈 1개를 바꿨어요/)
+    })
+
     await t.test('what is handed over is looked into by Aibo itself, and leaves no card', async () => {
       const { user } = await owner.api('/api/auth/me')
       const actor = { user, workspaceId: w, role: 'owner', deviceId: owner.deviceId } as Actor

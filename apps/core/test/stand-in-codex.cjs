@@ -164,6 +164,7 @@ function serve(play) {
       assert.equal(params.threadId, threadId)
       if (method === 'turn/interrupt') {
         assert.equal(params.turnId, turn.id)
+        if (turn.fragile) process.exit(1)
         turn.stopped = true
         ok({})
         return over(turn, 'interrupted')

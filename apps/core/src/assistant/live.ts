@@ -119,6 +119,39 @@ function inTime(over: Promise<Observation>, waits: number | undefined, line: Ser
 }
 const onItsWay =
   'End your turn now with “…” alone, without another step. The app tells you how it ended, and you go on from there.'
+const cutBy = (signal: AbortSignal) => (stopped(signal) ? 'pressed stop' : 'went on talking')
+const unheard = (signal: AbortSignal) => `The user ${cutBy(signal)} before you heard this.`
+/** For a session that takes over in the middle of a request: what it was, and how far it got. */
+function leftOff({ input, touched }: Running) {
+  const made = [...new Set(touched.map((link) => link.label))].join(', ')
+  return [
+    `User: ${scrub(input.text)}`,
+    `The user ${cutBy(input.signal)} while you were at this, and you have begun anew since.${made && ` Until then you had made or changed: ${made}.`}`
+  ].join('\n\n')
+}
+
+/** An agent takes 256 KB at once. This is what the app gives it at most, in bytes. */
+const most = 200_000
+/** As many texts as there is room for. A short one stays whole, and the long ones share the rest. */
+function fitted(parts: string[], room: number) {
+  const byLength = parts
+    .map((text, i) => ({ i, bytes: Buffer.from(text) }))
+    .sort((x, y) => x.bytes.length - y.bytes.length)
+  const all = [...parts]
+  let left = room
+  for (const [n, { i, bytes }] of byLength.entries()) {
+    const share = Math.floor(left / (parts.length - n))
+    left -= Math.min(bytes.length, share)
+    if (bytes.length > share)
+      all[i] =
+        bytes
+          .subarray(0, share)
+          .toString()
+          .replace(/\uFFFD+$/, '') +
+        '\n(The rest did not fit in here. Look it up again where you need it.)'
+  }
+  return all
+}
 
 export function live(ctx: Context, know: Map<string, Skill>) {
   const researches = researchers(ctx, know.get('research')?.references.looking)
@@ -146,7 +179,9 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     for (const entry of entries.values()) drop(entry)
   })
 
-  async function enter(a: Actor, p: string, scope: string, apart?: Apart) {
+  /** The conversation as it goes on. `next` comes with the next words of the person. Without them it only
+   * gets ready. */
+  async function enter(a: Actor, p: string, scope: string, next?: LiveInput) {
     const engine = await engineFor(ctx, a)
     if (!engine) return
     const [who, set, place] = await Promise.all([
@@ -155,15 +190,21 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       workFolder(ctx, a, p)
     ])
     // Nobody hears it. What it says is read, or said again later.
-    const voice = apart ? { ...set, language: language() } : set
-    const called = !!apart?.called
+    const voice = next?.apart ? { ...set, language: language() } : set
+    const called = !!next?.apart?.called
     const identity = JSON.stringify([engine, who, voice.language, language(), place.folder, a.role])
     const existing = entries.get(scope)
-    if (existing && !existing.session.closed && existing.identity === identity) {
+    // Another voice or model counts from the next words on. What is going on ends as it began.
+    const same = existing?.identity === identity || (!next && existing?.halt)
+    if (existing && !existing.session.closed && same) {
       existing.used = Date.now()
       return { entry: existing, voice, place }
     }
-    if (existing) drop(existing)
+    const cut = existing?.running
+    if (existing) {
+      existing.halt?.abort(calledOff('next'))
+      drop(existing)
+    }
     for (const old of [...entries.values()]) if (old.session.closed) drop(old)
     for (const old of [...entries.values()].sort((x, y) => x.used - y.used))
       // One that waits for its research, or is only getting ready, is at work as well.
@@ -213,8 +254,10 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       told: false,
       seen: new Set(),
       read: new Map(),
-      undone: [],
-      elsewhere: [],
+      // It begins anew, and what the one before was not told yet still counts.
+      unsent: cut && !cut.input.news ? { text: leftOff(cut), files: [] } : existing?.unsent,
+      undone: existing?.undone ?? [],
+      elsewhere: existing?.elsewhere ?? [],
       confided: new Map()
     }
     entries.set(scope, entry)
@@ -322,11 +365,16 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       createHash('sha256')
         .update(run.input.scope + '/' + request + '/' + ++run.count)
         .digest('hex')
+    // It was called off while this one waited for its turn.
+    signal.throwIfAborted()
     const over = trace(run, name, spec, parsed.data, id)
     const before = apart?.held.length
     const observation = await activeSession(ctx, a, p)
       .then(() => keptBack(ctx, run, spec, parsed.data))
-      .then((no) => no ?? spec.run(run, parsed.data, id))
+      .then((no) => {
+        signal.throwIfAborted()
+        return no ?? spec.run(run, parsed.data, id)
+      })
       .catch((error): Observation => {
         if (signal.aborted) throw error
         const code =
@@ -468,7 +516,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
 
   // --- One request ----------------------------------------------------------
   async function start(a: InFront, p: string, input: LiveInput): Promise<LiveOutcome | undefined> {
-    const opened = await enter(a, p, input.scope, input.apart)
+    const opened = await enter(a, p, input.scope, input)
     if (!opened) return
     const { entry, voice, place } = opened
     const { signal } = input
@@ -478,6 +526,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     // What the person says now counts. A question of the request before is no longer open.
     entry.halt?.abort(calledOff('next'))
     const halt = (entry.halt = new AbortController())
+    if (input.stopped?.()) halt.abort(calledOff('stop'))
     const until = AbortSignal.any([signal, halt.signal])
     const before = entry.settled
     let settle!: () => void
@@ -492,10 +541,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         reading: noting(entry, input.id, input.reading.until(until)),
         ask: (...question) => entry.session.during(input.ask(...question))
       }
-      const outcome = await turn(a, p, now, signal, entry, voice.language, place.folder, interrupted)
-      // A question of an agent that is gone leaves the screen. Nobody would do anything with the answer.
-      if (outcome.failed) halt.abort(calledOff('next'))
-      return outcome
+      return await turn(a, p, now, signal, entry, voice.language, place.folder, interrupted)
     } finally {
       if (entry.halt === halt) entry.halt = undefined
       settle()
@@ -815,10 +861,6 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           return answer === 'yes'
         }
       }
-      const unheard = () =>
-        stopped(input.signal)
-          ? 'The user pressed stop before you heard this.'
-          : 'The user went on talking before you heard this.'
       const tell = async (text: string, files: Handed[] = []): Promise<Ended> => {
         const ended = input.signal.aborted ? 'unsent' : await entry.session.prompt(text, events, files)
         if (ended === 'unsent') return ended
@@ -836,14 +878,14 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           parts.push([name + ':', ...end.words].join('\n'))
           files.push(...end.files)
         }
-        parts.unshift('App notice: what you could not wait for is over.')
+        const over = ['App notice: what you could not wait for is over.', ...fitted(parts, most)]
         if (ended === 'done') {
           if (!worded(segment)) segment = ''
           run.segment(false)
-          const next = await tell([...parts, 'Go on from there.'].join('\n\n'), files)
+          const next = await tell([...over, 'Go on from there.'].join('\n\n'), files)
           if (next !== 'unsent') return next
         }
-        entry.unsent = { text: [...parts, unheard()].join('\n\n'), files }
+        entry.unsent = { text: [...over, unheard(input.signal)].join('\n\n'), files }
         return 'cancelled'
       }
       // Somebody who says one thing after the other is quicker than it can begin. What did not reach it
@@ -852,15 +894,15 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       entry.unsent = undefined
       entry.told = true
       if (missed) {
-        // An agent takes 256 KB at once, and what was said last counts most.
-        const room = Math.max(200_000 - Buffer.byteLength(parts.join('\n\n')), 1)
+        // What was said last counts most.
+        const room = Math.max(most - Buffer.byteLength(parts.join('\n\n')), 1)
         parts.unshift(Buffer.from(missed.text).subarray(-room).toString())
         files.push(...missed.files.filter((f) => !files.some((x) => x.card === f.card)))
       }
       let ended = await tell(parts.join('\n\n'), files)
       if (ended === 'unsent') {
         // The app tells its news again by itself.
-        const left = input.news ? parts.slice(0, -1) : [...parts, unheard()]
+        const left = input.news ? parts.slice(0, -1) : [...parts, unheard(input.signal)]
         entry.unsent = { text: left.join('\n\n'), files }
       }
       // Once in a while a model says what it sets about and leaves it at that. Nobody should have to
@@ -905,8 +947,18 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       return await close(ended === 'done' ? 'done' : input.signal.aborted ? 'cut' : 'stopped')
     } catch (error) {
       run.segment(false)
-      work.finish(false)
       signal.throwIfAborted()
+      if (input.signal.aborted) {
+        // It was called off anyway. The next words begin a new session, which hears of these.
+        entry.session.close()
+        if (!input.news) entry.unsent = { text: leftOff(run), files: [] }
+        return await close(stopped(input.signal) ? 'stopped' : 'cut')
+      }
+      // The agent is gone. Nobody would do anything with the answer to a question of its, and a tool
+      // that is in the middle of something still says what came of it.
+      entry.halt?.abort(calledOff('next'))
+      await run.pending.catch(() => {})
+      work.finish(false)
       drop(entry)
       const plain = input.news?.plain
       if (plain) {
@@ -993,6 +1045,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         .map((s) => s.label)
         .slice(0, 5)
       const secret = await secretly(run)
+      const hidden = !!input.news?.secret || !!secret
       const place = apart?.called?.room
       // The conversation beside this one goes on, and knows of it.
       if (apart && place && state === 'done' && !secret)
@@ -1014,10 +1067,11 @@ ${fresh.map(([, text]) => text).join('\n')}`)
                   })
                 : noted('asked', one(input.text).slice(0, 1200)),
               ...(place ? [tr('- Called in {place}', { place })] : []),
-              ...(input.news?.secret || secret || answer.text === '…'
+              ...(hidden || answer.text === '…'
                 ? []
                 : [tr('- Answer: {text}', { text: one(answer.text).slice(0, 1200) })]),
-              ...run.chosen.map((choice) => noted('chose', one(choice).slice(0, 400))),
+              // What it asked can say as much as what it answered.
+              ...(hidden ? [] : run.chosen.map((choice) => noted('chose', one(choice).slice(0, 400)))),
               ...(interrupted ? [tr('- Cut in while something else was going on')] : []),
               ...(state === 'stopped' ? [tr('- Stopped halfway')] : []),
               ...(made.length ? [tr('- Made: {made}', { made: made.join(', ') })] : []),

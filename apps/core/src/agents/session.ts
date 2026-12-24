@@ -62,12 +62,17 @@ export function createAgentSession(options: AgentOptions) {
     timer = setTimeout(() => (turn ? stop(Error('agent_timeout')) : close()), limit)
     timer.unref()
   }
+  /** Nobody can do anything with an answer once the agent is gone. */
+  const gone = new Promise<never>((_, reject) =>
+    lifetime.signal.addEventListener('abort', () => reject(lifetime.signal.reason as Error))
+  )
+  gone.catch(() => {})
   /** Somebody is asked, by the agent or by a tool the app lends it. They may take their time. */
   async function during<T>(answer: Promise<T>) {
     asking++
     watch()
     try {
-      return await answer
+      return await Promise.race([answer, gone])
     } finally {
       asking--
       watch()

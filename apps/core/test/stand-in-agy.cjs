@@ -59,6 +59,7 @@ function serve(play) {
       const ok = (result) => send({ id, result })
       if (!method) return answers.get(id)?.(result.outcome.optionId)
       if (method === 'session/cancel') {
+        if (turn.fragile) process.exit(1)
         turn.stopped = true
         return send({ id: held, result: { stopReason: 'cancelled' } })
       }
