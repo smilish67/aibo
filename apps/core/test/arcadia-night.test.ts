@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { evidence, noted, quoted, strength } from '../src/arcadia/journal.ts'
+import { entriesIn, evidence, noted, quoted, strength, theirs } from '../src/arcadia/journal.ts'
 import { decode, encode, inFront, type NoteInput } from '../src/arcadia/note.ts'
 import { search } from '../src/arcadia/search.ts'
 import { vault } from '../src/arcadia/vault.ts'
@@ -545,4 +545,20 @@ test('M2: a byte order mark changes nothing about what a page is', async (t) => 
   await writeFile(file, '\uFEFF' + (await readFile(file, 'utf8')))
   const [page] = await memory.list()
   assert.deepEqual([page.body, page.guess, page.confirmed, page.projectId], ['짧게.', true, false, 'p1'])
+})
+
+test('M3: a quote is a whole thing they said, or enough of one to be no chance', () => {
+  assert(quoted('네', ['네']))
+  assert(quoted('네, 영어로 해요.', ['아니. 네, 영어로 해요. 그리고 짧게.']))
+  assert(quoted('Yes.', ['Sure thing. Yes.']))
+  assert(!quoted('o', ['how is it going']))
+  assert(!quoted('the', ['move the deadline to May']))
+  assert(!quoted('영어로', ['네, 영어로 해요.']))
+  assert(quoted('the deadline', ['move the deadline to May']))
+  const [entry] = entriesIn(
+    '2032-03-01',
+    '## 10:00 달맞이\n' +
+      noted('chose', 'Shall we drop Kakao login? → No, keep it (the others: Drop Kakao login)')
+  )
+  assert.deepEqual(theirs(entry), ['No, keep it'])
 })

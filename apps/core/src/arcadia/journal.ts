@@ -53,6 +53,17 @@ const own = ({ text }: Entry) =>
 /** The words of the person themself: what they asked for and what they chose. */
 export const said = (entry: Entry) =>
   own(entry).flatMap(([mark, text]) => (mark === 'asked' || mark === 'chose' ? [text] : []))
+/** Of the line “question → answer (the others: a / b)” only the answer is what they said. */
+export function answerIn(line: string) {
+  const [asked] = line.split(' (the')
+  const at = asked.lastIndexOf(' → ')
+  return at < 0 ? asked : asked.slice(at + 3)
+}
+/** What they said in so many words: none of what Aibo asked them or what they turned down. */
+export const theirs = (entry: Entry) =>
+  own(entry).flatMap(([mark, text]) =>
+    mark === 'asked' ? [text] : mark === 'chose' ? [answerIn(text)] : []
+  )
 /** Where something stands in the journal, and what it says there. Evidence is kept like this. */
 export const evidence = ({ day, time }: Pick<Entry, 'day' | 'time'>, text: string) =>
   `${day} ${time} ${cut(text, 260)}`
@@ -85,13 +96,23 @@ const bare = (text: string) =>
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '')
-/** Whether these words really stand in one of the texts. A slip in copying is forgiven, a paraphrase
- * is not. */
+const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+/** A letter of Chinese, Japanese or Korean says about as much as two others. */
+const weight = (text: string) =>
+  Array.from(text).reduce(
+    (sum, letter) => sum + (/[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u.test(letter) ? 2 : 1),
+    0
+  )
+/** Whether these words really stand in one of the texts: a whole utterance or sentence, or enough of
+ * one to be no chance. A slip in copying is forgiven, a paraphrase is not. */
 export function quoted(quote: string, texts: string[]) {
   const wanted = bare(quote)
   if (!wanted) return false
   const pairs = grams(quote)
   return texts.some((text) => {
+    const whole = [text, ...Array.from(sentences.segment(text), ({ segment }) => segment)]
+    if (whole.some((one) => bare(one) === wanted)) return true
+    if (weight(wanted) < 8) return false
     if (bare(text).includes(wanted)) return true
     const there = new Set(grams(text))
     return pairs.length >= 6 && pairs.filter((pair) => there.has(pair)).length >= pairs.length * 0.85

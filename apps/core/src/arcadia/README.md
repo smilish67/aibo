@@ -38,7 +38,7 @@ Guests have none.
 - A title is one page. Where another project has it, the new page carries the name of its own project,
   and both stay.
 - A memory points at the entries it rests on. A decision or a taste that was said needs words the person
-  really said. Without them it is a guess, and a guess is followed only once it showed in three
+  really said: a whole phrase or sentence, or the answer they gave. Without them it is a guess, and a guess is followed only once it showed in three
   different things.
 - What the person confirmed only the person changes. A night can ask about it, once.
 - Nothing is lost: the version before, what was put away and what was forgotten are kept as files. What

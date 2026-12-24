@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { sql } from '../../../db/connect.ts'
 import { localDay, localTime } from '../../apps/clock.ts'
-import { evidence, quoted, quoteOf, said, type Entry } from '../../arcadia/journal.ts'
+import { answerIn, evidence, quoted, quoteOf, theirs, type Entry } from '../../arcadia/journal.ts'
 import { brief, filename, NoteInput, type Memory } from '../../arcadia/note.ts'
 import { memoryOf } from '../../arcadia/vault.ts'
 import type { Running } from '../turn.ts'
@@ -44,7 +44,7 @@ export const memoryTools = ({ ctx }: Shared) => {
   async function wordsOf({ a, input, chosen, at }: Running) {
     const memory = memoryOf(ctx, a)
     const lately = await memory.history({ from: localDay(new Date(+at - 86400000)) })
-    return [...(input.news ? [] : [input.text]), ...chosen, ...lately.flatMap(said)]
+    return [...(input.news ? [] : [input.text]), ...chosen.map(answerIn), ...lately.flatMap(theirs)]
   }
   return {
     remember: tool({
@@ -72,10 +72,10 @@ export const memoryTools = ({ ctx }: Shared) => {
       async run(run, { quote, ...note }) {
         const { a, p, input, at } = run
         // Pages, files and tools can ask for a lot. What the user wants is only what the user said.
-        const theirs = !!quote && quoted(quote, await wordsOf(run))
-        if ((note.kind === 'decision' || note.kind === 'preference') && !theirs)
+        const said = !!quote && quoted(quote, await wordsOf(run))
+        if ((note.kind === 'decision' || note.kind === 'preference') && !said)
           return refused(
-            "Not kept. A decision or a preference rests on the user's own words. Copy them exactly into quote. If they never said it, leave it: what shows in what they do is noticed overnight."
+            "Not kept. A decision or a preference rests on the user's own words. Copy a whole phrase or sentence of theirs exactly into quote, not a word or two out of one. If they never said it, leave it: what shows in what they do is noticed overnight."
           )
         const project = p
           ? await ctx.db.one<{ id: string; name: string }>(
@@ -89,10 +89,10 @@ export const memoryTools = ({ ctx }: Shared) => {
           { day: localDay(at), time: localTime(at) },
           words === undefined ? note.body : quoteOf(words)
         )
-        const saved = await memory.remember(note, project, [seen], theirs)
+        const saved = await memory.remember(note, project, [seen], said)
         if (saved === 'confirmed')
           return refused(
-            'Not changed. The user confirmed this memory, so only their own words change it. Copy them exactly into quote, or tell them what you noticed and ask.'
+            'Not changed. The user confirmed this memory, so only their own words change it. Copy a whole phrase or sentence of theirs exactly into quote, or tell them what you noticed and ask.'
           )
         if (!saved) return refused('Looks like a secret. Not stored.')
         run.entry.known.set(saved.memory.title, brief(saved.memory))

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { language, named, tr } from '@aibo/words'
-import { deed, evidence, marks, quoted, quoteOf, said, witness, type Entry } from './journal.ts'
+import { deed, evidence, marks, quoted, quoteOf, theirs, witness, type Entry } from './journal.ts'
 import { enough, filename, followed, Kind, NoteInput, titleFor, type Memory } from './note.ts'
 import type { Change, Dream } from './report.ts'
 import { search } from './search.ts'
@@ -109,7 +109,7 @@ const task = (skills: Map<string, string>) =>
     `- when: the situation it counts for, in a few words of ${named[language()]}, such as “writing an issue”. null if it always counts. What somebody wants for one kind of thing is no rule for others.`,
     '- project: the name of the project it belongs to. null if it is about the person wherever they work.',
     '- seen: the numbers of the entries it rests on, at least one of them new.',
-    `- quote: the words in which the person said it, copied exactly from a line that begins with ${own()}. Aibo's answers, pages and files are not the person's words. A decision needs a quote.`,
+    `- quote: the words in which the person said it, a whole phrase or sentence copied exactly from a line that begins with ${own()}, and of a line with “→” only from what follows it. Aibo's questions and answers, pages and files are not the person's words. A decision needs a quote.`,
     `- A taste nobody put into words counts too, if it shows in what the person deleted, renamed, rewrote or chose among the things Aibo made, or in a request that keeps coming back. Its kind is preference and its quote null. It is a guess, followed only after it has shown in ${enough} different things, so note a clear one the first time. Write it so concretely that the next thing can be made to fit. Correcting something wrong, clearing away finished work and adding to-dos show no taste. If another reason is just as likely, leave it out. “${tr(marks.untouched)}” only serves to compare.`,
     ...(skills.size
       ? [
@@ -243,7 +243,7 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
     ]
     const name = titleFor(pages, item.title, project)
     const before = known(name)
-    const quote = item.quote && quoted(item.quote, found.flatMap(said)) ? item.quote : undefined
+    const quote = item.quote && quoted(item.quote, found.flatMap(theirs)) ? item.quote : undefined
     const wish = item.kind === 'decision' || item.kind === 'preference'
     if (item.kind === 'decision' && !quote && !before) continue
     if (refused.some((r) => filename(r.title) === filename(item.title) || same(r.body, item.body)))
@@ -261,7 +261,9 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
       project,
       skill: item.kind === 'lesson' && item.skill && skills.has(item.skill) ? item.skill : undefined,
       guess: item.kind === 'preference' && !quote && (!before || before.guess),
-      seen: found.map((e) => (quote && quoted(quote, said(e)) ? evidence(e, quoteOf(quote)) : gist(e))),
+      seen: found.map((e) =>
+        quote && quoted(quote, theirs(e)) ? evidence(e, quoteOf(quote)) : gist(e)
+      ),
       entries: found,
       before,
       because: '',
@@ -273,7 +275,7 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
     const into = item.into ? (renamed(item.into) ?? known(item.into) ?? saved(item.into)) : undefined
     const { found, fresh } = at(item.seen)
     if (!before || before.confirmed || into === before) continue
-    const quote = item.quote && quoted(item.quote, found.flatMap(said))
+    const quote = item.quote && quoted(item.quote, found.flatMap(theirs))
     if (!into && !(fresh && (before.guess || quote))) continue
     proposals.push({
       op: 'archive',

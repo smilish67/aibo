@@ -56,6 +56,19 @@ async function setup(t: TestContext) {
         prompt: JSON.stringify(steps)
       })
     ).text as string
+  /** The same, with the steps written so that their words do not stand in the request as well. */
+  const unsaid = async (...steps: [string, unknown][]) =>
+    (
+      await owner.api(project + '/instructions', 'POST', {
+        id: randomUUID(),
+        projectId: p,
+        blockIds: [],
+        prompt: JSON.stringify(steps).replace(
+          /[가-힣]/g,
+          (letter) => '\\u' + letter.charCodeAt(0).toString(16)
+        )
+      })
+    ).text as string
   /** What somebody said that day, and the night after it. */
   let minute = 0
   const night = async (propose: Script['propose'], meanwhile?: Script['meanwhile']) => {
@@ -75,7 +88,20 @@ async function setup(t: TestContext) {
     assert.equal([200, 409].includes(response.statusCode), true)
     return response.statusCode
   }
-  return { memory, night, goesBy, attempt, ask, path, api: owner.api, db, p, w, user: owner.userId }
+  return {
+    memory,
+    night,
+    goesBy,
+    attempt,
+    ask,
+    unsaid,
+    path,
+    api: owner.api,
+    db,
+    p,
+    w,
+    user: owner.userId
+  }
 }
 
 test('M1: reopening an empty vault cannot bring back an imported rule the person forgot', async (t) => {
@@ -260,4 +286,28 @@ test('M1: the question about a guess goes when the guess does, and a yes brings 
   assert.deepEqual(await api(path + '/question'), {})
   await api(path + '/question', 'POST', { date, decision: 'accept' }, 409)
   assert.deepEqual(await memory.list(), [])
+})
+
+test('M3: the choice the person turned down and one letter are not their words', async (t) => {
+  const { memory, unsaid } = await setup(t)
+  const rule = {
+    title: '로그인',
+    kind: 'decision' as const,
+    body: '카카오 로그인은 남겨 둔다.',
+    everywhere: true
+  }
+  await memory.save(rule, undefined, { confirmed: true })
+  const chose = noted(
+    'chose',
+    '카카오 로그인을 뺄까요? → 아니요, 남겨요 (the others: 카카오 로그인을 빼요)'
+  )
+  await memory.journal(localDay(new Date()), '## 00:01 봄\n' + chose)
+  for (const quote of ['카카오 로그인을 빼요', '카카오 로그인을 뺄까요', '요'])
+    assert.match(
+      await unsaid(['remember', { ...rule, body: '카카오 로그인을 뺀다.', quote }]),
+      /Not kept/
+    )
+  assert.equal((await memory.list())[0].body, rule.body)
+  await unsaid(['remember', { ...rule, body: '카카오 로그인은 둔다.', quote: '아니요, 남겨요' }])
+  assert.equal((await memory.list())[0].body, '카카오 로그인은 둔다.')
 })
