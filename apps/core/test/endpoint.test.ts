@@ -354,3 +354,145 @@ test('a model that never stops calling ends with an error', async (t) => {
   await assert.rejects(say(session(t, tools), '해 줘'), /too_many_steps/)
   assert.equal(asked.length, 60)
 })
+
+/** A conversation that has begun, and what splits off from it. */
+async function begun(t: TestContext, tools?: { url: string; token: string }) {
+  const agent = session(t, tools)
+  await agent.ready()
+  return agent
+}
+function split(t: TestContext, agent: AgentSession, tools?: { url: string; token: string }) {
+  const other = agent.split(tools)!
+  t.after(other.close)
+  return other
+}
+const users = (messages: Message[]) =>
+  messages.filter((message) => message.role === 'user').map((message) => message.content)
+
+test('a split-off conversation knows what was said, and answers while the first is in a call', async (t) => {
+  let release!: (answer: string) => void
+  let called!: () => void
+  const calling = new Promise<void>((resolve) => (called = resolve))
+  const first = await door(t, () => {
+    called()
+    return new Promise<string>((resolve) => (release = resolve))
+  })
+  const second = await door(t, () => 'seen')
+  const { asked } = await standIn(t, {
+    answer({ messages }) {
+      const { content, role } = messages.at(-1)!
+      if (content === 'work') return { calls: [look({ by: 'first' }, ''), look({ by: 'first' }, '')] }
+      if (role === 'user' && content === 'look') return { calls: [look({ by: 'second' }, '')] }
+      return { text: '네.' }
+    }
+  })
+  const agent = await begun(t, first.tools)
+  await say(agent, 'remember')
+  const working = say(agent, 'work')
+  await calling
+  const other = split(t, agent, second.tools)
+  assert.equal((await say(other, 'look')).said, '네.')
+  assert.ok(agent.busy)
+  assert.deepEqual(second.calls, [{ name: 'look', arguments: { by: 'second' } }])
+  assert.equal(first.calls.length, 1)
+
+  const copy = asked.at(-1)!.messages
+  whole(copy)
+  assert.deepEqual(users(copy), ['remember', 'work', 'look'])
+  assert.deepEqual(
+    tooled(copy).map((message) => message.content),
+    ['It goes on in this conversation.', 'It goes on in this conversation.', 'seen']
+  )
+  assert.equal(new Set(tooled(copy).map((message) => message.tool_call_id)).size, 3)
+
+  release('done at last')
+  await calling
+  while (first.calls.length < 2) await new Promise((resolve) => setImmediate(resolve))
+  release('done at last')
+  assert.equal((await working).ended, 'done')
+  const own = asked.at(-1)!.messages
+  assert.deepEqual(users(own), ['remember', 'work'])
+  assert.deepEqual(
+    tooled(own).map((message) => message.content),
+    ['done at last', 'done at last']
+  )
+  await say(other, 'again')
+  assert.deepEqual(users(asked.at(-1)!.messages), ['remember', 'work', 'look', 'again'])
+})
+
+test('it splits off with what it has said so far, and a stop of one leaves the other', async (t) => {
+  const open: ServerResponse[] = []
+  const { asked } = await standIn(t, {
+    answer({ messages }, response) {
+      if (!messages.at(-1)!.content!.startsWith('talk')) return { text: '네.' }
+      open.push(response)
+      response.write(delta({ content: '절반만' }))
+    }
+  })
+  for (const stopFirst of [true, false]) {
+    const agent = await begun(t)
+    let heard!: () => void
+    const word = () => new Promise<void>((resolve) => (heard = resolve))
+    const events = { text: () => heard(), step() {}, permission: async () => false }
+    let spoke = word()
+    const one = agent.prompt('talk', events)
+    await spoke
+    const other = split(t, agent)
+    await other.ready()
+    spoke = word()
+    const two = other.prompt('talk too', events)
+    await spoke
+    assert.deepEqual(
+      asked.at(-1)!.messages.map((message) => message.content),
+      ['You are Aibo.', 'talk', '절반만', 'talk too']
+    )
+    const [stopped, left] = stopFirst ? [agent, other] : [other, agent]
+    const [ending, going] = stopFirst ? [one, two] : [two, one]
+    stopped.interrupt()
+    assert.equal(await ending, 'cancelled')
+    assert.ok(left.busy)
+    open.at(stopFirst ? -1 : -2)!.end(delta({}, 'stop'))
+    assert.equal(await going, 'done')
+  }
+})
+
+test('closing one, or making room in it, changes nothing in the other', async (t) => {
+  const { tools } = await door(t, () => 'x'.repeat(20_000))
+  let refuse = false
+  const { asked } = await standIn(t, {
+    answer({ messages }, response) {
+      const { content, role } = messages.at(-1)!
+      if (role === 'user' && content === 'one') return { calls: [look()] }
+      if (refuse) {
+        refuse = false
+        response.writeHead(400).end(JSON.stringify({ error: { code: 'context_length_exceeded' } }))
+        return
+      }
+      return { text: '네.' }
+    }
+  })
+  const agent = await begun(t, tools)
+  await say(agent, 'one')
+  const other = split(t, agent)
+  refuse = true
+  await say(agent, 'two')
+  assert.ok(answersOf(asked.at(-1)!)[0] < 4100)
+  agent.close()
+  await say(other, 'three')
+  assert.deepEqual(answersOf(asked.at(-1)!), [20_000])
+  assert.deepEqual(users(asked.at(-1)!.messages), ['one', 'three'])
+})
+
+test('a new conversation whose tools do not answer fails, and the first goes on', async (t) => {
+  const deaf = createServer((_, response) => response.end('{}'))
+  deaf.listen(0, '127.0.0.1')
+  await once(deaf, 'listening')
+  t.after(() => deaf.close())
+  const { port } = deaf.address() as { port: number }
+  await standIn(t)
+  const agent = await begun(t)
+  const other = split(t, agent, { url: `http://127.0.0.1:${port}/`, token: 'x' })
+  await assert.rejects(say(other, 'hello'), /agent_unavailable/)
+  assert.ok(other.closed)
+  assert.equal((await say(agent, 'hello')).said, '네.')
+})
