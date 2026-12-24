@@ -338,6 +338,7 @@ test('View · what somebody enters is kept by itself, here and on the other devi
   const there = { ...now, notes: [note('three'), note('phone')] }
   await page.evaluate((there) => {
     window.kept = there
+    window.moved = true
     document.querySelectorAll('.rows button')[2].click()
   }, there)
   await change([])
