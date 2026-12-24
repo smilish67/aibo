@@ -103,6 +103,12 @@ export function vault(dataRoot: string, scope: Scope) {
     return rows.filter((row): row is Memory => !!row)
   }
   const named = async (title: string) => (await all()).find((m) => m.title === filename(title))
+  /** Whether it would say something else, or count somewhere else. */
+  const changes = (known: Memory, input: NoteInput, projectId?: string) =>
+    bare(known.body) !== bare(input.body) ||
+    known.kind !== input.kind ||
+    (known.when ?? '') !== (input.when ?? '') ||
+    known.projectId !== projectId
   async function retire(title: string, refused = false) {
     const path = at('notes', filename(title) + '.md')
     const file = await load(path)
@@ -136,7 +142,9 @@ export function vault(dataRoot: string, scope: Scope) {
       skill: skill ?? previous?.skill,
       created: previous?.created ?? now,
       updated: now,
-      confirmed: !guess && (!!confirmed || !!previous?.confirmed),
+      // Their yes was for what it said then.
+      confirmed:
+        !guess && (!!confirmed || (!!previous?.confirmed && !changes(previous, input, owner?.id))),
       guess,
       checked: !!confirmed || !!checked,
       seen: [...new Set([...(previous?.seen ?? []), ...seen])].sort().slice(-kept),
@@ -219,6 +227,15 @@ export function vault(dataRoot: string, scope: Scope) {
     /** Somebody said or wrote this. */
     save: (input: NoteInput, project?: Home, backing: Backing = {}) =>
       exclusive(() => put(input, project, backing)),
+    /** Aibo keeps something during a conversation. What the person confirmed changes only where their
+     * own words say so. */
+    remember: (input: NoteInput, project: Home | undefined, seen: string[], theirs: boolean) =>
+      exclusive(async () => {
+        const known = await named(input.title)
+        const projectId = input.everywhere ? undefined : project?.id
+        if (!theirs && known?.confirmed && changes(known, input, projectId)) return 'confirmed' as const
+        return put(input, project, { seen })
+      }),
     /** Something nobody said. What was seen again makes it stronger. */
     guess: (input: NoteInput, project: Home | undefined, seen: string[], backing: Backing = {}) =>
       exclusive(async () => {

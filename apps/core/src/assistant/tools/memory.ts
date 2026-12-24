@@ -66,16 +66,14 @@ export const memoryTools = ({ ctx }: Shared) => {
           .max(600)
           .optional()
           .describe(
-            "Needed for a decision or a preference: the user's own words it rests on, copied exactly"
+            "Needed for a decision, a preference and for changing what the user confirmed: the user's own words it rests on, copied exactly"
           )
       }),
       async run(run, { quote, ...note }) {
         const { a, p, input, at } = run
         // Pages, files and tools can ask for a lot. What the user wants is only what the user said.
-        if (
-          (note.kind === 'decision' || note.kind === 'preference') &&
-          !(quote && quoted(quote, await wordsOf(run)))
-        )
+        const theirs = !!quote && quoted(quote, await wordsOf(run))
+        if ((note.kind === 'decision' || note.kind === 'preference') && !theirs)
           return refused(
             "Not kept. A decision or a preference rests on the user's own words. Copy them exactly into quote. If they never said it, leave it: what shows in what they do is noticed overnight."
           )
@@ -85,9 +83,17 @@ export const memoryTools = ({ ctx }: Shared) => {
             )
           : undefined
         const memory = memoryOf(ctx, a)
-        const saved = await memory.save(note, project, {
-          seen: [evidence({ day: localDay(at), time: localTime(at) }, quoteOf(quote ?? input.text))]
-        })
+        // What the app says by itself are no words of the user.
+        const words = quote ?? (input.news ? undefined : input.text)
+        const seen = evidence(
+          { day: localDay(at), time: localTime(at) },
+          words === undefined ? note.body : quoteOf(words)
+        )
+        const saved = await memory.remember(note, project, [seen], theirs)
+        if (saved === 'confirmed')
+          return refused(
+            'Not changed. The user confirmed this memory, so only their own words change it. Copy them exactly into quote, or tell them what you noticed and ask.'
+          )
         if (!saved) return refused('Looks like a secret. Not stored.')
         run.entry.known.set(saved.memory.title, brief(saved.memory))
         return { status: 'result', message: saved.previous ? 'Memory corrected.' : 'Remembered.' }

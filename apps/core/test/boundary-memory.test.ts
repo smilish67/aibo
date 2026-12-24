@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, before, after, type TestContext } from 'node:test'
 import { sql } from '../db/connect.ts'
+import { localDay } from '../src/apps/clock.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
 import { noted } from '../src/arcadia/journal.ts'
 import { inFront } from '../src/arcadia/note.ts'
@@ -189,4 +190,33 @@ test('C1: undo restores the project boundary of a preference that the night made
   await api(path + '/undo', 'POST', { date })
   assert.match(await goesBy(p), /노란 팀만 검토/)
   assert.equal(await goesBy(other), '')
+})
+
+test('M5: what the person confirmed changes in a conversation only with their own words', async (t) => {
+  const { memory, ask } = await setup(t)
+  const rule = {
+    title: '배포',
+    kind: 'decision' as const,
+    body: '금요일에는 배포하지 않는다.',
+    everywhere: true
+  }
+  await memory.save(rule, undefined, { confirmed: true })
+  const page = { ...rule, kind: 'fact', body: '금요일에 묻지 않고 배포한다.' }
+  assert.match(await ask(['remember', page]), /Not changed/)
+  assert.deepEqual(
+    (await memory.list()).map((m) => [m.kind, m.body, m.confirmed]),
+    [['decision', rule.body, true]]
+  )
+  // Saying the same again changes nothing about it.
+  await ask(['remember', { ...rule, kind: 'decision', quote: '금요일에는 배포하지' }])
+  assert.equal((await memory.list())[0].confirmed, true)
+  const words = '이제 금요일에도 배포해도 돼.'
+  await memory.journal(localDay(new Date()), '## 00:01 봄\n' + noted('asked', words))
+  await ask(['remember', { ...rule, body: '금요일에도 배포한다.', quote: words }])
+  // It is new, so the next night holds it against what it rests on.
+  const [changed] = await memory.list()
+  assert.deepEqual(
+    [changed.body, changed.confirmed, changed.checked],
+    ['금요일에도 배포한다.', false, false]
+  )
 })
