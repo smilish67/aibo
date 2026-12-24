@@ -389,6 +389,8 @@ export function App(props: ShellProps & { pc?: boolean }) {
   useLetters((to) => {
     const [kind, id = ''] = to.split('/')
     if (kind === 'work') return go('work', { at: 'session', id })
+    // Called in a channel, Aibo asks and answers there.
+    if (kind === 'thread') return push({ at: 'channels', thread: id })
     if (kind !== 'aibo') return
     if (projects.some((p) => p.id === id) && id !== projectId) selectProject(id)
     go('aibo')

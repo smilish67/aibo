@@ -2,6 +2,7 @@
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Mapped entry boundaries, arrival counts and jump-to-latest behavior to cursor pages and DOM scrolling.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ChannelTimeline.tsx
+ * 2026-12-24: Carry what Aibo is at, what it can take back and the things it names. Send at once.
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -9,11 +10,34 @@ import { flushSync } from 'react-dom'
 import type { Message, Channel } from '@aibo/protocol'
 import type { IssueLink, IssueLinks } from './chat/issue-link.tsx'
 import type { Transfers } from './chat/transfers.ts'
-import type { Reading } from './chat/reading.tsx'
 import { type Props, type Work } from './shared.tsx'
 
 export type FileInfo = { id: string; filename: string; mimeType: string; sizeBytes: number }
+/** What Aibo asks of the one who called it, before it goes on. */
+export type Question =
+  | {
+      type: 'ask'
+      id: string
+      kind: 'permission' | 'question'
+      title: string
+      detail?: string
+      code?: true
+      quote?: true
+      options: { id: string; label: string }[]
+    }
+  | {
+      type: 'read-access'
+      id: string
+      category: 'channel' | 'file' | 'calendar'
+      provider: string
+      subject: string
+    }
+/** Words in a message that stand for a thing of the app. */
+export type Named = { text: string; kind: 'issue' | 'document'; id: string; projectId: string }
 export type Row = Message & {
+  answering?: { mine?: true; step?: string; question?: Question }
+  undo?: { id: string; text: string }
+  names?: Named[]
   linkedIssue?: IssueLink
   replyCount: number
   reactions: { emoji: string; userId: string }[]
@@ -24,7 +48,6 @@ export type Row = Message & {
   replyToId?: string | null
   sharedToChannel?: boolean
   inviteIds?: string[]
-  reading?: Reading
   targetProject?: string
   participants?: { author: string; at: string }[]
   quote?: { authorId: string; excerpt: string }
@@ -150,7 +173,6 @@ export function useFeed({
   const [entry] = useState(() => ({ at: room.lastReadAt, count: room.unreadCount }))
   const [jump, showJump] = useState(false)
   const [newCount, count] = useState(0)
-  const [waiting, setWaiting] = useState(new Set<string>())
   const [attempt, again] = useState(0)
   // A deep-linked reply can predate the whole loaded window. Only a history
   // response moves its lower bound, even if a socket event arrives mid-page.
@@ -414,10 +436,6 @@ export function useFeed({
     // Commit synchronously in the submit event before initiating network I/O.
     const pending: Row = { ...row, pending: 'sending' }
     outbox.rows.set(row.id, pending)
-    const agent =
-      row.reading !== 'skip' &&
-      /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(row.contentMd)
-    if (agent) setWaiting((old) => new Set(old).add(row.id))
     flushSync(() => {
       showJump(false)
       count(0)
@@ -438,7 +456,6 @@ export function useFeed({
           replyToId: row.replyToId,
           sharedToChannel: row.sharedToChannel,
           inviteIds: row.inviteIds,
-          reading: row.reading,
           attachmentIds: row.attachments.map((f) => f.id)
         })
       })
@@ -457,13 +474,6 @@ export function useFeed({
         outbox.change()
         if (status === 403 || status === 404 || code === 'channel_archived') w.reload()
       }
-    } finally {
-      if (agent)
-        setWaiting((old) => {
-          const next = new Set(old)
-          next.delete(row.id)
-          return next
-        })
     }
   }
   // HTTP completion can be owned by an earlier mount. Hand it to the
@@ -484,8 +494,7 @@ export function useFeed({
     attachments: FileInfo[],
     replyToId?: string,
     sharedToChannel?: boolean,
-    inviteIds?: string[],
-    reading?: Reading
+    inviteIds?: string[]
   ) {
     const clientMsgId = newMessageId()
     void transmit({
@@ -493,7 +502,6 @@ export function useFeed({
       replyToId,
       sharedToChannel,
       inviteIds,
-      reading,
       targetProject: project,
       channelId: room.id,
       parentMessageId: parent ?? null,
@@ -513,7 +521,6 @@ export function useFeed({
   }
   return {
     rows,
-    waiting,
     boundary,
     jump,
     newCount,

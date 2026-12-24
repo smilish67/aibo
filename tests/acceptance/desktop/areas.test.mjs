@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { expect } from 'playwright/test'
 import { createAnchor } from '../../../apps/core/src/desk/tabs.ts'
 import { membership } from '../../../apps/core/src/security/identity.ts'
-import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
 import { desktop } from './fixture.mjs'
 
 test('Aibo · create with a name, keep chat and tabs separate, share project home and restore the last area', async (t) => {
@@ -163,16 +162,16 @@ test('Somebody who went on to another project is told that an answer arrived and
 for (const next of ['board', 'channel']) {
   test('Mention waits for a click after leaving the conversation for another ' + next, async (t) => {
     let issue
-    // In a project room the model first says what it needs to see, then answers from it.
-    const turns = [
-      () => JSON.stringify({ scope: 'issues', key: issue.issueKey }),
-      () => issue.title + ' · 할 일'
-    ]
-    const { asked } = await standIn(t, {
-      stream: false,
-      answer: () => ({ text: turns.shift()() })
-    })
-    const { page, title, field, button, active, root, api, id, ws, frame } = await desktop(t)
+    const { page, title, field, button, active, root, api, id, ws, frame } = await desktop(
+      t,
+      undefined,
+      {
+        aibo: [
+          () => ({ calls: [{ name: 'read', args: { things: [issue.issueKey] } }] }),
+          () => ({ text: issue.title + ' · 할 일' })
+        ]
+      }
+    )
     issue = await api(root + '/issues', { title: '문서 전달' })
     const room = await api(ws + '/channels', { kind: 'public', name: '확인', projectId: id })
     await title('채널').click()
@@ -206,6 +205,5 @@ for (const next of ['board', 'channel']) {
     }
     await button('답글 보기').click()
     await expect(page.locator('.aw-thread article.aw-focus')).toContainText(issue.title)
-    assert.equal(asked.length, 2)
   })
 }

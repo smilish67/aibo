@@ -4,6 +4,7 @@
  * 2026-12-20: Allow choosing channel sharing before typing a direct reply.
  * 2026-12-20: Show the active companion alongside the existing mention.
  * 2026-12-24: Ask before a message that calls Aibo leaves a private conversation. Drop the Solo controls.
+ * 2026-12-24: Send a message that calls Aibo at once, and offer the mention alike in every room.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageComposer.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/useOutsideMentions.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -37,7 +38,6 @@ import { draftKey, useDraft } from './preferences.ts'
 import { useBuzz } from './context.ts'
 import { Markdown } from './markdown.tsx'
 import { useUploads } from './attachments.tsx'
-import { ReadQuestion, useReading, type Reading } from './reading.tsx'
 
 export const emoji = [
   ['👍', tr('like thumbsup')],
@@ -111,10 +111,7 @@ export function Composer({
   const [preview, showPreview] = useState(false)
   const [tools, showTools] = useState(true)
   const [selected, invite] = useState<string[]>([])
-  const [asking, ask] = useState(false)
   const dm = room.kind.endsWith('dm')
-  const hasAgent = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(text)
-  const reading = useReading(chat, hasAgent)
   const outside = w.people.filter(
     (person) =>
       person.id !== p.userId &&
@@ -140,7 +137,7 @@ export function Composer({
       value: tr('@Aibo'),
       label: tr('@Aibo'),
       companion,
-      hint: room.projectId ? tr('Sum up threads, look up issues') : tr('Sum up threads')
+      hint: tr('Does here what you ask for')
     })
     for (const person of w.people) {
       const joined = members.some((m) => m.userId === person.id)
@@ -176,8 +173,6 @@ export function Composer({
     input.current?.focus()
     consume()
   }, [target])
-  // What was asked about is the message as it stood.
-  useEffect(() => ask(false), [text])
   useEffect(() => {
     if (selected.some((id) => !outside.some((x) => x.id === id)))
       invite(selected.filter((id) => outside.some((x) => x.id === id)))
@@ -260,31 +255,24 @@ export function Composer({
       replace(start, end, lines)
     } else replace(start, end, before + value + after, start + before.length, end + before.length)
   }
-  function submit(settled = false, read?: Reading) {
+  function submit() {
     if (blocked || composing.current || !editor.ready() || input.current?.closest('[inert]')) return
-    if (!settled && (reading.waiting || reading.provider)) return ask(true)
     const body = text.trim() || draft.files.map((f) => f.filename).join(', ')
     feed.send(
       body,
       draft.files,
       draft.target,
       draft.share,
-      canInvite ? outside.filter((x) => selected.includes(x.id)).map((x) => x.id) : [],
-      read
+      canInvite ? outside.filter((x) => selected.includes(x.id)).map((x) => x.id) : []
     )
     editor.clear()
     uploads.clear()
     invite([])
-    ask(false)
     suggest(false)
     showPreview(false)
     move(0)
     input.current?.focus()
   }
-  // Sent before it was known whether there is anything to ask.
-  useEffect(() => {
-    if (asking && !reading.waiting && !reading.provider) submit(true)
-  }, [asking, reading.waiting, reading.provider])
   function keys(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || composing.current) return
     const mod = event.ctrlKey || event.metaKey
@@ -485,18 +473,6 @@ export function Composer({
             )}
           </div>
         ))}
-        {asking && reading.provider && (
-          <ReadQuestion
-            name={room.name}
-            provider={reading.provider}
-            always={reading.always}
-            send={(read) => submit(true, read)}
-            close={() => {
-              ask(false)
-              input.current?.focus()
-            }}
-          />
-        )}
         {uploads.tray}
         {preview && prefs.format && text && <Markdown text={text} />}
       </div>

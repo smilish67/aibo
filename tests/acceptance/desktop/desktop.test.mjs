@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createAnchor } from '../../../apps/core/src/desk/tabs.ts'
-import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
 import { desktop, checkShell, transcript } from './fixture.mjs'
 
 transcript.open = true
@@ -250,18 +249,21 @@ test('T3.2 · an issue Aibo opens, live state badge and deep link', async (t) =>
 })
 
 test('T3.2 · @아이보 issue lookup replies inside the originating thread and updates a live reference', async (t) => {
-  // A mention in a channel is a plain question to the model of the server, without any tool.
-  const turns = []
-  await standIn(t, { stream: false, answer: (asked) => turns.shift()(asked) })
-  const { page, active, root, ws, api, field, frame, title, button, response, id } = await desktop(t)
-  const issue = await api(root + '/issues', { title: '월요일 대조표' })
-  turns.push(
-    () => ({ text: JSON.stringify({ scope: 'issues', key: issue.issueKey }) }),
-    ({ messages }) => {
-      assert(JSON.stringify(messages).includes(issue.title))
-      return { text: issue.issueKey + ' · ' + issue.title }
+  let issue
+  const { page, active, root, ws, api, field, frame, title, button, response, id } = await desktop(
+    t,
+    undefined,
+    {
+      aibo: [
+        () => ({ calls: [{ name: 'read', args: { things: [issue.issueKey] } }] }),
+        ({ messages }) => {
+          assert(JSON.stringify(messages.at(-1)).includes(issue.title))
+          return { text: issue.issueKey + ' · ' + issue.title }
+        }
+      ]
     }
   )
+  issue = await api(root + '/issues', { title: '월요일 대조표' })
   const room = await api(ws + '/channels', { kind: 'public', name: '검수', projectId: id })
   const path = ws + '/channels/' + room.id + '/messages'
   await title('채널').click()
@@ -275,6 +277,8 @@ test('T3.2 · @아이보 issue lookup replies inside the originating thread and 
   const parent = await res.json()
   assert(parent.contentMd.includes('@아이보 ' + issue.issueKey))
   assert.equal(parent.authorType, 'user')
+  // The message goes out at once, and the answer comes below it.
+  assert(parent.answering)
   const replies = await api(path + '?parentMessageId=' + parent.id)
   assert.equal(replies.length, 1)
   const [reply] = replies

@@ -2,6 +2,7 @@
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted message actions, reactor order, focus handoff and summaries to Aibo channel permissions, native dialogs and REST.
  * 2026-12-20: Use the current companion for authors, quotes and pending replies.
+ * 2026-12-24: Show what Aibo is at below the message that calls it, and the way back below its answer.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageActionBar.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageReactions.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageRow.tsx
@@ -34,6 +35,7 @@ import { Markdown } from './markdown.tsx'
 import { useBuzz } from './context.ts'
 import { draftKey, useHasDraft } from './preferences.ts'
 import { MessageEdit } from './edit.tsx'
+import { Answering, Undo } from './answering.tsx'
 import { IssueChip, type IssueLink } from './issue-link.tsx'
 import { ForwardDialog } from './forward.tsx'
 import { emoji } from './composer.tsx'
@@ -284,7 +286,14 @@ export function MessageItem({
         {action === 'edit' && owner && allowed ? (
           <MessageEdit key={m.id} chat={chat} message={m} close={dismiss} saved={feed.edited} />
         ) : (
-          <Markdown text={m.contentMd} />
+          <Markdown
+            text={m.contentMd}
+            names={m.names}
+            open={
+              p.onOpen &&
+              ((name) => p.onOpen!(name.kind === 'issue' ? 'issue' : 'board', name.id, name.projectId))
+            }
+          />
         )}
         {m.editedAt && <small title={stamp(m.editedAt)}>{tr('Edited')}</small>}
         {m.pending ? (
@@ -310,6 +319,8 @@ export function MessageItem({
             {m.attachments?.map((f) => (
               <Attachment key={f.id} path={path} file={f} />
             ))}
+            <Answering chat={chat} message={m} />
+            <Undo chat={chat} message={m} />
             <div className="aw-actions">
               {[...reactions].map(([symbol, ids]) => {
                 const mine = ids.includes(p.userId)
@@ -333,9 +344,6 @@ export function MessageItem({
                   </button>
                 )
               })}
-              {m.authorId === p.userId && m.clientMsgId && feed.waiting.has(m.clientMsgId) && (
-                <small role="status">{tr('Waiting for {companionName}…', { companionName })}</small>
-              )}
               {hasSummary && (
                 <button className="aw-reply" onClick={reply}>
                   <ReplySummary

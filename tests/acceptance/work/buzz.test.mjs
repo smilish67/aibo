@@ -554,8 +554,9 @@ test('Buzz · new conversations, local sections, preferences, archive undo and a
   await page.getByText(/함께 이야기해요/).waitFor()
   await input.fill('@아이보 남은 이슈')
   await input.press('Control+Enter')
-  // No model is connected here, so there is nobody to ask about, and it says that it read nothing.
-  await page.locator('.aw-thread article.aw-focus').filter({ hasText: '읽지 않았어요' }).waitFor()
+  // No model is connected here, so nothing is asked, and it says so.
+  const answer = page.locator('.aw-thread article.aw-focus')
+  await answer.filter({ hasText: '연결된 모델이 없어요' }).waitFor()
   const own = (await api(ws + '/channels')).find((r) => r.name === '나만의 방')
   assert.equal(own.memberCount, 1)
 })

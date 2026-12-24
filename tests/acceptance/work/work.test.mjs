@@ -20,7 +20,7 @@ const search = async (page, term) => {
 
 // Use the same production build and temporary SQLite Core as desktop acceptance.
 // A second ephemeral profile has its own cookie jar, device and socket.
-async function pair(t) {
+async function pair(t, options) {
   // Close both profiles before desktop() tears down its loopback server.
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
   const errors = []
@@ -28,7 +28,7 @@ async function pair(t) {
     await browser.close()
     assert.deepEqual(errors, [])
   })
-  const owner = await desktop(t)
+  const owner = await desktop(t, undefined, options)
   const { ws, id, api } = owner
   const origin = new URL(owner.page.url()).origin
   const page = await browser.newPage({
@@ -198,7 +198,13 @@ test('T2.2 · private board previews follow membership in an already open shell'
 })
 
 test('T2.2 · synchronous send, Korean composition, mentions, threads, reactions, board and promotion', async (t) => {
-  const { page, peer, api, ws, id, open, field, button, response, active, root } = await pair(t)
+  const { page, peer, api, ws, id, open, field, button, response, active, root } = await pair(t, {
+    aibo: [
+      () => ({ calls: [{ name: 'read', args: { things: ['DOC-1'] } }] }),
+      // It says again what it has read.
+      ({ messages }) => ({ text: messages.at(-1).content })
+    ]
+  })
   const channel = await api(ws + '/channels', { name: '협업', projectId: id })
   const path = ws + '/channels/' + channel.id + '/messages'
   await open('채널')
