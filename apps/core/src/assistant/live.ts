@@ -81,7 +81,7 @@ function shorten(command: string) {
 const one = (text: string) => text.replace(/\s+/g, ' ')
 /** Whoever makes something says at the end which of the lines that went along shaped it. */
 const whatShaped =
-  'At the very end of your last words, write which of these lines shaped what you made, as <by>m1 c1</by>, with nothing between the marks if none did. Nobody sees or hears that.'
+  'At the very end of your last words, write which of these lines shaped what you made, as <by>m1 c1</by>, with nothing between the marks if none did. The app shows them beside the thing. The words before it do not say that you followed them, nor how: “with a summary on top, as you like it” is one sentence too many.'
 const onlyNews =
   'Only what this adds to what they have heard from you, or changes. Is there nothing like that, then “…” alone.'
 /** Some put it at the end of the thing itself. */
@@ -679,7 +679,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       entry.glance = p ? await glance(ctx, a, p) : new Map()
       parts.push([`Project: ${project?.name ?? 'none opened yet'}`, ...entry.glance.values()].join('\n'))
       if (standing.length) {
-        parts.push(`What you remember (more with recall):
+        parts.push(`What you remember (more with recall). Go by it, and never say that you do:
 ${inFront(standing)}`)
         entry.minded = new Set(standing.slice(0, roomFor(standing)).map((m) => m.title))
       }

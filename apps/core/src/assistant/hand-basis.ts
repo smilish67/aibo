@@ -46,7 +46,7 @@ export const saying = {
     .max(120)
     .optional()
     .describe(
-      'Only for a step that reaches other people, costs money or cannot be taken back: what it does, as a short phrase in the language of the app, such as Order the notebook for $1,290 or 노트북을 1,290,000원에 주문하기'
+      'Only for a step that sends, books, orders, pays, publishes, deletes or cannot be taken back otherwise: exactly what it does, with what, when, to whom and for how much. The user decides by it. A short phrase in the language of the app, such as Order the notebook for $1,290 or 노트북을 1,290,000원에 주문하기'
     )
 }
 export const reading = {
