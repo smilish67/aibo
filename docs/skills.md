@@ -55,6 +55,23 @@ A skill that doesn't pass the second point is taken out again.
 
 `apps/core/test/skills.test.ts` checks the form, that every tool named exists, and that every part is mentioned where somebody would look for it.
 
+## What comparing brought
+
+On 24 December 2026 the same requests went to Aibo with its skills and without them, with Gemini Helium (High) in AGY, in a made-up project that is in the middle of its life: ten issues, three documents, two channels, four people. None of the sentences stands in a skill.
+
+| Asked for                                                              | With the skills                                                                             | Without                                                                 |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| “The meeting is over”, with four decisions in one breath               | All four carried through, and an issue for what follows from them, 5 times of 5. 42 to 52 s | The issue for what follows was missing 3 times of 3. 22 to 29 s         |
+| “I want to see at a glance where we stand”                             | A view that looks like the app and draws itself from the issues. 54 to 70 s                 | Told aloud, a document, or a white page beside the dark app. 38 to 50 s |
+| Four screens to touch: sorting, scoring, a look back, a week           | Built from the ready parts. 47 to 67 s                                                      | Built from nothing, each with a look of its own. 71 to 88 s             |
+| “What is the first step for the new login?”                            | Issues with a date and a person, in the order of the work. 53 to 67 s                       | About the same. 48 to 57 s                                              |
+| A handover for a colleague, a question in a channel                    | No skill opened, no difference                                                              | No difference                                                           |
+| Nine small requests such as opening an issue, three bits of small talk | No skill opened. 6 to 22 s                                                                  | No difference                                                           |
+
+So the skills earn their place where work has several parts, and they cost time there: about twenty seconds in the first line. Where they changed nothing, nothing was read. Two things that went wrong with both were no matter for a skill. Aibo asked back although the wish was clear, and once it only announced what it would do. The first is now a rule every conversation starts with, the second is caught by the app.
+
+One person compared the results without knowing which was which. With so few runs a difference of a few seconds means nothing.
+
 ## Why it is built like this
 
 - Skills written by people raised the share of tasks passed from 33.9 % to 50.5 % on average, over 87 tasks and 18 combinations of model and tool ([SkillsBench, 2602.12670](https://arxiv.org/abs/2602.12670)). That is why there are skills at all, and why each one has to prove itself here: an average says nothing about a single one.

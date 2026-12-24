@@ -2,12 +2,12 @@
 // Aibo does is written in the message of the user, as a list of steps. How that is
 // said on the wire is AGY's way, or Codex's when started as `codex app-server`.
 const wire = require(process.argv[2] === 'app-server' ? './stand-in-codex.cjs' : './stand-in-agy.cjs')
-const { say } = wire
+let last
+const say = (text) => wire.say((last = text))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let tools,
   known,
   news,
-  last,
   turn,
   shown = []
 async function call(method, params) {
@@ -89,7 +89,7 @@ async function aibo(text) {
   const steps = JSON.parse(said.replaceAll('¦', ''))
   for (const [name, value] of steps) {
     if (turn.stopped) return
-    if (name === 'say') say((last = value))
+    if (name === 'say') say(value)
     // What the app told it: about its state now, or about something it looks after.
     else if (name === 'echo')
       say(
