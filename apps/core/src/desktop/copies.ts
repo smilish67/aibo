@@ -457,7 +457,9 @@ export async function takeOut(home: Home, copy: Copy, id: string, merge = copy.m
       if (!(await holds(at(['ls-files', '--error-unmatch', '--', ':(top,literal)' + paths[0]]))))
         own.push(paths[0])
   if (own.length) throw new Obstacle('merge_in_the_way', own)
-  if ((await at(['rev-parse', 'HEAD'])) === merge) {
+  // What a remote branch has would come back with the next pull, were it only cut off here.
+  const shared = await at(['branch', '--remotes', '--contains', merge])
+  if (!shared && (await at(['rev-parse', 'HEAD'])) === merge) {
     // What is kept already may hold more than this merge did.
     if (!(await within(at, merge + '^2', kept(id)))) await at(['update-ref', kept(id), merge + '^2'])
     // Leaves alone what the person has not committed, and stops when it cannot.
