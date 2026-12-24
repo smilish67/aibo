@@ -89,9 +89,15 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
   // What Aibo is asked to tell, and in which project.
   const told = []
   let busy = 0
+  let composing
+  let tasks = []
+  await page.route(
+    (url) => url.pathname === base + '/scheduled',
+    (route) => route.fulfill({ json: tasks })
+  )
   await page.route(
     (url) => url.pathname.endsWith('/companion'),
-    (route) => {
+    async (route) => {
       const { action, id, prompt } = route.request().postDataJSON()
       const url = new URL(route.request().url())
       const where = url.pathname.split('/').at(-2) + url.search
@@ -102,7 +108,12 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
       if (action !== 'news') return route.continue()
       told.push({ where, news: true })
       if (busy-- > 0) return route.fulfill({ status: 409, json: { code: 'conversation_busy' } })
-      sessions = sessions.filter((s) => !s.news || where !== s.projectId + area(s))
+      await composing
+      // As Core does it: what the sessions have to say first, and what was set for a time only
+      // when they have nothing.
+      const rest = sessions.filter((s) => !s.news || where !== s.projectId + area(s))
+      if (rest.length === sessions.length) tasks = tasks.map((task) => ({ ...task, news: false }))
+      sessions = rest
       const text =
         '로그인을 고쳤고 시험도 모두 통과했어요. 확인 화면은 이제 한 번만 떠요. 프로젝트로 가져올까요?'
       return route.fulfill({ json: { id, text, links: [] } })
@@ -267,5 +278,39 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
     await open.tap()
     await expect(button('아이보')).toHaveAttribute('aria-current', 'page')
     await expect(page.locator('.hud .glass').first()).toContainText('드래곤')
+  })
+
+  await t.test('what was set for a time is told after the sessions, and only once', async () => {
+    told.length = 0
+    sessions = [session('both', { state: 'done', news: 'done' })]
+    const last = { at: new Date().toISOString(), text: '마감이 두 개예요.' }
+    const task = { id: 'morning', name: '아침 정리', cron: '0 9 * * *', on: true, news: true, last }
+    tasks = [{ ...task, task: '', projectId: here, made: [], next: null, running: false }]
+    // Both are there from the start, as after opening the app.
+    await page.reload()
+    await expect.poll(() => tasks[0].news, { timeout: 20000 }).toBe(false)
+    await page.waitForTimeout(4000)
+    assert.deepEqual(
+      told.map((m) => m.where),
+      [here, here]
+    )
+  })
+
+  await t.test('news that arrives after a switch of project is said, with its place', async () => {
+    await page.reload()
+    await expect(button('아이보')).toBeVisible()
+    told.length = 0
+    const ready = Promise.withResolvers()
+    composing = ready.promise
+    sessions = [session('later', { state: 'done', news: 'done' })]
+    await reread()
+    await expect.poll(() => told.length, { timeout: 20000 }).toBe(1)
+    await page.locator('.hud .glass').first().tap()
+    await sheet.getByRole('radio', { name: '다른 일' }).tap()
+    await expect(page.locator('.hud .glass').first()).toContainText('다른 일')
+    ready.resolve()
+    const toast = page.locator('.toast')
+    await expect(toast.locator('small')).toHaveText('드래곤')
+    await expect(toast).toContainText('로그인을 고쳤고 시험도 모두 통과했어요.')
   })
 })
