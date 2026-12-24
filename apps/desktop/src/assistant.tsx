@@ -17,6 +17,7 @@ import {
   type Delegation,
   type HandNow,
   type InstructionProgress,
+  typedWords,
   type ShellProps,
   type WorkStep
 } from '@aibo/client'
@@ -191,6 +192,8 @@ export function useConversation(
       const again = elsewhere.current?.id === frame.id
       if (!again) over.current()
       if (sent.current.has(frame.id)) return
+      // What is still open is told again. What was answered while the line was down is not.
+      if (again) access.finish(frame.id)
       setDoing((all) => ({ ...all, [p]: { id: frame.id, steps: [], asks: [] } }))
       if (again) return
       elsewhere.current = { p, id: frame.id }
@@ -430,8 +433,11 @@ type Drafts = Record<string, Draft>
 
 // The canvas and the composer write to the same per-workspace store. Only
 // the composer subscribes, so typing never re-renders the editor or tabs.
-export function createDraftStore() {
-  let drafts: Drafts = {}
+export function createDraftStore(account: string) {
+  const typed = typedWords(account)
+  let drafts: Drafts = Object.fromEntries(
+    Object.entries(typed.read()).map(([slot, text]) => [slot, { text, refs: [] }])
+  )
   const listeners = new Set<() => void>()
   return {
     snapshot: () => drafts,
@@ -445,6 +451,11 @@ export function createDraftStore() {
       const next = update(drafts)
       if (next === drafts) return
       drafts = next
+      // Only the words. What is attached is chosen again. What came back into the bar was sent once
+      // already, and loading the window anew is one way for it to come back.
+      typed.keep(
+        Object.fromEntries(Object.entries(drafts).map(([slot, d]) => [slot, d.retryId ? '' : d.text]))
+      )
       for (const listener of listeners) listener()
     }
   }

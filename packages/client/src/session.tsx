@@ -63,9 +63,55 @@ function Brand() {
     </div>
   )
 }
+/**
+ * What somebody has typed to Aibo and not sent yet, by conversation. It is still there after the window
+ * was loaded anew, and it is for nobody else who signs in here. Where the browser keeps nothing, it is
+ * gone with the window.
+ */
+export function typedWords(account: string) {
+  const key = 'aibo:typed:' + account
+  return {
+    read(): Record<string, string> {
+      try {
+        const kept: unknown = JSON.parse(sessionStorage.getItem(key) ?? '{}')
+        return Object.fromEntries(
+          Object.entries(kept ?? {}).filter((one): one is [string, string] => typeof one[1] === 'string')
+        )
+      } catch {
+        return {}
+      }
+    },
+    keep(words: Record<string, string>) {
+      try {
+        const some = Object.entries(words).filter(([, text]) => text)
+        if (some.length) sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(some)))
+        else sessionStorage.removeItem(key)
+      } catch {
+        // Full, or not allowed here.
+      }
+    }
+  }
+}
 type PcWelcome = (action: 'status' | 'create' | 'continue') => Promise<string>
 /** There in the app on somebody's own PC. */
 const welcome = () => (window as Window & { aiboPC?: { welcome?: PcWelcome } }).aiboPC?.welcome
+
+/**
+ * Call it when something is asked for, and what it returns when the answer is there: false when a
+ * later question has been answered already. A slow answer counts while there is no later one, or
+ * trying again every few seconds would never get one through.
+ */
+function useLatestAnswer() {
+  const count = useRef({ asked: 0, answered: 0 })
+  return useCallback(() => {
+    const own = ++count.current.asked
+    return () => {
+      if (own < count.current.answered) return false
+      count.current.answered = own
+      return true
+    }
+  }, [])
+}
 
 /** Core doesn't answer, so there is nothing to show yet. It goes on by itself once Core is back. */
 function Away({ again, logout }: { again: () => Promise<void>; logout?: () => Promise<void> }) {
@@ -265,9 +311,12 @@ function Authenticated({
   const [workspaceId, switchTo] = useState<string | null>(null)
   const [error, show] = useState(false)
   const workspace = workspaces.find((w) => w.id === workspaceId)
+  const latest = useLatestAnswer()
   const reload = useCallback(async () => {
+    const answered = latest()
     try {
       const values = await request<Workspace[]>('/api/workspaces')
+      if (!answered()) return
       setSpaces(values)
       const preferred = localStorage.getItem('aibo:space:' + me.user.id)
       // A shared link may point into a different workspace. Only select a
@@ -282,7 +331,7 @@ function Authenticated({
       if (e instanceof RequestError && e.status === 401) leave()
       else show(true)
     }
-  }, [me.user.id, leave])
+  }, [me.user.id, leave, latest])
   useEffect(() => {
     void reload()
   }, [reload])
@@ -297,8 +346,8 @@ function Authenticated({
     },
     [me.user.id]
   )
-  if (error) return <Away again={reload} logout={logout} />
-  if (!workspace) return waiting
+  // Once the app is there, one attempt that fails does not take it away.
+  if (!workspace) return error ? <Away again={reload} logout={logout} /> : waiting
   return (
     <Connected
       key={workspace.id}
@@ -331,7 +380,7 @@ function Connected(
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [id, choose] = useState<string | null>(() => localStorage.getItem(key))
   const [error, show] = useState(false)
-  const revision = useRef(0)
+  const latest = useLatestAnswer()
   const character = useActiveCharacter(client, workspace.id)
   const network = useSyncExternalStore(client.watch, () => client.state)
   const queued = useSyncExternalStore(client.watch, () => client.queued)
@@ -339,10 +388,10 @@ function Connected(
     if (network === 'expired') leave()
   }, [network, leave])
   const refresh = useCallback(async () => {
-    const n = ++revision.current
+    const answered = latest()
     try {
       const rows = await client.request<Project[]>(workspacePath(workspace.id) + '/projects')
-      if (n !== revision.current) return
+      if (!answered()) return
       const current = rows.filter((p) => !p.archivedAt)
       setProjects(current)
       choose((id) => current.find((p) => p.id === id)?.id ?? current[0]?.id ?? null)
@@ -351,7 +400,7 @@ function Connected(
       if (e instanceof RequestError && e.status === 403) await reload()
       else show(true)
     }
-  }, [client, workspace.id, reload])
+  }, [client, workspace.id, reload, latest])
   useEffect(() => {
     void refresh()
     const off = client.subscribe((e) => {
@@ -361,7 +410,8 @@ function Connected(
     return () => {
       off()
       client.stop()
-      revision.current++
+      // Nothing that is still on its way is for this one any more.
+      latest()()
     }
   }, [client, refresh])
   const selectProject = useCallback(
@@ -408,10 +458,12 @@ export function WorkspaceGate({ shell, waiting, outside }: GateProps) {
   const [away, show] = useState(false)
   const leave = useCallback(() => setMe(null), [])
   const init = useCallback(async () => {
+    // The first answer says who is there. One that comes later is about a time that has passed.
+    const first = (found: Login | null) => setMe((now) => (now === undefined ? found : now))
     try {
-      setMe(await request<Login>('/api/auth/me'))
+      first(await request<Login>('/api/auth/me'))
     } catch (e) {
-      if (e instanceof RequestError && e.status === 401) setMe(null)
+      if (e instanceof RequestError && e.status === 401) first(null)
       else show(true)
     }
   }, [])

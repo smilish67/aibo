@@ -1424,6 +1424,7 @@ export const ja: Words = {
   'Load again': '読み込み直す',
   'Load messages in between': '間のメッセージを読み込む',
   'Load moods from a file': '感情設定を読み込む',
+  'Load the app again': 'アプリを読み込み直す',
   'Load the history again': '履歴をもう一度読み込む',
   'Load the models again': 'モデルの一覧を読み込み直す',
   'Load the saved one': '保存版を読み込む',
@@ -2254,6 +2255,7 @@ export const ja: Words = {
   'Somebody joined while I was at work, so I left the answer out. Ask me once more.':
     '作業中に誰かが参加したので、回答は控えました。もう一度呼んでください。',
   'Something in its copy is not in the project yet': 'コピーにまだプロジェクトにないものがあります',
+  'Something is still wrong here.': 'まだ問題があります。',
   "Something isn't saved yet. Save the document and try again.":
     '保存できていない内容があります。文書を保存してから、もう一度お試しください。',
   "Something private is in it, so it isn't kept here.":

@@ -80,7 +80,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 100%;
-  padding: 24px;
+  padding: 24px 16px;
   font: 14px/1.5 var(--words);
   color: var(--soft);
   text-align: center;
@@ -92,7 +92,14 @@
   background: var(--ground);
   -webkit-app-region: drag;
 }
+.aibo-part > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
 .aibo-part .aibo-again {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 8px;

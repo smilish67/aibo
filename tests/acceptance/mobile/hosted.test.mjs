@@ -104,5 +104,25 @@ test('The phone app of a server with accounts', { timeout: 60000 }, async (t) =>
   await enter()
   await button('로그인').tap()
   await expect(button('첫 앱, 메뉴 열기')).toBeVisible()
+
+  // Words that are not sent stay with whoever typed them, also over a load of the window.
+  const speak = page.locator('.dock textarea')
+  await speak.fill('지우만 보는 말')
+  await page.reload()
+  await expect(speak).toHaveValue('지우만 보는 말')
+  const leave = async () => {
+    await button('첫 앱, 메뉴 열기').tap()
+    await button('설정').tap()
+    await button(/로그아웃/).tap()
+    await expect(places).toHaveCount(0)
+  }
+  await leave()
+  await button('처음이신가요? 계정 만들기').tap()
+  await page.getByLabel('이름').fill('하늘')
+  await page.getByLabel('이메일').fill('haneul@example.invalid')
+  await page.getByLabel('비밀번호').fill('a-long-test-password')
+  await button('계정 만들기').tap()
+  await expect(places).toBeVisible()
+  await expect(speak).toHaveValue('')
   assert.deepEqual(errors, [])
 })
