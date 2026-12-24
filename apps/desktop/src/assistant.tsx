@@ -48,7 +48,9 @@ export function useConversation(
     event: Exclude<InstructionProgress, { type: 'speak' | 'read-access' | Step }>,
     project: string,
     area: string
-  ) => void
+  ) => void,
+  /** The links of an answer, with what this window knows of it. */
+  withMissed: (id: string, links?: AssistantLink[]) => AssistantLink[]
 ) {
   const { client, network, projectId, workspace } = props
   const access = useReadRequests(props)
@@ -110,7 +112,10 @@ export function useConversation(
     links?: AssistantLink[],
     requestId?: string
   ) {
-    if (requestId) access.finish(requestId)
+    if (requestId) {
+      access.finish(requestId)
+      links = withMissed(requestId, links)
+    }
     const { line, duplicate } = recent.current.receive(p, source, { requestId, text, anchorId })
     if (duplicate) {
       if (links?.length)

@@ -59,7 +59,7 @@ test(
     async function shows(args: object) {
       const { answer, shown } = await open(args)
       assert.equal(answer.status, 'displayed', JSON.stringify(answer))
-      assert.equal(answer.message, 'It is in front of the user.')
+      assert.match(answer.message, /in front of the user, or right beside you/)
       return shown
     }
     const link = async (thing: string) => (await shows({ thing }))[0].link

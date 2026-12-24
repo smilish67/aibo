@@ -129,6 +129,26 @@ test('V5 · another document takes the place of this one, and the way back puts 
   await intact()
 })
 
+test('V4 · whoever goes on writing after asking keeps the screen, also when letters come without a key', async (t) => {
+  let answer
+  const written = new Promise((resolve) => (answer = resolve))
+  const [open, done] = see('DOC-1')
+  const env = await scene(t, [() => written.then(() => open), done])
+  const { page, say, answered, moved, back, link } = env
+  const { intact } = await writing(env)
+  const request = say('로그인 문제 보여 줘')
+  await expect(page.getByRole('status', { name: '생각하고 있어요' })).toBeVisible()
+  // Dictation and the panel for symbols of the system press no key.
+  await page.keyboard.insertText('이어')
+  answer()
+  await answered(request)
+  await expect(link.first()).toBeVisible()
+  await expect(moved).toHaveCount(0)
+  await expect(back).toHaveCount(0)
+  await page.keyboard.insertText('서')
+  await intact('이어서')
+})
+
 test('V1 · a letter being composed is finished before the screen changes, and it is there afterwards', async (t) => {
   const env = await scene(t, see('DOC-1'))
   const { page, say, answered, moved, shown, back } = env

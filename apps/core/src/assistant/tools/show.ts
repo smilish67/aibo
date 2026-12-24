@@ -33,7 +33,12 @@ const scheme = /^https?:\/\//i
 /** Somebody typed it without the scheme: a host with a top level name, an address or this computer. */
 const bare = /^(localhost|(\d{1,3}\.){3}\d{1,3}|([\p{L}\p{N}-]+\.)+\p{L}{2,})(:\d{1,5})?([/?#]\S*)?$/iu
 
-const shown: Observation = { status: 'displayed', message: 'It is in front of the user.' }
+// Whoever went on to something else keeps their screen, and finds it beside Aibo.
+const shown: Observation = {
+  status: 'displayed',
+  message:
+    'It is in front of the user, or right beside you if they have gone on to something else by now. They see it come up: unless they asked something about it, end with “…” alone.'
+}
 /** A page only goes on when the person has done their part. */
 const handedOver = {
   login:

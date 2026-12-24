@@ -553,7 +553,8 @@ function Shell(props: ShellProps) {
         }
         attention.progress(id, tab, show, event.made)
       }
-    }
+    },
+    attention.withMissed
   )
   const hearing = useRef(chat.hear)
   hearing.current = chat.hear

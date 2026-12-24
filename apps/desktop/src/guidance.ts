@@ -36,6 +36,8 @@ function destination(target: Destination) {
       return [target.kind, target.id]
   }
 }
+const same = (a: Destination, b: Destination) =>
+  JSON.stringify(destination(a)) === JSON.stringify(destination(b))
 
 function selector(link?: AssistantLink) {
   const stage = '.d-desk:not([hidden]) .d-surface:not([hidden]) '
@@ -150,7 +152,7 @@ export function useAttention(cancelTab: (id: string) => void) {
   function interrupt(event?: Event) {
     // Finishing the letter that was begun before the request is nothing new.
     const unfinished = underWay.current && underWay.current === hands.composing()
-    if (unfinished && ['keydown', 'input'].includes(event?.type ?? '')) return
+    if (unfinished && ['keydown', 'beforeinput', 'input'].includes(event?.type ?? '')) return
     // An answer to this turn's own access prompt continues its work.
     // A click in a different turn, any editing or a navigation still wins.
     if (current.current && event?.target instanceof Element) {
@@ -189,7 +191,16 @@ export function useAttention(cancelTab: (id: string) => void) {
   useEffect(() => {
     // Observe scroll gestures, not scroll events caused by revealing a card,
     // focusing a heading or appending a line to the conversation.
-    const events = ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove', 'visibilitychange'] as const
+    // Letters can come without a key, and an editor that writes by itself lets no `input` follow.
+    const events = [
+      'pointerdown',
+      'keydown',
+      'beforeinput',
+      'input',
+      'wheel',
+      'touchmove',
+      'visibilitychange'
+    ] as const
     // Pasting can begin with input alone. Let React commit the new controlled
     // value before interrupting a reveal, which can synchronously re-render
     // the workspace and restore the old draft during capture.
@@ -203,12 +214,11 @@ export function useAttention(cancelTab: (id: string) => void) {
     }
   }, [])
   function move(id: string, turn: Turn, target: Destination, open: () => void) {
-    const same =
-      turn.moved && JSON.stringify(destination(turn.moved)) === JSON.stringify(destination(target))
-    if (same && active.current) return
+    const there = !!turn.moved && same(turn.moved, target)
+    if (there && active.current) return
     turn.moved = target
     stop()
-    if (!same) open()
+    if (!there) open()
     active.current = highlight('kind' in target ? target : undefined)
     // A letter or a drag can last longer than the answer. Nothing is left to mark then.
     if (!turns.current.has(id)) stop(true)
@@ -242,6 +252,13 @@ export function useAttention(cancelTab: (id: string) => void) {
      * still loading. */
     release(id: string) {
       if (current.current === id) stop(true)
+    },
+    /** What an answer leads to. What the person asked to see and did not, because they had gone on
+     * to something else by then, is part of it. */
+    withMissed(id: string, links: AssistantLink[] = []) {
+      const { shown, moved } = turns.current.get(id) ?? {}
+      const missed = shown && 'kind' in shown && !(moved && same(moved, shown)) && shown
+      return missed && !links.some((link) => same(link, missed)) ? [missed, ...links] : links
     },
     /** The answer to something that was asked here, once, with what it showed last. */
     answered(id: string) {
