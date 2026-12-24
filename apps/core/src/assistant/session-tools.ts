@@ -353,7 +353,7 @@ export async function useSessions(ctx: Context, run: Running, call: SessionCall)
       what: tr('File'),
       ids: done.files.length ? done.files : [id],
       verb: tr('brought in'),
-      back: () => work.takeBack(a, id)
+      back: () => work.takeBack(a, id, done.merge)
     })
     return {
       status: 'result',

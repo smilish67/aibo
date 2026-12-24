@@ -238,9 +238,13 @@ test(
       assert.equal(now.not_in_the_project_yet, true)
       // The person can do it without Aibo, too.
       const done = await owner.api(base + '/sessions/' + alerts + '/bring', 'POST', {})
-      assert.deepEqual(done, { files: ['M login.ts'], behind: 0 })
-      await owner.api(base + '/sessions/' + alerts + '/bring', 'DELETE', undefined, 204)
+      const { merge, ...said } = done
+      assert.deepEqual(said, { files: ['M login.ts'], behind: 0 })
+      // The button belongs to this merge, and a second press finds nothing left of it.
+      const undo = base + '/sessions/' + alerts + '/bring?merge=' + merge
+      await owner.api(undo, 'DELETE', undefined, 204)
       assert.equal(await readFile(join(folder, 'login.ts'), 'utf8'), 'fixed\n')
+      await owner.api(undo, 'DELETE', undefined, 409)
     })
 
     await t.test('taken from the list, its work is still kept', async () => {

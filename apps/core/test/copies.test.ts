@@ -149,7 +149,11 @@ test('what was made comes in as one merge, over nothing of the person, and goes 
   assert.equal(copy.waits, true)
 
   const done = await bringIn(home, copy, 'Two instead of one')
-  assert.deepEqual(done, { files: ['M a.txt', 'D b.txt', 'A new/c.txt'], behind: 0 })
+  assert.deepEqual(done, {
+    files: ['M a.txt', 'D b.txt', 'A new/c.txt'],
+    behind: 0,
+    merge: copy.merge
+  })
   assert.equal(copy.waits, undefined)
   assert.equal(await text(folder, 'a.txt'), 'two\n')
   assert.equal(git(folder, 'log', '--first-parent', '--format=%s'), 'Two instead of one\nfirst')
@@ -172,7 +176,8 @@ test('the project went on in the meantime', async (t) => {
   const { copy } = await make()
   await commit(copy.root, { 'a.txt': '1\n2\n3\n4\n5\n6\nseven\n' })
   await commit(folder, { 'a.txt': 'one\n2\n3\n4\n5\n6\n7\n', 'other.txt': '' })
-  assert.deepEqual(await bringIn(home, copy, 'Seven'), { files: ['M a.txt'], behind: 1 })
+  const done = await bringIn(home, copy, 'Seven')
+  assert.deepEqual(done, { files: ['M a.txt'], behind: 1, merge: copy.merge })
   assert.equal(await text(folder, 'a.txt'), 'one\n2\n3\n4\n5\n6\nseven\n')
   // Somebody built on it. It goes out by a commit of its own, and theirs stays.
   await commit(folder, { 'later.txt': 'later\n' }, 'later')
@@ -343,4 +348,177 @@ test('two that finish at once come in one after the other', async (t) => {
   )
   assert.equal(git(folder, 'log', '--first-parent', '--format=%s'), 'Second\nFirst\nfirst')
   assert.equal(git(folder, 'status', '--porcelain'), '')
+})
+
+test('L6: a file of the person that Git ignores is not written over, and is named', async (t) => {
+  const { home, folder, git, put, commit, text, make } = await project(t, {
+    '.gitignore': 'config.json\nlocal/\n'
+  })
+  await put(folder, { 'config.json': 'mine\n', 'local/keys': 'mine\n' })
+  const { copy } = await make()
+  const made = { '.gitignore': '', 'config.json': 'default\n', 'local/keys': 'default\n' }
+  await commit(copy.root, made)
+  const before = git(folder, 'rev-parse', 'HEAD')
+  await assert.rejects(
+    bringIn(home, copy, 'Defaults'),
+    stops('merge_in_the_way', 'config.json', 'local/')
+  )
+  assert.equal(git(folder, 'rev-parse', 'HEAD'), before)
+  assert.equal(await text(folder, 'config.json'), 'mine\n')
+  assert.equal(await text(folder, 'local/keys'), 'mine\n')
+})
+
+test('L6: taking work out writes over no ignored file of the person either', async (t) => {
+  const { home, folder, git, put, commit, text, make } = await project(t, { 'config.json': 'old\n' })
+  const { copy } = await make()
+  git(copy.root, 'rm', '-q', 'config.json')
+  await commit(copy.root, { '.gitignore': 'config.json\n' })
+  await bringIn(home, copy, 'No settings in Git')
+  await put(folder, { 'config.json': 'mine\n' })
+  await assert.rejects(takeOut(home, copy, id), stops('merge_in_the_way', 'config.json'))
+  assert.equal(await text(folder, 'config.json'), 'mine\n')
+})
+
+test('L7: a copy with a repository somewhere inside a new folder stays on the disk', async (t) => {
+  const { home, git, put, commit, text, make } = await project(t)
+  const { copy } = await make()
+  const inner = join(copy.root, 'apps', 'web')
+  await mkdir(inner, { recursive: true })
+  git(inner, 'init', '-q')
+  await put(inner, { 'page.ts': 'not committed\n' })
+  await away(home, copy, id, 'Web')
+  assert.deepEqual([copy.away, await text(inner, 'page.ts')], [undefined, 'not committed\n'])
+  await commit(inner, {})
+  await away(home, copy, id, 'Web')
+  assert.deepEqual([copy.away, await text(inner, 'page.ts')], [undefined, 'not committed\n'])
+  // The same when the copy has committed it, which records no more than where it stands.
+  git(copy.root, 'add', '--all')
+  git(copy.root, 'commit', '-qm', 'pointer')
+  await away(home, copy, id, 'Web')
+  assert.deepEqual([copy.away, await text(inner, 'page.ts')], [undefined, 'not committed\n'])
+})
+
+test('L7: a copy that cannot be put away stays as it was', async (t) => {
+  const { home, folder, git, put, text, there, make } = await project(t)
+  const { copy } = await make()
+  await put(copy.root, { 'a.txt': 'half\n' })
+  const around = () => [git(copy.root, 'rev-parse', 'HEAD'), git(copy.root, 'status', '--porcelain')]
+  const before = around()
+  // Something else is at work on the index.
+  const lock = join(git(copy.root, 'rev-parse', '--absolute-git-dir'), 'index.lock')
+  await writeFile(lock, '')
+  await assert.rejects(away(home, copy, id, 'Half'))
+  await rm(lock)
+  assert.deepEqual(around(), before)
+  // The folder cannot be moved, as when a program on Windows holds it.
+  await writeFile(copy.root + '~', '')
+  await away(home, copy, id, 'Half')
+  assert.deepEqual([copy.away, copy.rest, ...around()], [undefined, undefined, ...before])
+  assert.equal(await text(copy.root, 'a.txt'), 'half\n')
+  assert.equal(await there(join(folder, '.git', 'worktrees')), true)
+})
+
+test('L7: submodules go with their copy only when nothing is in them alone', async (t) => {
+  const { root, home, folder, git, commit, text, there, make } = await project(t)
+  const lib = join(root, 'lib')
+  await mkdir(lib)
+  git(lib, 'init', '-q', '-b', 'main')
+  await commit(lib, { 'l.txt': '1\n' })
+  const local = ['-c', 'protocol.file.allow=always', 'submodule']
+  git(folder, ...local, 'add', '-q', lib, 'lib')
+  git(folder, 'commit', '-qm', 'lib')
+  const { copy } = await make()
+  const fill = () => git(copy.root, ...local, 'update', '--init', '-q')
+  fill()
+  await away(home, copy, id, 'Untouched')
+  assert.deepEqual([copy.away, await there(copy.root)], [true, false])
+  await takeUp(home, copy, id)
+  fill()
+  const inner = join(copy.root, 'lib')
+  await writeFile(join(inner, 'l.txt'), 'not committed\n')
+  await away(home, copy, id, 'Loose')
+  assert.deepEqual([copy.away, await text(inner, 'l.txt')], [undefined, 'not committed\n'])
+  git(inner, 'commit', '-qam', 'only here')
+  await away(home, copy, id, 'Committed')
+  assert.deepEqual([copy.away, await text(inner, 'l.txt')], [undefined, 'not committed\n'])
+})
+
+test('C2: each merge is taken out by itself', async (t) => {
+  const { home, folder, commit, there, make } = await project(t)
+  const { copy } = await make()
+  await commit(copy.root, { 'first.txt': '1\n' })
+  const first = (await bringIn(home, copy, 'First'))!.merge
+  await commit(copy.root, { 'second.txt': '2\n' })
+  const second = (await bringIn(home, copy, 'Second'))!.merge
+  const has = () => Promise.all(['first.txt', 'second.txt'].map((f) => there(join(folder, f))))
+  await takeOut(home, copy, id, first)
+  assert.deepEqual(await has(), [false, true])
+  await assert.rejects(takeOut(home, copy, id, first), stops('merge_gone'))
+  await takeOut(home, copy, id, second)
+  assert.deepEqual(await has(), [false, false])
+})
+
+test('C2: both merges taken out from the newest on keep both pieces of work', async (t) => {
+  const { home, folder, commit, there, make } = await project(t)
+  const { copy } = await make()
+  await commit(copy.root, { 'first.txt': '1\n' })
+  const first = (await bringIn(home, copy, 'First'))!.merge
+  await commit(copy.root, { 'second.txt': '2\n' })
+  await bringIn(home, copy, 'Second')
+  await away(home, copy, id, 'Done')
+  await takeOut(home, copy, id)
+  await takeOut(home, copy, id, first)
+  await takeUp(home, copy, id)
+  assert.equal(await there(join(copy.root, 'second.txt')), true)
+  await bringIn(home, copy, 'Both again')
+  assert.equal(await there(join(folder, 'first.txt')), true)
+  assert.equal(await there(join(folder, 'second.txt')), true)
+})
+
+test('C1: what was taken out from under later work can be brought in again', async (t) => {
+  const { home, folder, git, commit, text, there, make } = await project(t)
+  const { copy } = await make()
+  await commit(copy.root, { 'a.txt': 'two\n', 'new.txt': 'n\n' })
+  await bringIn(home, copy, 'Two')
+  await commit(folder, { 'later.txt': 'later\n' })
+  await takeOut(home, copy, id)
+  assert.deepEqual((await madeIn(home, copy, id)).files, ['M a.txt', 'A new.txt'])
+  assert.equal(copy.waits, true)
+  // Also after its copy has been away.
+  await away(home, copy, id, 'Two')
+  assert.equal(copy.waits, true)
+  await takeUp(home, copy, id)
+  await commit(copy.root, { 'more.txt': 'm\n' })
+  const done = await bringIn(home, copy, 'Two again')
+  assert.deepEqual(done?.files, ['M a.txt', 'A more.txt', 'A new.txt'])
+  assert.equal(await text(folder, 'a.txt'), 'two\n')
+  assert.equal(await text(folder, 'later.txt'), 'later\n')
+  assert.equal(await text(copy.root, 'new.txt'), 'n\n')
+  assert.deepEqual([copy.undone, copy.waits], [undefined, undefined])
+  // And out and in once more.
+  await commit(folder, { 'latest.txt': '' })
+  await takeOut(home, copy, id)
+  assert.equal(await there(join(folder, 'new.txt')), false)
+  assert.equal((await bringIn(home, copy, 'Third time'))?.files.length, 3)
+  assert.equal(git(folder, 'status', '--porcelain'), '')
+})
+
+test('C4: when what was taken out no longer fits, nothing changes', async (t) => {
+  const { home, folder, git, commit, make } = await project(t)
+  const { copy } = await make()
+  await commit(copy.root, { 'a.txt': 'two\n' })
+  await bringIn(home, copy, 'Two')
+  await commit(folder, { 'later.txt': '' })
+  await takeOut(home, copy, id)
+  await commit(folder, { 'a.txt': 'three\n' })
+  const where = () =>
+    [folder, copy.root].flatMap((at) => [
+      git(at, 'rev-parse', '--abbrev-ref', 'HEAD'),
+      git(at, 'rev-parse', 'HEAD'),
+      git(at, 'status', '--porcelain')
+    ])
+  const before = where()
+  await assert.rejects(bringIn(home, copy, 'Two again'), stops('merge_conflict', 'a.txt'))
+  assert.deepEqual(where(), before)
+  assert.equal(copy.undone?.length, 1)
 })

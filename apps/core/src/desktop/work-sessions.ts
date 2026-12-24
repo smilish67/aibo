@@ -762,13 +762,13 @@ async function build(ctx: Context, pc: Pc) {
       else later(settle(s))
       return done
     },
-    /** Takes what was brought in last out of the project again. It stays in the copy. */
-    async takeBack(a: Actor, id: string) {
+    /** Takes a merge out of the project again, the last one when none is named. It stays in the copy. */
+    async takeBack(a: Actor, id: string, merge?: string) {
       const s = find(a, id)
       const { copy } = s
       if (!copy) fail(409, 'session_without_copy')
       const home = await homeOf(s)
-      await inTurn(home, () => takeOut(home, copy, s.id))
+      await inTurn(home, () => takeOut(home, copy, s.id, merge))
       await save(s, true)
       news()
     },
@@ -1014,7 +1014,15 @@ export async function installWorkSessions(ctx: Context) {
   app.delete(root + '/:id/bring', async (req, reply) => {
     const { actor, id } = await auth(req)
     await ctx.security.actor(req, actor.workspaceId, true, work.get(actor, id).projectId)
-    await work.takeBack(actor, id)
+    const { merge } = z
+      .strictObject({
+        merge: z
+          .string()
+          .regex(/^[0-9a-f]{40,64}$/)
+          .optional()
+      })
+      .parse(req.query)
+    await work.takeBack(actor, id, merge)
     return reply.code(204).send()
   })
   app.post(root + '/:id/end', async (req) => {
