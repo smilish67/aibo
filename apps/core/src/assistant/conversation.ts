@@ -21,7 +21,8 @@ import { profileDevice } from './preferences.ts'
 const limit = 100
 const maxBytes = 2 * 1024 * 1024
 const pointer = z.strictObject({ kind: z.enum(['report', 'board', 'issue', 'document']), id: Id })
-const base = { id: Id, link: pointer.optional() }
+/** `at` is missing in entries of earlier versions. */
+const base = { id: Id, at: z.iso.datetime().optional(), link: pointer.optional() }
 const kind = z.enum(['search', 'page', 'read', 'edit', 'run', 'app', 'hand'])
 const trail = z.strictObject({
   steps: z
@@ -77,6 +78,7 @@ function receipt(projectId: string, { id, prompt, reply, restricted, trail: step
   const hidden =
     forbidden(prompt + '\n' + reply.text) ||
     (!embedded() && (restricted || sensitive(prompt) || sensitive(reply.text)))
+  const at = new Date().toISOString()
   const first = reply.links?.[0]
   // Never turn a list into a pointer to an arbitrary item after reload.
   let link: z.output<typeof pointer> | undefined
@@ -92,9 +94,10 @@ function receipt(projectId: string, { id, prompt, reply, restricted, trail: step
       link = { kind: first.kind, id: first.id }
   }
   return hidden
-    ? { id, restricted: true, link }
+    ? { id, at, restricted: true, link }
     : {
         id,
+        at,
         restricted: false,
         prompt: prompt.slice(0, 32768),
         text: reply.text.slice(0, 64000),
@@ -378,7 +381,8 @@ export function installConversation(ctx: Context, onClear?: (actor: Actor, p: st
             // What a link leads to may be gone by now. It is never written back.
             const shown = await display(ctx, actor, projectId, previous)
             const restored = previous.map((item, index): Turn => {
-              if (item.link && !('links' in shown[index])) return { id: item.id, restricted: true }
+              if (item.link && !('links' in shown[index]))
+                return { id: item.id, at: item.at, restricted: true }
               return item
             })
             if (pending.get(scope) !== entry || entry.expires <= Date.now())

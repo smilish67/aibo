@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { CalendarCheck2, ChevronDown, CircleDot, LayoutDashboard, SquareTerminal } from 'lucide-react'
 import {
+  Part,
   post,
   projectPath,
   request,
@@ -493,12 +494,14 @@ export function App(props: ShellProps & { pc?: boolean }) {
   return (
     <HostProvider value={host}>
       <div className="app" ref={frame} data-open={open ? (tall ? 'tall' : 'half') : undefined}>
-        <Figure
-          view={over || (open && tall) ? 'away' : open ? 'face' : 'whole'}
-          voice={voice}
-          turn={talk.turn}
-          onFace={picture}
-        />
+        <Part>
+          <Figure
+            view={over || (open && tall) ? 'away' : open ? 'face' : 'whole'}
+            voice={voice}
+            turn={talk.turn}
+            onFace={picture}
+          />
+        </Part>
         {/* A touch on her leads back to her. */}
         {open && (
           <button className="her" aria-label={tr('Back to the stage')} onClick={() => go('aibo')} />
@@ -549,7 +552,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
               back={under ? back : undefined}
               action={!under && place === 'issues' ? <NewIssue /> : undefined}
             >
-              {sheet.content}
+              <Part key={sheet.key}>{sheet.content}</Part>
             </Sheet>
           </div>
         )}
@@ -598,19 +601,21 @@ export function App(props: ShellProps & { pc?: boolean }) {
         </footer>
         {over && (
           <div className="whole" key={JSON.stringify(over)}>
-            <Suspense fallback={<div className="waiting" role="status" aria-label={tr('Opening')} />}>
-              {over.at === 'session' ? (
-                <Terminal page={over} />
-              ) : over.at === 'view' ? (
-                <View project={over.project} id={over.id} />
-              ) : over.at === 'hand' ? (
-                <HandPage talk={talk} start={!!over.mine} />
-              ) : over.at === 'channels' ? (
-                <Channels page={over} />
-              ) : (
-                <AllIssues />
-              )}
-            </Suspense>
+            <Part>
+              <Suspense fallback={<div className="waiting" role="status" aria-label={tr('Opening')} />}>
+                {over.at === 'session' ? (
+                  <Terminal page={over} />
+                ) : over.at === 'view' ? (
+                  <View project={over.project} id={over.id} />
+                ) : over.at === 'hand' ? (
+                  <HandPage talk={talk} start={!!over.mine} />
+                ) : over.at === 'channels' ? (
+                  <Channels page={over} />
+                ) : (
+                  <AllIssues />
+                )}
+              </Suspense>
+            </Part>
           </div>
         )}
         {toast && (

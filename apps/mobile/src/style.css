@@ -1029,6 +1029,8 @@ svg {
 }
 .sheet-body {
   flex: 1;
+  /* Words fade as they go up behind the title, so none is cut in half. */
+  mask-image: linear-gradient(transparent, #000 8px);
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding: 0 20px calc(var(--dock) + var(--high) * 0.28 + 16px);
@@ -2208,6 +2210,13 @@ details:not([open]) > summary svg {
 }
 .talks .results {
   justify-content: start;
+}
+.talks :is(h2, .unkept) {
+  justify-self: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
 }
 .talks details {
   font-size: 14px;

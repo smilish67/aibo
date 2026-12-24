@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { post, projectPath } from '@aibo/client'
+import { Part, post, projectPath } from '@aibo/client'
 import {
   type AgentChoice,
   type BoardCard,
@@ -982,88 +982,90 @@ export function Desk({
           const patch = (value: Partial<Tab>) => tabs.patch(t.id, value)
           return (
             <div key={t.id} className="d-surface" hidden={!shown} role="tabpanel" aria-label={t.title}>
-              {t.kind === 'board' ? (
-                cards.data ? (
-                  <Board
-                    areaId={areaId}
-                    cards={cards.data}
-                    p={p}
+              <Part>
+                {t.kind === 'board' ? (
+                  cards.data ? (
+                    <Board
+                      areaId={areaId}
+                      cards={cards.data}
+                      p={p}
+                      path={path}
+                      active={active && shown}
+                      reload={cards.reload}
+                      open={preview}
+                      highlight={tabHover || (divided ? control?.id : null) || null}
+                      onHighlight={lightTab}
+                      homeActivation={boardVisits + homeVisits}
+                      documentTarget={opened}
+                      documentTitle={setDocumentTitle}
+                      closeOwned={closeOwned}
+                      command={command}
+                      openPage={openPage}
+                      takeOut={writable ? takeOut : undefined}
+                      spot={spot}
+                      clear={() => point(undefined)}
+                    />
+                  ) : (
+                    <Status {...cards} />
+                  )
+                ) : t.kind === 'file' && filePath(t.url) ? (
+                  <SourceFile path={filePath(t.url)!} url={scoped('/source')} active={active && shown} />
+                ) : t.kind === 'file' ? (
+                  <Viewer
+                    tab={t}
                     path={path}
+                    board={cards}
+                    patch={patch}
+                    close={() => close(t.id)}
+                    drafts={drafts.current}
+                  />
+                ) : t.kind === 'terminal' && localReview ? (
+                  <LocalTerminal
+                    tab={t}
+                    p={p}
+                    areaId={areaId}
+                    active={active && shown && tabs.kept.has(t.id)}
+                    openLink={(url) => openPage(url, t.id)}
+                  />
+                ) : t.kind === 'web' && localReview ? (
+                  <LocalWeb
+                    tab={t}
+                    p={p}
+                    areaId={areaId}
                     active={active && shown}
-                    reload={cards.reload}
-                    open={preview}
-                    highlight={tabHover || (divided ? control?.id : null) || null}
-                    onHighlight={lightTab}
-                    homeActivation={boardVisits + homeVisits}
-                    documentTarget={opened}
-                    documentTitle={setDocumentTitle}
-                    closeOwned={closeOwned}
-                    command={command}
-                    openPage={openPage}
-                    takeOut={writable ? takeOut : undefined}
-                    spot={spot}
-                    clear={() => point(undefined)}
+                    patch={patch}
+                    openTab={(url) => openPage(url, t.id)}
+                    takeOut={
+                      writable
+                        ? (url, title) => takeOut({ window: 'page', refId: t.id, url, title })
+                        : undefined
+                    }
+                    requestId={
+                      target?.type === 'aibo:spotlight' && target.tabId === t.id
+                        ? target.requestId
+                        : undefined
+                    }
+                  />
+                ) : t.kind === 'terminal' ? (
+                  <Terminal
+                    path={path}
+                    tab={t}
+                    patch={patch}
+                    active={active && shown}
+                    drafts={drafts.current}
                   />
                 ) : (
-                  <Status {...cards} />
-                )
-              ) : t.kind === 'file' && filePath(t.url) ? (
-                <SourceFile path={filePath(t.url)!} url={scoped('/source')} active={active && shown} />
-              ) : t.kind === 'file' ? (
-                <Viewer
-                  tab={t}
-                  path={path}
-                  board={cards}
-                  patch={patch}
-                  close={() => close(t.id)}
-                  drafts={drafts.current}
-                />
-              ) : t.kind === 'terminal' && localReview ? (
-                <LocalTerminal
-                  tab={t}
-                  p={p}
-                  areaId={areaId}
-                  active={active && shown && tabs.kept.has(t.id)}
-                  openLink={(url) => openPage(url, t.id)}
-                />
-              ) : t.kind === 'web' && localReview ? (
-                <LocalWeb
-                  tab={t}
-                  p={p}
-                  areaId={areaId}
-                  active={active && shown}
-                  patch={patch}
-                  openTab={(url) => openPage(url, t.id)}
-                  takeOut={
-                    writable
-                      ? (url, title) => takeOut({ window: 'page', refId: t.id, url, title })
-                      : undefined
-                  }
-                  requestId={
-                    target?.type === 'aibo:spotlight' && target.tabId === t.id
-                      ? target.requestId
-                      : undefined
-                  }
-                />
-              ) : t.kind === 'terminal' ? (
-                <Terminal
-                  path={path}
-                  tab={t}
-                  patch={patch}
-                  active={active && shown}
-                  drafts={drafts.current}
-                />
-              ) : (
-                <Browser
-                  areaId={areaId}
-                  tab={t}
-                  p={p}
-                  path={path}
-                  patch={patch}
-                  wait={tabs.wait}
-                  drafts={drafts.current}
-                />
-              )}
+                  <Browser
+                    areaId={areaId}
+                    tab={t}
+                    p={p}
+                    path={path}
+                    patch={patch}
+                    wait={tabs.wait}
+                    drafts={drafts.current}
+                  />
+                )}
+              </Part>
             </div>
           )
         })}

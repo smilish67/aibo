@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Mark,
+  Part,
   WorkspaceGate,
   workspacePath,
   projectPath,
@@ -573,17 +574,19 @@ function Shell(props: ShellProps) {
                 spot={spot}
                 assistant={
                   <Context.Provider value={speakingIn === p ? host : { ...host, projectId: speakingIn }}>
-                    <Assistant
-                      section={route?.section}
-                      sight={sight}
-                      draftStore={draftStore}
-                      visit={visit}
-                      settings={settings}
-                      first={chat.first}
-                      lines={chat.lines[conversationSlot] ?? []}
-                      pending={!!chat.pending[conversationSlot]}
-                      answer={chat.answer}
-                    />
+                    <Part>
+                      <Assistant
+                        section={route?.section}
+                        sight={sight}
+                        draftStore={draftStore}
+                        visit={visit}
+                        settings={settings}
+                        first={chat.first}
+                        lines={chat.lines[conversationSlot] ?? []}
+                        pending={!!chat.pending[conversationSlot]}
+                        answer={chat.answer}
+                      />
+                    </Part>
                   </Context.Provider>
                 }
               >
@@ -950,7 +953,9 @@ function Layout({
             aria-label={labels[route.section]}
           >
             <div className="d-flex">
-              <Global route={route} inbox={inbox} />
+              <Part>
+                <Global route={route} inbox={inbox} />
+              </Part>
             </div>
           </section>
         )}
@@ -1145,4 +1150,8 @@ const opening = (
     <Mark />
   </main>
 )
-createRoot(document.getElementById('root')!).render(<WorkspaceGate shell={Shell} waiting={opening} />)
+createRoot(document.getElementById('root')!).render(
+  <Part>
+    <WorkspaceGate shell={Shell} waiting={opening} />
+  </Part>
+)

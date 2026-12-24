@@ -71,6 +71,53 @@
     'Pretendard Latin', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI',
     'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
 }
+/* One part of the window that failed, with the rest around it (part.tsx). */
+.aibo-part {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: 24px;
+  font: 14px/1.5 var(--words);
+  color: var(--soft);
+  text-align: center;
+  word-break: var(--wrap);
+}
+#root > .aibo-part {
+  position: fixed;
+  inset: 0;
+  background: var(--ground);
+  -webkit-app-region: drag;
+}
+.aibo-part .aibo-again {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--fill-hover);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.aibo-part .aibo-again:hover {
+  background: var(--fill-press);
+}
+@media (pointer: coarse) {
+  .aibo-part {
+    font-size: 16px;
+  }
+  .aibo-part .aibo-again {
+    min-height: 44px;
+  }
+}
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass: #26262e;

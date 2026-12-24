@@ -9,6 +9,8 @@ export type Line = {
   id: string
   text: string
   mine?: boolean
+  /** When it was said, once that is known. */
+  at?: string
   /** The request this spoken sentence belongs to, until its full reply arrives. */
   turn?: string
   requestId?: string
@@ -34,7 +36,7 @@ export type Trail = {
   pages: { url: string; title: string }[]
   files: { path: string; added: number; removed: number }[]
 }
-type Saved = { id: string; links?: AssistantLink[] } & (
+type Saved = { id: string; at?: string; links?: AssistantLink[] } & (
   { restricted: true } | { restricted: false; prompt: string; text: string; trail?: Trail }
 )
 type Cleared = { cleared: true; undoToken?: string; undoMs?: number }
@@ -63,11 +65,13 @@ function merge(saved: Saved[], live: Line[]) {
     const question = questions.get(turn.id)
     const answer = answers.get(turn.id)
     const trail = turn.restricted ? undefined : turn.trail
-    if (question) result.push(question)
+    const { at } = turn
+    if (question) result.push({ ...question, at })
     // Without a question Aibo spoke up on its own.
     else if (!turn.restricted && turn.prompt)
       result.push({
         id: 'question/' + turn.id,
+        at,
         mine: true,
         text: instructionLabel(turn.prompt),
         restored: true
@@ -83,11 +87,12 @@ function merge(saved: Saved[], live: Line[]) {
             (first?.kind === 'document' || first?.kind === 'issue'))) &&
         !turn.links?.length
       )
-        result.push({ ...answer, trail, links: answer.links?.slice(1) })
-      else result.push({ ...answer, trail })
+        result.push({ ...answer, at, trail, links: answer.links?.slice(1) })
+      else result.push({ ...answer, at, trail })
     } else
       result.push({
         id: 'answer/' + turn.id,
+        at,
         restored: true,
         restricted: turn.restricted,
         text: turn.restricted
@@ -97,9 +102,10 @@ function merge(saved: Saved[], live: Line[]) {
         trail
       })
   }
+  const at = new Date().toISOString()
   for (const line of live) {
     const id = line.mine ? line.id : line.requestId
-    if (!id || !seen.has(id)) result.push(line)
+    if (!id || !seen.has(id)) result.push({ at, ...line })
   }
   return result
 }

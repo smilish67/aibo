@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { expect } from 'playwright/test'
+import { desktop } from './fixture.mjs'
+
+test('A part of the window that fails leaves the others as they are, and opens again', async (t) => {
+  const { page, button, field, tab } = await desktop(t)
+  const nav = (name) => page.getByTestId('nav-' + name)
+  const broken = page.getByRole('alert').filter({ hasText: '여기에서 문제가 생겼어요.' })
+  const nonsense = (route) => route.fulfill({ json: { memories: 5, dreams: 5 } })
+  await field('아이보에게 질문').fill('쓰던 말')
+
+  await page.route('**/arcadia/vault', nonsense)
+  await nav('arcadia').click()
+  await expect(page.locator('.d-global').locator(broken)).toBeVisible()
+  // Everything around it goes on, with what was being written.
+  await expect(field('아이보에게 질문')).toHaveValue('쓰던 말')
+  await nav('issues').click()
+  await expect(broken).toHaveCount(0)
+  await expect(button('새 이슈')).toBeVisible()
+
+  await nav('arcadia').click()
+  await expect(broken).toBeVisible()
+  await page.unroute('**/arcadia/vault', nonsense)
+  await page.evaluate(() => (window.same = true))
+  await button('다시 열기').click()
+  await expect(broken).toHaveCount(0)
+  await expect(page.locator('.d-global')).toContainText('함께 일하면 여기에 쌓여요')
+  assert.equal(await page.evaluate(() => window.same), true, 'The window was not loaded anew')
+
+  // When opening it again doesn't help, the window starts afresh once.
+  await page.keyboard.press('Escape')
+  await page.route('**/arcadia/vault', nonsense)
+  await nav('arcadia').click()
+  await broken.waitFor()
+  await Promise.all([page.waitForEvent('load'), button('다시 열기').click()])
+  await expect(tab('보드')).toBeVisible()
+  assert.equal(await page.evaluate(() => window.same), undefined)
+})
+
+test('Aibo’s own place can fail while the work goes on', async (t) => {
+  const { page, button, active } = await desktop(t)
+  const turn = { id: 'x', restricted: false, prompt: '어', text: '네.', trail: 5 }
+  const nonsense = (route) => route.fulfill({ json: [turn] })
+  await page.route('**/conversation', nonsense)
+  await page.reload()
+  const history = button('지난 대화')
+  await history.click()
+  const broken = page.getByRole('alert').filter({ hasText: '여기에서 문제가 생겼어요.' })
+  await expect(broken).toBeVisible()
+  await expect(active.locator('editor-host')).toBeVisible()
+  await page.unroute('**/conversation', nonsense)
+  await button('다시 열기').click()
+  await expect(broken).toHaveCount(0)
+  await expect(history).toBeVisible()
+})
+
+test('The way in says when Aibo cannot be reached, and goes on by itself once it can', async (t) => {
+  const { page, button, tab } = await desktop(t)
+  const away = page.getByRole('status').filter({ hasText: '연결하지 못했어요.' })
+  for (const asked of ['**/api/auth/me', '**/api/workspaces', '**/api/workspaces/*/projects']) {
+    const busy = (route) => route.fulfill({ status: 503, json: { error: 'starting' } })
+    await page.route(asked, busy)
+    await page.reload()
+    await expect(away).toBeVisible()
+    await expect(button('다시 연결')).toBeVisible()
+    // Leaving the account makes sense only once it is known whose it is.
+    await expect(button('로그아웃')).toHaveCount(asked.endsWith('/workspaces') ? 1 : 0)
+    await page.unroute(asked, busy)
+    await expect(tab('보드')).toBeVisible()
+    await expect(away).toHaveCount(0)
+  }
+})

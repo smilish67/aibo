@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from 'react-dom'
 import { ArrowLeft, FileText, Globe, Play, RefreshCw } from 'lucide-react'
 import { windowKind, type mountBoard, type WindowKind } from '@aibo/canvas-bridge'
+import { Part } from '@aibo/client'
 import type { BoardCard } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { Favicon } from './agent-icon'
@@ -141,7 +142,7 @@ function Frame({
   }, [])
   return createPortal(
     <div className="cw" slot={'window-' + card.id} ref={box}>
-      {children(near)}
+      <Part>{children(near)}</Part>
     </div>,
     handle.host
   )

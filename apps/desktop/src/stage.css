@@ -609,6 +609,7 @@
 }
 .st-history {
   /* In the flow, so a question for the person never ends up behind it. */
+  position: relative;
   align-self: flex-end;
   flex: 0 1 auto;
   min-height: 0;
@@ -647,7 +648,9 @@
 .st-history .d-discussion {
   flex: 1;
   overflow: auto;
-  padding: 50px 18px 18px;
+  padding: 58px 18px 18px;
+  /* Words fade on their way up, so none is cut in half and none runs under the button there. */
+  mask-image: linear-gradient(transparent 36px, #000 60px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -665,6 +668,18 @@
 }
 .st-history .d-message:first-child {
   margin-top: auto;
+}
+.st-history .st-day {
+  margin: 10px auto 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.st-history .st-day:first-child {
+  margin-top: auto;
+}
+.st-history .d-message:has(> .st-quiet) {
+  align-self: center;
 }
 .st-history .d-spoken {
   white-space: pre-wrap;
@@ -748,12 +763,15 @@
   justify-content: flex-start;
   margin-top: 7px;
 }
-.st-quiet {
+.st-history .st-quiet {
   margin: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
 }
 .desktop .st-clear {
   position: absolute;
-  inset: 8px auto auto 10px;
+  inset: 8px 8px auto auto;
   width: 32px;
   height: 32px;
   padding: 0;

@@ -529,7 +529,6 @@ export const zh: Words = {
   'Checking the model…': '正在检查模型…',
   'Checking the package': '正在检查素材包',
   'Checking the repository…': '正在检查仓库…',
-  'Checking the workspace.': '正在确认工作区。',
   'Checking who you reply to…': '正在确认…',
   'Checking…': '正在确认…',
   'Checks only the connection and the model, without sending a question.':
@@ -699,6 +698,7 @@ export const zh: Words = {
   "Couldn't confirm that the tool may run.": '没能确认该工具的运行权限。',
   "Couldn't confirm your choice. Please choose again.": '没能确认你的选择，请重新选择。',
   "Couldn't connect the Google account.": '没能连接 Google 账户。',
+  "Couldn't connect.": '没能连接。',
   "Couldn't copy it.": '没能复制。',
   "Couldn't copy the address": '没能复制地址',
   "Couldn't create the worktree. Check that the repository has a first commit, and the name of the new branch.":
@@ -1378,7 +1378,6 @@ export const zh: Words = {
   Loading: '正在加载',
   'Loading {displayName}': '正在加载 {displayName}',
   'Loading issues…': '正在加载事项…',
-  'Loading projects': '正在加载项目',
   'Loading the document…': '正在加载文档…',
   'Loading the text…': '正在加载正文…',
   'Loading…': '正在加载…',
@@ -1917,7 +1916,6 @@ export const zh: Words = {
   Reconnect: '重新连接',
   'Reconnect before you promote it.': '请恢复连接后再提升。',
   'Reconnect Google': '重新连接 Google',
-  'Reconnect to the server': '重新连接服务器',
   'Record this version': '记录当前版本',
   'Recorded this version.': '已记录当前版本。',
   Red: '红色',
@@ -2193,6 +2191,7 @@ export const zh: Words = {
   "Something isn't saved yet. Save the document and try again.": '有内容尚未保存，请保存文档后重试。',
   "Something private is in it, so it isn't kept here.": '其中有私密内容，所以没有留在这里。',
   'Something went wrong and it stopped': '出现问题，已停止',
+  'Something went wrong here.': '这里出了点问题。',
   'Something went wrong in this view.': '该视图出现了问题。',
   'Something with this name already exists. Rename that one, then restore.':
     '已有同名项目，请先将其改名再恢复。',
@@ -2567,7 +2566,6 @@ export const zh: Words = {
   'Try again': '重试',
   'Try again when the document is ready.': '请等文档处理完成后重试。',
   'Try saving again': '重试保存',
-  'Try to connect again': '重试连接',
   Tue: '二',
   'Turn into': '转换为',
   'Turn into a card': '转为卡片',

@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Part } from '@aibo/client'
 import { Gate } from './gate'
 import '@aibo/client/look.css'
 import './style.css'
@@ -9,6 +10,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Gate />
+    <Part>
+      <Gate />
+    </Part>
   </StrictMode>
 )

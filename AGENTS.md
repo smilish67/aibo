@@ -14,7 +14,7 @@ Read docs/AIBO-HANDOVER-SPEC.md and docs/interfaces.md before making changes. Th
 
 Read docs/UX-RULES.md before any product change. The user's prohibitions in it take precedence over conflicting examples in the handover. The coordinator freezes tests/e2e/ux-rules.spec.ts with the user's four assertions. Do not edit, weaken or skip the UX gate. Before any worker integration, independently audit the five checks in section 6 against the proposed tree and require all five to pass. Never run the old deployment or GPU workers as part of UX checks.
 
-Use docs/ux/experience.md to plan the interaction around the user's actual task. Check where the user starts, where they return, what was saved, and what happens on failure. Distinguish design proposals from verified behavior.
+Use docs/ux/experience.md to plan the interaction around the user's actual task. Check where the user starts, where they return, what was saved, and what happens on failure. Every page, tab and live window stands in a `Part` of `@aibo/client`, so that a fault in one leaves the others alone. Distinguish design proposals from verified behavior.
 
 - Workers must never modify packages/protocol, apps/core/db, apps/core/src/contract.ts, the handover, or the contract lock. Ask the coordinator for any required change.
 - Own only the paths named in your dispatch. Do not edit the root lockfile or shared package metadata. Commit your changes on your own branch. No pushes, merging, history rewriting, other workers, or configuration changes by workers.

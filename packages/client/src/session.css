@@ -23,8 +23,10 @@
   width: min(100%, 338px);
   min-width: 0;
 }
+/* The name, like the light, stands in the middle. */
 .aibo-brand {
   display: flex;
+  justify-content: center;
   align-items: center;
   gap: 8px;
   font-size: 22px;
@@ -36,10 +38,22 @@
   height: 30px;
 }
 .aibo-access h1 {
-  margin: 18px 0 4px;
+  margin: 14px 0 4px;
   font-weight: 560;
-  font-size: 24px;
-  letter-spacing: -0.035em;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+.aibo-access p {
+  margin: 0;
+  color: var(--soft);
+  text-align: center;
+  word-break: var(--wrap);
+}
+.aibo-access a {
+  color: var(--soft);
+  font-size: 13px;
+  text-align: center;
 }
 .aibo-access label {
   display: grid;
@@ -100,4 +114,6 @@
 }
 .aibo-access [role='alert'] {
   color: var(--bad);
+  text-align: center;
+  word-break: var(--wrap);
 }

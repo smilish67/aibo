@@ -31,6 +31,11 @@ const turn = (id: string) => ({
   reply: { text: '답변 ' + id },
   restricted: false
 })
+/** Everything of an entry but its time, which has to be about now. */
+const timeless = ({ at, ...entry }: { at: string }) => {
+  assert.ok(Math.abs(Date.now() - Date.parse(at)) < 60_000)
+  return entry
+}
 async function setup(t: TestContext, native = false) {
   const cleared: [string, string][] = []
   const install = async (ctx: Context) => {
@@ -190,7 +195,7 @@ test('Undo never writes back the words that led to something gone by now', async
   const raw = await readFile(join(dir, (await readdir(dir))[0]), 'utf8')
   assert.ok(!raw.includes('답변 revoked') && !raw.includes('질문 revoked'))
   const [revoked, retained] = await get()
-  assert.deepEqual(revoked, { id: 'revoked', restricted: true })
+  assert.deepEqual(timeless(revoked), { id: 'revoked', restricted: true })
   assert.equal(retained.text, '답변 retained')
 })
 
@@ -262,14 +267,14 @@ test('Display history survives Core reconstruction and is scoped to the authenti
     save(actor, randomUUID(), 'project')
   ])
   const expected = [{ id: 'main', prompt: '질문 main', text: '답변 main', restricted: false }]
-  assert.deepEqual(await get(url + '?area=main'), expected)
+  assert.deepEqual((await get(url + '?area=main')).map(timeless), expected)
   assert.equal((await get(other))[0].id, 'other')
   assert.equal((await get(workspace))[0].id, 'workspace')
   const restarted = await restart()
-  assert.deepEqual((await restarted.inject(url)).json(), expected)
+  assert.deepEqual((await restarted.inject(url)).json().map(timeless), expected)
   assert.equal((await restarted.inject({ method: 'DELETE', url: other })).statusCode, 200)
   assert.deepEqual(await get(other), [])
-  assert.deepEqual(await get(), expected)
+  assert.deepEqual((await get()).map(timeless), expected)
   assert.equal((await app.inject({ method: 'DELETE', url: workspace })).statusCode, 200)
   assert.deepEqual(await get(workspace), [])
   assert.deepEqual(cleared, [
@@ -326,7 +331,7 @@ test('Restricted turns only retain safe metadata, without credentials, channel c
   assert.deepEqual(restored[0].links, [{ kind: 'report', id, projectId: p, label: '보고서 열기' }])
   await db.rows(sql`UPDATE board_cards SET removed_at='removed' WHERE id=${id}`)
   assert.deepEqual(
-    await get(),
+    (await get()).map(timeless),
     ['private', 'thread', 'sensitive', 'code', 'url'].map((id) => ({ id, restricted: true }))
   )
 })

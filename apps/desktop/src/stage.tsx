@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { createPortal } from 'react-dom'
 import {
   AppWindow,
@@ -22,6 +30,7 @@ import {
 import {
   askDetail,
   askTitle,
+  dayMarks,
   enableAudio,
   engineSpeaks,
   instructionLabel,
@@ -244,6 +253,7 @@ export function Assistant({
   const display = useDisplayHistory(area, live)
   const { lines } = display
   const last = lines.at(-1)
+  const days = dayMarks(lines.map((l) => l.at))
   const requests = writable ? batch?.requests : undefined
   const doing = pending ? batch?.doing : undefined
   const question = doing?.asks[0]
@@ -838,31 +848,40 @@ export function Assistant({
                     {tr('Load again')}
                   </button>
                 )}
-                {lines.map((l) => (
-                  <div key={l.id} className={'d-message' + (l.mine ? ' d-mine' : '')}>
-                    {l.mine ? <div className="d-spoken">{l.text}</div> : <Said text={l.text} />}
-                    {!!l.links?.length && (
-                      <Results
-                        links={l.links}
-                        visit={(link) => {
-                          // Over the work, the history must not hide what was just opened.
-                          if (innerWidth <= 700) toggle(undefined)
-                          visit(link)
-                        }}
-                      />
-                    )}
-                    {l.trail && <Way trail={l.trail} visit={revisit} />}
-                    {l.anchorId && p && (
-                      <button
-                        onClick={() => {
-                          viewed.current = { slot, anchor: l.anchorId! }
-                          focus(p, l.anchorId)
-                        }}
-                      >
-                        {tr('See session')}
-                      </button>
-                    )}
-                  </div>
+                {lines.map((l, i) => (
+                  <Fragment key={l.id}>
+                    {days[i] && <h3 className="st-day">{days[i]}</h3>}
+                    <div className={'d-message' + (l.mine ? ' d-mine' : '')}>
+                      {l.mine ? (
+                        <div className="d-spoken">{l.text}</div>
+                      ) : l.restricted ? (
+                        <p className="st-quiet">{l.text}</p>
+                      ) : (
+                        <Said text={l.text} />
+                      )}
+                      {!!l.links?.length && (
+                        <Results
+                          links={l.links}
+                          visit={(link) => {
+                            // Over the work, the history must not hide what was just opened.
+                            if (innerWidth <= 700) toggle(undefined)
+                            visit(link)
+                          }}
+                        />
+                      )}
+                      {l.trail && <Way trail={l.trail} visit={revisit} />}
+                      {l.anchorId && p && (
+                        <button
+                          onClick={() => {
+                            viewed.current = { slot, anchor: l.anchorId! }
+                            focus(p, l.anchorId)
+                          }}
+                        >
+                          {tr('See session')}
+                        </button>
+                      )}
+                    </div>
+                  </Fragment>
                 ))}
                 {!lines.length && <p className="st-quiet">{tr('No conversations yet')}</p>}
               </div>

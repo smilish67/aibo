@@ -50,8 +50,8 @@ export interface ShellProps {
 type Login = { user: User; deviceId: string }
 type GateProps = {
   shell: ComponentType<ShellProps>
-  /** Shown instead of words while something is still being read. */
-  waiting?: ReactNode
+  /** Shown while something is still being read. */
+  waiting: ReactNode
   /** Shown to someone who is not signed in, instead of the form for an email and a password. */
   outside?: ReactNode
 }
@@ -64,8 +64,32 @@ function Brand() {
   )
 }
 type PcWelcome = (action: 'status' | 'create' | 'continue') => Promise<string>
+/** There in the app on somebody's own PC. */
+const welcome = () => (window as Window & { aiboPC?: { welcome?: PcWelcome } }).aiboPC?.welcome
+
+/** Core doesn't answer, so there is nothing to show yet. It goes on by itself once Core is back. */
+function Away({ again, logout }: { again: () => Promise<void>; logout?: () => Promise<void> }) {
+  useEffect(() => {
+    const timer = setInterval(again, 4000)
+    return () => clearInterval(timer)
+  }, [again])
+  return (
+    <main className="aibo-gate">
+      <div className="aibo-access">
+        <Brand />
+        <p role="status">{tr("Couldn't connect.")}</p>
+        <button onClick={again}>{tr('Reconnect')}</button>
+        {logout && !welcome() && (
+          <button type="button" onClick={() => void logout().catch(() => {})}>
+            {tr('Log out')}
+          </button>
+        )}
+      </div>
+    </main>
+  )
+}
 function LoginForm({ enter }: { enter: (me: Login) => void }) {
-  const pc = (window as Window & { aiboPC?: { welcome?: PcWelcome } }).aiboPC?.welcome
+  const pc = welcome()
   const [mode, setMode] = useState(pc ? 'checking' : 'unavailable')
   const [email, setEmail] = useState(false)
   const [signup, change] = useState(false)
@@ -144,9 +168,7 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
     >
       <Brand />
       {local ? (
-        <div style={{ color: 'var(--soft)', wordBreak: 'var(--wrap)' as 'normal' }}>
-          {tr('Everything stays on this PC.')}
-        </div>
+        <p>{tr('Everything stays on this PC.')}</p>
       ) : (
         <>
           <h1>{signup ? tr('Create my account') : tr('Log in')}</h1>
@@ -227,12 +249,7 @@ function LoginForm({ enter }: { enter: (me: Login) => void }) {
           ))}
         </div>
       )}
-      <a
-        href="/source.html"
-        rel="noopener noreferrer"
-        target="_blank"
-        style={{ color: 'inherit', fontSize: 13, textAlign: 'center' }}
-      >
+      <a href="/source.html" rel="noopener noreferrer" target="_blank">
         {tr('Source code and licences')}
       </a>
     </form>
@@ -280,18 +297,8 @@ function Authenticated({
     },
     [me.user.id]
   )
-  if (waiting && !error && !workspace) return waiting
-  if (error || !workspace)
-    return (
-      <div className="aibo-gate">
-        <div className="aibo-access">
-          <Brand />
-          {error ? tr("Couldn't load the workspace.") : tr('Checking the workspace.')}
-          <button onClick={reload}>{tr('Reconnect')}</button>
-          <button onClick={logout}>{tr('Log out')}</button>
-        </div>
-      </div>
-    )
+  if (error) return <Away again={reload} logout={logout} />
+  if (!workspace) return waiting
   return (
     <Connected
       key={workspace.id}
@@ -315,7 +322,7 @@ function Connected(
     Shell: ComponentType<ShellProps>
     reload: () => Promise<void>
     leave: () => void
-    waiting?: ReactNode
+    waiting: ReactNode
   }
 ) {
   const { workspace, workspaces, selectWorkspace, logout, user, deviceId, Shell, reload, leave } = props
@@ -373,20 +380,7 @@ function Connected(
     },
     [client, workspace.id, refresh, selectProject]
   )
-  if (!projects && !error && props.waiting) return props.waiting
-  if (!projects)
-    return (
-      <div className="aibo-gate">
-        <div className="aibo-access">
-          <Brand />
-          {error ? (
-            <button onClick={() => void refresh()}>{tr('Try to connect again')}</button>
-          ) : (
-            tr('Loading projects')
-          )}
-        </div>
-      </div>
-    )
+  if (!projects) return error ? <Away again={refresh} /> : props.waiting
   return (
     <Shell
       {...{
@@ -411,7 +405,7 @@ function Connected(
 }
 export function WorkspaceGate({ shell, waiting, outside }: GateProps) {
   const [me, setMe] = useState<Login | null>()
-  const [retry, show] = useState(false)
+  const [away, show] = useState(false)
   const leave = useCallback(() => setMe(null), [])
   const init = useCallback(async () => {
     try {
@@ -425,18 +419,12 @@ export function WorkspaceGate({ shell, waiting, outside }: GateProps) {
     void init()
   }, [init])
   if (me) return <Authenticated me={me} leave={leave} shell={shell} waiting={waiting} />
-  if (me === null && outside) return outside
-  if (me === undefined && waiting && !retry) return waiting
+  if (me === undefined) return away ? <Away again={init} /> : waiting
   return (
-    <main className="aibo-gate">
-      {me === null ? (
+    outside ?? (
+      <main className="aibo-gate">
         <LoginForm enter={setMe} />
-      ) : (
-        <div className="aibo-access">
-          <Brand />
-          {retry ? <button onClick={init}>{tr('Reconnect to the server')}</button> : tr('Connecting')}
-        </div>
-      )}
-    </main>
+      </main>
+    )
   )
 }

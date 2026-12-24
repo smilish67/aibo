@@ -547,7 +547,6 @@ export const ja: Words = {
   'Checking the model…': 'モデルを確認中…',
   'Checking the package': 'パッケージを検査中',
   'Checking the repository…': 'リポジトリを確認中…',
-  'Checking the workspace.': 'ワークスペースを確認しています。',
   'Checking who you reply to…': '確認中…',
   'Checking…': '確認中…',
   'Checks only the connection and the model, without sending a question.':
@@ -724,6 +723,7 @@ export const ja: Words = {
   "Couldn't confirm your choice. Please choose again.":
     '選択を確認できませんでした。もう一度選んでください。',
   "Couldn't connect the Google account.": 'Googleアカウントをつなげませんでした。',
+  "Couldn't connect.": '接続できませんでした。',
   "Couldn't copy it.": 'コピーできませんでした。',
   "Couldn't copy the address": 'アドレスをコピーできませんでした',
   "Couldn't create the worktree. Check that the repository has a first commit, and the name of the new branch.":
@@ -1428,7 +1428,6 @@ export const ja: Words = {
   Loading: '読み込み中',
   'Loading {displayName}': '{displayName}を読み込み中',
   'Loading issues…': '課題を読み込み中…',
-  'Loading projects': 'プロジェクトを読み込み中',
   'Loading the document…': '文書を読み込み中…',
   'Loading the text…': '本文を読み込み中…',
   'Loading…': '読み込み中…',
@@ -1976,7 +1975,6 @@ export const ja: Words = {
   Reconnect: '再接続',
   'Reconnect before you promote it.': '接続を戻してから昇格してください。',
   'Reconnect Google': 'Googleを再接続',
-  'Reconnect to the server': 'サーバーに再接続',
   'Record this version': '現在のバージョンを記録',
   'Recorded this version.': '現在のバージョンを記録しました。',
   Red: '赤',
@@ -2259,6 +2257,7 @@ export const ja: Words = {
   "Something private is in it, so it isn't kept here.":
     '非公開の内容があるので、ここには残していません。',
   'Something went wrong and it stopped': '問題が起きて止まりました',
+  'Something went wrong here.': 'ここで問題が起きました。',
   'Something went wrong in this view.': 'このビューで問題が起きました。',
   'Something with this name already exists. Rename that one, then restore.':
     '同じ名前の項目があります。その名前を変えてから復元してください。',
@@ -2654,7 +2653,6 @@ export const ja: Words = {
   'Try again': 'もう一度',
   'Try again when the document is ready.': '文書の処理が終わってから、もう一度お試しください。',
   'Try saving again': '保存をやり直す',
-  'Try to connect again': '接続をやり直す',
   Tue: '火',
   'Turn into': 'ブロックを変える',
   'Turn into a card': 'カードにする',

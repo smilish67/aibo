@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import {
   chooseLanguage,
+  dayMarks,
   dayName,
   evidenceOf,
   memoryKinds,
@@ -96,7 +97,40 @@ type Trail = {
   pages: { url: string; title: string }[]
   files: { path: string; added: number; removed: number }[]
 }
-type Said = { id: string; prompt: string; text: string; links?: AssistantLink[]; trail?: Trail }
+type Said = { id: string; at?: string; links?: AssistantLink[] } & (
+  { restricted: true } | { restricted: false; prompt: string; text: string; trail?: Trail }
+)
+/** How an answer came about, folded up. */
+function Way({ trail }: { trail: Trail }) {
+  return (
+    <details>
+      <summary>
+        {tr('{count} {count/step/steps}', { count: trail.steps.length })} <ChevronDown />
+      </summary>
+      <ol className="way">
+        {trail.steps.map((s, i) => (
+          <li key={i}>
+            <span>{s.label.replace(/^https?:\/\/(www\.)?/, '')}</span>
+          </li>
+        ))}
+      </ol>
+      {trail.files.map((f) => (
+        <div className="line" key={f.path}>
+          <span>{f.path}</span>
+          <small>
+            +{f.added} −{f.removed}
+          </small>
+        </div>
+      ))}
+      {trail.pages.map((p) => (
+        <a key={p.url} className="line" href={p.url} target="_blank" rel="noopener noreferrer">
+          <span>{p.title}</span>
+        </a>
+      ))}
+    </details>
+  )
+}
+
 /** What was said before. The newest words are at the bottom, where the eye starts. */
 export function Talks() {
   const { client, workspace, projectId, deviceId, root } = useHost()
@@ -104,44 +138,26 @@ export function Talks() {
   const said = useRead<Said[]>(client, path, ['aibo:reply'], deviceId)
   const end = useRef<HTMLDivElement>(null)
   const count = said.data?.length
+  const days = dayMarks(said.data?.map((t) => t.at) ?? [])
   useLayoutEffect(() => {
     if (count) end.current?.closest('.sheet-body')?.scrollTo(0, 1e7)
   }, [count])
   return (
     <div className="page talks">
       <Quiet read={said} empty={said.data && !count && tr('No conversations yet')}>
-        {said.data?.map((t) => (
+        {said.data?.map((t, i) => (
           <article key={t.id}>
-            {t.prompt && <p className="mine">{t.prompt}</p>}
-            <Text source={t.text} />
-            {!!t.links?.length && <Results links={t.links} />}
-            {!!t.trail?.steps.length && (
-              <details>
-                <summary>
-                  {tr('{count} {count/step/steps}', { count: t.trail.steps.length })} <ChevronDown />
-                </summary>
-                <ol className="way">
-                  {t.trail.steps.map((s, i) => (
-                    <li key={i}>
-                      <span>{s.label.replace(/^https?:\/\/(www\.)?/, '')}</span>
-                    </li>
-                  ))}
-                </ol>
-                {t.trail.files.map((f) => (
-                  <div className="line" key={f.path}>
-                    <span>{f.path}</span>
-                    <small>
-                      +{f.added} −{f.removed}
-                    </small>
-                  </div>
-                ))}
-                {t.trail.pages.map((p) => (
-                  <a key={p.url} className="line" href={p.url} target="_blank" rel="noopener noreferrer">
-                    <span>{p.title}</span>
-                  </a>
-                ))}
-              </details>
+            {days[i] && <h2>{days[i]}</h2>}
+            {t.restricted ? (
+              <p className="unkept">{tr("The conversation wasn't saved, to protect your privacy.")}</p>
+            ) : (
+              <>
+                {t.prompt && <p className="mine">{t.prompt}</p>}
+                <Text source={t.text} />
+              </>
             )}
+            {!!t.links?.length && <Results links={t.links} />}
+            {!t.restricted && !!t.trail?.steps.length && <Way trail={t.trail} />}
           </article>
         ))}
         <div ref={end} />

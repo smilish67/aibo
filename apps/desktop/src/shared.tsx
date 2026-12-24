@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { RequestError, type ShellProps } from '@aibo/client'
+import { Part, RequestError, type ShellProps } from '@aibo/client'
 import type { ServerEvent, WorkViewProps, BoardCard, AssistantSubject } from '@aibo/protocol'
 import { X, RefreshCw } from 'lucide-react'
 import { tr } from '@aibo/words'
@@ -237,7 +237,7 @@ export function Dialog({
             <X />
           </button>
         </div>
-        {children}
+        <Part>{children}</Part>
       </div>
     </dialog>
   )

@@ -71,12 +71,6 @@ export const skillName = (skill: string) => skills[skill] ?? skill
 export const memoryText = (body: string) =>
   body.replace(/\[\[([^\]|#]+)(?:[|#]([^\]]*))?\]\]/g, (_, title, label) => label || title)
 
-export const dayName = (value: string) =>
-  new Date(value.length === 10 ? value + 'T00:00' : value).toLocaleDateString(locale(), {
-    month: 'long',
-    day: 'numeric'
-  })
-
 export type Evidence = { line: string; day?: string; time?: string; words: string }
 /** Lines of the journal, the newest first. A few words why have no day and come last. */
 export function evidenceOf(lines: string[]): Evidence[] {
