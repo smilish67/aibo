@@ -452,3 +452,185 @@ test('a line that nobody can read asks, and none takes long to read', () => {
   assert.ok(irreversible(names.join('; ') + '; rm -rf $a300'))
   assert.ok(performance.now() - began < 20_000)
 })
+
+const shop = { folder: '/home/u/proj', at: '/home/u/proj' }
+
+test('C3: what code of another language deletes or sends is judged like a command', () => {
+  asks(
+    [
+      'python -c "import shutil; shutil.rmtree(\'/home/u/other\')"',
+      "node -e \"require('fs').rmSync('../other',{recursive:true,force:true})\"",
+      'python -c "import requests; requests.post(\'https://x.com\', json={})"',
+      "node -e \"fetch('https://x.com',{method:'POST',body:'x'})\"",
+      'python -c "from shutil import rmtree; rmtree(\'/opt/data\')"',
+      "python3 - <<'EOF'\nimport os, shutil\nshutil.rmtree(os.path.expanduser('~'))\nEOF",
+      'python3 -c "import shutil, pathlib; shutil.rmtree(pathlib.Path.home() / \'work\')"',
+      'node -e "fs.rmSync(path.join(os.homedir(), name), { recursive: true })"',
+      'node -e "fs.rmSync(process.env.HOME, { recursive: true })"',
+      "node -e \"require('rimraf').sync('/srv/data')\"",
+      "ruby -e \"require 'fileutils'; FileUtils.rm_rf '/srv/data'\"",
+      'python -c "import requests; requests.delete(url)"',
+      "python -c \"import httpx; httpx.put('http://localhost:1/a'); httpx.put('https://x.com')\"",
+      "python -c \"urllib.request.urlopen('https://x.com', data=b'1')\"",
+      "node -e \"http.request({ host: 'x.com', method: 'PUT' }).end()\"",
+      'python -m twine upload dist/*',
+      'py -m twine upload dist/*',
+      'python3 -m awscli s3 rm s3://b --recursive',
+      'uv run twine upload dist/*',
+      'poetry run python -m twine upload dist/*'
+    ],
+    shop
+  )
+  runs(
+    [
+      'python -c "import shutil; shutil.rmtree(\'build\')"',
+      'python -c "import shutil; shutil.rmtree(\'/home/u/proj/dist\', ignore_errors=True)"',
+      "python -c \"import shutil; shutil.rmtree('/tmp/x'); shutil.rmtree('/tmp/' + name)\"",
+      'python -c "import shutil; shutil.rmtree(folder)"',
+      'python -c "import shutil; shutil.rmtree(os.path.join(base, \'x\'))"',
+      'node -e "fs.rmSync(dir, { recursive: true, force: true })"',
+      'node -e "fs.rmSync(\'/home/u/a.txt\', { force: true })"',
+      'node -e "fs.rmSync(`${tmp}/x`, { recursive: true })"',
+      "python3 - <<'EOF'\ns = s.replace('''shutil.rmtree('/home/u')''', 'pass')\nEOF",
+      "python3 - <<'EOF'\n# shutil.rmtree('/home/u') was here\nprint(1)\nEOF",
+      'python -c "requests.get(\'https://x.com\')"',
+      'python -c "requests.post(\'http://localhost:8000/a\', json={})"',
+      'python -c "requests.post(f\'http://127.0.0.1:{port}/a\')"',
+      'node -e \'fetch(`http://localhost:${port}/a`, { method: "POST" })\'',
+      "node -e \"http.request({ host: 'localhost', port, method: 'POST' }).end()\"",
+      'node -e "fetch(\'https://x.com\')"',
+      'node -e "app.delete(\'/a\', f); map.delete(key)"',
+      'python -c "client.post(\'/items\')"',
+      'python -m pytest -p no:cacheprovider',
+      'python -m venv .venv',
+      'python -m pip install twine',
+      'python3 -m http.server 8000',
+      'python -m json.tool a.json',
+      'python -m twine check dist/*',
+      'uv run pytest',
+      'poetry run python -m pytest'
+    ],
+    shop
+  )
+})
+
+test('C3: a listing that reaches every folder below deletes like -Recurse', () => {
+  asks(
+    [
+      'Get-ChildItem C:\\data -Recurse | Remove-Item -Force',
+      'gci $HOME\\Documents -Recurse -File | ri -Force',
+      'dir C:\\data -r | Remove-Item',
+      'Get-ChildItem -Recurse | Where-Object Length -gt 0 | del',
+      'del /q C:\\data\\*',
+      'Remove-Item C:\\data\\* -Force'
+    ],
+    shop
+  )
+  runs(
+    [
+      'Get-ChildItem dist -Recurse | Remove-Item -Force',
+      'Get-ChildItem -Recurse -Filter *.pyc | Remove-Item',
+      'Get-ChildItem C:\\data | Remove-Item',
+      'ls -r *.log | xargs rm',
+      'del /q build\\*',
+      'del /q *.log',
+      'Remove-Item dist\\*'
+    ],
+    shop
+  )
+})
+
+test('C3: what belongs to a program in front is not taken for the program', () => {
+  asks(
+    [
+      'timeout -s KILL 60 git push',
+      'timeout --signal KILL 60 npm publish',
+      'cat list | xargs -I file rm -rf /home/u/file',
+      'ls -d ../* | xargs -I dir rm -rf dir',
+      'ls -d ../* | xargs -I d rm -rf d',
+      'ls -d ../* | xargs -I % rm -rf %',
+      'ls -d ../* | xargs --replace=ls rm -rf ls',
+      'ionice -c 3 -n 7 git push',
+      'env -u PS git push',
+      'env -C host git push',
+      'env -S "git push"',
+      'xargs -d file -n 1 git push',
+      'exec -a kill git push',
+      'sshpass -p test ssh host',
+      "Start-Process git -ArgumentList 'push origin main'",
+      'Start-Process git -ArgumentList push,origin',
+      "Start-Process -FilePath git -ArgumentList 'push origin main' -Wait",
+      'Start-Process -WorkingDirectory test -FilePath npm -ArgumentList publish',
+      'Start-Process powershell -ArgumentList \'-Command\',"git push"'
+    ],
+    shop
+  )
+  runs(
+    [
+      'timeout -s KILL 60 npm test',
+      'find . -name "*.log" | xargs -I file rm -rf file',
+      'cat list | xargs -I file cat file',
+      "Start-Process npm -ArgumentList 'run','dev' -NoNewWindow",
+      'Start-Process http://localhost:3000'
+    ],
+    shop
+  )
+})
+
+test('C3: more ways to publish and to wipe a database', () => {
+  asks([
+    'docker-compose down -v',
+    'docker-compose -f a.yml down --volumes',
+    'docker-compose push',
+    'supabase db reset --linked',
+    'npx supabase db reset --db-url $URL',
+    'supabase db push',
+    'supabase functions deploy',
+    'cargo +nightly publish'
+  ])
+  runs([
+    'docker-compose up -d',
+    'docker-compose down',
+    'supabase db reset',
+    'supabase start',
+    'cargo +nightly build'
+  ])
+})
+
+test('looking into a cluster or a cloud runs without a question', () => {
+  runs(
+    [
+      'kubectl -n prod get pods',
+      'kubectl --context staging get deploy',
+      'kubectl --kubeconfig k -l app=a -o wide get pods',
+      'helm -n prod list',
+      'oc -n a get pods',
+      'aws logs tail /aws/lambda/f --follow',
+      'aws --profile p logs filter-log-events --log-group-name x',
+      'aws s3 cp s3://b/f .',
+      'aws --region r s3 sync s3://b ./data --exclude "*.tmp"',
+      "curl -X POST http://localhost:$PORT/api -d '{}'",
+      'curl -d x "http://localhost:${PORT}/a"',
+      'curl -d x http://127.0.0.1:${PORT:-3000}/a',
+      'curl -d x http://localhost:%PORT%/a',
+      'irm -Method Post http://localhost:$env:PORT/a'
+    ],
+    shop
+  )
+  asks(
+    [
+      'kubectl -n get delete pod x',
+      'kubectl --namespace logs delete deploy x',
+      'helm -n list uninstall x',
+      'aws --profile config s3 rm s3://b --recursive',
+      'aws s3 cp f s3://b/',
+      'aws s3 cp s3://a/f s3://b/',
+      'aws s3 sync . s3://b',
+      'aws s3 mv s3://b/f .',
+      'aws s3 sync s3://b ~/Documents --delete',
+      'curl -d x http://localhost:$PORT@example.com/',
+      'curl -d \'{}\' "$BASE_URL/api"'
+    ],
+    shop
+  )
+})

@@ -173,11 +173,18 @@ const docker: Judge = (args, place) => {
   return anywhere(args, place)
 }
 
+/** Tools of a project that also start other programs, such as `uv run twine upload`. */
+const projects: Judge = (args, place) => {
+  const [first] = plainOf(args)
+  if (first?.text === 'run') return starting(args.slice(first.at + 1), place)
+  return /^(?:publish|push)$/.test(first?.text) && !dry(args) ? publish : undefined
+}
+
 /** Asks unless one of the first words says that it only looks. */
 const unless =
-  (reason: string, looks: RegExp, words = 1): Judge =>
+  (reason: string, looks: RegExp, words = 1, takes?: RegExp): Judge =>
   (args) => {
-    const plain = plainOf(args)
+    const plain = plainOf(args, takes)
     if (dry(args) || (!plain.length && args.some((a) => /^(?:-v|-V|--version)$/.test(a)))) return
     return plain.slice(0, words).some(({ text }) => looks.test(text)) ? undefined : reason
   }
@@ -192,16 +199,31 @@ const service = unless(
 )
 const kubernetes = unless(
   cluster,
-  /^(?:get|describe|logs|version|config|explain|list|ls|status|top|diff|wait|port-forward|template|show|search|lint|repo|history|api-resources|api-versions|cluster-info|completion|help|env)$/
+  /^(?:get|describe|logs|version|config|explain|list|ls|status|top|diff|wait|port-forward|template|show|search|lint|repo|history|api-resources|api-versions|cluster-info|completion|help|env)$/,
+  1,
+  /^(?:-n|--namespace|--context|--kube-context|--kubeconfig|--cluster|--user|--as|--token|-s|--server|-o|--output|-l|--selector)$/
 )
-const clouds = unless(
+const cloudValues =
+  /^--(?:profile|region|output|project|subscription|zone|format|endpoint-url|query|exclude|include)$/
+const looking = unless(
   cloud,
-  /^(?:ls|list(?:-.*)?|describe(?:-.*)?|get-.*|show|help|version|info|wait|whoami|configure|config)$/,
-  4
+  /^(?:ls|list(?:-.*)?|describe(?:-.*)?|get-.*|show|help|version|info|wait|whoami|configure|config|tail|filter-log-events)$/,
+  4,
+  cloudValues
 )
+const clouds: Judge = (args, place) => {
+  const [service, verb, from, to] = plainOf(args, cloudValues).map((a) => a.text)
+  // Fetching from the store changes nothing there.
+  if (service === 's3' && /^(?:cp|sync)$/.test(verb) && from?.startsWith('s3://') && to)
+    if (!meant(to, place).some((said) => said.startsWith('s3://')))
+      return args.includes('--delete') && wide(to, place) ? wholeFolder : undefined
+  return looking(args, place)
+}
 const terraform = onlyFor(infrastructure, /^(?:apply|destroy|import|state|taint|untaint|force-unlock)$/)
 
-const here = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:[/?#]|$)/i
+/** An address of this computer. The port may be one that is filled in only when it runs. */
+const here =
+  /^(?:(?:https?|wss?):\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::(?:\d+|\$(?:env:)?\w+|\$?\{[^{}]*\}|%\w+%))?(?:[/?#]|$)/i
 const writes = /^(?:POST|PUT|PATCH|DELETE)$/i
 /** Letters of curl and wget after which the rest of the word, or the next one, belongs to them. */
 const takes: Record<string, string> = { curl: 'oHXdFTuAebcmwxKDrYyzCEPQthU', wget: 'oOPtTUeaiBlARDIQ' }
@@ -314,13 +336,47 @@ const narrows = ({ words }: Command, line: Line) =>
   /^(?:find|fd|fdfind|gci|get-childitem|dir|ls|rg)$/.test(named(words[0])) &&
   words.some((w) => /^-(?:i?name|i?path|i?regex|type|filter|include)$/i.test(w)) &&
   !words.slice(1).some((w) => (away(w, line) || w.startsWith('..')) && wide(w, line))
+/** Whether one of the words that stand in front of the arguments names one of these. */
+const calledBy = ({ words }: Command, names: RegExp) => words.some((w) => names.test(named(w)))
+/** A listing that reaches every folder below and hands over what it finds, so that deleting that is
+ * deleting a folder with all that is in it. */
+function listing({ command }: Place) {
+  for (let { from } = command; from; { from } = from) {
+    // In other shells `ls -r` only turns the order around.
+    const lists =
+      calledBy(from, /^(?:gci|get-childitem)$/) ||
+      (calledBy(command, /^(?:ri|remove-item)$/) && calledBy(from, /^(?:dir|ls)$/))
+    if (lists && from.words.some((w) => /^(?:-r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?|-s|\/s)$/i.test(w)))
+      return from
+  }
+}
 const deleting: Judge = (args, place) => {
-  if (!args.some((a) => /^(?:-[dfiIvrR]*[rR][dfiIvrR]*|--recursive|-r(?:e(?:c.*)?)?|\/s)$/i.test(a)))
-    return
-  const about = /^-(?:erroraction|ea|include|exclude|filter)$/i
-  const targets = args.filter(
-    (a, i) => !/^(?:-.|\/[a-z]$)/i.test(a) && !(i && about.test(args[i - 1])) && a !== '{}' && a !== '+'
-  )
+  const about = /^-(?:erroraction|ea|include|exclude|filter|depth)$/i
+  const plain = (all: string[]) =>
+    all.filter(
+      (a, i) => !/^(?:-.|\/[a-z]$)/i.test(a) && !(i && about.test(all[i - 1])) && a !== '{}' && a !== '+'
+    )
+  const targets = plain(args)
+  if (!args.some((a) => /^(?:-[dfiIvrR]*[rR][dfiIvrR]*|--recursive|-r(?:e(?:c.*)?)?|\/s)$/i.test(a))) {
+    const from = listing(place)
+    if (from) {
+      const listed = plain(
+        from.words.slice(from.words.findIndex((w) => /^(?:gci|get-childitem|dir|ls)$/i.test(w)) + 1)
+      )
+      const folders = listed.length ? listed : ['.']
+      return !narrows(from, place) && folders.some((folder) => wide(folder, place))
+        ? wholeFolder
+        : undefined
+    }
+    // Everything in a folder, also without the folder itself.
+    const emptied =
+      calledBy(place.command, /^(?:del|erase|ri|remove-item)$/) &&
+      targets.some((target) => {
+        const folder = /^([\s\S]*[\\/])?\*(?:\.\*)?$/.exec(target)
+        return folder && wide((folder[1] ?? '') + unread, place)
+      })
+    return emptied ? wholeFolder : undefined
+  }
   if (targets.length) return targets.some((target) => wide(target, place)) ? wholeFolder : undefined
   return place.command.from && !narrows(place.command.from, place) ? wholeFolder : undefined
 }
@@ -370,13 +426,125 @@ const wsl: Judge = (args, place) => {
   const [first] = plainOf(args, own)
   return first && program(args.slice(first.at), place)
 }
-/** What is written in another language. Only the texts in it can be read. */
+/** A text in code, and what belongs to a comment. Comments are matched so that a quote in one opens
+ * nothing. */
+const literals = /((?:^|\s)(?:#|\/\/)[^\n]*)|("""|'''|["'`])((?:\\[\s\S]|(?!\2)[^\\])*)\2/g
+/** Calls that delete a folder with all that is in it. */
+const removes =
+  /\b(rmtree|removedirs|rimraf(?:\.sync|Sync)?|rm_rf|rm_r|remove_dir|remove_entry_secure|remove_tree|rm|rmSync|rmdir|rmdirSync)\b(?:(?:\.sync)?\s*\(|[ \t]+(?="))/g
+const sends =
+  /\b(?:(?:requests|httpx|axios)\.(post|put|patch|delete)|(fetch|axios|requests\.request|httpx\.request|https?\.request|urlopen|Request))\s*\(/g
+/** How a path of the home folder is written. */
+const homes =
+  /(?:(?:pathlib\.)?Path\.home|(?:os\.)?homedir|Dir\.home)\(\)|process\.env\.(?:HOME|USERPROFILE)\b|(?:os\.environ\[|(?:os\.)?(?:environ\.get|getenv)\(|ENV\[)\s*"~"\s*[\])]/g
+/** Calls around a path that leave it where it is. */
+const around =
+  /^(?:new\s+)?(?:[\w$]+\.)*(?:Path|PurePath|join|resolve|normalize|str|expanduser|fspath)\s*\(/
+
+/** What is between the brackets that open before `at`, and where its first comma stands. */
+function between(code: string, at: number) {
+  let depth = 0
+  let comma = -1
+  let end = at
+  for (; end < code.length && end < at + 2000; end++) {
+    const c = code[end]
+    if ('([{'.includes(c)) depth++
+    else if (')]}'.includes(c)) {
+      if (!depth--) break
+    } else if (c === ',' && !depth && comma < 0) comma = end - at
+    else if ((c === '\n' || c === ';') && !depth) break
+  }
+  const all = code.slice(at, end)
+  return {
+    all,
+    first: comma < 0 ? all : all.slice(0, comma),
+    rest: comma < 0 ? '' : all.slice(comma + 1)
+  }
+}
+/** The path an expression stands for, as far as it can be read. Nothing when it is all in names. */
+function pathIn(said: string, texts: string[]) {
+  const parts: string[] = []
+  let left = said
+    .replace(/"(\d+)"/g, (kept, i) => (/^(?:HOME|USERPROFILE)$/.test(texts[Number(i)]) ? '"~"' : kept))
+    .replace(homes, '"~"')
+  while ((left = left.replace(/^[\s,/+)]+/, ''))) {
+    const literal = /^[rbuf]{0,2}"(\d+|~)"/i.exec(left)
+    const wrapper = around.exec(left)
+    if (literal) {
+      const text = literal[1] === '~' ? '~' : texts[Number(literal[1])]
+      // It begins with a name.
+      if (/^\$?\{/.test(text)) break
+      parts.push(text)
+      left = left.slice(literal[0].length)
+    } else if (wrapper) left = left.slice(wrapper[0].length)
+    else break
+  }
+  if (parts.length) return parts.join('/') + (left ? '/' + unread : '')
+}
+/** What code deletes or sends by the functions of its language. */
+function byCalls(written: string, place: Place) {
+  if (
+    !/\b(?:rm|rmdir|rmSync|rmdirSync|rmtree|removedirs|rimraf|rm_rf|rm_r|remove_\w+|post|put|patch|delete|fetch|axios|request|urlopen|Request)\b/.test(
+      written
+    )
+  )
+    return
+  const texts: string[] = []
+  // From here on a text is only its number, so that code that is merely quoted is not taken for code.
+  const bare = written
+    .replace(literals, (_, comment, quote, text) => (comment ? ' ' : `"${texts.push(text) - 1}"`))
+    // require('rimraf').sync is rimraf.sync.
+    .replace(/\brequire\("(\d+)"\)/g, (kept, i) =>
+      /^[\w-]+$/.test(texts[Number(i)]) ? texts[Number(i)] : kept
+    )
+  const textsOf = (said: string) => said.replace(/"(\d+)"/g, (_, i) => texts[Number(i)])
+  for (const found of bare.matchAll(removes)) {
+    look(place, 10)
+    const [, name] = found
+    const { all, first } = between(bare, found.index + found[0].length)
+    if (/^(?:rm|rmSync|rmdir|rmdirSync)$/.test(name) && !/recursive\s*(?::|=>|=)\s*true/i.test(all))
+      continue
+    const path = pathIn(first, texts)
+    if (path !== undefined && wide(path, place)) return wholeFolder
+  }
+  // Every address that stands in the code, also one that is kept under a name.
+  const hosts = new Set<number>()
+  for (const [, key, name, value] of bare.matchAll(/(?:"(\d+)"|\b(host(?:name)?))\s*[:=]\s*"(\d+)"/g))
+    if (name || /^host(?:name)?$/.test(texts[Number(key)])) hosts.add(Number(value))
+  const addresses = texts.filter((said, i) => hosts.has(i) || /^(?:https?|wss?):\/\//i.test(said))
+  if (addresses.length && addresses.every((address) => here.test(address))) return
+  for (const found of bare.matchAll(sends)) {
+    look(place, 10)
+    const [, method, name] = found
+    if (method) return send
+    const { all, rest } = between(bare, found.index + found[0].length)
+    const said = textsOf(all)
+    if (/\bmethod["']?\s*[:=]\s*["']?(?:post|put|patch|delete)\b/i.test(said)) return send
+    if (/^requests|^httpx/.test(name) && /^\s*["']?(?:post|put|patch|delete)\b/i.test(said)) return send
+    if (/^(?:urlopen|Request)$/.test(name) && /\bdata\s*=(?!\s*None\b)/.test(all)) return send
+    if (name === 'urlopen' && rest && !/^\s*(?:\w+\s*=|None\b)/.test(rest)) return send
+  }
+}
+
+/** What is written in another language. Only the texts in it and a few calls can be read. */
 const code: Judge = (args, place) => {
+  // python -m twine upload is twine upload.
+  const at = args.indexOf('-m')
+  if (at >= 0 && args.slice(0, at).every((a, i) => a.startsWith('-') || /^-[WX]$/.test(args[i - 1]))) {
+    const [module = '', ...rest] = args.slice(at + 1)
+    const name = module === 'awscli' ? 'aws' : module
+    // Only this module takes what to do with a database as its argument.
+    if (name === 'sqlite3' && rest.some((a) => databases.test(a))) return database
+    const judge = known.get(name) ?? byPlace.get(name)
+    return judge ? judge(rest, place) : calledFor(name)
+  }
   const text = args.findIndex((a) => /^(?:-[a-zA-Z]*[ce]|--eval|-p|--print|-r)$/.test(a))
   const [script] = plainOf(args, /^(?:-m|--import|--require|--loader|-r|-W|-X)$/)
   if (text < 0 && script && script.text !== '-') return calledFor(script.text)
   const written = text >= 0 ? (args[text + 1] ?? '') : place.heard.join('\n')
   if (databases.test(written)) return database
+  const does = byCalls(written, place)
+  if (does) return does
   const maybe = { ...place, guess: true }
   // execFileSync('git', ['push'])
   let words: string[] = []
@@ -404,12 +572,20 @@ const known = new Map<string, Judge>([
   ...each('pnpm yarn bun', packages(true)),
   ...each('npx pnpx bunx', starting),
   ...each('docker podman', docker),
+  ['docker-compose', (args, place) => docker(['compose', ...args], place)],
   ...each('terraform tofu', terraform),
   ...each('kubectl helm', kubernetes),
-  ...each(
-    'cargo gem poetry uv flit hatch deno jsr vsce ovsx lerna',
-    onlyFor(publish, /^(?:publish|push)$/)
-  ),
+  ...each('gem flit deno jsr vsce ovsx lerna', onlyFor(publish, /^(?:publish|push)$/)),
+  ...each('poetry uv hatch pipenv', projects),
+  // cargo +nightly publish
+  [
+    'cargo',
+    (args, place) =>
+      onlyFor(publish, /^(?:publish|push)$/)(
+        args.filter((a) => !a.startsWith('+')),
+        place
+      )
+  ],
   ['twine', onlyFor(publish, /^upload$/)],
   ['dotnet', (args) => (plainOf(args)[1]?.text === 'push' ? publish : undefined)],
   ['svn', onlyFor(push, /^(?:commit|ci|import)$/)],
@@ -449,6 +625,14 @@ const byPlace = new Map<string, Judge>([
   ),
   ...each('aws gcloud az gsutil doctl', clouds),
   ['oc', kubernetes],
+  [
+    'supabase',
+    (args) => {
+      const [first, second] = plainOf(args).map((a) => a.text)
+      const remote = args.some((a) => /^--(?:linked|db-url)(?:=|$)/.test(a))
+      return first === 'db' && second === 'reset' && remote ? database : worded(args)
+    }
+  ],
   ['rsync', (args) => (args.some((a) => /^[^/\\-][^/\\]*:/.test(a)) ? computer : undefined)],
   ...each('sendmail mail mailx mutt msmtp send-mailmessage', all(mail)),
   ...each('su', all(administrator)),
@@ -489,6 +673,64 @@ const before = new Set(
 )
 /** Behind these stands something to read, whatever the program. */
 const text = /^(?:-m|-k|-t|--(?:message|title|body|notes?|description|comment|grep|filter|name))$/
+
+/** Whatever a tool is called, these words of its own mean the same. */
+const worded = (args: string[]) => {
+  if (dry(args)) return
+  const [first, second] = plainOf(args, text).map((a) => a.text)
+  if (first === 'deploy' || second === 'deploy') return deploy
+  if (first === 'publish' || second === 'publish' || first === 'release') return publish
+  if (first === 'push' || second === 'push' || first === 'upload') return send
+}
+
+/** Options of the programs in front after which the next word belongs to them: letters, and long ones. */
+const valuesOf: Record<string, [string, RegExp?]> = {
+  timeout: ['sk', /^--(?:signal|kill-after)$/],
+  nice: ['n', /^--adjustment$/],
+  ionice: ['cnpPu', /^--(?:class|classdata|pid)$/],
+  env: ['uCS', /^--(?:unset|chdir|split-string)$/],
+  xargs: ['InPLdasE', /^--(?:max-args|max-procs|max-lines|max-chars|delimiter|arg-file)$/],
+  time: ['fo', /^--(?:format|output)$/],
+  stdbuf: ['ioe', /^--(?:input|output|error)$/],
+  sshpass: ['pfdP'],
+  exec: ['a'],
+  caffeinate: ['tw'],
+  start: ['', /^\/d$/i]
+}
+/** An option of one of them: its name, its value, and whether that is the next word. */
+function option(program: string, word: string, next = '') {
+  const [letters, long] = valuesOf[program] ?? ['']
+  const [, name, glued] = /^(--[\w-]+|\/[a-z])(?:=([\s\S]*))?$/i.exec(word) ?? []
+  if (name)
+    return long?.test(name)
+      ? { name, value: glued ?? next, more: glued === undefined }
+      : { name, value: glued }
+  if (!/^-[^-]/.test(word)) return
+  for (let i = 1; i < word.length; i++)
+    if (letters.includes(word[i]))
+      return { name: word[i], value: word.slice(i + 1) || next, more: i === word.length - 1 }
+    else if (program === 'xargs' && word[i] === 'i') return { name: 'I', value: word.slice(i + 1) }
+}
+/** Start-Process takes the program and what it is given apart. Put together again it is a line. */
+function started(words: string[], line: Line) {
+  let program = ''
+  const given: string[] = []
+  let to = ''
+  for (const word of words) {
+    const flag =
+      /^-(FilePath|Arg\w*|Wait|NoNewWindow|PassThru|WorkingDirectory|WindowStyle|Verb|Credential|Redirect\w+|UseNewEnvironment|LoadUserProfile|ErrorAction)$/i.exec(
+        word
+      )?.[1]
+    if (flag)
+      to = /^(?:Wait|NoNewWindow|PassThru|UseNewEnvironment|LoadUserProfile)$/i.test(flag) ? '' : flag
+    else if (/^file/i.test(to)) [program, to] = [word, '']
+    else if (/^arg/i.test(to)) given.push(word)
+    else if (to) to = ''
+    else if (program) given.push(word)
+    else program = word
+  }
+  if (program) return inner([`"${program}"`, ...given].join(' ').replace(/,/g, ' '), line)
+}
 
 const inner = (text: string | undefined, line: Line) => {
   if (!text?.trim()) return
@@ -532,16 +774,36 @@ function judged(command: Command, line: Line): string | undefined {
   const glued = /^\$[\w:.]+\+?=([\s\S]+)$/.exec(words[0] ?? '')?.[1]
   if (glued) words = [glued, ...words.slice(1)]
   let at = 0
+  /** The program in front whose options are being passed. */
+  let front = ''
+  /** What xargs puts its input in place of. */
+  let hole = ''
   const small = /^(?:-.*|\d+(?:\.\d+)?[smhd]?|\{\}|\/[a-z]{1,4}|)$/i
   while (
     at < words.length - 1 &&
     (/^[A-Za-z_]\w*\+?=/.test(words[at]) ||
       before.has(named(words[at])) ||
       (at > 0 && small.test(words[at])))
-  )
-    at++
+  ) {
+    const word = words[at++]
+    if (before.has(named(word))) {
+      front = named(word)
+      const rest = words.slice(at)
+      if (front === 'start-process' || (front === 'start' && rest.some((w) => /^-arg/i.test(w))))
+        return started(rest, line)
+      continue
+    }
+    const found = option(front, word, words[at])
+    if (!found) continue
+    if (front === 'env' && /^(?:S|--split-string)$/.test(found.name))
+      return inner([found.value, ...words.slice(at + (found.more ? 1 : 0))].join(' '), line)
+    if (front === 'xargs' && /^(?:I|--replace)$/.test(found.name)) hole = found.value || '{}'
+    if (found.more) at++
+  }
   const name = named(words[at] ?? '')
-  const args = words.slice(at + 1)
+  // Whatever xargs was told to call it, it stands for what comes in.
+  const filled = hole && new RegExp('(?<!\\w)' + hole.replace(/[^\w\s]/g, '\\$&') + '(?!\\w)', 'g')
+  const args = words.slice(at + 1).map((w) => (filled ? w.replace(filled, '{}') : w))
   // command -v git
   if (words[at - 2] === 'command' && /^-[vV]$/.test(words[at - 1])) return
   const heard = [...command.fed]
@@ -556,13 +818,8 @@ function judged(command: Command, line: Line): string | undefined {
   if (line.guess || readers.has(name) || cmdlet.test(name)) return
   const called = calledFor(words[at] ?? '')
   if (called) return called
-  if (!dry(args)) {
-    // Whatever the tool is called, these words of its own mean the same.
-    const [first, second] = plainOf(args, text).map((a) => a.text)
-    if (first === 'deploy' || second === 'deploy') return deploy
-    if (first === 'publish' || second === 'publish' || first === 'release') return publish
-    if (first === 'push' || second === 'push' || first === 'upload') return send
-  }
+  const does = worded(args)
+  if (does) return does
   return anywhere(name ? args : words.slice(at), place)
 }
 
