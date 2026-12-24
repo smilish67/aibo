@@ -10,6 +10,7 @@ export type Props = WorkViewProps & {
   ) => void
   onFocusChange?: (id?: string) => void
   onSubjectProjectChange?: (projectId?: string) => void
+  atWork?: (issueId: string, brief?: boolean) => ReactNode
 }
 export type Person = { id: string; name: string }
 export const base = (p: Props) => '/api/workspaces/' + p.workspaceId

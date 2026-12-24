@@ -37,10 +37,12 @@ export type Host = ShellProps & {
   back: () => void
   show: (link: AssistantLink) => void
   about: (subject?: Subject) => void
-  say: (text: string, subject?: Subject) => void
+  /** In the conversation of another project, that project is opened first. */
+  say: (text: string, subject?: Subject, project?: string) => void
   /** Puts the caret where words to Aibo go, after what is already said for the person. */
   write: (words?: string) => void
-  notify: (text: string, undo?: () => void) => void
+  /** `label` names the button, when it does something else than undo. */
+  notify: (text: string, action?: () => void, label?: string) => void
   run: (work: () => Promise<unknown>, done?: string) => Promise<boolean>
   /** Counts up whenever sessions or questions changed. */
   sessions: Read<Session[]>
@@ -64,6 +66,9 @@ export type Session = {
   open: boolean
   by?: 'aibo' | 'phone'
   news?: 'done' | 'error' | 'blocked' | 'ended'
+  issue?: { id: string; key: string }
+  /** Its own copy of the project. `waits`: something in it is not in the project yet. */
+  copy?: { branch: string; waits?: true }
   startedAt: string
   changedAt: string
 }
@@ -131,7 +136,15 @@ const words: Record<string, string> = {
   undo_unavailable: tr("It can't be undone any more."),
   undo_incomplete: tr('Later changes were left as they are.'),
   no_companion: tr("Connect Aibo's brain on the PC first."),
-  file_too_large: tr('The file is too large.')
+  file_too_large: tr('The file is too large.'),
+  session_without_copy: tr('This session has no copy of its own.'),
+  session_working: tr('The session is still working.'),
+  merge_unfinished: tr('Not everything in its copy is committed yet.'),
+  merge_conflict: tr('The project changed in the same places meanwhile.'),
+  merge_in_the_way: tr('You have changes in these files that are not committed.'),
+  merge_other_branch: tr('The project is on another branch now.'),
+  merge_failed: tr("It couldn't be brought into the project."),
+  merge_gone: tr("It isn't in the project any more.")
 }
 const numbers: Record<number, string> = {
   400: tr("This can't be sent."),

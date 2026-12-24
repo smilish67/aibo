@@ -2,6 +2,7 @@ import { ChevronLeft } from 'lucide-react'
 import { ChannelsView, IssuesView } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
 import { useHost, type Page } from './host'
+import { AtWork } from './work'
 
 // The complete channels and issues of the PC, in the form they have for small screens.
 function useShared() {
@@ -58,7 +59,11 @@ export function AllIssues() {
   const shared = useShared()
   return (
     <Frame title={tr('Issues')}>
-      <IssuesView {...shared} projectId={projectId ?? undefined} />
+      <IssuesView
+        {...shared}
+        projectId={projectId ?? undefined}
+        atWork={(id, brief) => <AtWork issue={id} brief={brief} />}
+      />
     </Frame>
   )
 }
