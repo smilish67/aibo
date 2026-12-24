@@ -27,7 +27,7 @@ import {
   type Ended,
   type Engine
 } from '../agents/session.ts'
-import { irreversible } from '../agents/gate.ts'
+import { irreversible } from '../agents/commands.ts'
 import { embedded } from '../desktop/host.ts'
 import { workSessions } from '../desktop/work-sessions.ts'
 import { callPages, inLanguage } from '../language.ts'
@@ -780,13 +780,13 @@ ${fresh.map(([, text]) => text).join('\n')}`)
             if (!near.startsWith('..') && !isAbsolute(near)) work.file(near, near, added, removed)
           }
         },
-        async permission({ title, runs, command, tool }) {
+        async permission({ title, runs, command, at, tool }) {
           // An agent fresh from its installer has every tool confirmed. What this app lends it
           // asks by itself, and only where it has to.
           if (tool?.server === 'aibo' && tools.has(tool.name)) return true
           const reason =
             command !== undefined
-              ? irreversible(command)
+              ? irreversible(command, { folder, at })
               : tool
                 ? tr('Use a tool of {server}', { server: tool.server })
                 : runs

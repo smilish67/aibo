@@ -37,12 +37,14 @@ A new PC takes AGY when it is there and Codex when only that is. The choice stan
 | `agy.ts`      | The connection to AGY                                                                                           |
 | `codex.ts`    | The connection to Codex                                                                                         |
 | `endpoint.ts` | The connection to the model of a server, with the rounds of tools an agent would do by itself                   |
-| `gate.ts`     | Whether a command may run, for agents that work in a folder                                                     |
+| `gate.ts`     | Has AGY ask the app before every command                                                                        |
+| `commands.ts` | Whether a command may run, for agents that work in a folder                                                     |
+| `shell.ts`    | Reads a line of commands the way each shell would take it                                                       |
 | `choice.ts`   | Which one was chosen, whether it would work, and single questions such as those of a night                      |
 
 **Tools reach them all in the same way.** The app has one address for its tools, and every session gets a key of its own for it. AGY and Codex connect to it as an MCP server. The connection to a server's model calls the same functions directly.
 
-**The app asks, and not the agent.** Before any command the agent has to ask the app. The app lets it run or, when it is one of those that can't be taken back, such as a push, asks you first. What an agent's own settings allow doesn't count here, since you gave that permission for your own work with it and not to Aibo. AGY gets a hook for this that exists only in the session of Aibo, Codex a home of its own with nothing in it but a link to your sign-in.
+**The app asks, and not the agent.** Before any command the agent has to ask the app. The app lets it run or, when it is one of those that can't be taken back, such as a push, asks you first. What an agent's own settings allow doesn't count here, since you gave that permission for your own work with it and not to Aibo. The app reads the line the way a shell would, with the names set in it and the folder it stands in by then. A push counts behind a wrapper or in the middle of a loop as well, and one that a commit message only mentions doesn't. Deleting a folder of the project by its name is everyday work. Deleting anything outside of it asks, and so does a line that nobody can read. AGY gets a hook for this that exists only in the session of Aibo, Codex a home of its own with nothing in it but a link to your sign-in.
 
 **What only one of them does stays in its file.** AGY can have a tool ready without looking it up first, so its connection puts a mark on the ones used most. It also writes two remarks of its own into the arguments of every other tool. The connection names them, and the app takes them out before the tool runs. Until it did, a page of 20,000 letters was refused for one word too many, and AGY wrote all of it again. The others don't need it and never see it. Nothing in a skill or a tool speaks of it.
 

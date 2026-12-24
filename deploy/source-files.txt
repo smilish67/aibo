@@ -62,12 +62,14 @@ apps/core/src/agents/agy.ts
 apps/core/src/agents/aibo.ts
 apps/core/src/agents/choice.ts
 apps/core/src/agents/codex.ts
+apps/core/src/agents/commands.ts
 apps/core/src/agents/connection.ts
 apps/core/src/agents/endpoint.ts
 apps/core/src/agents/gate.ts
 apps/core/src/agents/lines.ts
 apps/core/src/agents/replies.ts
 apps/core/src/agents/session.ts
+apps/core/src/agents/shell.ts
 apps/core/src/agents/way.ts
 apps/core/src/app.ts
 apps/core/src/apps/README.md
@@ -268,6 +270,7 @@ apps/core/test/calls.test.ts
 apps/core/test/channel-service.test.ts
 apps/core/test/character-files.ts
 apps/core/test/characters.test.ts
+apps/core/test/commands.test.ts
 apps/core/test/companion-files.test.ts
 apps/core/test/companion-parts.test.ts
 apps/core/test/companion-reading.test.ts

@@ -246,7 +246,8 @@ export const codex: Way = {
         const allowed = await link.permission(String(params.itemId ?? ''), {
           title: command,
           runs: true,
-          ...(command ? { command } : {})
+          ...(command ? { command } : {}),
+          ...(typeof params.cwd === 'string' ? { at: params.cwd } : {})
         })
         return answer({ decision: allowed ? 'accept' : 'decline' })
       }

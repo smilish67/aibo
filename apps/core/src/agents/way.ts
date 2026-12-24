@@ -27,6 +27,8 @@ export type AgentPermission = {
   /** It wants to run a command, also when it does not say which. */
   runs?: boolean
   command?: string
+  /** The folder the command runs in, when it is told. */
+  at?: string
   /** A tool of a server that was connected to the agent, such as the ones this app lends it. */
   tool?: { server: string; name: string }
 }

@@ -99,12 +99,13 @@ export const agy: Way = {
         ? params.options
         : []
       const step = params?.toolCall
-      const command = step?.args?.CommandLine
+      const { CommandLine: command, Cwd: at } = step?.args ?? {}
       const tool = borrowed(step?.name, step?.args)
       const allowed = await link.permission(String(step?.toolCallId ?? ''), {
         title: String(step?.title ?? '').slice(0, 4000),
         ...(step?.kind === 'execute' ? { runs: true } : {}),
         ...(typeof command === 'string' ? { command } : {}),
+        ...(typeof at === 'string' ? { at } : {}),
         ...(tool ? { tool } : {})
       })
       const kind = allowed ? 'allow_once' : 'reject_once'
