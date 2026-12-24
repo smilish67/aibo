@@ -5,6 +5,7 @@ import { sql } from '../../db/connect.ts'
 import { engineFor } from '../agents/aibo.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { audience } from '../desk/access.ts'
+import { lifeOf } from '../life.ts'
 import { activeSession, digest, membership } from '../security/identity.ts'
 import { calls, type Call } from '../work/calls.ts'
 import { getChannel } from '../work/common.ts'
@@ -95,7 +96,11 @@ export function installMentions(ctx: Context, parts: Parts) {
   const turns = conversationTurns()
   /** One call after the other for the same message, when it was changed. */
   const ending = new Map<string, Promise<void>>()
-  app.addHook('preClose', async () => turns.close())
+  const life = lifeOf(ctx)
+  app.addHook('preClose', async () => {
+    turns.close()
+    await Promise.all(ending.values())
+  })
 
   ctx.hooks.delegate = async (a, p, _text, id) => {
     await membership(db, a, a.workspaceId, true, p || undefined)
@@ -218,6 +223,8 @@ export function installMentions(ctx: Context, parts: Parts) {
         return left && [tr('Stopped.'), left.text + (made.length ? ':' : ''), made.join(', ')].join(' ')
       }
       if (!own) return noModel().text
+      // The agent goes with the app. That its connection was lost is not the answer then.
+      if (own.failed && life?.aborted) throw own.failed
       if (!own.failed && !(await reading.valid()))
         return tr('What I may read was changed while I was at work, so I left the answer out.')
       // It was written for the user alone.
@@ -292,8 +299,8 @@ export function installMentions(ctx: Context, parts: Parts) {
       if (running.get(id) === call) running.delete(id)
     }
 
-    async function turn({ signal: closing }: TurnControl) {
-      const signal = AbortSignal.any([gone.signal, closing])
+    async function turn({ signal: ended }: TurnControl) {
+      const signal = AbortSignal.any([gone.signal, ended])
       signal.throwIfAborted()
       const text = await work(signal)
       if (!text || over === 'dropped') return
@@ -308,6 +315,11 @@ export function installMentions(ctx: Context, parts: Parts) {
     const job = Promise.resolve(ending.get(id))
       .then(() => turns.run(a.workspaceId + '/' + a.user.id, turn))
       .catch((error) => {
+        if (life?.aborted && !over && !answer) {
+          const left = change && companion?.undo.find(a, change)
+          const why = tr('The app was closed while I was at work, so I stopped there. Ask me once more.')
+          return post(left ? why + ' ' + left.text : why)
+        }
         if (error?.name === 'AbortError') return
         app.log.warn({ worker: 'mention', code: error?.code }, 'Aibo could not answer in a channel')
         return notice(tr("The message was sent, but the work couldn't be handed over."))

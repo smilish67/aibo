@@ -2368,6 +2368,8 @@ export const ko: Words = {
   'The active character changed. Open the settings again.':
     '활성 캐릭터가 바뀌었어요. 설정을 다시 열어 주세요.',
   "The agent's default": '에이전트 기본값',
+  'The app was closed while I was at work, so I stopped there. Ask me once more.':
+    '일하는 중에 앱이 닫혀서 거기서 멈췄어요. 다시 불러 주세요.',
   'The approval was declined or has expired.': '승인이 거절되었거나 만료됐어요.',
   "The blocks of the document don't fit together.": '문서의 블록 구조가 올바르지 않아요.',
   'the canvas': '캔버스',

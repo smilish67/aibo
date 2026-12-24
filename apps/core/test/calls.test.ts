@@ -265,6 +265,24 @@ test('a model that fails is owned up to in the thread', async (t) => {
   assert.equal(said.undo, undefined)
 })
 
+test('when the app closes in the middle of it, the thread says so', async (t) => {
+  const { me, room, question, events, ctx } = await calling(t)
+  const dev = await room('개발')
+  const called = await me.call(dev, '이슈로 만들어 줘', [
+    ['write_issues', { issues: [{ title: '첫째' }] }],
+    ['ask', { question: '하나 더 만들까요?', choices: ['네', '아니요'] }]
+  ])
+  await question(called)
+  await ctx.app.close()
+  const said = events.flatMap(({ event }) =>
+    event.type === 'channel:message' && event.message.authorId === 'aibo' ? [event.message] : []
+  )
+  assert.deepEqual(
+    said.map(({ contentMd, parentMessageId }) => [contentMd, parentMessageId]),
+    [['일하는 중에 앱이 닫혀서 거기서 멈췄어요. 다시 불러 주세요. 이슈 1개를 만들었어요', called.id]]
+  )
+})
+
 test('what a message speaks of leads there, for whoever reads it', async (t) => {
   const { room, me, answered, p, db, base, owner } = await calling(t)
   const dev = await room('개발')

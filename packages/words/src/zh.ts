@@ -2311,6 +2311,8 @@ export const zh: Words = {
   "That's wrong": '不对',
   'The active character changed. Open the settings again.': '当前角色已更换，请重新打开设置。',
   "The agent's default": '智能体默认',
+  'The app was closed while I was at work, so I stopped there. Ask me once more.':
+    '我正在处理时应用被关闭，所以停在那里了。请再叫我一次。',
   'The approval was declined or has expired.': '批准已被拒绝或已过期。',
   "The blocks of the document don't fit together.": '文档的内容块结构不正确。',
   'the canvas': '画布',

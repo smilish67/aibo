@@ -20,7 +20,7 @@ Each line is a decision that can be tested. When the code does something else, t
 - **A4** What it takes out of a private conversation to where more people read is asked once more, as in R7.
 - **A5** An answer is posted only where it was written for. If the one who called has left, nothing is posted. If somebody joined a conversation in which the person was alone, the answer is left out and Aibo says so.
 - **A6** Only a message that a person wrote calls it, and only once. A message that is passed on calls nobody, and neither does one of Aibo. If the message is changed, Aibo answers what stands there now. If it is deleted, Aibo stops. Either way, what it had done for the earlier words goes back.
-- **A7** Everybody there sees that Aibo is at it. The step, the questions, the stop and the way back are for the one who called. Two calls of one person run at a time and the others wait. Nobody else waits for them.
+- **A7** Everybody there sees that Aibo is at it. The step, the questions, the stop and the way back are for the one who called. Two calls of one person run at a time and the others wait. Nobody else waits for them. If the app is closed in the middle of it, the thread says so.
 
 ## S · Secrets
 

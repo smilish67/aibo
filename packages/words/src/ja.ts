@@ -2379,6 +2379,8 @@ export const ja: Words = {
   'The active character changed. Open the settings again.':
     '使用中のキャラクターが変わりました。設定を開き直してください。',
   "The agent's default": 'エージェントの既定値',
+  'The app was closed while I was at work, so I stopped there. Ask me once more.':
+    '作業中にアプリが閉じられたので、そこで止まりました。もう一度呼んでください。',
   'The approval was declined or has expired.': '承認が拒否されたか、期限が切れました。',
   "The blocks of the document don't fit together.": '文書のブロック構造が正しくありません。',
   'the canvas': 'キャンバス',
