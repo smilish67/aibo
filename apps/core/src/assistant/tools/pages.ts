@@ -4,6 +4,7 @@ import type { Context } from '../../contract.ts'
 import { board, cardData, visibleCard } from '../../desk/board.ts'
 import { documentText } from '../../desk/documents.ts'
 import { layoutOf, readView } from '../../desk/views.ts'
+import { agentName, workSessions } from '../../desktop/work-sessions.ts'
 import { stateName } from '../../work/catalog.ts'
 import { list, visible } from '../../work/common.ts'
 import { issue } from '../../work/issues.ts'
@@ -12,8 +13,10 @@ import { scrub } from '../../secrets.ts'
 import { projectFacts } from '../project-facts.ts'
 import { at, clip, isSeen, issueSides, onScreen, partOf, size, textIn, whoIs } from '../reading.ts'
 import type { Found } from '../app-files.ts'
+import type { Branch } from '../research.ts'
+import { doing } from '../session-tools.ts'
 import { wayOf, type Running } from '../turn.ts'
-import { called, linkTo, type Room, type Thing } from './things.ts'
+import { called, linkTo, thingsBy, type Room, type Thing } from './things.ts'
 
 // What one thing looks like when it is read. A part says how much it has to say, and is then asked
 // to say it in the room it was given.
@@ -61,6 +64,24 @@ async function madeOf({ db }: Context, a: Running['a'], id: string) {
     SELECT m.id,c.name AS room FROM messages m JOIN channels c ON c.id=m.channel_id
     WHERE m.linked_issue_id=${id} AND m.deleted_at IS NULL AND ${visible(a)}`)
   return rows.map((row) => `Comes from a message in #${scrub(row.room)} (${row.id})`)
+}
+
+/** Whose hands it is in, so that nobody is sent to the same work twice. */
+async function atWork(ctx: Context, a: Running['a'], id: string) {
+  const all = (await workSessions(ctx)?.list(a)) ?? []
+  return all
+    .filter((s) => s.issue?.id === id)
+    .slice(-5)
+    .map((s) =>
+      [
+        `Session: ${scrub(s.title)} (${s.id})`,
+        agentName(s.agent),
+        doing(s),
+        s.copy?.waits && 'its work is not in the project yet'
+      ]
+        .filter(Boolean)
+        .join(', ')
+    )
 }
 
 export async function issuePart(ctx: Context, run: Running, thing: Thing, from: number): Promise<Part> {
@@ -121,7 +142,8 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
           .map((f) => [f.name, sizes.get(f.id)].filter(Boolean).join(', ') + ` (${f.id})`)
           .join(' · '),
     sides.links && 'Links: ' + sides.links.join(' '),
-    ...(await madeOf(ctx, a, row.id))
+    ...(await madeOf(ctx, a, row.id)),
+    ...(await atWork(ctx, a, row.id))
   ].filter(Boolean)
   const body: string[] = []
   if (row.descriptionMd) body.push(scrub(row.descriptionMd))
@@ -159,17 +181,12 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
 /** Further lines of one message or comment are set in, so that none passes for another one. */
 const indented = (text: string) => text.trim().replace(/\n/g, '\n  ')
 
-export async function documentPart(
-  ctx: Context,
-  run: Running,
-  thing: Thing,
-  from: number
-): Promise<Part> {
-  const { a, p, input, entry } = run
-  const row = await ctx.db.one<{ revision: number; personal: number }>(
-    sql`SELECT d.revision,b.personal FROM project_documents d JOIN board_cards b ON b.id=d.card_id
-      WHERE d.card_id=${thing.id} AND b.project_id=${p} AND b.removed_at IS NULL
-      AND d.archived_at IS NULL AND ${visibleCard(a)}`
+/** A page and the research behind it, or the reason why it stays closed. */
+async function pageOf(ctx: Context, { a, p, input }: Running, thing: Thing) {
+  const row = await ctx.db.one<{ revision: number; personal: number; payload: string }>(
+    sql`SELECT d.revision,b.personal,b.payload_json AS payload FROM project_documents d
+      JOIN board_cards b ON b.id=d.card_id WHERE d.card_id=${thing.id} AND b.project_id=${p}
+      AND b.removed_at IS NULL AND d.archived_at IS NULL AND ${visibleCard(a)}`
   )
   if (!row) return nothing(thing.name, gone)
   if (
@@ -177,9 +194,59 @@ export async function documentPart(
     !(await input.reading.permit('file', [{ id: thing.id, name: thing.name }]))
   )
     return nothing(thing.name, 'The user does not want it to be read.')
-  const text = scrub(await documentText(ctx, p, thing.id))
-  entry.read.set(thing.id, Number(row.revision))
-  return textPart(thing.name, text || '(empty)', from, linkTo(thing, p))
+  const { map } = JSON.parse(row.payload) as { map?: { branches: Branch[] } }
+  return { revision: Number(row.revision), branches: map?.branches ?? [] }
+}
+
+export async function documentPart(
+  ctx: Context,
+  run: Running,
+  thing: Thing,
+  from: number
+): Promise<Part> {
+  const page = await pageOf(ctx, run, thing)
+  if ('render' in page) return page
+  const text = scrub(await documentText(ctx, run.p, thing.id))
+  run.entry.read.set(thing.id, page.revision)
+  const part = textPart(thing.name, text || '(empty)', from, linkTo(thing, run.p))
+  const written = page.branches.filter((branch) => branch.found)
+  if (from || part.failed || !written.length) return part
+  const behind = [
+    '',
+    `[Not part of the text: this page rests on research. What was written in one direction is read whole as ${scrub(thing.name)}/${written[0].id}`,
+    ...written.map(({ id, title, kept, why }) =>
+      scrub(
+        [`${id} ${title}`, kept !== undefined && (kept ? 'chosen' : 'dropped'), why]
+          .filter(Boolean)
+          .join(' · ')
+      )
+    )
+  ].join('\n')
+  return {
+    ...part,
+    size: part.size + behind.length,
+    render: (room) => part.render(room - behind.length) + behind + ']'
+  }
+}
+
+/** What one researcher wrote, whole, named by the page and the branch: "Payment providers/b2". */
+export async function branchPart(
+  ctx: Context,
+  run: Running,
+  ref: string,
+  from: number
+): Promise<Part | undefined> {
+  const [, name, id] = /^(.+)\/(b\d+)$/.exec(ref) ?? []
+  if (!name) return
+  const { things, exact } = await thingsBy(ctx, run, name)
+  const [thing] = things
+  if (!exact || things.length > 1 || thing.kind !== 'document') return
+  const page = await pageOf(ctx, run, thing)
+  if ('render' in page) return page
+  const branch = page.branches.find((one) => one.id === id)
+  if (!branch) return
+  if (!branch.found) return nothing(ref, 'Nobody wrote anything there.')
+  return textPart(scrub(branch.title), scrub(branch.found), from, linkTo(thing, run.p))
 }
 
 export async function viewPart(ctx: Context, run: Running, thing: Thing, from: number): Promise<Part> {

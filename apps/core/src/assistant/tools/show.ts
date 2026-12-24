@@ -194,14 +194,17 @@ export const showTools = ({ ctx }: Shared) => {
       doing: word('Opening it'),
       about: ({ thing }) => (thing && URL.canParse(thing) ? new URL(thing).hostname : thing),
       description: ({ pc }) =>
-        `Put something in front of the user because they want to see it, never for your own reading. thing: named as in read, or a web address, ${pc ? 'a session, ' : ''}another project. place: a part of the app. Give one of the two.`,
+        `Put something in front of the user because they want to see it, never for your own reading. Give thing: named as in read, or a web address, ${pc ? 'a session, ' : ''}another project. Or place: a part of the app.`,
       args: z.strictObject({
         thing: z.string().trim().min(1).max(4096).optional(),
         place: z.enum(places).optional()
       }),
       async run(run, args) {
-        if (!args.thing === !args.place) return refused('Give exactly one of thing and place.')
-        return args.place ? place(run, args.place) : thing(run, args.thing!)
+        // Whoever names a thing wants that thing, whatever part of the app it is in.
+        if (args.thing) return thing(run, args.thing)
+        return args.place
+          ? place(run, args.place)
+          : refused('Nothing was opened. Say what: thing or place.')
       }
     })
   }

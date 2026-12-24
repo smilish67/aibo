@@ -302,7 +302,28 @@ test('what goes wrong has a name of its own', async (t) => {
     assert.equal(error.message, name)
     assert.ok(!String(error.cause).includes(key))
   }
-  assert.equal(asked.length, 11)
+  // The last two had not said a word yet, so they were asked once more.
+  assert.equal(asked.length, 13)
+})
+
+test('an answer that breaks off before a word is heard is asked for once more', async (t) => {
+  const { tools } = await door(t)
+  // This is how an endpoint reports a call whose arguments the model wrote badly.
+  const broken = event({ error: { message: 'invalid arguments in call to tool', type: 'api_error' } })
+  let bad = 1
+  const { asked } = await standIn(t, {
+    answer({ messages }, response) {
+      if (bad-- > 0) return void response.end(broken)
+      return tooled(messages).length ? { text: '봤어요.' } : { calls: [look()] }
+    }
+  })
+  const agent = session(t, tools)
+  assert.equal((await say(agent, '봐 줘')).said, '봤어요.')
+  assert.equal(asked.length, 3)
+  assert.deepEqual(asked[0].messages, asked[1].messages)
+  bad = 2
+  await assert.rejects(say(agent, '또 봐 줘'), /agent_unavailable/)
+  assert.equal(asked.length, 5)
 })
 
 test('the key is covered wherever the model repeats it, also in two halves', async (t) => {

@@ -34,7 +34,7 @@ A skill that doesn't pass the second point is taken out again.
 | Skill      | Kind    | What it is for                                                                                       |
 | ---------- | ------- | ---------------------------------------------------------------------------------------------------- |
 | `aibo`     | base    | Carrying a piece of work through the app, from an idea to what is remembered, and explaining the app |
-| `delegate` | base    | Giving development work to agents in sessions of their own, and checking what comes back             |
+| `delegate` | base    | Giving development work to one or several agents, checking what comes back and putting it together   |
 | `operate`  | base    | Working inside a website or a Windows program                                                        |
 | `research` | purpose | Finding out something on which a decision hangs                                                      |
 | `views`    | base    | Building a screen on the canvas that is looked at or touched                                         |

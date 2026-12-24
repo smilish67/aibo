@@ -252,7 +252,12 @@ export async function forgetCopy(home: Home, copy: Copy, id: string) {
 /** What a copy has that the project does not, and which files of it nobody has committed. */
 export async function madeIn(home: Home, copy: Copy, id: string) {
   const at = hand(home.host, home.folder)
-  if (copy.away) return { files: told(await changes(at, ['HEAD...' + kept(id)])), left: [] }
+  // Somebody may have removed the folder by hand. Then its branch still knows.
+  const there = !copy.away && (await folderAt(copy.root))
+  if (!there) {
+    const last = copy.away ? kept(id) : 'refs/heads/' + copy.branch
+    return { files: told(await changes(at, ['HEAD...' + last])), left: [] }
+  }
   const inIt = hand(home.host, copy.root)
   const tip = await inIt(['rev-parse', 'HEAD'])
   const [files, left] = await Promise.all([changes(at, ['HEAD...' + tip]), loose(inIt)])

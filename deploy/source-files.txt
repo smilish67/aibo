@@ -605,6 +605,7 @@ docs/brand/how.ko.svg
 docs/brand/how.zh.phone.svg
 docs/brand/how.zh.svg
 docs/contracts.lock.json
+docs/coordinating.md
 docs/direction.md
 docs/field.md
 docs/interfaces.md

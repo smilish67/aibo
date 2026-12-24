@@ -36,7 +36,7 @@ export function useConversation(
   props: ShellProps,
   notify: (s: string) => void,
   selected: (project: string) => string,
-  begin: (id: string) => void,
+  begin: (id: string, leads?: boolean) => void,
   arrived: (id: string, project: string, area: string) => void,
   progress: (
     id: string,
@@ -275,6 +275,7 @@ export function useConversation(
     const path = project
       ? scopePath(projectPath(workspace.id, project) + '/companion', area)
       : workspacePath(workspace.id) + '/companion'
+    begin(requestId, false)
     await converse(project, area, requestId, () =>
       client.request<InstructionResult & { queued?: false }>(
         path,

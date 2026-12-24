@@ -32,7 +32,7 @@ test(
     const restore = await fakeAgent(root)
     const before = process.env.AIBO_WORK_ROOT
     process.env.AIBO_WORK_ROOT = join(root, 'Aibo')
-    for (const name of ['claude', 'codex']) {
+    for (const name of ['claude', 'codex', 'gemini']) {
       await writeFile(join(root, 'bin', name), '#!/bin/sh\nexit 1\n')
       await chmod(join(root, 'bin', name), 0o755)
     }
@@ -74,18 +74,20 @@ test(
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe']
       }).trimEnd()
-    const ask = async (...steps: [string, unknown][]) => {
+    const said = async (...steps: [string, unknown][]) => {
       const { text } = await owner.api(project + '/instructions', 'POST', {
         id: randomUUID(),
         projectId: p,
         blockIds: [],
         prompt: JSON.stringify(steps)
       })
-      return (text as string)
+      return text as string
+    }
+    const ask = async (...steps: [string, unknown][]) =>
+      (await said(...steps))
         .split('\n')
         .filter((row) => row.startsWith('{'))
         .map((row) => JSON.parse(row))
-    }
     const list = () => owner.api(base + '/sessions') as Promise<WorkSession[]>
     const one = async (id: string) => (await list()).find((s) => s.id === id)!
     const of = (op: string) => asked.filter((m) => m.op === op)
@@ -163,6 +165,8 @@ test(
       assert.match(text, /not in your copy: \.env\..*\n\n.*not in your copy either: notes\.md\./)
       assert.notEqual(where(login), where(alerts))
       assert.equal(await readFile(join(where(login), 'notes.md'), 'utf8'), 'old\n')
+      const about = await said(['read', { things: [key] }])
+      assert.match(about, new RegExp(`Session: 로그인 고치기 \\(${login}\\), Claude Code`))
       const mine = await one(login)
       assert.deepEqual(mine.issue?.key, key)
       assert.deepEqual(mine.copy, { branch: 'aibo/' + login.slice(0, 8) })
@@ -264,6 +268,24 @@ test(
       assert.equal(told.status, 'result')
       assert.equal(where(login), place)
       assert.equal(await readFile(join(place, 'login.ts'), 'utf8'), 'fixed, with alerts\n')
+    })
+
+    await t.test('work stays in the list, also when its agent cannot go on with it', async () => {
+      const [{ data }] = await start('색 고르기', { agent: 'gemini' })
+      const place = where(data.id)
+      await state(data.id, { state: 'working', app: 'gemini' })
+      await writeFile(join(place, 'colours.md'), 'coral\n')
+      git(place, 'add', '--all')
+      git(place, 'commit', '-qm', 'colours')
+      await state(data.id, { alive: false, exitCode: 0 })
+      await until(async () => (await one(data.id))?.copy?.waits)
+      // Somebody tidied up by hand. What was committed is still there.
+      await rm(place, { recursive: true })
+      const [seen] = await ask(['look_at_session', { id: data.id }])
+      assert.deepEqual(seen.data.own_copy.changed, ['A colours.md'])
+      const [done] = await ask(['bring_in', { id: data.id }])
+      assert.deepEqual(done.data.files, ['A colours.md'])
+      await until(async () => !(await one(data.id)))
     })
 
     await t.test('more than eight at once are not started', async () => {

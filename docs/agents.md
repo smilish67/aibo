@@ -64,4 +64,5 @@ A new PC takes AGY when it is there and Codex when only that is. The choice stan
 
 - `apps/core/test/both-agents.test.ts` sends the same requests to stand-ins that speak the language of each agent. `agent-codex.test.ts`, `agent-session.test.ts` and `endpoint.test.ts` are about what is special to each.
 - Real ones were tried in December 2026. AGY 1.6.3 is what Aibo was built with. Codex 0.180.0 worked as Aibo at the first try: a greeting after 4 seconds, an issue opened after 8, and a bug sorted out with two calls after 16. Each was done once. A push it was refused did not happen, and it said so.
-- Not tried yet: Codex in WSL with the app running on Windows, a picture handed to Codex, an allowance of Codex that runs out in the middle of work, and a server with a model from outside.
+- Codex in WSL was Aibo in the app on Windows, too: ready after 3 seconds, a greeting after 8, an issue made and opened after 15.
+- Not tried yet: a picture handed to Codex, an allowance of Codex that runs out in the middle of work, and a server with a large model from outside.

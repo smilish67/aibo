@@ -279,8 +279,13 @@ async function build(ctx: Context, pc: Pc) {
     all.delete(id)
     words.delete(id)
     const gone = () => (writing = writing.then(() => rm(path(id), { force: true })).catch(() => {}))
-    // The file goes last. Without it nobody would know whose copy is still lying there.
-    if (s?.copy) void shelve(s, true).then(gone, () => {})
+    // The file goes last. Without it nobody would know whose copy is still lying there. One that
+    // could not be put away has its next turn when the app starts again.
+    if (s?.copy)
+      void shelve(s, true).then(
+        () => s.copy!.away && gone(),
+        () => {}
+      )
     else void gone()
   }
 
@@ -529,7 +534,7 @@ async function build(ctx: Context, pc: Pc) {
     const past = [...all.values()]
       .filter((s) => s.projectId === project && !live.has(s.id) && !shown.has(s.id))
       .sort((a, b) => b.changedAt.localeCompare(a.changedAt))
-    for (const s of past.slice(most)) forget(s.id)
+    for (const s of past.slice(most)) if (s.hidden || !s.copy?.waits) forget(s.id)
   }
 
   /** What to run for a session: its conversation again, or a new one. */
@@ -598,7 +603,8 @@ async function build(ctx: Context, pc: Pc) {
     ((s.inside ?? s.agent) === 'shell'
       ? // Nothing runs on the PC unseen. A terminal a phone has started has no tab there.
         s.by === 'phone' && live.has(s.id) && !shown.has(s.id)
-      : live.has(s.id) || !!s.news || (s.used && !!s.conversation))
+      : // One that can't go on with its conversation is worth a line while its work waits.
+        live.has(s.id) || !!s.news || !!s.copy?.waits || (s.used && !!s.conversation))
 
   // A terminal nobody can reach any more ends, unless an agent is in the middle of something.
   // The short wait leaves room to undo a closed tab.
@@ -1001,6 +1007,7 @@ export async function installWorkSessions(ctx: Context) {
   })
   app.delete(root + '/:id/bring', async (req, reply) => {
     const { actor, id } = await auth(req)
+    await ctx.security.actor(req, actor.workspaceId, true, work.get(actor, id).projectId)
     await work.takeBack(actor, id)
     return reply.code(204).send()
   })

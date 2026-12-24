@@ -13,6 +13,7 @@ import { closedFile, openFiles, whatsNew } from '../reading.ts'
 import type { Running } from '../turn.ts'
 import { find } from './finding.ts'
 import {
+  branchPart,
   canvasPart,
   cardPart,
   documentPart,
@@ -205,7 +206,7 @@ async function read(
       )
       continue
     }
-    const found = await meant(ctx, run, ref)
+    const found = (await branchPart(ctx, run, ref, Number(from ?? 0))) ?? (await meant(ctx, run, ref))
     if ('render' in found) wanted.push(found)
     else if (!taken.has(found.kind + found.id)) {
       taken.add(found.kind + found.id)

@@ -191,9 +191,12 @@ export function useAttention(cancelTab: (id: string) => void) {
   }, [])
   return {
     follows,
-    begin(id: string) {
-      interrupt()
-      current.current = document.hidden ? undefined : id
+    /** Without the lead it changes nothing on screen, and only its answer is announced. */
+    begin(id: string, leads = true) {
+      if (leads) {
+        interrupt()
+        current.current = document.hidden ? undefined : id
+      }
       if (turns.current.size >= 150) turns.current.delete(turns.current.keys().next().value!)
       turns.current.set(id, {})
     },

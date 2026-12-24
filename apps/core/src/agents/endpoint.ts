@@ -151,12 +151,20 @@ export const endpoint: Way = {
     /** One answer of the model: what it says goes on as it comes, what it calls comes back. */
     async function ask(signal: AbortSignal, heard: (text: string) => void, total: Spent) {
       const key = connection()?.key
-      for (let strict = false; ; strict = true) {
+      let strict = false
+      let again = true
+      for (;;) {
         shorten(messages, strict)
-        const text = covering(key, heard)
+        // It began to answer, and nobody has heard anything of it yet.
+        let silent = false
+        const text = covering(key, (part) => {
+          silent = false
+          heard(part)
+        })
         try {
           const response = await send(signal)
           if (!response.ok) throw await refused(response)
+          silent = true
           const calls = await readReply(response, {
             text: text.push,
             usage: (usage) => count(total, usage),
@@ -170,10 +178,16 @@ export const endpoint: Way = {
           }))
         } catch (error) {
           if (signal.aborted) throw error
-          if (error instanceof TooLong && !strict) continue
-          if (error instanceof UsageLimit || known.includes((error as Error).message)) throw error
+          if (error instanceof TooLong && !strict) {
+            strict = true
+            continue
+          }
           // Whatever else went wrong may name the address.
-          throw Error('agent_unavailable')
+          const named = error instanceof UsageLimit || known.includes((error as Error).message)
+          const why = named ? (error as Error) : Error('agent_unavailable')
+          // Some break off when the model writes a call badly. The next try is mostly a good one.
+          if (!silent || !again || why.message !== 'agent_unavailable') throw why
+          again = false
         }
       }
     }

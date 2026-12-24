@@ -170,9 +170,7 @@ test(
       const none = await open({ thing: '없는 것' })
       assert.equal(none.answer.status, 'refused')
       assert.match(none.answer.message, /find looks through/)
-      for (const args of [{}, { thing: 'a', place: 'canvas' }]) {
-        assert.match((await open(args)).answer.message, /exactly one/)
-      }
+      assert.match((await open({})).answer.message, /^Nothing was opened\./)
     })
 
     await t.test('keeps a private room of other people out of sight', async () => {

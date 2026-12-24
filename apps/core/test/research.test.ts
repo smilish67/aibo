@@ -198,6 +198,18 @@ test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (
     assert.match(written, /서비스 200[^\n]*200달러/)
     assert.match(written, /본문 속 \{\{b1\}\}은 그대로예요/)
     assert.doesNotMatch(written, /표로 정리했어요|남은 것/)
+
+    // The page names its branches, and one of them is read whole.
+    const read = async (thing: string) => ask(['read', { things: [thing] }])
+    const { title } = card.payload as { title: string }
+    const whole = await read(card.id)
+    assert.match(whole, /Not part of the text: this page rests on research.*\/b1\\nb1 표/)
+    for (const name of [card.id + '/b1', title + '/b1']) {
+      const branch = await read(name)
+      assert.match(branch, /표로 정리했어요.*## 요금 비교.*## 남은 것/)
+      assert.doesNotMatch(branch, /이렇게 달라요/)
+    }
+    assert.match(await read(card.id + '/b9'), /nothing called that/)
   })
 
   await t.test('another model looks into it when somebody wants that, or nothing is begun', async () => {

@@ -151,29 +151,29 @@ export function SessionStore({
   // waits until somebody looks. The app of the PC reaches them from behind other windows, too.
   const { data: tasks } = useScheduled()
   const watched = useWatched() || localReview
+  const due = (tasks ?? []).filter((task) => task.news && watched)
+  const untold = list.filter((s) => s.news && !(s.id === current && s.news === 'blocked'))
+  // The conversation on screen comes first. Work goes on in the others, too, one after the other.
+  const next =
+    untold.find((s) => s.projectId === project && s.areaId === area) ??
+    (due.length ? undefined : untold[0])
+  const where = next?.projectId ?? project
+  const its = next?.areaId ?? area
   const news = [
-    ...list
-      .filter(
-        (s) =>
-          s.news &&
-          s.projectId === project &&
-          s.areaId === area &&
-          !(s.id === current && s.news === 'blocked')
-      )
-      .map((s) => s.id + s.news),
-    ...(tasks ?? []).filter((task) => task.news && watched).map((task) => task.id + task.last?.at)
+    ...untold.filter((s) => s.projectId === where && s.areaId === its).map((s) => s.id + s.news),
+    ...due.map((task) => task.id + task.last?.at)
   ].join()
   const [again, retry] = useState(0)
   useEffect(() => {
-    if (!news || project === undefined || !area) return
+    if (!news || project === undefined || where === undefined || !its) return
     let timer = setTimeout(() => {
-      hear(project, area).catch((e) => {
+      hear(where, its).catch((e) => {
         if (e instanceof RequestError && e.code === 'conversation_busy')
           timer = setTimeout(() => retry((n) => n + 1), 8000)
       })
     }, 1500)
     return () => clearTimeout(timer)
-  }, [news, project, area, again, hear])
+  }, [news, project, where, its, again, hear])
   const store = useMemo<Store>(() => {
     const change = (id: string, body: object) =>
       client.request(path + '/' + encodeURIComponent(id), updated('PATCH', body)).then(reload)
