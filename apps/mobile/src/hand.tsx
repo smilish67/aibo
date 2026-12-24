@@ -24,8 +24,7 @@ type Touched = { field?: Field; question?: Question; fresh?: true }
  * something themself with touches and words. A web page is laid out for the phone then. */
 export default function HandPage({ talk, start }: { talk: Talk; start: boolean }) {
   const { client, workspace, projectId, back, notify } = useHost()
-  const { turn } = talk
-  const hand = turn?.hand
+  const { turn, hand, asks } = talk
   const [title, name] = useState(hand?.title)
   useEffect(() => {
     if (hand) name(hand.title)
@@ -38,8 +37,8 @@ export default function HandPage({ talk, start }: { talk: Talk; start: boolean }
   const box = useRef<HTMLDivElement>(null)
   const picture = useRef<HTMLDivElement>(null)
   const line = useRef<Promise<unknown>>(Promise.resolve())
-  const ask = turn?.asks[0]
-  const self = turn?.asks.find((a) => a.self)
+  const ask = asks[0]
+  const self = asks.find((a) => a.self)
 
   /** One after the other, as fingers do it. */
   function send(step: object) {
@@ -189,7 +188,7 @@ export default function HandPage({ talk, start }: { talk: Talk; start: boolean }
               answer={(value) => void talk.reply(ask, value).catch((e) => notify(failure(e)))}
             />
           )}
-          {turn && !ask && (
+          {(turn || hand) && !ask && (
             <button className="stop" onClick={talk.stop}>
               <Square />
               {tr('Stop here')}

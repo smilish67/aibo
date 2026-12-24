@@ -49,6 +49,7 @@ import { Issue, Issues, NewIssue } from './issues'
 import { Work } from './work'
 import { Board } from './board'
 import { Paper } from './paper'
+import { MakingPage } from './making'
 import { Memory, Menu, Settings, Talks } from './menu'
 import HandPage from './hand'
 
@@ -87,6 +88,10 @@ function useRoute() {
         const { place, pages } = current.current
         if (depth()) history.back()
         else to(pages.length ? { place, pages: pages.slice(0, -1) } : first, false)
+      },
+      swap(page: Page) {
+        const { place, pages } = current.current
+        to({ place, pages: [...pages.slice(0, -1), page] }, false)
       }
     }
   }, [route, current])
@@ -151,15 +156,29 @@ function useNews(
   tasks: ScheduledTask[] | undefined,
   talk: Talk,
   go: Host['go'],
-  notify: Host['notify']
+  notify: Host['notify'],
+  /** Projects whose finished things the person has just asked about. */
+  wanted: Set<string>
 ) {
   const entry = (project: string, area: string, what: string, session?: Session) => ({
     project,
     area,
     mark: [project, area, what].join(),
-    session
+    session,
+    made: false
   })
+  // What she made beside the talk, in the project on screen. She tells one of them at a time.
+  const made = talk.made.filter((one) => one.news)
+  const own = made.length
+    ? {
+        ...entry(projectId!, 'main', made.map((one) => one.id + one.turn).join()),
+        made: true
+      }
+    : undefined
+  // Where it was wanted from another device, that one tells first.
+  const soon = made.some((one) => one.mine) || wanted.has(projectId!)
   const listed = [
+    ...(own ? [own] : []),
     ...(sessions ?? []).filter((s) => s.news).map((s) => entry(s.projectId, s.areaId, s.id + s.news, s)),
     ...(tasks ?? [])
       .filter((one) => one.news)
@@ -175,12 +194,13 @@ function useNews(
   useEffect(() => {
     const now = new Set(listed.map((one) => one.mark))
     for (const mark of asked.current) if (!now.has(mark)) asked.current.delete(mark)
-  }, [sessions, tasks])
+  }, [sessions, tasks, own?.mark])
   useEffect(() => {
     const seen = () => document.hidden || retry((n) => n + 1)
     document.addEventListener('visibilitychange', seen)
     return () => document.removeEventListener('visibilitychange', seen)
   }, [])
+  const patience = !next?.made ? 1500 : soon ? 300 : 20_000
   useEffect(() => {
     if (!next || !projectId || talk.turn || !talk.linked || fetching) return
     const { project, area, session } = next
@@ -189,8 +209,12 @@ function useNews(
       // One answer tells everything the sessions of a conversation have to say, or what the set times
       // brought. Never both, so what it leaves out is asked for next.
       const here = open.filter((o) => o.project === project && o.area === area)
-      const marks = here.filter((o) => !o.session === !here[0]!.session).map((o) => o.mark)
+      const together = next.made
+        ? [next]
+        : here.filter((o) => !o.made && !o.session === !here[0]!.session)
+      const marks = together.map((o) => o.mark)
       marks.forEach((mark) => asked.current.add(mark))
+      wanted.delete(project)
       fetch(true)
       const path = projectPath(workspace.id, project)
       try {
@@ -223,9 +247,9 @@ function useNews(
       } finally {
         fetch(false)
       }
-    }, 1500)
+    }, patience)
     return () => clearTimeout(timer)
-  }, [client, workspace.id, projectId, next?.mark, again, !talk.turn, talk.linked, fetching])
+  }, [client, workspace.id, projectId, next?.mark, patience, again, !talk.turn, talk.linked, fetching])
 }
 /** The keyboard of the phone covers the page instead of making it smaller. */
 function useKeyboard() {
@@ -280,7 +304,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
   const { client, workspace, projects, projectId, character, network, selectProject } = props
   const pc = props.pc ?? false
   const root = workspacePath(workspace.id)
-  const { route, go, push, back } = useRoute()
+  const { route, go, push, back, swap } = useRoute()
   const { place, pages } = route
   const slot = projectId ?? ''
   const [toast, tell] = useState<Toast>()
@@ -368,9 +392,10 @@ export function App(props: ShellProps & { pc?: boolean }) {
     if (!talk.turn) void voice.look()
   }, [!talk.turn, voice.look])
   // What stands in front of her on the stage is not counted as waiting elsewhere as well.
-  const front = new Set([talk.turn?.asks[0]?.id, ...reading.requests.map((r) => r.frame.id)])
+  const front = new Set([talk.asks[0]?.id, ...reading.requests.map((r) => r.frame.id)])
   const waiting = count - (today.asks.data?.filter((a) => front.has(a.id)).length ?? 0)
-  useNews(props, sessions.data, today.tasks.data, talk, go, notify)
+  const [wanted] = useState(() => new Set<string>())
+  useNews(props, sessions.data, today.tasks.data, talk, go, notify, wanted)
 
   const [subject, about] = useState<Subject>()
   const input = useRef<HTMLTextAreaElement>(null)
@@ -417,6 +442,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
     go,
     push,
     back,
+    swap,
     show,
     about,
     say,
@@ -435,7 +461,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
   const open = place !== 'aibo' || !!under
   const [tall, grow] = useState(false)
   const key = JSON.stringify([place, under])
-  useEffect(() => grow(under?.at === 'paper' || under?.at === 'talks'), [key])
+  useEffect(() => grow(['paper', 'making', 'talks'].includes(under?.at ?? '')), [key])
   // On her stage a result stays at hand. Over a list it is there until one moves on.
   const [old, settle] = useState<string>()
   useEffect(() => settle(talk.answer?.id), [key])
@@ -453,6 +479,8 @@ export function App(props: ShellProps & { pc?: boolean }) {
       <Tasks tasks={today.tasks} />
     ) : under.at === 'paper' ? (
       <Paper key={under.id} project={under.project} id={under.id} />
+    ) : under.at === 'making' ? (
+      <MakingPage key={under.id} talk={talk} project={under.project} id={under.id} />
     ) : under.at === 'talks' ? (
       <Talks />
     ) : under.at === 'memory' ? (
@@ -463,7 +491,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
       <Menu />
     )
   ) : place === 'today' ? (
-    <Today today={today} reply={talk.reply} />
+    <Today today={today} reply={talk.reply} tell={(project) => wanted.add(project)} />
   ) : place === 'issues' ? (
     <Issues />
   ) : place === 'work' ? (

@@ -27,12 +27,14 @@ import {
   subtitle,
   typedWords,
   unbroken,
+  underWay,
   type HandNow,
   type ReadRequest
 } from '@aibo/client'
 import type { AssistantLink, BoardCard } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { failure, useHost, useLatest, type Subject } from './host'
+import { Lines } from './making'
 import { Mark } from './mark'
 import { plainPicture } from './picture'
 import type { Ask, Talk, Turn } from './talk'
@@ -314,10 +316,14 @@ export function Words({
   results: boolean
 }) {
   const { push, notify, projectId, network, route } = useHost()
-  const { turn, answer, unsent } = talk
-  const hand = route.pages.at(-1)?.at === 'hand' ? undefined : turn?.hand
-  const ask = quiet ? undefined : turn?.asks[0]
-  const open = requests[0]
+  const { turn, answer, unsent, made } = talk
+  const page = route.pages.at(-1)
+  const hand = page?.at === 'hand' ? undefined : talk.hand
+  const ask = quiet ? undefined : talk.asks[0]
+  // Only what her own request asks takes the place of her words and of what she is doing. While
+  // whoever makes something asks, the talk goes on.
+  const own = turn?.asks.length ? ask : undefined
+  const open = requests.find((r) => !made.some((one) => one.id === r.turn))
   const problem = voice.ears.problem
   const reasons: Record<string, string> = {
     lost: tr('Got no answer.'),
@@ -332,13 +338,14 @@ export function Words({
       : undefined
   return (
     <div className="words">
-      {!ask && !open && <Subtitle voice={voice} open={() => push({ at: 'talks' })} />}
+      {!own && !open && <Subtitle voice={voice} open={() => push({ at: 'talks' })} />}
       {!quiet && requests.map((r) => <Permit key={r.frame.id} request={r} />)}
       {hand && <HandCard hand={hand} />}
       {ask && (
         <AskCard
           key={ask.id}
           ask={ask}
+          about={own ? undefined : made.find((one) => one.asks.includes(ask))?.title}
           here={ask.self && hand ? () => push({ at: 'hand', mine: true }) : undefined}
           answer={(value) => void talk.reply(ask, value).catch((e) => notify(failure(e)))}
         />
@@ -361,7 +368,11 @@ export function Words({
           </span>
         </div>
       )}
-      {turn && !ask && !open && <Working turn={turn} stop={talk.stop} />}
+      <Lines
+        all={made.filter((one) => underWay(one) && !(page?.at === 'making' && page.id === one.id))}
+        stop={talk.stopOne}
+      />
+      {turn && !own && !open && <Working turn={turn} stop={talk.stop} />}
       {!turn && results && !!answer?.links.length && projectId && <Results links={answer.links} />}
     </div>
   )
