@@ -16,6 +16,10 @@ export function useMakings(slot: string) {
 type Canvas = { region: Region; card: (id: string) => Region | undefined }
 const canvases = new Map<string, Canvas>()
 const watching = new Set<() => void>()
+const watch = (look: () => void) => {
+  watching.add(look)
+  return () => void watching.delete(look)
+}
 /** The canvas of a conversation says which part of it can be seen, or that none can. */
 export function shows(slot: string, canvas?: Canvas) {
   if (canvas) canvases.set(slot, canvas)
@@ -42,14 +46,9 @@ export function useAside(slot: string) {
   const all = useMakings(slot)
   const last = useRef<readonly Making[]>([])
   const pick = () => {
-    const next = all.filter((making) => (underWay(making) ? !inSight(slot, making) : making.news))
+    const next = all.filter((making) => (underWay(making) || making.news) && !inSight(slot, making))
     const same = next.length === last.current.length && next.every((one, i) => one === last.current[i])
     return same ? last.current : (last.current = next)
   }
-  return useSyncExternalStore((look) => {
-    watching.add(look)
-    return () => {
-      watching.delete(look)
-    }
-  }, pick)
+  return useSyncExternalStore(watch, pick)
 }
