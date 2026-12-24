@@ -11,8 +11,8 @@ function parts(sketch: string, title: string): Part[] {
   return sketch.split('\n').flatMap((raw) => {
     const line = raw.replace(/^\s*(?:[-*+]|#{1,6})\s+/, '').trim()
     if (!line || line === title.trim()) return []
-    const at = line.indexOf(': ')
-    return [at > 0 ? { name: line.slice(0, at), rest: line.slice(at + 2) } : { rest: line }]
+    const [, name, rest = line] = /^(.+?)\s*(?::\s|：)\s*(.*)$/.exec(line) ?? []
+    return [{ name, rest }]
   })
 }
 

@@ -209,8 +209,8 @@ test('a view shows the parts of its sketch and never its source', { timeout: 900
   const drawn = sketch(
     '회의 시간',
     '- 요일: 월요일부터 금요일까지',
-    '- 시간: 오전과 오후',
-    '보내기 단추'
+    '- 시간：오전과 오후',
+    '10:30에 닫히는 보내기 단추'
   )
   const speak = page.getByRole('textbox', { name: /에게 말하기/ })
   await speak.fill(
@@ -226,7 +226,7 @@ test('a view shows the parts of its sketch and never its source', { timeout: 900
 
   await button(/회의 시간.*만드는 중/).tap()
   const parts = paper.locator('.parts li')
-  const known = ['요일월요일부터 금요일까지', '시간오전과 오후', '보내기 단추']
+  const known = ['요일월요일부터 금요일까지', '시간오전과 오후', '10:30에 닫히는 보내기 단추']
   await expect(parts).toHaveText(known)
   await picture(page, '6-view-sketch')
   await seen.until('the source', ({ type, text }) => type === 'laid' && text.includes('secretSource'))

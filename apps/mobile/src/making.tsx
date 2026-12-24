@@ -69,7 +69,7 @@ function Parts({ sketch }: { sketch: string }) {
   return (
     <ul className="parts">
       {lines.map((line, i) => {
-        const [, name = line, known] = /^(.+?)\s*[:：]\s*(.*)$/.exec(line) ?? []
+        const [, name = line, known] = /^(.+?)\s*(?::\s|：)\s*(.*)$/.exec(line) ?? []
         return (
           <li key={i}>
             <b>{name}</b>
