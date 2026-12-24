@@ -28,6 +28,21 @@ You have worked with one agent for weeks. In the afternoon Aibo says that its al
 
 A new PC takes AGY when it is there and Codex when only that is. The choice stands in the settings of Aibo, on the PC and on the phone. With AGY the model is Gemini Helium (High) unless you choose another, and a chosen one stays. The agents that work in sessions of their own are chosen separately, and there it can be any of those you have installed.
 
+## Which model, and how much effort
+
+That is your choice, and it can change any day. Nothing in the app counts on one of them. Each did all three of these requests. What differs is how long the thing itself takes, much more than how soon Aibo answers. Seconds after the words, one try each on 25 December 2026 with AGY 1.6.4:
+
+| Model and effort         | First word | Two fields of an issue | A page, changed while it was written | A score sheet | How it came out                                         |
+| ------------------------ | ---------- | ---------------------- | ------------------------------------ | ------------- | ------------------------------------------------------- |
+| Gemini Helium (Low)      | 2.7        | 5.1                    | 9.8                                  | 17.6          | Right, but it filled in scores that were to stay empty  |
+| Gemini Helium (Medium)   | 3.3        | 5.8                    | 13.9                                 | 30.8          | Right                                                   |
+| Gemini Helium (High)     | 3.4        | 6.2                    | 24.4                                 | 52.4          | Right. It is what a new PC takes                        |
+| Gemini Hydrogen (Medium) | 3.2        | 5.8                    | 16.3                                 | 24.2          | Right                                                   |
+| Gemini Neon (Medium)     | 4.8        | 9.9                    | 32.0                                 | 57.1          | Right                                                   |
+| Gemini Carbon (Medium)   | 5.6        | 10.9                   | 115.3                                | 188.2         | Right, but it takes minutes for what the others do soon |
+
+For talk, issues and short pages a small model with little effort is enough. It is quicker to add something nobody asked for. One try each says which way it goes, not how long it will take on your PC.
+
 ## How they are found
 
 | Where        | Where the app looks                                                                                                      |
