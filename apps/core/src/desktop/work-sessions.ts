@@ -621,7 +621,8 @@ async function build(ctx: Context, pc: Pc) {
     else await save(s)
     if ((before === 'working' && s.state !== 'working') || !change.alive) soon(spoken(s) ?? spokenBefore)
     if (s.state === 'working' && before !== 'working') {
-      void locate(s, Date.now()).catch(() => {})
+      // After a yes it goes on with the same request. Whatever is new in a list came from elsewhere.
+      if (before !== 'blocked' || !s.conversation) void locate(s, Date.now()).catch(() => {})
     } else if (s.copy && all.has(s.id) && (turned || !change.alive)) later(settle(s))
     news()
     if (!change.alive) await prune(s.projectId)

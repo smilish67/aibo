@@ -156,6 +156,20 @@ test('what is typed to the agents in the tabs', { timeout: 90000 }, async (t) =>
     assert.doesNotMatch(await journal(), /밖의 터미널/)
   })
 
+  await t.test(
+    'M2: saying yes to the agent does not tie the tab to a conversation outside',
+    async () => {
+      const tab = await open('codex', '허락', '파일을 지워 줘')
+      await report(tab.id, { state: 'blocked', kind: 'permission', app: 'codex' })
+      const elsewhere = randomUUID()
+      await typed('codex', elsewhere, '밖에서 마침 그때 한 말')
+      await tab.turn()
+      // Longer than the first look at the list takes.
+      await pause(1600)
+      assert.equal((await kept(tab.id)).conversation, tab.conversation)
+    }
+  )
+
   await t.test('M3: what Aibo gave a session never passes for my words', async () => {
     const task = '로그인이 실패하는 까닭을 찾아서\n고치고, 늘 시험을 먼저 써 줘.'
     // It must be on the disk before the words are typed: the app may be closed right then.
