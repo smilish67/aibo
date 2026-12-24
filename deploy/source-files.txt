@@ -327,6 +327,7 @@ apps/core/test/server-live.ts
 apps/core/test/server-memory.test.ts
 apps/core/test/server-turns.test.ts
 apps/core/test/session-tools.test.ts
+apps/core/test/session-typing.test.ts
 apps/core/test/setting-up.test.ts
 apps/core/test/shell.test.ts
 apps/core/test/skills.test.ts
@@ -868,6 +869,7 @@ tests/acceptance/mobile/at-work.test.mjs
 tests/acceptance/mobile/fixture.mjs
 tests/acceptance/mobile/hosted.test.mjs
 tests/acceptance/mobile/phone.test.mjs
+tests/acceptance/mobile/views.test.mjs
 tests/acceptance/work/answering.test.mjs
 tests/acceptance/work/buzz-compact.mjs
 tests/acceptance/work/buzz-links.test.mjs

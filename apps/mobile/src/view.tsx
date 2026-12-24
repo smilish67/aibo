@@ -33,16 +33,16 @@ export default function View({ project, id }: { project: string; id: string }) {
         (ok) => {
           if (!ok) return port.close()
           line.current?.port.close()
-          line.current = { port, view: id }
-          port.onmessage = ({ data }: MessageEvent<ViewMessage>) => receive(port, data)
+          const own: ViewLine = { port, view: id }
+          line.current = own
+          port.onmessage = ({ data }: MessageEvent<ViewMessage>) => receive(own, data)
         },
         () => port.close()
       )
     }
-    function receive(port: MessagePort, message: ViewMessage) {
+    function receive(own: ViewLine, message: ViewMessage) {
       if (!message || typeof message.type !== 'string') return
-      const own = line.current?.port === port ? line.current : undefined
-      if (own) noted(own, message)
+      noted(own, message)
       if (message.id === undefined)
         return message.type === 'problem' && !isAboutKeeping(message) && fail(true)
       const { say, go, show, notify, run, workspace } = latest.current
@@ -73,9 +73,9 @@ export default function View({ project, id }: { project: string; id: string }) {
         own
       )
       answer.then(
-        (value) => port.postMessage({ id: message.id, value }),
+        (value) => own.port.postMessage({ id: message.id, value }),
         (error) =>
-          port.postMessage({
+          own.port.postMessage({
             id: message.id,
             error: error instanceof Error ? error.message : tr("That didn't work.")
           })
@@ -84,8 +84,10 @@ export default function View({ project, id }: { project: string; id: string }) {
     window.addEventListener('message', listen)
     return () => {
       window.removeEventListener('message', listen)
-      line.current?.port.close()
+      const last = line.current
       line.current = undefined
+      // What was entered right before is still on its way.
+      setTimeout(() => last?.port.close(), 5000)
     }
   }, [client, root, address, project, id, latest])
   useEffect(() => {

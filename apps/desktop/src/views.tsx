@@ -44,11 +44,23 @@ export function useViews(options: {
     async function connect(source: Window, port: MessagePort, key: string) {
       const found = await locate(source)
       if (!found) return port.close()
-      if (!(await acceptLine({ client, base: base(found.card.id) }, key))) return port.close()
+      const { card, big } = found
+      if (!(await acceptLine({ client, base: base(card.id) }, key))) return port.close()
       lines.current.get(source)?.port.close()
-      const line: ViewLine = { port, view: found.card.id }
+      const line: ViewLine = { port, view: card.id }
       lines.current.set(source, line)
-      port.onmessage = ({ data }: MessageEvent<Message>) => void receive(source, line, data)
+      port.onmessage = ({ data: message }: MessageEvent<Message>) => {
+        if (!message || typeof message.type !== 'string') return
+        noted(line, message)
+        // Its last words may come when it is no longer on the screen.
+        const now = live.current.cards.find(({ id }) => id === card.id) ?? card
+        if (message.id === undefined) return told(now, message, big, source)
+        const reply = (result: object) => port.postMessage({ id: message.id, ...result })
+        answer(now, message, line).then(
+          (value) => reply({ value }),
+          (error) => reply({ error: error instanceof Error ? error.message : tr("That didn't work.") })
+        )
+      }
     }
     async function locate(source: Window) {
       // A page can be quicker than the board around it.
@@ -60,19 +72,6 @@ export function useViews(options: {
         if (card) return { card, big }
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
-    }
-    async function receive(source: Window, line: ViewLine, message: Message) {
-      if (!message || typeof message.type !== 'string') return
-      noted(line, message)
-      const found = await locate(source)
-      if (!found) return
-      const { card, big } = found
-      if (message.id === undefined) return told(card, message, big, source)
-      const reply = (result: object) => line.port.postMessage({ id: message.id, ...result })
-      answer(card, message, line).then(
-        (value) => reply({ value }),
-        (error) => reply({ error: error instanceof Error ? error.message : tr("That didn't work.") })
-      )
     }
     const base = (id: string) => live.current.path + '/views/' + id
     function told(card: BoardCard, { type, value }: Message, big: boolean, source: Window) {

@@ -76,8 +76,8 @@ export function installNights(ctx: Context) {
       includeToday
     })
   }
-  /** The question of this night came up or was answered, on whichever device. */
-  const tell = (a: Actor, date: string) =>
+  /** What is remembered or asked has changed, on whichever device. */
+  const tell = (a: Actor, date = localDay(new Date())) =>
     void ctx.security
       .publish(
         { workspaceId: a.workspaceId, userId: a.user.id },
@@ -97,7 +97,7 @@ export function installNights(ctx: Context) {
       }
     })().finally(() => {
       running.delete(key)
-      tell(a, localDay(new Date()))
+      tell(a)
     })
     running.set(key, job)
     return job
@@ -225,19 +225,23 @@ export function installNights(ctx: Context) {
       { confirmed: true }
     )
     if (!saved) fail(422, 'secret')
+    tell(a)
     return saved.memory
   })
   app.post(base + '/archive', async (req) => {
     const a = await auth(req)
     const gone = await memory(a).forget(z.strictObject({ title }).parse(req.body).title)
     if (!gone) fail(404, 'not_found')
+    tell(a)
     return { name: gone.name }
   })
   /** A guess is right or it is not. Then it is a memory like any other, or is not made again. */
   app.post(base + '/guess', async (req) => {
     const a = await auth(req)
     const { title: name, right } = z.strictObject({ title, right: z.boolean() }).parse(req.body)
-    return (await memory(a).settle(name, right)) ?? fail(404, 'not_found')
+    const done = (await memory(a).settle(name, right)) ?? fail(404, 'not_found')
+    tell(a)
+    return done
   })
   app.post(base + '/restore', async (req) => {
     const a = await auth(req)
@@ -245,6 +249,7 @@ export function installNights(ctx: Context) {
     const done = await memory(a).restore(name)
     if (!done) fail(404, 'not_found')
     if (done === 'taken') fail(409, 'memory_exists')
+    tell(a)
     return {}
   })
   // This takes about a minute, so nobody waits for it. The event says it is done.
@@ -270,6 +275,7 @@ export function installNights(ctx: Context) {
     // Reverting may have withdrawn the question of this night.
     const now = (await notes.dreams()).find((d) => d.date === date) ?? night
     await notes.saveDream({ ...now, changes: [], digest })
+    tell(a)
     return {}
   })
 }

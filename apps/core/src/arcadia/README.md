@@ -63,4 +63,4 @@ All begin with `/api/workspaces/:workspaceId/arcadia/vault`.
 | `POST /dream`, `POST /undo`    | Tidy up now, and take one night back                                    |
 | `GET /day/:date`, `GET /where` | The journal of a day, and the folder on a PC                            |
 
-`arcadia:question` tells the screens of that person that a night has ended.
+`arcadia:question` tells the screens of that person to look again: a night has ended, or something was changed by hand on one of them.

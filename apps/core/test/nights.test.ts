@@ -92,6 +92,10 @@ test('memory: read, correct, forget, answer the morning question and take a nigh
     ]
   )
   assert.deepEqual((await api('GET', '/question')).body, {})
+  // They look again as well when one of them forgets something or brings it back.
+  const { body: put } = await api('POST', '/archive', { title: '짧은 답' })
+  await api('POST', '/restore', put)
+  assert.equal(publish.mock.callCount(), 3)
   // Undoing the night removes what it added, and leaves what changed since then.
   assert.equal((await api('POST', '/undo', { date: '2026-12-21' })).status, 200)
   const left = (await api('GET', '')).body.memories

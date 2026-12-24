@@ -37,7 +37,7 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
   const morning = useRead<MorningQuestion>(
     client,
     props.workspace.role === 'guest' ? undefined : root + '/arcadia/vault/question',
-    ['arcadia:question']
+    ['arcadia:question', 'aibo:reply']
   )
   const agenda = useRead<Agenda>(client, '/api/google/agenda?period=today', [], deviceId)
   const tools = useRead<Tool[]>(client, root + '/apps', ['app:changed'])

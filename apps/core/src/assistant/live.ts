@@ -883,10 +883,12 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       const long = state === 'done' && p && !apart?.called && text.length > 900 && substantial(text)
       if (long && !work.outputs.length && !(await holdsBack(ctx, run)).length) {
         const title = /^#{1,3}\s+(.+)$/m.exec(text)?.[1].trim() || input.text.replace(/\s+/g, ' ').trim()
+        // Something done at set times keeps one page, however often it runs.
+        const whose = apart ? input.scope : input.scope + '/' + input.id
         const id =
           'turn-' +
           createHash('sha256')
-            .update(input.scope + '/' + input.id + '/report')
+            .update(whose + '/report')
             .digest('hex')
         const made = await ctx.security
           .guard(a, {
@@ -902,6 +904,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         if (made) {
           const link = { kind: 'document' as const, projectId: p, id, label: made.title }
           work.output(link)
+          run.touched.push(link)
           carry(run, link.id, link.label)
           reveal(run, link, true)
           answer = { ...answer, links: [link] }

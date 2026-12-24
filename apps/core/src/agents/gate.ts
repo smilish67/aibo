@@ -71,7 +71,7 @@ const rules: [RegExp, string][] = [
     /\b(?:aws|gcloud|az|gsutil|doctl)\s+(?!--version|help\b|configure\s+list)/,
     word('Run a cloud command')
   ],
-  [/(?:^|[\s;&|(])(?:ssh|scp|sftp|rsync\s[^;&|\n]*\S+:)\s*/, word('Connect to another computer')],
+  [/(?:^|\s)(?:(?:ssh|scp|sftp)(?=\s|$)|rsync\s.*\S+:)/, word('Connect to another computer')],
   [/(?:^|[\s;&|(])(?:sendmail|mail|mutt|msmtp)\s/, word('Send mail')],
   [/(?:^|[\s;&|(])(?:sudo|doas|runas)\s/, word('Run as administrator')],
   [

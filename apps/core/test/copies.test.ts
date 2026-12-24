@@ -379,6 +379,17 @@ test('L6: taking work out writes over no ignored file of the person either', asy
   assert.equal(await text(folder, 'config.json'), 'mine\n')
 })
 
+test('C6: thousands of files at once are named, not taken for none', async (t) => {
+  const { home, folder, commit, there, make } = await project(t)
+  const { copy } = await make()
+  const name = (i: number) => 'made/' + 'by-a-generator-with-long-names-'.repeat(3) + i + '.txt'
+  await commit(copy.root, Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [name(i), ''])))
+  assert.equal((await madeIn(home, copy, id)).files.length, 6000)
+  const done = await bringIn(home, copy, 'Many')
+  assert.equal(done?.files.length, 6000)
+  assert.equal(await there(join(folder, name(5999))), true)
+})
+
 test('L7: a copy with a repository somewhere inside a new folder stays on the disk', async (t) => {
   const { home, git, put, commit, text, make } = await project(t)
   const { copy } = await make()

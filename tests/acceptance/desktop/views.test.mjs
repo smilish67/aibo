@@ -126,6 +126,26 @@ test('View · what is entered elsewhere arrives, and its own saving disturbs nob
   assert(await card.isVisible())
 })
 
+test('View · the last words stay when it is closed right after them', async (t) => {
+  const { show, view, card, page, api, root, id } = await open(t)
+  await show(`<script>
+    const { h, show, keep } = aibo
+    const state = keep({ text: '' })
+    show(() => h('textarea', { 'aria-label': '메모', value: state.text, oninput: (e) => (state.text = e.target.value) }))
+  </script>`)
+  await card.getByRole('button', { name: '크게 보기' }).click()
+  const large = page.getByRole('region', { name: '내 화면' })
+  const field = large.frameLocator('iframe').getByLabel('메모')
+  await field.fill('회의는')
+  await field.fill('회의는 세 시')
+  await large.getByRole('button', { name: '캔버스로 돌아가기' }).evaluate((button) => button.click())
+  await expect(large).toHaveCount(0)
+  await expect
+    .poll(async () => (await api(root + '/views/' + id + '/state')).value)
+    .toEqual({ text: '회의는 세 시' })
+  await expect(view.getByLabel('메모')).toHaveValue('회의는 세 시')
+})
+
 test('View · project data, changes with undo, saved state, a larger look and a new version', async (t) => {
   const { show, view, card, page, api, root, button, id, active } = await open(t)
   const issue = await api(root + '/issues', { title: '첫 이슈' })

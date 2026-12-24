@@ -134,7 +134,10 @@ test('C3: what cannot be taken back asks, however the command is written', () =>
     'cmd /c rd /s /q C:\\work',
     'Remove-Item "C:\\My Files" -Recurse',
     'del "C:\\x\\" && git push',
-    'psql -c "DROP TABLE users"'
+    'psql -c "DROP TABLE users"',
+    'ssh me@example.com ls',
+    'cd /tmp && scp a.txt host:',
+    'rsync -av dist/ host:/srv'
   ]
   const runs = [
     'git status',
@@ -186,6 +189,9 @@ test('C3: what cannot be taken back asks, however the command is written', () =>
     'dir C:\\Users\\me\\',
     'node --test',
     'python3 -m pytest -k "push and publish"',
+    'cat docs/ssh-setup.md',
+    'git add ssh.ts sftp/index.ts',
+    'ssh-keygen -l -f key.pub',
     'ls ~/work'
   ]
   assert.ok(asks.length >= 40 && runs.length >= 40)

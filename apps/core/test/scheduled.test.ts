@@ -414,6 +414,31 @@ test('[T5] it speaks up only when there is something to say', unix, async (t) =>
   assert.equal(caught.next, '2026-12-24T02:00:00.000Z')
 })
 
+test('[K1] what it writes at length keeps one page, however often it runs', unix, async (t) => {
+  const { set, ask, owner, path, project, over } = await desk(t, at('2026-12-24', '09:39'))
+  const id = await set('본다', { cron: '0 * * * *' })
+  const run = async (steps: Step[]) => {
+    await ask([['schedule_task', { id, task: JSON.stringify(steps) }]])
+    await owner.api(path + '/' + id + '/run', 'POST', {}, 202)
+    return over(id)
+  }
+  const news = (day: string) =>
+    '# 아침 소식\n\n' + (day + '에는 새로 나온 것과 고쳐진 것을 하나씩 살펴봤어요. ').repeat(30)
+  const pages = async () => {
+    const all: { title: string }[] = await owner.api(project + '/documents')
+    return all.filter(({ title }) => title === '아침 소식').length
+  }
+
+  const first = await run([['say', news('목요일')]])
+  assert.deepEqual([first.made.map(({ label }) => label), await pages()], [['아침 소식'], 1])
+  const told = JSON.parse((await run([['heard', 0]])).last!.text).text as string
+  assert.match(told, /What you keep for it: “아침 소식” \(turn-.*Bring that up to date/)
+  // It wrote at length all the same. That is told as it is, and no second page comes of it.
+  const second = await run([['say', news('금요일')]])
+  assert.match(second.last!.text, /금요일에는/)
+  assert.deepEqual([second.made.length, await pages()], [1, 1])
+})
+
 test('a reminder needs no model, and is over after it was told', unix, async (t) => {
   const { set, tasks, clock, over, news, pass, ask, owner, path } = await desk(t, at('2026-12-24', '14:50')) // prettier-ignore
   // It does not wait until something longer is done.

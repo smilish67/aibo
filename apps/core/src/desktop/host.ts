@@ -34,14 +34,15 @@ export function cleanEnv() {
     )
   ) as Record<string, string>
 }
-export function run(command: Launch, timeout = 10000, signal?: AbortSignal) {
-  return execute(command, cleanEnv(), timeout, signal)
+export function run(command: Launch, timeout = 10000, signal?: AbortSignal, room?: number) {
+  return execute(command, cleanEnv(), timeout, signal, room)
 }
 function execute(
   { file, args, cwd }: Launch,
   env: NodeJS.ProcessEnv,
   timeout: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  room = 512 * 1024
 ): Promise<string> {
   return new Promise((accept, reject) => {
     const child = spawn(file, args, {
@@ -59,7 +60,7 @@ function execute(
     let length = 0
     child.stdout.on('data', (chunk: Buffer) => {
       length += chunk.length
-      if (length > 512 * 1024) child.kill()
+      if (length > room) child.kill()
       else data.push(chunk)
     })
     child.once('error', () => {
@@ -68,7 +69,7 @@ function execute(
     })
     child.once('close', (code) => {
       clearTimeout(timer)
-      if (code !== 0 || length > 512 * 1024) return reject(new Error('command_failed'))
+      if (code !== 0 || length > room) return reject(new Error('command_failed'))
       const bytes = Buffer.concat(data)
       accept(
         bytes
@@ -325,7 +326,8 @@ function gitCommand(host: string, folder: string, args: string[]) {
   )
 }
 export async function git(host: string, folder: string, args: string[], most = 60000) {
-  return run(await gitCommand(host, folder, args), most)
+  // What a generator made is thousands of files, and all of them are named.
+  return run(await gitCommand(host, folder, args), most, undefined, 32 * 1024 * 1024)
 }
 
 export async function worktreeDestination(host: string, path: string) {

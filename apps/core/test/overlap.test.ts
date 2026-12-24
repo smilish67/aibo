@@ -142,7 +142,18 @@ test('L1: nothing gets lost when one sentence follows the other', { timeout: 300
       await new Promise(() => {})
     }
   })
-  const { project, p, owner } = await live(t, [installWork, installDesk, installAssistant])
+  // Sent at the same moment, they arrive in any order.
+  const arrived: string[] = []
+  const { project, p, owner } = await live(t, [
+    async ({ app }) =>
+      void app.addHook('preHandler', async ({ body }) => {
+        const { prompt } = (body ?? {}) as { prompt?: string }
+        if (prompt) arrived.push(prompt)
+      }),
+    installWork,
+    installDesk,
+    installAssistant
+  ])
   const ask = (prompt: string) =>
     owner.api(project + '/instructions', 'POST', { id: randomUUID(), projectId: p, prompt })
   const first = ask('하나')
@@ -152,7 +163,9 @@ test('L1: nothing gets lost when one sentence follows the other', { timeout: 300
     .at(-1)!
     .messages.flatMap(({ role, content }) => (role === 'user' ? [content!] : []))
     .join('\n')
-  for (const words of ['하나', '둘', '셋', '넷']) assert.match(heard, new RegExp('User: ' + words))
-  // In the order in which they were said.
-  assert.match(heard, /하나[^]*둘[^]*셋[^]*넷/)
+  assert.deepEqual(arrived.toSorted(), ['넷', '둘', '셋', '하나'])
+  assert.deepEqual(
+    [...heard.matchAll(/User: (.+)/g)].map(([, words]) => words),
+    arrived
+  )
 })
