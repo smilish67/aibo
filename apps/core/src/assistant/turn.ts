@@ -143,6 +143,8 @@ export type Running = {
   withheld: Set<string>
   count: number
   pending: Promise<unknown>
+  /** Tools that took longer than the agent waits for one. It still has to hear how they ended. */
+  late: { name: string; over: Promise<Observation> }[]
   segment: (tool: boolean) => void
 }
 

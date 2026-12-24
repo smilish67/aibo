@@ -70,6 +70,9 @@ const pages = {
         this.attachShadow({ mode: 'closed' }).innerHTML = '<button>그늘 단추</button>'
         } connectedCallback() {} })
     </script>`,
+  '/inside': `<title>안에서 열림</title><div id="pick" style="cursor:pointer;width:200px"><span>골라 주세요</span></div>
+    ${log}<script>pick.onclick = (e) => { if (e.target.tagName === 'LI') { note('고름 ' + e.target.textContent); pick.innerHTML = '<span>' + e.target.textContent + '</span>' }
+      else pick.innerHTML = '<span>골라 주세요</span><ul><li>정기 검진</li><li>스케일링</li></ul>' }</script>`,
   '/covered': `<title>가림</title><button onclick="note('눌림')">계속하기</button>
     <div role="dialog" aria-label="쿠키" id="banner" style="position:fixed;inset:0;background:#fffc">쿠키를 써도 될까요?
     <button onclick="banner.remove()">괜찮아요</button></div>${log}`,

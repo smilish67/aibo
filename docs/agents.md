@@ -46,6 +46,8 @@ A new PC takes AGY when it is there and Codex when only that is. The choice stan
 
 **What only one of them does stays in its file.** AGY can have a tool ready without looking it up first, so its connection puts a mark on the ones used most. It also writes two remarks of its own into the arguments of every other tool. The connection names them, and the app takes them out before the tool runs. Until it did, a page of 20,000 letters was refused for one word too many, and AGY wrote all of it again. The others don't need it and never see it. Nothing in a skill or a tool speaks of it.
 
+**Nobody has to be quick for the sake of an agent.** When Aibo asks you something, you may think it over for an hour. AGY gives up on a tool after three minutes, whatever it is told in the meantime. Its connection says so (`waits`), and shortly before that the app tells it that the step goes on and that it may end its turn. As soon as you have answered, it hears what you said and what was done, and goes on from there.
+
 ## Adding one
 
 1. Write down what it does when it speaks, uses a tool, wants to run something, is interrupted, ends its turn too early, has no allowance left and has lost its sign-in. Try it, don't guess.

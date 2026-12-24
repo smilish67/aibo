@@ -398,6 +398,7 @@ apps/desktop/native/test/desktop.mjs
 apps/desktop/native/test/desktop.sh
 apps/desktop/native/test/hand-app.cjs
 apps/desktop/native/test/hand-pages.cjs
+apps/desktop/native/test/hand.mjs
 apps/desktop/native/test/instruction.mjs
 apps/desktop/native/test/local-app.mjs
 apps/desktop/native/test/local-canvas.mjs

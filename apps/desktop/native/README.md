@@ -76,6 +76,8 @@ The tests below open the real app from the present build, one part each. They us
 | `local-hand.mjs`     | Aibo uses web pages in tabs, asks before a heavy press, lets go when the person takes over |
 | `local-outside.mjs`  | Aibo stands in a corner of the screen while the window is folded or covered                |
 
+`npm run test:hand` tries Aibo's hand by itself: on a set of small pages with every kind of control, and against pages that try to have it press something else than it was shown.
+
 What needs Windows is tried from WSL with the same package in `out/unpacked`. `bash test/windows.sh` runs her hand in three programs, the hand drawn above them and the window she stands in. It uses a desktop of its own that nobody sees and neither the keyboard nor the mouse. See [Aibo's hands](../../../docs/ux/hands.md).
 
 The maker stages the Core, adapters and protocol from the desktop source ZIP. It installs the locked production dependencies for those workspaces in a temporary directory with scripts and optional binaries disabled. TypeScript emits ESM and rewrites relative extensions. The Arcadia reader imports the same compiled validator directly. SQL migrations, the snapshot worker, the built desktop and the source offer ship inside `resources/app`. See `apps/desktop/dist/source.html` there for the source ZIP, license and notices. The Orca adaptations below remain unchanged.

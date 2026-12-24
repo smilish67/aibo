@@ -14,6 +14,7 @@
     "test": "node --test test/*.test.cjs",
     "test:desktop": "bash test/desktop.sh",
     "test:packaged": "bash test/desktop.sh --packaged",
+    "test:hand": "node --import tsx --test test/hand.mjs test/boundary-hand.mjs",
     "make:win": "python3 make-win.py"
   },
   "devDependencies": {

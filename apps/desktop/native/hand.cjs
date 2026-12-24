@@ -561,6 +561,8 @@ function handOn(
     things.set(n, { n, sid, frame, node: Number(node), ...about })
     return n
   }
+  /** What was pressed last. A list may have opened inside it. */
+  let pressed
   async function gather() {
     const inner = new Map()
     const all = []
@@ -630,7 +632,7 @@ function handOn(
         if (!top) throw trouble('empty')
         // Numbers of things that are gone stay unused.
         things.clear()
-        const lines = outline(top, number)
+        const lines = outline(top, number, pressed)
         const { cssLayoutViewport: v, cssContentSize: size } = await send('Page.getLayoutMetrics')
         return {
           lines,
@@ -1119,7 +1121,11 @@ function handOn(
             }
             if (thing) await still()
             await click(point, { ...step, still })
-          } else await press(thing(step.on), step)
+          } else {
+            const it = thing(step.on)
+            pressed = [it.sid, it.frame, it.node].join('|')
+            await press(it, step)
+          }
           break
         case 'type':
           if (step.on !== undefined) await write(thing(step.on), step.text ?? '', step)

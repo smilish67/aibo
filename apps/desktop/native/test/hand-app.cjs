@@ -186,6 +186,14 @@ check('writes in message boxes and uses lists the page draws itself', async () =
   assert.match(text(page), /button 그늘 단추/)
   await hand.act({ do: 'click', on: on(page, '그늘 단추') })
 })
+check('presses one line of a list that opens inside what was pressed', async () => {
+  let page = await open('/inside')
+  const area = (words) => Number(new RegExp('\\[(\\d+) area\\] ?' + words).exec(text(page))?.[1])
+  await hand.act({ do: 'click', on: area('골라 주세요') })
+  page = await hand.look()
+  await hand.act({ do: 'click', on: area('스케일링') })
+  assert.deepEqual(await notes(), ['고름 스케일링'])
+})
 check('tells what lies over a button', async () => {
   const page = await open('/covered')
   await assert.rejects(

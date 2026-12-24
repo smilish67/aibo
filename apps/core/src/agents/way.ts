@@ -102,5 +102,7 @@ export type Way = {
   sees: readonly string[]
   /** It searches the web, works in the folder and runs commands by itself. */
   own: boolean
+  /** Longer than this, in milliseconds, it does not wait for one tool. Without it there is no end. */
+  waits?: number
   connect: (options: AgentOptions, link: Link) => Connection
 }

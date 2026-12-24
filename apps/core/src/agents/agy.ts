@@ -86,6 +86,8 @@ export const agy: Way = {
   adds: ['toolSummary', 'toolAction'],
   sees: ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'],
   own: true,
+  // It hangs up after three minutes, whatever it hears in the meantime.
+  waits: 150_000,
   connect({ host, model, data, folder, tools, instructions, answers }, link) {
     let peer: Speaker
     let sessionId = ''

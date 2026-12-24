@@ -48,7 +48,7 @@ Each line is a decision that can be tested. When the code does something else, t
 
 - **L1** While something runs, the person can go on talking. The last word of the person counts. What Aibo hadn't heard yet by then comes along with it.
 - **L2** A stop ends everything the request started, within a few seconds, and says what is left behind.
-- **L3** Beside the person, waiting for them never runs out. In a channel it does (A2). Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
+- **L3** Beside the person, waiting for them never runs out, and what they answer in the end is acted on, also when the agent can't wait that long. In a channel it does run out (A2). Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
 - **L4** After a restart nothing is shown as running that isn't. Results are kept, and nothing is done a second time.
 - **L5** What a session or a research reports reaches the conversation it came from by itself, and no other, wherever the person is in the app. What a session was given from a channel is told in the thread as well. Asked for, Aibo can look at any session of the person.
 - **L6** Agents that work at the same time can each have a copy of the project. What was made there comes into the project whole or not at all, never over something the person has not committed, and it can be taken out again.

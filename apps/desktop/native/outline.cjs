@@ -158,11 +158,20 @@ function speaks(node, frame) {
   })
 }
 
+/** Whether what it holds stands in more than one line. */
+function divided(node, frame) {
+  return (node.childIds ?? []).some((id) => {
+    const child = frame.nodes.get(id)
+    return child && (frame.dom.get(child.backendDOMNodeId)?.block || divided(child, frame))
+  })
+}
+
 /**
  * The outline of a page. A frame has the nodes of its accessibility tree by id, its `root`, what the
  * browser knows of each element in `dom`, and `inner(element)` for the frame an element holds.
+ * `pressed` is the key of what was pressed last.
  */
-function outline(top, number) {
+function outline(top, number, pressed) {
   const { lines, say, end, lead, thing } = writer(number)
   const site = URL.canParse(top.url) ? new URL(top.url).host : ''
 
@@ -221,7 +230,7 @@ function outline(top, number) {
     }
   }
 
-  function walk(node, frame, { depth = 0, area = false } = {}) {
+  function walk(node, frame, { depth = 0, area = '' } = {}) {
     if (!node) return
     const role = node.role?.value
     if (role === 'InlineTextBox' || role === 'ListMarker') return
@@ -275,12 +284,15 @@ function outline(top, number) {
     const holding = info.press && contains(node, frame, any)
     const press =
       info.press && !area && role !== 'LabelText' && (!holding || (info.pointer && speaks(node, frame)))
-    if (press) {
+    // When a press opened a list inside the very thing that was pressed, each line of it is a choice.
+    const choice = area === 'opened' && info.block && !divided(node, frame) && !!words(node, frame, 8)
+    if (press || choice) {
       end()
+      const key = frame.key(node.backendDOMNodeId)
       const name = cut(node.name?.value, 60)
       const about = name || (words(node, frame, 8) || !info.hint ? '' : '? ' + info.hint)
-      thing(frame.key(node.backendDOMNodeId), { kind: 'area', name: about })
-      inside({ area: true })
+      thing(key, { kind: 'area', name: about })
+      inside({ area: key === pressed ? 'opened' : 'closed' })
       return end()
     }
     if (places[role]) {

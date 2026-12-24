@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdir, stat } from 'node:fs/promises'
+import type { ServerResponse } from 'node:http'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
@@ -23,6 +24,7 @@ import {
   ways,
   type AgentEvents,
   type AgentStep,
+  type Ended,
   type Engine
 } from '../agents/session.ts'
 import { irreversible } from '../agents/gate.ts'
@@ -71,6 +73,8 @@ function shorten(command: string) {
 const one = (text: string) => text.replace(/\s+/g, ' ')
 /** Its first sentence ends in dots when it goes on. The rules ask for that. */
 const promising = (text: string) => /(?:…|\.{3})[\s"'”’)\]⟧]*$/.test(text)
+/** Dots alone are its way of saying nothing. */
+const worded = (text: string) => /[\p{L}\p{N}]/u.test(text)
 /** Too long, or too much laid out, to be read in the conversation. */
 const substantial = (text: string) =>
   text.length > 380 ||
@@ -100,6 +104,21 @@ const shownTo = ({ name, type, data }: Handed) =>
           blob: data.toString('base64')
         }
       }
+
+/** How a tool ended, unless that takes longer than the agent waits or it has hung up. */
+function inTime(over: Promise<Observation>, waits: number | undefined, line: ServerResponse) {
+  return new Promise<Observation | undefined>((resolve) => {
+    const leave = () => resolve(undefined)
+    const timer = waits === undefined ? undefined : setTimeout(leave, waits)
+    line.once('close', leave)
+    void over.then(resolve).finally(() => {
+      clearTimeout(timer)
+      line.off('close', leave)
+    })
+  })
+}
+const onItsWay =
+  'End your turn now with “…” alone, without another step. The app tells you how it ended, and you go on from there.'
 
 export function live(ctx: Context, know: Map<string, Skill>) {
   const researches = researchers(ctx, know.get('research')?.references.looking)
@@ -386,48 +405,66 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         return ok({ tools: list(ways[entry.engine.agent]) })
       case 'tools/call': {
         const run = entry.running
-        if (!run || run.input.signal.aborted)
-          return ok({ isError: true, content: [{ type: 'text', text: 'No request is running.' }] })
+        const plainly = (text: string, isError = false) =>
+          ok({ isError, content: [{ type: 'text', text }] })
+        if (!run || run.input.signal.aborted) return plainly('No request is running.', true)
+        if (run.late.length)
+          return plainly('Nothing was done: the step before is not over yet. ' + onItsWay, true)
         run.segment(true)
         // Steps that depend on "the last one" must see each other in order.
         const { adds = [] } = ways[entry.engine.agent]
         const given = Object.entries(message.params?.arguments ?? {})
         const args = Object.fromEntries(given.filter(([name]) => !adds.includes(name)))
-        const call = () => perform(run, String(message.params?.name ?? ''), args)
+        const name = String(message.params?.name ?? '')
+        const call = () => perform(run, name, args)
         // On a server the call comes without the person's browser, which says the language.
         const job = run.pending.then(() => (embedded() ? call() : inLanguage(run.shown, call)))
         run.pending = job.catch(() => {})
-        const result = await job.catch((): Observation => ({ status: 'refused', message: 'Stopped.' }))
-        // Someone who takes a thing back while Aibo is still at it must not find it done again.
-        const undone = entry.undone.splice(0)
-        // The person may have changed the language of the app in the middle of an answer.
-        const now = embedded() && run.shown !== language() ? run.speakAnew() : ''
-        const user =
-          now ||
-          (undone.length > 0
-            ? 'The user has just taken back what you did in this request (' +
-              undone.join(' / ') +
-              '). Leave it that way: do not do it again, and do not repair it.'
-            : undefined)
-        const { text, status, ...facts } = result
-        const files = run.wanted.splice(0)
-        for (const { card } of files) entry.seen.add(card)
-        const about = { user, ...facts }
+        const over = job.catch((): Observation => ({ status: 'refused', message: 'Stopped.' }))
+        const result = await inTime(over, ways[entry.engine.agent].waits, reply.raw)
+        if (!result) {
+          // Somebody may think a question over for as long as they like. What they say, and what is
+          // done with it, still reaches the agent, though not as the answer of this tool.
+          if (!run.input.signal.aborted) run.late.push({ name, over })
+          return plainly('This takes longer than a tool can stay open here, and goes on. ' + onItsWay)
+        }
+        const { words, files } = outcomeOf(run, result)
         return ok({
-          isError: status === 'refused',
-          content: [
-            ...(Object.values(about).some((value) => value !== undefined) || !text
-              ? [{ type: 'text', text: JSON.stringify({ ...about, status }).slice(0, 60000) }]
-              : []),
-            ...(text ? [{ type: 'text', text: text.slice(0, 60000) }] : []),
-            ...files.map(shownTo)
-          ]
+          isError: result.status === 'refused',
+          content: [...words.map((text) => ({ type: 'text', text })), ...files.map(shownTo)]
         })
       }
       default:
         return { jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Not supported' } }
     }
   })
+
+  /** What the agent hears of a tool that is over, and the pictures and pages that go with it. */
+  function outcomeOf(run: Running, result: Observation) {
+    const { entry } = run
+    // Someone who takes a thing back while Aibo is still at it must not find it done again.
+    const undone = entry.undone.splice(0)
+    // The person may have changed the language of the app in the middle of an answer.
+    const now = embedded() && run.shown !== language() ? run.speakAnew() : ''
+    const user =
+      now ||
+      (undone.length > 0
+        ? 'The user has just taken back what you did in this request (' +
+          undone.join(' / ') +
+          '). Leave it that way: do not do it again, and do not repair it.'
+        : undefined)
+    const { text, status, ...facts } = result
+    const files = run.wanted.splice(0)
+    for (const { card } of files) entry.seen.add(card)
+    const about = { user, ...facts }
+    const words = [
+      ...(Object.values(about).some((value) => value !== undefined) || !text
+        ? [JSON.stringify({ ...about, status })]
+        : []),
+      ...(text ? [text] : [])
+    ].map((part) => part.slice(0, 60000))
+    return { words, files }
+  }
 
   // --- One request ----------------------------------------------------------
   async function start(a: InFront, p: string, input: LiveInput): Promise<LiveOutcome | undefined> {
@@ -455,7 +492,10 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         reading: noting(entry, input.id, input.reading.until(until)),
         ask: (...question) => entry.session.during(input.ask(...question))
       }
-      return await turn(a, p, now, signal, entry, voice.language, place.folder, interrupted)
+      const outcome = await turn(a, p, now, signal, entry, voice.language, place.folder, interrupted)
+      // A question of an agent that is gone leaves the screen. Nobody would do anything with the answer.
+      if (outcome.failed) halt.abort(calledOff('next'))
+      return outcome
     } finally {
       if (entry.halt === halt) entry.halt = undefined
       settle()
@@ -531,6 +571,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       }),
       count: 0,
       pending: Promise.resolve(),
+      late: [],
       sessions: [],
       withheld: new Set(),
       shown: language(),
@@ -774,13 +815,36 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           return answer === 'yes'
         }
       }
-      const tell = async (text: string, files: Handed[] = []) => {
+      const unheard = () =>
+        stopped(input.signal)
+          ? 'The user pressed stop before you heard this.'
+          : 'The user went on talking before you heard this.'
+      const tell = async (text: string, files: Handed[] = []): Promise<Ended> => {
         const ended = input.signal.aborted ? 'unsent' : await entry.session.prompt(text, events, files)
         if (ended === 'unsent') return ended
         input.news?.told?.()
         for (const { card } of files) entry.seen.add(card)
-        await run.pending
-        return ended
+        await entry.session.during(run.pending)
+        return run.late.length ? goOn(ended) : ended
+      }
+      /** What the agent could not wait for is over now, and it goes on from there. */
+      const goOn = async (ended: Ended): Promise<Ended> => {
+        const parts: string[] = []
+        const files: Handed[] = []
+        for (const { name, over } of run.late.splice(0)) {
+          const end = outcomeOf(run, await over)
+          parts.push([name + ':', ...end.words].join('\n'))
+          files.push(...end.files)
+        }
+        parts.unshift('App notice: what you could not wait for is over.')
+        if (ended === 'done') {
+          if (!worded(segment)) segment = ''
+          run.segment(false)
+          const next = await tell([...parts, 'Go on from there.'].join('\n\n'), files)
+          if (next !== 'unsent') return next
+        }
+        entry.unsent = { text: [...parts, unheard()].join('\n\n'), files }
+        return 'cancelled'
       }
       // Somebody who says one thing after the other is quicker than it can begin. What did not reach it
       // comes along with the next words, together with all it would have been told.
@@ -795,11 +859,8 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       }
       let ended = await tell(parts.join('\n\n'), files)
       if (ended === 'unsent') {
-        const why = stopped(input.signal)
-          ? 'The user pressed stop before you heard this.'
-          : 'The user went on talking before you heard this.'
         // The app tells its news again by itself.
-        const left = input.news ? parts.slice(0, -1) : [...parts, why]
+        const left = input.news ? parts.slice(0, -1) : [...parts, unheard()]
         entry.unsent = { text: left.join('\n\n'), files }
       }
       // Once in a while a model says what it sets about and leaves it at that. Nobody should have to
@@ -809,7 +870,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         ended = await tell(
           'App notice: you said what you are about to do, and there your turn ended. Do it now. If there was nothing to do, answer with “…” alone.'
         )
-        if (!/[\p{L}\p{N}]/u.test(segment)) segment = ''
+        if (!worded(segment)) segment = ''
       }
       // Research goes on while the user talks about something else. The request that sees it end
       // writes it up.

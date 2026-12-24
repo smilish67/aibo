@@ -21,7 +21,7 @@ export * from './way.ts'
 export const ways: Record<AgentKind, Way> = { agy, codex, endpoint }
 
 /** `unsent`: it was called off before the agent got to hear any of it. */
-type Ended = 'done' | 'cancelled' | 'unsent'
+export type Ended = 'done' | 'cancelled' | 'unsent'
 type Turn = {
   events: AgentEvents
   resolve: (reason: Ended) => void

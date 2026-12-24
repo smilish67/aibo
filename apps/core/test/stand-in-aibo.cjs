@@ -11,8 +11,9 @@ let tools,
   known,
   news,
   turn,
+  left,
   shown = []
-async function call(method, params) {
+async function call(method, params, patience) {
   // Like the real one, this is not a browser and sends no browser headers.
   const reply = await new Promise((resolve, reject) => {
     const req = require('node:http')
@@ -30,14 +31,15 @@ async function call(method, params) {
       )
       .on('error', reject)
     req.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }))
+    if (patience) setTimeout(() => req.destroy(Error('timed out')), patience)
   })
   return JSON.parse(reply).result
 }
-async function tool(name, args) {
+async function tool(name, args, patience) {
   known ??= (await call('tools/list')).tools
   const it = known.find((t) => t.name === name)
   const { isError, content } = await wire.use(name, args, it, (more) =>
-    call('tools/call', { name, arguments: { ...args, ...more } })
+    call('tools/call', { name, arguments: { ...args, ...more } }, patience)
   )
   const [first, ...rest] = content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
   const facts = first?.startsWith('{') ? JSON.parse(first) : undefined
@@ -67,12 +69,17 @@ const verdicts = [
   { id: 'b2', kept: false, why: '비싸다' }
 ]
 async function aibo(text) {
-  const notice = text.split('App notice: ')[1]
+  const notice = text.split('User: ').at(-1).split('App notice: ')[1]
   if (/^(There is news from a session|What you do by yourself)/.test(notice)) {
     news = notice
     return say('소식을 들었어요.')
   }
   if (notice?.startsWith('only what you write after your last step')) return say('다 했어요.')
+  // How the tool ended that it could not wait for. What was left to do comes after that.
+  if (notice?.startsWith('what you could not wait for is over')) {
+    say(JSON.stringify({ over: notice }) + '\n')
+    return play(left, text)
+  }
   // It had only announced something, or it was no announcement at all.
   if (notice?.startsWith('you said what you are about to do')) {
     if (!last.includes('찾아')) return say('…')
@@ -88,9 +95,12 @@ async function aibo(text) {
   // A key in the words of the person never gets this far. A test has the agent say one with a ¦ in it.
   // In a channel the person has to call Aibo first.
   const said = (noted ?? text.split('User: ').at(-1)).replace(/^@\S+ /, '')
-  const steps = JSON.parse(said.replaceAll('¦', ''))
-  for (const [name, value] of steps) {
+  return play(JSON.parse(said.replaceAll('¦', '')), text)
+}
+async function play(steps, text) {
+  for (const [i, [name, value]] of steps.entries()) {
     if (turn.stopped) return
+    left = steps.slice(i + 1)
     if (name === 'say') say(value)
     // What the app told it: about its state now, or about something it looks after.
     else if (name === 'echo')
@@ -124,7 +134,18 @@ async function aibo(text) {
     // The allowance of the model is used up, and free again after this many seconds.
     else if (name === 'spent') wire.spent(value)
     else if (name === 'wait') await sleep(value)
-    else say(JSON.stringify(await tool(name, value)) + '\n')
+    // It hangs up on a tool that takes long, or is gone in the middle of it.
+    else if (name === 'hasty') {
+      await tool(...value, 300).catch(() => {})
+      return say('기다리다 말았어요.')
+    } else if (name === 'dies') {
+      setTimeout(() => process.exit(1), 300)
+      await tool(...value)
+    } else {
+      const result = await tool(name, value)
+      if (result.page?.includes('End your turn now')) return say('…')
+      say(JSON.stringify(result) + '\n')
+    }
   }
 }
 async function researcher(text) {

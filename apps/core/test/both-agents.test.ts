@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { AssistantLink, BoardCard } from '@aibo/protocol'
+import { ways } from '../src/agents/session.ts'
 import { installAssistant } from '../src/assistant/index.ts'
 import type { ResearchMap } from '../src/assistant/research.ts'
 import { installCharacters } from '../src/characters/index.ts'
@@ -53,7 +54,7 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
   assert.equal(provider, agent === 'agy' ? 'AGY · Gemini Neon (High)' : 'Codex · 기본 모델')
 
   /** One request. Questions are answered as given, and what is to be read may be read. */
-  async function ask(steps: [string, unknown][], answer = '', blockIds: string[] = []) {
+  async function ask(steps: [string, unknown][], answer = '', blockIds: string[] = [], after = 0) {
     const res = await fetch(origin + project + '/instructions', {
       method: 'POST',
       headers: {
@@ -71,6 +72,7 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     })
     assert.equal(res.status, 200)
     const asked: string[] = []
+    const open = new Set<string>()
     let last: Frame | undefined
     let rest = ''
     const stream = res.body!.pipeThrough(new TextDecoderStream())
@@ -81,12 +83,16 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
         last = JSON.parse(line) as Frame
         if (last.type === 'read-access')
           await api(base + '/assistant/read-access/' + last.id, 'POST', { decision: 'allow' })
+        if (last.type === 'answered') open.delete(last.id!)
         if (last.type !== 'ask') continue
         asked.push(last.title!)
+        open.add(last.id!)
+        if (!answer) continue
+        await new Promise((r) => setTimeout(r, after))
         await api(base + '/assistant/asks/' + last.id, 'POST', { answer }, 204)
       }
     }
-    return { ...last!.result!, asked }
+    return { ...last!.result!, asked, open: open.size }
   }
   const issues = async () => JSON.stringify(await api(project + '/issues'))
   const until = async <T>(find: () => Promise<T | undefined | false>): Promise<T> => {
@@ -142,6 +148,51 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     )
     assert.deepEqual(asked, ['어느 색이 좋아요?'])
     assert.match(text, /The user answered: 초록/)
+  })
+  const question = ['ask', { question: '어느 색이 좋아요?', choices: ['파랑', '초록'] }] as [
+    string,
+    unknown
+  ]
+  await t.test('L3: they think it over for longer than the agent waits', async (t) => {
+    const { waits } = ways[agent]
+    if (waits) ways[agent].waits = 200
+    t.after(() => (ways[agent].waits = waits))
+    const { text, asked } = await ask(
+      [question, ['find', { words: '로그인' }], ['say', '끝났어요.']],
+      '초록',
+      [],
+      700
+    )
+    assert.deepEqual(asked, ['어느 색이 좋아요?'])
+    // Only what came of it is said, not that it waited.
+    assert.match(text, /^[^…]*The user answered: 초록[^]*로그인 고치기[^]*\n끝났어요\.$/)
+
+    // They would rather talk about something else. It hears that with the next words.
+    const first = ask([question, ['say', '끝났어요.']])
+    await new Promise((r) => setTimeout(r, 700))
+    const { whole } = JSON.parse((await ask([['whole', '']])).text)
+    assert.deepEqual([(await first).text, (await first).open], ['…', 0])
+    if (waits)
+      assert.match(
+        whole,
+        /could not wait for is over\.\n\nask:\n.*No answer[^]*went on talking[^]*User: /
+      )
+  })
+  await t.test('L3: it hangs up on a question, and hears the answer all the same', async () => {
+    const { text } = await ask(
+      [
+        ['hasty', question],
+        ['say', '끝났어요.']
+      ],
+      '초록',
+      [],
+      900
+    )
+    assert.match(text, /^기다리다 말았어요\.\n[^]*The user answered: 초록[^]*\n끝났어요\.$/)
+  })
+  await t.test('a question of an agent that is gone leaves the screen', async () => {
+    const { text, open } = await ask([['dies', question]])
+    assert.deepEqual([/^연결이 끊겨서/.test(text), open], [true, 0])
   })
   await t.test('a command that cannot be taken back, and the person says no', async () => {
     const { text, asked } = await ask([['permit', 'git push']], 'no')

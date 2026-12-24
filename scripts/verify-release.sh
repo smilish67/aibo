@@ -43,6 +43,7 @@ if [[ "${AIBO_VERIFY_NATIVE:-0}" == 1 ]]; then
     npm run runtime
     npm test
     npm run test:desktop
+    npm run test:hand
   )
 else
   echo "Optional native desktop was not selected (AIBO_VERIFY_NATIVE=1)."
