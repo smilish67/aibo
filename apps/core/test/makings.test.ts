@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test, type TestContext } from 'node:test'
 import { sql } from '../db/connect.ts'
+import { localDay } from '../src/apps/clock.ts'
+import { entriesIn } from '../src/arcadia/journal.ts'
+import { memoryOf } from '../src/arcadia/vault.ts'
 import type { Actor } from '../src/contract.ts'
 import { readView } from '../src/desk/views.ts'
 import { installAssistant } from '../src/assistant/index.ts'
@@ -123,6 +126,22 @@ test('L9: what is asked for is written beside the talk, in the place where it wi
   assert.match(
     knows,
     /beside this conversation:.*You finished “인수인계” and told the user: 다 썼어요\./
+  )
+})
+
+test('what was made beside the talk stands in the journal once, with what came of it', async (t) => {
+  const { make, seen, news, ctx, owner, w } = await room(t)
+  await make('안내문', [...page('안내문', '세 시에 모여요'), ['say', '안내문을 써 뒀어요.']])
+  await seen.making('안내문', ({ state }) => state === 'done')
+  await news()
+  const actor = { user: { id: owner.userId }, workspaceId: w } as Actor
+  const written = await memoryOf(ctx, actor).day(localDay(new Date()))
+  const entries = entriesIn(localDay(new Date()), written).map(({ text }) => text)
+  assert.equal(entries.length, 2)
+  assert.match(entries[0], /^## \d\d:\d\d .+\n- 부탁: [^]*\n- 답: 바로 할게요\.$/)
+  assert.match(
+    entries[1],
+    /\n- 이야기하는 동안 만든 것: 안내문\n- 답: 안내문을 써 뒀어요\.\n- 만든 것: \[\[안내문\]\]$/
   )
 })
 
