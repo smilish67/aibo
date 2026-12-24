@@ -24,6 +24,7 @@ import {
   type WorkStep
 } from '@aibo/client'
 import { tr } from '@aibo/words'
+import { visibleDestination } from './guidance'
 import { inSight, inView } from './makings'
 import { failure, localReview, type RefChip, type Attempt } from './shared'
 import { bounded, type Live, type Line } from './conversation'
@@ -216,9 +217,15 @@ export function useConversation(
     const target = making.card ?? (making.place && id)
     if (!projectId || !target || !making.mine || led.current === making.turn) return
     led.current = making.turn
-    if (inSight(p, making)) return
-    const link = { kind: 'board' as const, projectId, id: target, label: making.title }
-    progress(making.turn, { type: 'show', link, made: true }, projectId, area)
+    const link = { projectId, id: target, label: making.title }
+    const reading = making.kind === 'document' && visibleDestination({ kind: 'document', ...link })
+    if (reading || inSight(p, making)) return
+    progress(
+      making.turn,
+      { type: 'show', link: { kind: 'board', ...link }, made: true },
+      projectId,
+      area
+    )
   }
   const overhear = useRef((_p: string, _frame: unknown) => {})
   overhear.current = (p, raw) => {

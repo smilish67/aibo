@@ -306,7 +306,7 @@ export function Assistant({
   const doing = pending ? batch?.doing : undefined
   const makings = useMakings(slot)
   const atWork = makings.some(underWay)
-  const aside = useAside(slot, p ?? '')
+  const aside = useAside(slot)
   // The request itself waits for its question. Beside what is being made the talk goes on.
   const waits = doing?.asks[0]
   const question = waits ?? (writable ? makings.find(({ asks }) => asks.length)?.asks[0] : undefined)

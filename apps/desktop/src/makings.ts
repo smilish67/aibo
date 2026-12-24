@@ -2,7 +2,6 @@
 // stands. How it is put together is in the client, because the phone shows it as well.
 import { useRef, useSyncExternalStore } from 'react'
 import { underWay, type Making, type Region } from '@aibo/client'
-import { visibleDestination } from './guidance'
 import { useHost } from './shared'
 
 /** Everything that is being made in one conversation, or has something to say still. */
@@ -38,19 +37,12 @@ export function inSight(slot: string, { place, card }: Pick<Making, 'place' | 'c
   }
   return along('x', 'width') > 0.5 && along('y', 'height') > 0.5
 }
-/** The person sees it, on the canvas or as the document they have open. */
-const seen = (slot: string, project: string, making: Making) =>
-  inSight(slot, making) ||
-  (!!making.card &&
-    making.kind === 'document' &&
-    !!visibleDestination({ kind: 'document', projectId: project, id: making.card, label: making.title }))
-
 /** What is being made where the person can't see it, or is there and was not told yet. */
-export function useAside(slot: string, project: string) {
+export function useAside(slot: string) {
   const all = useMakings(slot)
   const last = useRef<readonly Making[]>([])
   const pick = () => {
-    const next = all.filter((making) => (underWay(making) ? !seen(slot, project, making) : making.news))
+    const next = all.filter((making) => (underWay(making) ? !inSight(slot, making) : making.news))
     const same = next.length === last.current.length && next.every((one, i) => one === last.current[i])
     return same ? last.current : (last.current = next)
   }
