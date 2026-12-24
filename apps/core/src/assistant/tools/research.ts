@@ -2,12 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Label } from '@aibo/protocol'
 import { word } from '@aibo/words'
+import { AgentName, engineOf } from '../../agents/choice.ts'
+import type { Engine } from '../../agents/session.ts'
+import type { Context } from '../../contract.ts'
 import { citeSources, createDocument, mapsOf } from '../../desk/documents.ts'
 import { moveCards } from '../../desk/trash.ts'
+import { machines } from '../../desktop/host.ts'
+import { modelCalled } from '../../desktop/models.ts'
+import { agentName } from '../../desktop/work-sessions.ts'
 import { changeDocument, readDocument } from '../edit-document.ts'
 import { scrub } from '../../secrets.ts'
 import { lasting } from '../page-preview.ts'
-import type { Branch, Research } from '../research.ts'
+import { passages, type Branch, type Research } from '../research.ts'
 import { stopped } from '../stop.ts'
 import { carry, made, refused, reveal, tool, undoCreation, type Shared } from './tool.ts'
 
@@ -22,6 +28,63 @@ export function readingTime(markdown: string) {
 }
 /** Those whose page was sent back once because of its length. */
 const lengthy = new WeakSet<Research>()
+
+type Wanted = { agent?: z.output<typeof AgentName>; model?: string }
+/** Who looks into it: the agent and model of the conversation, unless the person wants another. */
+async function researcher(
+  ctx: Context,
+  usual: Engine,
+  { agent, model }: Wanted
+): Promise<{ engine: Engine; name?: string } | { refused: string }> {
+  if (!agent && !model) return { engine: usual }
+  const all = (await machines()).flatMap(({ id: host, agents }) =>
+    AgentName.options.filter((kind) => agents.includes(kind)).map((agent) => ({ agent, host }))
+  )
+  // The one at work comes first, then whatever else runs where it does.
+  const rank = (x: (typeof all)[number]) =>
+    (x.agent === usual.agent && x.host === usual.host ? 0 : 2) + (x.host === usual.host ? 0 : 1)
+  const posts = all.filter((x) => !agent || x.agent === agent).sort((x, y) => rank(x) - rank(y))
+  if (!posts.length)
+    return {
+      refused: `${agent ? agentName(agent) : 'No such agent'} is not installed here. There is: ${[...new Set(all.map((x) => agentName(x.agent)))].join(', ')}.`
+    }
+  if (!model) {
+    const [post] = posts
+    if (post.agent === usual.agent && post.host === usual.host) return { engine: usual }
+    return { engine: engineOf(ctx.dataRoot, post)!, name: agentName(post.agent) }
+  }
+  const hired = await modelCalled(ctx, model, posts)
+  if ('refused' in hired) return hired
+  const { host, name } = hired
+  const kind = AgentName.parse(hired.agent)
+  return {
+    engine: { agent: kind, host, model: hired.model, data: ctx.dataRoot },
+    name: `${agentName(kind)}, ${name}`
+  }
+}
+
+// A researcher's own words go into the page by a line that names them, so that nothing has to be
+// copied: {{b2}} for everything it wrote, {{b2: Prices}} for what stands under that heading.
+const quoted = /^[ \t]*\{\{\s*(b\d+)\s*(?:[:·|]\s*(.+?))?\s*\}\}[ \t]*$/gm
+function laidIn(conclusion: string, branches: Branch[]): { text: string } | { refused: string } {
+  const wrong: string[] = []
+  const text = conclusion.replace(quoted, (line, id: string, heading?: string) => {
+    const branch = branches.find((b) => b.id === id)
+    const parts = branch?.found ? passages(branch.found) : []
+    const same = (a: string) => one(a).trim().normalize('NFKC').toLowerCase()
+    const part = heading ? parts.find((x) => x.title && same(x.title) === same(heading)) : undefined
+    if (branch?.found && !heading) return branch.found
+    if (part) return part.text
+    const has = parts.flatMap((x) => (x.title ? [`“${x.title}”`] : []))
+    wrong.push(
+      !branch?.found
+        ? `Nobody wrote anything for ${line.trim()}.`
+        : `There is no heading for ${line.trim()}. ${has.length ? `${id} has ${has.join(', ')}` : `${id} has no headings`}, and {{${id}}} is all of it.`
+    )
+    return line
+  })
+  return wrong.length ? { refused: 'Nothing was written yet. ' + wrong.join(' ') } : { text }
+}
 
 // Research goes on while the user talks about something else. The request that sees it end writes
 // it up. A new request takes over the watch from the one before.
@@ -53,7 +116,17 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
       continue: Label.optional().describe(
         'Title of the page whose map these directions are added to, instead of starting another page'
       ),
-      under: z.string().max(8).optional().describe('With continue: id of the branch to dig deeper into')
+      under: z.string().max(8).optional().describe('With continue: id of the branch to dig deeper into'),
+      agent: AgentName.optional().describe(
+        'Who looks into it, only if the user wants a certain one. Usually as you are'
+      ),
+      model: z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .optional()
+        .describe('The same for the model, by its name, such as Gemini Neon (High)')
     }),
     async run(run, args, id) {
       const { a, p, input, entry } = run
@@ -73,6 +146,10 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
         page = { id: found.id, title: found.title }
         earlier = found.map.branches as Branch[]
       }
+      // Whoever is wanted has to be there before anything stands on the canvas.
+      const by = await researcher(ctx, entry.engine, args)
+      if ('refused' in by) return refused('Nothing was started. ' + by.refused)
+      if (stopped(input.signal)) return refused('Stopped.')
       if (!page) {
         const { id: made } = await createDocument(ctx, a, p, { title: args.question }, id)
         page = { id: made, title: args.question }
@@ -89,7 +166,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
         p,
         id: page.id,
         title: args.question,
-        engine: entry.engine,
+        engine: by.engine,
         directions: args.directions,
         under: args.under,
         context: args.context ?? '',
@@ -104,7 +181,10 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
       return {
         status: 'result',
         message: 'The researchers are at work and the user sees the map. Collect with research_results.',
-        data: { branches: job.map.branches.map(({ id, parent, title }) => ({ id, parent, title })) }
+        data: {
+          branches: job.map.branches.map(({ id, parent, title }) => ({ id, parent, title })),
+          researchers: by.name
+        }
       }
     }
   }),
@@ -152,7 +232,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
         .min(1)
         .max(16000)
         .describe(
-          'The whole page in Markdown: conclusion first, then the reasons with links to sources'
+          'The whole page in Markdown: conclusion first, then the reasons with links to sources. A line with only {{b2}} or {{b2: its heading}} becomes what that researcher wrote there, word for word. Use it for a table or list you would otherwise copy.'
         ),
       branches: z
         .array(
@@ -171,7 +251,9 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
         return refused('No research is running.')
       const now = await readDocument(ctx, a, p, job.id)
       if (!now) return refused('The user removed the page. Tell them in words.')
-      const minutes = Math.round(readingTime(args.conclusion))
+      const page = laidIn(args.conclusion, job.map.branches)
+      if ('refused' in page) return refused(page.refused)
+      const minutes = Math.round(readingTime(page.text))
       if (minutes > 3 && !lengthy.has(job)) {
         lengthy.add(job)
         return refused(
@@ -188,7 +270,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
           text: scrub(now.plainText)
         }
       }
-      let content = await lasting(args.conclusion)
+      let content = await lasting(page.text)
       // Before the first conclusion every word on the page is theirs. None of it is lost.
       if (job.first) {
         const has = one(content)

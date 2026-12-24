@@ -9,6 +9,21 @@ import { fail, type Actor, type Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { getTabs, onTabsSaved } from '../desk/tabs.ts'
 import { sessionsOnBoard } from '../desk/windows.ts'
+import { list as values } from '../work/common.ts'
+import {
+  bringIn,
+  Copy,
+  folderOf,
+  forgetCopy,
+  inTurn,
+  madeIn,
+  makeCopy,
+  putAway,
+  takeOut,
+  takeUp,
+  vouch,
+  type Home
+} from './copies.ts'
 import { diary, keepsDiary, linuxPath, operator, terminal, type Launch } from './host.ts'
 import { pcOf, PcError, type Pc } from './pc.ts'
 import { phoneAccess } from './phone.ts'
@@ -68,6 +83,10 @@ const Kept = z.object({
   asked: z.literal(true).optional(),
   /** What Aibo has not told the person yet. */
   news: News.optional(),
+  /** The issue it works on. */
+  issue: Id.optional(),
+  /** It works in a copy of the project that is its own. */
+  copy: Copy.optional(),
   state: State.optional(),
   kind: Kind.optional(),
   say: z.string().optional(),
@@ -100,8 +119,29 @@ export type WorkSession = {
   plain?: true
   by?: 'aibo' | 'phone'
   news?: z.infer<typeof News>
+  issue?: { id: string; key: string }
+  /** It works in a copy of its own. `waits`: something in there is not in the project yet. */
+  copy?: { branch: string; waits?: true }
   startedAt: string
   changedAt: string
+}
+/** What Aibo gives a new session. */
+type Order = {
+  agent: Exclude<Agent, 'shell'>
+  model?: string
+  title: string
+  issue?: string
+  /** It gets a copy of the project for itself. */
+  ownCopy?: boolean
+  /** The words it begins with. They may need to say what is not in its copy. */
+  task: string | ((copy?: Made) => string)
+}
+export type Made = {
+  folder: string
+  branch: string
+  /** What the person has not committed, and what Git ignores. Neither is in the copy. */
+  left: string[]
+  missing: string[]
 }
 
 type Heard = {
@@ -185,13 +225,15 @@ export function entries(text: string): Row[] {
 }
 
 const most = 60
+/** Copies of sessions that rest stay on the disk up to this number. */
+const atHand = 12
 export type WorkSessions = Awaited<ReturnType<typeof build>>
 const installed = new WeakMap<Context, WorkSessions>()
 /** Absent outside the PC app. */
 export const workSessions = (ctx: Context) => installed.get(ctx)
 
 async function build(ctx: Context, pc: Pc) {
-  const { db, dataRoot } = ctx
+  const { app, db, dataRoot } = ctx
   const folder = join(dataRoot, 'sessions')
   await mkdir(folder, { recursive: true, mode: 0o700 })
   const all = new Map<string, Kept>()
@@ -220,8 +262,9 @@ async function build(ctx: Context, pc: Pc) {
 
   let writing: Promise<unknown> = Promise.resolve()
   const path = (id: string) => join(folder, id.replace(/[^A-Za-z0-9_.-]/g, '_') + '.json')
-  function save(kept: Kept) {
-    kept.changedAt = new Date().toISOString()
+  /** `quietly`: nothing happened that the person would call news. */
+  function save(kept: Kept, quietly = false) {
+    if (!quietly) kept.changedAt = new Date().toISOString()
     const text = JSON.stringify(kept)
     writing = writing.then(async () => {
       const tmp = path(kept.id) + '.' + randomUUID()
@@ -232,9 +275,55 @@ async function build(ctx: Context, pc: Pc) {
     return writing
   }
   function forget(id: string) {
+    const s = all.get(id)
     all.delete(id)
-    writing = writing.then(() => rm(path(id), { force: true })).catch(() => {})
+    words.delete(id)
+    const gone = () => (writing = writing.then(() => rm(path(id), { force: true })).catch(() => {}))
+    // The file goes last. Without it nobody would know whose copy is still lying there.
+    if (s?.copy) void shelve(s, true).then(gone, () => {})
+    else void gone()
   }
+
+  /** The folder of the project a session belongs to. */
+  async function homeOf(s: Kept): Promise<Home> {
+    const area = await getArea(db, person(s), s.projectId, s.areaId)
+    if (!area?.folder) fail(404, 'area_not_found')
+    return { host: area.host, folder: area.folder }
+  }
+  /** When a session was last called for. A moment may pass until its agent runs. */
+  const called = new Map<string, number>()
+  const needed = (s: Kept) => live.has(s.id) || Date.now() - (called.get(s.id) ?? 0) < 60000
+  /** Takes the copy of a session that rests off the disk, whatever waits in it. That stays in Git. */
+  async function shelve(s: Kept, forGood = false) {
+    const { copy } = s
+    if (!copy) return
+    const home = await homeOf(s)
+    await inTurn(home, async () => {
+      if (needed(s)) return
+      const keep = async () => void (all.has(s.id) && (await save(s, true)))
+      await putAway(home, copy, s.id, titleOf(s), keep)
+      if (forGood) await forgetCopy(home, copy, s.id)
+    })
+  }
+  /** Looks whether a copy has something for the project, and lets go of those nobody needs. */
+  async function settle(s: Kept) {
+    const { copy } = s
+    if (!copy || copy.away) return
+    const home = await homeOf(s)
+    const before = copy.waits
+    await inTurn(home, () => madeIn(home, copy, s.id))
+    if (copy.waits !== before) {
+      await save(s, true)
+      news()
+    }
+    if (!copy.waits) await shelve(s)
+    const resting = [...all.values()]
+      .filter((o) => o.copy && !o.copy.away && !needed(o))
+      .sort((x, y) => y.changedAt.localeCompare(x.changedAt))
+    for (const old of resting.slice(atHand)) await shelve(old)
+  }
+  const later = (work: Promise<unknown>) =>
+    void work.catch((error) => app.log.warn({ code: error?.code }, 'Could not look after a copy'))
   /** For a person who is looking at something else. The window and the phone decide whether to show it. */
   function notice(s: Kept) {
     if ((s.inside ?? s.agent) === 'shell') return
@@ -289,6 +378,17 @@ async function build(ctx: Context, pc: Pc) {
   const onPhone = (id: string) => [...viewers.values()].some((v) => v.id === id)
   const targetOf = (s: Kept) => ({ projectId: s.projectId, areaId: s.areaId, tabId: s.id })
 
+  /** The keys of the issues sessions work on, as they were read last. */
+  const issues = new Map<string, { id: string; key: string }>()
+  async function readIssues(of: Kept[]) {
+    const ids = [...new Set(of.flatMap((s) => s.issue ?? []))]
+    if (!ids.length) return
+    const rows = await db.rows<{ id: string; key: string }>(sql`
+      SELECT i.id,i.issue_key AS "key" FROM active_issues i JOIN projects p ON p.id=i.project_id
+      WHERE p.archived_at IS NULL AND i.id IN (${values(ids)})`)
+    for (const id of ids) issues.delete(id)
+    for (const { id, key } of rows) issues.set(id, { id, key })
+  }
   function titleOf(s: Kept) {
     return s.name ?? s.title ?? s.first ?? agentName(s.inside ?? s.agent)
   }
@@ -312,24 +412,35 @@ async function build(ctx: Context, pc: Pc) {
       phone: onPhone(s.id),
       by: s.by,
       news: s.news,
+      issue: issues.get(s.issue ?? ''),
+      copy: s.copy && { branch: s.copy.branch, waits: s.copy.waits },
       startedAt: s.startedAt,
       changedAt: s.changedAt
     }
   }
 
+  /** What Aibo said to a session last. Several that begin at the same moment are told apart by it. */
+  const words = new Map<string, string>()
+  const alike = (text: string, id: string) =>
+    words.has(id) && line(text, 200) === line(words.get(id)!, 200)
   /** Find the conversation a request just went to, by the moment and the folder it was made in. */
   async function locate(s: Kept, at: number) {
     const agent = s.inside ?? s.agent
     if (!keepsDiary(agent)) return
-    const area = await getArea(db, person(s), s.projectId, s.areaId)
-    if (!area?.folder) return
-    const here = area.host === 'local' ? area.folder : linuxPath(area.folder, area.host)
+    const home = await homeOf(s)
+    const folder = s.copy ? folderOf(s.copy) : home.folder
+    const here = home.host === 'local' ? folder : linuxPath(folder, home.host)
     for (const wait of [1200, 4000]) {
       await new Promise((resolve) => setTimeout(resolve, wait))
-      const near = entries(await diary(area.host, agent))
+      const near = entries(await diary(home.host, agent))
         .filter((row) => (!row.folder || row.folder === here) && Math.abs(row.at - at) < 4000)
         .filter((row) => ![...all.values()].some((o) => o !== s && o.conversation === row.id))
-        .sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0]
+        .filter((row) => alike(row.text, s.id) || ![...words.keys()].some((id) => alike(row.text, id)))
+        .sort(
+          (a, b) =>
+            Number(alike(b.text, s.id)) - Number(alike(a.text, s.id)) ||
+            Math.abs(a.at - at) - Math.abs(b.at - at)
+        )[0]
       if (!near || !conversationId.test(near.id)) continue
       if (all.get(s.id) !== s) return
       s.conversation = near.id
@@ -384,8 +495,10 @@ async function build(ctx: Context, pc: Pc) {
       if (!change.alive || (s.news && s.news !== 'blocked')) s.asked = undefined
     }
     if (turned && (s.state === 'done' || s.state === 'error' || s.state === 'blocked')) notice(s)
-    if (change.alive) live.set(s.id, { progress: change.progress, parts: change.parts })
-    else {
+    if (change.alive) {
+      live.set(s.id, { progress: change.progress, parts: change.parts })
+      called.delete(s.id)
+    } else {
       live.delete(s.id)
       planned.delete(s.id)
       // A conversation the agent no longer has must not be asked for again.
@@ -398,6 +511,7 @@ async function build(ctx: Context, pc: Pc) {
     if (!change.alive && (!s.used || !(s.inside ?? s.agent !== 'shell'))) forget(s.id)
     else await save(s)
     if (s.state === 'working' && before !== 'working') void locate(s, Date.now()).catch(() => {})
+    else if (s.copy && all.has(s.id) && (turned || !change.alive)) later(settle(s))
     news()
     if (!change.alive) await prune(s.projectId)
   }
@@ -419,26 +533,35 @@ async function build(ctx: Context, pc: Pc) {
   }
 
   /** What to run for a session: its conversation again, or a new one. */
-  async function command(a: Actor, s: Kept): Promise<Launch & { enter?: string }> {
-    const area = await getArea(db, a, s.projectId, s.areaId)
-    if (!area?.folder) fail(404, 'area_not_found')
+  async function command(s: Kept): Promise<Launch & { enter?: string }> {
+    const home = await homeOf(s)
+    const { copy } = s
+    if (copy) {
+      called.set(s.id, Date.now())
+      const { away } = copy
+      await inTurn(home, () => takeUp(home, copy, s.id))
+      if (away) await save(s, true)
+      called.set(s.id, Date.now())
+    }
+    const folder = copy ? folderOf(copy) : home.folder
     const choice = { agent: s.agent, model: s.model }
     const again = s.conversation
     if (s.agent === 'shell') {
-      const run = await terminal(area.host, area.folder, choice)
+      const run = await terminal(home.host, folder, choice)
       // An agent that was running in a shell comes back the same way it was started.
       const args = s.inside && again ? resume[s.inside]?.(again) : undefined
       return args ? { ...run, enter: [s.inside, ...args].join(' ') } : run
     }
-    if (live.has(s.id)) return terminal(area.host, area.folder, choice)
+    if (live.has(s.id)) return terminal(home.host, folder, choice)
+    const trust = copy && s.agent === 'agy' ? await vouch(home, copy) : []
     const args = again && resume[s.agent]?.(again)
     if (args) {
       resumed.set(s.id, Date.now())
-      return terminal(area.host, area.folder, choice, args)
+      return terminal(home.host, folder, choice, [...args, ...trust])
     }
     const fresh = begin[s.agent]?.()
     if (fresh) planned.set(s.id, fresh.id)
-    return terminal(area.host, area.folder, choice, fresh?.args)
+    return terminal(home.host, folder, choice, [...(fresh?.args ?? []), ...trust])
   }
   function remember(a: Actor, p: string, id: string, choice: AgentChoice, more: Partial<Kept> = {}) {
     const known = all.get(id)
@@ -488,6 +611,11 @@ async function build(ctx: Context, pc: Pc) {
         .catch(() => {})
     }, 12000).unref()
   }
+  async function end(a: Actor, id: string) {
+    const s = find(a, id)
+    s.asked = s.news = undefined
+    if (live.has(id)) await ask('end', { target: targetOf(s) })
+  }
   const phone = phoneAccess(ctx)
   if (phone) {
     phone.hooks.atPc = async () => (await ask('looking', {}, 1500).catch(() => false)) === true
@@ -525,7 +653,7 @@ async function build(ctx: Context, pc: Pc) {
         tab?.launch ?? kept?.get(id) ?? { agent: known?.agent ?? 'shell', model: known?.model }
       )
       if (tab) shown.add(id)
-      return command({ ...a, areaId: s.areaId }, s)
+      return command(s)
     },
     async list(a: Actor, p?: string, shells = false) {
       const kept = await sessionsOnBoard(db, a, p)
@@ -555,39 +683,82 @@ async function build(ctx: Context, pc: Pc) {
             if (open.has(s.id)) shown.add(s.id)
             else shown.delete(s.id)
       }
+      await readIssues(mine)
       return mine
         .filter((s) => projects.has(s.projectId))
         .sort((x, y) => x.startedAt.localeCompare(y.startedAt))
         .map((s) => (listed(s) ? view(s) : { ...view(s), plain: true as const }))
     },
-    async start(
-      a: Actor,
-      p: string,
-      {
-        agent,
-        model,
-        title,
-        task
-      }: { agent: Exclude<Agent, 'shell'>; model?: string; title: string; task: string }
-    ) {
+    async start(a: Actor, p: string, { agent, model, title, issue, ownCopy, task }: Order) {
       const s = remember(
         a,
         p,
         randomUUID(),
         { agent, model },
-        { by: 'aibo', asked: true, name: line(title, 80) }
+        { by: 'aibo', asked: true, name: line(title, 80), issue }
       )
+      let made: Made | undefined
       try {
-        const spec = await command(a, s)
-        await ask('start', { target: targetOf(s), spec, text: task }, 15000)
+        if (ownCopy) {
+          const home = await homeOf(s)
+          const { copy, left, missing } = await inTurn(home, () => makeCopy(dataRoot, home, s.id))
+          s.copy = copy
+          made = { folder: folderOf(copy), branch: copy.branch, left, missing }
+        }
+        const spec = await command(s)
+        const text = typeof task === 'string' ? task : task(made)
+        words.set(s.id, text)
+        await ask('start', { target: targetOf(s), spec, text }, 15000)
       } catch (error) {
-        planned.delete(s.id)
-        all.delete(s.id)
+        for (const known of [planned, called, words]) known.delete(s.id)
+        forget(s.id)
         throw error
       }
       await save(s)
+      await readIssues([s])
       news()
-      return view(s)
+      return { ...view(s), made }
+    },
+    /** What a session has made in its copy, and where that is. */
+    async made(a: Actor, id: string) {
+      const s = find(a, id)
+      const { copy } = s
+      if (!copy) return
+      const home = await homeOf(s)
+      const { files, left } = await inTurn(home, () => madeIn(home, copy, s.id))
+      return { folder: copy.away ? undefined : folderOf(copy), branch: copy.branch, files, left }
+    },
+    /** Brings what a session made in its copy into the folder of the project. */
+    async bring(a: Actor, id: string) {
+      const s = find(a, id)
+      const { copy } = s
+      if (!copy) fail(409, 'session_without_copy')
+      if (live.has(id) && s.state === 'working') fail(409, 'session_working')
+      const home = await homeOf(s)
+      await readIssues([s])
+      const key = issues.get(s.issue ?? '')?.key
+      const title = titleOf(s)
+      const done = await inTurn(home, async () => {
+        await takeUp(home, copy, s.id)
+        const name = !key || title.includes(key) ? title : key + ' ' + title
+        return bringIn(home, copy, name).finally(() => save(s, true))
+      })
+      news()
+      // The work is done. Its agent rests, and goes on in a fresh copy when somebody talks to it.
+      const watched = shown.has(id) || onPhone(id)
+      if (done && live.has(id) && !watched && s.state !== 'blocked') await end(a, id)
+      else later(settle(s))
+      return done
+    },
+    /** Takes what was brought in last out of the project again. It stays in the copy. */
+    async takeBack(a: Actor, id: string) {
+      const s = find(a, id)
+      const { copy } = s
+      if (!copy) fail(409, 'session_without_copy')
+      const home = await homeOf(s)
+      await inTurn(home, () => takeOut(home, copy, s.id))
+      await save(s, true)
+      news()
     },
     /** Something new for a phone, which starts with the first look at it. */
     async add(a: Actor, choice: AgentChoice & { projectId: string }) {
@@ -614,7 +785,7 @@ async function build(ctx: Context, pc: Pc) {
         if (tab) shown.add(id)
       }
       const s = find(a, id)
-      const spec = await command({ ...a, areaId: s.areaId }, s)
+      const spec = await command(s)
       const viewer = ++looks
       viewers.set(viewer, { id, tell })
       pc.send({ op: 'look', viewer, target: targetOf(s), spec, ...size })
@@ -654,8 +825,9 @@ async function build(ctx: Context, pc: Pc) {
       if (s.state === 'blocked') fail(409, 'session_blocked')
       s.asked = true
       s.news = undefined
+      words.set(id, text)
       if (!live.has(id)) {
-        const spec = await command({ ...a, areaId: s.areaId }, s)
+        const spec = await command(s)
         s.hidden = undefined
         await ask('start', { target: targetOf(s), spec, text }, 15000)
         return 'waiting' as const
@@ -667,11 +839,7 @@ async function build(ctx: Context, pc: Pc) {
       if (!live.has(id)) return undefined
       return String(await ask('read', { target: targetOf(s), lines }))
     },
-    async end(a: Actor, id: string) {
-      const s = find(a, id)
-      s.asked = s.news = undefined
-      if (live.has(id)) await ask('end', { target: targetOf(s) })
-    },
+    end,
     async change(a: Actor, id: string, data: { name?: string | null; hidden?: boolean; seen?: true }) {
       const s = find(a, id)
       if (data.name !== undefined) s.name = data.name ? line(data.name, 200) : undefined
@@ -679,6 +847,7 @@ async function build(ctx: Context, pc: Pc) {
       if (data.seen && !live.has(id) && s.state === 'done') s.state = undefined
       await save(s)
       news()
+      if (data.hidden) later(shelve(s))
       return view(s)
     },
     /** What Aibo still has to tell about the sessions it looks after. Said once. */
@@ -710,6 +879,12 @@ async function build(ctx: Context, pc: Pc) {
     },
     settled: () => writing
   }
+  // The app may have gone off before it was done with a copy.
+  later(
+    (async () => {
+      for (const s of [...all.values()]) await (s.copy?.away ? shelve(s) : settle(s))
+    })()
+  )
   return self
 }
 
@@ -817,6 +992,18 @@ export async function installWorkSessions(ctx: Context) {
       })
     }
   )
+  app.post(root + '/:id/bring', async (req) => {
+    const { actor, id } = await auth(req)
+    z.strictObject({}).parse(req.body ?? {})
+    const s = work.get(actor, id)
+    await ctx.security.actor(req, actor.workspaceId, true, s.projectId)
+    return (await work.bring(actor, id)) ?? { files: [], behind: 0 }
+  })
+  app.delete(root + '/:id/bring', async (req, reply) => {
+    const { actor, id } = await auth(req)
+    await work.takeBack(actor, id)
+    return reply.code(204).send()
+  })
   app.post(root + '/:id/end', async (req) => {
     const { actor, id } = await auth(req)
     z.strictObject({}).parse(req.body ?? {})

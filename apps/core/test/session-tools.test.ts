@@ -15,7 +15,14 @@ import { asking } from './asking.ts'
 import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
 
-type Message = { op: string; ask: number; target?: { tabId: string }; text?: string; title?: string }
+type Message = {
+  op: string
+  ask: number
+  target?: { tabId: string }
+  text?: string
+  title?: string
+  spec?: { args: string[] }
+}
 type Frame = { type: string; text?: string; tabId?: string; session?: true; result?: { text: string } }
 
 test(
@@ -112,7 +119,11 @@ test(
       assert.equal(started.status, 'result')
       ;[{ id }] = await list()
       assert.equal(started.data.id, id)
-      assert.deepEqual([of('start').at(-1)?.text], ['실패하는 시험을 고쳐 줘.'])
+      // An answer of Aibo reaches it only when it asks in words, so it is told to.
+      assert.match(
+        of('start').at(-1)!.text!,
+        /^실패하는 시험을 고쳐 줘\.\n\nIf something has to be decided/
+      )
       await state(id, { state: 'working' })
       const [missing] = answers(
         await ask(['start_session', { title: '다른 일', task: '해 줘', agent: 'gemini' }])
@@ -128,6 +139,41 @@ test(
         state: 'working',
         given_by_you: true
       })
+    })
+
+    await t.test('it works on the model somebody names, or nothing is started', async () => {
+      const [helium, opus, unknown, unclear] = answers(
+        await ask(
+          ['start_session', { title: '빠른 일', task: '해 줘', model: 'helium' }],
+          ['start_session', { title: '어려운 일', task: '해 줘', agent: 'claude', model: 'opus' }],
+          ['start_session', { title: '없는 모델', task: '해 줘', agent: 'agy', model: 'banana' }],
+          ['start_session', { title: '두 모델', task: '해 줘', agent: 'agy', model: 'neon' }]
+        )
+      )
+      assert.deepEqual([helium.data.tool, helium.data.model], ['AGY', 'Gemini Helium (High)'])
+      // Claude Code keeps no list, so the name goes on as it was said.
+      assert.deepEqual([opus.data.tool, opus.data.model], ['Claude Code', 'opus'])
+      assert.deepEqual(
+        of('start')
+          .slice(-2)
+          .map((m) => m.spec!.args.slice(-2)),
+        [
+          ['--model', 'gemini-helium-high'],
+          ['--model', 'opus']
+        ]
+      )
+      assert.deepEqual([unknown.status, unclear.status], ['refused', 'refused'])
+      assert.match(unknown.message, /^Nothing was started\. .*Gemini Helium \(High\)/)
+      assert.match(unclear.message, /^Nothing was started\. .*Gemini Neon \(High\).*Gemini Neon \(Low\)/)
+      assert.equal((await list()).length, 3)
+      for (const one of [helium, opus]) {
+        await owner.api(base + '/sessions/' + one.data.id + '/end', 'POST', {})
+        await state(one.data.id, { alive: false, used: false, worked: false, exitCode: 0 })
+      }
+      assert.deepEqual(
+        (await list()).map((s) => s.id),
+        [id]
+      )
     })
 
     await t.test('it says that it is done, once, and nobody is quoted as having asked', async () => {
@@ -151,7 +197,7 @@ test(
       assert.deepEqual([rows.at(-1)?.prompt, rows.at(-1)?.text], ['', '소식을 들었어요.'])
       const heard = JSON.parse(answers(await ask(['heard', 0]))[0].text)
       assert.match(heard, /^There is news from a session you handed work to/)
-      assert.match(heard, /says it is finished.*다 고쳤어요\..*3개의 시험 통과/)
+      assert.match(heard, /has stopped working.*다 고쳤어요\..*3개의 시험 통과/)
     })
 
     await t.test('it looks, speaks to it and shows it, but never answers for the person', async () => {

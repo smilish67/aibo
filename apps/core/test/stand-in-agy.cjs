@@ -1,8 +1,14 @@
 // How the stand-in speaks as AGY does: the Agent Client Protocol on stdin and stdout.
+const models = [
+  ['gemini-4-neon-high', 'Gemini Neon (High)'],
+  ['gemini-4-neon-low', 'Gemini Neon (Low)'],
+  ['gemini-helium-high', 'Gemini Helium (High)']
+]
 if (process.argv[2] === 'models') {
-  process.stdout.write('gemini-4-neon-high\tNeon\n')
+  process.stdout.write(models.map((model) => model.join('\t') + '\n').join(''))
   process.exit(0)
 }
+let chosen
 const send = (data) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...data }) + '\n')
 const update = (u) => send({ method: 'session/update', params: { sessionId: 's', update: u } })
 const say = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
@@ -68,8 +74,12 @@ function serve(play) {
       if (method === 'session/new') {
         const [server] = params.mcpServers
         tools = server && { url: server.url, authorization: server.headers[0].value }
-        return ok({ sessionId: 's', models: { availableModels: [{ modelId: 'gemini-4-neon-high' }] } })
+        return ok({
+          sessionId: 's',
+          models: { availableModels: models.map(([modelId]) => ({ modelId })) }
+        })
       }
+      if (method === 'session/set_model') chosen = params.modelId
       if (method !== 'session/prompt') return ok({})
       held = id
       spent = false
@@ -90,6 +100,7 @@ module.exports = {
   serve,
   say,
   permission,
+  model: () => chosen,
   /** As the real one does until its user tells it otherwise: every tool is asked for first. Those it
    * has at hand go by a name of their own, the others through one that says which. */
   async use(name, args, near, call) {

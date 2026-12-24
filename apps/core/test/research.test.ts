@@ -26,7 +26,7 @@ const two = (a: string, b: string) => ({
 })
 test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'aibo-research-'))
-  const restore = await fakeAgent(root)
+  const restore = await fakeAgent(root, 'agy', 'codex')
   t.after(async () => {
     restore()
     await rm(root, { recursive: true, force: true, maxRetries: 3 })
@@ -166,6 +166,75 @@ test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (
     const card = all.find((c) => map(c)?.branches[0].title === '느린 나')!
     assert.equal(map(card).state, 'stopped')
     assert.deepEqual(new Set(map(card).branches.map((b) => b.state)), new Set(['stopped']))
+  })
+
+  await t.test('what a researcher wrote stays whole and goes into the page as it is', async () => {
+    const line = (id: string) => ({
+      question: '요금 모으기',
+      directions: [{ title: id, look_for: 'x' }]
+    })
+    const page = '이렇게 달라요.\n\n{{b1: 요금 비교}}\n\n그래서 첫째예요. 본문 속 {{b1}}은 그대로예요.'
+    const said = await ask(
+      ['research', line('표')],
+      ['conclude', '{{b1: 없는 제목}}'],
+      ['conclude', page],
+      ['conclude', page]
+    )
+    const [, wrong, long, right] = said
+      .split('\n')
+      .filter((row) => row.startsWith('{'))
+      .map((row) => JSON.parse(row))
+    // What is laid in has to be read as well.
+    assert.match(long.message, /takes about 4 minutes to read/)
+    assert.match(wrong.message, /b1 has “요금 비교”, “남은 것”/)
+    assert.equal(right.status, 'result', right.message)
+    const card = (await cards()).find((c) => map(c)?.branches[0].title === '표')!
+    const [branch] = map(card).branches
+    // Longer than any summary would be, up to the last row and beyond.
+    assert.ok(branch.found!.length > 2400)
+    assert.match(branch.found!, /\| 서비스 200 \| 200달러 \|[\s\S]*## 남은 것\n\n없어요\.$/)
+    const written = String(card.payload.text)
+    assert.match(written, /^이렇게 달라요/)
+    assert.match(written, /서비스 200[^\n]*200달러/)
+    assert.match(written, /본문 속 \{\{b1\}\}은 그대로예요/)
+    assert.doesNotMatch(written, /표로 정리했어요|남은 것/)
+  })
+
+  await t.test('another model looks into it when somebody wants that, or nothing is begun', async () => {
+    const before = (await cards()).length
+    const who = (question: string, more: object) =>
+      ask(
+        ['research', { question, directions: [{ title: '누구', look_for: 'x' }], ...more }],
+        ['conclude', '알아봤어요.']
+      )
+    const by = async (question: string) =>
+      map((await cards()).find((c) => c.payload.title === question)!).branches[0].found
+    assert.match(await who('하나', {}), /"status":"result"/)
+    assert.equal(await by('하나'), '저는 gemini-4-neon-high이에요.')
+    assert.match(await who('둘', { model: 'helium' }), /"researchers":"AGY, Gemini Helium \(High\)"/)
+    assert.equal(await by('둘'), '저는 gemini-helium-high이에요.')
+    assert.match(await who('셋', { model: 'gemini-4-neon-low' }), /"status":"result"/)
+    assert.equal(await by('셋'), '저는 gemini-4-neon-low이에요.')
+    const asked = async (more: object) => {
+      const [row] = (
+        await ask([
+          'research',
+          { question: '넷', directions: [{ title: '누구', look_for: 'x' }], ...more }
+        ])
+      ).split('\n')
+      return JSON.parse(row) as { status: string; message: string }
+    }
+    const several = await asked({ model: 'Neon' })
+    assert.equal(several.status, 'refused')
+    assert.match(several.message, /AGY: Gemini Neon \(High\), Gemini Neon \(Low\)\. Say which/)
+    assert.match((await asked({ model: 'opus' })).message, /no model called “opus” here\. AGY: .*Helium/)
+    // Only what was begun stands on the canvas.
+    assert.equal((await cards()).length, before + 3)
+    // Another agent looks into it as well, by its own name or by that of its model.
+    assert.match(await who('다섯', { agent: 'codex' }), /"researchers":"Codex"/)
+    assert.equal(await by('다섯'), '저는 gpt-stand-in이에요.')
+    assert.match(await who('여섯', { model: 'stand-in' }), /"researchers":"Codex, Stand-in"/)
+    assert.match((await asked({ agent: 'codex', model: 'helium' })).message, /Codex: Stand-in\.$/)
   })
 
   await t.test('a map that was growing when the app closed no longer pretends to', async () => {

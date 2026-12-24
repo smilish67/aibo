@@ -69,6 +69,7 @@ const rules = (know: string) =>
     'The user watches from the side how you judge. Each time you find something out or change direction, say in one short sentence, before the next tool, what you learned and what you will look at because of it. Leave out obvious progress reports.',
     'Finish as soon as you know enough. Usually 3 to 8 searches and pages together are enough.',
     'When you are done, write only the result, in Markdown, as the last thing. The first line is the conclusion of this direction in one sentence, below it a list of 2 to 5 pieces of evidence. Give the source right at each fact as [name](address). No title.',
+    'If you came across something worth keeping as it is, such as a comparison table or a list, put it below that under a heading of its own (##). It is kept word for word as you write it, and nobody retells it.',
     `Write in ${named[language()]}.`
   ]
     .filter(Boolean)
@@ -77,6 +78,30 @@ const rules = (know: string) =>
 const cut = (text: string, n: number) => {
   const chars = Array.from(text.trim())
   return chars.length > n ? chars.slice(0, n - 1).join('') + '…' : chars.join('')
+}
+/** What a researcher wrote is kept whole. One who wrote a book is held to so much of it, and all of a
+ * map together to what a card can carry. No table is cut in the middle of a row. */
+const book = 12_000
+const library = 110_000
+function shelved(text: string, others: Branch[]) {
+  const taken = others.reduce((sum, b) => sum + (b.found?.length ?? 0), 0)
+  const most = Math.max(1200, Math.min(book, library - taken))
+  if (text.length <= most) return text
+  const end = text.lastIndexOf('\n', most)
+  return text.slice(0, end > most / 2 ? end : most).trimEnd() + '\n\n…'
+}
+/** The parts of what a researcher wrote: what comes first has no title, the rest stands under one. */
+export function passages(found: string) {
+  const parts: { title?: string; text: string }[] = [{ text: '' }]
+  let fence = ''
+  for (const line of found.split('\n')) {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1][0] ?? ''
+    if (mark && (!fence || fence === mark)) fence = fence ? '' : mark
+    const title = fence ? undefined : /^#{1,6}[ \t]+(.+?)[ \t#]*$/.exec(line)?.[1]
+    if (title) parts.push({ title, text: '' })
+    else parts.at(-1)!.text += line + '\n'
+  }
+  return parts.map((part) => ({ ...part, text: part.text.trim() })).filter((x) => x.title || x.text)
 }
 
 // One question, several directions, each with an agent of its own. The map is
@@ -216,7 +241,10 @@ export function researchers(ctx: Context, know = '') {
         )
         const text = await lasting(said.trim())
         said = ''
-        branch.found = cut(text, 2400)
+        branch.found = shelved(
+          text,
+          map.branches.filter((b) => b !== branch)
+        )
         branch.state = text ? 'found' : 'failed'
         branch.sources = addresses(parse(text)).slice(0, 8)
         for (const source of branch.sources)

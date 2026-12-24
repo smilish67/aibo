@@ -14,8 +14,9 @@ import { installPhone } from './phone.ts'
 import { installWorkSessions, workSessions } from './work-sessions.ts'
 import { servers } from './servers.ts'
 import { access as projectAccess, projectRoot } from '../desk/access.ts'
-import { AgentName, catalog, checkBrain, engineOf } from '../agents/choice.ts'
+import { AgentName, checkBrain, engineOf } from '../agents/choice.ts'
 import { lifeOf } from '../life.ts'
+import { forgetModels, modelsOf } from './models.ts'
 import { agentSettings, load, settings } from './settings.ts'
 
 const api = '/api/workspaces/:workspaceId/desktop'
@@ -36,18 +37,6 @@ export const installDesktop: Module = async (ctx) => {
     if (!(await operator(db, actor))) fail(403, 'operator_only')
     return actor
   }
-  // A successful catalog is authoritative for this agent on this host. Keep manual IDs
-  // available when the CLI has no catalog. Cache the promise, so a delayed
-  // older response cannot overwrite a newer refresh.
-  const catalogs = new Map<string, { at: number; reading: ReturnType<typeof catalog> }>()
-  function models(agent: z.output<typeof AgentName>, host: string, refresh = false) {
-    const key = agent + ' ' + host
-    const previous = catalogs.get(key)
-    if (!refresh && previous && Date.now() - previous.at < 60000) return previous.reading
-    const reading = catalog({ agent, host, data: ctx.dataRoot }, life)
-    catalogs.set(key, { at: Date.now(), reading })
-    return reading
-  }
   async function info(a: Actor, hosts: Machine[]): Promise<DesktopStatus> {
     const { current, stored, name } = await settings(ctx, a, hosts)
     const runtime = await Promise.all(
@@ -63,7 +52,7 @@ export const installDesktop: Module = async (ctx) => {
   app.get(api, async (req) => {
     const a = await auth(req)
     const { refresh } = z.object({ refresh: z.literal('1').optional() }).parse(req.query)
-    if (refresh) catalogs.clear()
+    if (refresh) forgetModels(ctx)
     return info(a, await machines(!!refresh))
   })
   app.get(api + '/voices', async (req) => {
@@ -116,7 +105,7 @@ export const installDesktop: Module = async (ctx) => {
     const { host, agent } = z.object({ host: HostId, agent: AgentName.default('agy') }).parse(req.query)
     const hosts = await machines()
     if (!hosts.some((m) => m.id === host && m.agents.includes(agent))) fail(422, 'missing_tool')
-    return models(agent, host, true).catch(() => fail(503, 'catalog_unavailable'))
+    return modelsOf(ctx, agent, host).catch(() => fail(503, 'catalog_unavailable'))
   })
   app.put(api, async (req) => {
     const a = await auth(req)
@@ -147,7 +136,8 @@ export const installDesktop: Module = async (ctx) => {
         const agent = AgentName.safeParse(choice.agent).data
         if (!agent || !choice.model) return
         if (id === oldHost && choice.agent === previous.agent && choice.model === previous.model) return
-        const list = await models(agent, id).catch(() => null)
+        // The list is authoritative where there is one. Without it any name may be right.
+        const list = await modelsOf(ctx, agent, id, 60_000).catch(() => null)
         if (list?.length && !list.some((entry) => entry.id === choice.model))
           fail(422, 'unavailable_model')
       })

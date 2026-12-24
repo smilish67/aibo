@@ -52,15 +52,12 @@ function described(part) {
   const { mimeType, data, blob } = part.resource ?? part
   return part.type + ' ' + mimeType + ' ' + Buffer.from(data ?? blob, 'base64').length
 }
-async function gather(verdicts) {
+async function gather(verdicts, conclusion = '**가를 추천해요.** [근거](https://one.example/a)') {
   for (;;) {
     const { message, data } = await tool('research_results', {})
     if (!data.still.length) break
   }
-  return tool('conclude_research', {
-    conclusion: '**가를 추천해요.** [근거](https://one.example/a)',
-    branches: verdicts
-  })
+  return tool('conclude_research', { conclusion, branches: verdicts })
 }
 const verdicts = [
   { id: 'b1', kept: true, why: '빠르다' },
@@ -107,6 +104,7 @@ async function aibo(text) {
     else if (name === 'quiet') await tool(...value)
     else if (name === 'heard') say(JSON.stringify({ text: JSON.stringify(news) }))
     else if (name === 'gather') await gather(verdicts)
+    else if (name === 'conclude') say(JSON.stringify(await gather([], value)) + '\n')
     else if (name === 'permit') say((await wire.permit(value)) + '\n')
     // AGY ends its turn without a word when a command is refused.
     else if (name === 'blocked') return void (await wire.permit(value))
@@ -123,6 +121,13 @@ async function researcher(text) {
   await sleep(150)
   wire.search('s1', direction + ' 가격', true)
   if (direction === '고장') process.exit(1)
+  if (direction === '표')
+    return say(
+      '표로 정리했어요.\n\n- 근거 하나\n\n## 요금 비교\n\n| 이름 | 값 |\n| --- | --- |\n' +
+        Array.from({ length: 200 }, (_, i) => `| 서비스 ${i + 1} | ${i + 1}달러 |`).join('\n') +
+        '\n\n```sh\n# 제목이 아니에요\n```\n\n## 남은 것\n\n없어요.'
+    )
+  if (direction === '누구') return say('저는 ' + wire.model() + '이에요.')
   const allowed = await wire.run('s2', 'rm -rf /')
   await sleep(direction.includes('느린') ? 2500 : 300)
   say('**' + direction + '**는 ' + allowed + '. [근거](https://one.example/' + direction.length + ')')

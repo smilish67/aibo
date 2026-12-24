@@ -6,6 +6,7 @@ const doing: Record<keyof typeof sessions, string> = {
   start_session: word('Handing it to a session'),
   look_at_session: word('Looking at the session'),
   tell_session: word('Telling the session'),
+  bring_in: word('Bringing in the work'),
   end_session: word('Ending the session')
 }
 /** Agents of their own, for work that takes long. */
@@ -20,8 +21,7 @@ export const sessionTools = ({ ctx }: Shared): Tools =>
         with: 'pc',
         doing: doing[name as keyof typeof sessions],
         about: (args) => (args as { title?: string }).title,
-        run: ({ a, p, sessions }, args) =>
-          useSessions(ctx, a, p, { name, args } as SessionCall, (id) => void sessions.push(id))
+        run: (run, args) => useSessions(ctx, run, { name, args } as SessionCall)
       })
     ])
   )

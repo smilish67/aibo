@@ -262,6 +262,26 @@ test('agent sessions', { timeout: 60000 }, async (t) => {
     assert.equal((await list()).length, count)
   })
 
+  await t.test('two that begin at the same moment keep their own conversations', async () => {
+    pc.answers = { type: 'sent', start: 'waiting' }
+    const begin = (task: string) => work.start(actor, p, { agent: 'codex', title: task, task })
+    const [first, second] = [await begin('화면을\n고쳐 줘'), await begin('시험을 고쳐 줘')]
+    const [one, two] = [randomUUID(), randomUUID()]
+    // Codex says nothing about the folder, and here the second one was even quicker.
+    const ts = Math.floor(Date.now() / 1000)
+    await written('.codex', { ts, session_id: two, text: '시험을 고쳐 줘' })
+    await written('.codex', { ts: ts + 1, session_id: one, text: '화면을\n고쳐 줘' })
+    const state = { state: 'working', app: 'codex', used: true, worked: true }
+    await Promise.all([tell(first.id, state), tell(second.id, state)])
+    const args = async (id: string) => {
+      await tell(id, { alive: false, used: true, worked: true })
+      return (await launch(id)).args
+    }
+    await new Promise((r) => setTimeout(r, 1600))
+    assert.deepEqual(await args(first.id), ['resume', one])
+    assert.deepEqual(await args(second.id), ['resume', two])
+  })
+
   await t.test('shows what a phone has started, also a plain terminal without a tab', async () => {
     const add = (agent: string) =>
       owner.api(base + '/sessions', 'POST', { projectId: p, agent }) as Promise<WorkSession>

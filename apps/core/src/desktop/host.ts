@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, open, realpath, stat } from 'node:fs/promises'
+import { access, open, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
@@ -255,6 +255,27 @@ export async function terminal(
   return launch(host, choice.agent, [...extra, ...args], folder)
 }
 
+/** A file in the home folder of the person on that machine. Only read. Empty when there is none. */
+export async function homeFile(host: string, path: string) {
+  if (host === 'local') return readFile(join(homedir(), path), 'utf8').catch(() => '')
+  const script = 'cat "$HOME/$1"'
+  return run(linux(host, '/', ['/bin/sh', '-c', script, 'aibo', path])).catch(() => '')
+}
+/** The home folder of the person there, as this app reaches it. */
+export async function homeOn(host: string) {
+  if (host === 'local') return homedir()
+  const path = await run(linux(host, '/', ['/bin/sh', '-c', 'printf %s "$HOME"']))
+  return '\\\\wsl.localhost\\' + host.slice(4) + path.replaceAll('/', '\\')
+}
+
+/** Deletes a folder with everything in it. Never follows a link out of it. */
+export async function removeFolder(host: string, path: string) {
+  // Thousands of small files of a Linux on this PC take minutes from the other side.
+  if (host !== 'local' && path.startsWith('\\\\'))
+    return void (await run(linux(host, '/', ['/bin/rm', '-rf', '--', linuxPath(path, host)]), 300000))
+  await rm(path, { recursive: true, force: true, maxRetries: 6, retryDelay: 300 })
+}
+
 // Where each agent lists the requests it was given, with the conversation they belong to.
 const diaries = {
   claude: ['CLAUDE_CONFIG_DIR', '.claude'],
@@ -297,13 +318,14 @@ function gitCommand(host: string, folder: string, args: string[]) {
       'core.hooksPath=' + (windows && host === 'local' ? 'NUL' : '/dev/null'),
       '-c',
       'core.fsmonitor=false',
+      ...(windows && host === 'local' ? ['-c', 'core.longpaths=true'] : []),
       ...args
     ],
     folder
   )
 }
-export async function git(host: string, folder: string, args: string[]) {
-  return run(await gitCommand(host, folder, args), 60000)
+export async function git(host: string, folder: string, args: string[], most = 60000) {
+  return run(await gitCommand(host, folder, args), most)
 }
 
 export async function worktreeDestination(host: string, path: string) {

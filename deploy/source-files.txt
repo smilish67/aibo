@@ -181,10 +181,12 @@ apps/core/src/desk/tabs.ts
 apps/core/src/desk/trash.ts
 apps/core/src/desk/views.ts
 apps/core/src/desk/windows.ts
+apps/core/src/desktop/copies.ts
 apps/core/src/desktop/door.ts
 apps/core/src/desktop/host.ts
 apps/core/src/desktop/index.ts
 apps/core/src/desktop/kurisu-voice.py
+apps/core/src/desktop/models.ts
 apps/core/src/desktop/pc.ts
 apps/core/src/desktop/phone.ts
 apps/core/src/desktop/piper-voice.py
@@ -262,6 +264,8 @@ apps/core/test/companion-files.test.ts
 apps/core/test/companion-parts.test.ts
 apps/core/test/companion-reading.test.ts
 apps/core/test/conversation.test.ts
+apps/core/test/coordinating.test.ts
+apps/core/test/copies.test.ts
 apps/core/test/current-subject.test.ts
 apps/core/test/database.ts
 apps/core/test/days.test.ts

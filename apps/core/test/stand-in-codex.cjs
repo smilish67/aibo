@@ -136,6 +136,7 @@ const models = [
   { id: 'gpt-hidden', displayName: 'Hidden', isDefault: false, hidden: true }
 ]
 
+let chosen
 function serve(play) {
   let ready = false
   require('node:readline')
@@ -157,6 +158,7 @@ function serve(play) {
       if (method === 'model/list') return ok({ data: models, nextCursor: null })
       if (method === 'thread/start') {
         await start(params)
+        chosen = params.model ?? 'gpt-stand-in'
         return ok({ thread: { id: threadId }, model: params.model ?? 'gpt-stand-in' })
       }
       assert.equal(params.threadId, threadId)
@@ -189,6 +191,7 @@ function serve(play) {
 module.exports = {
   serve,
   say,
+  model: () => chosen,
   search,
   run,
   /** The tools of the app are approved beforehand. It only shows that it called one. */
