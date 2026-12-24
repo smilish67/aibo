@@ -81,7 +81,7 @@ test('Studio ZIP → review → create → activate → reload, including an off
     data: root
   } = await fixture(t, [
     installCharacters,
-    (ctx) => installStudio(ctx, async () => (online ? JSON.stringify(proposal) : null)),
+    (ctx) => installStudio(ctx, async () => (online ? JSON.stringify(proposal) : undefined)),
     async ({ app }) => {
       for (const file of built.output) {
         if (!/\.(html|js|css)$/.test(file.fileName)) continue

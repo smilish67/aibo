@@ -14,14 +14,14 @@ import { locale, tr } from '@aibo/words'
 
 export type Place = 'aibo' | 'today' | 'issues' | 'work' | 'project'
 export type Page =
-  | { at: 'issue' | 'app'; id: string }
+  | { at: 'issue' | 'app' | 'task'; id: string }
   | { at: 'paper'; project: string; id: string }
   | { at: 'view'; project: string; id: string }
   | { at: 'session'; id: string; title?: string; project?: string }
   | { at: 'channels'; id?: string; thread?: string }
   /** What she has in hand. `mine`: to do something on it oneself. */
   | { at: 'hand'; mine?: true }
-  | { at: 'talks' | 'menu' | 'memory' | 'settings' | 'all-issues' }
+  | { at: 'talks' | 'menu' | 'memory' | 'settings' | 'all-issues' | 'tasks' }
 export type Route = { place: Place; pages: Page[] }
 /** What the person is looking at, so that "this" means it. */
 export type Subject = { label: string; subject?: AssistantSubject; ids?: string[] }
@@ -38,8 +38,8 @@ export type Host = ShellProps & {
   show: (link: AssistantLink) => void
   about: (subject?: Subject) => void
   say: (text: string, subject?: Subject) => void
-  /** Puts the caret where words to Aibo go. */
-  write: () => void
+  /** Puts the caret where words to Aibo go, after what is already said for the person. */
+  write: (words?: string) => void
   notify: (text: string, undo?: () => void) => void
   run: (work: () => Promise<unknown>, done?: string) => Promise<boolean>
   /** Counts up whenever sessions or questions changed. */

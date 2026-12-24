@@ -25,6 +25,26 @@ export type Observation = {
   text?: string
 }
 
+/** Something the app has to say to Aibo, or to the person through it. */
+export type News = {
+  /** What it leads to. */
+  links?: AssistantLink[]
+  /** How it is said when no model can say it. */
+  plain?: Answer
+  /** On a server: it rests on something private, so it is kept nowhere. */
+  secret?: true
+  /** The person gets to hear it. */
+  told?: () => void
+}
+
+/** News that was fetched, so that nobody else tells it as well. */
+export type ToTell = Omit<News, 'told'> & {
+  /** What the app says to Aibo. */
+  text: string
+  /** It was told, or somebody has to tell it another time. */
+  over: (told: boolean) => Promise<void>
+}
+
 /** One request of the person, or something the app has to tell Aibo. */
 export type LiveInput = {
   id: string
@@ -47,16 +67,22 @@ export type LiveInput = {
   recall: () => Promise<Said[]>
   /** Questions to this person that nobody has answered, whichever project they came up in. */
   asked: () => { title: string; projectId: string }[]
-  /** The app tells Aibo something. The person said nothing. */
-  news?: boolean
+  /** The app speaks. The person said nothing. */
+  news?: News
+  /** Aibo works by itself at a time the person set (scheduled.ts). What a yes was missing for is
+   * noted here, and what it changes is taken back in the conversation the person has with it. */
+  alone?: { held: string[]; conversation: string }
   /** Handed over with the button on an issue or a thread. */
   handed?: boolean
 }
 export type LiveOutcome = {
   answer: Answer
   link?: AssistantLink
-  spoken: number
   trail?: Trail
+  /** Documents and views it made or changed. */
+  made?: AssistantLink[]
+  /** Why there is no answer but only an excuse. */
+  failed?: unknown
 }
 
 /** A request while Aibo is at it: what its tools may know, and what they leave behind. */
@@ -117,8 +143,6 @@ export type Entry = {
   leave?: () => void
   /** Calls off what the request at work still does or waits for. */
   halt?: AbortController
-  /** News it was given and has not told yet. */
-  unheard?: string[]
   used: number
   /** Documents of this conversation, latest first. A next request may carry them on. */
   pages: { id: string; title: string }[]

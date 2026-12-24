@@ -1,5 +1,6 @@
 import { sql } from '../../db/connect.ts'
 import { localDay } from '../apps/clock.ts'
+import { isOver, scheduledBy } from '../apps/scheduled.ts'
 import type { Actor, Context } from '../contract.ts'
 import { visibleCard } from '../desk/board.ts'
 import { stateName } from '../work/catalog.ts'
@@ -33,7 +34,7 @@ type Named = { kind: string; id: string; name: string }
 export async function glance(ctx: Context, a: Actor, p: string): Promise<Map<string, string>> {
   const { db } = ctx
   const today = localDay(new Date())
-  const [named, cycles, issues, documents, cards, channels] = await Promise.all([
+  const [named, cycles, issues, documents, cards, channels, set] = await Promise.all([
     // The first two rows double as the check that this person has the project at all.
     db.rows<Named>(sql`
       WITH here AS (SELECT p.id,p.key_prefix,p.description FROM projects p
@@ -72,8 +73,10 @@ export async function glance(ctx: Context, a: Actor, p: string): Promise<Map<str
       SELECT b.id,b.card_type AS type,b.payload_json AS payload FROM board_cards b
       LEFT JOIN project_documents d ON d.card_id=b.id
       WHERE b.project_id=${p} AND b.removed_at IS NULL AND d.card_id IS NULL AND ${visibleCard(a)}`),
-    channelsOf(ctx, { a })
+    channelsOf(ctx, { a }),
+    scheduledBy(ctx, a)
   ])
+  const scheduled = set.filter((one) => !isOver(one))
 
   const lines = new Map<string, string>()
   const of = (kind: string) => named.filter((row) => row.kind === kind)
@@ -181,6 +184,16 @@ export async function glance(ctx: Context, a: Actor, p: string): Promise<Map<str
     'labels',
     'Labels',
     of('label').map((one) => say(one.name))
+  )
+
+  // The last word on one of them comes as news. Here it only counts that they are there.
+  line(
+    'scheduled',
+    'Set for a time, by cron',
+    scheduled.map(({ id, name, cron, once, on }) => {
+      const when = once ? 'once at ' + cron : cron
+      return `“${say(name)}” (${id}, ${on ? when : 'off'})`
+    })
   )
 
   const others = laid.filter((card) => !isView(card)).length

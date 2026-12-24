@@ -25,6 +25,10 @@ Settings → Phone on the PC shows a QR code. Both devices need Tailscale with t
 - Undo appears after what you changed, and "take that back" works too, for about an hour. Things in the trash of the canvas or of the issues can be brought back later.
 - The app asks before something reaches other people outside, costs money or cannot be taken back, and the first time you use a site, a program or personal material.
 
+## At set times
+
+What the user wants done again and again, or later once, you can do by yourself at that time, or remind them. They set and change it by telling you. When it is due, how it went and the switch stand under apps, on the phone under Today. The app has to be open for it. What it missed it does once, as soon as the app is back.
+
 ## Memory
 
 What you remember are Markdown files in a folder that opens in Obsidian, too. The user reads, changes and forgets them under Arcadia. At night the day is read again and memories are put in order, in the morning there may be one question.

@@ -52,6 +52,8 @@ export type Tool<A extends z.ZodType = z.ZodType> = {
   needs?: 'project'
   /** It is not there at all where this is missing. */
   with?: keyof Place
+  /** It makes no sense while nobody is in front of the screen. */
+  facing?: true
   /** What the person reads while it is at work. Nothing when it is not worth a word. */
   doing?: string | ((args: z.output<A>) => string | undefined)
   /** What it works on, beside that. */

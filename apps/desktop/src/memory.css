@@ -57,13 +57,16 @@
 }
 .mr-kinds {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   margin: 8px 0 6px;
 }
 .desktop .mr-kinds button {
   gap: 5px;
   padding: 4px 6px;
-  white-space: nowrap;
+  /* All in one line, or two and two where the words are longer. */
+  flex: 1 0 24%;
+  min-width: max-content;
+  justify-content: flex-start;
   font-size: 11.5px;
   border-radius: 8px;
 }
@@ -430,9 +433,5 @@
   }
   .mr .mr-question {
     left: 218px;
-  }
-  .mr-kinds {
-    flex-wrap: wrap;
-    justify-content: flex-start;
   }
 }

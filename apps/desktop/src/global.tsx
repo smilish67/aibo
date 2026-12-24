@@ -29,6 +29,7 @@ import {
   type Route
 } from './shared'
 import { replaceLink } from './links'
+import { NothingScheduled, Scheduled, useScheduled } from './scheduled'
 import './global.css'
 
 type RequestItem = { id: string; projectId?: string; label: string; expiresAt: string }
@@ -631,11 +632,13 @@ function Google({
   )
 }
 function Apps() {
-  const { root, projectId, suggest } = useHost()
+  const { root, projectId } = useHost()
   const [filtered, set] = useState(false)
   const query = filtered && projectId ? '?projectId=' + encodeURIComponent(projectId) : ''
   const [revision, bump] = useState(0)
   const apps = useResource<App[]>(root + '/apps' + query, ['app:changed', 'project:changed'])
+  const tasks = useScheduled()
+  const shown = tasks.data?.filter((task) => !query || task.projectId === projectId)
   return (
     <div className="d-scroll">
       <div className="d-page d-overview">
@@ -645,34 +648,27 @@ function Apps() {
           set={set}
           reload={() => {
             apps.reload()
+            tasks.reload()
             bump((n) => n + 1)
           }}
         />
         {!apps.data ? (
           <Status {...apps} />
-        ) : !apps.data.length ? (
-          <Empty
-            sign={<Blocks />}
-            title={filtered ? tr('Nothing in this project') : tr('Say what tool you need')}
-          >
-            {!filtered && (
-              <>
-                <p>{tr("It becomes a small app that runs by itself when it's time, and lives here.")}</p>
-                <div>
-                  {[
-                    tr('Keep an eye on issues that are due soon'),
-                    tr('Show me how far the project is')
-                  ].map((words) => (
-                    <button key={words} onClick={() => suggest(words)}>
-                      {words}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </Empty>
+        ) : !tasks.data ? (
+          <Status {...tasks} />
+        ) : !apps.data.length && !shown?.length ? (
+          filtered ? (
+            <Empty sign={<Blocks />} title={tr('Nothing in this project')} />
+          ) : (
+            <NothingScheduled />
+          )
         ) : (
-          apps.data.map((a) => <AppPanel key={a.id + ':' + revision} app={a} refresh={apps.reload} />)
+          <>
+            {!!shown?.length && <Scheduled list={shown} reload={tasks.reload} />}
+            {apps.data.map((a) => (
+              <AppPanel key={a.id + ':' + revision} app={a} refresh={apps.reload} />
+            ))}
+          </>
         )}
       </div>
     </div>

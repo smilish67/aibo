@@ -1,6 +1,6 @@
 # What Aibo may do and where it ends
 
-Each line is a decision that can be tested. When the code does something else, the code is wrong, or the line is changed here first. Tests at the edges carry the number of their rule in the name (`boundary-*.test.ts`).
+Each line is a decision that can be tested. When the code does something else, the code is wrong, or the line is changed here first. Tests at the edges carry the number of their rule in the name (`boundary-*.test.ts`, `scheduled*.test.ts`).
 
 ## R · Reading
 
@@ -41,6 +41,14 @@ Each line is a decision that can be tested. When the code does something else, t
 - **L3** Waiting for a person never runs out. Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
 - **L4** After a restart nothing is shown as running that isn't. Results are kept, and nothing is done a second time.
 - **L5** What a session or a research reports reaches the conversation it came from by itself, and no other. Asked for, Aibo can look at any session of the person.
+
+## T · At set times
+
+- **T1** Aibo does something by itself at a set time only because the person asked for it, at most once an hour and ten things at a time. While it does one, or passes on what came of it, it can't set, change or stop any.
+- **T2** It has the rights the person has at that moment, in the project where it was set. While they are signed in nowhere, or the project is put away, it rests.
+- **T3** Nobody is asked while nobody is there. What needs a yes is left undone and named. It reads only what was set to **Always allow**, and nothing jumps onto the screen.
+- **T4** A turn is taken once, by one. What was missed while the app was closed is made up for once: the latest turn if it is less than a day old, and what was meant for one time only whenever the app is back.
+- **T5** It speaks up only when there is something to say. That something doesn't work is said once, until it works again. What it changed can be taken back in the conversation like anything else.
 
 ## H · Hands on pages and programs
 

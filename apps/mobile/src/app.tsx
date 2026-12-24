@@ -40,6 +40,7 @@ import { useTalk } from './talk'
 import { useVoice } from './voice'
 import { Today, useToday } from './today'
 import { ToolPage } from './apps'
+import { TaskPage, Tasks } from './scheduled'
 import { Issue, Issues, NewIssue } from './issues'
 import { Work } from './work'
 import { Board } from './board'
@@ -179,7 +180,9 @@ const names: Partial<Record<Page['at'], string>> = {
   menu: tr('Menu'),
   memory: tr('Memory'),
   settings: tr('Settings'),
-  app: tr('Apps')
+  app: tr('Apps'),
+  task: tr('Scheduled tasks'),
+  tasks: tr('Scheduled tasks')
 }
 /** These need the whole screen. */
 const whole = new Set<Page['at']>(['session', 'view', 'channels', 'all-issues', 'hand'])
@@ -240,7 +243,8 @@ export function App(props: ShellProps & { pc?: boolean }) {
       if (link.kind === 'thread') return push({ at: 'channels', thread: link.id })
       if (link.kind === 'section') {
         if (link.section === 'issues') return go('issues')
-        if (link.section === 'inbox' || link.section === 'apps') return go('today')
+        if (link.section === 'inbox') return go('today')
+        if (link.section === 'apps') return go('today', { at: 'tasks' })
         if (link.section === 'channels') return push({ at: 'channels' })
         if (link.section === 'arcadia') return push({ at: 'memory' })
       }
@@ -275,11 +279,13 @@ export function App(props: ShellProps & { pc?: boolean }) {
   }, [!talk.turn, voice.look])
   // On her stage her question stands in front of her, so only what else waits is counted there.
   const waiting = count - Number(!!talk.turn?.asks.length)
-  // Aibo tells how the work went that she gave away, once she has time.
-  const news = sessions.data
-    ?.filter((s) => s.news && s.projectId === projectId && s.areaId === 'main')
-    .map((s) => s.id + s.news)
-    .join()
+  // Aibo tells how the work went that she gave away or did at its set time, once she has time.
+  const news = [
+    ...(sessions.data ?? [])
+      .filter((s) => s.news && s.projectId === projectId && s.areaId === 'main')
+      .map((s) => s.id + s.news),
+    ...(today.tasks.data ?? []).filter((one) => one.news).map((one) => one.id + one.last?.at)
+  ].join()
   const [again, retry] = useState(0)
   useEffect(() => {
     if (!news || !projectId || talk.turn || !talk.linked) return
@@ -297,6 +303,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
 
   const [subject, about] = useState<Subject>()
   const input = useRef<HTMLTextAreaElement>(null)
+  const [draft, begin] = useState<{ text: string }>()
   const say = useCallback(
     (text: string, on?: Subject) => {
       voice.performance.clear()
@@ -331,7 +338,10 @@ export function App(props: ShellProps & { pc?: boolean }) {
     show,
     about,
     say,
-    write: () => input.current?.focus(),
+    write: (text) => {
+      if (text) begin({ text })
+      input.current?.focus()
+    },
     notify,
     run,
     sessions
@@ -355,6 +365,10 @@ export function App(props: ShellProps & { pc?: boolean }) {
       <Issue key={under.id} id={under.id} />
     ) : under.at === 'app' ? (
       <ToolPage key={under.id} id={under.id} />
+    ) : under.at === 'task' ? (
+      <TaskPage key={under.id} id={under.id} tasks={today.tasks} />
+    ) : under.at === 'tasks' ? (
+      <Tasks tasks={today.tasks} />
     ) : under.at === 'paper' ? (
       <Paper key={under.id} project={under.project} id={under.id} />
     ) : under.at === 'talks' ? (
@@ -461,7 +475,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
           </div>
         )}
         <footer className="dock" ref={dock}>
-          <Capsule voice={voice} subject={subject} input={input} />
+          <Capsule voice={voice} subject={subject} input={input} draft={draft} />
           <nav aria-label={tr('Main menu')}>
             <Tab
               label={tr('Today')}

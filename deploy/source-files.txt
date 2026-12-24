@@ -77,6 +77,7 @@ apps/core/src/apps/manifest.json
 apps/core/src/apps/mcp.ts
 apps/core/src/apps/registry.ts
 apps/core/src/apps/runtime.ts
+apps/core/src/apps/scheduled.ts
 apps/core/src/apps/worker.ts
 apps/core/src/arcadia/README.md
 apps/core/src/arcadia/deeds.ts
@@ -122,6 +123,7 @@ apps/core/src/assistant/read-access.ts
 apps/core/src/assistant/reading.ts
 apps/core/src/assistant/research.ts
 apps/core/src/assistant/rules.ts
+apps/core/src/assistant/scheduled.ts
 apps/core/src/assistant/session-tools.ts
 apps/core/src/assistant/skills.ts
 apps/core/src/assistant/speaking.ts
@@ -142,6 +144,7 @@ apps/core/src/assistant/tools/memory.ts
 apps/core/src/assistant/tools/pages.ts
 apps/core/src/assistant/tools/places.ts
 apps/core/src/assistant/tools/research.ts
+apps/core/src/assistant/tools/scheduled.ts
 apps/core/src/assistant/tools/sessions.ts
 apps/core/src/assistant/tools/show.ts
 apps/core/src/assistant/tools/skills.ts
@@ -306,6 +309,8 @@ apps/core/test/read-access-storage.test.ts
 apps/core/test/relay.test.ts
 apps/core/test/request-once.test.ts
 apps/core/test/research.test.ts
+apps/core/test/scheduled-server.test.ts
+apps/core/test/scheduled.test.ts
 apps/core/test/security.test.ts
 apps/core/test/server-companion.test.ts
 apps/core/test/server-live.ts
@@ -484,6 +489,8 @@ apps/desktop/src/read-access.css
 apps/desktop/src/read-access.tsx
 apps/desktop/src/report.css
 apps/desktop/src/report.tsx
+apps/desktop/src/scheduled.css
+apps/desktop/src/scheduled.tsx
 apps/desktop/src/seat.ts
 apps/desktop/src/sessions.css
 apps/desktop/src/sessions.tsx
@@ -530,6 +537,7 @@ apps/mobile/src/notices.ts
 apps/mobile/src/original.tsx
 apps/mobile/src/paper.tsx
 apps/mobile/src/picture.ts
+apps/mobile/src/scheduled.tsx
 apps/mobile/src/sheet.tsx
 apps/mobile/src/stage.tsx
 apps/mobile/src/style.css
@@ -701,6 +709,7 @@ packages/client/src/portrait-motion.ts
 packages/client/src/portrait.tsx
 packages/client/src/read-access.tsx
 packages/client/src/replies.ts
+packages/client/src/scheduled.ts
 packages/client/src/session.css
 packages/client/src/session.tsx
 packages/client/src/speech.ts
@@ -714,6 +723,7 @@ packages/client/test/portrait-browser.test.mjs
 packages/client/test/portrait-fixture.tsx
 packages/client/test/portrait-motion.test.ts
 packages/client/test/queued-instructions.test.ts
+packages/client/test/scheduled.test.ts
 packages/client/test/speech-fixture.tsx
 packages/client/test/speech.test.mjs
 packages/protocol/package.json
@@ -823,6 +833,7 @@ tests/acceptance/desktop/reading.test.mjs
 tests/acceptance/desktop/report-focus.test.mjs
 tests/acceptance/desktop/report.test.mjs
 tests/acceptance/desktop/room-link.test.mjs
+tests/acceptance/desktop/scheduled.test.mjs
 tests/acceptance/desktop/seat.test.mjs
 tests/acceptance/desktop/selection-restore.test.mjs
 tests/acceptance/desktop/source.test.mjs

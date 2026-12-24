@@ -149,37 +149,6 @@
 .desktop .ph-stay {
   padding-right: 12px;
   cursor: pointer;
-
-  input {
-    appearance: none;
-    flex: none;
-    position: relative;
-    width: 40px;
-    height: 24px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: var(--lifted);
-    cursor: pointer;
-    transition: background 0.18s;
-  }
-  input::before {
-    content: '';
-    position: absolute;
-    inset: 2px auto 2px 2px;
-    width: 20px;
-    border-radius: 50%;
-    background: #fff;
-    transition: transform 0.18s cubic-bezier(0.3, 0.8, 0.3, 1);
-  }
-  input:checked {
-    background: var(--ink);
-  }
-  input:checked::before {
-    background: var(--on-ink);
-    transform: translateX(16px);
-  }
 }
 .ph-foot {
   display: flex;

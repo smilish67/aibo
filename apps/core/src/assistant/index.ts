@@ -2,6 +2,7 @@ import { installReadAccess } from './read-access.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { z } from 'zod'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import {
   Id,
   spotlightDuration,
@@ -38,7 +39,9 @@ import { handedOver } from './subject.ts'
 import { channelModel, mentionAnswer } from './mentions.ts'
 import { noModel } from './why.ts'
 import type { OpenTerminal } from './terminal.ts'
-import type { Said } from './turn.ts'
+import { installScheduled } from './scheduled.ts'
+import { sessionNews } from './session-tools.ts'
+import type { News, Said, ToTell } from './turn.ts'
 
 const prompt = z
   .string()
@@ -56,7 +59,7 @@ const request = z.strictObject({
 })
 type Input = z.infer<typeof request> & {
   /** The app speaks to Aibo about something it looks after. Nobody asked anything. */
-  news?: true
+  news?: News
 }
 async function select(ctx: Context, a: Actor, p: string, ids: string[]) {
   const cards = await board(ctx, a, p)
@@ -171,13 +174,17 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
         resolved = kept.answer
         // On a server an answer to which something private was read is for the one who asked, and
         // not for its files.
-        restricted = !embedded() && (await reading.destination()) !== undefined
+        restricted = !!data.news?.secret || (!embedded() && (await reading.destination()) !== undefined)
       } else if (own) {
         companion!.clear(sid)
         restricted = true
         resolved = {
           text: tr('What I may read was changed while I was at work, so I left the answer out.')
         }
+      } else if (data.news?.plain) {
+        resolved = data.news.plain
+        restricted = !!data.news.secret
+        data.news.told?.()
       } else if (data.news) fail(409, 'companion_unavailable')
       else resolved = noModel()
       const link = kept?.link
@@ -233,6 +240,7 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
       const row = await activeCharacter(ctx, a).catch(() => undefined)
       await phone.notify(a.user.id, { title: row?.name ?? tr('Aibo'), body, tag, to: 'aibo/' + p })
     }
+    const scheduled = installScheduled(ctx, { companion, readSession, playback, letter: write })
     const carry =
       (a: Actor, p: string, emit: Emit): Emit =>
       (frame) => {
@@ -301,6 +309,34 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
       const { text, links } = await dispatch(a, d, true, emit)
       return InstructionResult.parse({ id: d.id, text, links })
     }
+    /** Tells what the app has to tell: what a session says, or what came of something that was set
+     * for a time. */
+    async function bring(req: FastifyRequest, res: FastifyReply, a: Actor, p: string, id: string) {
+      const sid = conversationKey(a, p)
+      // Aibo speaks up where the person is.
+      const away = !viaPhone(req.raw) && phone?.present() && !(await phone.hooks.atPc())
+      if (away || companion?.busy(sid)) fail(409, 'conversation_busy')
+      // News is told once, so nothing may turn this request away after it was fetched.
+      if (cache.has(turnId(sid, id))) fail(409, 'idempotency_conflict')
+      const able = await companion?.ready(a, p, sid)
+      const news: ToTell | undefined =
+        (able ? await sessionNews(ctx, a, p) : undefined) ?? (await scheduled.news(a))
+      if (!news) fail(able ? 404 : 409, able ? 'no_news' : 'companion_unavailable')
+      const { text, over, ...about } = news
+      let heard = false
+      const told = () => (heard = true)
+      return respond(req, res, (emit) =>
+        deliver(a, { id, projectId: p, prompt: text, blockIds: [], news: { ...about, told } }, emit)
+          // What the person hears twice is better than what they never hear.
+          .finally(() => over(heard).catch(() => {}))
+      )
+    }
+    ctx.app.post('/api/workspaces/:workspaceId/companion', async (req, res) => {
+      const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
+      const a = await ctx.security.actor(req, workspaceId, true)
+      const { id } = z.strictObject({ action: z.literal('news'), id: Id }).parse(req.body)
+      return bring(req, res, a, '', id)
+    })
     ctx.app.post('/api/workspaces/:workspaceId/instructions', async (req, res) => {
       const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
       const a = await ctx.security.actor(req, workspaceId, true)
@@ -343,18 +379,7 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
       }
       if (action === 'news') {
         if (!id) fail(400, 'invalid_action')
-        if (!companion) fail(409, 'companion_unavailable')
-        // Aibo speaks up where the person is.
-        const away = !viaPhone(req.raw) && phone?.present() && !(await phone.hooks.atPc())
-        if (away || companion.busy(sid)) fail(409, 'conversation_busy')
-        // News is told once, so nothing may turn this request away after it was fetched.
-        if (cache.has(turnId(sid, id))) fail(409, 'idempotency_conflict')
-        const { off, text: prompt } = await companion.news(actor, projectId, sid)
-        if (off) fail(409, 'companion_unavailable')
-        if (!prompt) fail(404, 'no_news')
-        return respond(req, res, (emit) =>
-          deliver(actor, { id, projectId, prompt, blockIds: [], news: true }, emit)
-        )
+        return bring(req, res, actor, projectId, id)
       }
       if (action === 'stop') return { ok: !!companion?.interrupt(sid) }
       return { ok: !!(await companion?.warm(actor, projectId, sid).catch(() => false)) }

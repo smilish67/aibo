@@ -1329,6 +1329,8 @@ svg {
   opacity: 0.55;
 }
 .item-main small .cut {
+  flex: initial;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1872,6 +1874,19 @@ details:not([open]) > summary svg {
 }
 .tool > h1 + .fine {
   margin-top: -12px;
+}
+.went {
+  gap: 4px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--raised);
+}
+.went .results {
+  justify-content: start;
+  margin-top: 8px;
+}
+.went[data-state='error'] p {
+  color: var(--bad);
 }
 .amount {
   display: grid;

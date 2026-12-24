@@ -6,7 +6,7 @@ An app for the home screen of your iPhone. When you open it, the character fills
 
 | Place       | What it does                                                                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Today**   | What waits for your answer is at the top. Below come appointments, due dates, finished work and your apps.                                          |
+| **Today**   | What waits for your answer is at the top. Below come appointments, due dates, finished work, what Aibo does at set times, and your apps.            |
 | **Issues**  | Find, make, change state and due date, comment. A checklist in the description is ticked with one touch. You can hand an issue to Aibo right there. |
 | **Aibo**    | Talk or type. Show a picture or a PDF and ask about it.                                                                                             |
 | **Work**    | See the terminals and agents of the PC as they are and type into them. Open a new one, or go on with a conversation that has ended.                 |

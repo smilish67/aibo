@@ -18,6 +18,7 @@ export const barred = async ({ reading }: LiveInput, file: Found) =>
 export const talkTools = ({ ctx }: Shared) => ({
   ask: tool({
     always: true,
+    facing: true,
     description:
       'Ask the user one question that only they can decide, with 2 to 4 short choices, the recommended one first. They may also answer in their own words. Never ask what you can find out or sensibly decide yourself.',
     args: z.strictObject({
@@ -101,6 +102,7 @@ export const talkTools = ({ ctx }: Shared) => ({
     }
   }),
   set_language: tool({
+    facing: true,
     description:
       'Change the setting of the language, only when the user asks for that. Which language they speak to you is no reason. app for the screens and everything you write, voice for what you speak, subtitles for the text under a voice in another language. Give only what should change. Do it before you say anything and without asking back. The result tells you how to speak and write from then on, this answer included. Say in one short sentence that it is done, and go on with whatever else they asked.',
     args: z.strictObject({

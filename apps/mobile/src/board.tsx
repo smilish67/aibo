@@ -110,7 +110,7 @@ export function Board({ tall }: { tall: () => void }) {
       </div>
       <div className="readonly">
         <small>{tr('Read only')}</small>
-        <button onClick={write}>
+        <button onClick={() => write()}>
           <Sparkles />
           {tr('Ask Aibo to change it')}
         </button>

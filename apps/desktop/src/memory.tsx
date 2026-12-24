@@ -449,6 +449,12 @@ function Map({
     const made = (graph.current = memoryGraph(canvas.current!, { open: (id) => act.current(id) }))
     return () => made.destroy()
   }, [])
+  // The dots settle in the room there is, so it is measured first.
+  useEffect(() => {
+    const box = canvas.current!.getBoundingClientRect()
+    const panel = covered ? Math.min(400, box.width * 0.46) + 14 : 0
+    graph.current?.room(246, panel, asked ? 150 : 0)
+  }, [covered, asked])
   useEffect(() => {
     const names = new Set(memories.map((m) => m.title))
     const back = (t: string) => memories.filter((m) => m.links.includes(t)).length
@@ -481,11 +487,6 @@ function Map({
     graph.current?.filter(filtered ? (id) => names.has(id) : undefined)
   }, [shown, filtered])
   useEffect(() => graph.current?.choose(chosen), [chosen])
-  useEffect(() => {
-    const box = canvas.current!.getBoundingClientRect()
-    const panel = covered ? Math.min(400, box.width * 0.46) + 14 : 0
-    graph.current?.room(246, panel, asked ? 150 : 0)
-  }, [covered, asked])
   return (
     <canvas
       ref={canvas}

@@ -366,14 +366,20 @@ type Attached = { id: string; name: string; picture?: string; card?: string; fai
 export function Capsule({
   voice,
   subject,
-  input
+  input,
+  draft
 }: {
   voice: Voice
   subject?: Subject
   input: RefObject<HTMLTextAreaElement | null>
+  /** Words put before the person, who goes on from there. */
+  draft?: { text: string }
 }) {
   const { say, client, workspace, projectId, notify, character } = useHost()
   const [text, write] = useState('')
+  useEffect(() => {
+    if (draft) write(draft.text)
+  }, [draft])
   const [files, attach] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
   const { ears, listening, microphone, performance } = voice

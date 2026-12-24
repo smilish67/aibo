@@ -67,16 +67,20 @@ const verdicts = [
   { id: 'b2', kept: false, why: '비싸다' }
 ]
 async function aibo(text) {
-  if (text.includes('App notice: There is news from a session')) {
-    news = text.split('App notice: ').at(-1)
+  const notice = text.split('App notice: ')[1]
+  if (/^(There is news from a session|What you do by yourself)/.test(notice)) {
+    news = notice
     return say('소식을 들었어요.')
   }
-  if (text.includes('App notice: ')) {
+  // For what it does by itself at a set time the steps stand in what it noted down.
+  const noted = /^What you noted down for it: (.*)$/m.exec(notice)?.[1]
+  if (noted) news = notice
+  else if (notice) {
     await gather(verdicts)
     return say('다 봤어요.')
   }
   // A key in the words of the person never gets this far. A test has the agent say one with a ¦ in it.
-  const steps = JSON.parse(text.split('User: ').at(-1).replaceAll('¦', ''))
+  const steps = JSON.parse((noted ?? text.split('User: ').at(-1)).replaceAll('¦', ''))
   for (const [name, value] of steps) {
     if (turn.stopped) return
     if (name === 'say') say(value)
@@ -104,6 +108,8 @@ async function aibo(text) {
     else if (name === 'heard') say(JSON.stringify({ text: JSON.stringify(news) }))
     else if (name === 'gather') await gather(verdicts)
     else if (name === 'permit') say((await wire.permit(value)) + '\n')
+    // AGY ends its turn without a word when a command is refused.
+    else if (name === 'blocked') return void (await wire.permit(value))
     // The allowance of the model is used up, and free again after this many seconds.
     else if (name === 'spent') wire.spent(value)
     else if (name === 'wait') await sleep(value)

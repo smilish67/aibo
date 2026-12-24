@@ -274,7 +274,7 @@ test('On a PC, Arcadia asks, shows what it rests on, forgets and takes a night b
 test('Local Apps promotes a real project check and recovers from no issues and a failed run', async (t) => {
   const { page, nav, root, api, stage, project, projectId, person, ctx } = await local(t)
   await nav('apps').click()
-  await expect(stage).toContainText('필요한 도구를 말해 주세요')
+  await expect(stage).toContainText('때맞춰 할 일을 말해 주세요')
   await page.keyboard.press('Escape')
   // Earlier versions of Aibo made such cards from a request, and people still have them.
   const actor = await person()

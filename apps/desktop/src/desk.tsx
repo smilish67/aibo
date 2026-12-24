@@ -1013,9 +1013,9 @@ export function Desk({
                 <Viewer
                   tab={t}
                   path={path}
-                  card={cards.data?.find((c) => c.id === t.resourceId)}
+                  board={cards}
                   patch={patch}
-                  refresh={cards.reload}
+                  close={() => close(t.id)}
                   drafts={drafts.current}
                 />
               ) : t.kind === 'terminal' && localReview ? (

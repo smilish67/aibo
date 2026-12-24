@@ -7,6 +7,7 @@ import { sql } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { digest, membership } from '../security/identity.ts'
 import { engineFor } from '../agents/aibo.ts'
+import { modelName } from '../agents/choice.ts'
 import { connection } from '../agents/connection.ts'
 import { scrub } from '../secrets.ts'
 import { preferencePath, profileDevice, readPreference, replacePreference } from './preferences.ts'
@@ -92,12 +93,10 @@ export function installReadAccess(ctx: Context) {
       }
     const pc = await engineFor(ctx, a)
     if (!pc) return { provider: null, key: '' }
-    return {
-      provider: display(
-        [pc.agent === 'agy' ? 'AGY' : 'Codex', pc.model || tr('Default model'), pc.host].join(' · ')
-      ),
-      key: modelKey(pc)
-    }
+    const { agent, model, host } = pc
+    const parts = [agent === 'agy' ? 'AGY' : 'Codex', modelName(model) || tr('Default model')]
+    if (host !== 'local') parts.push(host.replace(/^wsl:(.*)/, '$1 (WSL)'))
+    return { provider: display(parts.join(' · ')), key: modelKey(pc) }
   }
   async function state(a: Actor, change?: z.output<typeof update>) {
     if (a.role === 'guest') fail(403, 'forbidden')

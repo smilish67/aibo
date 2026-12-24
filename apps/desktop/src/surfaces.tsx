@@ -4,21 +4,25 @@ import { WebLink } from '@aibo/work-ui'
 import { Report } from './report'
 import type { BoardCard, Tab } from '@aibo/protocol'
 import {
+  ArchiveRestore,
   ArrowRight,
   Download,
   ExternalLink,
   FileDiff,
+  FileQuestion,
   Globe,
   Monitor,
   Pin,
   Play,
   Plus,
   RefreshCw,
-  Save
+  Save,
+  Trash2
 } from 'lucide-react'
 import { locale, tr } from '@aibo/words'
 import {
   Dialog,
+  Empty,
   Status,
   failure,
   string,
@@ -247,15 +251,62 @@ export function changes(before: string, after: string) {
   }
   return out.concat(a.slice(m, m + 3).map((s) => '  ' + s)).join('\n')
 }
+/** What a tab says once its thing was taken off the canvas, here or by somebody else. */
+function Gone({
+  tab,
+  path,
+  refresh,
+  close
+}: Pick<Surface, 'tab' | 'path'> & { refresh: () => void; close: () => void }) {
+  const { client, run, writable } = useHost()
+  const url = path + '/board/trash'
+  const trash = useResource<{ id: string; revision: number }[]>(url, ['board:changed'])
+  const thrown = trash.data?.find(({ id }) => id === tab.resourceId)
+  if (!trash.data && !trash.error) return <Status {...trash} />
+  return (
+    <Empty
+      sign={thrown ? <Trash2 /> : <FileQuestion />}
+      title={thrown ? tr('It is in the trash.') : tr("It isn't there, or you may not see it.")}
+    >
+      <div>
+        {thrown && writable && (
+          <button
+            onClick={() =>
+              run(async () => {
+                const { id, revision } = thrown
+                try {
+                  await client.request(url, post({ items: [{ id, revision }], restore: true }))
+                } finally {
+                  refresh()
+                }
+              }, tr('Restored.'))
+            }
+          >
+            <ArchiveRestore />
+            {tr('Restore')}
+          </button>
+        )}
+        <button onClick={close}>{tr('Close tab')}</button>
+      </div>
+    </Empty>
+  )
+}
+
 export type TabDraft = { text: string; base: string; revision?: number; sessions?: Map<string, string> }
 export function Viewer({
   tab,
   path,
   patch,
-  card,
-  refresh,
+  board,
+  close,
   drafts
-}: Surface & { card?: BoardCard; refresh: () => void; drafts: Map<string, TabDraft> }) {
+}: Surface & {
+  board: ReturnType<typeof useResource<BoardCard[]>>
+  close: () => void
+  drafts: Map<string, TabDraft>
+}) {
+  const card = board.data?.find(({ id }) => id === tab.resourceId)
+  const refresh = board.reload
   const { client, run, writable } = useHost()
   const report = card?.cardType === 'artifact' && card.payload.artifactType === 'document'
   const attachment = report ? '' : string(card?.payload.attachmentId)
@@ -326,7 +377,7 @@ export function Viewer({
       if (object) URL.revokeObjectURL(object)
     }
   }, [url, retry])
-  if (!card) return <div className="d-empty">{tr("It isn't there, or you may not see it.")}</div>
+  if (!card) return board.data ? <Gone {...{ tab, path, refresh, close }} /> : <Status {...board} />
   const d = card.payload
   const saved = report
     ? string(d.text)

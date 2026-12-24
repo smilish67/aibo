@@ -39,6 +39,11 @@ export function memoryGraph(canvas: HTMLCanvasElement, on: Handlers) {
   // Panels float over the map. Its centre is the middle of what can be seen.
   const middle = () => (left + canvas.clientWidth - right) / 2
   const height = () => (canvas.clientHeight - below) / 2
+  /** Names keep their size and stick out at the sides, so they need room of their own. */
+  const space = () => ({
+    wide: Math.max(80, canvas.clientWidth - left - right - 210),
+    tall: Math.max(80, canvas.clientHeight - below - 130)
+  })
   const family = getComputedStyle(canvas).fontFamily
   /** Brings everything into view, a little nearer with every picture. Says whether more is to come. */
   function fit(atOnce = still) {
@@ -49,10 +54,8 @@ export function memoryGraph(canvas: HTMLCanvasElement, on: Handlers) {
       const xs = dots.map((d) => d.x)
       const ys = dots.map((d) => d.y)
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-      // Names keep their size and stick out at the sides, so they need room of their own.
-      const wide = Math.max(80, canvas.clientWidth - left - right - 210)
-      const tall = Math.max(80, canvas.clientHeight - below - 130)
-      goal = Math.max(0.6, Math.min(1.7, wide / (x1 - x0 || 1), tall / (y1 - y0 || 1)))
+      const { wide, tall } = space()
+      goal = Math.max(0.45, Math.min(1.7, wide / (x1 - x0 || 1), tall / (y1 - y0 || 1)))
       x = (x0 + x1) / 2
       y = (y0 + y1) / 2
     }
@@ -67,10 +70,13 @@ export function memoryGraph(canvas: HTMLCanvasElement, on: Handlers) {
     return rest > 0.004
   }
   function step() {
+    // Where there is more height than width, it grows upwards.
+    const { wide, tall } = space()
+    const lean = Math.max(0.6, Math.min(1.7, Math.sqrt(tall / wide)))
     for (let i = 0; i < dots.length; i++) {
       const a = dots[i]
-      a.vx -= a.x * 0.006 * heat
-      a.vy -= a.y * 0.009 * heat
+      a.vx -= a.x * 0.0075 * lean * heat
+      a.vy -= (a.y * 0.0075 * heat) / lean
       for (let j = i + 1; j < dots.length; j++) {
         const b = dots[j]
         let dx = b.x - a.x
@@ -176,9 +182,12 @@ export function memoryGraph(canvas: HTMLCanvasElement, on: Handlers) {
     names(lit)
     pen.globalAlpha = 1
   }
-  /** Names never lie on each other. One without room waits until someone points at its dot. */
+  /** Names never lie on each other, nor under a panel. One without room waits until someone points
+   * at its dot. */
   function names(lit: (id: string) => boolean) {
-    const k = 1 / Math.max(0.8, scale)
+    const k = 1 / scale
+    const x0 = (left + 10 - middle() - panX) * k
+    const x1 = (canvas.clientWidth - right - 10 - middle() - panX) * k
     const taken: Box[] = dots.map((d) => [d.x - d.size, d.y - d.size, d.size * 2, d.size * 2])
     const free = ([x, y, w, h]: Box, own: number) =>
       taken.every(
@@ -193,19 +202,23 @@ export function memoryGraph(canvas: HTMLCanvasElement, on: Handlers) {
     pen.textBaseline = 'middle'
     for (const [i, d] of [...dots.entries()].sort((a, b) => weight(b[1]) - weight(a[1]))) {
       const sure = d === hovered || d.id === chosen
-      if (scale < 0.5 && !d.hub && !sure) continue
+      if (scale < 0.4 && !d.hub && !sure) continue
       pen.font = `${d.hub ? 620 : 450} ${(d.hub ? 13 : 12) * k}px ${family}`
       const text = sure || d.label.length < 21 ? d.label : d.label.slice(0, 19) + '…'
       const w = pen.measureText(text).width
       const h = 17 * k
       const gap = d.size + 4 * k
+      const seen = d.x > x0 && d.x < x1
+      const x = seen ? Math.max(x0, Math.min(x1 - w, d.x - w / 2)) : d.x - w / 2
       const spots: Box[] = [
-        [d.x - w / 2, d.y + gap, w, h],
-        [d.x - w / 2, d.y - gap - h, w, h],
+        [x, d.y + gap, w, h],
+        [x, d.y - gap - h, w, h],
         [d.x + gap + 3 * k, d.y - h / 2, w, h],
         [d.x - gap - 3 * k - w, d.y - h / 2, w, h]
       ]
-      const spot = spots.find((box) => free(box, i)) ?? (sure ? spots[0] : undefined)
+      const spot =
+        spots.find((box) => free(box, i) && (!seen || (box[0] >= x0 && box[0] + w <= x1 + 1))) ??
+        (sure ? spots[0] : undefined)
       if (!spot) continue
       taken.push(spot)
       pen.globalAlpha = lit(d.id) ? 1 : 0.16

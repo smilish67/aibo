@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Bell, CircleCheck, ShieldCheck, X } from 'lucide-react'
-import { memoryText, post, type MorningQuestion, type ShellProps } from '@aibo/client'
+import {
+  memoryText,
+  post,
+  type MorningQuestion,
+  type ScheduledTask,
+  type ShellProps
+} from '@aibo/client'
 import type { Issue } from '@aibo/protocol'
 import { locale, tr } from '@aibo/words'
 import { failure, useHost, useRead, type Read, type Session } from './host'
@@ -8,6 +14,7 @@ import { dueNow, IssueRow, useIssueData } from './issues'
 import { Sources } from './menu'
 import { allowNotices, noticesPossible } from './notices'
 import { ToolRow, type Tool } from './apps'
+import { TaskRow } from './scheduled'
 import { AskCard } from './stage'
 import type { Ask } from './talk'
 import { SessionRow } from './work'
@@ -33,6 +40,11 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
   )
   const agenda = useRead<Agenda>(client, '/api/google/agenda?period=today', [], deviceId)
   const tools = useRead<Tool[]>(client, root + '/apps', ['app:changed'])
+  const tasks = useRead<ScheduledTask[]>(
+    client,
+    props.workspace.role === 'guest' ? undefined : root + '/scheduled',
+    ['app:changed', 'project:changed']
+  )
   const issues = useIssueData(client, root)
   const byApproval = new Map(codes.data?.map((c) => [c.approvalId, c]))
   const pending = (approvals.data ?? none).filter(
@@ -52,6 +64,7 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
     morning,
     agenda,
     tools: tools.data ?? none,
+    tasks,
     issues,
     pending,
     ready,
@@ -314,6 +327,14 @@ export function Today({
             {tr('Nothing needs you right now')}
           </div>
         )
+      )}
+      {!!t.tasks.data?.length && (
+        <section>
+          <h2>{tr('Scheduled tasks')}</h2>
+          {t.tasks.data.map((task) => (
+            <TaskRow key={task.id} task={task} />
+          ))}
+        </section>
       )}
       {!!t.tools.length && (
         <section>

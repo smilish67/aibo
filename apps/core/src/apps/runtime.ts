@@ -218,7 +218,8 @@ export async function runScheduledApps(ctx: Context, now: Date, registry = produ
   }>(sql`
  SELECT a.id,a.slug,a.workspace_id,a.owner_id,m.role,u.email,u.name,a.manifest_json FROM global_apps a
  JOIN workspace_members m ON m.workspace_id=a.workspace_id AND m.user_id=a.owner_id
- JOIN users u ON u.id=a.owner_id WHERE a.enabled=1 AND m.role<>'guest'`)
+ JOIN users u ON u.id=a.owner_id WHERE a.enabled=1 AND m.role<>'guest'
+ AND a.source_artifact_id IS NOT NULL`)
   let count = 0
   for (const job of jobs) {
     const actor: Actor = {

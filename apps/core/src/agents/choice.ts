@@ -8,6 +8,8 @@ import { codexModels } from './codex.ts'
 import { launch, run } from '../desktop/host.ts'
 
 export const defaultModel = 'gemini-4-neon-high'
+/** The default as a person knows it. Any other goes by its id. */
+export const modelName = (id: string) => (id === defaultModel ? 'Gemini Neon (High)' : id)
 export type ModelItem = { id: string; name: string }
 /** The kinds of agent that can be Aibo, by name. */
 export const AgentName = z.enum(['agy', 'codex'])

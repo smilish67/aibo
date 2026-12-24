@@ -241,6 +241,34 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     await window.context().close()
   })
 
+  await t.test('[T1][T5] what she does at set times is set, seen, told and taken away', async () => {
+    const text = '오늘 마감은 두 개예요.'
+    const task = { name: '아침 정리', task: steps(['say', text]), cron: '0 9 * * 1-5' }
+    await tell(steps(['quiet', ['schedule_task', task]], ['say', '정해 뒀어요.']))
+    await expect(page.locator('.words')).toContainText('정해 뒀어요.')
+    // Her answer leads to all of them.
+    await page.locator('.results').getByRole('button', { name: '예약한 일' }).tap()
+    const row = sheet.getByRole('button', { name: /^아침 정리/ })
+    await expect(row).toContainText('평일 오전 9:00')
+    await row.tap()
+    await sheet.getByRole('button', { name: '지금 하기' }).tap()
+    await expect(sheet.locator('.went')).toContainText(text)
+    // She tells it by herself, in her own words.
+    await expect(page.locator('.words')).toContainText('소식을 들었어요.')
+    await sheet.getByRole('switch').click()
+    const kept = async () => (await owner.api(base + '/scheduled'))[0]
+    await expect.poll(async () => (await kept()).on).toBe(false)
+    await sheet.getByRole('button', { name: '바꾸기' }).tap()
+    await expect(speak).toHaveValue('“아침 정리” 바꿔 줘: ')
+    await speak.fill('')
+    await sheet.getByRole('button', { name: '삭제' }).tap()
+    await expect(sheet).toContainText('때맞춰 할 일을 말해 주세요')
+    await button('되돌리기').tap()
+    await expect(row).toBeVisible()
+    await owner.api(base + '/scheduled/' + (await kept()).id, 'DELETE', undefined, 204)
+    await button('아이보').tap()
+  })
+
   await t.test('a terminal of the PC in the hand', async () => {
     await button(/^작업/).tap()
     await button('새로 시작').tap()
@@ -429,10 +457,10 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
       const yes = card.getByRole('button', { name: '네, 늘 그렇게' })
       // Where the answer stands on its card. The list may scroll under a finger.
       const place = () =>
-        yes.evaluate(
-          (answer) =>
-            answer.getBoundingClientRect().y - answer.closest('.card').getBoundingClientRect().y
-        )
+        yes.evaluate((answer) => {
+          const [y, top] = [answer, answer.closest('.card')].map((el) => el.getBoundingClientRect().y)
+          return Math.round(y - top)
+        })
       const before = await place()
       await card.getByRole('button', { name: '왜요?' }).tap()
       const reasons = card.getByRole('list', { name: '본 것' }).getByRole('listitem')

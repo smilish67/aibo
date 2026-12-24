@@ -1,15 +1,41 @@
-# Checks made in a conversation, and the apps from them
+# What runs by itself
+
+Two things share the table `global_apps` and the clock of Core: what Aibo does at set times, and the
+small checks that earlier versions made from a request.
 
 Core registers `installApps` after `installSecurity`. Every path begins with
 `/api/workspaces/:workspaceId` and uses the ordinary Core session. There is no public listener of its own.
 
-## Promoting
+## What Aibo does at set times
 
-1. In a project somebody says which figure they want, how to call it and how often to look. Amadeus
-   writes the definition of the tool and puts it on the board. It can be spending, the share of
-   issues that are done, or the share of open issues with a due date that aren't late yet. The
-   ordinary board API refuses to make artifacts. [manifest.json](./manifest.json) is the built-in
-   default for spending. The list of tools starts empty.
+Somebody says what is to be done and when, and Aibo notes it down with its tool `schedule_task`
+([tools/scheduled.ts](../assistant/tools/scheduled.ts)). [scheduled.ts](./scheduled.ts) keeps it and knows
+whose turn it is. [assistant/scheduled.ts](../assistant/scheduled.ts) does it in a conversation of its own
+and has the companion tell what came of it. The rules are T1 to T5 in [policy.md](../../../../docs/policy.md).
+
+- A row has `source_artifact_id` NULL and an id that begins with `task-`. `cron_expr`, `enabled` and
+  `last_run_at` are its time, its switch and the latest turn that was taken. The values beside it hold
+  the task (`scheduled`) and how it went (`last`).
+- A turn is taken by an UPDATE that only one can win, so two Cores on one database don't do it twice.
+- What rests on something private stays out of the files of a server. It waits in memory until it is told.
+- When the allowance of the model is used up, the turn is given back and waits until there is some again.
+
+| Path                      | What it does                                                                |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `GET /scheduled`          | One's own, the next one first. `news` says that there is something to tell. |
+| `PATCH /scheduled/:id`    | `{"on":false}` switches it off.                                             |
+| `DELETE /scheduled/:id`   | Takes it away. `POST /scheduled/:id/restore` brings it back.                |
+| `POST /scheduled/:id/run` | Does it now. `DELETE` stops it.                                             |
+| `POST /companion`         | `{"action":"news","id":"..."}` has Aibo tell it. Also below a project.      |
+
+## The checks of earlier versions
+
+Aibo no longer makes these. Whoever wants to keep an eye on something asks for a view or for something
+at a set time. The ones people have go on working.
+
+1. The card on the board holds the definition of a tool: spending, the share of issues that are done, or
+   the share of open issues with a due date that aren't late yet. The ordinary board API refuses to make
+   artifacts. [manifest.json](./manifest.json) is the built-in default for spending.
 2. **Promote** on the board sends `canvas:promote_artifact`, which the canvas router checks before it
    calls `await ctx.hooks.promote(actor, projectId, blockId)`.
 3. Core reads the artifact card of that project from the database again. Every property has to match
@@ -21,7 +47,7 @@ Core registers `installApps` after `installSecurity`. Every path begins with
 The words on a tool are Aibo's own, in English in the definition, and shown in the language of
 whoever looks. The name is the one a person gave.
 
-## On the phone and on the PC
+### On the phone and on the PC
 
 | Path                                   | What it does                                                             |
 | -------------------------------------- | ------------------------------------------------------------------------ |
@@ -44,7 +70,7 @@ It never logs in to a provider and never pays. Without figures for today `spend_
 the check says `no_data`. The ratio is total ÷ limit: `over_limit` from 1, `ok` below. Read the list
 and the values again after `app:changed`.
 
-## The schedule and MCP
+### The schedule and MCP
 
 The schedule is looked at when Core starts and every minute after that. The watchdog checks every
 five minutes, with the rights that the person who promoted it has at that moment. Without those

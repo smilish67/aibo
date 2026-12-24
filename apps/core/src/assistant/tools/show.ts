@@ -190,6 +190,7 @@ export const showTools = ({ ctx }: Shared) => {
   return {
     open: tool({
       always: true,
+      facing: true,
       doing: word('Opening it'),
       about: ({ thing }) => (thing && URL.canParse(thing) ? new URL(thing).hostname : thing),
       description: ({ pc }) =>

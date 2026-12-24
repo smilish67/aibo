@@ -207,6 +207,7 @@ test('R7: every tool of a server either says what others get to see or shows the
     'recall',
     'recent_drive_files',
     'remember',
+    'schedule_task',
     'set_language',
     'take_back',
     'whats_new'

@@ -1,4 +1,13 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from 'react'
 import { ChevronRight, Smartphone, X } from 'lucide-react'
 import { doing, post, projectPath, RequestError, workspacePath } from '@aibo/client'
 import { TabSpace, type AgentChoice } from '@aibo/protocol'
@@ -8,6 +17,7 @@ import { AgentIcon } from './agent-icon'
 import { scopeKey, scopePath } from './areas'
 import { carry } from './carry'
 import { PopupMenu } from './popup-menu'
+import { useScheduled } from './scheduled'
 import { failure, localReview, updated, useHost, useResource } from './shared'
 import './sessions.css'
 
@@ -57,6 +67,15 @@ type Store = {
   putAway: (session: Session) => void
 }
 const none: Session[] = []
+/** Whether the page can be seen. */
+const useWatched = () =>
+  useSyncExternalStore(
+    (change) => {
+      document.addEventListener('visibilitychange', change)
+      return () => document.removeEventListener('visibilitychange', change)
+    },
+    () => !document.hidden
+  )
 const Sessions = createContext<Store>({
   list: [],
   all: [],
@@ -84,7 +103,8 @@ export function SessionStore({
 }: {
   open: (session: Session) => void
   takeOut: (session: Session) => void
-  /** Whose conversation is on screen. Absent while Aibo is busy with a request. */
+  /** Whose conversation is on screen, with no name while no project is open. Absent while Aibo is
+   * busy with a request. */
   place?: { project: string; area: string }
   hear: (project: string, area: string) => Promise<void>
   children: ReactNode
@@ -127,19 +147,25 @@ export function SessionStore({
   // Aibo tells how the work went that it gave away, once it has time. What someone
   // is just looking at, they see for themselves.
   const { project, area } = place ?? {}
-  const news = list
-    .filter(
-      (s) =>
-        s.news &&
-        s.projectId === project &&
-        s.areaId === area &&
-        !(s.id === current && s.news === 'blocked')
-    )
-    .map((s) => s.id + s.news)
-    .join()
+  // So does it with what it did by itself at a set time, wherever they are just now. In a browser it
+  // waits until somebody looks. The app of the PC reaches them from behind other windows, too.
+  const { data: tasks } = useScheduled()
+  const watched = useWatched() || localReview
+  const news = [
+    ...list
+      .filter(
+        (s) =>
+          s.news &&
+          s.projectId === project &&
+          s.areaId === area &&
+          !(s.id === current && s.news === 'blocked')
+      )
+      .map((s) => s.id + s.news),
+    ...(tasks ?? []).filter((task) => task.news && watched).map((task) => task.id + task.last?.at)
+  ].join()
   const [again, retry] = useState(0)
   useEffect(() => {
-    if (!news || !project || !area) return
+    if (!news || project === undefined || !area) return
     let timer = setTimeout(() => {
       hear(project, area).catch((e) => {
         if (e instanceof RequestError && e.code === 'conversation_busy')

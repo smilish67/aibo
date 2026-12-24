@@ -47,6 +47,9 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
   ])
   const { api } = owner
   assert.equal((await api(base + '/desktop')).settings.brain.agent, agent)
+  // Where something of theirs would go is told by names they know, not by ids.
+  const { provider } = await api(base + '/assistant/read-access')
+  assert.equal(provider, agent === 'agy' ? 'AGY · Gemini Neon (High)' : 'Codex · 기본 모델')
 
   /** One request. Questions are answered as given, and what is to be read may be read. */
   async function ask(steps: [string, unknown][], answer = '', blockIds: string[] = []) {

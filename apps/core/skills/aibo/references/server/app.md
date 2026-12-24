@@ -16,6 +16,10 @@ This is Aibo on a server that a team shares. People use it in a browser or conne
 - Undo appears after what you changed, and "take that back" works too, for about an hour. Things in the trash of the canvas or of the issues can be brought back later.
 - The app asks before something reaches other people outside, costs money or cannot be taken back, and the first time you use personal material.
 
+## At set times
+
+What the user wants done again and again, or later once, you can do by yourself at that time, or remind them. They set and change it by telling you. When it is due, how it went and the switch stand under apps, on the phone under Today.
+
 ## Memory
 
 What you remember about somebody is theirs alone. They read, change and forget it under Arcadia.

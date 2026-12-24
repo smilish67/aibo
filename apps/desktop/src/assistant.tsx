@@ -272,7 +272,9 @@ export function useConversation(
   /** Lets Aibo speak up about something it looks after. Nobody asked, so nothing is shown as asked. */
   async function hear(project: string, area: string) {
     const requestId = crypto.randomUUID()
-    const path = scopePath(projectPath(workspace.id, project) + '/companion', area)
+    const path = project
+      ? scopePath(projectPath(workspace.id, project) + '/companion', area)
+      : workspacePath(workspace.id) + '/companion'
     await converse(project, area, requestId, () =>
       client.request<InstructionResult & { queued?: false }>(
         path,

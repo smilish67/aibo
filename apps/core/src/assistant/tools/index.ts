@@ -10,6 +10,7 @@ import { lookTools } from './look.ts'
 import { memoryTools } from './memory.ts'
 import { placeTools } from './places.ts'
 import { researchTools } from './research.ts'
+import { scheduledTools } from './scheduled.ts'
 import { sessionTools } from './sessions.ts'
 import { showTools } from './show.ts'
 import { skillTools } from './skills.ts'
@@ -34,6 +35,7 @@ export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) 
     ...undoTools(shared),
     ...placeTools(shared),
     ...dayTools(shared),
+    ...scheduledTools(shared),
     ...canvasTools(shared),
     ...viewTools(shared),
     ...researchTools(shared),

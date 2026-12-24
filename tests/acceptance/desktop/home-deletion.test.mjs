@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
+import { announceCard, insertCard } from '../../../apps/core/src/desk/board.ts'
 import { desktop } from './fixture.mjs'
 
 test('Home · pointer and keyboard remove immediately, undo, reload, recover from a refused delete', async (t) => {
@@ -84,4 +85,29 @@ test('Home · mixed selection shares document recovery and never eats a key insi
   await expect(card(doc.id)).toBeVisible()
   await expect(card(a.id)).toBeVisible()
   assert.equal((await api(root + '/documents/' + doc.id)).plainText, '첫 회의')
+})
+
+test('the tab of something in the trash says so, brings it back, or closes', async (t) => {
+  const { active, api, ctx, ws, id: p, root, response, tab } = await desktop(t)
+  const actor = { ...(await api('/api/auth/me')), workspaceId: ws.split('/').at(-1), role: 'owner' }
+  const payload = { title: '점검 기록', text: '# 점검 기록\n\n이상 없음', artifactType: 'document' }
+  const made = await insertCard(ctx.db, actor, p, { cardType: 'artifact', payload })
+  await announceCard(ctx, actor, made)
+  const { id } = made
+  await active.getByRole('article', { name: '점검 기록' }).getByRole('button', { name: /미리보기/ }).click() // prettier-ignore
+  const surface = active.getByRole('tabpanel', { name: '점검 기록' })
+  await expect(surface).toContainText('이상 없음')
+  const path = root + '/board/trash'
+  // Somebody else puts it there, while it is open here.
+  async function discard() {
+    const { revision } = (await api(root + '/board')).find((card) => card.id === id)
+    await api(path, { items: [{ id, revision }] })
+    await expect(surface).toContainText('휴지통에 있어요.')
+  }
+  await discard()
+  await response(path, () => surface.getByRole('button', { name: '복원' }).click())
+  await expect(surface).toContainText('이상 없음')
+  await discard()
+  await surface.getByRole('button', { name: '탭 닫기' }).click()
+  await expect(tab('점검 기록')).toHaveCount(0)
 })

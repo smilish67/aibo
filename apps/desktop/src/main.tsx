@@ -535,9 +535,9 @@ function Shell(props: ShellProps) {
           open={toSession}
           takeOut={takeOutSession}
           place={
-            speakingIn && !chat.pending[conversationSlot]
-              ? { project: speakingIn, area: conversationArea }
-              : undefined
+            chat.pending[conversationSlot]
+              ? undefined
+              : { project: speakingIn ?? '', area: conversationArea }
           }
           hear={hear}
         >
@@ -710,9 +710,6 @@ function Layout({
         break
       case 'ws:error':
         notify(tr("Couldn't finish that. Check your access and the connection."))
-        break
-      case 'app:changed':
-        notify(tr('An app was updated.'))
         break
       case 'arcadia:question':
         void tellQuestion()
