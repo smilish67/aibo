@@ -39,7 +39,7 @@ Each line is a decision that can be tested. When the code does something else, t
 
 ## K · Canvas
 
-- **K1** One piece of work is one document, and it is updated. An ordinary answer leaves nothing on the canvas.
+- **K1** One piece of work is one document, and it is updated. An ordinary answer leaves nothing on the canvas, however long it is.
 - **K2** Nothing Aibo puts there covers something else. What a person placed or wrote stays where and how it is.
 - **K3** Sessions and windows come to the canvas only when somebody takes them out. There are no work cards.
 - **K4** A view that somebody asked for runs alone: no network, no access to the app, no look at other views.

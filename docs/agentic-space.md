@@ -18,7 +18,8 @@ What can be tested stands in the [policy](policy.md). The numbers in brackets ar
 - The Aibo that talks with you speaks first and doesn't think anything through before. What is over in a moment it does itself, right after a word about it: opening, showing, finding, asking, remembering, changing one thing, taking back.
 - What takes longer it takes on in one sentence. It draws in a few words what that is going to be, and listens to you again (L9).
 - Glass comes only where Aibo decided to make something. An answer, a look or a small change brings none (L9).
-- Talk stays short. What is long or has to be seen lies on the screen.
+- Talk stays short. What is long or has to be seen lies on the screen. An explanation is only heard, however long it gets (K1).
+- What Aibo looks up after it has answered only adds to the answer. Nothing is said twice.
 
 ## Work
 
