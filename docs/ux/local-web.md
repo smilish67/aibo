@@ -15,6 +15,12 @@ A tab keeps the title and address of its page. An address with a query may only 
 
 Following [the security guide of Electron](https://www.electronjs.org/docs/latest/tutorial/security), web tabs open in a profile of their own (`persist:aibo-web`), apart from the windows of Aibo, with sandbox, context isolation and web security on. Cookies and headers of Aibo are never passed on. Only full screen, copying and locking the pointer are allowed; camera, microphone, location and notifications are refused. The small windows some sites need for signing in open as ordinary windows in the same profile. Requests from pages and their parts never reach ports 4310, 4317 and the port Core uses now, whatever the host is called. The other ports of a server you are developing can be used.
 
+## A page in the project folder
+
+An `.html` file of the project folder opens as the page it is, with the scripts, styles and pictures that lie beside it. `apps/core/src/desktop/folder-pages.ts` serves it to this PC alone, under a name for each folder that nobody can guess. Hidden files and everything outside the folder stay closed, and no other site gets anything of it. The address row shows the name of the file.
+
+When one of its files changes the page loads anew by itself, three seconds after the last key, press or turn of the wheel at the earliest. What was typed, ticked and chosen is put back, and the cursor too. Aibo tries a page out under a second name, so what it enters there stays out of sight.
+
 ## What it was compared with
 
 `2f5fbb386e049c78a6d344535b952dc29abdfdcb` of `smilish67/aibo`, which is based on Orca, as of 20 December 2026. Copyright (c) 2026 Lovecast Inc. [The MIT licence](../../apps/desktop/public/ORCA-LICENSE.txt) is kept.
@@ -24,7 +30,7 @@ Following [the security guide of Electron](https://www.electronjs.org/docs/lates
 
 ## Checking it
 
-In the folder of the native app run `node test/local-tabs.mjs` and `node test/local-windows.mjs`. They open the real app with a temporary home, a network that is only loopback, and a screen nobody sees.
+In the folder of the native app run `node test/local-tabs.mjs`, `node test/local-windows.mjs` and `node test/local-pages.mjs`. They open the real app with a temporary home, a network that is only loopback, and a screen nobody sees.
 
 - They open an address from the menu for new tabs, follow a link that opens a new tab, come back from the page with Ctrl+L, leave an address half typed and go to another tab, bring back a closed tab and open a failed page again.
 - When a menu opens the page steps aside, and it returns when the menu closes. A page on the canvas and in its tab is one and the same.

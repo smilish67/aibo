@@ -66,15 +66,16 @@ npm run test:packaged
 
 The tests below open the real app from the present build, one part each. They use a temporary home, a loopback-only network and a private X display.
 
-| `node test/…`        | What it goes through                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------ |
-| `local-tabs.mjs`     | The plus menu, web tabs, a real shell with composed Korean, a cold restart                 |
-| `local-sessions.mjs` | Sessions that go on without a tab, resumed conversations, work Aibo gave away              |
-| `local-canvas.mjs`   | Pages, views and a research map on the canvas                                              |
-| `local-windows.mjs`  | A page, a terminal and a file as live windows on the canvas                                |
-| `local-phone.mjs`    | Pairing a phone, a terminal taken over and given back, going on without a window           |
-| `local-hand.mjs`     | Aibo uses web pages in tabs, asks before a heavy press, lets go when the person takes over |
-| `local-outside.mjs`  | Aibo stands in a corner of the screen while the window is folded or covered                |
+| `node test/…`        | What it goes through                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `local-tabs.mjs`     | The plus menu, web tabs, a real shell with composed Korean, a cold restart                                                               |
+| `local-sessions.mjs` | Sessions that go on without a tab, resumed conversations, work Aibo gave away                                                            |
+| `local-canvas.mjs`   | Pages, views and a research map on the canvas                                                                                            |
+| `local-windows.mjs`  | A page, a terminal and a file as live windows on the canvas                                                                              |
+| `local-pages.mjs`    | A web page of the project folder: with its files, anew without losing what was entered, tried out in a copy, there again after a restart |
+| `local-phone.mjs`    | Pairing a phone, a terminal taken over and given back, going on without a window                                                         |
+| `local-hand.mjs`     | Aibo uses web pages in tabs, asks before a heavy press, lets go when the person takes over                                               |
+| `local-outside.mjs`  | Aibo stands in a corner of the screen while the window is folded or covered                                                              |
 
 `npm run test:hand` tries Aibo's hand by itself: on a set of small pages with every kind of control, and against pages that try to have it press something else than it was shown.
 
