@@ -537,3 +537,12 @@ test('M5: a page somebody wrote or changed in an editor is theirs, and no night 
   assert.equal((await find('빌드'))!.body, '밤에 돈다 손으로.')
   assert.equal(result!.question?.note.body, '아침에 돈다.')
 })
+
+test('M2: a byte order mark changes nothing about what a page is', async (t) => {
+  const { memory } = await setup(t)
+  await memory.guess({ title: '제목', kind: 'preference', body: '짧게.' }, project, ['하나'])
+  const file = join(memory.root, '기억', '제목.md')
+  await writeFile(file, '\uFEFF' + (await readFile(file, 'utf8')))
+  const [page] = await memory.list()
+  assert.deepEqual([page.body, page.guess, page.confirmed, page.projectId], ['짧게.', true, false, 'p1'])
+})

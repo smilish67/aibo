@@ -64,7 +64,10 @@ async function load(path: string, most = limit) {
   try {
     const info = await fd.stat()
     if (!info.isFile() || info.size > most) return
-    return { text: await fd.readFile('utf8'), modified: info.mtime.toISOString() }
+    const all = await fd.readFile('utf8')
+    // Some editors begin a file with a mark of its encoding, which is no part of the page.
+    const mark = all.startsWith('\uFEFF') ? '\uFEFF' : ''
+    return { text: all.slice(mark.length), mark, modified: info.mtime.toISOString() }
   } finally {
     await fd.close()
   }
@@ -149,7 +152,7 @@ export function vault(dataRoot: string, scope: Scope) {
     const file = await load(path)
     if (!file) return
     const name = pastName(title)
-    if (refused) await replace(path, file.text.replace(/^---\r?\n/, '---\nrefused: true\n'))
+    if (refused) await replace(path, file.mark + file.text.replace(/^---\r?\n/, '---\nrefused: true\n'))
     await rename(path, at('past', name))
     const page = decode(filename(title), file.text, file.modified)
     if (refused || page.guess) await withdraw(page)
