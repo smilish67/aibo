@@ -23,16 +23,19 @@ for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'GOOGLE_CLIENT_ID', 'AIBO_MODEL
 
 /**
  * Plays the model behind Aibo. Each time it is asked, the next turn is its answer: words, calls of
- * Aibo's tools, or a function that gets what it was asked and returns one of them.
- * @param {(import('../../../apps/core/test/stand-in-endpoint.ts').Answer | Function)[]} turns
+ * Aibo's tools, or a function that gets what it was asked and the response. It returns one of them,
+ * or nothing when it writes the response itself. Where several conversations are asked at the same
+ * time, one such function in place of the list answers them all.
+ * @param {(import('../../../apps/core/test/stand-in-endpoint.ts').Answer | Function)[] | Function} turns
  */
 async function model(t, turns) {
+  if (typeof turns === 'function') return (await standIn(t, { answer: turns })).asked
   let unexpected = 0
   const { asked } = await standIn(t, {
-    async answer(request) {
+    async answer(request, response) {
       const next = turns.shift()
       if (!next) unexpected++
-      return typeof next === 'function' ? next(request) : (next ?? { text: '' })
+      return typeof next === 'function' ? next(request, response) : (next ?? { text: '' })
     }
   })
   t.after(() => {
