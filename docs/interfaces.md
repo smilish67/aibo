@@ -41,6 +41,8 @@ Use import {sql} from '../../db/connect.ts' in a module at apps/core/src/<name>/
 ## Aibo itself (UX branch)
 
 - One conversation answers everything, on a PC and on a server. POST `/api/workspaces/:w/projects/:p/instructions` with `accept: application/x-ndjson` streams what is said, shown and asked while it is happening, and ends with one `result`. Without that header it answers once, at the end. The phone hands its words over with POST `…/companion` and reads the conversation.
+- A message that calls Aibo in a channel is answered by the same conversation partner. While it is at it, the message carries `answering`, for the one who called with `step` and `question`. Its answer carries `undo` for them, and any message `names` with the things of the app it speaks of. `channel:changed` says that one of these is new. DELETE `/api/workspaces/:w/channels/:c/messages/:m/answer` stops it. Questions are answered with POST `…/assistant/asks/:id` and `…/assistant/read-access/:id`, as beside the person.
+- A session with a copy of the project brings its work in with POST `/api/workspaces/:w/sessions/:id/bring` and takes it out again with DELETE. A branch of a research becomes a document with POST `/api/workspaces/:w/projects/:p/documents/:id/branches/:branch`.
 - `apps/core/src/agents/` holds the connection to an agent, one file for each kind, and says nothing about the app: [Which agent is Aibo](agents.md).
 - `apps/core/src/assistant/tools/` holds what Aibo can do in the app. A tool says for whom it exists, what it needs and what others would get to see of it. `apps/core/skills/` holds how to do things well: [Skills](skills.md).
 - What it may do is decided by the app and never by the model or by a skill: [the rules](policy.md).

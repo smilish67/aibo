@@ -32,7 +32,7 @@ test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (
     await rm(root, { recursive: true, force: true, maxRetries: 3 })
   })
   const modules = [installWork, installCharacters, installDesk, installDesktop, installAssistant]
-  const { owner, project, p, ctx } = await live(t, modules)
+  const { owner, base, project, p, ctx } = await live(t, modules)
   const ask = async (...steps: [string, unknown][]) =>
     (
       await owner.api(project + '/instructions', 'POST', {
@@ -111,6 +111,22 @@ test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (
         ['b3', 'b1']
       ]
     )
+  })
+
+  await t.test('called in a channel, it says there what came of it once everything is in', async () => {
+    const { id: room } = await owner.api(base + '/channels', 'POST', { name: '도구', projectId: p })
+    const path = base + '/channels/' + room + '/messages'
+    const called = async (...steps: [string, unknown][]) => {
+      const contentMd = '@아이보 ' + JSON.stringify(steps)
+      const { id } = await owner.api(path, 'POST', { clientMsgId: randomUUID(), contentMd })
+      return until(async () => (await owner.api(path + '?parentMessageId=' + id))[0])
+    }
+    const looked = await called(['research', two('망치', '톱')], ['say', '알아보고 올게요.'])
+    assert.equal(looked.contentMd, '다 봤어요.')
+    const card = (await cards()).find((c) => map(c)?.branches[0].title === '망치')!
+    assert.equal(map(card).state, 'done')
+    // Who ends with a step is asked for a last word.
+    assert.equal((await called(['quiet', ['find', { words: '망치' }]])).contentMd, '다 했어요.')
   })
 
   await t.test('the user can talk meanwhile and the last request writes it up', async () => {

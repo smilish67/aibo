@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # From WSL on a Windows PC, with the package of make-win.py --local unpacked in out/unpacked. Tries
-# Aibo's hands in a program, the hand drawn above it and the window she stands in outside of the app.
+# Aibo's hands in a program, the hand drawn above it, the window she stands in outside of the app and
+# the copies of a project that agents work in.
 # All of it on a desktop of its own that nobody sees. It opens nothing of the person's, never touches
 # their keyboard or mouse, and leaves nothing behind.
 set -euo pipefail
@@ -40,4 +41,9 @@ hidden 150 "set ELECTRON_RUN_AS_NODE=1&& $there\\electron\\Aibo.exe $there\\test
 hidden 90 "set ELECTRON_RUN_AS_NODE=1&& $there\\electron\\Aibo.exe $there\\test\\windows\\web-app.cjs"
 hidden 60 "set AIBO_TEST=over-app.cjs&& $there\\electron\\Aibo.exe"
 hidden 60 "set AIBO_TEST=outside-app.cjs&& $there\\electron\\Aibo.exe"
+# The copies that agents work in, with the Git of Windows and its paths, locks and line ends.
+mkdir "$home/temp"
+(cd ../../.. && npx esbuild apps/core/test/copies.test.ts --bundle --platform=node --format=cjs \
+  --target=node22 --log-level=error --outfile="$home/test/copies.cjs")
+hidden 150 "set ELECTRON_RUN_AS_NODE=1&& set TEMP=$there\\temp&& $there\\electron\\Aibo.exe $there\\test\\copies.cjs"
 exit $failed

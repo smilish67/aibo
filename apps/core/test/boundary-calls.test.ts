@@ -162,6 +162,17 @@ test('A5: nothing is posted to somebody who left the room, or where somebody joi
   assert.match((await answered(mine))!.contentMd, /그사이 누가 들어와서 답을 뺐어요/)
 })
 
+test('C5: an answer is left out when reading is closed while it is at work', async (t) => {
+  const { room, me, answered, question, policy } = await setup(t)
+  const pay = await room('연봉 이야기', 'private')
+  await policy('channel', 'allow')
+  const called = await me.call(pay, '정리해 줘', [waits, say('7% 올려 주기로 했어요.')])
+  const asked = await question(called)
+  await policy('channel', 'deny')
+  await me.answer(asked, '네')
+  assert.match((await answered(called))!.contentMd, /읽기 허용이 바뀌어서/)
+})
+
 test('A6: only a message of a person calls, once, and not when it is passed on', async (t) => {
   const { room, me, answered, answers, asked } = await setup(t)
   const dev = await room('개발')

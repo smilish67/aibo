@@ -56,10 +56,12 @@ export class Obstacle extends Error {
 
 const minutes = 60_000
 type Hand = (args: string[], most?: number) => Promise<string>
+// A copy may lie deeper than the project, and without being told Git on Windows ends at 260 letters.
+const deep = windows ? ['-c', 'core.longpaths=true'] : []
 const hand =
   (host: string, folder: string): Hand =>
   (args, most) =>
-    git(host, folder, ['-c', 'core.quotePath=false', ...args], most)
+    git(host, folder, ['-c', 'core.quotePath=false', ...deep, ...args], most)
 const holds = (asked: Promise<unknown>) =>
   asked.then(
     () => true,

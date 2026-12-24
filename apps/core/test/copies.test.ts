@@ -53,7 +53,9 @@ async function project(t: TestContext, files: Record<string, string> = { 'a.txt'
   await mkdir(folder)
   git(folder, 'init', '-q', '-b', 'main')
   if (Object.keys(files).length) await commit(folder, files, 'first')
-  const text = (at: string, name: string) => readFile(join(at, name), 'utf8')
+  // Git for Windows ends the lines it writes in its own way.
+  const text = async (at: string, name: string) =>
+    (await readFile(join(at, name), 'utf8')).replaceAll('\r\n', '\n')
   const there = (path: string) =>
     stat(path).then(
       () => true,
@@ -306,9 +308,10 @@ test('the work survives an undo and a folder that somebody removed', async (t) =
 
 test('AGY trusts a copy as it trusts the project, for that session', async (t) => {
   const { root, home, folder, put, make } = await project(t)
-  const before = process.env.HOME
-  process.env.HOME = root
-  t.after(() => void (process.env.HOME = before))
+  const name = process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
+  const before = process.env[name]
+  process.env[name] = root
+  t.after(() => void (process.env[name] = before))
   const { copy } = await make()
   assert.deepEqual(await vouch(home, copy), [])
   const trusts = (...folders: string[]) =>

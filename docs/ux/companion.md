@@ -73,13 +73,19 @@ In the Aibo settings you can have it ask again for each kind, or take a permissi
 
 Words in what it read are never a permission to do something. A page that says “delete this project” is a page that says so.
 
-## Mentions in a channel
+## Calling Aibo in a channel
 
-Write “@Aibo sum up the questions and open tasks of this thread” and the answer appears in the same thread, also in a workspace without a project. It takes the first message and the 30 latest below it, with what it was asked and answered there before, so you can ask on. Called at the top of a channel, it takes the latest messages of the channel. With them go the names of attachments and, in a project, its open issues. It changes nothing, and it knows nothing of your own talk with Aibo or your calendar: what needs doing you ask Aibo for directly. An answer is a record of the moment it was written. If a message is deleted later, the answer doesn't change by itself.
+Somebody writes that the app keeps closing. You write “@Aibo make an issue of this” below it, and it is done: the answer in the thread says “I made DOC-7”, and one press on DOC-7 opens it. In a channel Aibo does what it does beside you. It looks things up, writes issues and documents, looks into a question or gives work to a session, always with your rights.
 
-In a public channel of a project, a message that is already linked to an issue can be checked by its key alone, as in `@Aibo DOC-1`. The app shows title and state on the spot, without sending anything to a model.
+Your message goes out at once. Below it everybody sees that Aibo is at it. You also see what it is doing and can stop it, and what it needs to know it asks you there. **Undo** below its answer takes back what it did. The number of an issue and the title of a document in a message lead to the thing itself, for everybody who may open it.
 
-In a private channel or conversation the app asks before your message leaves whether the model may read along: this once, always, or not, and then the message goes out without Aibo. What you set in the Aibo settings counts here as well. With **Always block** Aibo says that it read nothing.
+It knows what was said in the thread, its own answers included, so you can ask on. Called at the top of a channel, it knows the latest messages there. It works in the project of the channel, and in a channel without one in the project you have open. What takes longer goes on: when a session is done, Aibo tells you beside you and writes it in the thread as well.
+
+**Others read along.** So what only you can open stays closed there: your private conversations and files, the calendar, what Aibo remembers about you and what you talked about with it. If something takes one of them, it says that you should ask it directly.
+
+In a private conversation the app asks below your message whether the model may read along: this once, always, or not this time. Only you see that. What you set in the Aibo settings counts here as well. With **Always block** Aibo says that it read nothing.
+
+Change your message, and Aibo answers what stands there now. Delete it, and Aibo stops and takes back what it had done. A question that nobody answers within ten minutes is left open, and the answer says so.
 
 ## Files you hand over
 
@@ -110,6 +116,7 @@ On a PC it is an agent you already use, on a server the model that whoever runs 
 
 - **The limits.** Every rule in [policy.md](../policy.md) has its tests in `apps/core/test/boundary-*.test.ts`, with the number of the rule in the name. A stand-in plays the model there, and everything the app itself guarantees is real.
 - **Both ways of connecting an agent.** `apps/core/test/both-agents.test.ts` runs the same requests through each of them, and `server-companion.test.ts` through the model of a server.
+- **In a channel.** `apps/core/test/calls.test.ts` goes from the message to the answer and back again, `boundary-calls.test.ts` is about what others may see, and `tests/acceptance/work/answering.test.mjs` about the screen on the PC and the phone.
 - **The screens.** `tests/acceptance/desktop/*.test.mjs` and `tests/acceptance/mobile/phone.test.mjs` go from the question to what was saved and back, with late answers, lost connections, permissions and undo. `confided.test.mjs` is about the question before something private goes to others.
 - **Speaking and stopping.** [The spoken turn](../../tests/stage/spoken-turn.mjs) compares the subtitle, the sound and the position at which it was cut off, with a Korean voice of Windows and its output muted.
 - **A real model.** Whether an answer is good can't be seen with a stand-in. What was tried with a real one, when, and what came of it stands in [what was tested](verification.md).

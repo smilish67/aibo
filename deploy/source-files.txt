@@ -219,12 +219,14 @@ apps/core/src/work/README.md
 apps/core/src/work/attachments.ts
 apps/core/src/work/buzz-links.ts
 apps/core/src/work/buzz.ts
+apps/core/src/work/calls.ts
 apps/core/src/work/catalog.ts
 apps/core/src/work/channel-service.ts
 apps/core/src/work/common.ts
 apps/core/src/work/index.ts
 apps/core/src/work/issues.ts
 apps/core/src/work/messages.ts
+apps/core/src/work/names.ts
 apps/core/src/work/plane-details.ts
 apps/core/src/work/plane-projects.ts
 apps/core/src/work/plane-trash.ts
@@ -244,6 +246,7 @@ apps/core/test/assistant-terminal.test.ts
 apps/core/test/assistant.test.ts
 apps/core/test/board-lifecycle.test.ts
 apps/core/test/both-agents.test.ts
+apps/core/test/boundary-calls.test.ts
 apps/core/test/boundary-canvas.test.ts
 apps/core/test/boundary-changing.test.ts
 apps/core/test/boundary-confided.test.ts
@@ -251,12 +254,13 @@ apps/core/test/boundary-files.test.ts
 apps/core/test/boundary-hands.test.ts
 apps/core/test/boundary-living.test.ts
 apps/core/test/boundary-memory.test.ts
-apps/core/test/boundary-mentions.test.ts
 apps/core/test/boundary-phone.test.ts
 apps/core/test/boundary-reading.test.ts
 apps/core/test/brain-setup.test.ts
 apps/core/test/browser.test.ts
 apps/core/test/buzz.test.ts
+apps/core/test/calling.ts
+apps/core/test/calls.test.ts
 apps/core/test/channel-service.test.ts
 apps/core/test/character-files.ts
 apps/core/test/characters.test.ts
@@ -294,8 +298,6 @@ apps/core/test/local-model.test.ts
 apps/core/test/long-answers.test.ts
 apps/core/test/looking.test.ts
 apps/core/test/markdown.test.ts
-apps/core/test/mention-model.test.ts
-apps/core/test/mention-recap.test.ts
 apps/core/test/model.test.ts
 apps/core/test/nights.test.ts
 apps/core/test/no-model.test.ts
@@ -754,6 +756,7 @@ packages/words/test/words.test.ts
 packages/work-ui/package.json
 packages/work-ui/src/channels.tsx
 packages/work-ui/src/chat/activity.tsx
+packages/work-ui/src/chat/answering.tsx
 packages/work-ui/src/chat/attachments.tsx
 packages/work-ui/src/chat/buzz-app/LICENSE
 packages/work-ui/src/chat/buzz-app/NOTICE.md
@@ -767,7 +770,6 @@ packages/work-ui/src/chat/issue-link.tsx
 packages/work-ui/src/chat/markdown.tsx
 packages/work-ui/src/chat/message.tsx
 packages/work-ui/src/chat/preferences.ts
-packages/work-ui/src/chat/reading.tsx
 packages/work-ui/src/chat/recovery.ts
 packages/work-ui/src/chat/sidebar.tsx
 packages/work-ui/src/chat/style.css
@@ -860,6 +862,7 @@ tests/acceptance/mobile/at-work.test.mjs
 tests/acceptance/mobile/fixture.mjs
 tests/acceptance/mobile/hosted.test.mjs
 tests/acceptance/mobile/phone.test.mjs
+tests/acceptance/work/answering.test.mjs
 tests/acceptance/work/buzz-compact.mjs
 tests/acceptance/work/buzz-links.test.mjs
 tests/acceptance/work/buzz-recovery.test.mjs

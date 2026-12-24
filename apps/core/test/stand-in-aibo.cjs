@@ -69,6 +69,7 @@ async function aibo(text) {
     news = notice
     return say('소식을 들었어요.')
   }
+  if (notice?.startsWith('only what you write after your last step')) return say('다 했어요.')
   // For what it does by itself at a set time the steps stand in what it noted down.
   const noted = /^What you noted down for it: (.*)$/m.exec(notice)?.[1]
   if (noted) news = notice

@@ -34,7 +34,7 @@ Many may think, one puts it together. That holds for research and for code.
 | The project’s folder                 | You, and Aibo when it brings work in | Your folder                                                         |
 | What is planned, waiting or finished | Aibo                                 | The issues                                                          |
 
-There is no screen for managing agents. The list on the left shows who works, the issue shows on what, and the rest is a conversation.
+There is no screen for managing agents. The list on the left shows who works, the issue shows on what, and the rest is a conversation. Work that was asked for in a channel is reported in its thread as well.
 
 ## A copy
 

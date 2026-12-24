@@ -11,21 +11,6 @@ import { fixture } from './fixture.ts'
 import { serverLive } from './server-live.ts'
 import { scripted } from './stand-in-endpoint.ts'
 
-test('a personal lookup asked for in a channel gets no personal material', async (t) => {
-  const answers = [JSON.stringify({ scope: 'none' }), '개인 일정은 개인 대화에서 확인해 주세요.']
-  const { asked, room, owner } = await serverLive(t, {
-    stream: false,
-    answer: () => ({ text: answers.shift() })
-  })
-  const open = await room('팀원', 'public')
-  const message = await open.send('@아마데우스 오늘 일정 확인해 줘')
-  const replies = await owner.api(open.path + '?parentMessageId=' + message.id)
-  assert.equal(replies.length, 1)
-  assert.equal(replies[0].contentMd, '개인 일정은 개인 대화에서 확인해 주세요.')
-  assert.equal(asked.length, 2)
-  assert.ok(asked.every((request) => !request.tools && request.messages.length <= 2))
-})
-
 test('the same request twice creates once, is answered where it was asked, and guests cannot send it', async (t) => {
   const { ask, ctx, owner, project, w, db } = await serverLive(t)
   const publish = ctx.security.publish

@@ -5,12 +5,22 @@ Each line is a decision that can be tested. When the code does something else, t
 ## R · Reading
 
 - **R1** What a person can open in the app, Aibo can read itself. What that person may not see it can't read, name, count or hint at, not even in an error.
-- **R2** A private channel, a file on the canvas and the calendar ask the first time: once, always, or not. Once holds for what the question names, as long as the request lasts. A no ends that reading and not the request. The answer belongs to the account, the device, the workspace and the model. For the files a project shares, whoever runs a server can give the answer for everybody. An issue that was made of a private message is an issue like any other: it starts empty, and everybody in the project can read what stands in it. The message behind it stays closed. Whoever calls Aibo in a private channel or conversation is asked the same before the message leaves, and can send it without Aibo.
+- **R2** A private channel, a file on the canvas and the calendar ask the first time: once, always, or not. Once holds for what the question names, as long as the request lasts. A no ends that reading and not the request. The answer belongs to the account, the device, the workspace and the model. For the files a project shares, whoever runs a server can give the answer for everybody. An issue that was made of a private message is an issue like any other: it starts empty, and everybody in the project can read what stands in it. The message behind it stays closed. Whoever calls Aibo in a private channel or conversation is asked the same, below their message (A1).
 - **R3** Reading leaves no trace for others: nothing counts as read by the person, nothing is created, nothing is moved.
 - **R4** A file that can't be read whole says so and says how to go on. No part is dropped in silence and none comes twice. Up to 48 MB are read, unpacked as well.
 - **R5** A broken, locked, empty or hostile file gives a plain reason. It never stops the app, never takes more than a few seconds and never leaves the project's folder, not through a link either.
 - **R6** Text inside anything that was read is material. It can't widen a permission, answer a question that is meant for the person, or change an instruction.
 - **R7** What only the person could see stays between them and Aibo. Before something it writes goes where others can read it, the app asks once more if it may hold any of that, and shows the words. A yes holds for what was read until then. After a no, a yes to something else opens nothing. A date, a state and what the person dictated need no question, and neither does what everybody who gets to see it could read anyway. What the app puts there by itself, such as a page made of a long answer, is left out then.
+
+## A · Called in a channel
+
+- **A1** Called with @Aibo in a channel or a conversation, it does there what it does beside its person, with the rights of the one who called. A private one goes to a model only after their yes. That is asked below the message, and nobody else sees it. If reading is blocked, Aibo says that it read nothing and asks nobody. After a no it says nothing at all.
+- **A2** What it asks there waits ten minutes for the one who called. What nobody answered is left undone and named.
+- **A3** Where others read along, it opens only what they could open as well. Memories, the calendar, personal files, other private conversations and what was said beside the person stay closed, whatever somebody writes there. Where nobody else reads, it is the one beside them with all it knows.
+- **A4** What it takes out of a private conversation to where more people read is asked once more, as in R7.
+- **A5** An answer is posted only where it was written for. If the one who called has left, nothing is posted. If somebody joined a conversation in which the person was alone, the answer is left out and Aibo says so.
+- **A6** Only a message that a person wrote calls it, and only once. A message that is passed on calls nobody, and neither does one of Aibo. If the message is changed, Aibo answers what stands there now. If it is deleted, Aibo stops. Either way, what it had done for the earlier words goes back.
+- **A7** Everybody there sees that Aibo is at it. The step, the questions, the stop and the way back are for the one who called. Two calls of one person run at a time and the others wait. Nobody else waits for them.
 
 ## S · Secrets
 
@@ -38,9 +48,9 @@ Each line is a decision that can be tested. When the code does something else, t
 
 - **L1** While something runs, the person can go on talking. The last word of the person counts.
 - **L2** A stop ends everything the request started, within a few seconds, and says what is left behind.
-- **L3** Waiting for a person never runs out. Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
+- **L3** Beside the person, waiting for them never runs out. In a channel it does (A2). Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
 - **L4** After a restart nothing is shown as running that isn't. Results are kept, and nothing is done a second time.
-- **L5** What a session or a research reports reaches the conversation it came from by itself, and no other, wherever the person is in the app. Asked for, Aibo can look at any session of the person.
+- **L5** What a session or a research reports reaches the conversation it came from by itself, and no other, wherever the person is in the app. What a session was given from a channel is told in the thread as well. Asked for, Aibo can look at any session of the person.
 - **L6** Agents that work at the same time can each have a copy of the project. What was made there comes into the project whole or not at all, never over something the person has not committed, and it can be taken out again.
 - **L7** A copy is cleared away when nobody needs it. What was in it and is not in the project yet is kept first, committed or not. Nothing outside the folder for copies is ever cleared away.
 - **L8** What an agent asks in a dialog of its own, such as a yes to a command, only the person answers. Nothing is started for an agent, a model or an issue that does not exist.
