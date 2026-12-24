@@ -21,6 +21,8 @@ import {
   visibleCard,
   type Bounds
 } from './board.ts'
+import { helpers, parts } from './kit.ts'
+import { unread } from './unread.ts'
 import { currentWindow } from './windows.ts'
 
 // A view is a small page Aibo writes on request and puts on the canvas. It
@@ -62,7 +64,7 @@ button,select,input{font:inherit;color:inherit;border:1px solid var(--line);bord
 select option{background:#212128}
 button{cursor:pointer}button:hover{background:#ffffff1f}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
-:focus-visible{outline:2px solid #f2f2f5;outline-offset:2px}
+:focus-visible{outline:2px solid #f2f2f5;outline-offset:2px}${parts}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`
 // This runs before anything Aibo wrote. It keeps the only line to the app to
 // itself and says with every message whether the person has just pressed
@@ -71,6 +73,8 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 10px
 // No policy covers peer connections, so they are taken away.
 // The key shows that a line comes from here and not from the page. It works once
 // and is gone from the document before the page can read it.
+// It is ready when its questions are answered and nothing moved for a moment, at
+// the latest after five seconds. Then it looks whether all writing can be read.
 const bridge = (key: string) => `(()=>{
 document.currentScript.remove()
 for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])delete window[k]
@@ -85,13 +89,25 @@ if(m.type==='changed'){for(const f of heard)try{f()}catch(x){report(x)}return}
 const w=waiting.get(m.id);if(!w)return;waiting.delete(m.id);m.error?w[1](Error(m.error)):w[0](m.value)}
 const report=x=>post({type:'problem',value:String(x&&x.stack||x&&x.message||x).slice(0,1500)})
 addEventListener('error',e=>report(e.error||e.message));addEventListener('unhandledrejection',e=>report(e.reason))
-window.aibo=Object.freeze({data:k=>call('data',k),load:()=>call('load'),save:v=>call('save',v),
-open:t=>call('open',t),ask:t=>call('ask',String(t)),change:(id,v)=>call('change',{id,...v}),onchange:f=>{heard.push(f)}})
+const asks={data:k=>call('data',k),load:()=>call('load'),save:v=>call('save',v),
+open:t=>call('open',t),ask:t=>call('ask',String(t)),change:(id,v)=>call('change',{id,...v}),onchange:f=>{heard.push(f)}}
+window.aibo=Object.freeze({...asks,...(${helpers})(asks)})
 const measure=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&Math.abs(h-height)>1)post({type:'size',value:height=h})}
-addEventListener('load',()=>{new ResizeObserver(measure).observe(document.documentElement);measure();setTimeout(()=>{measure();post({type:'ready'})},350)})
+const unread=${unread}
+addEventListener('load',()=>{new ResizeObserver(measure).observe(document.documentElement);measure()
+let quiet=0,before='',left=50
+const wait=setInterval(()=>{const now=[waiting.size,height,document.fonts.status,document.body.querySelectorAll('*').length,document.body.textContent.length].join()
+quiet=waiting.size||document.fonts.status!=='loaded'||now!==before?0:quiet+1;before=now
+if(quiet<3&&--left)return
+clearInterval(wait);measure();let flaws=[];try{flaws=unread()}catch{}
+post({type:'ready',value:flaws})},100)})
 addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a)return;e.preventDefault();if(/^https?:/.test(a.href))window.aibo.open({url:a.href})})
 addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();post({type:'zoom',value:{by:e.deltaY,x:e.clientX,y:e.clientY}})},{passive:false})
 })()`
+
+/** The whole page around what Aibo wrote. */
+export const pageOf = (html: string, key: string) =>
+  `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}</style><script>${bridge(key)}</script></head><body>${html}</body></html>`
 
 const keysOut = new Map<string, string>()
 function newKey(id: string) {
@@ -107,7 +123,7 @@ async function put(path: string, data: string) {
   await writeFile(tmp, data, { mode: 0o600 })
   await rename(tmp, path)
 }
-type Seen = { problem?: string; height?: number }
+type Seen = { problem?: string; height?: number; unread?: string[] }
 const watching = new Map<string, (seen: Seen) => void>()
 /** What the person's window says about a version it has just drawn. */
 function drawn(id: string, version: number, ms: number, signal?: AbortSignal) {
@@ -350,9 +366,7 @@ export function installViews(ctx: Context) {
       .header('X-DNS-Prefetch-Control', 'off')
       .header('Referrer-Policy', 'no-referrer')
       .type('text/html; charset=utf-8')
-      .send(
-        `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}</style><script>${bridge(newKey(id))}</script></head><body>${html}</body></html>`
-      )
+      .send(pageOf(html, newKey(id)))
   })
   app.post(path + '/line', async (req) => {
     local()
@@ -396,7 +410,8 @@ export function installViews(ctx: Context) {
       .strictObject({
         version: z.int().positive(),
         problem: z.string().max(2000).optional(),
-        height: z.number().positive().max(20000).optional()
+        height: z.number().positive().max(20000).optional(),
+        unread: z.array(z.string().max(200)).max(8).optional()
       })
       .parse(req.body)
     const card = await find(ctx, actor, projectId, id)

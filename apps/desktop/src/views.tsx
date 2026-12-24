@@ -23,7 +23,9 @@ export function useViews(options: {
   const live = useRef(options)
   live.current = options
   const lines = useRef(new Map<Window, MessagePort>())
-  const drawn = useRef(new Map<string, { problem?: string; height?: number; ready?: boolean }>())
+  const drawn = useRef(
+    new Map<string, { problem?: string; height?: number; unread?: string[]; ready?: boolean }>()
+  )
   useEffect(() => {
     const listen = ({ data, source, ports: [port] }: MessageEvent) => {
       if (data?.aibo === 'line' && port && source)
@@ -77,11 +79,16 @@ export function useViews(options: {
       drawn.current.set(key, seen)
       if (type === 'problem') seen.problem ??= String(value).slice(0, 1500)
       else if (type === 'size') seen.height = Math.min(Math.max(Number(value) || 1, 1), 20000)
-      else if (type === 'ready') seen.ready = true
-      else return
+      else if (type === 'ready') {
+        seen.ready = true
+        if (Array.isArray(value) && value.length)
+          seen.unread = value.slice(0, 8).map((flaw) => String(flaw).slice(0, 200))
+      } else return
       if (!seen.ready || card.payload.fitted === version) return
-      const { problem, height } = seen
-      client.request(base(card.id) + '/drawn', post({ version, problem, height })).catch(() => {})
+      const { problem, height, unread } = seen
+      client
+        .request(base(card.id) + '/drawn', post({ version, problem, height, unread }))
+        .catch(() => {})
     }
     const answer = (card: BoardCard, message: Message) =>
       answerView(

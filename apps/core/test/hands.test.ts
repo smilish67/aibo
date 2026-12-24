@@ -262,13 +262,16 @@ test(
         for (const { id, payload } of await views()) {
           if (versions.get(id) === payload.view) continue
           versions.set(id, payload.view)
-          const seen = { version: payload.view, height: 200 }
+          const unread = payload.view === 1 && ['Something is drawn across “처음”']
+          const seen = { version: payload.view, height: 200, ...(unread && { unread }) }
           await owner.api(project + '/views/' + id + '/drawn', 'POST', seen)
         }
       }, 50)
       try {
         const built = await ask(['make_view', { title: '점수판', html: '<p>처음</p>' }])
         assert.equal(built.undo, undefined, 'a new view is only taken off the canvas')
+        // Aibo cannot see the page. What a person would see at once is told to it.
+        assert.match(built.text, /not all of its writing can be read.*drawn across “처음”/)
         const [{ id }] = await views()
         const source = async () => (await ask(['read', { things: [id] }])).text
         const changed = await ask(
@@ -276,6 +279,8 @@ test(
           ['edit_view', { id, changes: [{ old: '다음', new: '그다음' }] }]
         )
         assert.equal(changed.undo?.text, '뷰 1개를 고쳤어요')
+        assert.match(changed.text, /drew without errors/)
+        assert.doesNotMatch(changed.text, /can be read/)
         assert.match(await source(), /새 점수판.*그다음/)
         await undo(changed.undo!.id)
         assert.match(await source(), /점수판[^]*처음/)

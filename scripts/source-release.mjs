@@ -25,6 +25,7 @@ const approvedRoot = new Set([
   '.gitignore',
   '.prettierrc.json',
   'AGENTS.md',
+  'CLAUDE.md',
   '.agents/skills/apple-design/LICENSE',
   '.agents/skills/apple-design/SKILL.md',
   '.agents/skills/apple-design/assets/apple-style.css.md',

@@ -112,11 +112,24 @@ test('View · project data, changes with undo, saved state, a larger look and a 
   await view.locator('#ask').click()
   assert.equal((await sent).postDataJSON().prompt, '이 표를 정리해 줘')
 
+  // Aibo hears what the person would see at once. It waits for a page that draws after its question.
+  const { version: two, seen } = await show(
+    `<div id="n" style="position:relative;height:24px"></div><script>
+    aibo.data('issues').then(async ([issue]) => {
+      await new Promise((r) => setTimeout(r, 200))
+      document.getElementById('n').innerHTML = '<i style="position:absolute;left:0;top:9px;width:300px;height:5px;background:#8fb2f2"></i><span style="position:absolute;left:40px;top:2px">' + issue.title + '</span>'
+    })
+  </script>`,
+    '겹친 화면'
+  )
+  assert.equal(two, 2)
+  assert.deepEqual(seen.unread, ['Something is drawn across “첫 이슈”'])
+
   const { version } = await show(
     '<p id="n"></p><script>aibo.load().then((v) => (document.getElementById("n").textContent = "새 " + v))</script>',
     '바뀐 화면'
   )
-  assert.equal(version, 2)
+  assert.equal(version, 3)
   await expect(line).toHaveText('새 2')
   await expect(card.getByText('바뀐 화면')).toBeVisible()
 

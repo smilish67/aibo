@@ -3,6 +3,7 @@ import { Label } from '@aibo/protocol'
 import { tr, word } from '@aibo/words'
 import { fail } from '../../contract.ts'
 import { readView, saveView } from '../../desk/views.ts'
+import { scrub } from '../../secrets.ts'
 import type { Observation } from '../turn.ts'
 import type { Running } from '../turn.ts'
 import { made, refused, reveal, tool, type Shared } from './tool.ts'
@@ -53,10 +54,12 @@ export const viewTools = ({ ctx }: Shared) => {
       status: 'result',
       message: seen?.problem
         ? 'It is on the canvas but there was a problem. Repair it with edit_view.'
-        : seen
-          ? 'It is on the canvas and drew without errors.'
-          : 'It is on the canvas. No window has drawn it yet, so say it is there, not that it works.',
-      data: { id, version, ...seen }
+        : seen?.unread?.length
+          ? 'It is on the canvas, but not all of its writing can be read. Repair that with edit_view.'
+          : seen
+            ? 'It is on the canvas and drew without errors.'
+            : 'It is on the canvas. No window has drawn it yet, so say it is there, not that it works.',
+      data: { id, version, ...seen, ...(seen?.unread && { unread: seen.unread.map(scrub) }) }
     }
   }
   return {
