@@ -151,6 +151,11 @@ export const memoryTools = ({ ctx }: Shared) => {
         'Forget one memory. Only when the user says that something you remember is wrong, no longer true or should be forgotten. Use its exact title.',
       args: z.strictObject({ title: z.string().trim().min(1).max(80) }),
       async run(run, { title }) {
+        const { news, apart } = run.input
+        if (news || (apart && !apart.called))
+          return refused(
+            'Not forgotten. The user is not here to ask for it. Tell them what you noticed and let them decide.'
+          )
         const gone = await memoryOf(ctx, run.a).forget(title)
         if (!gone) return refused('No memory with this title. Look for it with recall.')
         run.entry.known.delete(title)
