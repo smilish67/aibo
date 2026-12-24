@@ -215,6 +215,8 @@ export async function insertCard(
   if (x == null || y == null) {
     const rows = await occupied(tx, actor, projectId, data.id)
     const promised = data.id ? kept.get(data.id)?.at : undefined
+    // A page takes all the room that was kept for it, so that nothing moves when it arrives.
+    if (promised && data.cardType === 'material') [width, height] = [promised.width!, promised.height!]
     const free: Partial<Bounds> = promised
       ? grow(rows, promised, width ?? promised.width!, height ?? promised.height!)
       : vacant(rows, data)
