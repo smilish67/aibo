@@ -16,7 +16,9 @@ export const runtimeFiles = Object.keys(files)
 /** Puts one of them where it is looked for. False when it is something else. */
 export async function addRuntime(root: string, content: Buffer) {
   const text = content.toString('utf8')
-  const name = runtimeFiles.find((n) => files[n](text))
+  // A web page about one of them holds the same words and draws nothing.
+  const page = text.trimStart().startsWith('<')
+  const name = page ? undefined : runtimeFiles.find((n) => files[n](text))
   if (!name) return false
   const folder = join(root, 'runtime')
   await mkdir(folder, { recursive: true, mode: 0o700 })
