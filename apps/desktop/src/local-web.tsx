@@ -21,7 +21,16 @@ import { tr } from '@aibo/words'
 import { hue } from './shared'
 import { scopeKey, scopePath } from './areas'
 import { FindBar } from './find-bar'
-import { address, favourites, forget, matching, plain, useVisits, type Visit } from './web-history'
+import {
+  address,
+  favourites,
+  forget,
+  matching,
+  plain,
+  readable,
+  useVisits,
+  type Visit
+} from './web-history'
 import {
   obscured,
   PagePicture,
@@ -292,10 +301,7 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
             placeholder={tr('Search or type an address')}
             autoComplete="off"
             spellCheck={false}
-            value={
-              draft ??
-              (focused ? current : current.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))
-            }
+            value={draft ?? (focused ? current : readable(current))}
             onFocus={(event) => {
               const field = event.target
               // Selected at once, so the first key replaces the address, and again
@@ -345,7 +351,7 @@ export function LocalWeb({ tab, patch, active, p, areaId, requestId, openTab, ta
                 >
                   <SiteIcon visit={v} />
                   <span className="d-truncate">{v.title}</span>
-                  <small className="d-truncate">{v.url.replace(/^https?:\/\/(www\.)?/, '')}</small>
+                  <small className="d-truncate">{readable(v.url)}</small>
                 </button>
               ))}
             </div>

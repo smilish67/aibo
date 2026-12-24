@@ -27,6 +27,12 @@ export function plain(value: string) {
     (query && /\/search$/.test(url.pathname) ? '?q=' + encodeURIComponent(query) : '')
   )
 }
+/** How an address is read. A page in the folder of the project has one that says nothing, so there
+ * it is its file. */
+export const readable = (url: string) =>
+  /^http:\/\/[0-9a-f]{20}\.localhost:\d+\//.test(url)
+    ? decodeURIComponent(new URL(url).pathname.slice(1)) || 'index.html'
+    : url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
 export function visited(value: string, title: string, icon?: string) {
   const url = plain(value)
   const before = visits.find((v) => v.url === url)
