@@ -46,6 +46,12 @@ export const noting = (entry: Entry, request: string, reading: ReadSession): Rea
   until: (signal) => noting(entry, request, reading.until(signal))
 })
 
+/** The one who talks and those who make something tell each other what they know, and where it is from
+ * goes along. What was read since the last yes counts before the yes. */
+export function confide(from: Entry | undefined, to: Entry | undefined) {
+  for (const [id, thing] of from?.confided ?? [])
+    if (!thing.told.size || !to?.confided.has(id)) to?.confided.set(id, thing)
+}
 /** Whether somebody else would get to see it. From a room, somebody who is not in there. */
 export async function reaches({ db }: Context, a: Actor, whom: string, from?: string) {
   const inside = (room: string) =>

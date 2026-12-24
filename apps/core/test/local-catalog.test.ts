@@ -10,13 +10,16 @@ import type { Shared } from '../src/assistant/tools/tool.ts'
 type Schema = JSONSchema.JSONSchema
 
 const everything = { pc: true, own: true, pages: true, programs: true, google: true }
-// The definitions are only built here, no tool runs.
-const functions = toolbox({ ctx: {} } as Shared, new Map(), everything)
-  .list()
-  .map(({ name, description, inputSchema }) => ({
-    type: 'function',
-    function: { name, description, parameters: inputSchema as Schema }
-  }))
+// The definitions are only built here, no tool runs. Some are only for who talks, others for who works.
+const { list } = toolbox({ ctx: {} } as Shared, new Map(), everything)
+const talking = list({}, 'talk')
+const functions = [
+  ...talking,
+  ...list({}, 'make').filter(({ name }) => talking.every((tool) => tool.name !== name))
+].map(({ name, description, inputSchema }) => ({
+  type: 'function',
+  function: { name, description, parameters: inputSchema as Schema }
+}))
 
 // Independent reader for the signatures emitted for the tools.
 // Round-trip the schemas, so even a change to one branch or one bound fails.

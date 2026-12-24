@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { installAssistant } from '../src/assistant/index.ts'
+import { toolbox } from '../src/assistant/tools/index.ts'
+import type { Shared } from '../src/assistant/tools/tool.ts'
+import type { Role } from '../src/assistant/turn.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installDesktop } from '../src/desktop/index.ts'
@@ -443,12 +446,21 @@ test(
       assert.equal(pc.of('app.show').at(-1)?.window, '101')
     })
 
-    await t.test('it is only offered where there are programs', async () => {
-      const { said } = await ask([['tools', null]])
-      const { tools } = said[0]
-      assert.ok(
-        ['look_at_app', 'use_app', 'look_at_page', 'hand_over'].every((name) => tools.includes(name))
-      )
-    })
+    await t.test(
+      'it is only offered where there are programs, to whoever works and not to who talks',
+      () => {
+        const hands = ['look_at_app', 'use_app', 'look_at_page', 'hand_over']
+        const offered = (programs: boolean, role: Role) => {
+          const place = { pc: true, own: true, pages: true, programs, google: false }
+          const { list } = toolbox({ ctx: {} } as Shared, new Map(), place)
+          const names = list({}, role).map(({ name }) => name)
+          return hands.filter((name) => names.includes(name))
+        }
+        assert.deepEqual(offered(true, 'make'), hands)
+        assert.deepEqual(offered(true, 'alone'), hands)
+        assert.deepEqual(offered(false, 'make'), hands.slice(2))
+        assert.deepEqual(offered(true, 'talk'), [])
+      }
+    )
   }
 )

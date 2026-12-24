@@ -36,7 +36,7 @@ import { activeSession } from '../security/identity.ts'
 import type { InFront } from '../work/common.ts'
 import { filesOn } from './app-files.ts'
 import { circling, straight } from './circling.ts'
-import { holdsBack, keptBack, noting } from './confided.ts'
+import { confide, holdsBack, keptBack, noting } from './confided.ts'
 import { glance } from './glance.ts'
 import type { Answer } from './answer.ts'
 import { hands, handsAt, type Touch } from './hands.ts'
@@ -209,8 +209,11 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     // Another voice or model counts from the next words on. What is going on ends as it began, and
     // whoever makes something finishes it.
     const same = existing?.identity === identity || role === 'make' || (!next && existing?.halt)
+    // Whoever makes something comes out of the talk and knows all of it, where the agent can do that.
+    const talk = role === 'make' ? entries.get(next!.apart!.conversation) : undefined
     if (existing && !existing.session.closed && same) {
       existing.used = Date.now()
+      confide(talk, existing)
       return { entry: existing, voice, place }
     }
     const cut = existing?.running
@@ -252,8 +255,6 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         .filter(Boolean)
         .join('\n')
     }
-    // Whoever makes something comes out of the talk and knows all of it, where the agent can do that.
-    const talk = role === 'make' ? entries.get(next!.apart!.conversation) : undefined
     const half = talk?.session.split(own)
     const entry: Entry = {
       scope,
@@ -279,21 +280,21 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       confided: new Map()
     }
     tokens.set(name(token), entry)
+    confide(talk, entry)
     if (half && talk) {
       const ready = await half.ready().then(
         () => true,
         () => false
       )
       if (ready) {
-        const { known, glance, seen, read, pages, confided } = talk
+        const { known, glance, seen, read, pages } = talk
         Object.assign(entry, {
           told: true,
           known: new Map(known),
           glance: new Map(glance),
           seen: new Set(seen),
           read: new Map(read),
-          pages: [...pages],
-          confided: new Map(confided)
+          pages: [...pages]
         })
       } else entry.session = createAgentSession({ ...engine, folder: place.folder, ...own })
     }
@@ -1249,6 +1250,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         .map((s) => s.label)
         .slice(0, 5)
       const secret = await secretly(run)
+      if (making) confide(entry, entries.get(apart!.conversation))
       const hidden = !!input.news?.secret || !!secret
       const place = apart?.called?.room
       // The conversation beside this one goes on, and knows of it.

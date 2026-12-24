@@ -50,14 +50,13 @@ export async function scripted({ messages, tools }: Asked): Promise<Answer> {
     /App notice: (?:you are the one at the desk now\. Make|the user has said something about) “(.+?)”/.exec(
       input
     ) ?? []
-  const words = input.split('User: ').at(-1)!
+  const plan = (words: string) =>
+    (scripts.has(words) ? JSON.stringify(scripts.get(words)) : words).replaceAll('¦', '')
+  const steps = plan(noted ?? input.split('User: ').at(-1)!)
   const desk = made
-    ? (JSON.parse(words.replaceAll('¦', '')) as [string, any][]).find(
-        ([name, value]) => name === 'desk' && value[made]
-      )
+    ? (JSON.parse(steps) as [string, any][]).find(([name, value]) => name === 'desk' && value[made])
     : undefined
-  const said = noted ?? (desk ? JSON.stringify(desk[1][made]) : words)
-  const script = (scripts.has(said) ? JSON.stringify(scripts.get(said)) : said).replaceAll('¦', '')
+  const script = desk ? JSON.stringify(desk[1][made]) : steps
   if (!script.startsWith('[')) return { text: '네.' }
   let used = 0
   let text = ''

@@ -8,6 +8,7 @@ import { toolbox } from '../src/assistant/tools/index.ts'
 import type { Shared } from '../src/assistant/tools/tool.ts'
 import type { Actor } from '../src/contract.ts'
 import { serverLive, type Request, type Step } from './server-live.ts'
+import { watching, type Making, type Seen } from './watching.ts'
 
 // What the person let Aibo read although others cannot see it does not reach them by itself.
 
@@ -214,6 +215,69 @@ test('R7: an issue made of a private message takes words of it along only after 
   assert.equal((await owner.api(project + '/issues'))[0].descriptionMd, '')
 })
 
+/** Something is made beside the talk, and these are the steps of whoever makes it. */
+const making = (title: string, desk: Step[]): Step[] => [
+  ['say', '바로 할게요.'],
+  ['quiet', ['make', { title, kind: 'document' }]],
+  ['desk', { [title]: desk }]
+]
+const paper = (title: string, text = '상한선은 칠천만 원'): Step => [
+  'say',
+  `<document title="${title}">\n${text}\n</document>`
+]
+
+async function besides(t: TestContext) {
+  const { once, ...app } = await setup(t)
+  const seen = await watching(t, app)
+  return {
+    ...app,
+    once,
+    seen,
+    question: ({ id }: Making) =>
+      seen.until('its question', (frame) => frame.type === 'ask' && frame.making === id),
+    answer: ({ id }: Seen, answer: string) =>
+      app.owner.api(app.base + '/assistant/asks/' + id, 'POST', { answer }, 204)
+  }
+}
+
+test('R7: what is made beside the talk asks as well before it lays down what was read in private', async (t) => {
+  const { ask, once, titles, seen, question, answer } = await besides(t)
+  await ask([read, ...making('현황', [paper('현황')])], { ...once, said: '현황을 정리해 줘' })
+  const asked = await question(await seen.making('현황'))
+  assert.match(asked.title!, /#협상.*다른 사람도/)
+  assert.deepEqual(await titles(), [])
+  await answer(asked, 'no')
+  await seen.making('현황', ({ state }) => state === 'done')
+  assert.deepEqual(await titles(), [])
+})
+
+test('R7: what is read in private while something is being made asks before it goes into it', async (t) => {
+  const { ask, once, titles, seen, question, answer } = await besides(t)
+  await ask(making('부록', [['wait', 60_000]]), { said: '부록을 써 줘' })
+  const begun = await seen.making('부록', ({ state }) => state === 'working')
+  await ask(
+    [read, ['quiet', ['tell', { title: '부록' }]], ['desk', { 부록: [paper('부록')] }], ['say', '네.']],
+    { ...once, said: '협상 방에 있는 것도 넣어 줘' }
+  )
+  const asked = await question(begun)
+  assert.deepEqual(await titles(), [])
+  await answer(asked, 'yes')
+  await seen.making('부록', ({ state }) => state === 'done')
+  assert.deepEqual(await titles(), ['부록'])
+})
+
+test('R7: what whoever makes something has read in private does not leave the talk by itself', async (t) => {
+  const { ask, once, room, seen } = await besides(t)
+  await room('모두', 'public')
+  const desk: Step[] = [read, ['say', '상한선은 칠천만 원이래요.']]
+  await ask(making('메모', desk), { said: '메모를 써 줘' })
+  const { id } = await seen.until('what it wants to read', (frame) => frame.type === 'read-access')
+  await once.decide(id!)
+  await seen.making('메모', ({ state }) => state === 'done')
+  const send: Step = ['send_message', { channel: '모두', text: '칠천만 원이래요' }]
+  assert.equal((await ask([send], { reply: 'no' })).asks.length, 1)
+})
+
 test('R7: where nobody else is, nothing is asked', async (t) => {
   const { ask, say, room, owner, project } = await serverLive(t)
   const closed = await room('협상', 'private')
@@ -244,11 +308,12 @@ test('R7: every tool of a server either says what others get to see or shows the
     'write_issues'
   ])
   assert.deepEqual([...tools.keys()].filter((name) => !names.includes(name)).sort(), [
-    // Reading, and what is kept for the person alone.
+    // Reading, what is kept for the person alone, and what is only begun: whoever makes it asks.
     'arrange_canvas',
     'ask',
     'find',
     'forget',
+    'make',
     'open',
     'put_away',
     'read',
@@ -259,7 +324,9 @@ test('R7: every tool of a server either says what others get to see or shows the
     'remember',
     'schedule_task',
     'set_language',
+    'stop',
     'take_back',
+    'tell',
     'whats_new'
   ])
 })

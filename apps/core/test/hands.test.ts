@@ -152,8 +152,8 @@ test(
       assert.equal((await owner.api(project + '/labels')).length, 2, 'the new label is gone too')
       await undo(said.undo!.id, 410)
       const next = await ask(['told', 0])
-      assert.match(next.text, /The user took back with a button what you had done: 이슈 2개를 바꿨어요/)
-      assert.doesNotMatch((await ask(['told', 0])).text, /took back with a button/)
+      assert.match(next.text, /The user took back what you had done: 이슈 2개를 바꿨어요/)
+      assert.doesNotMatch((await ask(['told', 0])).text, /The user took back/)
     })
 
     await t.test('what cannot be meant is not done', async () => {
@@ -334,7 +334,7 @@ test(
       await undo(said.undo!.id)
       await owner.api(base + '/assistant/speaking', 'PUT', { language: 'ja', subtitles: 'both' })
       const { text } = await ask(['told', 0])
-      assert.match(text, /^"Project: [^]*took back with a button what you had done: 이슈 1개를 바꿨어요/)
+      assert.match(text, /^"Project: [^]*The user took back what you had done: 이슈 1개를 바꿨어요/)
     })
 
     await t.test('what is handed over is looked into by Aibo itself, and leaves no card', async () => {
