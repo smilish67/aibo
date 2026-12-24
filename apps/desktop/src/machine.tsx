@@ -141,6 +141,7 @@ export function Machine({ children }: { children: ReactNode }) {
             page={tab}
             select={show}
             status={status}
+            saved={JSON.stringify(state!.settings.brain)}
             change={change}
             looking={looking}
             look={() => load(true)}
@@ -200,6 +201,7 @@ const figures = { bust: tr('Upper body'), full: tr('Full figure'), hidden: tr('H
 /** What is chosen here applies at once. */
 function Settings({
   status,
+  saved,
   page,
   select,
   change,
@@ -208,6 +210,8 @@ function Settings({
   close
 }: {
   status: DesktopStatus
+  /** The choice Core has stored, which is shown a moment after the one that is pressed. */
+  saved: string
   page: SettingsPage
   select: (t: SettingsPage) => void
   change: (patch: Partial<DesktopSettings>) => Promise<boolean>
@@ -269,7 +273,7 @@ function Settings({
               }
               logIn={logIn}
             >
-              <ReadSettings key={JSON.stringify(brain)} />
+              <ReadSettings key={saved} />
               <HandSites />
             </Agents>
           )}
