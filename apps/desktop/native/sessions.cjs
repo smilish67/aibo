@@ -330,11 +330,19 @@ class Sessions extends EventEmitter {
       // Its first report may come a moment before its input line.
       await wait(s.worked ? 50 : 500)
       if (s.over) return
+      // A dialog that has opened meanwhile would read the words as its answer.
+      if (s.reports.sum().state === 'blocked' || s.draft) return void s.waiting.unshift(say)
       s.pty.write(
         s.term.modes.bracketedPasteMode ? '\x1b[200~' + say + '\x1b[201~' : say.replace(/\n+/g, ' ')
       )
       await wait(250)
-      if (s.over) return
+      // Enter would answer whatever dialog is open, and only the person does that. The words wait
+      // behind it, until then or until the person has started to write something of their own.
+      const free = async () => {
+        while (!s.over && !s.draft && s.reports.sum().state === 'blocked') await wait(250)
+        return !s.over && !s.draft
+      }
+      if (!(await free())) return
       s.entered = true
       const before = s.reports.sum().state
       s.pty.write('\r')
@@ -343,7 +351,7 @@ class Sessions extends EventEmitter {
         await wait(250)
         if (s.over || s.reports.sum().state !== before) return
       }
-      if (before && before !== 'working' && !s.draft) s.pty.write('\r')
+      if (before && before !== 'working' && (await free())) s.pty.write('\r')
     })().finally(() => {
       s.typing = undefined
       this.#deliver(s)
