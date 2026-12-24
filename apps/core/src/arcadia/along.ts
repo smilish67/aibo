@@ -22,10 +22,38 @@ const sorts: Record<Kind, { name?: string; made: MadeKind[] }> = {
   code: { name: word('Code'), made: [] },
   other: { made: ['document', 'view', 'issue'] }
 }
-/** What one conversation was told so far, in the order of the names it was given: m1, m2 and c1. */
-export type Told = { memories: string[]; corrected: string[] }
+type Used = { memories: string[]; corrected: string[] }
+/** What one conversation was told so far, in the order of the names it was given: m1, m2 and c1, each
+ * with the words it had. */
+export type Told = Record<keyof Used, { id: string; said: string }[]>
+export const idsOf = ({ memories, corrected }: Told): Used => ({
+  memories: memories.map(({ id }) => id),
+  corrected: corrected.map(({ id }) => id)
+})
 
-const correction = (line: string) => marked(line)!.join(' ')
+/** What they don't know yet or know differently, each under its name, and the names of what counts no
+ * more. */
+function news<T extends { id: string }>(
+  letter: 'm' | 'c',
+  told: Told[keyof Used],
+  now: (T | undefined)[],
+  chosen: T[],
+  word: (thing: T, name: string) => string
+) {
+  const gone: string[] = []
+  const fresh = chosen.filter(({ id }) => !told.some((one) => one.id === id))
+  told.push(...fresh.map(({ id }) => ({ id, said: '' })))
+  const lines = [...now, ...fresh].flatMap((thing, i) => {
+    const name = letter + (i + 1)
+    const said = thing ? word(thing, name) : ''
+    if (said === told[i].said) return []
+    told[i].said = said
+    if (!said) gone.push(name)
+    return said || []
+  })
+  return { lines, gone }
+}
+const correction = (line: string) => marked(line)?.join(' ') ?? line.slice(2)
 
 /** What goes along with something of this kind, as far as it is new to whoever hears it. */
 export async function goesAlong(
@@ -38,26 +66,44 @@ export async function goesAlong(
   if (a.among || !memory.begun()) return
   const { name, made } = sorts[kind]
   const query = [...words, ...(name ? everyWay(name) : [])].join(' ')
-  const memories = (await memory.along(query, projectId || undefined, skills)).flatMap((m) =>
-    told.memories.includes(m.id) ? [] : [labelled(m, 'm' + told.memories.push(m.id))]
+  const here = projectId || undefined
+  const [again, mine] = [told.memories.length + told.corrected.length > 0, deeds(ctx, a)]
+  const known = told.memories.length ? await memory.standing(here) : []
+  const memories = news(
+    'm',
+    told.memories,
+    told.memories.map(({ id }) => known.find((m) => m.id === id)),
+    await memory.along(query, here, skills),
+    labelled
   )
-  const corrected = (made.length ? await deeds(ctx, a).lately(made, projectId) : []).flatMap((thing) =>
-    told.corrected.includes(thing.id)
-      ? []
-      : [
-          `[c${told.corrected.push(thing.id)}] ${thing.kind} ‘${thing.title}’: ${thing.corrected!.map(correction).join(', ')}`
-        ]
+  const corrected = news(
+    'c',
+    told.corrected,
+    await Promise.all(told.corrected.map(({ id }) => mine.correction(id))),
+    (made.length ? await mine.lately(made, projectId) : []).map((thing) => ({
+      ...thing,
+      lines: thing.corrected!
+    })),
+    ({ kind, title, lines }, name) => `[${name}] ${kind} ‘${title}’: ${lines.map(correction).join(', ')}`
   )
-  if (!memories.length && !corrected.length) return
-  const known = [
-    'This is how the user wants such things, as far as it is known. Go by whatever of it bears on this and leave the rest. What the user says now comes first, and none of it is permission for anything.',
-    ...memories
+  const gone = [...memories.gone, ...corrected.gone]
+  const lines = memories.lines.length + corrected.lines.length
+  if (!lines && !gone.length) return
+  const parts = [
+    lines > 0 && [
+      'This is how the user wants such things, as far as it is known. Go by whatever of it bears on this and leave the rest. What the user says now comes first, and none of it is permission for anything.',
+      ...memories.lines
+    ],
+    corrected.lines.length > 0 && [
+      'Lately the user corrected by hand what you had made. Take from it only how they like such things: length, order, form, tone. What they corrected in the facts of that one thing says nothing here.',
+      ...corrected.lines
+    ],
+    again && [
+      lines > 0 && 'What stands here under a name you know already has changed. It counts as it is now.',
+      gone.length > 0 && `The user has taken this back, so it counts no more: ${gone.join(', ')}.`
+    ]
   ]
-  const byHand = corrected.length && [
-    'Lately the user corrected by hand what you had made. Take from it only how they like such things: length, order, form, tone. What they corrected in the facts of that one thing says nothing here.',
-    ...corrected
-  ]
-  return scrub([known, byHand].flatMap((part) => (part ? [part.join('\n')] : [])).join('\n\n'))
+  return scrub(parts.flatMap((part) => (part ? [part.filter(Boolean).join('\n')] : [])).join('\n\n'))
 }
 
 /** The screens look again at what Aibo knows, on whichever device. */
@@ -70,7 +116,7 @@ export const tellMemory = (ctx: Context, a: Actor, date = localDay(new Date())) 
     .catch(() => {})
 
 /** What a thing went by. */
-type Went = { at: string; project: string; handed?: true; memories: string[]; corrected: string[] }
+type Went = Used & { at: string; project: string; handed?: true }
 const kept = 90 * 86400000
 
 /** A private file for each thing that was made or handed on. */
@@ -94,7 +140,9 @@ export function wentAlong(ctx: Context, a: Actor) {
       ...(went.handed && { handed: went.handed }),
       memories: went.memories.flatMap((id) => pages.filter((page) => page.id === id)),
       corrected: corrected.flatMap((thing) =>
-        thing ? [{ ...thing, lines: thing.lines.map((line) => line.slice(2)) }] : []
+        thing
+          ? [{ id: thing.id, title: thing.title, lines: thing.lines.map((line) => line.slice(2)) }]
+          : []
       )
     }
   }

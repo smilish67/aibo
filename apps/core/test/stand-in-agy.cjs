@@ -103,6 +103,7 @@ function serve(play) {
         if (process.env.FIXTURE_FORK === 'silent') return
         if (process.env.FIXTURE_FORK === 'refused')
           return send({ id, error: { code: -32603, message: 'Not forked' } })
+        if (process.env.FIXTURE_FORK === 'slow') await new Promise((done) => setTimeout(done, 600))
         const made = open([...conversation.history])
         equip(made)
         return ok({ sessionId: made.sessionId })

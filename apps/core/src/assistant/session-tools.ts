@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
 import { tr } from '@aibo/words'
-import { goesAlong, wentAlong, type Told } from '../arcadia/along.ts'
+import { goesAlong, idsOf, wentAlong, type Told } from '../arcadia/along.ts'
 import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { getTabs } from '../desk/tabs.ts'
@@ -302,7 +302,7 @@ export async function useSessions(ctx: Context, run: Running, call: SessionCall)
     run.sessions.push(s.id)
     if (along)
       await wentAlong(ctx, a)
-        .keep(s.id, { project: p, handed: true, ...told })
+        .keep(s.id, { project: p, handed: true, ...idsOf(told) })
         .catch(() => ctx.app.log.warn({ worker: 'arcadia' }, 'What went along was not kept'))
     const beside = awake.filter((o) => o.projectId === p && o.areaId === s.areaId && !o.copy && !s.copy)
     return {

@@ -38,7 +38,7 @@ export const makeTools = ({ pc }: Place): Tools => ({
     description:
       'Hands on what the user has just said about something that is being made, or was made a moment ago.',
     args: z.strictObject({ title: Label }),
-    run: async (run, { title }) => run.input.makings?.tell(run, title) ?? yourself
+    run: async (run, { title }, id) => run.input.makings?.tell(run, title, id) ?? yourself
   }),
   stop: tool({
     always: true,

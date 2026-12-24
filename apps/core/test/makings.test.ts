@@ -4,13 +4,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test, type TestContext } from 'node:test'
-import { sql } from '../db/connect.ts'
+import { sql, type Database } from '../db/connect.ts'
 import { localDay } from '../src/apps/clock.ts'
 import { entriesIn } from '../src/arcadia/journal.ts'
 import { memoryOf } from '../src/arcadia/vault.ts'
 import type { Actor } from '../src/contract.ts'
 import { readView } from '../src/desk/views.ts'
 import { installAssistant } from '../src/assistant/index.ts'
+import { covers, type Region } from '../src/desk/board.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { asking } from './asking.ts'
@@ -45,6 +46,14 @@ async function room(t: TestContext) {
       ...more,
       ['say', '…']
     ])
+  /** What the person says about it goes to whoever makes it. */
+  const tell = (title: string, desk: Steps, words = '네.') =>
+    ask([
+      ['say', words],
+      ['quiet', ['tell', { title }]],
+      ['desk', { [title]: desk }],
+      ['say', '…']
+    ])
   const cards = () =>
     db.rows<{ id: string; x: number; y: number; title: string; text: string }>(
       sql`SELECT b.id,b.x,b.y,d.title,d.plain_text AS text FROM board_cards b
@@ -74,7 +83,7 @@ async function room(t: TestContext) {
       result: frames.at(-1)?.result
     }
   }
-  return { ...app, ask, make, seen, cards, news }
+  return { ...app, ask, make, tell, seen, cards, news }
 }
 const page = (title: string, ...pieces: string[]): Steps =>
   pieces.map((piece, i) => [
@@ -615,4 +624,186 @@ test('whoever talks begins things, and whoever makes them has the tools for it',
     assert.ok(!talks.includes(name) && !makes.includes(name), name)
   for (const name of ['find', 'read', 'open', 'write_issues', 'edit_document', 'ask', 'remember'])
     assert.ok(talks.includes(name) && makes.includes(name), name)
+})
+
+/** Holds up what somebody looks up, for what is otherwise over too soon to come in between. */
+function held(t: TestContext, db: Database, by: string, meanwhile: () => Promise<unknown>, nth = 1) {
+  let times = 0
+  for (const name of ['one', 'transaction'] as const) {
+    const own = db[name] as (...given: unknown[]) => Promise<unknown>
+    t.mock.method(db, name, async (...given: unknown[]) => {
+      if (new Error().stack!.includes(by) && ++times === nth) await meanwhile()
+      return own.apply(db, given)
+    })
+  }
+  return () => times >= nth
+}
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+test('L2: a stop right after a word about it ends what begins anew as well', async (t) => {
+  for (const [title, first, state] of [
+    ['다 쓴 글', page('다 쓴 글', '글'), 'done'],
+    ['쓰는 글', [['wait', 20_000]], 'working']
+  ] as [string, Steps, string][])
+    await t.test(title, async (t) => {
+      const { ask, make, seen, db } = await room(t)
+      await make(title, first)
+      await seen.making(title, (making) => making.state === state)
+      const late: Steps = [
+        ['wait', 300],
+        ['quiet', ['write_issues', { issues: [{ title }] }]]
+      ]
+      // It is only just being called for when the stop comes. Whoever talks is called for first.
+      const calls = held(t, db, 'workFolder', () => pause(700), 2)
+      await ask([
+        ['quiet', ['tell', { title }]],
+        ['quiet', ['stop', { title }]],
+        ['desk', { [title]: late }],
+        ['say', '…']
+      ])
+      await seen.making(title, (making) => making.state === 'stopped')
+      await pause(1500)
+      assert.ok(calls())
+      assert.deepEqual(await db.rows(sql`SELECT title FROM issues`), [])
+    })
+})
+
+test('L2, L10: what is told to it before it has begun reaches the same one', async (t) => {
+  process.env.FIXTURE_FORK = 'slow'
+  t.after(() => delete process.env.FIXTURE_FORK)
+  const { ask, seen, cards, owner, project } = await room(t)
+  const title = '초안'
+  await ask([
+    ['quiet', ['make', { title, kind: 'document' }]],
+    ['quiet', ['tell', { title }]],
+    ['desk', { [title]: [['wait', 700], ...page(title, '멈춘 뒤에 쓴 글')] }],
+    ['say', '…']
+  ])
+  await pause(900)
+  await owner.api(project + '/companion', 'POST', { action: 'stop' })
+  await seen.making(title, ({ state }) => state === 'stopped')
+  await pause(1500)
+  assert.deepEqual(await cards(), [])
+})
+
+test('L3: a question that nobody waits for any more leaves the screen', async (t) => {
+  const { ask, make, tell, seen, news, origin, project, owner, base } = await room(t)
+  await make('정리', [['permit', 'rm -rf /']])
+  const old = await seen.until('the question', (f) => f.type === 'ask')
+  const { id } = seen.now('정리')!
+  const choices = ['금요일', '토요일']
+  await tell('정리', [['ask', { question: '언제로 할까요?', choices }]])
+  await seen.until('that it is gone', (f) => f.type === 'answered' && f.id === old.id && f.making === id)
+  await seen.until('the next question', (f) => f.type === 'ask' && f.title === '언제로 할까요?')
+  // Somebody who comes now sees only the one that waits, and so does Aibo.
+  const later = await watching(t, { origin, project, owner })
+  await later.until('the question', (f) => f.type === 'ask')
+  assert.deepEqual(
+    later.frames.filter((f) => f.type === 'ask').map(({ title }) => title),
+    ['언제로 할까요?']
+  )
+  assert.equal((await owner.api(base + '/assistant/asks')).length, 1)
+  const [now] = (await ask([['echo', 'being_made']])).text.split('\n').map((line) => JSON.parse(line))
+  assert.equal(now.waits_for_an_answer_to, '언제로 할까요?')
+  // What they say answers that one, and it goes on from there.
+  await tell('정리', [], '일요일이요.')
+  await seen.making('정리', ({ state, news }) => state === 'done' && news)
+  assert.match((await news()).result.text, /일요일이요/)
+})
+
+test('L9, K2: what was stopped and is wanted after all has a place where nothing else lies', async (t) => {
+  const { make, tell, seen, cards, owner, project, base } = await room(t)
+  const slow = (title: string): Steps => [['wait', 600], ...page(title, title + ' 글'), ['whole', 0]]
+  await make('첫째', [['wait', 20_000]])
+  const { place } = await seen.making('첫째')
+  await owner.api(project + '/companion', 'POST', { action: 'stop' })
+  await seen.making('첫째', ({ state }) => state === 'stopped')
+  await make('둘째', page('둘째', '글'))
+  // Its place was free, so the next one lies there.
+  assert.deepEqual((await seen.making('둘째', ({ place }) => place)).place, place)
+  await seen.making('둘째', ({ state }) => state === 'done')
+
+  for (const again of [
+    () => tell('첫째', slow('첫째')),
+    () => make('첫째', slow('첫째'), 'document', [['say', '<sketch title="첫째"># 밑그림</sketch>']])
+  ]) {
+    const from = seen.frames.length
+    await again()
+    const begun = seen.frames.slice(from).find((f) => f.making?.state === 'working')!
+    assert.ok(begun.making.place, 'it is seen where it will lie')
+    assert.notDeepEqual(begun.making.place, place)
+    await seen.until('it', () => seen.now('첫째')?.state === 'done')
+    const card = (await cards()).find(({ title }) => title === '첫째')!
+    assert.deepEqual([card.id, card.x], [begun.making.id, begun.making.place.x])
+    // The other one lies where it lay.
+    assert.equal((await cards()).filter(({ x }) => x === place!.x).length, 1)
+    // Taken back, there is nothing of it any more, and it is asked for once again.
+    const undo = seen.frames.findLast((frame) => frame.type === 'undo')!
+    await owner.api(base + '/assistant/undo/' + undo.id, 'POST', undefined, 204)
+    assert.deepEqual(
+      (await cards()).map(({ title }) => title),
+      ['둘째']
+    )
+  }
+  assert.ok(seen.frames.some((f) => f.type === 'laid' && f.sketch && f.text!.includes('밑그림')))
+})
+
+test('K2: what a person puts where something is being made is not covered by it', async (t) => {
+  const { make, seen, owner, project } = await room(t)
+  const mine = await owner.api(project + '/documents', 'POST', { title: '내 메모' })
+  const all = async () => owner.api(project + '/board') as Promise<(Region & { id: string })[]>
+  const cardOf = async (id: string) => (await all()).find((card) => card.id === id)!
+  for (const [title, kind, words] of [
+    ['보고서', 'document', page('보고서', '긴 글이에요. '.repeat(200))],
+    ['비교', 'view', [['say', '<view title="비교" width="700"><p>가와 나</p></view>']]]
+  ] as [string, string, Steps][]) {
+    await make(title, [['wait', 900], ...words], kind)
+    const { place, id } = await seen.making(title, ({ place }) => place)
+    const { x, y } = { x: place!.x + 60, y: place!.y + 40 }
+    await owner.api(project + '/board/' + mine.id, 'PUT', { ...(await cardOf(mine.id)), x, y })
+    await seen.making(title, ({ state }) => state === 'done')
+    const [note, made] = [await cardOf(mine.id), await cardOf(id)]
+    assert.deepEqual([note.x, note.y], [x, y], 'theirs stays where they put it')
+    const others = (await all()).filter((card) => card.id !== id)
+    assert.deepEqual(
+      others.filter((card) => covers(card, made)),
+      [],
+      title
+    )
+    // It is not far from where it was to be.
+    assert.ok(Math.abs(made.x - place!.x) + Math.abs(made.y - place!.y) < 2000, JSON.stringify(made))
+  }
+})
+
+test('L10: what they had not heard yet is not lost when they add something', async (t) => {
+  const { make, tell, seen, news, owner, project } = await room(t)
+  const issue = await owner.api(project + '/issues', 'POST', { title: '배포 준비' })
+  await make('할 일', [
+    ['quiet', ['open', { thing: 'DR-1' }]],
+    ['say', '담당자만 정해 주세요.']
+  ])
+  await seen.making('할 일', ({ news }) => news)
+  const from = seen.frames.length
+  await tell('할 일', [['whole', 0]])
+  await seen.until('the end', (f) => seen.frames.indexOf(f) >= from && f.making?.news)
+  const { frames, result } = await news()
+  assert.match(JSON.parse(result.text).whole, /may not have heard[^]*담당자만 정해 주세요/)
+  // They still get to see what they wanted to see.
+  const shown = frames.find(({ type }) => type === 'show')
+  assert.deepEqual([shown?.link.id, shown?.awaited], [issue.id, true])
+})
+
+test('L2: what is stopped before it has begun does not begin', async (t) => {
+  const { ask, seen, db, owner, project } = await room(t)
+  // The place on the canvas takes a moment, and right then they press stop.
+  const pressed = held(t, db, 'keepPlace', () =>
+    owner.api(project + '/companion', 'POST', { action: 'stop' })
+  )
+  await ask([
+    ['quiet', ['make', { title: '늦은 글', kind: 'document' }]],
+    ['desk', { '늦은 글': page('늦은 글', '글') }]
+  ])
+  assert.ok(pressed())
+  await pause(1000)
+  assert.equal(seen.now('늦은 글'), undefined)
 })

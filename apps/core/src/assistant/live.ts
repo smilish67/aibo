@@ -8,7 +8,7 @@ import type { AssistantLink } from '@aibo/protocol'
 import { language, tr, trIn, word, type Language } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { localDay, localTime, timeZone } from '../apps/clock.ts'
-import { goesAlong, wentAlong, type Told } from '../arcadia/along.ts'
+import { goesAlong, idsOf, wentAlong, type Told } from '../arcadia/along.ts'
 import { deeds } from '../arcadia/deeds.ts'
 import { noted } from '../arcadia/journal.ts'
 import { brief, followed, inFront, roomFor } from '../arcadia/note.ts'
@@ -172,6 +172,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
   /** What whoever makes something was given along. */
   const taken = new WeakMap<Entry, Told>()
   const tokens = new Map<string, Entry>()
+  /** Those that are just splitting off from a talk. */
+  const splitting = new Map<string, Promise<void>>()
   const undo = installUndo(ctx)
   const onHand = hands(ctx)
   const { tools, skills, lesson, list, shape } = toolbox(
@@ -212,6 +214,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     const voice = role === 'alone' ? { ...set, language: language() } : set
     const called = !!next?.apart?.called
     const identity = JSON.stringify([engine, who, voice.language, language(), place.folder, a.role])
+    // Whoever is called for twice in one breath is still one.
+    await splitting.get(scope)
     const existing = entries.get(scope)
     // Another voice or model counts from the next words on. What is going on ends as it began, and
     // whoever makes something finishes it.
@@ -290,10 +294,15 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     tokens.set(name(token), entry)
     confide(talk, entry)
     if (half && talk) {
+      let over!: () => void
+      splitting.set(scope, new Promise<void>((resolve) => (over = resolve)))
       const ready = await half.ready().then(
         () => true,
         () => false
       )
+      splitting.delete(scope)
+      // Whoever waits for it goes on once it stands among the others.
+      queueMicrotask(over)
       if (ready) {
         const { known, minded, glance, seen, read, pages } = talk
         Object.assign(entry, {
@@ -989,11 +998,11 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       voice.push(text)
     }
     /** What it says went into the thing. A name it was not given means nothing. */
-    const shaped: Told = { memories: [], corrected: [] }
+    const shaped: ReturnType<typeof idsOf> = { memories: [], corrected: [] }
     const by = (names: string) => {
       for (const [, of, n] of names.matchAll(/\b([mc])(\d+)\b/g)) {
         const list = of === 'm' ? 'memories' : 'corrected'
-        const id = taken.get(entry)?.[list][Number(n) - 1]
+        const id = taken.get(entry)?.[list][Number(n) - 1]?.id
         if (id && !shaped[list].includes(id)) shaped[list].push(id)
       }
     }
@@ -1286,7 +1295,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         ctx.app.log.warn({ worker: 'companion' }, 'Agent has not connected to Aibo tools')
       work.finish(state === 'done')
       // At a set time it isn't asked what it went by, so everything that went along counts.
-      const went = apart?.task ? { handed: true as const, ...taken.get(entry)! } : shaped
+      const went = apart?.task ? { handed: true as const, ...idsOf(taken.get(entry)!) } : shaped
       if (went.memories.length || went.corrected.length)
         for (const o of work.outputs)
           if (o.kind === 'document' || o.kind === 'card' || o.kind === 'issue')

@@ -376,6 +376,45 @@ test('M8: what the person says later brings only what is new, and adds to what w
   await until(async () => (await by(id)).memories.length === 2)
 })
 
+test('M1, M8: what is put right or forgotten reaches whoever is still making something', async (t) => {
+  const { taste, ask, make, seen, owner, vault, written, rewrite, idOf } = await room(t)
+  const first = await written('첫 문서', '달빛으로 갑니다.', '', '긴 머리말')
+  await rewrite(first, '달빛으로 갑니다.')
+  await taste('짧게', '짧게 쓴다.')
+  await taste('존댓말', '존댓말로 쓴다.')
+  await make('모임', page('모임', '글'))
+  await idOf('모임')
+  /** What it is told when the person says something about it once more. */
+  async function again() {
+    const [from, copy] = [seen.frames.length, join(root, randomUUID())]
+    await ask([
+      ['quiet', ['tell', { title: '모임' }]],
+      ['desk', { 모임: [['copy', copy]] }],
+      ['say', '…']
+    ])
+    await until(async () =>
+      seen.frames.slice(from).find((f) => f.type === 'making' && f.making.state === 'done')
+    )
+    return readFile(copy, 'utf8')
+  }
+  assert.doesNotMatch(await again(), /\[[mc]\d/, 'it knows all of it')
+
+  await owner.api(vault + '/note', 'PUT', { title: '짧게', body: '한 쪽을 넘기지 않는다.' })
+  const changed = await again()
+  assert.deepEqual(
+    lines(changed).map((line) => line.replace(/\d/, 'n')),
+    ['[mn] 짧게: 한 쪽을 넘기지 않는다.']
+  )
+  assert.match(changed, /has changed/)
+
+  await owner.api(vault + '/archive', 'POST', { title: '존댓말' })
+  await owner.api(vault + '/along/corrected', 'POST', { id: first, right: false })
+  const gone = await again()
+  assert.match(gone, /taken this back[^\n]*: m\d, c1\./)
+  assert.doesNotMatch(gone, /존댓말로 쓴다|긴 머리말|how the user wants such things/)
+  assert.doesNotMatch(await again(), /taken this back/)
+})
+
 test('M8: what went along is let go after ninety days', async (t) => {
   const { taste, actor, ctx, memory } = await room(t)
   const { memory: saved } = (await taste('짧게', '짧게 쓴다.'))!

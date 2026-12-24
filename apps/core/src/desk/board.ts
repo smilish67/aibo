@@ -92,7 +92,7 @@ function grown(payload: string) {
   return Math.max(660, 76 + map.branches.length * 210)
 }
 /** What is still being made has its place before it is there, and keeps it. */
-const kept = new Map<string, { project: string; at: Bounds }>()
+const kept = new Map<string, { project: string; at: Region }>()
 /** Without the place that is kept for `but`. */
 export async function occupied(tx: Query, actor: Actor, project: string, but?: string) {
   const rows = await tx.rows<Bounds & { growing: string | null }>(sql`SELECT b.x,b.y,b.width,b.height,
@@ -154,6 +154,13 @@ export function vacant(rows: Bounds[], size: Partial<Bounds>) {
 }
 /** The part of a canvas somebody has in front of them. */
 export type Region = { x: number; y: number; width: number; height: number }
+/** A free spot around the one it was to have. */
+function nearby(rows: Bounds[], at: Region, size: { width: number; height: number }): Bounds {
+  const [x, y] = [Math.max(at.x - size.width, 0), Math.max(at.y - size.height, 0)]
+  const [right, bottom] = [at.x + at.width + size.width, at.y + at.height + size.height]
+  const around = { x, y, width: right - x, height: bottom - y }
+  return { ...(within(rows, size, around) ?? vacant(rows, size)), ...size }
+}
 /** A free spot in there, from the top left on, if there is one that shows all of it. */
 export function within(
   rows: Bounds[],
@@ -216,10 +223,13 @@ export async function insertCard(
     const rows = await occupied(tx, actor, projectId, data.id)
     const promised = data.id ? kept.get(data.id)?.at : undefined
     // A page takes all the room that was kept for it, so that nothing moves when it arrives.
-    if (promised && data.cardType === 'material') [width, height] = [promised.width!, promised.height!]
-    const free: Partial<Bounds> = promised
-      ? grow(rows, promised, width ?? promised.width!, height ?? promised.height!)
-      : vacant(rows, data)
+    if (promised && data.cardType === 'material') ({ width, height } = promised)
+    const size = promised && { width: width ?? promised.width, height: height ?? promised.height }
+    let free: Partial<Bounds>
+    if (!promised || !size) free = vacant(rows, data)
+    // Somebody may have put something of theirs there meanwhile.
+    else if (rows.some((r) => covers(r, promised))) free = nearby(rows, promised, size)
+    else free = grow(rows, promised, size.width, size.height)
     x ??= free.x
     y ??= free.y
     // It may have to be a little smaller there. What has no size yet is given one later.

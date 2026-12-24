@@ -70,6 +70,56 @@ test('what breaks off is told as not whole, and a mark that never became one is 
   assert.equal(words.heard.said, 'Three is <viewed> as few')
 })
 
+test('L1: words about such marks are words, and nothing after them is lost or held back', () => {
+  for (const words of [
+    'In SVG the <view> element names a part of a drawing. You link to it.',
+    'A <document> is what they call it, and a <sketch> comes before it.',
+    'Write <by> or <view title> and go on, then <viewBox="0 0 1 1"> as well.',
+    'It is 3 <  4, and <documents> are many. a<b>c</b>'
+  ])
+    for (const size of [1, 4, words.length]) {
+      const { heard, reader } = listen()
+      for (let i = 0; i < words.length; i += size) reader.push(words.slice(i, i + size))
+      assert.equal(heard.said, words, 'nothing waits for the end')
+      reader.end()
+      assert.deepEqual([heard.said, heard.papers], [words, []])
+    }
+  // One whose name was forgotten stands on a line of its own.
+  const { heard, reader } = listen()
+  for (const piece of ['Here it is.\n<docu', 'ment>', '\n# Plan\n</document>']) reader.push(piece)
+  assert.deepEqual(heard.papers, [{ kind: 'document', title: '', text: '# Plan\n', whole: true }])
+})
+
+test('a document about prompts keeps the marks that stand in its examples', () => {
+  const text =
+    '# Prompt\n\nClose it with `</document>`.\n\n```xml\n<document>\n{{TEXT}}\n</document>\n```\n\nDone.\n'
+  // Somebody forgot to end the code. The end mark is still the end.
+  for (const body of [text, '# Prompt\n\n```sh\nls\n'])
+    for (const size of [1, 3, 400]) {
+      const { heard, reader } = listen()
+      const source = `<sketch title="Prompt"># \`<view>\` and <view> in SVG\n</sketch><document title="Prompt">${body}</document>\n<by>m1</by>There.`
+      for (let i = 0; i < source.length; i += size) reader.push(source.slice(i, i + size))
+      reader.end()
+      assert.deepEqual(
+        heard.papers.map(({ text, whole }) => [text, whole]),
+        [
+          ['# `<view>` and <view> in SVG\n', true],
+          [body, true]
+        ]
+      )
+      assert.equal(heard.said, '\nThere.')
+    }
+})
+
+test('the names of what shaped it are never said, even when their end is missing', () => {
+  for (const end of ['</by>', '</b', '']) {
+    const { heard, reader } = listen()
+    reader.push('It is ready.\n<by>m1, c2' + end)
+    reader.end()
+    assert.equal(heard.said, 'It is ready.\n')
+  }
+})
+
 test('a sketch ends where the real one begins', () => {
   for (const between of ['</sketch>\n', '']) {
     const source = `<sketch title="Plan"># What for${between}<document title="Plan">All of it</document>`

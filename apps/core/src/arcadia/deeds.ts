@@ -310,7 +310,7 @@ export function deeds(ctx: Context, a: Actor) {
     /** What was corrected in one thing, as far as that still counts. */
     correction: async (id: string) => {
       const made = await known(id)
-      if (made?.corrected) return { id, title: made.title, lines: made.corrected }
+      if (made?.corrected) return { id, kind: made.kind, title: made.title, lines: made.corrected }
     },
     /** The person did not mean it like that. */
     disown: (id: string) =>

@@ -1,5 +1,6 @@
 import type { AssistantLink } from '@aibo/protocol'
 import { tr } from '@aibo/words'
+import { sql } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { audience } from '../desk/access.ts'
 import { givePlace, keepPlace, type Region } from '../desk/board.ts'
@@ -57,7 +58,7 @@ export type MakingFrame =
 /** What one request of the person can do with all this. */
 export type Makings = {
   begin: (run: Running, wanted: { title: string; kind: Kind }, id: string) => Promise<Observation>
-  tell: (run: Running, title: string) => Observation
+  tell: (run: Running, title: string, id: string) => Promise<Observation>
   stop: (title?: string) => Observation
   /** Draws what it is going to be, for the person to look at until the real one is there. */
   sketch: (title: string) => { more: (text: string) => void; end: () => void } | undefined
@@ -247,6 +248,12 @@ export function installMakings(ctx: Context, parts: Parts) {
 
   function start(job: Job, words = task(job)) {
     const { a, p, conversation, scope, input } = job
+    // What it had asked, or had in hand, ends with the turn before.
+    for (const [asked, { type }] of job.open) {
+      const over: Progress = type === 'hand' ? { type, on: false } : { type: 'answered', id: asked }
+      looking.tell(conversation, { ...over, making: job.id })
+    }
+    job.open.clear()
     const id = job.id + '/' + ++job.turns
     const turn = job.turns
     const halt = (job.halt = new AbortController())
@@ -254,7 +261,6 @@ export function installMakings(ctx: Context, parts: Parts) {
     const current = () => jobs.get(job.id) === job && job.turns === turn
     Object.assign(job, { state: 'working', doing: undefined, over: undefined, news: undefined })
     delete job.stopped
-    delete job.awaited
     show(job)
     const watched = looking.begin(
       scope,
@@ -308,6 +314,7 @@ export function installMakings(ctx: Context, parts: Parts) {
         text: words,
         ...{ subject, blockIds, last, terminal, history, recall, asked, handed },
         ...{ signal, emit, reading, ask, feedback: playback },
+        stopped: () => !!job.stopped,
         apart: { conversation, held: [], making }
       })
       .then(async (outcome) => {
@@ -409,31 +416,75 @@ export function installMakings(ctx: Context, parts: Parts) {
     companion.clear(job.scope)
   }
 
-  /** The person said something about it. */
-  function hear(job: Job, run: Running, turn: string): Observation {
-    const { input, undoable, a } = run
-    const [before, was] = [job.input.text, job.state]
+  /** Somebody who presses stop, or clears the talk, no longer wants what is just being begun. Who only
+   * goes on talking still does. */
+  const calledBack = ({ input: { signal } }: Running) =>
+    signal.aborted && (signal.reason as Error | undefined)?.message !== 'next'
+  /** An undo, or the person, may have taken it off the canvas since. */
+  const lies = (p: string, card: string) =>
+    ctx.db.one(sql`SELECT b.id FROM board_cards b LEFT JOIN project_documents d ON d.card_id=b.id
+      WHERE b.id=${card} AND b.project_id=${p} AND b.removed_at IS NULL AND d.archived_at IS NULL`)
+
+  /** The person said something about it. `id` and `kind` are for the case that there is nothing of it any more. */
+  async function hear(
+    job: Job,
+    run: Running,
+    { turn, id, inView, kind = job.kind }: { turn: string; id: string; inView?: Region; kind?: Kind }
+  ): Promise<Observation> {
+    const { input, undoable, a, p } = run
     // Words about something that waits for an answer are the answer, and it goes on from there.
     const asked = [...job.open.values()].find((frame) => frame.type === 'ask')
     if (asked && said(a, asked.id, input.text)) return begun
+    const { news, awaited } = job
+    const size = going(job) || (job.card && (await lies(p, job.card))) ? undefined : room[kind]
+    // Stopped before it was there, or taken back. Its place may be somebody else's by now.
+    const place = size && (await keepPlace(ctx, a, p, id, size, inView))
+    if (calledBack(run)) {
+      givePlace(id)
+      return refused('Stopped.')
+    }
+    if (place) {
+      // Whoever still shows the one before puts it away.
+      delete job.news
+      show(job)
+      jobs.delete(job.id)
+      for (const old of ['card', 'sketch', 'begun', 'untold'] as const) delete job[old]
+      // They still want to see it once it is there.
+      if (awaited?.type === 'show' && 'id' in awaited.link && awaited.link.id === job.id)
+        job.awaited = { ...awaited, link: { ...awaited.link, id } }
+      Object.assign(job, { id, kind, place, since: Date.now() })
+    }
+    jobs.set(job.id, job)
+    const { state: was, input: before } = job
     Object.assign(job, { input, undoable, a, turn })
     if (was === 'waiting') {
-      job.input = { ...input, text: before + '\nUser: ' + input.text }
+      job.input = { ...input, text: before.text + '\nUser: ' + input.text }
       return begun
     }
+    const how = place
+      ? 'since you were at it. Nothing of it lies there now, so make all of it.'
+      : was === 'working'
+        ? 'while you were at it. Take it in and go on. What you had not finished writing is gone, so write that anew from the top.'
+        : was === 'done'
+          ? 'since you were at it. Change it, and leave the rest of it as it is.'
+          : 'since you broke off. Go on from there.'
+    const missed = news && scrub((news.plain as Answer).text)
     start(
       job,
       [
-        `App notice: the user has said something about “${job.title}” ` +
-          (was === 'working'
-            ? 'while you were at it. Take it in and go on. What you had not finished writing is gone, so write that anew from the top.'
-            : 'since you were at it. Change it, and leave the rest of it as it is.'),
+        `App notice: the user has said something about “${job.title}” ${how}`,
+        missed &&
+          worded(missed) &&
+          `They may not have heard what you said at the end: “${missed}” Say again what of it still counts.`,
         sinceThen(job)
-      ].join('\n')
+      ]
+        .filter(Boolean)
+        .join('\n')
     )
-    return begun
+    return place ? empty(job.title, job.kind) : begun
   }
   function halt(job: Job) {
+    delete job.awaited
     if (job.state === 'waiting') {
       Object.assign(job, { state: 'stopped', over: Date.now() })
       givePlace(job.id)
@@ -455,11 +506,15 @@ export function installMakings(ctx: Context, parts: Parts) {
     in: (conversation: string, turn: string, inView?: Region): Makings => ({
       async begin(run, wanted, id) {
         const known = titled(conversation, wanted.title)
-        if (known) return hear(known, run, turn)
+        if (known) return hear(known, run, { turn, id, inView, kind: wanted.kind })
         const { a, p, input, undoable } = run
         const card = await already(run, wanted)
         const size = card ? undefined : room[wanted.kind]
         const place = size && (await keepPlace(ctx, a, p, id, size, inView))
+        if (calledBack(run)) {
+          givePlace(id)
+          return refused('Stopped.')
+        }
         const job: Job = {
           ...wanted,
           ...{ id, wanted: wanted.title, turn, card, place, a, p, input, undoable, conversation },
@@ -476,10 +531,10 @@ export function installMakings(ctx: Context, parts: Parts) {
         else show(job)
         return place ? empty(wanted.title, wanted.kind) : begun
       },
-      tell(run, title) {
+      async tell(run, title, id) {
         const all = of(conversation)
         const job = titled(conversation, title) ?? (all.length === 1 ? all[0] : undefined)
-        if (job) return hear(job, run, turn)
+        if (job) return hear(job, run, { turn, id, inView })
         return refused(
           all.length
             ? `Nothing of this name is being made. There is ${listed(all)}.`
@@ -571,6 +626,7 @@ export function installMakings(ctx: Context, parts: Parts) {
           delete job.telling
           if (!told || job.news !== news) return
           delete job.news
+          delete job.awaited
           const { text } = news.plain as Answer
           const what = job.state === 'failed' ? 'You could not finish' : 'You finished'
           companion.note(

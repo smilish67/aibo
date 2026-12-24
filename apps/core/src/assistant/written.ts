@@ -14,80 +14,110 @@ type Reader = {
   by?: (names: string) => void
 }
 
-const start = /<(document|view|sketch|by)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*>/
-const papers = ['<document', '<view']
-const marks = [...papers, '<sketch', '<by>']
+const pair = `\\s+[a-z]+\\s*=\\s*(?:"[^"\\n]*"|'[^'\\n]*')`
+const start = RegExp(`^<(document|view|sketch)((?:${pair})*)\\s*>`)
+/** What may still become such a mark with the next piece. */
+const unfinished = RegExp(
+  `^<(?:document|view|sketch)(?:${pair})*(?:\\s+(?:[a-z]+\\s*(?:=\\s*(?:"[^"\\n]*|'[^'\\n]*)?)?)?)?$`
+)
+const names = /^<(by)>([^<]{0,300})<\/by>/
+const marks = ['<document', '<view', '<sketch', '<by>']
+const longest = 600
 
-/** How much at the end of a text may be the beginning of a mark. */
-function tail(text: string, mark: string) {
-  for (let n = Math.min(mark.length - 1, text.length); n > 0; n--)
-    if (text.endsWith(mark.slice(0, n))) return n
-  return 0
-}
 const attribute = (all: string, name: string) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`)
     .exec(all)
     ?.slice(1)
     .find((value) => value !== undefined)
 
+/** Whether an end mark after this text belongs to an example in it. A document about prompts or pages
+ * shows such marks itself. */
+function quoted(text: string, kind: string) {
+  const line = text.slice(text.lastIndexOf('\n') + 1)
+  if (line.split('`').length % 2 === 0) return true
+  const fenced = text.split(/^[ \t]*(?:```|~~~).*$/m)
+  const open = fenced.length % 2 === 0 ? fenced.at(-1)! : ''
+  return open.split('<' + kind).length > open.split(`</${kind}>`).length
+}
+
 /** Tells what is written from what is said, while both arrive in pieces. */
 export function written(on: Reader) {
   let buffer = ''
-  let inside: Paper['kind'] | 'by' | undefined
-  /** Nothing of the paper itself has come yet. */
-  let blank = false
-  function pass(to: (text: string) => void, length: number) {
-    if (length > 0) to(buffer.slice(0, length))
-    buffer = buffer.slice(Math.max(length, 0))
+  let inside: Paper['kind'] | undefined
+  /** All of it since the last mark that is no longer in the buffer. */
+  let before = ''
+  function pass(length: number) {
+    const text = buffer.slice(0, length)
+    if (!text) return
+    before += text
+    buffer = buffer.slice(length)
+    if (inside) on.more(text)
+    else on.said(text)
+  }
+  function close(whole: boolean) {
+    inside = undefined
+    before = ''
+    on.end(whole)
+  }
+  /** What a `<` begins: a mark, perhaps one, or nothing but words. People talk about `<view>` and
+   * `<document>` as well, so a mark has a title, or stands on a line of its own. */
+  function begins(at: number) {
+    const rest = buffer.slice(at)
+    const mark = names.exec(rest) ?? start.exec(rest)
+    if (!mark) {
+      const open = /^<by>[^<]{0,300}(?:<\/?b?y?)?$/.test(rest) || unfinished.test(rest)
+      return (open && rest.length < longest) || marks.some((whole) => whole.startsWith(rest))
+        ? 'perhaps'
+        : undefined
+    }
+    if (mark[1] === 'by' || attribute(mark[2], 'title')) return mark
+    if (/[^\n]*$/.exec(before + buffer.slice(0, at))![0].trim()) return
+    const [next] = /[^ \t]/.exec(rest.slice(mark[0].length)) ?? []
+    return !next ? 'perhaps' : '\n#<'.includes(next) ? mark : undefined
+  }
+  /** Where the next mark stands. Without `mark` or `ends`, more has to come to tell. */
+  function next(): { at: number; mark?: RegExpExecArray; ends?: true } {
+    for (let at = buffer.indexOf('<'); at >= 0; at = buffer.indexOf('<', at + 1)) {
+      const end = `</${inside}>`
+      const rest = buffer.slice(at)
+      if (inside && end.startsWith(rest.slice(0, end.length))) {
+        if (rest.length < end.length) return { at }
+        if (inside === 'view' || !quoted(before + buffer.slice(0, at), inside)) return { at, ends: true }
+      }
+      // The real one ends its sketch, also when somebody forgot to.
+      if (inside && inside !== 'sketch') continue
+      const mark = begins(at)
+      if (mark === 'perhaps') return { at }
+      if (mark && (!inside || ['document', 'view'].includes(mark[1]))) return { at, mark }
+    }
+    return { at: buffer.length }
   }
   function read() {
     for (;;) {
-      if (inside === 'by') {
-        const at = buffer.indexOf('</by>')
-        if (at < 0) return
-        on.by?.(buffer.slice(0, at))
-        buffer = buffer.slice(at + '</by>'.length)
-        inside = undefined
+      // Nothing of the paper itself has come yet.
+      if (inside && !before) buffer = buffer.trimStart()
+      const { at, mark, ends } = next()
+      pass(at)
+      if (ends) {
+        buffer = buffer.slice(`</${inside}>`.length)
+        close(true)
         continue
       }
-      if (inside) {
-        if (blank) buffer = buffer.trimStart()
-        blank &&= !buffer
-        const mark = `</${inside}>`
-        // The real one ends its sketch, also when somebody forgot to.
-        const ends = inside === 'sketch' ? [mark, ...papers] : [mark]
-        const [found] = ends
-          .map((end) => ({ end, at: buffer.indexOf(end) }))
-          .filter(({ at }) => at >= 0)
-          .sort((x, y) => x.at - y.at)
-        if (!found)
-          return pass(on.more, buffer.length - Math.max(...ends.map((end) => tail(buffer, end))))
-        pass(on.more, found.at)
-        if (found.end === mark) buffer = buffer.slice(mark.length)
-        inside = undefined
-        on.end(found.end === mark)
+      if (!mark) return
+      if (inside) close(false)
+      buffer = buffer.slice(mark[0].length)
+      if (mark[1] === 'by') {
+        on.by?.(mark[2])
         continue
       }
-      const found = start.exec(buffer)
-      if (found) {
-        pass(on.said, found.index)
-        buffer = buffer.slice(found[0].length)
-        inside = found[1] as Paper['kind'] | 'by'
-        if (inside === 'by') continue
-        blank = true
-        const width = Number(attribute(found[2], 'width'))
-        on.begin({
-          kind: inside,
-          title: attribute(found[2], 'title')?.trim() ?? '',
-          ...(width ? { width } : {})
-        })
-        continue
-      }
-      const open = marks.map((mark) => buffer.indexOf(mark)).filter((at) => at >= 0)
-      const held = open.length
-        ? Math.min(...open)
-        : buffer.length - Math.max(...marks.map((m) => tail(buffer, m)))
-      return pass(on.said, held)
+      inside = mark[1] as Paper['kind']
+      before = ''
+      const width = Number(attribute(mark[2], 'width'))
+      on.begin({
+        kind: inside,
+        title: attribute(mark[2], 'title')?.trim() ?? '',
+        ...(width ? { width } : {})
+      })
     }
   }
   return {
@@ -97,13 +127,10 @@ export function written(on: Reader) {
     },
     /** Nothing more comes. */
     end() {
-      const left = buffer
+      // Names are no words, even where their end is missing.
+      if (inside || !/^<by>[\s,]*(?:[mc]\d+[\s,]*)*(?:<\/?b?y?)?$/.test(buffer)) pass(buffer.length)
       buffer = ''
-      if (!inside) return left && on.said(left)
-      if (inside === 'by') return void (inside = undefined)
-      if (left) on.more(left)
-      inside = undefined
-      on.end(false)
+      if (inside) close(false)
     }
   }
 }
