@@ -36,6 +36,7 @@ export const zh: Words = {
   '[hidden]': '[已隐藏]',
   "{agentLabel} · check that it's installed": '{agentLabel} · 需要确认安装',
   '{count} {count/document links/documents link} here': '指向此处的文档 {count}',
+  '{count} {count/file is/files are} in the project now.': '现在已有 {count} 个文件进入项目。',
   '{count} {count/reply/replies}': '{count} 条回复',
   '{count} {count/step/steps}': '过程 {count}',
   '{count} {count/step/steps} taken': '工作过程 {count}',
@@ -341,6 +342,9 @@ export const zh: Words = {
   'Bring forward': '上移一层',
   'Bring in': '导入',
   'Bring in the work of a session': '合并会话的成果',
+  'Bring into the project': '合并到项目',
+  'Bring the work of the session “{title}” into the project and settle what is in the way.':
+    '把会话“{title}”的工作合并到项目中，并解决遇到的阻碍。',
   'Bring to front': '置于顶层',
   'Bringing in the work': '合并成果',
   'British pound': '英镑',
@@ -1322,6 +1326,7 @@ export const zh: Words = {
   'Leave full screen': '退出全屏',
   'Leave it empty and Aibo makes a folder for it.': '留空则由 Aibo 创建专用文件夹。',
   'Leave it empty to have one made.': '留空则自动生成。',
+  'Leave it to Aibo': '交给 Aibo',
   'Leave only a link on the canvas': '只在画布上留下链接',
   'Leave out {name}': '移除 {name}',
   'Leave out sensitive details, links and mentions of other people, and ask again.':
@@ -1612,6 +1617,7 @@ export const zh: Words = {
   'Not connected to your PC': '没有连接到 PC',
   'Not connected to your PC.': '没有连接到 PC。',
   "Not deleted, because a document isn't saved yet.": '有文档尚未保存，因此没有删除。',
+  'Not everything in the copy is committed yet.': '副本中还有未提交的内容。',
   'Not handled': '未处理',
   'Not here any more: {name}': '已不存在：{name}',
   'Not saved': '保存失败',
@@ -1682,6 +1688,7 @@ export const zh: Words = {
     '目前只有你能看到{source}。也让其他人看到吗？',
   Open: '打开',
   'Open {host}': '打开 {host}',
+  'Open {key}': '打开 {key}',
   'Open {name}': '打开{name}',
   'Open {part} on the Home Screen': '打开主屏幕上的 {part}',
   'Open a file as a tab': '以标签页打开文件',
@@ -2178,6 +2185,7 @@ export const zh: Words = {
   'Solid§line': '实线',
   "Some blocks couldn't be brought in.": '部分内容块没能导入。',
   'Some content is not on the canvas.': '部分内容没有显示在画布上。',
+  'Something in its copy is not in the project yet': '副本中还有未进入项目的内容',
   "Something isn't saved yet. Save the document and try again.": '有内容尚未保存，请保存文档后重试。',
   "Something private is in it, so it isn't kept here.": '其中有私密内容，所以没有留在这里。',
   'Something went wrong and it stopped': '出现问题，已停止',
@@ -2379,6 +2387,8 @@ export const zh: Words = {
   'The phone shows you how.': '方法会显示在手机屏幕上。',
   'the picture': '图片',
   "The project {projectName} doesn't take requests.": '项目 {projectName} 未启用提交功能。',
+  'The project changed in the same places in the meantime.': '在此期间，项目的相同位置发生了变化。',
+  'The project folder is on another branch now.': '项目文件夹现在位于另一个分支。',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     '项目主页和文档共享，文件、标签页和会话在这里单独管理。',
   'The request has expired.': '请求已过期。',
@@ -2387,6 +2397,7 @@ export const zh: Words = {
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     '运行命令前的检查机制没有工作，所以停下了。',
   'The server needs to be set up for Google.': '服务器需要设置 Google 连接。',
+  'The session is still working. Try again when it has stopped.': '会话仍在工作。请在它停下后再试。',
   "The session of this request can't be opened any more.": '此请求的会话已无法打开。',
   'The settings were changed somewhere else. Save as a new character, or undo your edits and start again.':
     '设置已在别处更改。请另存为新角色，或撤销编辑后重新开始。',
@@ -2404,6 +2415,8 @@ export const zh: Words = {
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '语音服务尚未就绪。没有声音也可以使用对话和表情。',
   'The window ‘{cut}’.': '窗口“{cut}”。',
+  "The work couldn't be brought in.": '无法合并这些工作。',
+  'The work is not in the project any more.': '这些工作已不在项目中。',
   "The worker isn't ready. Check the port and that it is running.":
     '语音服务尚未就绪，请检查端口和运行状态。',
   'The workspace owner can change the settings.': '工作区所有者可以更改设置。',
@@ -2418,6 +2431,7 @@ export const zh: Words = {
   'There is no such function.': '没有这个功能。',
   'There is nobody else in the workspace.': '没有其他工作区成员。',
   'There is nothing to bring in.': '没有可导入的内容。',
+  'There is nothing to bring into the project.': '没有可合并到项目的内容。',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     '此标签页的临时存储空间不足，保存完成前请不要关闭窗口。',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
@@ -2496,6 +2510,7 @@ export const zh: Words = {
   'This sends card details': '将发送银行卡信息',
   "This server can't check models.": '此服务器无法使用模型检查。',
   'This session has ended.': '该会话已结束。',
+  'This session has no copy of its own.': '此会话没有自己的副本。',
   'this spot': '此处',
   'This text is only kept in this window. Reloading loses it.': '此内容仅保留在当前窗口，刷新后会消失。',
   'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
@@ -2719,6 +2734,7 @@ export const zh: Words = {
   'Worker runs · {title}': '工作进程运行 · {title}',
   Working: '工作中',
   'Working…': '处理中…',
+  'Works in a copy of its own ({branch})': '在自己的副本中工作（{branch}）',
   Workspace: '工作区',
   'Wrap lines': '自动换行',
   'Write “{words}” in {name}': '在{name}中输入“{words}”',
@@ -2764,6 +2780,7 @@ export const zh: Words = {
   "You can't see the original reply.": '无法查看原回复。',
   "You don't have access.": '没有权限。',
   'You follow this issue.': '已订阅事项。',
+  'You have changes in these files that are not committed.': '这些文件中有你尚未提交的更改。',
   'You left the conversation.': '已离开对话。',
   'You may not attach files.': '没有添加附件的权限。',
   'You need the Tailscale app, which links your phone and this PC.':

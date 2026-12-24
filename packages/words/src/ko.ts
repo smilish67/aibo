@@ -36,6 +36,7 @@ export const ko: Words = {
   '[hidden]': '[가림]',
   "{agentLabel} · check that it's installed": '{agentLabel} · 설치 확인 필요',
   '{count} {count/document links/documents link} here': '여기를 가리키는 문서 {count}',
+  '{count} {count/file is/files are} in the project now.': '파일 {count}개를 프로젝트로 가져왔어요.',
   '{count} {count/reply/replies}': '답글 {count}',
   '{count} {count/step/steps}': '과정 {count}',
   '{count} {count/step/steps} taken': '작업 과정 {count}',
@@ -347,6 +348,9 @@ export const ko: Words = {
   'Bring forward': '앞으로',
   'Bring in': '가져오기',
   'Bring in the work of a session': '세션의 작업 가져오기',
+  'Bring into the project': '프로젝트로 가져오기',
+  'Bring the work of the session “{title}” into the project and settle what is in the way.':
+    '“{title}” 세션의 작업을 프로젝트로 가져오고, 걸리는 것은 정리해 줘.',
   'Bring to front': '맨 앞으로',
   'Bringing in the work': '작업 가져오기',
   'British pound': '영국 파운드',
@@ -1364,6 +1368,7 @@ export const ko: Words = {
   'Leave full screen': '전체 화면 종료',
   'Leave it empty and Aibo makes a folder for it.': '비워 두면 아이보가 전용 폴더를 만들어요.',
   'Leave it empty to have one made.': '비워 두면 자동으로 생성돼요.',
+  'Leave it to Aibo': '아이보에게 맡기기',
   'Leave only a link on the canvas': '링크만 캔버스에 남기기',
   'Leave out {name}': '{name} 빼기',
   'Leave out sensitive details, links and mentions of other people, and ask again.':
@@ -1656,6 +1661,7 @@ export const ko: Words = {
   'Not connected to your PC': 'PC와 연결되지 않았어요',
   'Not connected to your PC.': 'PC와 연결되지 않았어요.',
   "Not deleted, because a document isn't saved yet.": '저장하지 못한 문서가 있어 삭제하지 않았어요.',
+  'Not everything in the copy is committed yet.': '복사본에 아직 커밋하지 않은 것이 있어요.',
   'Not handled': '미처리',
   'Not here any more: {name}': '이제 없는 항목: {name}',
   'Not saved': '저장 실패',
@@ -1728,6 +1734,7 @@ export const ko: Words = {
     '지금은 본인만 볼 수 있어요: {source}. 다른 사람도 보게 할까요?',
   Open: '열기',
   'Open {host}': '{host} 열기',
+  'Open {key}': '{key} 열기',
   'Open {name}': '{name} 열기',
   'Open {part} on the Home Screen': '홈 화면의 {part}를 여세요',
   'Open a file as a tab': '파일을 탭으로 열기',
@@ -2231,6 +2238,7 @@ export const ko: Words = {
   'Solid§line': '실선',
   "Some blocks couldn't be brought in.": '일부 블록을 가져오지 못했어요.',
   'Some content is not on the canvas.': '일부 내용은 캔버스에 표시되지 않아요.',
+  'Something in its copy is not in the project yet': '복사본에 아직 프로젝트에 없는 것이 있어요',
   "Something isn't saved yet. Save the document and try again.":
     '저장하지 못한 내용이 있어요. 문서를 저장한 뒤 다시 시도하세요.',
   "Something private is in it, so it isn't kept here.": '비공개 내용이 있어서 여기에는 남기지 않았어요.',
@@ -2439,6 +2447,8 @@ export const ko: Words = {
   'the picture': '그림',
   "The project {projectName} doesn't take requests.":
     '{projectName} 프로젝트에서 접수를 사용하지 않아요.',
+  'The project changed in the same places in the meantime.': '그사이에 프로젝트의 같은 곳이 바뀌었어요.',
+  'The project folder is on another branch now.': '프로젝트 폴더가 지금은 다른 브랜치에 있어요.',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     '프로젝트 홈과 문서는 공유해요. 파일과 탭, 세션은 여기서 따로 관리해요.',
   'The request has expired.': '요청이 만료됐어요.',
@@ -2447,6 +2457,8 @@ export const ko: Words = {
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     '명령을 실행하기 전에 확인하는 장치가 동작하지 않아 멈췄어요.',
   'The server needs to be set up for Google.': '서버에 Google 연결 설정이 필요해요.',
+  'The session is still working. Try again when it has stopped.':
+    '세션이 아직 작업 중이에요. 멈춘 뒤에 다시 해 주세요.',
   "The session of this request can't be opened any more.": '이 요청의 세션을 더 이상 열 수 없어요.',
   'The settings were changed somewhere else. Save as a new character, or undo your edits and start again.':
     '다른 곳에서 설정을 변경했어요. 새 캐릭터로 저장하거나 편집을 되돌리고 다시 시작하세요.',
@@ -2464,6 +2476,8 @@ export const ko: Words = {
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '음성 서비스가 준비되지 않았어요. 음성 없이도 대화와 표정 설정을 사용할 수 있어요.',
   'The window ‘{cut}’.': '‘{cut}’ 창이에요.',
+  "The work couldn't be brought in.": '작업을 가져오지 못했어요.',
+  'The work is not in the project any more.': '이 작업은 이제 프로젝트에 없어요.',
   "The worker isn't ready. Check the port and that it is running.":
     '워커가 준비되지 않았어요. 포트와 실행 상태를 확인하세요.',
   'The workspace owner can change the settings.': '워크스페이스 소유자가 설정을 변경할 수 있어요.',
@@ -2479,6 +2493,7 @@ export const ko: Words = {
   'There is no such function.': '없는 기능이에요.',
   'There is nobody else in the workspace.': '다른 워크스페이스 멤버가 없어요.',
   'There is nothing to bring in.': '가져올 내용이 없어요.',
+  'There is nothing to bring into the project.': '프로젝트에 가져올 것이 없어요.',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     '이 탭에 임시 보관할 공간이 부족해요. 저장 전까지 창을 열어 두세요.',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
@@ -2562,6 +2577,7 @@ export const ko: Words = {
   'This sends card details': '카드 정보를 보내요',
   "This server can't check models.": '이 서버에서는 모델 검사를 사용할 수 없어요.',
   'This session has ended.': '이미 끝난 세션이에요.',
+  'This session has no copy of its own.': '이 세션에는 따로 된 복사본이 없어요.',
   'this spot': '이 자리',
   'This text is only kept in this window. Reloading loses it.':
     '이 글은 이 창에서만 보관돼요. 새로고침하면 사라져요.',
@@ -2789,6 +2805,7 @@ export const ko: Words = {
   'Worker runs · {title}': '워커 실행 · {title}',
   Working: '일하는 중',
   'Working…': '처리 중…',
+  'Works in a copy of its own ({branch})': '자기 복사본에서 작업해요 ({branch})',
   Workspace: '워크스페이스',
   'Wrap lines': '자동 줄바꿈',
   'Write “{words}” in {name}': '{name}에 “{words}” 쓰기',
@@ -2834,6 +2851,7 @@ export const ko: Words = {
   "You can't see the original reply.": '원래 답글을 볼 수 없어요.',
   "You don't have access.": '권한이 없어요.',
   'You follow this issue.': '이슈를 구독해요.',
+  'You have changes in these files that are not committed.': '이 파일들에 커밋하지 않은 변경이 있어요.',
   'You left the conversation.': '대화에서 나왔어요.',
   'You may not attach files.': '첨부 권한이 없어요.',
   'You need the Tailscale app, which links your phone and this PC.':

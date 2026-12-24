@@ -165,8 +165,8 @@ function Shell(props: ShellProps) {
   const [sights, update] = useState<Record<string, string>>({})
   const key = useRef(0)
   const writable = workspace.role !== 'guest'
-  const notify: Host['notify'] = (text, undo) => {
-    if (undo) offerUndo({ text, action: undo, label: tr('Undo') })
+  const notify: Host['notify'] = (text, act, label = tr('Undo')) => {
+    if (act) offerUndo({ text, action: act, label })
     else queue(text)
   }
   useEffect(() => {

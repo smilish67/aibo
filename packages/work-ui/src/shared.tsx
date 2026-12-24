@@ -10,6 +10,8 @@ export type Props = WorkViewProps & {
   ) => void
   onFocusChange?: (id?: string) => void
   onSubjectProjectChange?: (projectId?: string) => void
+  /** Shows who is at an issue: `brief` in its row or card, in full inside the opened issue. */
+  atWork?: (issueId: string, brief?: boolean) => ReactNode
 }
 export type Person = { id: string; name: string }
 export const base = (p: Props) => '/api/workspaces/' + p.workspaceId

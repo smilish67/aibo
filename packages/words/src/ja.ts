@@ -36,6 +36,8 @@ export const ja: Words = {
   '[hidden]': '[非表示]',
   "{agentLabel} · check that it's installed": '{agentLabel} · インストールの確認が必要',
   '{count} {count/document links/documents link} here': 'ここにリンクする文書 {count}',
+  '{count} {count/file is/files are} in the project now.':
+    '{count} 件のファイルがプロジェクトに入りました。',
   '{count} {count/reply/replies}': '返信 {count}',
   '{count} {count/step/steps}': '過程 {count}',
   '{count} {count/step/steps} taken': '作業の過程 {count}',
@@ -346,6 +348,9 @@ export const ja: Words = {
   'Bring forward': '前面へ',
   'Bring in': '取り込む',
   'Bring in the work of a session': 'セッションの作業を取り込む',
+  'Bring into the project': 'プロジェクトに取り込む',
+  'Bring the work of the session “{title}” into the project and settle what is in the way.':
+    'セッション「{title}」の作業をプロジェクトに取り込んで、妨げになっているものを解決して。',
   'Bring to front': '最前面へ',
   'Bringing in the work': '作業を取り込む',
   'British pound': '英ポンド',
@@ -1370,6 +1375,7 @@ export const ja: Words = {
   'Leave full screen': '全画面を終了',
   'Leave it empty and Aibo makes a folder for it.': '空のままにすると、Aiboが専用フォルダーを作ります。',
   'Leave it empty to have one made.': '空のままにすると自動で作られます。',
+  'Leave it to Aibo': 'Aiboに任せる',
   'Leave only a link on the canvas': 'キャンバスにリンクだけ残す',
   'Leave out {name}': '{name}を外す',
   'Leave out sensitive details, links and mentions of other people, and ask again.':
@@ -1664,6 +1670,7 @@ export const ja: Words = {
   'Not connected to your PC.': 'PCにつながっていません。',
   "Not deleted, because a document isn't saved yet.":
     '保存できていない文書があるため、削除しませんでした。',
+  'Not everything in the copy is committed yet.': 'コピーにまだコミットしていないものがあります。',
   'Not handled': '未処理',
   'Not here any more: {name}': 'もうない項目: {name}',
   'Not saved': '保存失敗',
@@ -1736,6 +1743,7 @@ export const ja: Words = {
     '{source}は今あなただけが見られます。ほかの人にも見せますか？',
   Open: '開く',
   'Open {host}': '{host}を開く',
+  'Open {key}': '{key} を開く',
   'Open {name}': '{name}を開く',
   'Open {part} on the Home Screen': 'ホーム画面の{part}を開く',
   'Open a file as a tab': 'ファイルをタブで開く',
@@ -2241,6 +2249,7 @@ export const ja: Words = {
   'Solid§line': '実線',
   "Some blocks couldn't be brought in.": '一部のブロックを取り込めませんでした。',
   'Some content is not on the canvas.': '一部の内容はキャンバスに表示されません。',
+  'Something in its copy is not in the project yet': 'コピーにまだプロジェクトにないものがあります',
   "Something isn't saved yet. Save the document and try again.":
     '保存できていない内容があります。文書を保存してから、もう一度お試しください。',
   "Something private is in it, so it isn't kept here.":
@@ -2450,6 +2459,9 @@ export const ja: Words = {
   'the picture': '画像',
   "The project {projectName} doesn't take requests.":
     'プロジェクト{projectName}では受付を使っていません。',
+  'The project changed in the same places in the meantime.':
+    'その間にプロジェクトの同じ箇所が変わりました。',
+  'The project folder is on another branch now.': 'プロジェクトフォルダーは今、別のブランチにあります。',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     'プロジェクトのホームと文書は共有します。ファイル、タブ、セッションはここで別に管理します。',
   'The request has expired.': '依頼の期限が切れました。',
@@ -2458,6 +2470,8 @@ export const ja: Words = {
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     'コマンドを実行する前に確認する仕組みが動かないため、止めました。',
   'The server needs to be set up for Google.': 'サーバーにGoogle接続の設定が必要です。',
+  'The session is still working. Try again when it has stopped.':
+    'セッションはまだ作業中です。止まってからもう一度お試しください。',
   "The session of this request can't be opened any more.": 'この依頼のセッションは、もう開けません。',
   'The settings were changed somewhere else. Save as a new character, or undo your edits and start again.':
     '別の場所で設定が変わりました。新しいキャラクターとして保存するか、編集を元に戻してやり直してください。',
@@ -2476,6 +2490,8 @@ export const ja: Words = {
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '音声サービスの準備ができていません。声がなくても会話と表情は使えます。',
   'The window ‘{cut}’.': '「{cut}」のウィンドウです。',
+  "The work couldn't be brought in.": '作業を取り込めませんでした。',
+  'The work is not in the project any more.': 'この作業はもうプロジェクトにありません。',
   "The worker isn't ready. Check the port and that it is running.":
     'ワーカーの準備ができていません。ポートと動作状態を確認してください。',
   'The workspace owner can change the settings.': 'ワークスペースの所有者が設定を変更できます。',
@@ -2492,6 +2508,7 @@ export const ja: Words = {
   'There is no such function.': 'その機能はありません。',
   'There is nobody else in the workspace.': 'ほかのワークスペースメンバーがいません。',
   'There is nothing to bring in.': '取り込む内容がありません。',
+  'There is nothing to bring into the project.': 'プロジェクトに取り込むものはありません。',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     'このタブに一時保管する空き容量が足りません。保存されるまでウィンドウを開いておいてください。',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
@@ -2578,6 +2595,7 @@ export const ja: Words = {
   'This sends card details': 'カード情報を送ります',
   "This server can't check models.": 'このサーバーではモデルの検査を使えません。',
   'This session has ended.': 'もう終わったセッションです。',
+  'This session has no copy of its own.': 'このセッションには専用のコピーがありません。',
   'this spot': 'この場所',
   'This text is only kept in this window. Reloading loses it.':
     'この文章はこのウィンドウにだけ残ります。再読み込みすると消えます。',
@@ -2809,6 +2827,7 @@ export const ja: Words = {
   'Worker runs · {title}': 'ワーカー実行 · {title}',
   Working: '作業中',
   'Working…': '処理中…',
+  'Works in a copy of its own ({branch})': '専用のコピーで作業中（{branch}）',
   Workspace: 'ワークスペース',
   'Wrap lines': '折り返す',
   'Write “{words}” in {name}': '{name}に「{words}」と書く',
@@ -2856,6 +2875,8 @@ export const ja: Words = {
   "You can't see the original reply.": '元の返信を表示できません。',
   "You don't have access.": '権限がありません。',
   'You follow this issue.': '課題を購読しています。',
+  'You have changes in these files that are not committed.':
+    'これらのファイルにコミットしていない変更があります。',
   'You left the conversation.': '会話から抜けました。',
   'You may not attach files.': '添付の権限がありません。',
   'You need the Tailscale app, which links your phone and this PC.':

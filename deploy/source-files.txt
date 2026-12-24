@@ -813,6 +813,7 @@ tests/acceptance/desktop/agent-attention.test.mjs
 tests/acceptance/desktop/areas.test.mjs
 tests/acceptance/desktop/artifact.test.mjs
 tests/acceptance/desktop/assistant-terminal.test.mjs
+tests/acceptance/desktop/at-work.test.mjs
 tests/acceptance/desktop/brain-setup.test.mjs
 tests/acceptance/desktop/companion-files.test.mjs
 tests/acceptance/desktop/companion.test.mjs
