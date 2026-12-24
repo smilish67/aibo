@@ -1,4 +1,5 @@
 import type { BoardCard, CardType } from '@aibo/protocol'
+import { isGlass } from '../src/cards.ts'
 import {
   serializeXYWH,
   BlockSchemaExtension,
@@ -26,6 +27,9 @@ type CardProps = GfxCompatibleProps & {
 }
 export abstract class CardModel extends GfxBlockElementModel<CardProps> {
   abstract readonly kind: CardType
+  get glass() {
+    return isGlass(this.card)
+  }
   get card(): BoardCard {
     const { cardId, content, revision, width, height } = this.props
     return {
@@ -98,6 +102,9 @@ export function geometry(card: BoardCard) {
 export function children(store: Store) {
   return store.root?.children.filter((model): model is CardModel => model instanceof CardModel) ?? []
 }
+
+/** What the board tells of as its cards. */
+export const realCards = (store: Store) => children(store).filter((model) => !model.glass)
 
 export function reconcile(store: Store, cards: BoardCard[]) {
   const keep = new Set(cards.map(key))

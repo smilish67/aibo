@@ -8,7 +8,18 @@ import {
   literal
 } from '#blocksuite'
 import { tr } from '@aibo/words'
-import { details, field, labels, research, sources, windowKind, type Source } from '../src/cards.ts'
+import {
+  details,
+  field,
+  isGlass,
+  labels,
+  making,
+  research,
+  sources,
+  windowKind,
+  type Source
+} from '../src/cards.ts'
+import { lastLine, sheet } from './glass.ts'
 import { markdown } from './markdown.ts'
 import { drawMap } from './map.ts'
 import { type CardModel, kinds } from './models.ts'
@@ -96,6 +107,9 @@ class CardView extends BlockComponent<CardModel> {
     const frame = card.payload.artifactType === 'view' && field(card, 'frame')
     // Drawn by the app around the board, which fills the slot.
     const running = windowKind(card)
+    const now = making(card)
+    const glass = isGlass(card)
+    const screen = !!frame || (glass && card.payload.artifactType === 'view')
     const picture = kind === 'material' && field(card, 'image')
     const report = kind === 'artifact' && card.payload.artifactType === 'document'
     // Files and links describe themselves. Everything else is written text.
@@ -129,22 +143,26 @@ class CardView extends BlockComponent<CardModel> {
       data-card-id=${card.id}
       data-kind=${kind}
       ?data-report=${report}
-      ?data-view=${!!frame}
+      ?data-view=${screen}
+      data-making=${now ? (glass ? 'glass' : 'changing') : nothing}
+      ?data-sketch=${glass && !now!.text}
+      role=${glass ? 'group' : nothing}
+      aria-busy=${glass ? 'true' : nothing}
       ?data-picture=${!!picture}
       data-window=${running ?? nothing}
       data-map=${open ? map.state : nothing}
       data-anchor=${anchorId ?? nothing}
       style=${styleMap(vars)}
-      tabindex="0"
+      tabindex=${glass ? nothing : '0'}
       aria-label=${title}
     >
       <header
-        title=${running ? windowNames[running] : kind === 'live_ref' ? ref : report ? tr('Report') : frame ? tr('View') : labels[kind]}
+        title=${running ? windowNames[running] : kind === 'live_ref' ? ref : report ? tr('Report') : screen ? tr('View') : labels[kind]}
       >
         ${
           running
             ? html`<slot name=${'icon-' + card.id}>${glyph(viewIcon, 17)}</slot>`
-            : glyph(frame ? viewIcon : icons[kind], 17)
+            : glyph(screen ? viewIcon : icons[kind], 17)
         }
         <strong title=${title}>${title}</strong>
         ${status ? html`<small class=${waiting ? 'waiting' : ''}>${status}</small>` : nothing}
@@ -168,34 +186,48 @@ class CardView extends BlockComponent<CardModel> {
               </button>`
             : nothing
         }
-        ${remove}
+        ${
+          glass
+            ? html`<button
+                type="button"
+                title=${tr('Stop “{title}”', { title })}
+                aria-label=${tr('Stop “{title}”', { title })}
+                data-action="stop"
+              >
+                ${glyph(closeIcon)}
+              </button>`
+            : remove
+        }
       </header>
       ${
-        running
-          ? html`<div class="pane">
-              <slot name=${'window-' + card.id}></slot>
-              <div class="glass"></div>
-            </div>`
-          : frame
-            ? html`<iframe
-                src=${frame}
-                title=${title}
-                sandbox="allow-scripts allow-forms"
-                referrerpolicy="no-referrer"
-              ></iframe>`
-            : picture
-              ? html`<img class="picture" src=${picture} alt="" draggable="false" />`
-              : open
-                ? drawMap(map, title, !this.store.readonly)
-                : html`${text ? markdown(text, title) : html`<p>${summary === title ? '' : summary}</p>`}
-                  ${cited.length ? pages(cited) : nothing}`
+        glass
+          ? sheet(now!, title, screen, w, h)
+          : running
+            ? html`<div class="pane">
+                <slot name=${'window-' + card.id}></slot>
+                <div class="glass"></div>
+              </div>`
+            : frame
+              ? html`<iframe
+                  src=${frame}
+                  title=${title}
+                  sandbox="allow-scripts allow-forms"
+                  referrerpolicy="no-referrer"
+                ></iframe>`
+              : picture
+                ? html`<img class="picture" src=${picture} alt="" draggable="false" />`
+                : open
+                  ? drawMap(map, title, !this.store.readonly)
+                  : html`${text ? markdown(text, title) : html`<p>${summary === title ? '' : summary}</p>`}
+                    ${cited.length ? pages(cited) : nothing}`
       }
+      ${now ? lastLine(now, !screen) : nothing}
       <footer>
         ${!this.store.readonly && canClose ? html`<button type="button" data-action="close">${tr('Close related tabs')}</button>` : nothing}
         ${!this.store.readonly && canPromote ? html`<button type="button" data-action="promote">${tr('Make it an app')}</button>` : nothing}
-        ${frame || running ? nothing : html`<button type="button" data-action="open">${openText[kind]}</button>`}
+        ${frame || running || glass ? nothing : html`<button type="button" data-action="open">${openText[kind]}</button>`}
       </footer>
-      ${this.store.readonly || open || kind === 'anchor' ? nothing : html`<i class="grip" aria-hidden="true"></i>`}
+      ${this.store.readonly || open || glass || kind === 'anchor' ? nothing : html`<i class="grip" aria-hidden="true"></i>`}
     </article>`
   }
 }

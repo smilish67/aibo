@@ -1,7 +1,7 @@
 // What Aibo makes beside the talk, for the canvas where it will lie and for the place where Aibo
 // stands. How it is put together is in the client, because the phone shows it as well.
 import { useRef, useSyncExternalStore } from 'react'
-import { underWay, type Making, type Region } from '@aibo/client'
+import { post, underWay, type Making, type Region, type ShellProps } from '@aibo/client'
 import { useHost } from './shared'
 
 /** Everything that is being made in one conversation, or has something to say still. */
@@ -51,4 +51,9 @@ export function useAside(slot: string) {
     return same ? last.current : (last.current = next)
   }
   return useSyncExternalStore(watch, pick)
+}
+
+/** Stops one of them, or everything that is going on in the conversation behind `companion`. */
+export function stopMaking(client: ShellProps['client'], companion: string, id?: string) {
+  void client.request(companion, post({ action: 'stop', ...(id && { id }) })).catch(() => {})
 }
