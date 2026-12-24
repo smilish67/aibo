@@ -45,13 +45,25 @@ export async function scripted({ messages, tools }: Asked): Promise<Answer> {
   const answers = messages.slice(at + 1).filter((message) => message.role === 'tool')
   // A key in the words of the person never gets this far. A test has the model say one with a ¦ in it.
   const noted = /^What you noted down for it: (.*)$/m.exec(input)?.[1]
-  const said = noted ?? input.split('User: ').at(-1)!
+  // What whoever makes something does stands in the words that wanted it, by its name.
+  const [, made] =
+    /App notice: (?:you are the one at the desk now\. Make|the user has said something about) “(.+?)”/.exec(
+      input
+    ) ?? []
+  const words = input.split('User: ').at(-1)!
+  const desk = made
+    ? (JSON.parse(words.replaceAll('¦', '')) as [string, any][]).find(
+        ([name, value]) => name === 'desk' && value[made]
+      )
+    : undefined
+  const said = noted ?? (desk ? JSON.stringify(desk[1][made]) : words)
   const script = (scripts.has(said) ? JSON.stringify(scripts.get(said)) : said).replaceAll('¦', '')
   if (!script.startsWith('[')) return { text: '네.' }
   let used = 0
   let text = ''
   for (const [name, value] of JSON.parse(script)) {
     if (name === 'say') text += value
+    else if (name === 'desk') continue
     else if (name === 'told') text += JSON.stringify(input.split('Now: ')[0]) + '\n'
     else if (name === 'tools')
       text += JSON.stringify({ tools: tools?.map((tool) => tool.function.name) }) + '\n'

@@ -3,6 +3,7 @@ name: research
 description: 'Finding out something on which a decision hangs, or widening an idea: comparing options, a market, a technology, a question with several sides. Read it before you use research. Not for a fact that one search settles.'
 metadata:
   tools: research research_results conclude_research stop_research
+  kinds: research
 ---
 
 # Research in this app

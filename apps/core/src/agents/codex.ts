@@ -203,9 +203,12 @@ export async function codexModels(data: string, host: string, signal?: AbortSign
 }
 
 export const codex: Way = {
-  notes: () => [
-    'Your answers are heard, not read: whole sentences, without Markdown, lists, links or file paths.'
-  ],
+  notes: (heard) =>
+    heard
+      ? [
+          'Your answers are heard, not read: whole sentences, without Markdown, lists, links or file paths.'
+        ]
+      : [],
   sees: ['image/png', 'image/jpeg', 'image/webp'],
   own: true,
   connect({ host, model, data, folder, tools, instructions, answers }, link) {

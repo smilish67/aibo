@@ -7,7 +7,7 @@ const wire = require(process.argv[2] === 'app-server' ? './stand-in-codex.cjs' :
 let last
 const say = (text) => wire.say((last = text))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-let tools, known, news, turn, left
+let tools, news, turn, left
 // Where several conversations run at once, each has its own tools and its own stop.
 const mine = () => wire.current?.() ?? turn
 async function call(method, params, patience) {
@@ -32,9 +32,15 @@ async function call(method, params, patience) {
   })
   return JSON.parse(reply).result
 }
+/** Whoever talks and whoever makes something have different tools. */
+const known = new Map()
+async function listed() {
+  const { authorization } = mine().tools
+  if (!known.has(authorization)) known.set(authorization, (await call('tools/list')).tools)
+  return known.get(authorization)
+}
 async function tool(name, args, patience) {
-  known ??= (await call('tools/list')).tools
-  const it = known.find((t) => t.name === name)
+  const it = (await listed()).find((t) => t.name === name)
   const { isError, content } = await wire.use(name, args, it, (more) =>
     call('tools/call', { name, arguments: { ...args, ...more } }, patience)
   )
@@ -65,7 +71,23 @@ const verdicts = [
   { id: 'b1', kept: true, why: '빠르다' },
   { id: 'b2', kept: false, why: '비싸다' }
 ]
+/** What it writes when it hears that something was wrong with it. */
+const mends = new Map()
 async function aibo(text) {
+  // What whoever makes something does stands in the words that wanted it, by its name.
+  const [, made] =
+    /App notice: (?:you are the one at the desk now\. Make|the user has said something about) “(.+?)”/.exec(
+      text
+    ) ?? []
+  if (made) {
+    const steps = JSON.parse(text.split('User: ').at(-1).replaceAll('¦', '')).find(
+      ([name, value]) => name === 'desk' && value[made]
+    )[1][made]
+    mends.set(mine().tools.authorization, steps.find(([name]) => name === 'mend')?.[1])
+    return play(steps, text)
+  }
+  if (text.includes('App notice: what you wrote out did not turn out right.'))
+    return play(mends.get(mine().tools.authorization) ?? [['say', '…']], text)
   const notice = text.split('User: ').at(-1).split('App notice: ')[1]
   if (/^(There is news from a session|What you do by yourself)/.test(notice)) {
     news = notice
@@ -99,6 +121,7 @@ async function play(steps, text) {
     if (mine().stopped) return
     left = steps.slice(i + 1)
     if (name === 'say') say(value)
+    else if (name === 'desk' || name === 'mend') continue
     // What the app told it: about its state now, or about something it looks after.
     else if (name === 'echo')
       say(

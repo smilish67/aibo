@@ -91,16 +91,23 @@ function grown(payload: string) {
   const { map } = JSON.parse(payload) as { map: { branches: unknown[] } }
   return Math.max(660, 76 + map.branches.length * 210)
 }
-export async function occupied(tx: Query, actor: Actor, project: string) {
+/** What is still being made has its place before it is there, and keeps it. */
+const kept = new Map<string, { project: string; at: Bounds }>()
+/** Without the place that is kept for `but`. */
+export async function occupied(tx: Query, actor: Actor, project: string, but?: string) {
   const rows = await tx.rows<Bounds & { growing: string | null }>(sql`SELECT b.x,b.y,b.width,b.height,
     CASE WHEN b.payload_json LIKE '%"map":{"state":"looking"%'
       OR b.payload_json LIKE '%"map":{"state":"weighing"%' THEN b.payload_json END AS growing
     FROM board_cards b LEFT JOIN project_documents d ON b.id=d.card_id
     WHERE b.project_id=${project} AND b.removed_at IS NULL AND d.archived_at IS NULL
     AND ${visibleCard(actor)} ORDER BY b.y,b.x`)
-  return rows.map(({ growing, ...at }): Bounds =>
+  const there = rows.map(({ growing, ...at }): Bounds =>
     growing ? { ...at, height: Math.max(at.height ?? 0, grown(growing)) } : at
   )
+  const promised = [...kept].flatMap(([id, one]) =>
+    one.project === project && id !== but ? [one.at] : []
+  )
+  return promised.length ? [...there, ...promised].sort((a, b) => a.y - b.y || a.x - b.x) : there
 }
 export const covers = (a: Bounds, b: Bounds) =>
   a.x < b.x + (b.width ?? 300) &&
@@ -145,6 +152,45 @@ export function vacant(rows: Bounds[], size: Partial<Bounds>) {
   })
   return options.sort((a, b) => a.y - b.y || a.x - b.x)[0]
 }
+/** The part of a canvas somebody has in front of them. */
+export type Region = { x: number; y: number; width: number; height: number }
+/** A free spot in there, from the top left on, if there is one that shows all of it. */
+export function within(
+  rows: Bounds[],
+  { width, height }: { width: number; height: number },
+  seen: Region
+) {
+  const gap = 24
+  const near = rows.filter((r) => covers(r, seen))
+  const tops = [seen.y + gap, ...near.map((r) => r.y + (r.height ?? 176) + gap)]
+  const lefts = [seen.x + gap, ...near.map((r) => r.x + (r.width ?? 300) + gap)]
+  const inside = (from: number, size: number, start: number, room: number) =>
+    from >= start && from + size <= start + room
+  for (const y of tops.sort((a, b) => a - b))
+    for (const x of lefts.sort((a, b) => a - b)) {
+      if (!inside(x, width, seen.x, seen.width) || !inside(y, height, seen.y, seen.height)) continue
+      const around = { x: x - gap / 2, y: y - gap / 2, width: width + gap, height: height + gap }
+      if (!near.some((r) => covers(r, around))) return { x, y }
+    }
+}
+/** Finds the place of something that is about to be made, and keeps it until it is there or given up. */
+export async function keepPlace(
+  ctx: Context,
+  actor: Actor,
+  project: string,
+  id: string,
+  size: { width: number; height: number },
+  seen?: Region
+) {
+  return ctx.db.transaction(async (tx) => {
+    await lockProject(tx, project)
+    const rows = await occupied(tx, actor, project)
+    const at = { ...((seen && within(rows, size, seen)) ?? vacant(rows, size)), ...size }
+    kept.set(id, { project, at })
+    return at
+  })
+}
+export const givePlace = (id: string) => void kept.delete(id)
 // Run before unarchiving. If a new card now occupies the old origin, restore
 // to free space in this same transaction. Never move another user's card.
 export async function makeRoom(tx: Query, actor: Actor, project: string, id: string) {
@@ -165,15 +211,25 @@ export async function insertCard(
   projectId: string,
   data: Omit<z.infer<typeof input>, 'cardType'> & { cardType: BoardCard['cardType']; personal?: boolean }
 ) {
-  const position =
-    data.x == null || data.y == null ? vacant(await occupied(tx, actor, projectId), data) : data
-  const x = data.x ?? position.x!,
-    y = data.y ?? position.y!
+  let { x, y, width, height } = data
+  if (x == null || y == null) {
+    const rows = await occupied(tx, actor, projectId, data.id)
+    const promised = data.id ? kept.get(data.id)?.at : undefined
+    const free: Partial<Bounds> = promised
+      ? grow(rows, promised, width ?? promised.width!, height ?? promised.height!)
+      : vacant(rows, data)
+    x ??= free.x
+    y ??= free.y
+    // It may have to be a little smaller there. What has no size yet is given one later.
+    if (width != null) width = free.width ?? width
+    if (height != null) height = free.height ?? height
+  }
   const result = await tx.one<Row>(sql`INSERT INTO board_cards
     (id,project_id,card_type,payload_json,x,y,width,height,created_by,personal)
-    VALUES(${data.id ?? randomUUID()},${projectId},${data.cardType},${JSON.stringify(storedPayload(data.cardType, data.payload))},${x},${y},${data.width ?? null},${data.height ?? null},${actor.user.id},${data.personal ? 1 : 0})
+    VALUES(${data.id ?? randomUUID()},${projectId},${data.cardType},${JSON.stringify(storedPayload(data.cardType, data.payload))},${x},${y},${width ?? null},${height ?? null},${actor.user.id},${data.personal ? 1 : 0})
     ON CONFLICT(id) DO NOTHING RETURNING *`)
   if (!result) fail(409, 'duplicate_card')
+  if (data.id) kept.delete(data.id)
   return card(result)
 }
 export function anchorPayload(anchor: SessionAnchor) {

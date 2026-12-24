@@ -121,6 +121,7 @@ export function hands(ctx: Context) {
     }
     return {
       use,
+      holds: () => !!common.current(),
       /** The person goes on with it themself, from their phone, or wants it in front of them. */
       async touch(step: Touch) {
         const inHand = common.current()

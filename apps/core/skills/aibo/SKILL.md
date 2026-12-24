@@ -3,6 +3,7 @@ name: aibo
 description: 'Carrying a whole piece of work through this app, and knowing the app itself. Read it before you turn an idea, notes or a document into a plan and issues, follow a decision through, bring a plan up to date, give an overview, or explain how something in the app works. Not for one issue, one lookup, opening or making a single thing, or small talk.'
 metadata:
   tools: set_up put_on_canvas arrange_canvas put_away
+  kinds: issues
 ---
 
 # Carrying work through the app

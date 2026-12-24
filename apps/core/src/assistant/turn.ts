@@ -7,6 +7,7 @@ import type { Answer } from './answer.ts'
 import type { Confided, Source } from './confided.ts'
 import type { HandTurn } from './hands.ts'
 import type { Handed } from './materials.ts'
+import type { Desk, Makings } from './makings.ts'
 import type { Emit, Feedback } from './progress.ts'
 import type { ReadSession } from './read-access.ts'
 import type { OpenTerminal } from './terminal.ts'
@@ -20,10 +21,15 @@ export type Said = { role: 'user' | 'assistant'; content: string }
 export type Observation = {
   status: 'result' | 'refused' | 'displayed'
   message?: string
+  /** It is there, and not as it should be. */
+  flawed?: true
   data?: unknown
   /** A longer reading. It reaches the agent as it is, not inside JSON. */
   text?: string
 }
+
+/** Words that are meant to be heard, as they were written for the voice. */
+export type Aloud = { words: string; spoken: Language; shown: Language }
 
 /** Something the app has to say to Aibo, or to the person through it. */
 export type News = {
@@ -31,6 +37,11 @@ export type News = {
   links?: AssistantLink[]
   /** How it is said when no model can say it. */
   plain?: Answer
+  /** Aibo has found the words for it already. They are `plain`, as they are said, and no model has to
+   * think about them again. */
+  aloud?: Aloud
+  /** What it did for it. */
+  trail?: Trail
   /** On a server: it rests on something private, so it is kept nowhere. These are its sources. */
   secret?: Source[]
   /** The person gets to hear it. */
@@ -45,14 +56,17 @@ export type ToTell = Omit<News, 'told'> & {
   over: (told: boolean) => Promise<void>
 }
 
-/** Aibo works beside the conversation the person has with it: at a time they set (scheduled.ts), or
- * where they called it in a channel (mentions.ts). Nobody hears what it says on the way. */
+/** Aibo works beside the conversation the person has with it: at a time they set (scheduled.ts), where
+ * they called it in a channel (mentions.ts), or at something that takes longer than a moment while it
+ * goes on talking with them (makings.ts). Nobody hears what it says on the way. */
 export type Apart = {
   /** That conversation. What Aibo changes can be taken back there too. */
   conversation: string
   /** What a yes was missing for, because nobody was there to give it. */
   held: string[]
-  /** Missing at a time that was set. Then nobody is there at all. */
+  /** What it makes. The person is there, and hears its last words. */
+  making?: Desk
+  /** Without this and without `making` the time for something has come, and nobody is there at all. */
   called?: {
     /** The room, as the app writes it. */
     room: string
@@ -92,9 +106,13 @@ export type LiveInput = {
   apart?: Apart
   /** Handed over with the button on an issue or a thread. */
   handed?: boolean
+  /** Where what takes longer than a moment goes. Only while Aibo talks with the person. */
+  makings?: Makings
 }
 export type LiveOutcome = {
   answer: Answer
+  /** The same for the voice. */
+  aloud?: Aloud
   link?: AssistantLink
   trail?: Trail
   /** Documents and views it made or changed. */
@@ -150,9 +168,16 @@ export type Running = {
   segment: (tool: boolean) => void
 }
 
+/** To the person there is one Aibo. Behind it one talks with them, others make what takes longer, and
+ * one works alone where nobody talks to it: at a set time, or called in a channel. */
+export type Role = 'talk' | 'make' | 'alone'
+export const roleOf = ({ apart }: Partial<Pick<LiveInput, 'apart'>> = {}): Role =>
+  !apart ? 'talk' : apart.making ? 'make' : 'alone'
+
 /** A conversation with the agent that plays Aibo. */
 export type Entry = {
   scope: string
+  role: Role
   identity: string
   /** The name of the character, as it stands on its hand. */
   name: string
@@ -182,8 +207,12 @@ export type Entry = {
   read: Map<string, number>
   /** What the person took back since it last spoke. */
   undone: string[]
-  /** What it was called for in a channel since then, and answered there. */
+  /** Where its last request collects what it changes. */
+  undoable?: Running['undoable']
+  /** What it did beside this conversation since then, a sentence for each. */
   elsewhere: string[]
+  /** It has read what belongs to the thing it makes. */
+  taught?: true
   /** What it was let in to read although others cannot see it. */
   confided: Map<string, Confided>
 }

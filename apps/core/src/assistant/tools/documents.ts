@@ -16,7 +16,7 @@ import { carry, made, refused, reveal, tool, undoCreation, type Shared } from '.
 const text = z.string().trim().min(1).max(60000)
 
 /** The documents of this project that are open to everybody who is in it. */
-const openDocuments = (ctx: Context, { a, p }: Running) =>
+export const openDocuments = (ctx: Context, { a, p }: Pick<Running, 'a' | 'p'>) =>
   ctx.db.rows<{ id: string; title: string; mode: 'page' | 'edgeless' }>(sql`
     SELECT d.card_id AS id,d.title,d.default_mode AS mode FROM project_documents d
     JOIN board_cards b ON b.id=d.card_id WHERE b.project_id=${p} AND b.card_type='material'
@@ -52,6 +52,8 @@ export const documentTools = ({ ctx }: Shared) => ({
   write_document: tool({
     always: true,
     needs: 'project',
+    roles: ['alone'],
+    lays: true,
     doing: word('Writing a document'),
     about: ({ title }) => title,
     shows: { words: ({ title, text }) => [title, text] },
@@ -130,7 +132,7 @@ export const documentTools = ({ ctx }: Shared) => ({
         return refused(
           there
             ? `There is no document “${document}” here. There is: ${there}`
-            : 'There is no document in this project yet. Make one with write_document.'
+            : 'There is no document in this project yet.'
         )
       }
       const [{ id }] = found

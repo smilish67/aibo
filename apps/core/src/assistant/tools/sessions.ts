@@ -19,6 +19,7 @@ export const sessionTools = ({ ctx }: Shared): Tools =>
         args,
         needs: 'project',
         with: 'pc',
+        ...(name === 'start_session' ? { roles: ['make', 'alone'] } : {}),
         doing: doing[name as keyof typeof sessions],
         about: (args) => (args as { title?: string }).title,
         run: (run, args) => useSessions(ctx, run, { name, args } as SessionCall)

@@ -19,8 +19,8 @@ type Kept = {
   among?: string
   changes: Change[]
   at: number
-  /** The person took it back with a button. */
-  undone?: (summary: string) => unknown
+  /** The person took it back: with a button, or `said` so. */
+  undone?: (summary: string, said?: true) => unknown
   /** It is taken back, whoever did it and however. */
   gone?: () => void
 }
@@ -118,7 +118,9 @@ export function installUndo(ctx: Context) {
     /** At a word of the person. Without a number only what was done just now is meant. */
     async take(a: InFront, scope: string, n?: number) {
       const entry = of(a, scope).findLast((k) => (n === undefined ? age(k) < 10 : k.n === n))
-      return entry && back(entry)
+      const taken = entry && (await back(entry))
+      if (taken?.text) await entry?.undone?.(taken.text, true)
+      return taken
     },
     /** One of them, while this person can take it back from where they are. */
     find(a: Actor, id: string) {

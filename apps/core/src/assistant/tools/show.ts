@@ -189,6 +189,7 @@ export const showTools = ({ ctx }: Shared) => {
 
   return {
     open: tool({
+      roles: ['talk', 'alone'],
       always: true,
       facing: 'screen',
       doing: word('Opening it'),

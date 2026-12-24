@@ -36,7 +36,7 @@ test('every skill that is shipped is in order', async () => {
   assert.ok(skills.size)
   const { tools, list } = catalogue(skills)
   // A skill also explains what the arguments of a tool are for.
-  const given = JSON.stringify(list().map(({ inputSchema }) => inputSchema))
+  const given = JSON.stringify(list({}, 'make').map(({ inputSchema }) => inputSchema))
   const known = (word: string) => tools.has(word) || agents.has(word) || given.includes(`"${word}":`)
   for (const skill of skills.values()) {
     for (const name of skill.tools) assert.ok(tools.has(name), `${skill.name} names no tool: ${name}`)

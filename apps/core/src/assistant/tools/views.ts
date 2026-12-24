@@ -69,6 +69,7 @@ export const viewTools = ({ ctx }: Shared) => {
     const dead = vain(next.html)
     return {
       status: 'result',
+      ...((seen?.problem || dead || seen?.unread?.length) && { flawed: true as const }),
       message: seen?.problem
         ? 'It is on the canvas but there was a problem. Repair it with edit_view.'
         : dead
@@ -85,6 +86,8 @@ export const viewTools = ({ ctx }: Shared) => {
     make_view: tool({
       always: true,
       needs: 'project',
+      roles: ['alone'],
+      lays: true,
       doing: word('Making a view'),
       about: ({ title }) => title,
       shows: { words: ({ title, html }) => [title, wordsOf(html)] },
@@ -100,6 +103,7 @@ export const viewTools = ({ ctx }: Shared) => {
     edit_view: tool({
       always: true,
       needs: 'project',
+      roles: ['make', 'alone'],
       doing: word('Changing the view'),
       about: ({ title }) => title,
       shows: {

@@ -1,6 +1,7 @@
 import type { AssistantLink } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import type { AskFrame } from './asks.ts'
+import type { MakingFrame } from './makings.ts'
 import type { Emit, Progress } from './progress.ts'
 import type { ReadFrame } from './read-access.ts'
 import type { WorkFrame } from './works.ts'
@@ -9,6 +10,9 @@ import type { WorkFrame } from './works.ts'
 // phone, and one whose phone fell asleep goes on where it was when the phone is back.
 export type Seen =
   | Progress
+  /** It comes from something that is being made beside the talk. */
+  | (Progress & { making: string })
+  | MakingFrame
   | { type: 'turn'; id: string; prompt: string; mine: boolean }
   | {
       type: 'over'
@@ -52,7 +56,11 @@ export function onlookers() {
     prompt: turn.prompt,
     mine: turn.by === device
   })
+  /** What still counts when the request it belongs to is over. */
+  const lasting = (frame: Progress) => frame.type === 'answered' || frame.type === 'undo'
   return {
+    /** To everyone who looks on, whoever asked. */
+    tell,
     /** Everything the turn says goes to whoever asked, and to everyone who looks on. */
     begin(scope: string, about: About, emit?: Emit) {
       const turn: Turn = { ...about, steps: new Map() }
@@ -71,7 +79,7 @@ export function onlookers() {
           else if (frame.type === 'answered') asked.delete(frame.id)
           else if (frame.type === 'speak') turn.said = frame
           else if (frame.type === 'hand') turn.hand = frame.on ? frame : undefined
-          if (now() || frame.type === 'answered') tell(scope, frame)
+          if (now() || lasting(frame)) tell(scope, frame)
           if (['ask', 'read-access', 'answered'].includes(frame.type)) recount(about.userId)
         },
         end(result: { text: string; links?: AssistantLink[] } | { failed: string }) {

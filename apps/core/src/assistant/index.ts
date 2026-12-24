@@ -28,6 +28,8 @@ import { installPreviews } from './page-preview.ts'
 import { Touch } from './hands.ts'
 import { live } from './live.ts'
 import { loadSkills } from './skills.ts'
+import { installMakings } from './makings.ts'
+import { speech } from './speech.ts'
 import { handedOver } from './subject.ts'
 import { installMentions } from './mentions.ts'
 import { noModel } from './why.ts'
@@ -48,7 +50,16 @@ const request = z.strictObject({
   prompt,
   blockIds: z.array(Id).max(256).default([]),
   subject: AssistantSubject.optional(),
-  delegation: z.strictObject({ kind: z.enum(['issue', 'thread']), id: Id }).optional()
+  delegation: z.strictObject({ kind: z.enum(['issue', 'thread']), id: Id }).optional(),
+  /** The part of the canvas they have in front of them, so that something new finds its place there. */
+  inView: z
+    .strictObject({
+      x: z.number(),
+      y: z.number(),
+      width: z.number().positive(),
+      height: z.number().positive()
+    })
+    .optional()
 })
 type Input = z.infer<typeof request> & {
   /** The app speaks to Aibo about something it looks after. Nobody asked anything. */
@@ -109,6 +120,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
     installConversation(ctx, (actor, project) => {
       const sid = conversationKey(actor, project)
       turns.clear(sid)
+      makings?.clear(sid)
       companion?.clear(sid)
       playback.clear(sid)
       for (const v of cache.values()) if (v.sid === sid) v.work = undefined
@@ -131,7 +143,8 @@ export function assistant({ terminal, patience }: Options = {}): Module {
               control.current() ||
               frame.type === 'release' ||
               frame.type === 'read-access' ||
-              frame.type === 'answered'
+              frame.type === 'answered' ||
+              frame.type === 'undo'
             )
               emit(frame)
           }
@@ -152,27 +165,31 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         playback.tell(sid, voice, words, foregroundStream)
         return words()
       }
-      const own = await companion?.run(a, p, {
-        id: sessionId,
-        text,
-        news: data.news,
-        handed: !!data.delegation,
-        terminal,
-        // The agent itself looks into what is handed to it, and says what it found.
-        subject: data.delegation ? await handedOver(ctx.db, a, data.delegation) : data.subject,
-        blockIds,
-        last: prior?.link,
-        scope: sid,
-        history: topic,
-        signal,
-        stopped: control.stopped,
-        emit: foregroundStream,
-        feedback: playback,
-        ask,
-        reading,
-        recall: () => earlierTurns(ctx, a, p),
-        asked: () => looking.asking(a.user.id, a.workspaceId)
-      })
+      const { news } = data
+      const own = news?.aloud
+        ? undefined
+        : await companion?.run(a, p, {
+            id: sessionId,
+            text,
+            news: data.news,
+            handed: !!data.delegation,
+            terminal,
+            // The agent itself looks into what is handed to it, and says what it found.
+            subject: data.delegation ? await handedOver(ctx.db, a, data.delegation) : data.subject,
+            blockIds,
+            last: prior?.link,
+            scope: sid,
+            history: topic,
+            signal,
+            stopped: control.stopped,
+            emit: foregroundStream,
+            feedback: playback,
+            ask,
+            reading,
+            recall: () => earlierTurns(ctx, a, p),
+            asked: () => looking.asking(a.user.id, a.workspaceId),
+            makings: makings?.in(sid, data.id, data.inView)
+          })
       // A permission that was withdrawn while it was at work takes the answer with it.
       const kept = own && (await reading.valid()) ? own : undefined
       if (kept) {
@@ -186,13 +203,18 @@ export function assistant({ terminal, patience }: Options = {}): Module {
           tr('What I may read was changed while I was at work, so I left the answer out.')
         )
         resolved = { text }
-      } else if (data.news?.plain) {
-        resolved = data.news.plain
-        restricted = !!data.news.secret
+      } else if (news?.plain) {
+        resolved = news.plain
+        restricted = !!news.secret
         const { language: voice } = await speaking(ctx, a)
-        playback.speak(sid, resolved, foregroundStream, voice !== language())
-        data.news.told?.()
-      } else if (data.news) fail(409, 'companion_unavailable')
+        const { words, spoken, shown } = news.aloud ?? {}
+        if (words && spoken === voice && shown === language()) {
+          const say = speech(voice, language(), (line) => playback.speak(sid, line, foregroundStream))
+          say.push(words)
+          say.flush()
+        } else playback.speak(sid, resolved, foregroundStream, voice !== language())
+        news.told?.()
+      } else if (news) fail(409, 'companion_unavailable')
       else {
         resolved = noModel()
         await tell(() => noModel().text)
@@ -204,6 +226,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         last.set(sid, { link, at: Date.now() })
         prune(last, 200)
       }
+      makings?.said(sid, ...(news ? [] : ['User: ' + text]), 'You: ' + resolved.text)
       if (!restricted && control.current()) {
         topic.push(...(data.news ? [] : [{ role: 'user' as const, content: scrub(text) }]), {
           role: 'assistant',
@@ -223,7 +246,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
             prompt: data.news ? '' : text,
             reply: resolved,
             restricted,
-            trail: kept?.trail
+            trail: kept?.trail ?? news?.trail
           },
           signal
         )
@@ -277,11 +300,27 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       carry,
       patience
     })
+    const makings =
+      companion &&
+      installMakings(ctx, {
+        companion,
+        readSession,
+        ask,
+        looking,
+        playback,
+        carry,
+        letter: write,
+        latest(sid, link) {
+          last.set(sid, { link, at: Date.now() })
+          prune(last, 200)
+        }
+      })
     const turnId = (sid: string, id: string) => 'turn-' + digest(sid + '\\n' + id)
     async function dispatch(a: Actor, d: Input, foreground = false, emit?: Emit) {
       const sid = conversationKey(a, d.projectId)
       const id = turnId(sid, d.id)
-      const hash = digest(JSON.stringify(d))
+      const { inView, ...same } = d
+      const hash = digest(JSON.stringify(same))
       const existing = cache.get(id)
       if (existing && existing.expires > Date.now()) {
         if (!existing.work || existing.hash !== hash) fail(409, 'idempotency_conflict')
@@ -344,9 +383,10 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       if (away || companion?.busy(sid)) fail(409, 'conversation_busy')
       // News is told once, so nothing may turn this request away after it was fetched.
       if (cache.has(turnId(sid, id))) fail(409, 'idempotency_conflict')
-      const able = await companion?.ready(a, p, sid)
+      const made = makings?.news(sid)
+      const able = made ? true : await companion?.ready(a, p, sid)
       const news: ToTell | undefined =
-        (able ? await sessionNews(ctx, a, p) : undefined) ?? (await scheduled.news(a))
+        made ?? (able ? await sessionNews(ctx, a, p) : undefined) ?? (await scheduled.news(a))
       if (!news) fail(able ? 404 : 409, able ? 'no_news' : 'companion_unavailable')
       const { text, over, ...about } = news
       let heard = false
@@ -409,6 +449,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       }
       if (action === 'stop') {
         turns.stop(sid)
+        makings?.stop(sid)
         return { ok: !!companion?.interrupt(sid) }
       }
       return { ok: !!(await companion?.warm(actor, projectId, sid).catch(() => false)) }
@@ -462,11 +503,13 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         if (!stream.destroyed && !stream.writableEnded) stream.write(text)
       }
       const show = (frame: Seen) => write(JSON.stringify(frame) + '\n')
+      const sid = conversationKey(actor, projectId)
       const leaving = [
-        looking.watch(conversationKey(actor, projectId), actor.deviceId, show),
+        looking.watch(sid, actor.deviceId, show),
         looking.onAsks(actor.user.id, () => show({ type: 'changed', at: 'asks' })),
         workSessions(ctx)?.onChange(() => show({ type: 'changed', at: 'sessions' }))
       ]
+      for (const frame of makings?.frames(sid, actor.deviceId) ?? []) show(frame)
       // An empty line shows both ends that the other one is still there.
       const pulse = setInterval(() => {
         write('\n')

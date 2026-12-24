@@ -8,7 +8,7 @@ import { moveCards } from '../../desk/trash.ts'
 import type { AgentStep } from '../../agents/session.ts'
 import type { Found } from '../app-files.ts'
 import type { Research, Researchers } from '../research.ts'
-import type { Observation, Running } from '../turn.ts'
+import type { Observation, Role, Running } from '../turn.ts'
 import type { Undo } from '../undo.ts'
 import type { StepKind } from '../works.ts'
 import type { Room } from './things.ts'
@@ -44,8 +44,12 @@ type Words = (string | null | undefined)[]
 // it along.
 export type Tool<A extends z.ZodType = z.ZodType> = {
   /** What it does and when it is right, in as few words as that takes. For the model, in English. */
-  description: string | ((place: Place) => string)
+  description: string | ((place: Place, role: Role) => string)
   args: A
+  /** Whose hand it is for. Without this everybody has it. */
+  roles?: Role[]
+  /** It lays something new on the canvas. For whoever makes that, a place is kept there. */
+  lays?: true
   /** Part of nearly every conversation, or so long to write that no first try may be lost to how it is
    * called. The agent has it at hand from the first word on. */
   always?: true

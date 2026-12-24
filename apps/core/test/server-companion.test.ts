@@ -109,7 +109,7 @@ test('small talk is answered by the companion, with what a server has', async (t
   assert.match(user.content!, /Project: 드래곤[^]*Now: [^]*User: 안녕$/)
 
   const tools = names(asked[0])
-  for (const name of ['find', 'read', 'write_issues', 'ask', 'make_view', 'read_skill'])
+  for (const name of ['find', 'read', 'write_issues', 'ask', 'make', 'read_skill'])
     assert.ok(tools.includes(name), name)
   for (const name of [
     'research',
@@ -122,11 +122,9 @@ test('small talk is answered by the companion, with what a server has', async (t
     'hand_over'
   ])
     assert.ok(!tools.includes(name), name)
-  // No skill and no tool points to something that is not there.
-  const listed = [...system.content!.matchAll(/^- ([a-z-]+): /gm)].map((match) => match[1])
-  assert.deepEqual(listed, ['aibo', 'views'])
-  const told = asked[0].tools!.map((tool) => tool.function.description).join('\n')
-  assert.doesNotMatch(told, /session|save_file|research|use_page/i)
+  // Nothing it is told points to something that is not there.
+  assert.doesNotMatch(system.content!, /research|change to code/)
+  assert.doesNotMatch(JSON.stringify(asked[0].tools), /session|save_file|research|use_page/i)
 })
 
 test('the parts of a skill that speak of the PC give way on a server', async (t) => {

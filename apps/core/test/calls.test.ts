@@ -202,10 +202,10 @@ test('the one beside them knows what it was called for, and it stands in the jou
   const next = await ask([['told', 0]])
   assert.match(
     next.result!.text,
-    /Meanwhile the user called you in a channel:.*#개발\. User: @아이보 언제 배포해\? \/ You: 금요일이에요\./
+    /Meanwhile, beside this conversation:.*The user called you in #개발\. User: @아이보 언제 배포해\? \/ You: 금요일이에요\./
   )
   // It is told once.
-  assert.doesNotMatch((await ask([['told', 0]])).result!.text, /Meanwhile the user called/)
+  assert.doesNotMatch((await ask([['told', 0]])).result!.text, /Meanwhile, beside/)
   const actor = { user: { id: me.id }, workspaceId: w } as Parameters<typeof memoryOf>[1]
   assert.match(
     await memoryOf(ctx, actor).day(localDay(new Date())),

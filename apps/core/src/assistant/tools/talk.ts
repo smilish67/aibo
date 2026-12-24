@@ -101,6 +101,7 @@ export const talkTools = ({ ctx }: Shared) => ({
     }
   }),
   set_language: tool({
+    roles: ['talk', 'alone'],
     facing: 'screen',
     description:
       'Change the setting of the language, only when the user asks for that. Which language they speak to you is no reason. app for the screens and everything you write, voice for what you speak, subtitles for the text under a voice in another language. Give only what should change. Do it before you say anything and without asking back. The result tells you how to speak and write from then on, this answer included. Say in one short sentence that it is done, and go on with whatever else they asked.',

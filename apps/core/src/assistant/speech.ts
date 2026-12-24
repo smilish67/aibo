@@ -119,8 +119,18 @@ const said = {
   ja: ['Japanese', '日本語の文。', '日本語の字幕'],
   zh: ['Mandarin Chinese', '中文句子。', '中文字幕']
 } satisfies Record<Language, string[]>
-export function speakingRules(spoken: Language, shown: Language) {
+/** `last`: only its last words are heard. */
+export function speakingRules(spoken: Language, shown: Language, last = false) {
   const [name, line] = said[spoken]
+  if (last)
+    return [
+      `Your last words go out as your voice. Write them in short, natural spoken ${name}, whatever language the user speaks, without markup, lists, addresses or code.`,
+      ...(spoken === shown
+        ? []
+        : [
+            `The user reads along in ${named[shown]} subtitles. So write each of these sentences on a line of its own, exactly like this: ${line} ⟦${said[shown][2]}⟧`
+          ])
+    ].join('\n')
   if (spoken === shown)
     return `What you write goes straight out as your voice. Write only short, natural spoken ${name}, whatever language the user speaks. No markup, lists, tables, addresses or code.`
   return [

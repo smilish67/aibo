@@ -185,7 +185,7 @@ export function researchers(ctx: Context, know = '') {
       const session = createAgentSession({
         ...input.engine,
         folder,
-        instructions: [rules(know), ...ways[input.engine.agent].notes()].join('\n\n')
+        instructions: [rules(know), ...ways[input.engine.agent].notes(false)].join('\n\n')
       })
       const close = () => session.close()
       closing.add(close)

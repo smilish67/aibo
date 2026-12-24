@@ -12,6 +12,8 @@ export type Skill = {
   description: string
   /** The tools it works with. Their definitions come along with it. */
   tools: string[]
+  /** Whoever makes something of this kind gets it without asking (makings.ts). */
+  kinds: string[]
   body: string
   /** Longer parts it points to, by name. Each is read when somebody asks for it. */
   references: Record<string, string>
@@ -31,9 +33,10 @@ export function parseSkill(source: string) {
     if (key && !/^[>|][+-]?$/.test(value)) fields[key] = value.replace(/^(["'])(.*)\1$/, '$2')
     else if (line.trim()) throw Error('A skill keeps every field on one line: ' + line)
   }
-  const { name, description, tools = '' } = fields
+  const { name, description, tools = '', kinds = '' } = fields
   if (!name || !description) throw Error('A skill needs a name and a description')
-  return { name, description, tools: tools.split(/[\s,]+/).filter(Boolean), body: (body ?? '').trim() }
+  const list = (names: string) => names.split(/[\s,]+/).filter(Boolean)
+  return { name, description, tools: list(tools), kinds: list(kinds), body: (body ?? '').trim() }
 }
 
 /** A skill file that keeps the limits, or an error that says which file does not and why. */
@@ -83,6 +86,7 @@ export async function loadSkills(folder = home, server = false): Promise<Map<str
       const here = await readSkill(beside, entry.name)
       skill.description = here.description
       skill.tools.push(...here.tools)
+      skill.kinds.push(...here.kinds)
       skill.body = here.body + '\n\n' + skill.body
     }
     // Without a prototype, so that no name finds anything that is not a file.

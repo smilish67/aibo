@@ -6,6 +6,7 @@ import { refused, tool, type Shared } from './tool.ts'
 
 export const undoTools = ({ undo }: Shared) => ({
   take_back: tool({
+    roles: ['talk', 'alone'],
     always: true,
     facing: 'person',
     doing: word('Taking it back'),

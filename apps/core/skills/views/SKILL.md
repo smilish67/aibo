@@ -1,8 +1,9 @@
 ---
 name: views
-description: "Building a screen on the canvas that is looked at or touched: a progress board, a timeline, a map of ideas, a score sheet, a calculator, something of the user's own invention. Read it before make_view and before you rebuild a view. What is only read is a document."
+description: "Building a screen on the canvas that is looked at or touched: a progress board, a timeline, a map of ideas, a score sheet, a calculator, something of the user's own invention. Read it before you make a view or rebuild one. What is only read is a document."
 metadata:
   tools: make_view edit_view
+  kinds: view
 ---
 
 # Building a view

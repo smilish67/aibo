@@ -5,6 +5,7 @@ export const ja: Words = {
   '- Called in {place}': '- {place}で呼ばれた',
   '- Cut in while something else was going on': '- 前の作業中に割り込んだ依頼',
   '- Failed steps: {failed}': '- 失敗した手順: {failed}',
+  '- Made beside the talk: {title}': '- 話しているあいだに作ったもの: {title}',
   '- Made: {made}': '- 作ったもの: {made}',
   '- News from the app: {text}': '- アプリの知らせ: {text}',
   '- Pages seen: {pages}': '- 見たページ: {pages}',

@@ -5,6 +5,7 @@ export const ko: Words = {
   '- Called in {place}': '- {place}에서 부름',
   '- Cut in while something else was going on': '- 앞선 일을 하던 중에 끼어든 부탁',
   '- Failed steps: {failed}': '- 실패한 단계: {failed}',
+  '- Made beside the talk: {title}': '- 이야기하는 동안 만든 것: {title}',
   '- Made: {made}': '- 만든 것: {made}',
   '- News from the app: {text}': '- 앱 소식: {text}',
   '- Pages seen: {pages}': '- 본 페이지: {pages}',

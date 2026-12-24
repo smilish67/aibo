@@ -91,6 +91,8 @@ function laidIn(conclusion: string, branches: Branch[]): { text: string } | { re
 export const researchTools = ({ ctx, looking, researches, describe }: Shared) => ({
   research: tool({
     with: 'own',
+    roles: ['make', 'alone'],
+    lays: true,
     needs: 'project',
     doing: word('Researching side by side'),
     about: ({ question }) => question,
@@ -190,6 +192,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
   }),
   research_results: tool({
     with: 'own',
+    roles: ['make', 'alone'],
     doing: word('Watching the research'),
     description:
       'What the researchers found so far. Waits a while for the next one to finish. Call it again until all are done.',
@@ -222,6 +225,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
   }),
   conclude_research: tool({
     with: 'own',
+    roles: ['make', 'alone'],
     doing: word('Drawing the conclusion'),
     description:
       'Finish the research: write the page and say for every branch whether you go with it and why. The map folds into the page.',
@@ -299,6 +303,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
   }),
   stop_research: tool({
     with: 'own',
+    roles: ['make', 'alone'],
     doing: word('Stopping the research'),
     description: 'Stop the running research because the user no longer wants it.',
     args: z.strictObject({}),

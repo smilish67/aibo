@@ -99,8 +99,9 @@ export type Connection = {
 }
 /** One kind of agent. */
 export type Way = {
-  /** What only this kind has to be told, about how it is connected to the app. */
-  notes: () => string[]
+  /** What only this kind has to be told, about how it is connected to the app. `heard`: all it writes is
+   * said aloud. */
+  notes: (heard: boolean) => string[]
   /** Its mark on a tool that should be ready to be called from the first word on. */
   atHand?: Record<string, unknown>
   /** What it writes into the arguments of any tool by itself, to show it. No tool may stumble over it. */

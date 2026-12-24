@@ -5,6 +5,7 @@ export const zh: Words = {
   '- Called in {place}': '- 在{place}被叫到',
   '- Cut in while something else was going on': '- 在进行其他工作时插入的请求',
   '- Failed steps: {failed}': '- 失败的步骤: {failed}',
+  '- Made beside the talk: {title}': '- 聊天时在做的：{title}',
   '- Made: {made}': '- 制作: {made}',
   '- News from the app: {text}': '- 应用消息: {text}',
   '- Pages seen: {pages}': '- 浏览的页面: {pages}',
