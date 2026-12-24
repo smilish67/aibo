@@ -18,7 +18,12 @@ export type AskFrame = {
   self?: true
   options: { id: string; label: string }[]
 }
-type Ticket = { owner: string; options: Set<string>; finish: (answer: string | null) => void }
+type Ticket = {
+  owner: string
+  kind: AskFrame['kind']
+  options: Set<string>
+  finish: (answer: string | null) => void
+}
 const owner = (a: Actor) => JSON.stringify([a.workspaceId, a.user.id, seat(a)])
 
 // Only a click by the person who made the request can answer, on their PC or their phone. The
@@ -37,7 +42,7 @@ export function installAsks(ctx: Context) {
     ticket.finish(answer)
     return reply.code(204).send()
   })
-  return function ask(
+  function ask(
     a: Actor,
     frame: Omit<AskFrame, 'type' | 'id'>,
     emit: Emit | undefined,
@@ -57,9 +62,20 @@ export function installAsks(ctx: Context) {
         resolve(answer)
       }
       signal.addEventListener('abort', cancel, { once: true })
-      waiting.set(id, { owner: owner(a), options: new Set(frame.options.map((o) => o.id)), finish })
+      const options = new Set(frame.options.map((o) => o.id))
+      waiting.set(id, { owner: owner(a), kind: frame.kind, options, finish })
       emit({ type: 'ask', id, ...frame })
     })
   }
+  /** What the person says in the talk answers a question just as well. A permission takes a click. */
+  function said(a: Actor, id: string, words: string) {
+    const ticket = waiting.get(id)
+    if (ticket?.kind !== 'question' || ticket.owner !== owner(a)) return false
+    ticket.finish(words.trim().slice(0, 500))
+    return true
+  }
+  return { ask, said }
 }
-export type Ask = ReturnType<typeof installAsks>
+type Asks = ReturnType<typeof installAsks>
+export type Ask = Asks['ask']
+export type Said = Asks['said']

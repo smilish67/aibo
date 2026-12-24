@@ -632,6 +632,7 @@ export const ja: Words = {
   coffee: 'コーヒー coffee',
   Colour: '色',
   Colours: '色',
+  'Comes next': '次に始めます',
   Commands: 'コマンド',
   'Commands run only after you approve them.': 'コマンドは承認後に実行されます。',
   Comment: 'コメントする',
@@ -709,6 +710,7 @@ export const ja: Words = {
   Corners: '角の丸み',
   "Couldn't add the files. Please try again.":
     'ファイルを追加できませんでした。もう一度お試しください。',
+  "Couldn't be finished": '最後までできませんでした',
   "Couldn't bring the conversation back. Loading the current one again.":
     '会話の記録を戻せませんでした。現在の記録を読み込み直します。',
   "Couldn't change it.": '変更できませんでした。',
@@ -1331,6 +1333,7 @@ export const ja: Words = {
   'It is sent once the connection is back.': 'つながったら自動で送信します。',
   'It is shown on the page.': 'ページで見られます。',
   'It is still on the canvas.': 'キャンバスには残っています。',
+  'It is there': 'できました',
   "It isn't there any more": 'もうありません',
   "It isn't there, or you may not see it.": '資料がないか、アクセスできません。',
   'It needs a login': 'ログインが必要です',
@@ -1494,6 +1497,7 @@ export const ja: Words = {
   'Makes a new character from the model of {displayName}.':
     '{displayName}のモデルで新しいキャラクターを作ります。',
   'Making a view': 'ビューを作る',
+  'Making it': '作っているところ',
   'Manage cycles, modules and labels': 'サイクル、モジュール、ラベルの管理',
   'Manage items': '項目の管理',
   Map: '地図',
@@ -2305,6 +2309,7 @@ export const ja: Words = {
   'Still nothing. If you have just installed it, close Aibo and open it again.':
     'まだ見つかりません。インストールしたばかりなら、Aiboを一度閉じて開き直してください。',
   Stop: '止める',
+  'Stop “{title}”': '「{title}」を止める',
   'Stop following': '購読を解除',
   'Stop following thread': 'スレッドの購読を解除',
   'Stop here': 'やめる',

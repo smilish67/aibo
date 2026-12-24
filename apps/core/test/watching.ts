@@ -86,7 +86,7 @@ export async function watching(t: TestContext, { origin, project, owner }: Place
     /** What could be read of it at the end, pieced together as a screen does. */
     written: (id: string) =>
       frames
-        .filter((frame) => frame.type === 'laid' && frame.id === id)
+        .filter((frame) => frame.type === 'laid' && frame.id === id && !frame.sketch)
         .reduce((text, { from, text: more }) => text.slice(0, from) + more, ''),
     leave: () => leave.abort()
   }

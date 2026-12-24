@@ -17,6 +17,7 @@ import { rich } from '@aibo/words/react'
 import { AgentIcon } from './agent-icon'
 import { scopeKey, scopePath } from './areas'
 import { carry } from './carry'
+import { useMakings } from './makings'
 import { PopupMenu } from './popup-menu'
 import { useScheduled } from './scheduled'
 import { failure, localReview, updated, useHost, useResource } from './shared'
@@ -126,7 +127,7 @@ export function SessionStore({
   hear: (project: string, area: string) => Promise<void>
   children: ReactNode
 }) {
-  const { client, workspace, notify } = useHost()
+  const { client, workspace, notify, writable } = useHost()
   const path = workspacePath(workspace.id) + '/sessions'
   const watch = localReview ? window.aiboTerminal?.watch : undefined
   const { data, reload } = useResource<Session[]>(watch ? path + '?shells=1' : undefined)
@@ -164,19 +165,34 @@ export function SessionStore({
   // Aibo tells how the work went that it gave away, once it has time. What someone
   // is just looking at, they see for themselves.
   const { project, area } = place ?? {}
+  // What it made beside the talk comes first. Where it was wanted from another device, that one tells.
+  const made = useMakings(project && area ? scopeKey(project, area) : '').filter(({ news }) => news)
+  type Finished = { id: string; turn: string; projectId: string; areaId: string }
+  const finished = useResource<Finished[]>(
+    writable ? workspacePath(workspace.id) + '/assistant/makings' : undefined,
+    ['app:changed']
+  ).data
   // So does it with what it did by itself at a set time, wherever they are just now. In a browser it
   // waits until somebody looks. The app of the PC reaches them from behind other windows, too.
   const { data: tasks } = useScheduled()
   const watched = useWatched() || localReview
   const due = (tasks ?? []).filter((task) => task.news && watched)
-  const untold = list.filter((s) => s.news && !(s.id === current && s.news === 'blocked'))
+  const untold = [
+    ...(finished ?? [])
+      .filter((one) => one.projectId !== project || one.areaId !== area)
+      .map(({ turn, ...one }) => ({ ...one, news: turn })),
+    ...list.filter((s) => s.news && !(s.id === current && s.news === 'blocked'))
+  ]
   // The conversation on screen comes first. Work goes on in the others, too, one after the other.
-  const next =
-    untold.find((s) => s.projectId === project && s.areaId === area) ??
-    (due.length ? undefined : untold[0])
+  const next = made.length
+    ? undefined
+    : (untold.find((s) => s.projectId === project && s.areaId === area) ??
+      (due.length ? undefined : untold[0]))
   const where = next?.projectId ?? project
   const its = next?.areaId ?? area
+  const patience = !made.length ? 1500 : made.some(({ mine }) => mine) ? 300 : 20_000
   const news = [
+    ...made.map(({ id, turn }) => id + turn),
     ...untold.filter((s) => s.projectId === where && s.areaId === its).map((s) => s.id + s.news),
     ...due.map((task) => task.id + task.last?.at)
   ].join()
@@ -188,9 +204,9 @@ export function SessionStore({
         if (e instanceof RequestError && e.code === 'conversation_busy')
           timer = setTimeout(() => retry((n) => n + 1), 8000)
       })
-    }, 1500)
+    }, patience)
     return () => clearTimeout(timer)
-  }, [news, project, where, its, again, hear])
+  }, [news, patience, project, where, its, again, hear])
   // Words for Aibo about a session go into the conversation of its project. Where another one is on
   // screen, they wait until that one has come forward.
   const here = useRef(place)

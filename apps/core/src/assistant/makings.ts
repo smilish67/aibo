@@ -1,15 +1,16 @@
 import type { AssistantLink } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import type { Actor, Context } from '../contract.ts'
+import { audience } from '../desk/access.ts'
 import { givePlace, keepPlace, type Region } from '../desk/board.ts'
 import { viewsOf } from '../desk/views.ts'
 import { scrub } from '../secrets.ts'
 import type { InFront } from '../work/common.ts'
 import type { Answer } from './answer.ts'
-import type { Ask } from './asks.ts'
+import type { Ask, Said } from './asks.ts'
 import type { Live } from './live.ts'
 import type { onlookers } from './onlookers.ts'
-import type { Emit, Feedback, Progress } from './progress.ts'
+import { conversationKey, type Emit, type Feedback, type Progress } from './progress.ts'
 import type { ReadSession } from './read-access.ts'
 import { calledOff } from './stop.ts'
 import { openDocuments } from './tools/documents.ts'
@@ -49,7 +50,8 @@ export type Making = {
 }
 export type MakingFrame =
   | { type: 'making'; making: Making }
-  /** What is written of it so far. From 0 on it begins anew. A sketch says what it is going to be. */
+  /** What is written of it so far, or of the sketch of what it is going to be. From 0 on it begins
+   * anew. */
   | { type: 'laid'; id: string; from: number; text: string; sketch?: true }
 
 /** What one request of the person can do with all this. */
@@ -88,11 +90,13 @@ type Job = Omit<Making, 'mine' | 'news' | 'since'> & {
   /** The request that had the last word on it. */
   input: LiveInput
   undoable: Running['undoable']
+  /** What it is going to be, as far as somebody has drawn it, and what is written of the real one. */
+  sketch?: string
   text: string
-  /** Nothing yet, a sketch, or `false` when the real one has begun. */
-  sketch?: boolean
-  /** The sketch, as long as whoever makes it has not heard of it. */
-  drawn?: string
+  /** The real one has begun. */
+  begun?: true
+  /** Whoever makes it has not heard of the sketch yet. */
+  untold?: true
   /** Questions to the person that wait, and what it has in hand. */
   open: Map<string, Progress>
   /** How much of the talk it has heard. */
@@ -109,6 +113,7 @@ type Parts = {
   companion: Live
   readSession: (a: Actor, signal: AbortSignal, emit?: Emit) => ReadSession
   ask: Ask
+  said: Said
   looking: ReturnType<typeof onlookers>
   playback: Feedback
   /** Reaches somebody who is not at the PC with a question that waits. */
@@ -147,7 +152,7 @@ const worded = (text: string) => /[\p{L}\p{N}]/u.test(text)
 const listed = (jobs: Job[]) => jobs.map(({ title }) => `“${title}”`).join(', ')
 
 export function installMakings(ctx: Context, parts: Parts) {
-  const { companion, readSession, ask, looking, playback, carry, letter, latest } = parts
+  const { companion, readSession, ask, said, looking, playback, carry, letter, latest } = parts
   const jobs = new Map<string, Job>()
   /** What was said since something is being made, so that whoever hears of it later hears all of it. */
   const talk = new Map<string, { n: number; lines: { n: number; text: string }[] }>()
@@ -180,12 +185,24 @@ export function installMakings(ctx: Context, parts: Parts) {
   }
   const show = (job: Job) =>
     looking.tell(job.conversation, (device) => ({ type: 'making', making: seen(job, device) }))
-  const laid = ({ id, sketch }: Job, from: number, text: string) => ({
+  /** Reaches the person also while another conversation is in front of them. */
+  const spread = ({ a, id }: Job) =>
+    void ctx.security.publish(audience(a), { type: 'app:changed', appId: id }).catch(() => {})
+  const laid = ({ id }: Job, from: number, text: string, sketch?: true) => ({
     ...{ type: 'laid' as const, id, from, text },
-    ...(sketch && { sketch: true as const })
+    ...(sketch && { sketch })
   })
-  const lays = (job: Job, from: number, text: string) =>
-    looking.tell(job.conversation, laid(job, from, text))
+  /** `anew`: what was there before counts no more. */
+  function write(job: Job, text: string, anew?: true) {
+    const before = anew ? '' : job.text
+    job.text = before + text
+    looking.tell(job.conversation, laid(job, before.length, text))
+  }
+  function draw(job: Job, text: string) {
+    const before = job.sketch ?? ''
+    job.sketch = before + text
+    looking.tell(job.conversation, laid(job, before.length, text, true))
+  }
 
   /** What was said that it has not heard, and what is said now. */
   function sinceThen(job: Job) {
@@ -196,9 +213,10 @@ export function installMakings(ctx: Context, parts: Parts) {
   }
   /** So that it becomes what the person was shown. Told once. */
   function sketched(job: Job) {
-    const { drawn } = job
-    delete job.drawn
-    return drawn && `Until the real one is there, the user sees this sketch of it:\n${scrub(drawn)}`
+    const { sketch, untold } = job
+    delete job.untold
+    if (untold && sketch)
+      return `Until the real one is there, the user sees this sketch of it:\n${scrub(sketch.trim())}`
   }
   function task(job: Job) {
     const others = of(job.conversation).filter((one) => one !== job && going(one))
@@ -242,6 +260,7 @@ export function installMakings(ctx: Context, parts: Parts) {
     const emit = carry(a, 'aibo/' + p, watched.emit)
     const reading = readSession(a, signal, emit)
     const { subject, blockIds, last, terminal, history, recall, asked, handed } = input
+    let drawn = false
     const making: Desk = {
       title: job.title,
       kind: job.kind,
@@ -251,15 +270,16 @@ export function installMakings(ctx: Context, parts: Parts) {
         begin({ kind, title }) {
           if (!current()) return
           if (title && !job.card) job.title = title
-          job.text = ''
-          job.sketch = kind === 'sketch'
-          lays(job, 0, '')
+          drawn = kind === 'sketch'
+          if (drawn) job.sketch = ''
+          else {
+            job.begun = true
+            write(job, '', true)
+          }
           show(job)
         },
         more(text) {
-          if (!current()) return
-          lays(job, job.text.length, text)
-          job.text += text
+          if (current()) (drawn ? draw : write)(job, text)
         }
       },
       sketched: () => sketched(job)
@@ -305,7 +325,7 @@ export function installMakings(ctx: Context, parts: Parts) {
       const { link } = frame
       if (job.card || (link.kind !== 'board' && link.kind !== 'document')) return
       // It is there now, in the place that was kept for it or in one of its own.
-      Object.assign(job, { card: link.id, text: '' })
+      Object.assign(job, { card: link.id, text: '', sketch: undefined })
       givePlace(job.id)
       return show(job)
     }
@@ -323,13 +343,15 @@ export function installMakings(ctx: Context, parts: Parts) {
     const { answer, aloud, trail, secret, failed, link } = outcome
     givePlace(job.id)
     job.open.clear()
-    Object.assign(job, { doing: undefined, text: '', over: Date.now(), halt: undefined })
+    Object.assign(job, { doing: undefined, text: '', sketch: undefined, over: Date.now() })
+    delete job.halt
     job.state = stopped ? 'stopped' : failed ? 'failed' : 'done'
     if (link) latest(conversation, link)
     if (!stopped) {
       job.links = answer.links
       if (worded(answer.text)) {
         job.news = { plain: answer, links: answer.links, aloud, trail, secret }
+        spread(job)
         if (!secret) void letter(a, 'aibo/' + p, 'making-' + job.id, answer.text)
       } else companion.note(conversation, `You finished “${job.title}”.`)
     }
@@ -359,6 +381,9 @@ export function installMakings(ctx: Context, parts: Parts) {
   function hear(job: Job, run: Running, turn: string): Observation {
     const { input, undoable, a } = run
     const [before, was] = [job.input.text, job.state]
+    // Words about something that waits for an answer are the answer, and it goes on from there.
+    const asked = [...job.open.values()].find((frame) => frame.type === 'ask')
+    if (asked && said(a, asked.id, input.text)) return begun
     Object.assign(job, { input, undoable, a, turn })
     if (was === 'waiting') {
       job.input = { ...input, text: before + '\nUser: ' + input.text }
@@ -439,30 +464,26 @@ export function installMakings(ctx: Context, parts: Parts) {
       },
       sketch(title) {
         const job = titled(conversation, title) ?? of(conversation).findLast((one) => one.turn === turn)
-        if (!job?.place || job.card || job.sketch !== undefined) return
-        job.sketch = true
+        if (!job?.place || job.card || job.sketch !== undefined || job.begun) return
         return {
-          more(text) {
-            // The real one may have begun meanwhile.
-            if (!job.sketch) return
-            lays(job, job.text.length, text)
-            job.text += text
-          },
+          more: (text) => draw(job, text),
           end() {
-            if (job.sketch) job.drawn = job.text.trim()
+            // Whoever has begun already goes by its own.
+            if (!job.begun) job.untold = true
           }
         }
       },
       now() {
         const all = of(conversation).filter((job) => going(job) || job.news)
         if (!all.length) return
-        return all.map(({ title, kind, state, doing, text, sketch }) => ({
+        return all.map(({ title, kind, state, doing, text, open }) => ({
           title,
           kind,
           state,
           doing,
+          waits_for_an_answer_to: [...open.values()].find((frame) => frame.type === 'ask')?.title,
           // How far the writing is, by its last heading.
-          written_up_to: sketch ? undefined : [...text.matchAll(/^#{1,4} (.+)$/gm)].at(-1)?.[1]
+          written_up_to: [...text.matchAll(/^#{1,4} (.+)$/gm)].at(-1)?.[1]
         }))
       }
     }),
@@ -473,9 +494,9 @@ export function installMakings(ctx: Context, parts: Parts) {
       const more = texts.map((text, i) => ({ n: n + 1 + i, text: scrub(text).slice(0, 1200) }))
       talk.set(conversation, { n: n + texts.length, lines: [...lines, ...more].slice(-40) })
     },
-    /** The person pressed stop, and means everything. */
-    stop(conversation: string) {
-      const all = of(conversation).filter(going)
+    /** The person pressed stop. Where that is not for a single one, it means everything. */
+    stop(conversation: string, id?: string) {
+      const all = of(conversation).filter((job) => going(job) && (!id || job.id === id))
       if (all.length) companion.note(conversation, `The user stopped ${listed(all)}.`)
       all.forEach(halt)
     },
@@ -493,9 +514,18 @@ export function installMakings(ctx: Context, parts: Parts) {
         .filter((job) => going(job) || job.news)
         .flatMap((job) => [
           { type: 'making' as const, making: seen(job, device) },
+          ...(job.sketch ? [laid(job, 0, job.sketch, true)] : []),
           ...(job.text ? [laid(job, 0, job.text)] : []),
           ...[...job.open.values()].map((frame) => ({ ...frame, making: job.id }))
         ]),
+    /** Everything that this person has not heard of, in whichever conversation it was made. */
+    untold: (a: Actor) =>
+      [...jobs.values()]
+        .filter(
+          ({ news, conversation, p, a: { areaId } }) =>
+            news && conversation === conversationKey({ ...a, areaId }, p)
+        )
+        .map(({ id, turn, p, a: { areaId = 'main' } }) => ({ id, turn, projectId: p, areaId })),
     /** One of them is finished, and the person has not heard of it. */
     news(conversation: string): ToTell | undefined {
       const job = of(conversation).find((one) => one.news && !one.telling)

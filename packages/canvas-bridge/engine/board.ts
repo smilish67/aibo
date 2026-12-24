@@ -69,6 +69,16 @@ export const mount: typeof mountBoard = async (container, options) => {
   // The strip on the right where Aibo stands in front of the board.
   const clear = () =>
     viewport.clientWidth - (parseFloat(getComputedStyle(viewport).getPropertyValue('--aibo-cover')) || 0)
+  /** The strip at the bottom over which the tools float. */
+  const low = 76
+  function at({ x, y }: { x: number; y: number }) {
+    const box = editor.getBoundingClientRect()
+    const offset = (name: string) => parseFloat(editor.style.getPropertyValue(name)) || 0
+    return {
+      x: (x - box.left) / scale - offset('--left'),
+      y: (y - box.top) / scale - offset('--top')
+    }
+  }
   function zoomTo(next: number, x = clear() / 2, y = viewport.clientHeight / 2) {
     if (page) return
     next = Math.max(0.25, Math.min(2, Math.round(next * 100) / 100))
@@ -180,8 +190,6 @@ export const mount: typeof mountBoard = async (container, options) => {
       const el = find(id)
       if (!el || disposed || !viewport.clientHeight) return
       const edge = 20
-      // The tools float over the lowest strip.
-      const low = 76
       const now = el.getBoundingClientRect()
       const fits = Math.min(
         (clear() - 2 * edge) / now.width,
@@ -208,14 +216,16 @@ export const mount: typeof mountBoard = async (container, options) => {
         there = near(viewport.scrollLeft, goal[0]) && near(viewport.scrollTop, goal[1]) ? there + 1 : 0
       }
     },
-    at({ x, y }) {
-      const box = editor.getBoundingClientRect()
-      const offset = (name: string) => parseFloat(editor.style.getPropertyValue(name)) || 0
+    region() {
+      if (page || disposed || !viewport.clientHeight) return
+      const box = viewport.getBoundingClientRect()
       return {
-        x: (x - box.left) / scale - offset('--left'),
-        y: (y - box.top) / scale - offset('--top')
+        ...at({ x: box.left, y: box.top }),
+        width: clear() / scale,
+        height: Math.max(viewport.clientHeight - low, 0) / scale
       }
     },
+    at,
     setCards,
     receive(input) {
       if (disposed || input.projectId !== projectId) return

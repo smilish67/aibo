@@ -246,8 +246,12 @@ async function exclusive<T>(key: string, work: () => T | Promise<T>): Promise<T>
   }
 }
 
+export type Region = { x: number; y: number; width: number; height: number }
 export type NetState = 'connecting' | 'online' | 'offline' | 'expired'
 export class WorkspaceClient implements AiboClient {
+  /** The part of the canvas that is in front of the person, so that something new finds its place
+   * there. */
+  inView?: (projectId: string, areaId: string) => Region | undefined
   #replay?: ReplayObserver
   // A reloaded shell can answer source access requests for its own pending turns.
   // Register only after mounting. Delivery is still possible without an interactive shell.
@@ -601,12 +605,14 @@ export class WorkspaceClient implements AiboClient {
   }
   #deliver({ id, projectId, areaId, prompt, blockIds, subject }: Instruction, signal: AbortSignal) {
     signal.throwIfAborted()
+    const inView = this.inView?.(projectId, areaId ?? 'main')
+    const about = { ...(subject && { subject }), ...(inView && { inView }) }
     return this.request<InstructionResult & { queued?: false }>(
       projectPath(this.workspaceId, projectId) +
         '/instructions' +
         (areaId ? '?area=' + encodeURIComponent(areaId) : ''),
       {
-        ...observedRequest(id, { id, projectId, prompt, blockIds, ...(subject ? { subject } : {}) }),
+        ...observedRequest(id, { id, projectId, prompt, blockIds, ...about }),
         signal
       }
     )

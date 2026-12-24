@@ -40,6 +40,8 @@ export interface BoardHandle {
   enter(id: string | null): void
   /** Bring all of a card into the free part of the board, smaller if it has to be. */
   show(id: string): Promise<void>
+  /** The part of the board that can be seen, without what stands in front of it. */
+  region(): { x: number; y: number; width: number; height: number } | undefined
   /** Board coordinates of a point in the window of the app. */
   at(point: { x: number; y: number }): { x: number; y: number }
   /** Zooming with the pointer over a built screen. */

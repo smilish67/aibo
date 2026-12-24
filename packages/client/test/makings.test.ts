@@ -44,21 +44,30 @@ test('what is being made fills up piece by piece, and shows as the card once tha
   assert.equal(told, 1, 'letters come together')
   await new Promise((done) => setTimeout(done, 120))
   assert.equal(told, 2)
-  assert.deepEqual([all.list()[0].text, all.list()[0].sketch], ['## 지금 상황', true])
+  assert.deepEqual([all.list()[0].sketch, all.list()[0].text], ['## 지금 상황', ''])
 
   all.hear(laid(0, ''))
   all.hear(laid(0, '## 지금 상황\n\n결제는'))
   all.hear(making({ doing: '이슈 읽는 중' }))
   const [now] = all.list()
   assert.deepEqual(
-    [now.text, now.sketch, now.doing],
-    ['## 지금 상황\n\n결제는', undefined, '이슈 읽는 중']
+    [now.sketch, now.text, now.doing],
+    ['## 지금 상황', '## 지금 상황\n\n결제는', '이슈 읽는 중']
   )
+
+  // It is written anew when the person has said something about it. Until the first words of that are
+  // there, the ones before stay.
+  all.hear(laid(0, ''))
+  all.hear(making())
+  assert.equal(all.list()[0].text, '## 지금 상황\n\n결제는')
+  all.hear(laid(0, '정산은'))
+  all.hear(making())
+  assert.equal(all.list()[0].text, '정산은')
 
   // The card itself comes over another line, a moment later.
   all.hear(making({ place: undefined, card: 'job-1' }))
   const [there] = all.list()
-  assert.deepEqual([there.card, there.place, there.text], ['job-1', place, '## 지금 상황\n\n결제는'])
+  assert.deepEqual([there.card, there.place, there.text], ['job-1', place, '정산은'])
   assert.ok(underWay(there))
   all.hear(making({ place: undefined, card: 'job-1', state: 'done', news: true }))
   assert.ok(!underWay(all.list()[0]))
@@ -66,7 +75,7 @@ test('what is being made fills up piece by piece, and shows as the card once tha
   leave()
   all.forget('job-1')
   assert.deepEqual(all.list(), [])
-  assert.equal(told, 5, 'who has left hears nothing more')
+  assert.equal(told, 7, 'who has left hears nothing more')
 })
 
 test('a question stays until it is answered, here or elsewhere, or the work is over', () => {
@@ -87,8 +96,23 @@ test('a question stays until it is answered, here or elsewhere, or the work is o
   )
   all.hear({ type: 'hand', on: true, title: '예약 화면', making: 'job-1' })
   assert.deepEqual(all.list()[0].hand, { title: '예약 화면', tabId: undefined })
-  all.hear(making({ state: 'stopped' }))
+  all.hear(making({ state: 'failed', news: true }))
   assert.deepEqual([all.list()[0].asks, all.list()[0].hand], [[], undefined])
+})
+
+test('what is over stays until the person was told how it went', () => {
+  const all = new Makings()
+  all.hear(making({ card: 'job-1' }))
+  all.hear(making({ card: 'job-1', state: 'done', news: true }))
+  assert.equal(all.list().length, 1)
+  all.hear(making({ card: 'job-1', state: 'done' }))
+  assert.deepEqual(all.list(), [], 'the card itself lies there')
+  all.hear(making())
+  all.hear(making({ state: 'stopped' }))
+  assert.deepEqual(all.list(), [], 'they stopped it themselves')
+  // Asked to change it a while later, it is under way again.
+  assert.deepEqual(all.hear(making({ card: 'job-1' })), { id: 'job-1' })
+  assert.ok(underWay(all.list()[0]))
 })
 
 test('after the line was down only what is told again is still there', () => {

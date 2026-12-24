@@ -456,6 +456,36 @@ test('L1: a question of whoever makes something reaches the user, and the talk g
   assert.equal((await news()).result.text, '보낼 준비가 됐어요.')
 })
 
+test('L1: what the user says answers a question of whoever makes something', async (t) => {
+  const { ask, make, seen, news } = await room(t)
+  await make('초대장', [
+    ['say', '<document title="초대장">\n# 초대\n</document>'],
+    ['ask', { question: '언제로 할까요?', choices: ['금요일', '토요일'] }]
+  ])
+  await seen.until('the question', (f) => f.type === 'ask')
+  const { text } = await ask([['echo', 'being_made']])
+  assert.equal(JSON.parse(text).waits_for_an_answer_to, '언제로 할까요?')
+  await ask([
+    ['quiet', ['tell', { title: '초대장' }]],
+    ['say', '일요일이래요.']
+  ])
+  // It goes on where it was and does not begin again.
+  await seen.making('초대장', ({ state, news }) => state === 'done' && news)
+  assert.match((await news()).result.text, /일요일이래요/)
+  assert.equal(seen.frames.filter((f) => f.type === 'laid' && f.from === 0 && f.text === '').length, 1)
+})
+
+test('L1: what is finished in one project is heard of in another one', async (t) => {
+  const { make, seen, owner, base, p, news } = await room(t)
+  const untold = () => owner.api(base + '/assistant/makings')
+  await make('안내', [['wait', 300], ...page('안내', '글'), ['say', '다 썼어요.']])
+  assert.deepEqual(await untold(), [], 'nothing to tell as long as it is being made')
+  const { id, turn } = await seen.making('안내', (making) => making.news)
+  assert.deepEqual(await untold(), [{ id, turn, projectId: p, areaId: 'main' }])
+  await news()
+  assert.deepEqual(await untold(), [])
+})
+
 test('four are made at a time, and the next one waits for its turn', async (t) => {
   const { ask, seen, cards } = await room(t)
   const titles = ['가', '나', '다', '라', '마']

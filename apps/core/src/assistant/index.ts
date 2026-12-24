@@ -105,7 +105,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       { sid: string; hash: string; work?: Promise<Answer>; expires: number }
     >()
     const turns = conversationTurns()
-    const ask = installAsks(ctx)
+    const { ask, said } = installAsks(ctx)
     const looking = onlookers()
     installSpeaking(ctx)
     installPreviews(ctx)
@@ -306,6 +306,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         companion,
         readSession,
         ask,
+        said,
         looking,
         playback,
         carry,
@@ -448,8 +449,9 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         return bring(req, res, actor, projectId, id)
       }
       if (action === 'stop') {
+        makings?.stop(sid, id)
+        if (id) return { ok: true }
         turns.stop(sid)
-        makings?.stop(sid)
         return { ok: !!companion?.interrupt(sid) }
       }
       return { ok: !!(await companion?.warm(actor, projectId, sid).catch(() => false)) }
@@ -459,6 +461,11 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       res.header('cache-control', 'no-store')
       const { user } = await ctx.security.actor(req, workspaceId)
       return looking.asking(user.id, workspaceId)
+    })
+    ctx.app.get('/api/workspaces/:workspaceId/assistant/makings', async (req, res) => {
+      const { workspaceId } = z.object({ workspaceId: Id }).parse(req.params)
+      res.header('cache-control', 'no-store')
+      return makings?.untold(await ctx.security.actor(req, workspaceId)) ?? []
     })
     // How the page looks that Aibo has in hand.
     ctx.app.get(projectRoot + '/companion/sight', async (req, res) => {

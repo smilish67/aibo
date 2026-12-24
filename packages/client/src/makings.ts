@@ -1,5 +1,6 @@
 import { AssistantLink, Id } from '@aibo/protocol'
 import type { HandNow } from './hand-sight.tsx'
+import type { Region } from './transport.ts'
 import { frame, type InstructionProgress } from './instruction-stream.ts'
 
 type Ask = Extract<InstructionProgress, { type: 'ask' }>
@@ -24,16 +25,16 @@ export type Making = {
   /** That request came from this device. */
   mine: boolean
   /** Where it will lie on the canvas, if it has a place there. */
-  place?: { x: number; y: number; width: number; height: number }
+  place?: Region
   /** The card that is there: what was made, or what is being changed. */
   card?: string
   doing?: string
   links?: AssistantLink[]
   /** It has something to say that the person has not heard yet. */
   news?: true
-  /** What is written of it so far. A sketch says what it is going to be. */
+  /** What it is going to be, as far as that is drawn, and what is written of the real one. */
+  sketch: string
   text: string
-  sketch?: true
   /** What it needs to know from the person, and what it has in hand. */
   asks: Ask[]
   hand?: HandNow
@@ -44,8 +45,8 @@ export const underWay = ({ state }: Pick<Making, 'state'>) => state === 'working
 /** Reads what Core says of it. What was written, asked and taken in hand before stays. */
 function read(raw: Record<string, unknown>, before?: Making): Making {
   const { id, title, kind, state, since, turn, mine, place, card, doing, links, news } = raw
-  const region = place as Making['place'] | undefined
-  if (region && !['x', 'y', 'width', 'height'].every((k) => Number.isFinite(region[k as 'x'])))
+  const region = place as Region | undefined
+  if (region && !(['x', 'y', 'width', 'height'] as const).every((k) => Number.isFinite(region[k])))
     throw Error('invalid_making')
   // What lies there comes a moment after the word that it does. Until then its place is known.
   const at = region ?? (card ? before?.place : undefined)
@@ -63,8 +64,8 @@ function read(raw: Record<string, unknown>, before?: Making): Making {
     ...(doing !== undefined && { doing: String(doing).slice(0, 200) }),
     ...(Array.isArray(links) && { links: links.map((link) => AssistantLink.parse(link)) }),
     ...(news === true && { news }),
+    sketch: before?.sketch ?? '',
     text: before?.text ?? '',
-    ...(before?.sketch && { sketch: true }),
     asks: (going && before?.asks) || [],
     ...(going && before?.hand && { hand: before.hand })
   }
@@ -107,17 +108,19 @@ export class Makings {
       const making = said.making as Record<string, unknown>
       const next = read(making, this.#all.get(String(making.id)))
       this.#told.add(next.id)
-      this.#put(next)
+      // It is over, and the person knows how it went. What was made lies in its place.
+      if (!underWay(next) && !next.news) this.forget(next.id)
+      else this.#put(next)
       return { id: next.id }
     }
     if (said.type === 'laid') {
-      const { from, text, sketch } = said
+      const { from, text } = said
+      const what = said.sketch === true ? 'sketch' : 'text'
       const making = this.#all.get(String(said.id))
-      if (!making || typeof text !== 'string') return { id: String(said.id) }
-      const { sketch: _, ...rest } = making
-      const next = { ...rest, text: making.text.slice(0, Number(from)) + text }
-      this.#put(sketch === true ? { ...next, sketch } : next, true)
-      return { id: making.id }
+      // Until there is something of the new one, the one before stays.
+      if (making && typeof text === 'string' && text)
+        this.#put({ ...making, [what]: making[what].slice(0, Number(from)) + text }, true)
+      return { id: String(said.id) }
     }
     if (said.making === undefined) return
     const id = String(said.making)

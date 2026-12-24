@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { scopeKey, scopePath } from './areas'
 import { useReadRequests, type ReadRequest } from './read-access'
 import type { AssistantLink, InstructionResult } from '@aibo/protocol'
 import {
+  Makings,
   ReplyReceipts,
   deliverSpeech,
   followCompanion,
@@ -12,6 +13,7 @@ import {
   progressFrame,
   projectPath,
   showSpeech,
+  underWay,
   watchInstruction,
   workspacePath,
   type Delegation,
@@ -22,6 +24,7 @@ import {
   type WorkStep
 } from '@aibo/client'
 import { tr } from '@aibo/words'
+import { inSight, inView } from './makings'
 import { failure, localReview, type RefChip, type Attempt } from './shared'
 import { bounded, type Live, type Line } from './conversation'
 
@@ -38,7 +41,7 @@ export function useConversation(
   notify: (s: string) => void,
   selected: (project: string) => string,
   begin: (id: string, leads?: boolean, handsOff?: boolean) => void,
-  arrived: (id: string, project: string, area: string, text: string) => void,
+  arrived: (id: string, project: string, area: string, text: string, links?: AssistantLink[]) => void,
   progress: (
     id: string,
     event: Exclude<InstructionProgress, { type: 'speak' | 'read-access' | Step }>,
@@ -53,13 +56,27 @@ export function useConversation(
   const [doing, setDoing] = useState<Record<string, Doing>>({})
   const change = (p: string, id: string, update: (d: Doing) => Doing) =>
     setDoing((all) => (all[p]?.id === id ? { ...all, [p]: update(all[p]) } : all))
-  function answer(p: string, request: string, ask: AskFrame, answer: string) {
-    change(p, request, (d) => ({ ...d, asks: d.asks.filter((x) => x.id !== ask.id) }))
+  function answer(p: string, request: string | undefined, ask: AskFrame, answer: string) {
+    if (request) change(p, request, (d) => ({ ...d, asks: d.asks.filter((x) => x.id !== ask.id) }))
+    else makings(p).settle(ask.id)
     return client.request(
       workspacePath(workspace.id) + '/assistant/asks/' + encodeURIComponent(ask.id),
       post({ answer })
     )
   }
+  const desks = useRef(new Map<string, Makings>())
+  /** What is made beside the talk in one conversation. */
+  const makings = useCallback((slot: string) => {
+    const known = desks.current.get(slot) ?? new Makings()
+    desks.current.set(slot, known)
+    return known
+  }, [])
+  useEffect(() => {
+    client.inView = (project, area) => inView(scopeKey(project, area))
+    return () => {
+      client.inView = undefined
+    }
+  }, [client])
   const [lines, set] = useState<Record<string, Line[]>>({})
   const [pending, mark] = useState<Record<string, number>>({})
   // Workspace-only turns must keep their original route when retried. Show them
@@ -184,8 +201,29 @@ export function useConversation(
     leave(turn.p, turn.id)
     busy(turn.p, -1)
   }
+  /** The last request that had the screen go to what is made for it. It goes there once. */
+  const led = useRef<string>(undefined)
+  /** Something about what is made beside the talk. */
+  function beside(p: string, { id, event }: NonNullable<ReturnType<Makings['hear']>>) {
+    const making = makings(p)
+      .list()
+      .find((one) => one.id === id)
+    if (event?.type === 'read-access') access.receive(p, id, event)
+    else if (event?.type === 'answered') access.settle(event.id)
+    // A tab in the background is one they will find.
+    else if (event?.type === 'tab' && 'quiet' in event && projectId) progress(id, event, projectId, area)
+    if (!making || !underWay(making)) return access.finish(id)
+    const target = making.card ?? (making.place && id)
+    if (!projectId || !target || !making.mine || led.current === making.turn) return
+    led.current = making.turn
+    if (inSight(p, making)) return
+    const link = { kind: 'board' as const, projectId, id: target, label: making.title }
+    progress(making.turn, { type: 'show', link, made: true }, projectId, area)
+  }
   const overhear = useRef((_p: string, _frame: unknown) => {})
   overhear.current = (p, raw) => {
+    const about = makings(p).hear(raw)
+    if (about) return beside(p, about)
     const frame = raw as { type?: string; id: string; prompt?: string }
     if (frame.type === 'over') return over.current(frame)
     if (frame.type === 'turn') {
@@ -202,8 +240,10 @@ export function useConversation(
       return
     }
     const turn = elsewhere.current
-    if (!turn) return
     const event = progressFrame(raw)
+    // What was made beside the talk goes back with the request that wanted it, which is long over.
+    if (event.type === 'undo' && !turn && projectId) return progress(event.id, event, projectId, area)
+    if (!turn) return
     if (event.type === 'speak') {
       append(p, { id: 'speech/' + event.speechId, text: event.text, turn: turn.id })
       showSpeech(client, p, event.text, event.original)
@@ -217,28 +257,45 @@ export function useConversation(
       progress(turn.id, event, projectId, area)
   }
   const guest = workspace.role === 'guest'
+  // On a server every browser has a conversation of its own, in which nothing happens that was not
+  // asked for here. So it is on the line only while something goes on, and at first to see whether
+  // there was something before the page was loaded anew.
+  const line = useRef(false)
+  const rest = useRef(() => {})
+  const [calls, call] = useState(0)
   useEffect(() => {
     if (!projectId || guest) return
     const p = scopeKey(projectId, area)
     const url = scopePath(projectPath(workspace.id, projectId) + '/companion/watch', area)
-    // On a server every browser has a conversation of its own. All it has to look for there is what
-    // was going on in it before it was loaded anew.
-    const enough = () => localReview || stop()
+    const enough = () => {
+      if (localReview || sent.current.size || elsewhere.current) return
+      const goes = makings(p)
+        .list()
+        .some((making) => underWay(making) || making.news)
+      if (!goes) hang()
+    }
+    rest.current = enough
     const stop = followCompanion(client, url, {
       hear: (frame) => {
         overhear.current(p, frame)
-        if ((frame as { type?: string }).type === 'over') enough()
+        if (['over', 'making'].includes((frame as { type: string }).type)) enough()
       },
-      quiet: () => {
-        over.current()
-        enough()
-      }
+      link: (up) => {
+        makings(p).link(up)
+        if (up) enough()
+      },
+      quiet: () => over.current()
     })
-    return () => {
+    const hang = () => {
+      line.current = false
       stop()
+    }
+    line.current = true
+    return () => {
+      hang()
       over.current()
     }
-  }, [client, workspace.id, projectId, area, guest])
+  }, [client, workspace.id, projectId, area, guest, calls])
 
   async function ask(project: string, text: string, ids: string[] = [], attempt?: Attempt) {
     if (/^\s*\d{6}\s*$/.test(text)) {
@@ -319,6 +376,7 @@ export function useConversation(
     setDoing((all) => ({ ...all, [p]: { id: requestId, steps: [], asks: [] } }))
     busy(p, 1)
     sent.current.add(requestId)
+    if (!line.current) call((n) => n + 1)
     const unwatch = watchInstruction(
       requestId,
       (frame) => {
@@ -352,7 +410,7 @@ export function useConversation(
       if (r.queued) notify(tr('It is sent once the connection is back.'))
       else {
         reply(p, r.text, 'http', r.anchorId, r.links, r.id)
-        arrived(requestId, project, area, r.text)
+        arrived(requestId, project, area, r.text, r.links)
       }
     } finally {
       sent.current.delete(requestId)
@@ -361,6 +419,7 @@ export function useConversation(
       leave(p, requestId)
       progress(requestId, { type: 'release' }, project, area)
       busy(p, -1)
+      rest.current()
     }
   }
   // Annotate the original question, or restore it if this tab reloaded before the rejection.
@@ -426,8 +485,9 @@ export function useConversation(
     first,
     ask,
     hear,
-    answer: (slot: string, d: Doing, frame: AskFrame, value: string) =>
-      answer(doing[slot]?.id === d.id ? slot : '', d.id, frame, value),
+    makings,
+    answer: (slot: string, request: string | undefined, frame: AskFrame, value: string) =>
+      answer(!request || doing[slot]?.id === request ? slot : '', request, frame, value),
     pending:
       first && pending[''] ? { ...pending, [first]: (pending[first] ?? 0) + pending[''] } : pending
   }

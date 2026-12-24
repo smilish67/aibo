@@ -66,6 +66,8 @@ export type Host = ShellProps & {
   /** Puts words before Aibo that the person can still change or send. */
   suggest: (text: string) => void
   forgetRefs: (p: string, area: string, removed: ReadonlySet<string>) => void
+  /** What Aibo makes beside the talk in one conversation. */
+  makings: (slot: string) => import('@aibo/client').Makings
 }
 export const Context = createContext<Host | null>(null)
 export const useHost = () => useContext(Context)!

@@ -40,10 +40,12 @@ import {
   speaking,
   subtitle,
   unbroken,
+  underWay,
   useEars,
   usePerformance,
   useSpeech,
   voices,
+  type Making,
   type Speaking,
   type WorkStep
 } from '@aibo/client'
@@ -58,6 +60,7 @@ import { usePC } from './pc'
 import { ReadPrompt } from './read-access'
 import { useGaze } from './guidance'
 import { hands } from './hands'
+import { useAside, useMakings } from './makings'
 import { questionTargets } from './subject'
 import { failure, localReview, updated, useHost, type Section } from './shared'
 import { useDisplayHistory, type Line, type Trail } from './conversation'
@@ -168,6 +171,43 @@ function Working({ doing }: { doing: Doing }) {
   )
 }
 
+/** Something Aibo makes that the person can't see where they are. One press leads there. */
+function Beside({
+  making,
+  stop,
+  visit
+}: {
+  making: Making
+  stop: () => void
+  visit: (link: AssistantLink) => void
+}) {
+  const { id, title, place, card, links, doing, state } = making
+  const target = card ?? (place && id)
+  const { projectId } = useHost()
+  const link: AssistantLink | undefined =
+    target && projectId ? { kind: 'board', projectId, id: target, label: title } : links?.[0]
+  const how = {
+    waiting: tr('Comes next'),
+    working: doing ?? tr('Making it'),
+    done: tr('It is there'),
+    failed: tr("Couldn't be finished"),
+    stopped: tr('Stopped.')
+  }[state]
+  return (
+    <div className="st-making" data-state={state} role="status">
+      <button disabled={!link} onClick={() => link && visit(link)}>
+        <strong className="d-truncate">{title}</strong>
+        <small className="d-truncate">{how}</small>
+      </button>
+      {underWay(making) && (
+        <button title={tr('Stop')} aria-label={tr('Stop “{title}”', { title })} onClick={stop}>
+          <X />
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** Opens a page or a file of the past in the project on screen. */
 const Said = ({ text }: { text: string }) => (
   <div className="d-spoken st-said">{useReportMarkdown(text).content}</div>
@@ -228,7 +268,8 @@ export function Assistant({
   settings?: Extract<AssistantLink, { kind: 'settings' }>
   first: string | null
   pending: boolean
-  answer: (slot: string, doing: Doing, frame: AskFrame, value: string) => Promise<unknown>
+  /** Without a request it is something that is made beside the talk that asked. */
+  answer: (slot: string, request: string | undefined, frame: AskFrame, value: string) => Promise<unknown>
 }) {
   const host = useHost()
   const {
@@ -262,8 +303,14 @@ export function Assistant({
   const days = dayMarks(lines.map((l) => l.at))
   const requests = writable ? batch?.requests : undefined
   const doing = pending ? batch?.doing : undefined
-  const question = doing?.asks[0]
-  useHolding(slot, doing?.hand)
+  const makings = useMakings(slot)
+  const atWork = makings.some(underWay)
+  const aside = useAside(slot, p ?? '')
+  // The request itself waits for its question. Beside what is being made the talk goes on.
+  const waits = doing?.asks[0]
+  const question = waits ?? (writable ? makings.find(({ asks }) => asks.length)?.asks[0] : undefined)
+  const hand = doing?.hand ?? makings.find(({ hand }) => hand)?.hand
+  useHolding(slot, hand)
   const name = character?.manifest.displayName || tr('Aibo')
 
   // --- Voice, language and subtitles ----------------------------------------
@@ -341,9 +388,9 @@ export function Assistant({
   })
   const listening = ears.state !== 'off'
   const outside = useOutside({
-    busy: pending || listening || audio.playing || performance.talking || !!requests?.length,
+    busy: pending || atWork || listening || audio.playing || performance.talking || !!requests?.length,
     asks: !!question || !!requests?.length,
-    news: pending
+    news: pending || aside.some(({ news }) => news)
   })
   // A microphone nobody can see must not stay open. Outside her window she shows that it is.
   const resume = useRef(false)
@@ -450,11 +497,11 @@ export function Assistant({
     performance.clear()
     if (!muted) void enableAudio().catch(() => {})
     // A waiting question takes the next words as its answer.
-    if (question && doing && !retry) {
+    if (waits && doing && !retry) {
       if (!spoken) edit('')
-      const choice = question.options.find((o) => o.label === body)?.id ?? body
-      if (question.kind === 'question')
-        return void answer(slot, doing, question, choice).catch(() =>
+      const choice = waits.options.find((o) => o.label === body)?.id ?? body
+      if (waits.kind === 'question')
+        return void answer(slot, doing.id, waits, choice).catch(() =>
           notify(tr("Couldn't pass on the answer."))
         )
     }
@@ -506,10 +553,13 @@ export function Assistant({
     window.addEventListener('aibo:say', say)
     return () => window.removeEventListener('aibo:say', say)
   }, [slot])
-  function stop() {
-    performance.clear()
-    if (p && pending)
-      void client.request(`${root}/projects/${p}/companion`, post({ action: 'stop' })).catch(() => {})
+  /** Without one that is meant it is for everything Aibo is at. */
+  function stop(id?: string) {
+    if (!id) performance.clear()
+    if (p && (pending || atWork))
+      void client
+        .request(`${root}/projects/${p}/companion`, post({ action: 'stop', ...(id && { id }) }))
+        .catch(() => {})
   }
   // The voice is put away when nobody has spoken for a while. It wakes as soon as someone is about to.
   const wakeVoice = useCallback(() => {
@@ -640,21 +690,21 @@ export function Assistant({
           )}
         </div>
       )}
-      {doing?.hand && p && (
+      {hand && p && (
         <HandCard
           workspaceId={workspace.id}
           project={p}
           area={area}
-          hand={doing.hand}
+          hand={hand}
           front={out ? outside.front : undefined}
         />
       )}
-      {question && doing && (
+      {question && (
         <Ask
           key={question.id}
           frame={question}
           answer={(value) =>
-            void answer(slot, doing, question, value).catch(() =>
+            void answer(slot, waits && doing?.id, question, value).catch(() =>
               notify(tr("Couldn't pass on the answer."))
             )
           }
@@ -662,6 +712,18 @@ export function Assistant({
       )}
       {alone && !pending && !out && <ConnectAgent />}
       {!question && doing && <Working doing={doing} />}
+      {/* Outside her window nobody sees the canvas. */}
+      {(out ? makings : aside).map((making) => (
+        <Beside
+          key={making.id}
+          making={making}
+          stop={() => stop(making.id)}
+          visit={(link) => {
+            if (out) outside.front()
+            visit(link)
+          }}
+        />
+      ))}
       {!out && back}
       {!!results?.length && !pending && (
         <Results
@@ -742,14 +804,14 @@ export function Assistant({
           <ArrowUp />
         </button>
       ) : (
-        (pending || performance.talking) && (
+        (pending || atWork || performance.talking) && (
           <button
             key="stop"
             ref={passes}
             className="st-stop"
             title={tr('Stop')}
             aria-label={tr('Stop')}
-            onClick={stop}
+            onClick={() => stop()}
           >
             <i />
           </button>

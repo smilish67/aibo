@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { mountBoard, windowKind, type CardLink, type WindowKind } from '@aibo/canvas-bridge'
-import { doing, post } from '@aibo/client'
+import { doing, post, underWay } from '@aibo/client'
 import type { BoardCard, CanvasToAiboEvent } from '@aibo/protocol'
 import { LayoutGrid, List, Maximize, Minus, NotebookPen, Paperclip, Plus } from 'lucide-react'
 import { tr } from '@aibo/words'
@@ -18,10 +18,11 @@ import {
 } from './shared'
 import { matchesManifest, useCatalog } from './artifact'
 import { Documents, flushDocuments } from './documents/workspace'
-import { scopePath } from './areas'
+import { scopeKey, scopePath } from './areas'
 import { carried, dropped, sizes, type Carried, type Place } from './carry'
 import { useSessions } from './sessions'
 import { hands } from './hands'
+import { shows, useMakings } from './makings'
 import { useEntered, Windows } from './windows'
 import type { DocumentTarget } from './links'
 import { isView, LargeView, useViews, viewAddress } from './views'
@@ -230,9 +231,16 @@ function Canvas(props: Props & { tools: ReactNode }) {
     return () => controller.abort()
   }, [client, cards, active])
   const sessions = useSessions().list
+  const slot = scopeKey(p, areaId)
+  const makings = useMakings(slot)
   const rendered = useMemo(
-    () =>
-      cards.map((c) => {
+    () => [
+      ...cards.map((c) => {
+        const changing = makings.find((making) => making.card === c.id && underWay(making))
+        if (changing) {
+          const { state, doing } = changing
+          c = { ...c, payload: { ...c.payload, making: { state, doing } } }
+        }
         if (windowKind(c) === 'session') {
           const s = sessions.find((s) => s.id === c.payload.refId)
           if (!s) return c
@@ -273,7 +281,16 @@ function Canvas(props: Props & { tools: ReactNode }) {
           }
         }
       }),
-    [cards, recent, catalog.data, workspace.id, path, sessions]
+      // What is being made lies there as glass, until the card with the same id takes its place.
+      ...makings.flatMap(({ id, title, kind, place, state, doing, text, sketch, card }) => {
+        if (!place || cards.some((c) => c.id === (card ?? id))) return []
+        const making = { state, doing, text, sketch }
+        const artifactType = kind === 'view' ? 'view' : 'document'
+        const payload = { title, artifactType, making }
+        return [{ id, projectId: p, cardType: 'artifact' as const, payload, ...place }]
+      })
+    ],
+    [cards, recent, catalog.data, workspace.id, path, sessions, makings, p]
   )
   function emit(event: CanvasToAiboEvent) {
     if (event.projectId !== p) return
@@ -395,8 +412,27 @@ function Canvas(props: Props & { tools: ReactNode }) {
     const { x, y } = pointer.current ?? { x: box.left + 40, y: box.top + 40 }
     if (writable) setMemo({ ...at, left: x - box.left, top: y - box.top })
   }
-  const live = useRef({ props, emit, moved, rendered, remove, follow, inside, blank })
-  live.current = { props, emit, moved, rendered, remove, follow, inside, blank }
+  /** Tells which part of the canvas is in front of the person. */
+  function look() {
+    const region = active && !page ? handle?.region() : undefined
+    const card = (id: string) => {
+      const { x, y, width = 280, height = 132 } = rendered.find((c) => c.id === id) ?? {}
+      return x === undefined || y === undefined ? undefined : { x, y, width, height }
+    }
+    shows(slot, region && { region, card })
+  }
+  const live = useRef({ props, emit, moved, rendered, remove, follow, inside, blank, look })
+  live.current = { props, emit, moved, rendered, remove, follow, inside, blank, look }
+  useEffect(look, [active, page, handle, rendered, slot])
+  useEffect(() => {
+    if (!handle) return
+    const resized = new ResizeObserver(() => live.current.look())
+    resized.observe(handle.host)
+    return () => {
+      resized.disconnect()
+      shows(slot)
+    }
+  }, [handle, slot])
   useEffect(() => {
     let disposed = false,
       board: Handle | undefined
@@ -428,7 +464,10 @@ function Canvas(props: Props & { tools: ReactNode }) {
       onGuide: (detail) => window.dispatchEvent(new CustomEvent('aibo:look', { detail })),
       onLink: (link, card) => live.current.follow(link, card),
       onEnter: (c) => void live.current.inside.enter(c),
-      onMove: () => live.current.inside.moved(),
+      onMove: () => {
+        live.current.inside.moved()
+        live.current.look()
+      },
       onBlank: (at) => live.current.blank(at),
       onZoom: rescale,
       onHighlight: (id) => live.current.props.onHighlight(id),
@@ -476,7 +515,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
   })
   useEffect(() => {
     if (!active || !handle || spot?.type !== 'aibo:spotlight') return
-    if (spot.blockId && !cards.some((c) => c.id === spot.blockId)) {
+    if (spot.blockId && !rendered.some((c) => c.id === spot.blockId)) {
       const t = setTimeout(() => {
         props.clear()
         notify(tr("Couldn't find that card on the board."))
@@ -488,7 +527,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       props.clear()
     })
     return () => cancelAnimationFrame(frame)
-  }, [active, handle, spot, cards])
+  }, [active, handle, spot, rendered])
   /** Where the pointer is, if it is over the canvas. */
   const here = (): Place | undefined => pointer.current && handle?.at(pointer.current)
   async function memorize(text: string, at?: Place) {
@@ -676,7 +715,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
         </form>
       )}
       <div className="d-flex" ref={root} />
-      {handle && !props.cards.length && !memo && !drop && (
+      {handle && !rendered.length && !memo && !drop && (
         <div className="b-empty">
           <LayoutGrid />
           <span>{tr('Talk to Aibo, and what it does unfolds here')}</span>

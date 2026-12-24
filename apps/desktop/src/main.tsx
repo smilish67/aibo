@@ -429,11 +429,11 @@ function Shell(props: ShellProps) {
     })
   /** An answer is here. Where its conversation is not on the screen any more, the person hears of
    * it and decides when to go there. One that was cut in on before its first word says nothing. */
-  function arrived(id: string, project: string, area: string, text: string) {
+  function arrived(id: string, project: string, area: string, text: string, links?: AssistantLink[]) {
     const turn = attention.answered(id)
     const here = project === speakingIn && area === areas.selected(project)
     if (!turn || !project || here || !/[\p{L}\p{N}]/u.test(text)) return
-    const { shown } = turn
+    const shown = turn.shown ?? links?.[0]
     const place = [
       project !== speakingIn && projects.find((row) => row.id === project)?.name,
       (project === speakingIn || area !== 'main') &&
@@ -562,6 +562,7 @@ function Shell(props: ShellProps) {
     open,
     focus,
     ask: chat.ask,
+    makings: chat.makings,
     forgetRefs,
     suggest: (text) => {
       const key = conversationSlot
