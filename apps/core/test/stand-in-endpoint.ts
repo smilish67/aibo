@@ -15,7 +15,13 @@ export type Message = {
 export type Asked = {
   model: string
   messages: Message[]
-  tools?: { function: { name: string; description: string } }[]
+  tools?: {
+    function: {
+      name: string
+      description: string
+      parameters: { properties: Record<string, { enum?: string[] }> }
+    }
+  }[]
   stream: boolean
   authorization?: string
 }

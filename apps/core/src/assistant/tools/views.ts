@@ -85,6 +85,7 @@ export const viewTools = ({ ctx }: Shared) => {
   return {
     make_view: tool({
       always: true,
+      with: 'pc',
       needs: 'project',
       roles: ['alone'],
       lays: true,
@@ -102,6 +103,7 @@ export const viewTools = ({ ctx }: Shared) => {
     }),
     edit_view: tool({
       always: true,
+      with: 'pc',
       needs: 'project',
       roles: ['make', 'alone'],
       doing: word('Changing the view'),

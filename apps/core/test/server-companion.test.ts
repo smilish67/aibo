@@ -119,9 +119,14 @@ test('small talk is answered by the companion, with what a server has', async (t
     'save_file',
     'use_page',
     'use_app',
-    'hand_over'
+    'hand_over',
+    // A server draws no views (desk/views.ts), so none is made that nobody could open.
+    'make_view',
+    'edit_view'
   ])
     assert.ok(!tools.includes(name), name)
+  const { parameters } = asked[0].tools!.find((tool) => tool.function.name === 'make')!.function
+  assert.deepEqual(parameters.properties.kind!.enum, ['document', 'issues', 'other'])
   // Nothing it is told points to something that is not there.
   assert.doesNotMatch(system.content!, /research|change to code/)
   assert.doesNotMatch(JSON.stringify(asked[0].tools), /session|save_file|research|use_page/i)

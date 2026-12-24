@@ -300,8 +300,6 @@ test('R7: every tool of a server either says what others get to see or shows the
   const names = [...tools].filter(([, spec]) => spec.shows).map(([name]) => name)
   assert.deepEqual(names.sort(), [
     'edit_document',
-    'edit_view',
-    'make_view',
     'send_message',
     'set_up',
     'write_document',

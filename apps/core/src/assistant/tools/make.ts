@@ -9,7 +9,10 @@ import { refused, tool, type Place, type Tools } from './tool.ts'
 
 const yourself = refused('You are the one who makes it.')
 
-export const makeTools = ({ own }: Place): Tools => ({
+/** A server draws no views (desk/views.ts), and the agent there has no web and no folder. */
+const onServer = (kind: (typeof kinds)[number]) => !['view', 'research', 'code'].includes(kind)
+
+export const makeTools = ({ pc }: Place): Tools => ({
   make: tool({
     always: true,
     needs: 'project',
@@ -19,8 +22,8 @@ export const makeTools = ({ own }: Place): Tools => ({
     args: z.strictObject({
       title: Label.describe('A name for it, two to five words in the language of the app.'),
       kind: z
-        .enum(own ? kinds : kinds.filter((kind) => kind !== 'research' && kind !== 'code'))
-        .describe('What it becomes. view: a screen or form of its own on the canvas.')
+        .enum(pc ? kinds : kinds.filter(onServer))
+        .describe('What it becomes.' + (pc ? ' view: a screen or form of its own on the canvas.' : ''))
     }),
     run: async (run, args, id) => run.input.makings?.begin(run, args, id) ?? yourself
   }),
