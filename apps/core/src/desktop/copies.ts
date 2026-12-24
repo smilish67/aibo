@@ -219,8 +219,12 @@ async function clear({ host }: Home, copy: Copy) {
  * with what was in it, or fresh when the project has all of that. */
 export async function takeUp(home: Home, copy: Copy, id: string) {
   if (!copy.away) {
-    if (await folderAt(copy.root)) return
-    if (await folderAt(aside(copy))) return rename(aside(copy), copy.root)
+    if (!(await folderAt(copy.root)) && (await folderAt(aside(copy))))
+      await rename(aside(copy), copy.root)
+    if (await folderAt(copy.root))
+      return land(hand(home.host, copy.root)).catch(() => {
+        throw new Obstacle('copy_failed')
+      })
   }
   const at = hand(home.host, home.folder)
   try {
@@ -284,6 +288,7 @@ export async function putAway(
   if (!(await folderAt(copy.root)) && (await folderAt(aside(copy)))) await rename(aside(copy), copy.root)
   if (await folderAt(copy.root)) {
     const inIt = hand(home.host, copy.root)
+    await land(inIt)
     const left = await loose(inIt, false, 'all')
     // The repository of somebody else would lose its files here.
     if (left.some((path) => path.endsWith('/'))) return
@@ -335,6 +340,7 @@ export async function madeIn(home: Home, copy: Copy, id: string) {
     return { files: await waiting(at, copy, last), left: [] }
   }
   const inIt = hand(home.host, copy.root)
+  await land(inIt)
   const tip = await inIt(['rev-parse', 'HEAD'])
   const [files, left] = await Promise.all([waiting(at, copy, tip), loose(inIt)])
   if (left.length || !(await inProject(at, copy, tip))) copy.waits = true
@@ -362,10 +368,24 @@ async function step(inIt: Hand, what: 'merge' | 'revert', args: string[], on: st
   }
 }
 
+/** Stands in a copy while it is away from its branch, and says which that is. */
+const lifting = 'refs/worktree/aibo-lift'
+/** Brings a copy back to its branch, also one the app stopped in the middle of. */
+async function land(inIt: Hand) {
+  const branch = await inIt(['symbolic-ref', '--quiet', lifting]).catch(() => '')
+  const was = branch.replace(/^refs\/heads\//, '') || (await commitOf(inIt, lifting))
+  if (!was) return
+  // The folder was clean when this began, so a revert under way there is the app's own.
+  if (await commitOf(inIt, 'REVERT_HEAD')) await inIt(['reset', '--quiet', '--merge'])
+  await inIt(['checkout', '--quiet', was])
+  await inIt(['update-ref', '--no-deref', '-d', lifting])
+}
+
 /** Puts back what was taken out of the project: on top of the project's commit first, and that into the
  * branch of the copy. The other way round the work would vanish from the copy. */
 async function lift(inIt: Hand, who: string[], before: string, undone: string[], on: string) {
-  const was = (await branchOf(inIt)) || (await inIt(['rev-parse', 'HEAD']))
+  const branch = await inIt(['symbolic-ref', '--quiet', 'HEAD']).catch(() => '')
+  await inIt(branch ? ['symbolic-ref', lifting, branch] : ['update-ref', lifting, 'HEAD'])
   let lifted: string
   try {
     await inIt(['checkout', '--quiet', '--detach', before])
@@ -373,7 +393,7 @@ async function lift(inIt: Hand, who: string[], before: string, undone: string[],
       await step(inIt, 'revert', [...who, 'revert', '--no-edit', commit], on)
     lifted = await inIt(['rev-parse', 'HEAD'])
   } finally {
-    await inIt(['checkout', '--quiet', was])
+    await land(inIt)
   }
   await step(inIt, 'merge', [...who, 'merge', '--quiet', '--no-edit', lifted], on)
 }
@@ -535,6 +555,7 @@ export async function bringIn(home: Home, copy: Copy, title: string) {
   if (await busy(at)) throw new Obstacle('merge_busy')
   const on = await branchOf(at)
   if (on !== copy.from) throw new Obstacle('merge_other_branch', [], on)
+  await land(inIt)
   // Its agent may have settled a merge and not committed it. That one is its own to finish.
   if (await busy(inIt)) throw new Obstacle('merge_unfinished')
   const left = await loose(inIt)

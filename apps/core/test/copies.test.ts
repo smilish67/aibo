@@ -694,3 +694,32 @@ test(
     assert.equal(await text(folder, 'a.txt'), 'one\n')
   }
 )
+
+// What is left when the app stops while it puts back a work that was taken out: the copy is on the
+// project's commit and not on its branch. A hook cannot stop Git there, so the mark is set by hand.
+for (const found of ['taken up', 'looked at', 'put away', 'brought in'])
+  test(`L7: a copy the app stopped in the middle of is back on its branch when ${found}`, async (t) => {
+    const { home, folder, git, commit, there, make } = await project(t)
+    const { copy } = await make()
+    await commit(copy.root, { 'work.txt': '1\n' })
+    await bringIn(home, copy, 'Work')
+    await commit(folder, { 'later.txt': '' })
+    await takeOut(home, copy, id)
+    await commit(copy.root, { 'more.txt': '2\n' })
+    git(copy.root, 'symbolic-ref', 'refs/worktree/aibo-lift', 'refs/heads/' + copy.branch)
+    git(copy.root, 'checkout', '-q', '--detach', git(folder, 'rev-parse', 'HEAD'))
+    // It was in the middle of reverting the revert.
+    git(copy.root, 'revert', '--no-commit', 'HEAD')
+    const branch = copy.branch
+    if (found === 'looked at') await madeIn(home, copy, id)
+    if (found === 'put away') await away(home, copy, id, 'Work')
+    if (found === 'taken up' || found === 'put away') await takeUp(home, copy, id)
+    if (found !== 'brought in') {
+      assert.equal(git(copy.root, 'symbolic-ref', '--short', 'HEAD'), branch)
+      assert.equal(await there(join(copy.root, 'more.txt')), true)
+    }
+    await bringIn(home, copy, 'Again')
+    assert.equal(copy.branch, branch)
+    assert.equal(await there(join(folder, 'work.txt')), true)
+    assert.equal(await there(join(folder, 'more.txt')), true)
+  })
