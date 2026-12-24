@@ -169,6 +169,7 @@ function useNews(
   const next = open.find((one) => one.project === projectId && one.area === 'main') ?? open[0]
   const [fetching, fetch] = useState(false)
   const [again, retry] = useState(0)
+  const shown = useLatest(projectId)
   useEffect(() => {
     const now = new Set(listed.map((one) => one.mark))
     for (const mark of asked.current) if (!now.has(mark)) asked.current.delete(mark)
@@ -183,8 +184,10 @@ function useNews(
     const { project, area, session } = next
     const timer = setTimeout(async () => {
       if (document.hidden) return
-      // One answer tells everything that is new in one conversation.
-      const marks = open.filter((o) => o.project === project && o.area === area).map((o) => o.mark)
+      // One answer tells everything the sessions of a conversation have to say, or what the set times
+      // brought. Never both, so what it leaves out is asked for next.
+      const here = open.filter((o) => o.project === project && o.area === area)
+      const marks = here.filter((o) => !o.session === !here[0]!.session).map((o) => o.mark)
       marks.forEach((mark) => asked.current.add(mark))
       fetch(true)
       const path = projectPath(workspace.id, project)
@@ -193,7 +196,8 @@ function useNews(
           path + '/companion' + (area === 'main' ? '' : '?area=' + encodeURIComponent(area)),
           post({ action: 'news', id: crypto.randomUUID() })
         )
-        if (project === projectId && area === 'main') return
+        // Its conversation shows the words, unless the person has been elsewhere meanwhile.
+        if (project === projectId && project === shown.current && area === 'main') return
         const areas =
           area === 'main' ? [] : await client.request<ProjectArea[]>(path + '/areas').catch(() => [])
         const place = [

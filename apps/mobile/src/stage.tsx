@@ -372,13 +372,14 @@ export function Capsule({
   voice: Voice
   subject?: Subject
   input: RefObject<HTMLTextAreaElement | null>
-  /** Words put before the person, who goes on from there. */
+  /** Words put after what stands there, for the person to go on from. */
   draft?: { text: string }
 }) {
   const { say, client, workspace, projectId, notify, character } = useHost()
   const [text, write] = useState('')
   useEffect(() => {
-    if (draft) write(draft.text)
+    if (!draft) return
+    write((typed) => (typed.trim() ? typed.trimEnd() + ' ' + draft.text : draft.text))
   }, [draft])
   const [files, attach] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)

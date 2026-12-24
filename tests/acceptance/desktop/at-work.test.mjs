@@ -321,3 +321,38 @@ test('News of a session reaches the person in another project, and leads back th
   // The words are in the conversation they belong to.
   await expect(page.locator('.st-subtitle').filter({ hasText: told })).toBeVisible()
 })
+
+test('News about a session elsewhere leaves the screen alone and offers the way there', async (t) => {
+  const { page, sessions, changed, notice, other } = await scene(t)
+  const here = page.locator('.d-desk:visible')
+  const told = '로그인을 고쳤어요. 화면에서 확인해 보세요.'
+  const from = sessions.done.projectId
+  await page.route(
+    (url) => url.pathname.endsWith('/companion'),
+    async (route) => {
+      const { action, id } = route.request().postDataJSON()
+      if (action !== 'news') return route.fallback()
+      delete sessions.done.news
+      // While telling it, Aibo asks for the session to be put in front.
+      const frames = [
+        { type: 'tab', tabId: sessions.done.id, session: true },
+        { type: 'result', result: { id, text: told, links: [] } }
+      ]
+      await route.fulfill({
+        contentType: 'application/x-ndjson',
+        body: frames.map((frame) => JSON.stringify(frame) + '\n').join('')
+      })
+      await changed()
+    }
+  )
+  await page.locator('.d-rail').getByTitle(other.name, { exact: true }).click()
+  await expect(here).toHaveAttribute('data-project', other.id)
+  sessions.done.news = 'done'
+  await changed()
+  const last = notice.filter({ hasText: told })
+  await expect(last).toBeVisible({ timeout: 20000 })
+  await expect(here).toHaveAttribute('data-project', other.id)
+  await last.getByRole('button', { name: '결과 보기', exact: true }).click()
+  await expect(here).toHaveAttribute('data-project', from)
+  await expect(page.getByRole('tab', { selected: true })).toContainText(sessions.done.title)
+})
