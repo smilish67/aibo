@@ -362,7 +362,7 @@ async function begun(t: TestContext, tools?: { url: string; token: string }) {
   return agent
 }
 function split(t: TestContext, agent: AgentSession, tools?: { url: string; token: string }) {
-  const other = agent.split(tools)!
+  const other = agent.split({ tools, instructions: 'You are Aibo at the desk.' })!
   t.after(other.close)
   return other
 }
@@ -444,7 +444,7 @@ test('it splits off with what it has said so far, and a stop of one leaves the o
     await spoke
     assert.deepEqual(
       asked.at(-1)!.messages.map((message) => message.content),
-      ['You are Aibo.', 'talk', '절반만', 'talk too']
+      ['You are Aibo at the desk.', 'talk', '절반만', 'talk too']
     )
     const [stopped, left] = stopFirst ? [agent, other] : [other, agent]
     const [ending, going] = stopFirst ? [one, two] : [two, one]

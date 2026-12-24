@@ -9,6 +9,7 @@ import {
   type AgentStep,
   type Connection,
   type Link,
+  type Own,
   type Way
 } from './way.ts'
 
@@ -84,9 +85,10 @@ function stepOf(update: any): AgentStep | undefined {
   }
 }
 
-/** The servers a conversation is connected to: the one through which the app lends its tools. */
-const servers = (tools: AgentOptions['tools']) =>
-  tools
+/** What a conversation has of its own: the server through which the app lends its tools, and rules. A
+ * copy of another one takes them in the place of those it was copied with. */
+const equipped = ({ tools, instructions }: Own) => ({
+  mcpServers: tools
     ? [
         {
           type: 'http',
@@ -95,7 +97,9 @@ const servers = (tools: AgentOptions['tools']) =>
           headers: [{ name: 'authorization', value: 'Bearer ' + tools.token }]
         }
       ]
-    : []
+    : [],
+  ...(instructions ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } } : {})
+})
 
 type Member = { sessionId: string; link: Link; hear: (update: any) => void }
 
@@ -168,12 +172,14 @@ function program() {
         cmd,
         link,
         ({ id, method, params }) => {
-          const member = [...members].find(
-            ({ sessionId }) => sessionId && sessionId === params?.sessionId
-          )
-          member?.link.alive()
+          const all = [...members]
+          const member = all.find(({ sessionId }) => sessionId && sessionId === params?.sessionId)
+          // A helper the program starts by itself may go by a name nobody here knows. It lives for one
+          // of them, and with a single one it is clear whom to ask.
+          for (const { link } of member ? [member] : all) link.alive()
           if (id !== undefined) {
-            if (method === 'session/request_permission') void permission(member, id, params)
+            if (method === 'session/request_permission')
+              void permission(member ?? (all.length === 1 ? all[0] : undefined), id, params)
             else peer.write({ id, error: { code: -32601, message: 'Capability unavailable' } })
           } else if (method === 'session/update') member?.hear(params.update)
         },
@@ -248,14 +254,11 @@ function conversation(
       return stopReason === 'cancelled' ? 'cancelled' : 'done'
     },
     cancel: () => shared.write({ method: 'session/cancel', params: { sessionId: member.sessionId } }),
-    split(tools, other) {
+    split(own, other) {
       const { sessionId } = member
-      return conversation(shared, { ...options, tools }, other, () =>
-        shared.request('session/fork', {
-          sessionId,
-          cwd: shared.facts.cwd,
-          mcpServers: servers(tools)
-        })
+      const { cwd } = shared.facts
+      return conversation(shared, { ...options, ...own }, other, () =>
+        shared.request('session/fork', { sessionId, cwd, ...equipped(own) })
       )
     }
   }
@@ -295,11 +298,7 @@ async function first(
     if (state === 'unauthenticated') throw Error('login_required')
   }
   const session = await shared
-    .request('session/new', {
-      cwd,
-      mcpServers: servers(tools),
-      ...(instructions ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } } : {})
-    })
+    .request('session/new', { cwd, ...equipped({ tools, instructions }) })
     .catch((error) => {
       throw error.cause?.code === -32000 ? Error('login_required') : error
     })

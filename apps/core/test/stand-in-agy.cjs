@@ -36,14 +36,14 @@ const step = (toolCallId, kind, args, status) =>
 const answers = new Map()
 let asked = 0
 /** Asks whether something may run, and says which answer came back. */
-function permission(call) {
+function permission(call, sessionId = own().sessionId) {
   return new Promise((resolve) => {
     answers.set('p' + ++asked, resolve)
     send({
       id: 'p' + asked,
       method: 'session/request_permission',
       params: {
-        sessionId: own().sessionId,
+        sessionId,
         toolCall: { toolCallId: 's2', kind: 'execute', ...call },
         options: [
           { optionId: 'allow', kind: 'allow_once' },
@@ -86,9 +86,13 @@ function serve(play) {
           }
         })
       if (method === 'auth/status') return ok({ state: process.env.FIXTURE_LOGIN || 'authenticated' })
+      const equip = (made) => {
+        made.tools = connect(params.mcpServers)
+        made.rules = params._meta?.antigravity.systemPrompt.append
+      }
       if (method === 'session/new') {
         const made = open([])
-        made.tools = connect(params.mcpServers)
+        equip(made)
         return ok({
           sessionId: made.sessionId,
           models: { availableModels: models.map(([modelId]) => ({ modelId })) }
@@ -100,7 +104,7 @@ function serve(play) {
         if (process.env.FIXTURE_FORK === 'refused')
           return send({ id, error: { code: -32603, message: 'Not forked' } })
         const made = open([...conversation.history])
-        made.tools = connect(params.mcpServers)
+        equip(made)
         return ok({ sessionId: made.sessionId })
       }
       if (method === 'session/close') {
@@ -116,6 +120,7 @@ function serve(play) {
         text: params.prompt[0].text,
         shown: params.prompt.slice(1).map(described),
         tools: conversation.tools,
+        rules: conversation.rules,
         /** What it was told before this, here or in the conversation it was copied from. */
         history: [...conversation.history],
         model: conversation.model,
@@ -159,11 +164,12 @@ module.exports = {
     return call({ toolSummary: 'At it', toolAction: 'Working' })
   },
   /** A command, or the call of a tool of some server. */
-  permit: (value) =>
+  permit: (value, as) =>
     permission(
       typeof value === 'string'
         ? command(value)
-        : { name: 'call_mcp_tool', title: 'MCP Tool ' + value.ToolName, args: value }
+        : { name: 'call_mcp_tool', title: 'MCP Tool ' + value.ToolName, args: value },
+      as
     ),
   search: (id, query, done) => step(id, 'search', { query }, done ? 'completed' : 'in_progress'),
   run(id, line) {

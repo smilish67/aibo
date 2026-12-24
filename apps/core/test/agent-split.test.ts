@@ -15,8 +15,8 @@ wire.serve(async (turn) => {
   const [what, ...rest] = turn.text.split(' ')
   const stopped = async () => { while (!turn.stopped) await sleep(10) }
   if (what === 'who') {
-    const { history, model, mode, sessionId } = turn
-    return wire.say(JSON.stringify({ pid: process.pid, sessionId, history, model, mode, open: wire.open() }))
+    const { history, model, mode, rules, sessionId } = turn
+    return wire.say(JSON.stringify({ pid: process.pid, sessionId, history, model, mode, rules, open: wire.open() }))
   }
   if (what === 'hold') { wire.say('…'); return stopped() }
   if (what === 'chatter') {
@@ -29,6 +29,7 @@ wire.serve(async (turn) => {
     return wire.say(await reply.text())
   }
   if (what === 'ask') return wire.say(await wire.permit(rest.join(' ')))
+  if (what === 'helper') return wire.say(await wire.permit(rest.join(' '), 'somebody else'))
   if (what === 'unasked') {
     wire.update({ sessionUpdate: 'tool_call_update', toolCallId: 'u', name: 'run_command', kind: 'execute', status: 'completed' })
     return stopped()
@@ -67,6 +68,7 @@ async function who(session: AgentSession) {
     history: string[]
     model: string
     mode: string
+    rules?: string
     open: string[]
   }
 }
@@ -144,7 +146,7 @@ async function agy(t: TestContext) {
     return session
   }
   function split(session: AgentSession, token = 'second') {
-    const other = session.split(lent.at(token))!
+    const other = session.split({ tools: lent.at(token), instructions: 'rules of ' + token })!
     sessions.push(other)
     return other
   }
@@ -153,22 +155,28 @@ async function agy(t: TestContext) {
 
 const skip = process.platform === 'win32'
 
-test('a split-off conversation knows what was said and has tools of its own', { skip }, async (t) => {
-  const { begin, split, door } = await agy(t)
-  const first = await begin()
-  await say(first, '지난 이야기').ended
-  const other = split(first)
-  await say(first, '나중 이야기').ended
-  const copy = await who(other)
-  assert.deepEqual(copy.history, ['지난 이야기'])
-  assert.equal(copy.model, 'gemini-4-neon-high')
-  assert.equal(copy.mode, 'auto')
-  assert.equal(copy.pid, (await who(first)).pid)
-  const call = say(other, 'call')
-  await call.ended
-  assert.equal(call.heard.text, 'done for Bearer second')
-  assert.deepEqual(door.came, ['Bearer second'])
-})
+test(
+  'a split-off conversation knows what was said, and has tools and rules of its own',
+  { skip },
+  async (t) => {
+    const { begin, split, door } = await agy(t)
+    const first = await begin()
+    await say(first, '지난 이야기').ended
+    const other = split(first)
+    await say(first, '나중 이야기').ended
+    const copy = await who(other)
+    assert.deepEqual(copy.history, ['지난 이야기'])
+    assert.equal(copy.model, 'gemini-4-neon-high')
+    assert.equal(copy.mode, 'auto')
+    assert.equal(copy.rules, 'rules of second')
+    assert.equal((await who(first)).rules, 'rules')
+    assert.equal(copy.pid, (await who(first)).pid)
+    const call = say(other, 'call')
+    await call.ended
+    assert.equal(call.heard.text, 'done for Bearer second')
+    assert.deepEqual(door.came, ['Bearer second'])
+  }
+)
 
 test(
   'it splits off in the middle of a call and answers while the first still waits',
@@ -370,7 +378,24 @@ test('nothing splits off before a conversation has begun or after it is over', {
     folder: '',
     instructions: ''
   })
-  assert.equal(fresh.split(), undefined)
+  assert.equal(fresh.split({ instructions: '' }), undefined)
   session.close()
-  assert.equal(session.split(), undefined)
+  assert.equal(session.split({ instructions: '' }), undefined)
 })
+
+test(
+  'a helper with a name of its own asks the one conversation there is, and nobody when it could be either',
+  { skip },
+  async (t) => {
+    const { begin, split } = await agy(t)
+    const first = await begin()
+    const alone = say(first, 'helper git push', true)
+    await alone.ended
+    assert.deepEqual([alone.heard.asked, alone.heard.text], [['git push'], 'allow'])
+    const other = split(first)
+    await other.ready()
+    const both = say(first, 'helper git push', true)
+    await both.ended
+    assert.deepEqual([both.heard.asked, both.heard.text], [[], 'deny'])
+  }
+)

@@ -9,6 +9,7 @@ import {
   type AgentUsage,
   type Connection,
   type Link,
+  type Own,
   type Way
 } from './way.ts'
 
@@ -126,6 +127,9 @@ function answerTheRest(messages: Message[], why: string) {
   const answered = new Set(messages.slice(at).map((message) => message.tool_call_id))
   for (const { id } of messages[at].tool_calls!) if (!answered.has(id)) answer(messages, id, why)
 }
+
+const ruled = ({ instructions }: Own): Message[] =>
+  instructions ? [{ role: 'system', content: instructions }] : []
 
 function conversation(
   tools: AgentOptions['tools'],
@@ -298,11 +302,11 @@ function conversation(
       }
     },
     cancel: () => cancelled.abort(),
-    split(tools, other) {
-      const copy = structuredClone(messages)
+    split(own, other) {
+      const copy = structuredClone(messages.filter(({ role }) => role !== 'system'))
       answerTheRest(copy, 'It goes on in this conversation.')
       if (said) copy.push({ role: 'assistant', content: scrub(said) })
-      return conversation(tools, other, copy, sequence)
+      return conversation(own.tools, other, [...ruled(own), ...copy], sequence)
     }
   }
 }
@@ -313,6 +317,5 @@ export const endpoint: Way = {
   ],
   sees: [],
   own: false,
-  connect: ({ tools, instructions }, link) =>
-    conversation(tools, link, instructions ? [{ role: 'system', content: instructions }] : [], 0)
+  connect: (own, link) => conversation(own.tools, link, ruled(own), 0)
 }

@@ -85,6 +85,8 @@ export type Link = {
   permission: (step: string, request: AgentPermission) => Promise<boolean>
   usage: (usage: AgentUsage) => void
 }
+/** What a conversation that split off does not take over from the one it comes from. */
+export type Own = Pick<AgentOptions, 'tools' | 'instructions'>
 export type Connection = {
   /** Starts the agent and leaves it ready for the first thing it is told. */
   open: () => Promise<void>
@@ -92,8 +94,8 @@ export type Connection = {
   /** Stops what it is doing. It remembers everything so far. */
   cancel: () => void
   /** A second conversation that begins with all this one has heard and said by now, also in the middle
-   * of an answer. It has tools of its own, and the two don't hear each other. */
-  split?: (tools: AgentOptions['tools'], link: Link) => Connection
+   * of an answer. It has tools and instructions of its own, and the two don't hear each other. */
+  split?: (own: Own, link: Link) => Connection
 }
 /** One kind of agent. */
 export type Way = {

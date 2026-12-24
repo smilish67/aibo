@@ -11,6 +11,7 @@ import {
   type AgentUsage,
   type Connection,
   type Link,
+  type Own,
   type Way
 } from './way.ts'
 
@@ -42,8 +43,9 @@ export type AgentSession = {
   interrupt: () => void
   during: <T>(answer: Promise<T>) => Promise<T>
   close: () => void
-  /** Nothing when this kind of agent can't do it, or the conversation has not begun or is over. */
-  split: (tools?: AgentOptions['tools']) => AgentSession | undefined
+  /** A second one that knows all that was said by now and works beside this one. Nothing when this kind
+   * of agent can't do it, or the conversation has not begun or is over. */
+  split: (own: Own) => AgentSession | undefined
   readonly usage: AgentUsage | undefined
   readonly busy: boolean
   readonly closed: boolean
@@ -186,10 +188,10 @@ function conversation(options: AgentOptions, connect: (link: Link) => Connection
     }, 8000).unref()
   }
 
-  function split(tools?: AgentOptions['tools']) {
+  function split(own: Own) {
     const divide = connection.split
     if (!divide || !started || lifetime.signal.aborted) return
-    const other = conversation({ ...options, tools }, (link) => divide(tools, link))
+    const other = conversation({ ...options, ...own }, (link) => divide(own, link))
     // Opened at once, so that it holds what was said up to now and nothing later.
     other.ready().catch(() => {})
     return other
