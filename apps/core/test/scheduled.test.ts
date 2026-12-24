@@ -469,6 +469,42 @@ test('a reminder needs no model, and is over after it was told', unix, async (t)
   assert.equal(await mine(), undefined)
 })
 
+test('[P1] news in another language than the voice is to be read, not said aloud', unix, async (t) => {
+  const { set, clock, over, owner, base, project, origin } = await desk(t, at('2026-12-24', '14:50'))
+  const remind = (words: string, cron: string) =>
+    set(words, { name: words, cron, once: true, remind: true })
+  const first = await remind('배포를 확인할 시간이에요.', '0 15 24 12 *')
+  const second = await remind('회의할 시간이에요.', '0 16 24 12 *')
+  const { settings, character } = await owner.api(base + '/desktop')
+  await owner.api(base + '/desktop', 'PUT', {
+    settings: { ...settings, brain: { agent: 'off', host: 'local' } },
+    character
+  })
+  async function told() {
+    const res = await fetch(origin + project + '/companion', {
+      method: 'POST',
+      headers: {
+        origin,
+        cookie: owner.cookie,
+        accept: 'application/x-ndjson',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ action: 'news', id: randomUUID() })
+    })
+    const frames = (await res.text()).split('\n').filter(Boolean)
+    return frames.map((line) => JSON.parse(line)).find((frame) => frame.type === 'speak')
+  }
+  clock('2026-12-24', '15:00')
+  await over(first)
+  const same = await told()
+  assert.deepEqual([same.text, same.quiet], ['배포를 확인할 시간이에요.', undefined])
+  await owner.api(base + '/assistant/speaking', 'PUT', { language: 'ja', subtitles: 'both' })
+  clock('2026-12-24', '16:00')
+  await over(second)
+  const other = await told()
+  assert.deepEqual([other.text, other.quiet], ['회의할 시간이에요.', true])
+})
+
 test('[T4] what was missed is made up for once, and it knows that it is late', unix, async (t) => {
   const { set, tasks, clock, over, pass } = await desk(t, at('2026-12-24', '09:39'))
   const id = await set([['heard', 0]])

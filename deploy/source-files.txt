@@ -291,6 +291,7 @@ apps/core/test/fake-agent.ts
 apps/core/test/fake-voice.ts
 apps/core/test/file-privacy.test.ts
 apps/core/test/file-text.test.ts
+apps/core/test/finding-agents.test.ts
 apps/core/test/fixture.ts
 apps/core/test/glance.test.ts
 apps/core/test/hand-policy.test.ts
@@ -324,6 +325,7 @@ apps/core/test/read-access-storage.test.ts
 apps/core/test/relay.test.ts
 apps/core/test/request-once.test.ts
 apps/core/test/research.test.ts
+apps/core/test/runtime-files.test.ts
 apps/core/test/scheduled-server.test.ts
 apps/core/test/scheduled.test.ts
 apps/core/test/security.test.ts
