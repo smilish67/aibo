@@ -49,8 +49,8 @@ export type Making = {
 }
 export type MakingFrame =
   | { type: 'making'; making: Making }
-  /** What is written of it so far. From 0 on it begins anew. */
-  | { type: 'laid'; id: string; from: number; text: string }
+  /** What is written of it so far. From 0 on it begins anew. A sketch says what it is going to be. */
+  | { type: 'laid'; id: string; from: number; text: string; sketch?: true }
 
 /** What one request of the person can do with all this. */
 export type Makings = {
@@ -85,6 +85,7 @@ type Job = Omit<Making, 'mine' | 'news' | 'since'> & {
   input: LiveInput
   undoable: Running['undoable']
   text: string
+  sketch?: true
   /** Questions to the person that wait, and what it has in hand. */
   open: Map<string, Progress>
   /** How much of the talk it has heard. */
@@ -168,8 +169,12 @@ export function installMakings(ctx: Context, parts: Parts) {
   }
   const show = (job: Job) =>
     looking.tell(job.conversation, (device) => ({ type: 'making', making: seen(job, device) }))
+  const laid = ({ id, sketch }: Job, from: number, text: string) => ({
+    ...{ type: 'laid' as const, id, from, text },
+    ...(sketch && { sketch })
+  })
   const lays = (job: Job, from: number, text: string) =>
-    looking.tell(job.conversation, { type: 'laid', id: job.id, from, text })
+    looking.tell(job.conversation, laid(job, from, text))
 
   /** What was said that it has not heard, and what is said now. */
   function sinceThen(job: Job) {
@@ -225,10 +230,11 @@ export function installMakings(ctx: Context, parts: Parts) {
       vacant: () => (job.card ? undefined : job.id),
       undoable: job.undoable,
       write: {
-        begin({ title }) {
+        begin({ kind, title }) {
           if (!current()) return
           if (title && !job.card) job.title = title
           job.text = ''
+          job.sketch = kind === 'sketch' || undefined
           lays(job, 0, '')
           show(job)
         },
@@ -415,13 +421,13 @@ export function installMakings(ctx: Context, parts: Parts) {
       now() {
         const all = of(conversation).filter((job) => going(job) || job.news)
         if (!all.length) return
-        return all.map(({ title, kind, state, doing, text }) => ({
+        return all.map(({ title, kind, state, doing, text, sketch }) => ({
           title,
           kind,
           state,
           doing,
           // How far the writing is, by its last heading.
-          written_up_to: [...text.matchAll(/^#{1,4} (.+)$/gm)].at(-1)?.[1]
+          written_up_to: sketch ? undefined : [...text.matchAll(/^#{1,4} (.+)$/gm)].at(-1)?.[1]
         }))
       }
     }),
@@ -452,7 +458,7 @@ export function installMakings(ctx: Context, parts: Parts) {
         .filter((job) => going(job) || job.news)
         .flatMap((job) => [
           { type: 'making' as const, making: seen(job, device) },
-          ...(job.text ? [{ type: 'laid' as const, id: job.id, from: 0, text: job.text }] : []),
+          ...(job.text ? [laid(job, 0, job.text)] : []),
           ...[...job.open.values()].map((frame) => ({ ...frame, making: job.id }))
         ]),
     /** One of them is finished, and the person has not heard of it. */

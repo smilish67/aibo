@@ -79,7 +79,7 @@ const page = (title: string, ...pieces: string[]): Steps =>
     (i ? '' : `<document title="${title}">\n`) + piece + (i === pieces.length - 1 ? '\n</document>' : '')
   ])
 
-test('what is asked for is written beside the talk, in the place where it will lie', async (t) => {
+test('L9: what is asked for is written beside the talk, in the place where it will lie', async (t) => {
   const { make, seen, cards, news, ask } = await room(t)
   const [first, ...rest] = page('인수인계', '# 할 일\n', '- 열쇠 넘기기')
   const said = await make('인수인계', [
@@ -126,7 +126,41 @@ test('what is asked for is written beside the talk, in the place where it will l
   )
 })
 
-test('the talk goes on meanwhile, and what the user says about it goes into it', async (t) => {
+test('L9: it is seen as a sketch first, which is nowhere but in front of the user', async (t) => {
+  const { ask, make, seen, cards, owner, project } = await room(t)
+  await make('발표 자료', [
+    ['say', '<sketch title="발표 자료">\n# 무엇을 만드나\n산책 앱\n</sketch>'],
+    ['wait', 700],
+    ...page('발표 자료', '# 산책길\n지도 앱이에요'),
+    ['say', '다 썼어요.']
+  ])
+  const first = await seen.until('the sketch', (f) => f.type === 'laid' && f.text!.includes('산책 앱'))
+  assert.equal(first.sketch, true)
+  // Nobody else finds something half made, and Aibo doesn't take it for written.
+  assert.deepEqual((await owner.api(project + '/documents')).items ?? [], [])
+  const [now] = (await ask([['echo', 'being_made']])).text.split('\n').map((line) => JSON.parse(line))
+  assert.equal(now.written_up_to, undefined)
+
+  const { id } = await seen.making('발표 자료', ({ state }) => state === 'done')
+  assert.equal(seen.written(id), '# 산책길\n지도 앱이에요\n')
+  assert.deepEqual(
+    (await cards()).map((card) => [card.id, card.title]),
+    [[id, '발표 자료']]
+  )
+})
+
+test('L9: what is only said, or done in a moment, lays nothing out', async (t) => {
+  const { ask, seen } = await room(t)
+  await ask([['say', '좋은 아침이에요.']])
+  await ask([
+    ['say', '바로 적을게요.'],
+    ['quiet', ['write_issues', { issues: [{ title: '우유 사기' }] }]],
+    ['say', '적어 뒀어요.']
+  ])
+  assert.ok(!seen.frames.some(({ type }) => type === 'making' || type === 'laid'))
+})
+
+test('L1, L10: the talk goes on meanwhile, and what the user says about it goes into it', async (t) => {
   const { ask, make, seen, cards } = await room(t)
   await make('회의 안내', [
     ['say', '<document title="회의 안내">\n# 언제\n금요일 세 시\n# 어디\n'],
@@ -162,7 +196,7 @@ test('the talk goes on meanwhile, and what the user says about it goes into it',
   assert.deepEqual([card.id, card.x, card.y, card.text.trim()], [id, place!.x, place!.y, '목요일 두 시'])
 })
 
-test('whoever makes something hears all that was said about it since', async (t) => {
+test('L10: whoever makes something hears all that was said about it since', async (t) => {
   const { ask, make, seen, news } = await room(t)
   await make('안내', [['wait', 20_000]])
   await ask([['say', '오늘은 금요일이에요.']])
@@ -181,7 +215,7 @@ test('whoever makes something hears all that was said about it since', async (t)
   )
 })
 
-test('once it is there, a word is enough to have it changed', async (t) => {
+test('L10: once it is there, a word is enough to have it changed', async (t) => {
   const { ask, make, seen, cards, news } = await room(t)
   await make('할 일', page('할 일', '- 하나'))
   const { id } = await seen.making('할 일', ({ state }) => state === 'done')
@@ -200,7 +234,7 @@ test('once it is there, a word is enough to have it changed', async (t) => {
   assert.match(card.text, /하나[^]*둘/)
 })
 
-test('what is there already under that name is changed and not made a second time', async (t) => {
+test('L10, K1: what is there already under that name is changed and not made a second time', async (t) => {
   const { make, seen, cards, owner, project } = await room(t)
   const { id } = await owner.api(project + '/documents', 'POST', { title: '회의록', markdown: '- 하나' })
   await make('회의록', [
@@ -217,7 +251,7 @@ test('what is there already under that name is changed and not made a second tim
   assert.match(card.text, /하나[^]*둘/)
 })
 
-test('stop leaves nothing half made, and the place is free again', async (t) => {
+test('L2, L9: stop leaves nothing half made, and the place is free again', async (t) => {
   const { ask, make, seen, cards, owner, project, news } = await room(t)
   const long = (title: string): Steps => [
     ['say', `<document title="${title}">\n# 하나\n`],
@@ -255,7 +289,7 @@ test('stop leaves nothing half made, and the place is free again', async (t) => 
   await seen.making('세 번째', ({ state }) => state === 'done')
 })
 
-test('it goes back with what was asked for, also when it came long after the answer', async (t) => {
+test('C1: it goes back with what was asked for, also when it came long after the answer', async (t) => {
   const { ask, make, seen, cards, owner, base } = await room(t)
   await make('안내문', [
     ...page('안내문', '글'),
@@ -322,7 +356,62 @@ test('what did not turn out right goes back to the one who wrote it', async (t) 
   )
 })
 
-test('a question of whoever makes something reaches the user, and the talk goes on', async (t) => {
+test('who goes round in circles is stopped, and what was finished before stays', async (t) => {
+  const { ask, make, seen, cards, news } = await room(t)
+  const { text } = await ask([
+    ['say', '오늘은 금요일이에요.\n\n'],
+    ['circles', '그리고 ']
+  ])
+  assert.equal(text, '오늘은 금요일이에요.')
+
+  await make('시간표', [...page('시간표', '월요일 회의'), ['circles', '</document>\n']])
+  await seen.making('시간표', ({ state }) => state === 'done')
+  assert.equal((await news()).result.text, '다 했어요.')
+
+  // What had no end yet is written once more.
+  await make('일정', [
+    ['say', '<document title="일정">\n# 화요일\n'],
+    ['circles', '산책 '],
+    ['mend', [...page('일정', '화요일 산책'), ['whole', 0]]]
+  ])
+  await seen.making('일정', ({ state }) => state === 'done')
+  assert.match(JSON.parse((await news()).result.text).whole, /went round in circles[^]*Write it anew/)
+  assert.deepEqual(
+    (await cards()).map(({ title, text }) => [title, text.trim()]),
+    [
+      ['시간표', '월요일 회의'],
+      ['일정', '화요일 산책']
+    ]
+  )
+})
+
+test('what stands in the project lies on the desk, but nothing that is private', async (t) => {
+  const { make, seen, news, owner, base, project, p, ask } = await room(t)
+  const { id } = await owner.api(project + '/issues', 'POST', { title: '로그인 고치기' })
+  await owner.api(base + '/issues/' + id, 'PATCH', { descriptionMd: '아이폰에서만 튕겨요' })
+  await owner.api(project + '/documents', 'POST', { title: '회의록', markdown: '출시는 3월로 미뤄요' })
+  for (const [name, kind, words] of [
+    ['잡담', 'public', '점심은 국수'],
+    ['연봉', 'private', '내년 연봉 이야기']
+  ]) {
+    const room = await owner.api(base + '/channels', 'POST', { name, kind, projectId: p })
+    await owner.api(base + '/channels/' + room.id + '/messages', 'POST', {
+      clientMsgId: randomUUID(),
+      contentMd: words
+    })
+  }
+  await make('소개', [...page('소개', '글'), ['whole', 0]])
+  await seen.making('소개', ({ state }) => state === 'done')
+  const { whole } = JSON.parse((await news()).result.text)
+  const [, desk] = /On your desk lies ([^]*)App notice: you are the one at the desk/.exec(whole)!
+  for (const words of ['로그인 고치기', '아이폰에서만 튕겨요', '출시는 3월로 미뤄요', '점심은 국수'])
+    assert.ok(desk.includes(words), words)
+  assert.ok(!desk.includes('연봉 이야기'))
+  // Whoever talks is not weighed down with it.
+  assert.ok(!(await ask([['whole', 0]])).text.includes('아이폰에서만 튕겨요'))
+})
+
+test('L1: a question of whoever makes something reaches the user, and the talk goes on', async (t) => {
   const { ask, make, seen, owner, base, origin, project, news } = await room(t)
   await make('초대장', [
     ['quiet', ['ask', { question: '언제로 할까요?', choices: ['금요일', '토요일'] }]],

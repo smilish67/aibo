@@ -143,6 +143,12 @@ async function play(steps, text) {
     // What it could use here.
     else if (name === 'tools')
       say(JSON.stringify({ tools: (await call('tools/list')).tools.map((t) => t.name) }))
+    // It says the same thing over and over, and finds no end by itself.
+    else if (name === 'circles')
+      while (!mine().stopped) {
+        say(value.repeat(20))
+        await sleep(1)
+      }
     // Uses something without a word about it.
     else if (name === 'quiet') await tool(...value)
     else if (name === 'heard') say(JSON.stringify({ text: JSON.stringify(news) }))

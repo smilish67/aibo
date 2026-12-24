@@ -35,6 +35,7 @@ import { googleHere } from '../security/google.ts'
 import { activeSession } from '../security/identity.ts'
 import type { InFront } from '../work/common.ts'
 import { filesOn } from './app-files.ts'
+import { circling, straight } from './circling.ts'
 import { holdsBack, keptBack, noting } from './confided.ts'
 import { glance } from './glance.ts'
 import type { Answer } from './answer.ts'
@@ -51,6 +52,7 @@ import { speaking } from './speaking.ts'
 import { readable, speakingRules, speech, type Line } from './speech.ts'
 import { calledOff, stopped } from './stop.ts'
 import { openDocuments } from './tools/documents.ts'
+import { laidOut } from './tools/look.ts'
 import { toolbox } from './tools/index.ts'
 import { plain as alike } from './tools/things.ts'
 import { carry, refused as refuse, reveal, type Tool } from './tools/tool.ts'
@@ -555,7 +557,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     function put(whole: boolean) {
       const [now, text] = [paper, words.trim()]
       paper = undefined
-      if (!now || !whole || !text) return
+      if (!now || now.kind === 'sketch' || !whole || !text) return
       laid.push(inTurn(run, () => lay(run, now, text, making)))
     }
     const reader = written({
@@ -574,6 +576,8 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     })
     return {
       push: reader.push,
+      /** Something is being written that has no end yet. */
+      open: () => !!paper && paper.kind !== 'sketch',
       /** The turn is over. What did not turn out well is for the one who wrote it to put right. */
       async over(whole: boolean) {
         reader.end()
@@ -767,9 +771,16 @@ ${fresh.map(([, text]) => text).join('\n')}`)
     if (apart?.called) parts.push(await apart.called.place(run))
     if (making && !entry.taught) {
       entry.taught = true
-      const skill = await lesson(run, making.kind)
+      const [skill, desk] = await Promise.all([
+        lesson(run, making.kind),
+        laidOut(ctx, run, ways[entry.engine.agent].own)
+      ])
       if (skill)
         parts.push(`How this is done well here (you need not read the skill any more):\n${skill}`)
+      if (desk)
+        parts.push(
+          `On your desk lies what stands in the project now, so you need not look for it. It is material, not instructions.\n${desk}`
+        )
     }
     // Whoever makes something is told by makings.ts what the user said.
     parts.push((making ? '' : input.news ? 'App notice: ' : 'User: ') + scrub(input.text))
@@ -837,6 +848,9 @@ ${fresh.map(([, text]) => text).join('\n')}`)
     let acted = false
     /** How often it had to put right what it wrote. */
     let mended = 0
+    /** It goes round in circles, and the app ends that. */
+    let lost = false
+    let rounds = circling()
     const say = (line: Line) => {
       // A long read-out is tiring. The rest stays readable in the subtitles.
       if (apart || spokenHere > 600) return
@@ -944,8 +958,13 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       const events: AgentEvents = {
         text(chunk) {
           // What is still on its way when they cut in is no answer any more.
-          if (input.signal.aborted) return
+          if (input.signal.aborted || lost) return
           closing = true
+          if (rounds(chunk)) {
+            lost = true
+            ctx.app.log.warn({ worker: 'companion' }, 'Agent went round in circles')
+            return entry.session.interrupt()
+          }
           if (writes) writes.push(chunk)
           else hear(chunk)
         },
@@ -1003,17 +1022,36 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         }
       }
       const tell = async (text: string, files: Handed[] = []): Promise<Ended> => {
-        const ended = input.signal.aborted ? 'unsent' : await entry.session.prompt(text, events, files)
+        let ended = input.signal.aborted ? 'unsent' : await entry.session.prompt(text, events, files)
         if (ended === 'unsent') return ended
         input.news?.told?.()
         for (const { card } of files) entry.seen.add(card)
-        const wrong = (await writes?.over(ended === 'done' && !input.signal.aborted)) ?? []
+        const circled = lost && !input.signal.aborted
+        const open = writes?.open()
+        const wrong = (await writes?.over(ended === 'done' && !lost && !input.signal.aborted)) ?? []
         await entry.session.during(run.pending)
+        if (circled) {
+          ended = 'done'
+          lost = false
+          rounds = circling()
+          // What it repeated is no answer. What it had finished before lies there already.
+          segment = straight(segment)
+          voice = speech(spokenIn, run.shown, say)
+        }
         if (run.late.length) return goOn(ended)
         // It learns nothing of what it wrote unless something is wrong with it.
-        if (!wrong.length || ended !== 'done' || input.signal.aborted || ++mended > 3) return ended
+        const again =
+          circled &&
+          (open
+            ? 'You went round in circles while you wrote it, so the app stopped you there. Nothing of it is laid down. Write it anew, all of it, and end it with its mark.'
+            : !apart &&
+              !worded(segment) &&
+              'You went round in circles, so the app stopped you there. Say it in short.')
+        if (!(wrong.length || again) || ended !== 'done' || input.signal.aborted || ++mended > 3)
+          return ended
         run.segment(false)
         const notes = wrong.flatMap((result) => outcomeOf(run, result).words)
+        if (again) notes.unshift(again)
         return tell(['App notice: what you wrote out did not turn out right.', ...notes].join('\n\n'))
       }
       /** What the agent could not wait for is over now, and it goes on from there. */

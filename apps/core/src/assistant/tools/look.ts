@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { lstat, readFile, unlink } from 'node:fs/promises'
+import { lstat, readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { tr, word } from '@aibo/words'
@@ -119,7 +119,7 @@ export const lookTools = ({ ctx }: Shared) => ({
 const space = 54000
 
 /** The room for every part: the short ones get what they need, the long ones share the rest. */
-function shares(parts: Part[]) {
+function shares(parts: Part[], space: number) {
   const room = new Map<Part, number>()
   let left = space
   const bySize = [...parts].sort((x, y) => x.size - y.size)
@@ -129,6 +129,70 @@ function shares(parts: Part[]) {
     left -= Math.min(share, part.size)
   })
   return room
+}
+
+function together(parts: Part[], space: number) {
+  const room = shares(parts, space)
+  return parts.map((part) => `=== ${scrub(part.name)} ===\n${part.render(room.get(part)!)}`).join('\n\n')
+}
+
+/** How much of the project lies ready for whoever makes something: enough for all of a small one. */
+const ready = { issues: 10, documents: 4, channels: 3, names: 40, space: 18000 }
+/** What whoever makes something would look for first: the most pressing issues, the latest documents
+ * and conversations, and what is in the folder. Only what is read without asking the person. */
+export async function laidOut(ctx: Context, run: Running, own: boolean) {
+  const { a, p, entry, folder } = run
+  if (!p) return
+  const { db } = ctx
+  const ids = (kind: 'issue' | 'document' | 'channel') =>
+    [...entry.glance.keys()].flatMap((key) =>
+      key.startsWith(kind + ':') ? [key.slice(kind.length + 1)] : []
+    )
+  /** In the order in which Aibo was told of them. */
+  const chosen = <T extends { id: string }>(rows: T[], wanted: string[]) =>
+    wanted.flatMap((id) => rows.filter((row) => row.id === id))
+  const issues = ids('issue').slice(0, ready.issues)
+  const documents = ids('document')
+  const [issueRows, documentRows, rooms, names] = await Promise.all([
+    issues.length
+      ? db.rows<{ id: string; key: string; title: string }>(
+          sql`SELECT id,issue_key AS "key",title FROM active_issues WHERE id IN (${list(issues)})`
+        )
+      : [],
+    documents.length
+      ? db.rows<{ id: string; title: string }>(
+          sql`SELECT d.card_id AS id,d.title FROM project_documents d JOIN board_cards b ON b.id=d.card_id
+            WHERE b.personal=0 AND d.card_id IN (${list(documents)})`
+        )
+      : [],
+    channelsOf(ctx, run),
+    own ? readdir(folder).catch(() => undefined) : undefined
+  ])
+  const parts: Part[] = []
+  for (const { id, key, title } of chosen(issueRows, issues))
+    parts.push(
+      await issuePart(ctx, run, { kind: 'issue', id, name: key + ' ' + scrub(title), project: p }, 0)
+    )
+  for (const { id, title } of chosen(documentRows, documents).slice(0, ready.documents))
+    parts.push(await documentPart(ctx, run, { kind: 'document', id, name: scrub(title) }, 0))
+  const open = rooms.filter((room) => room.kind === 'public')
+  for (const room of chosen(open, ids('channel')).slice(0, ready.channels))
+    parts.push(await talkPart(ctx, run, room, undefined))
+  const got = parts.filter((part) => !part.failed)
+  run.met.push(...got.flatMap((part) => (part.link ? [part.link] : [])))
+  const files = names?.filter((name) => !name.startsWith('.'))
+  const more = files && files.length > ready.names ? `, and ${files.length - ready.names} more` : ''
+  return [
+    ...(got.length ? [together(got, ready.space)] : []),
+    ...(files
+      ? [
+          '=== project folder ===\n' +
+            (files.length
+              ? files.slice(0, ready.names).join(', ') + more
+              : 'There is nothing in it yet.')
+        ]
+      : [])
+  ].join('\n\n')
 }
 
 /** The one thing that is meant, or a part that says why there is none. */
@@ -243,10 +307,7 @@ async function read(
           ? await fileParts(item)
           : await partFor(ctx, run, item, from)
     )
-  const room = shares(parts)
-  const text = parts
-    .map((part) => `=== ${scrub(part.name)} ===\n${part.render(room.get(part)!)}`)
-    .join('\n\n')
+  const text = together(parts, space)
   const got = parts.filter((part) => !part.failed)
   run.met.push(...got.flatMap((part) => (part.link ? [part.link] : [])))
   return got.length

@@ -69,3 +69,22 @@ test('what breaks off is told as not whole, and a mark that never became one is 
   words.reader.end()
   assert.equal(words.heard.said, 'Three is <viewed> as few')
 })
+
+test('a sketch ends where the real one begins', () => {
+  for (const between of ['</sketch>\n', '']) {
+    const source = `<sketch title="Plan"># What for${between}<document title="Plan">All of it</document>`
+    for (const size of [1, 5, source.length]) {
+      const { heard, reader } = listen()
+      for (let i = 0; i < source.length; i += size) reader.push(source.slice(i, i + size))
+      reader.end()
+      assert.deepEqual(
+        heard.papers.map(({ kind, text }) => [kind, text]),
+        [
+          ['sketch', '# What for'],
+          ['document', 'All of it']
+        ]
+      )
+      assert.equal(heard.papers[1].whole, true)
+    }
+  }
+})

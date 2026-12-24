@@ -22,6 +22,7 @@ export type Seen = {
   id?: string
   from?: number
   text?: string
+  sketch?: true
   title?: string
   options?: { id: string; label: string }[]
   link?: { kind: string; id?: string }

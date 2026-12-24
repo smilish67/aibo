@@ -1,7 +1,8 @@
 // The arguments of a tool reach the app only once all of them are there. Text comes as it is written. So
 // whoever makes a document or a view writes it as text between two marks, and it can be watched.
 
-export type Paper = { kind: 'document' | 'view'; title: string; width?: number }
+/** A sketch is seen until the real one is there, and is never laid down. */
+export type Paper = { kind: 'document' | 'view' | 'sketch'; title: string; width?: number }
 type Reader = {
   begin: (paper: Paper) => void
   more: (text: string) => void
@@ -11,8 +12,9 @@ type Reader = {
   said: (text: string) => void
 }
 
-const start = /<(document|view)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*>/
-const marks = ['<document', '<view']
+const start = /<(document|view|sketch)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*>/
+const papers = ['<document', '<view']
+const marks = [...papers, '<sketch']
 
 /** How much at the end of a text may be the beginning of a mark. */
 function tail(text: string, mark: string) {
@@ -42,12 +44,18 @@ export function written(on: Reader) {
         if (blank) buffer = buffer.trimStart()
         blank &&= !buffer
         const mark = `</${inside}>`
-        const at = buffer.indexOf(mark)
-        if (at < 0) return pass(on.more, buffer.length - tail(buffer, mark))
-        pass(on.more, at)
-        buffer = buffer.slice(mark.length)
+        // The real one ends its sketch, also when somebody forgot to.
+        const ends = inside === 'sketch' ? [mark, ...papers] : [mark]
+        const [found] = ends
+          .map((end) => ({ end, at: buffer.indexOf(end) }))
+          .filter(({ at }) => at >= 0)
+          .sort((x, y) => x.at - y.at)
+        if (!found)
+          return pass(on.more, buffer.length - Math.max(...ends.map((end) => tail(buffer, end))))
+        pass(on.more, found.at)
+        if (found.end === mark) buffer = buffer.slice(mark.length)
         inside = undefined
-        on.end(true)
+        on.end(found.end === mark)
         continue
       }
       const found = start.exec(buffer)
