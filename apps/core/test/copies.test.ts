@@ -520,6 +520,81 @@ test('C1: what was taken out from under later work can be brought in again', asy
   assert.equal(git(folder, 'status', '--porcelain'), '')
 })
 
+test('C2: a file that Git knew and that is only the person’s now survives an undo', async (t) => {
+  const { home, folder, git, put, commit, text, state, make } = await project(t, {
+    'settings.env': 'KEY=\n'
+  })
+  const { copy } = await make()
+  await commit(copy.root, { 'settings.env': 'KEY=\nPORT=1\n' })
+  await bringIn(home, copy, 'Port')
+  // They stop tracking it, keep it on the disk and put the real key into it.
+  git(folder, 'rm', '-q', '--cached', 'settings.env')
+  await put(folder, { '.gitignore': 'settings.env\n', 'settings.env': 'KEY=real\n' })
+  await assert.rejects(takeOut(home, copy, id), stops('merge_in_the_way', 'settings.env'))
+  git(folder, 'add', '.gitignore')
+  git(folder, 'commit', '-qm', 'ignore the settings')
+  const before = state()
+  await assert.rejects(takeOut(home, copy, id), stops('merge_conflict', 'settings.env'))
+  assert.equal(await text(folder, 'settings.env'), 'KEY=real\n')
+  assert.deepEqual(state(), before)
+})
+
+test('L6: taking work out from under later work follows a file that was renamed, whole or not at all', async (t) => {
+  const { home, folder, git, commit, text, state, make } = await project(t, {
+    'a.txt': '1\n2\n3\n4\n5\n6\n7\n',
+    'shut/b.txt': 'one\n'
+  })
+  const { copy } = await make()
+  await commit(copy.root, { 'a.txt': 'one\n2\n3\n4\n5\n6\n7\n', 'shut/b.txt': 'two\n' })
+  await bringIn(home, copy, 'Two')
+  git(folder, 'mv', 'a.txt', 'renamed.txt')
+  await commit(folder, { 'renamed.txt': 'one\n2\n3\n4\n5\n6\nseven\n' }, 'rename')
+  const before = state()
+  if (process.platform !== 'win32') {
+    const shut = join(folder, 'shut')
+    await chmod(shut, 0o500)
+    await assert
+      .rejects(takeOut(home, copy, id), stops('merge_held', 'shut/b.txt'))
+      .finally(() => chmod(shut, 0o700))
+    assert.deepEqual(state(), before)
+    assert.equal((await text(folder, 'renamed.txt')).slice(0, 4), 'one\n')
+  }
+  await takeOut(home, copy, id)
+  // What came later stays.
+  assert.equal(await text(folder, 'renamed.txt'), '1\n2\n3\n4\n5\n6\nseven\n')
+  assert.equal(await text(folder, 'shut/b.txt'), 'one\n')
+})
+
+test('L6: an undo leaves the agent alone that is at work in the copy, and no folder behind', async (t) => {
+  const { home, folder, git, put, commit, text, there, make } = await project(t)
+  const { copy } = await make()
+  await commit(copy.root, { 'new.txt': 'n\n' })
+  await bringIn(home, copy, 'New')
+  await commit(folder, { 'later.txt': '' })
+  await put(copy.root, { 'new.txt': 'in the middle\n', 'next.txt': '' })
+  const places = git(folder, 'worktree', 'list')
+  // The app stopped in the middle of an earlier one.
+  git(folder, 'worktree', 'add', '-q', '--detach', copy.root + '~undo', 'HEAD')
+  await put(copy.root + '~undo', { 'left.txt': '' })
+  await takeOut(home, copy, id)
+  assert.equal(await there(join(folder, 'new.txt')), false)
+  assert.equal(await text(copy.root, 'new.txt'), 'in the middle\n')
+  assert.equal(git(copy.root, 'status', '--porcelain'), ' M new.txt\n?? next.txt')
+  assert.equal(await there(copy.root + '~undo'), false)
+  assert.equal(git(folder, 'worktree', 'list').split('\n').length, places.split('\n').length)
+})
+
+test('C4: what somebody has taken out by hand already is not taken out again', async (t) => {
+  const { home, folder, git, commit, state, make } = await project(t)
+  const { copy } = await make()
+  await commit(copy.root, { 'new.txt': 'n\n' })
+  await bringIn(home, copy, 'New')
+  git(folder, 'revert', '--no-edit', '-m', '1', 'HEAD')
+  const before = state()
+  await assert.rejects(takeOut(home, copy, id), stops('merge_gone'))
+  assert.deepEqual(state(), before)
+})
+
 test('C4: when what was taken out no longer fits, nothing changes', async (t) => {
   const { home, folder, git, commit, make } = await project(t)
   const { copy } = await make()

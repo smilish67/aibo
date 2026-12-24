@@ -247,6 +247,44 @@ test(
       await owner.api(undo, 'DELETE', undefined, 409)
     })
 
+    await t.test(
+      'what stands in the way of that is said, and later it goes out all the same',
+      async () => {
+        const mine = () => writeFile(join(folder, 'login.ts'), 'the person\n')
+        const res = await fetch(origin + project + '/instructions', {
+          method: 'POST',
+          headers: {
+            origin,
+            cookie: owner.cookie,
+            'content-type': 'application/json',
+            accept: 'application/x-ndjson'
+          },
+          body: JSON.stringify({
+            id: randomUUID(),
+            projectId: p,
+            blockIds: [],
+            prompt: JSON.stringify([['bring_in', { id: alerts }]])
+          })
+        })
+        const frames = (await res.text()).split('\n').filter(Boolean)
+        const way = frames.map((row) => JSON.parse(row)).findLast((f) => f.type === 'undo')
+        await mine()
+        const [no] = await ask(['take_back', {}])
+        assert.equal(no.status, 'refused')
+        assert.match(no.message, /^Nothing was changed\. The user has changes of their own/)
+        assert.deepEqual(no.data, { files: ['login.ts'] })
+        // The button beside Aibo says the same, and stays good for the next time.
+        const undo = base + '/assistant/undo/' + way.id
+        const { code, files } = await owner.api(undo, 'POST', {}, 409)
+        assert.deepEqual([code, files], ['merge_in_the_way', ['login.ts']])
+        git(folder, 'checkout', '--', 'login.ts')
+        await owner.api(undo, 'POST', {}, 204)
+        assert.equal(await readFile(join(folder, 'login.ts'), 'utf8'), 'fixed\n')
+        assert.equal((await one(alerts)).copy?.waits, true)
+        await owner.api(undo, 'POST', {}, 410)
+      }
+    )
+
     await t.test('taken from the list, its work is still kept', async () => {
       const place = where(alerts)
       await ask(['tell_session', { id: alerts, text: '색도 바꿔 줘.' }])

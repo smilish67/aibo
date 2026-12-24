@@ -34,6 +34,32 @@ export class RequestError extends Error {
     if (!Array.isArray(files) || !files.length) return ''
     return ` (${files.slice(0, 3).join(', ')}${files.length > 3 ? ' …' : ''})`
   }
+  /** Something only the person can end stood in the way, such as a program that holds a file. */
+  get theirs() {
+    return ['merge_busy', 'merge_held'].includes(this.code)
+  }
+  /** Nothing was changed, and the same step works once what stood in the way is gone. */
+  get again() {
+    return this.theirs || ['merge_in_the_way', 'merge_other_branch', 'merge_failed'].includes(this.code)
+  }
+}
+/** The way back from something that was just done. What stands in the way of it may be gone a moment
+ * later, so the button for it stays then. */
+export function wayBack(
+  work: () => Promise<unknown>,
+  notify: (text: string, act?: () => void) => void,
+  failure: (error: unknown) => string,
+  done?: () => void
+) {
+  const go = () =>
+    void work().then(
+      () => {
+        done?.()
+        notify(tr('Undone.'))
+      },
+      (error) => notify(failure(error), error instanceof RequestError && error.again ? go : undefined)
+    )
+  return go
 }
 function sameOrigin(path: string) {
   const url = new URL(path, location.origin)

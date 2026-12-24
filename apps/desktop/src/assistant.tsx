@@ -216,19 +216,29 @@ export function useConversation(
     else if (event.type === 'tab' && 'quiet' in event && projectId)
       progress(turn.id, event, projectId, area)
   }
+  const guest = workspace.role === 'guest'
   useEffect(() => {
-    if (!localReview || !projectId) return
+    if (!projectId || guest) return
     const p = scopeKey(projectId, area)
     const url = scopePath(projectPath(workspace.id, projectId) + '/companion/watch', area)
+    // On a server every browser has a conversation of its own. All it has to look for there is what
+    // was going on in it before it was loaded anew.
+    const enough = () => localReview || stop()
     const stop = followCompanion(client, url, {
-      hear: (frame) => overhear.current(p, frame),
-      quiet: () => over.current()
+      hear: (frame) => {
+        overhear.current(p, frame)
+        if ((frame as { type?: string }).type === 'over') enough()
+      },
+      quiet: () => {
+        over.current()
+        enough()
+      }
     })
     return () => {
       stop()
       over.current()
     }
-  }, [client, workspace.id, projectId, area])
+  }, [client, workspace.id, projectId, area, guest])
 
   async function ask(project: string, text: string, ids: string[] = [], attempt?: Attempt) {
     if (/^\s*\d{6}\s*$/.test(text)) {

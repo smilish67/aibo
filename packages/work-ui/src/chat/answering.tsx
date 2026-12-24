@@ -214,8 +214,11 @@ function WayBack({
         await chat.p.client.request(chat.w.path + '/assistant/undo/' + undo.id, { method: 'POST' })
       } catch (error) {
         if (statusOf(error) === 410) notify(tr("It can't be undone any more."))
-        else if (statusOf(error) === 409) notify(tr('Later changes were left as they are.'))
-        else throw error
+        else if (statusOf(error) !== 409) throw error
+        else if ((error as { code?: string }).code === 'undo_incomplete')
+          notify(tr('Later changes were left as they are.'))
+        // Nothing went back, and the button stays.
+        else return notify(tr("This can't be undone right now."))
       }
       ended()
     })

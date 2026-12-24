@@ -1110,6 +1110,7 @@ export const zh: Words = {
   'Get Tailscale': '获取 Tailscale',
   'Getting the address for your phone ready…': '正在准备手机要打开的地址…',
   'Getting the voice ready…': '正在准备语音…',
+  "Git couldn't do this. Look at the project folder.": 'Git 没能完成。请查看项目文件夹。',
   'Git worktree': 'Git 工作树',
   "Give a new character a name that isn't taken.": '新角色请使用尚未登记的名字。',
   'Give control back': '交还控制权',
@@ -2427,7 +2428,6 @@ export const zh: Words = {
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '语音服务尚未就绪。没有声音也可以使用对话和表情。',
   'The window ‘{cut}’.': '窗口“{cut}”。',
-  "The work couldn't be brought in.": '无法合并这些工作。',
   'The work is not in the project any more.': '这些工作已不在项目中。',
   "The worker isn't ready. Check the port and that it is running.":
     '语音服务尚未就绪，请检查端口和运行状态。',
@@ -2464,6 +2464,7 @@ export const zh: Words = {
   "This block isn't supported.": '不支持此内容块。',
   "This can't be opened on this device.": '无法在此设备上打开。',
   "This can't be sent.": '无法发送该内容。',
+  "This can't be undone right now.": '现在无法撤销。',
   "This channel doesn't exist, or you may not open it.": '找不到频道或没有访问权限。',
   'This conversation is archived.': '此对话已归档。',
   "This conversation is private, so I didn't read it. You can choose whether I may in the Aibo settings.":

@@ -73,6 +73,7 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
   const asked = []
   const merge = 'a'.repeat(40)
   let brought = () => ({ json: { files: ['M a', 'M b', 'A c'], behind: 0, merge } })
+  const hindered = [{ status: 409, json: { code: 'merge_held', files: ['가격표.md'] } }]
   await page.route(
     (url) => url.pathname.endsWith('/bring'),
     (route) => {
@@ -80,6 +81,7 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
       asked.push(method)
       if (method === 'DELETE') assert.match(route.request().url(), new RegExp('merge=' + merge))
       if (method === 'DELETE') {
+        if (hindered.length) return route.fulfill(hindered.shift())
         login.copy.waits = true
         return route.fulfill({ status: 204 })
       }
@@ -162,10 +164,15 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
     await touchable(button('되돌리기'))
     assert.deepEqual(await screen(), stood, 'the screen of the session does not move')
     await picture(page, 'brought')
+    // While a program holds a file nothing happens, and the way back stays.
+    await button('되돌리기').tap()
+    await expect(page.locator('.toast')).toContainText('그 프로그램을 닫고 다시 해 주세요. (가격표.md)')
+    await touchable(button('되돌리기'))
+    await picture(page, 'held')
     await button('되돌리기').tap()
     await expect(page.locator('.toast')).toContainText('되돌렸어요.')
     await expect(bring).toBeVisible()
-    assert.deepEqual(asked, ['POST', 'DELETE'])
+    assert.deepEqual(asked, ['POST', 'DELETE', 'DELETE'])
   })
 
   await t.test('nothing to bring is said', async () => {

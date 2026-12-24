@@ -1150,6 +1150,8 @@ export const ja: Words = {
   'Get Tailscale': 'Tailscaleを入手',
   'Getting the address for your phone ready…': 'スマホで開くアドレスを準備しています…',
   'Getting the voice ready…': '音声を準備しています…',
+  "Git couldn't do this. Look at the project folder.":
+    'Git で処理できませんでした。プロジェクトのフォルダーを確認してください。',
   'Git worktree': 'Gitワークツリー',
   "Give a new character a name that isn't taken.":
     '新しいキャラクターには、登録済みとは別の名前を使ってください。',
@@ -2503,7 +2505,6 @@ export const ja: Words = {
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '音声サービスの準備ができていません。声がなくても会話と表情は使えます。',
   'The window ‘{cut}’.': '「{cut}」のウィンドウです。',
-  "The work couldn't be brought in.": '作業を取り込めませんでした。',
   'The work is not in the project any more.': 'この作業はもうプロジェクトにありません。',
   "The worker isn't ready. Check the port and that it is running.":
     'ワーカーの準備ができていません。ポートと動作状態を確認してください。',
@@ -2542,6 +2543,7 @@ export const ja: Words = {
   "This block isn't supported.": '対応していないブロックです。',
   "This can't be opened on this device.": 'この端末では開けません。',
   "This can't be sent.": '送れない内容です。',
+  "This can't be undone right now.": '今は元に戻せません。',
   "This channel doesn't exist, or you may not open it.":
     'チャンネルが見つからないか、アクセス権がありません。',
   'This conversation is archived.': '保管された会話です。',

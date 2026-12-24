@@ -17,6 +17,7 @@ import {
   request,
   RequestError,
   useReadRequests,
+  wayBack,
   workspacePath,
   type ScheduledTask,
   type ShellProps
@@ -358,7 +359,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
     undo: ({ id, text }) =>
       notify(
         text,
-        () => void run(() => client.request(root + '/assistant/undo/' + id, post({})), tr('Undone.'))
+        wayBack(() => client.request(root + '/assistant/undo/' + id, post({})), notify, failure)
       ),
     notify
   })

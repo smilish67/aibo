@@ -1144,6 +1144,8 @@ export const ko: Words = {
   'Get Tailscale': 'Tailscale 받기',
   'Getting the address for your phone ready…': '휴대폰에서 열 주소를 준비하고 있어요…',
   'Getting the voice ready…': '음성을 준비하고 있어요…',
+  "Git couldn't do this. Look at the project folder.":
+    'Git이 처리하지 못했어요. 프로젝트 폴더를 확인해 주세요.',
   'Git worktree': 'Git 워크트리',
   "Give a new character a name that isn't taken.": '새 캐릭터에는 등록된 이름과 다른 이름을 사용하세요.',
   'Give control back': '제어권 반환',
@@ -2489,7 +2491,6 @@ export const ko: Words = {
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '음성 서비스가 준비되지 않았어요. 음성 없이도 대화와 표정 설정을 사용할 수 있어요.',
   'The window ‘{cut}’.': '‘{cut}’ 창이에요.',
-  "The work couldn't be brought in.": '작업을 가져오지 못했어요.',
   'The work is not in the project any more.': '이 작업은 이제 프로젝트에 없어요.',
   "The worker isn't ready. Check the port and that it is running.":
     '워커가 준비되지 않았어요. 포트와 실행 상태를 확인하세요.',
@@ -2527,6 +2528,7 @@ export const ko: Words = {
   "This block isn't supported.": '지원하지 않는 블록이에요.',
   "This can't be opened on this device.": '이 기기에서는 열 수 없어요.',
   "This can't be sent.": '보낼 수 없는 내용이에요.',
+  "This can't be undone right now.": '지금은 되돌릴 수 없어요.',
   "This channel doesn't exist, or you may not open it.": '채널을 찾을 수 없거나 접근 권한이 없어요.',
   'This conversation is archived.': '보관된 대화예요.',
   "This conversation is private, so I didn't read it. You can choose whether I may in the Aibo settings.":

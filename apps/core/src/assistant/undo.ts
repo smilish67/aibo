@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { Id } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { fail, type Actor, type Context } from '../contract.ts'
+import { Obstacle } from '../desktop/copies.ts'
 import type { InFront } from '../work/common.ts'
 import { seat, type Emit } from './progress.ts'
 
@@ -62,20 +63,32 @@ export function installUndo(ctx: Context) {
   async function back(entry: Kept) {
     kept.splice(kept.indexOf(entry), 1)
     let left = 0
+    let why: Obstacle | undefined
+    const stuck: Change[] = []
     for (const change of [...entry.changes].reverse())
       await change.back().catch((error) => {
-        left++
         ctx.app.log.warn({ code: error?.code }, 'Could not take a change back')
+        if (!(error instanceof Obstacle)) return void left++
+        stuck.unshift(change)
+        why ??= error
       })
-    entry.gone?.()
-    return { text: summary(entry.changes), left }
+    const over = entry.changes.filter((change) => !stuck.includes(change))
+    // Nothing of these was touched, so they can go back once what stood in the way is gone.
+    if (stuck.length) {
+      entry.changes = stuck
+      kept.push(entry)
+      kept.sort((one, other) => one.n - other.n)
+    }
+    if (over.length) entry.gone?.()
+    return { text: over.length ? summary(over) : '', left, why }
   }
   ctx.app.post('/api/workspaces/:workspaceId/assistant/undo/:id', async (req, reply) => {
     const { workspaceId, id } = z.object({ workspaceId: Id, id: z.uuid() }).parse(req.params)
     const a = await ctx.security.actor(req, workspaceId, true)
     const entry = of(a).find((k) => k.id === id) ?? fail(410, 'undo_unavailable')
-    const { text, left } = await back(entry)
-    await entry.undone?.(text)
+    const { text, left, why } = await back(entry)
+    if (text) await entry.undone?.(text)
+    if (why) throw why
     if (left) fail(409, 'undo_incomplete')
     return reply.code(204).send()
   })

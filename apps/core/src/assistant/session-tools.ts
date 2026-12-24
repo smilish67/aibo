@@ -81,8 +81,9 @@ const refused = (message: string, data?: unknown): Observation => ({
 const some = (paths: string[], most = 15) =>
   paths.length > most ? [...paths.slice(0, most), `and ${paths.length - most} more`] : paths
 
-/** What stands in the way, and what could be done about it. */
-const obstacles: Record<Obstacle['code'], (o: Obstacle) => string> = {
+/** What stands in the way when work goes into the project or out of it again, and what could be done
+ * about it. */
+const obstacles: Record<Obstacle['code'], (o: Obstacle, way: 'in' | 'out') => string> = {
   copy_no_repository: () =>
     'Nothing was started. The folder of this project is not under Git, so it cannot be copied. Without own_copy one session after the other can work in it.',
   copy_no_commit: () =>
@@ -92,20 +93,24 @@ const obstacles: Record<Obstacle['code'], (o: Obstacle) => string> = {
     'Nothing was changed. The folder of the project is in the middle of a merge, a revert, a cherry-pick or a rebase that the user began. Tell them, and do not finish or abort it unless they ask.',
   merge_unfinished: () =>
     'Nothing was brought in. These files in its copy are not committed. Tell it to commit what belongs to the work and to remove the rest.',
-  merge_conflict: ({ branch }) =>
-    `Nothing was brought in. The project has got other changes in the same places meanwhile. Tell the session to merge ${branch} into its own branch, to settle these files so that both sides keep their purpose, to run the tests and to commit.`,
+  merge_conflict: ({ branch }, way) =>
+    way === 'in'
+      ? `Nothing was brought in. The project has got other changes in the same places meanwhile. Tell the session to merge ${branch} into its own branch, to settle these files so that both sides keep their purpose, to run the tests and to commit.`
+      : 'Nothing was changed. The same places in these files were changed again since, so this work does not simply come out. Tell the user. If they still want it out, a session can do that by hand.',
   merge_in_the_way: () =>
-    'Nothing was brought in. The user has changes of their own in these files that are not committed. Tell them, and ask what should happen with them.',
-  merge_other_branch: ({ branch }) =>
-    `Nothing was brought in. The folder of the project is on ${branch ? 'the branch ' + branch : 'no branch'} now, and this work began on another one. Ask the user where it belongs.`,
+    'Nothing was changed. The user has changes of their own in these files that are not committed. Tell them, and ask what should happen with them.',
+  merge_other_branch: ({ branch }, way) =>
+    `Nothing was changed. The folder of the project is on ${branch ? 'the branch ' + branch : 'no branch'} now, and this work ${way === 'in' ? 'began on another one. Ask the user where it belongs' : 'was brought into another one. Tell the user'}.`,
   merge_failed: () =>
-    'Nothing was brought in, Git could not do it. Look at the folder of the project with git status. Something may be going on there.',
+    'Nothing was changed, Git could not do it. Look at the folder of the project with git status. Something may be going on there.',
   merge_held: () =>
     'Nothing was changed. Another program is using these files, so Git could not write them. Tell the user to close it, then try again.',
   merge_half: () =>
     'Git stopped halfway and these files could not be put back, so the folder of the project is half changed. Tell the user, and look at it with git status before doing anything else there.',
   merge_gone: () => 'It is not in the project any more.'
 }
+export const hindered = (o: Obstacle, way: 'in' | 'out') =>
+  refused(obstacles[o.code](o, way), o.files.length ? { files: some(o.files, 40) } : undefined)
 /** Setting up Git is no step for a folder the person brought along, unless they say so. */
 const gitFirst = (kind: string) =>
   kind === 'managed'
@@ -283,7 +288,7 @@ export async function useSessions(ctx: Context, run: Running, call: SessionCall)
     } catch (error) {
       if (!(error instanceof Obstacle)) throw error
       const git = error.code === 'copy_no_repository' || error.code === 'copy_no_commit'
-      return refused(obstacles[error.code](error) + (git ? gitFirst(area.kind) : ''))
+      return refused(obstacles[error.code](error, 'in') + (git ? gitFirst(area.kind) : ''))
     }
     run.sessions.push(s.id)
     const beside = awake.filter((o) => o.projectId === p && o.areaId === s.areaId && !o.copy && !s.copy)
@@ -347,10 +352,7 @@ export async function useSessions(ctx: Context, run: Running, call: SessionCall)
       done = await work.bring(a, id)
     } catch (error) {
       if (!(error instanceof Obstacle)) throw error
-      return refused(
-        obstacles[error.code](error),
-        error.files.length ? { files: some(error.files, 40) } : undefined
-      )
+      return hindered(error, 'in')
     }
     if (!done) return { status: 'result', message: 'There is nothing in its copy the project lacks.' }
     run.undoable({

@@ -5,7 +5,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { doing, post, RequestError } from '@aibo/client'
+import { doing, post, RequestError, wayBack } from '@aibo/client'
 import { tr } from '@aibo/words'
 import theme from '../../desktop/native/terminal-theme.json'
 import { failure, updated, useHost, useLatest, type Page, type Session as SessionData } from './host'
@@ -267,15 +267,16 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
       if (!files.length) return notify(tr('There is nothing to bring into the project.'))
       notify(
         tr('{count} {count/file is/files are} in the project now.', { count: files.length }),
-        () =>
-          void run(
-            () => client.request(path + '?merge=' + merge, { method: 'DELETE' }),
-            tr('Undone.')
-          ).then(sessions.reload)
+        wayBack(
+          () => client.request(path + '?merge=' + merge, { method: 'DELETE' }),
+          notify,
+          failure,
+          sessions.reload
+        )
       )
     } catch (error) {
-      // What is in the way in the project, Aibo can settle.
-      const inTheWay = error instanceof RequestError && error.code.startsWith('merge_')
+      // What is in the way in the project, Aibo can settle, as long as it is nothing of the person's.
+      const inTheWay = error instanceof RequestError && error.code.startsWith('merge_') && !error.theirs
       const leave = () => {
         const asked = tr(
           'Bring the work of the session “{title}” into the project and settle what is in the way.',

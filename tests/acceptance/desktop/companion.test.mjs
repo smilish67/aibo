@@ -53,6 +53,33 @@ test('Ask naturally, land in the new room, send the first message, return and re
   await expect(page.locator('.aw-message')).toContainText('지금 여기서 시작해요')
 })
 
+test('A question that was open is there again after the window was loaded anew, and can be answered', async (t) => {
+  const question = { question: '언제로 할까요?', choices: ['금요일', '월요일'] }
+  const env = await desktop(t, undefined, {
+    aibo: [{ calls: [{ name: 'ask', args: question }] }, { text: '금요일로 했어요.' }]
+  })
+  const { page, tab, button } = env
+  const lines = new Set()
+  const watching = (request) => new URL(request.url()).pathname.endsWith('/companion/watch')
+  page.on('request', (request) => watching(request) && lines.add(request))
+  for (const over of ['requestfinished', 'requestfailed'])
+    page.on(over, (request) => lines.delete(request))
+  const { composer, turns } = conversation(env)
+  await composer.fill('회의를 옮겨 줘')
+  await composer.press('Enter')
+  const asked = page.locator('.st-ask')
+  await expect(asked).toContainText('언제로 할까요?')
+  await page.reload()
+  await expect(tab('보드')).toBeVisible()
+  await expect(asked).toContainText('언제로 할까요?')
+  await expect(asked).toHaveCount(1)
+  await button('금요일').click()
+  await expect(asked).toHaveCount(0)
+  await expect(turns.last()).toContainText('금요일로 했어요.')
+  // Every browser has a conversation of its own here, so nothing is left to listen for.
+  await expect.poll(() => lines.size).toBe(0)
+})
+
 test('Without any project Aibo can converse, make a room everywhere and start a project', async (t) => {
   const env = await desktop(t, undefined, {
     empty: true,

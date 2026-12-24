@@ -9,6 +9,7 @@ import {
   post,
   readThere,
   useLanguageOpen,
+  wayBack,
   type MorningQuestion,
   type ShellProps
 } from '@aibo/client'
@@ -474,8 +475,9 @@ function Shell(props: ShellProps) {
     (id, event, projectId, areaId) => {
       if (event.type === 'release') attention.release(id)
       else if (event.type === 'undo')
-        notify(event.text, () =>
-          run(() => client.request(root + '/assistant/undo/' + event.id, post({})), tr('Undone.'))
+        notify(
+          event.text,
+          wayBack(() => client.request(root + '/assistant/undo/' + event.id, post({})), notify, failure)
         )
       else if (event.type === 'show') {
         const area =

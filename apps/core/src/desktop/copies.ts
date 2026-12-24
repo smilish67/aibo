@@ -398,6 +398,27 @@ async function lift(inIt: Hand, who: string[], before: string, undone: string[],
   await step(inIt, 'merge', [...who, 'merge', '--quiet', '--no-edit', lifted], on)
 }
 
+/** Works on a commit of the project in a place of its own that is gone afterwards. Neither the folder of
+ * the person nor the copy, where an agent may be at it, sees anything of that. */
+async function apart<T>(home: Home, copy: Copy, commit: string, task: (there: Hand) => Promise<T>) {
+  const at = hand(home.host, home.folder)
+  const root = copy.root + '~undo'
+  const clean = async () => {
+    await removeFolder(home.host, root).catch(() => {})
+    await at(['worktree', 'prune']).catch(() => {})
+  }
+  // The app may have stopped in the middle of the last one.
+  await clean()
+  try {
+    const add = ['worktree', 'add', '--quiet', '--detach', '--']
+    const dest = await worktreeDestination(home.host, root)
+    await at([...add, dest, commit], 10 * minutes)
+    return await task(hand(home.host, root))
+  } finally {
+    await clean()
+  }
+}
+
 /** What of the person lies where these files would be written and is not committed, ignored or not. */
 async function inTheWay(at: Hand, top: string, paths: string[]) {
   const meets = (mine: string, path: string) =>
@@ -409,7 +430,8 @@ async function inTheWay(at: Hand, top: string, paths: string[]) {
         own.push(mine)
         break
       }
-  return own
+  // One that Git no longer follows can be there both ways.
+  return [...new Set(own)]
 }
 /** Why Git has stopped before it wrote anything. */
 async function stoppedBy(at: Hand, top: string, files: { paths: string[] }[]) {
@@ -547,8 +569,14 @@ async function whole(
         )
     }
     const blobs: string[] = []
+    const printed = (paths: string[]) => at(['hash-object', '--', ...paths]).then(lines)
     for (const some of portions(plain.map((file) => file.path)))
-      blobs.push(...lines(await at(['hash-object', '--', ...some])))
+      try {
+        blobs.push(...(await printed(some)))
+      } catch {
+        // One of them cannot be read, and that one is not taken for Git's.
+        for (const path of some) blobs.push((await printed([path]).catch(() => []))[0] ?? '')
+      }
     for (const [i, file] of plain.entries()) settle(file, blobs[i] === file.blob)
     if (!changed.length && !written.length && !left.length) throw error
     // The new ones first, for one of them may stand where a folder or a file has to come back.
@@ -568,6 +596,20 @@ async function whole(
     const stopped = error instanceof Obstacle || (error as Error).message === 'timed_out'
     if (!stopped && held.length) throw new Obstacle('merge_held', held)
     throw error
+  }
+}
+
+/** Moves the project's folder on, from one commit to one that was made on top of it. Git stops before it
+ * writes over a file that differs, and, being told so, over one that it ignores. */
+async function forward(home: Home, copy: Copy, step: [string, string]) {
+  const at = hand(home.host, home.folder)
+  const onto = ['merge', '--quiet', '--ff-only', '--no-overwrite-ignore', step[1]]
+  try {
+    const who = await signed(at)
+    await whole(home, copy, step, () => at([...who, ...onto], 5 * minutes))
+  } catch (error) {
+    if (error instanceof Obstacle) throw error
+    throw await stoppedBy(at, topOf(home, copy), await changes(at, step))
   }
 }
 
@@ -600,15 +642,7 @@ export async function bringIn(home: Home, copy: Copy, title: string) {
     const files = await changes(at, [before, tip])
     const parents = ['-p', before, '-p', tip]
     const merge = await at([...who, 'commit-tree', tip + '^{tree}', ...parents, '-m', title])
-    try {
-      // This only ever moves the folder forward. Git stops before it writes over a file that differs,
-      // and, being told so, over one that it ignores.
-      const onto = ['merge', '--quiet', '--ff-only', '--no-overwrite-ignore', merge]
-      await whole(home, copy, [before, merge], () => at([...who, ...onto], 5 * minutes))
-    } catch (error) {
-      if (error instanceof Obstacle) throw error
-      throw await stoppedBy(at, topOf(home, copy), files)
-    }
+    await forward(home, copy, [before, merge])
     copy.merges = [...(copy.merges ?? (copy.merge ? [copy.merge] : [])), merge].slice(-50)
     copy.merge = merge
     copy.waits = copy.undone = undefined
@@ -630,45 +664,42 @@ export async function takeOut(home: Home, copy: Copy, id: string, merge = copy.m
   if (await busy(at)) throw new Obstacle('merge_busy')
   const on = await branchOf(at)
   if (on !== copy.from) throw new Obstacle('merge_other_branch', [], on)
-  // Git would write a file that comes back over one of the person that it ignores.
-  const own: string[] = []
-  const files = await changes(at, ['--no-renames', merge, merge + '^1'])
-  for (const { mark, paths } of files)
-    if (mark === 'A' && (await onDisk(join(topOf(home, copy), paths[0]))))
-      if (!(await holds(at(['ls-files', '--error-unmatch', '--', ':(top,literal)' + paths[0]]))))
-        own.push(paths[0])
-  if (own.length) throw new Obstacle('merge_in_the_way', own)
-  const back = async (step: () => Promise<unknown>) => {
+  const before = await at(['rev-parse', 'HEAD'])
+  // What a remote branch has would come back with the next pull, were it only cut off here.
+  const shared = await at(['branch', '--remotes', '--contains', merge])
+  if (!shared && before === merge) {
+    const files = await changes(at, ['--no-renames', merge, merge + '^1'])
+    // Git would write a file that comes back over one of the person that it ignores.
+    const own: string[] = []
+    for (const { mark, paths } of files)
+      if (mark === 'A' && (await onDisk(join(topOf(home, copy), paths[0]))))
+        if (!(await holds(at(['ls-files', '--error-unmatch', '--', ':(top,literal)' + paths[0]]))))
+          own.push(paths[0])
+    if (own.length) throw new Obstacle('merge_in_the_way', own)
+    // What is kept already may hold more than this merge did.
+    if (!(await within(at, merge + '^2', kept(id)))) await at(['update-ref', kept(id), merge + '^2'])
     try {
-      await whole(home, copy, [merge, merge + '^1'], step)
+      // Leaves alone what the person has not committed, and stops when it cannot.
+      const back = () => at(['reset', '--quiet', '--keep', merge + '^1'], 5 * minutes)
+      await whole(home, copy, [merge, merge + '^1'], back)
     } catch (error) {
       if (error instanceof Obstacle) throw error
       throw await stoppedBy(at, topOf(home, copy), files)
     }
-  }
-  // What a remote branch has would come back with the next pull, were it only cut off here.
-  const shared = await at(['branch', '--remotes', '--contains', merge])
-  if (!shared && (await at(['rev-parse', 'HEAD'])) === merge) {
-    // What is kept already may hold more than this merge did.
-    if (!(await within(at, merge + '^2', kept(id)))) await at(['update-ref', kept(id), merge + '^2'])
-    // Leaves alone what the person has not committed, and stops when it cannot.
-    await back(() => at(['reset', '--quiet', '--keep', merge + '^1'], 5 * minutes))
   } else {
-    // Others have built on it since, or have it already, so it goes by a commit of its own.
-    const who = await signed(at)
-    await back(async () => {
-      try {
-        await at([...who, 'revert', '--no-edit', '-m', '1', merge], 5 * minutes)
-      } catch (error) {
-        // Only a revert that began here is undone here. This also leaves a longer one of the
-        // person's where it is.
-        if ((await commitOf(at, 'REVERT_HEAD')) !== merge) throw error
-        const files = lines(await at(['diff', '--name-only', '--diff-filter=U']).catch(() => ''))
-        await at(['reset', '--quiet', '--merge'])
-        throw new Obstacle(files.length ? 'merge_conflict' : 'merge_failed', files)
-      }
+    // Others have built on it since, or have it already, so it goes by a commit of its own. Like the
+    // work itself that is put together elsewhere first, and only what is right comes into the folder.
+    const revert = [...(await signed(at)), 'revert', '--no-edit', '-m', '1', merge]
+    const after = await apart(home, copy, before, async (there) => {
+      await step(there, 'revert', revert, on)
+      return there(['rev-parse', 'HEAD'])
+    }).catch((error) => {
+      throw error instanceof Obstacle ? error : new Obstacle('merge_failed')
     })
-    copy.undone = [...(copy.undone ?? []), await at(['rev-parse', 'HEAD'])]
+    // Somebody has taken it out by hand already.
+    if (after === before) throw new Obstacle('merge_gone')
+    await forward(home, copy, [before, after])
+    copy.undone = [...(copy.undone ?? []), after]
   }
   copy.waits = true
   copy.merges = brought.filter((one) => one !== merge)

@@ -2586,6 +2586,7 @@ details:not([open]) > summary svg {
 }
 .toast > span {
   display: -webkit-box;
+  margin-block: 6px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
   overflow: hidden;

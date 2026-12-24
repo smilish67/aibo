@@ -5,8 +5,10 @@ import { expect } from 'playwright/test'
 import { desktop } from './fixture.mjs'
 
 const shots = async (page, name) => {
-  if (process.env.AIBO_WORK_SHOTS)
-    await page.screenshot({ path: process.env.AIBO_WORK_SHOTS + '/' + name + '.png' })
+  if (!process.env.AIBO_WORK_SHOTS) return
+  // Notices fade in.
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: process.env.AIBO_WORK_SHOTS + '/' + name + '.png' })
 }
 const long = '로그인할 때 확인 화면이 두 번 뜨는 문제를 고치고 시험까지 하기'
 
@@ -61,6 +63,7 @@ async function scene(t) {
   }
   const sent = { bring: [], back: [], asked: [] }
   const answers = []
+  const hindered = []
   await page.route(
     (url) => url.pathname.startsWith(ws + '/sessions'),
     async (route) => {
@@ -70,7 +73,7 @@ async function scene(t) {
       const id = pathname.split('/').at(-2)
       if (route.request().method() === 'DELETE') {
         sent.back.push(id + new URL(route.request().url()).search)
-        return route.fulfill({ status: 204 })
+        return route.fulfill(hindered.shift() ?? { status: 204 })
       }
       sent.bring.push(id)
       return route.fulfill(answers.shift())
@@ -112,7 +115,7 @@ async function scene(t) {
   const rail = page.locator('.d-rail')
   const row = (s) => rail.getByTestId('session').filter({ hasText: s.title })
   const notice = page.locator('.d-toast')
-  return { ...env, first, second, other, sessions, sent, answers, changed, rail, row, notice }
+  return { ...env, first, second, other, sessions, sent, answers, hindered, changed, rail, row, notice }
 }
 
 const still = async (locator) => JSON.stringify(await locator.boundingBox())
@@ -217,7 +220,7 @@ test('The issue shows who is at it, and one press leads into the session', async
 })
 
 test('Bringing in says how it went, can be undone, and can be left to Aibo', async (t) => {
-  const { page, sessions, row, notice, sent, answers, other, root } = await scene(t)
+  const { page, sessions, row, notice, sent, answers, hindered, other, root } = await scene(t)
   const menu = page.getByRole('menuitem')
   await row(sessions.working).click({ button: 'right' })
   await expect(menu.first()).toHaveText(/^\S+ 열기$/)
@@ -235,9 +238,15 @@ test('Bringing in says how it went, can be undone, and can be left to Aibo', asy
   await bring()
   await expect(notice.filter({ hasText: '파일 3개를 프로젝트로 가져왔어요.' })).toBeVisible()
   await shots(page, 'brought')
-  await notice.getByRole('button', { name: '실행 취소', exact: true }).click()
+  // While a program holds a file nothing happens, and the way back stays.
+  const undo = notice.getByRole('button', { name: '실행 취소', exact: true })
+  hindered.push({ status: 409, json: { code: 'merge_held', files: ['a.ts'] } })
+  await undo.click()
+  await expect(notice.filter({ hasText: '그 프로그램을 닫고 다시 해 주세요. (a.ts)' })).toBeVisible()
+  await shots(page, 'held')
+  await undo.click()
   await expect(notice.filter({ hasText: '되돌렸어요.' })).toBeVisible()
-  assert.deepEqual(sent.back, [sessions.done.id + '?merge=' + 'a'.repeat(40)])
+  assert.deepEqual(sent.back, Array(2).fill(sessions.done.id + '?merge=' + 'a'.repeat(40)))
 
   answers.push({ json: { files: [], behind: 0 } })
   await bring()

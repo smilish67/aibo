@@ -51,7 +51,7 @@ Each line is a decision that can be tested. When the code does something else, t
 - **L3** Beside the person, waiting for them never runs out, and what they answer in the end is acted on, also when the agent can't wait that long. If the agent itself is gone, the question leaves the screen and Aibo says so right away. In a channel it does run out (A2). Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
 - **L4** After a restart nothing is shown as running that isn't. Results are kept, and nothing is done a second time.
 - **L5** What a session or a research reports reaches the conversation it came from by itself, and no other, wherever the person is in the app. What a session was given from a channel is told in the thread as well. Asked for, Aibo can look at any session of the person.
-- **L6** Agents that work at the same time can each have a copy of the project. What was made there comes into the project whole or not at all, never over something the person has not committed, and it can be taken out again.
+- **L6** Agents that work at the same time can each have a copy of the project. What was made there comes into the project whole or not at all, never over something the person has not committed, and it goes out again in the same way. When something stands in the way, nothing has changed and that is said.
 - **L7** A copy is cleared away when nobody needs it. What was in it and is not in the project yet is kept first, committed or not. Nothing outside the folder for copies is ever cleared away.
 - **L8** What an agent asks in a dialog of its own, such as a yes to a command, only the person answers. Nothing is started for an agent, a model or an issue that does not exist.
 

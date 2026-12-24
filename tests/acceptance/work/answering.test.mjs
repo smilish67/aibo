@@ -410,6 +410,10 @@ test('calling Aibo in a channel: the line, the question, the way back and the na
     await undo.click()
     await expect(page.locator('.aw-alert')).toBeVisible()
     await expect(undo).toHaveAttribute('aria-disabled', 'false')
+    core.replies.push([409, 'merge_held'])
+    await undo.click()
+    await expect(page.locator('.bz-toast')).toContainText('지금은 되돌릴 수 없어요.')
+    await expect(undo).toHaveAttribute('aria-disabled', 'false')
   })
 
   await t.test('a name opens the thing itself', async () => {

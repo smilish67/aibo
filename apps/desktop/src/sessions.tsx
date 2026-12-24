@@ -10,7 +10,7 @@ import {
   type ReactNode
 } from 'react'
 import { ChevronRight, GitBranch, Smartphone, X } from 'lucide-react'
-import { doing, post, projectPath, RequestError, workspacePath } from '@aibo/client'
+import { doing, post, projectPath, RequestError, wayBack, workspacePath } from '@aibo/client'
 import { TabSpace, type AgentChoice } from '@aibo/protocol'
 import { locale, tr } from '@aibo/words'
 import { rich } from '@aibo/words/react'
@@ -225,19 +225,17 @@ export function SessionStore({
         reload()
         if (!files.length) return notify(tr('There is nothing to bring into the project.'))
         const count = files.length
-        notify(tr('{count} {count/file is/files are} in the project now.', { count }), () =>
-          say(
-            client.request(copy + '?merge=' + merge, { method: 'DELETE' }).then(() => {
-              reload()
-              notify(tr('Undone.'))
-            })
+        notify(
+          tr('{count} {count/file is/files are} in the project now.', { count }),
+          wayBack(
+            () => client.request(copy + '?merge=' + merge, { method: 'DELETE' }),
+            notify,
+            failure,
+            reload
           )
         )
       } catch (e) {
-        // What only the person can settle is not offered to Aibo.
-        const theirs = ['merge_busy', 'merge_held']
-        const inTheWay =
-          e instanceof RequestError && e.code.startsWith('merge_') && !theirs.includes(e.code)
+        const inTheWay = e instanceof RequestError && e.code.startsWith('merge_') && !e.theirs
         notify(failure(e), inTheWay ? () => handOver(s) : undefined, tr('Leave it to Aibo'))
       }
     }

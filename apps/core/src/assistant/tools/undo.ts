@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { word } from '@aibo/words'
+import { hindered } from '../session-tools.ts'
 import { besides } from '../turn.ts'
 import { refused, tool, type Shared } from './tool.ts'
 
@@ -19,15 +20,18 @@ export const undoTools = ({ undo }: Shared) => ({
     }),
     async run({ a, input }, { n }) {
       const taken = await undo.take(a, besides(input), n)
-      return taken
-        ? {
-            status: 'result',
-            message: taken.left
-              ? 'Not everything. Part of it was changed again since.'
-              : 'It is as it was before.',
-            data: { was: taken.text }
-          }
-        : refused('Nothing like that to take back.', undo.list(a, besides(input)))
+      if (!taken) return refused('Nothing like that to take back.', undo.list(a, besides(input)))
+      const { text, left, why } = taken
+      if (why && !text) return hindered(why, 'out')
+      return {
+        status: 'result',
+        message: why
+          ? 'Not everything. ' + hindered(why, 'out').message
+          : left
+            ? 'Not everything. Part of it was changed again since.'
+            : 'It is as it was before.',
+        data: { was: text, ...(why?.files.length && { files: why.files }) }
+      }
     }
   })
 })
