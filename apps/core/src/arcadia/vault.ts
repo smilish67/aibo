@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, existsSync } from 'node:fs'
 import {
   appendFile,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -30,6 +31,8 @@ const folders = {
 }
 type Folder = keyof typeof folders
 const limit = 64 * 1024
+/** The report of a night holds every page as it was before. */
+const reportLimit = 16 * 1024 * 1024
 /** The entries a memory points at. Older ones are still in the journal. */
 const kept = 12
 /** Passwords and keys are never remembered, whoever asks. */
@@ -44,12 +47,14 @@ async function replace(path: string, text: string) {
   await writeFile(tmp, text, { mode: 0o600, flag: 'wx' })
   await rename(tmp, path)
 }
-async function load(path: string) {
+/** Something stands there, whether or not it can be read. */
+const taken = async (path: string) => !!(await lstat(path).catch(() => null))
+async function load(path: string, most = limit) {
   const fd = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(() => undefined)
   if (!fd) return
   try {
     const info = await fd.stat()
-    if (!info.isFile() || info.size > limit) return
+    if (!info.isFile() || info.size > most) return
     return { text: await fd.readFile('utf8'), modified: info.mtime.toISOString() }
   } finally {
     await fd.close()
@@ -109,12 +114,15 @@ export function vault(dataRoot: string, scope: Scope) {
     known.kind !== input.kind ||
     (known.when ?? '') !== (input.when ?? '') ||
     known.projectId !== projectId
+  function pastName(title: string) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    return filename(title).slice(0, 48).trim() + ' · ' + stamp + '.md'
+  }
   async function retire(title: string, refused = false) {
     const path = at('notes', filename(title) + '.md')
     const file = await load(path)
     if (!file) return
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const name = filename(title).slice(0, 48).trim() + ' · ' + stamp + '.md'
+    const name = pastName(title)
     if (refused) await replace(path, file.text.replace(/^---\r?\n/, '---\nrefused: true\n'))
     await rename(path, at('past', name))
     return { name, text: file.text }
@@ -131,6 +139,8 @@ export function vault(dataRoot: string, scope: Scope) {
     const previous = await named(title)
     const was = previous && (await load(path))?.text
     if (previous && !guess) await retire(title)
+    // What can't be read as a memory is put away as it is, not written over.
+    if (!previous && (await taken(path))) await rename(path, at('past', pastName(title)))
     const owner = input.everywhere ? undefined : project
     const memory: Memory = {
       id: previous?.id ?? 'm-' + randomUUID(),
@@ -195,7 +205,7 @@ export function vault(dataRoot: string, scope: Scope) {
       .slice(-30)
     const rows = await Promise.all(
       names.map(async (n) => {
-        const file = await load(at('dreams', n))
+        const file = await load(at('dreams', n), reportLimit)
         try {
           return file && Dream.parse(JSON.parse(file.text))
         } catch {
@@ -318,7 +328,7 @@ export function vault(dataRoot: string, scope: Scope) {
         if (!text) return false
         const title = /^title: (.+)$/m.exec(text)?.[1] ?? name.replace(/ · [\dTZ-]+\.md$/, '')
         // What was saved under this title since then is newer.
-        if (await load(at('notes', filename(title) + '.md'))) return 'taken' as const
+        if (await taken(at('notes', filename(title) + '.md'))) return 'taken' as const
         const page = text.replace(/^(---\r?\n)refused: true\r?\n/, '$1')
         await replace(at('notes', filename(title) + '.md'), page)
         await rm(from)
@@ -328,9 +338,9 @@ export function vault(dataRoot: string, scope: Scope) {
     revert: (change: Change) =>
       exclusive(async () => {
         const known = await named(change.title)
-        if (change.op === 'archive' ? known : known?.body !== change.after?.trim()) return
-        if (change.was !== undefined)
-          await replace(at('notes', filename(change.title) + '.md'), change.was)
+        const path = at('notes', filename(change.title) + '.md')
+        if (change.op === 'archive' ? await taken(path) : known?.body !== change.after?.trim()) return
+        if (change.was !== undefined) await replace(path, change.was)
         else await retire(change.title)
       }),
     /** What Aibo goes by in a project, the most useful first. */

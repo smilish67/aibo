@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -440,4 +440,31 @@ test('one thing changed three times is one piece of evidence', () => {
     ]),
     2
   )
+})
+
+test('M6: a night with many changes is still shown and can be taken back', async (t) => {
+  const { memory } = await setup(t)
+  const page = '표부터 보여 줘. '.repeat(400)
+  const change = {
+    op: 'save' as const,
+    title: '차례',
+    because: '',
+    before: page,
+    after: page,
+    was: page
+  }
+  await memory.saveDream({ date: today, digest: '', changes: Array(6).fill(change) })
+  assert.equal((await memory.dreams())[0]?.changes.length, 6)
+})
+
+test('a page too large to be read is kept when its title is written again', async (t) => {
+  const { memory } = await setup(t)
+  await memory.save({ title: '긴 글', kind: 'fact', body: '처음' })
+  const large = '손으로 적은 글. '.repeat(5000)
+  await writeFile(join(memory.root, '기억', '긴 글.md'), large)
+  await memory.save({ title: '긴 글', kind: 'fact', body: '새 글' })
+  const [old] = (await readdir(join(memory.root, '지난 기억'))).filter((name) =>
+    name.startsWith('긴 글')
+  )
+  assert.equal(await readFile(join(memory.root, '지난 기억', old), 'utf8'), large)
 })
