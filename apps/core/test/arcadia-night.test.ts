@@ -491,3 +491,22 @@ test('the same title in another project is another memory, and nothing is taken 
   await memory.save({ ...rule('늘 태그부터.'), everywhere: true }, project)
   assert.equal((await memory.list()).length, 3)
 })
+
+test('M1: what was forgotten stays forgotten after hundreds of later changes and refusals', async (t) => {
+  const { memory, entry, night, titles } = await setup(t)
+  await memory.save({ title: '옛 직장', kind: 'fact', body: '달빛상사에 다닌다.' })
+  await memory.forget('옛 직장')
+  for (let i = 0; i < 41; i++) {
+    await memory.save({ title: '잊을 것', kind: 'fact', body: '잊을 것 ' + i })
+    await memory.forget('잊을 것')
+  }
+  for (let i = 0; i < 402; i++) await memory.save({ title: '상태', kind: 'fact', body: '판 ' + i })
+  assert((await memory.refused(Infinity)).some((r) => r.title === '옛 직장'))
+  await entry('2032-03-01 09:00', '요즘 어디 다니더라')
+  await night({
+    propose: (n) => ({
+      save: [{ title: '직장', kind: 'fact', body: '달빛상사에 다닌다.', seen: [n('어디')] }]
+    })
+  })
+  assert.deepEqual(await titles(), ['상태'])
+})

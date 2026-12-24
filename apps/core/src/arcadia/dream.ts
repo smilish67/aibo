@@ -184,7 +184,7 @@ function remembered(existing: Memory[], part: Entry[]) {
 
 /** What the model proposes, as far as the journal bears it out. */
 async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
-  const [existing, refused] = await Promise.all([memory.list(), memory.refused()])
+  const [existing, refused] = await Promise.all([memory.list(), memory.refused(Infinity)])
   // A habit shows over days. What the person did earlier can still be pointed at.
   const earlier = read.filter(deed).slice(-40)
   const entries = [...part, ...earlier]
@@ -197,7 +197,10 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
       remembered(existing, part),
       ...(refused.length
         ? [
-            `What the person refused or had forgotten:\n${refused.map((r) => JSON.stringify({ title: r.title, body: short(r.body, 300) })).join('\n')}`
+            `What the person refused or had forgotten:\n${refused
+              .slice(0, 40)
+              .map((r) => JSON.stringify({ title: r.title, body: short(r.body, 300) }))
+              .join('\n')}`
           ]
         : []),
       ...(earlier.length
@@ -356,7 +359,7 @@ async function tidy(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
     // Thinking takes minutes, and the person may have changed something meanwhile.
     const now = (await memory.list()).find((m) => m.title === filename(note.title))
     if (now?.body !== before?.body || now?.confirmed !== before?.confirmed) continue
-    const refused = await memory.refused(400)
+    const refused = await memory.refused(Infinity)
     if (!now && refused.some((r) => filename(r.title) === filename(note.title))) continue
     const drop = verdict.verdict === 'drop'
     if (drop && (op === 'archive' || since)) {

@@ -85,6 +85,8 @@ export type Backing = {
 type Progress = { from: string; read: Record<string, string[]> }
 
 const queues = new Map<string, Promise<unknown>>()
+/** A past page never changes, so each is read once. Null where nobody refused it. */
+const pastPages = new Map<string, Memory | null>()
 export function vault(dataRoot: string, scope: Scope) {
   const root = join(resolve(dataRoot), 'arcadia', scope.workspaceId, scope.userId, 'vault')
   const at = (folder: Folder, ...rest: string[]) => {
@@ -184,11 +186,19 @@ export function vault(dataRoot: string, scope: Scope) {
     const names = (await readdir(at('past')).catch(() => [] as string[]))
       .filter((n) => n.endsWith('.md'))
       .sort((a, b) => b.slice(b.lastIndexOf(' · ')).localeCompare(a.slice(a.lastIndexOf(' · '))))
-    for (const name of names.slice(0, 400)) {
-      const file = await load(at('past', name))
-      if (!file || !/^---\r?\nrefused: true\r?\n/.test(file.text)) continue
-      const title = /^title: (.+)$/m.exec(file.text)?.[1] ?? name
-      yield decode(title, file.text, file.modified)
+    for (const name of names) {
+      const path = at('past', name)
+      let page = pastPages.get(path)
+      if (page === undefined) {
+        const file = await load(path)
+        if (!file) continue
+        const title = /^title: (.+)$/m.exec(file.text)?.[1] ?? name
+        page = /^---\r?\nrefused: true\r?\n/.test(file.text)
+          ? decode(title, file.text, file.modified)
+          : null
+        pastPages.set(path, page)
+      }
+      if (page) yield page
     }
   }
   const relevant = (rows: Memory[], projectId?: string) =>
