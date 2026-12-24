@@ -1,9 +1,18 @@
+import assert from 'node:assert/strict'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
 import { saveTurn } from '../../../apps/core/src/assistant/conversation.ts'
 import { pc } from './fixture.mjs'
+
+const shots = process.env.AIBO_PICTURES
+const picture = async (page, name) => {
+  if (!shots) return
+  // Pages slide in.
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: join(shots, name + '.png') })
+}
 
 test('earlier talk on the phone', { timeout: 60000 }, async (t) => {
   const it = await pc(t)
@@ -56,5 +65,53 @@ test('earlier talk on the phone', { timeout: 60000 }, async (t) => {
     await page.unroute('**/conversation', nonsense)
     await sheet.getByRole('button', { name: '다시 열기' }).tap()
     await expect(sheet.getByText('두 개 남았어요.')).toBeVisible()
+  })
+
+  await t.test('a page over the whole screen that fails can be left', async () => {
+    await page.goto(await it.key())
+    // The part of the app it needs is gone, as after an update.
+    await page.route(/assets\/original-.*\.js$/, (route) => route.abort())
+    // It has started afresh once already, as it does by itself for a missing part.
+    await page.evaluate(() => sessionStorage.setItem('aibo:again', '1'))
+    await button(/메뉴 열기/).tap()
+    await sheet.getByRole('button', { name: '채널' }).tap()
+    const whole = page.locator('.whole')
+    const side = async (name) => {
+      for (const size of [
+        { width: 390, height: 844 },
+        { width: 320, height: 568 }
+      ]) {
+        await page.setViewportSize(size)
+        await picture(page, `phone-${name}-${size.width}`)
+        const [a, b] = await Promise.all(
+          (await whole.getByRole('button').all()).map((one) => one.boundingBox())
+        )
+        assert.equal(Math.round(a.y), Math.round(b.y), 'side by side')
+        for (const one of [a, b]) {
+          assert.ok(Math.round(one.height) >= 44)
+          assert.ok(one.x >= 0 && one.x + one.width <= size.width)
+        }
+      }
+    }
+    await expect(whole).toContainText('여기에서 문제가 생겼어요.')
+    await expect(whole.getByRole('button', { name: '닫기' })).toBeVisible()
+    await side('broken')
+    await page.evaluate(() => (window.same = true))
+    await whole.getByRole('button', { name: '다시 열기' }).tap()
+    await expect(whole).toContainText('아직 문제가 있어요.')
+    await expect(whole.getByRole('button', { name: '앱 다시 불러오기' })).toBeVisible()
+    assert.equal(await page.evaluate(() => window.same), true, 'Nothing loaded by itself')
+    await side('still')
+    for (const language of ['ja', 'zh']) {
+      await page.evaluate((now) => {
+        document.documentElement.lang = now
+        const words = now === 'ja' ? ['アプリを読み込み直す', '閉じる'] : ['重新加载应用', '关闭']
+        document.querySelectorAll('.whole .aibo-again').forEach((one, i) => (one.textContent = words[i]))
+      }, language)
+      await side('still-' + language)
+    }
+    await whole.getByRole('button').last().tap()
+    await expect(whole).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: '채널' })).toBeVisible()
   })
 })

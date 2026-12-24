@@ -1372,6 +1372,7 @@ export const zh: Words = {
   'Load again': '重新加载',
   'Load messages in between': '加载中间的消息',
   'Load moods from a file': '加载情绪设置',
+  'Load the app again': '重新加载应用',
   'Load the history again': '重新加载记录',
   'Load the models again': '重新加载模型列表',
   'Load the saved one': '加载已保存的版本',
@@ -2188,6 +2189,7 @@ export const zh: Words = {
   'Somebody joined while I was at work, so I left the answer out. Ask me once more.':
     '我处理期间有人加入了，所以没有给出回答。请再叫我一次。',
   'Something in its copy is not in the project yet': '副本中还有未进入项目的内容',
+  'Something is still wrong here.': '问题仍然存在。',
   "Something isn't saved yet. Save the document and try again.": '有内容尚未保存，请保存文档后重试。',
   "Something private is in it, so it isn't kept here.": '其中有私密内容，所以没有留在这里。',
   'Something went wrong and it stopped': '出现问题，已停止',

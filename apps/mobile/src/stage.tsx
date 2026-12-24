@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import {
   ArrowUp,
   CircleDot,
@@ -25,13 +25,14 @@ import {
   Portrait,
   projectPath,
   subtitle,
+  typedWords,
   unbroken,
   type HandNow,
   type ReadRequest
 } from '@aibo/client'
 import type { AssistantLink, BoardCard } from '@aibo/protocol'
 import { tr } from '@aibo/words'
-import { failure, useHost, type Subject } from './host'
+import { failure, useHost, useLatest, type Subject } from './host'
 import { Mark } from './mark'
 import { plainPicture } from './picture'
 import type { Ask, Talk, Turn } from './talk'
@@ -380,12 +381,23 @@ export function Capsule({
   /** Words put after what stands there, for the person to go on from. */
   draft?: { text: string }
 }) {
-  const { say, client, workspace, projectId, notify, character } = useHost()
-  const [text, write] = useState('')
+  const { say, client, workspace, projectId, notify, character, user } = useHost()
+  // Each conversation has words of its own, as on the PC.
+  const [store] = useState(() => typedWords(user.id + ':' + workspace.id))
+  const [words, keep] = useState(store.read)
+  const slot = projectId ?? ''
+  const text = words[slot] ?? ''
+  const write = useCallback(
+    (next: string | ((typed: string) => string)) =>
+      keep((all) => ({ ...all, [slot]: typeof next === 'string' ? next : next(all[slot] ?? '') })),
+    [slot]
+  )
+  useEffect(() => store.keep(words), [store, words])
+  const written = useLatest(write)
   useEffect(() => {
     if (!draft) return
-    write((typed) => (typed.trim() ? typed.trimEnd() + ' ' + draft.text : draft.text))
-  }, [draft])
+    written.current((typed) => (typed.trim() ? typed.trimEnd() + ' ' + draft.text : draft.text))
+  }, [draft, written])
   const [files, attach] = useState<Attached[]>([])
   const picker = useRef<HTMLInputElement>(null)
   const { ears, listening, microphone, performance } = voice

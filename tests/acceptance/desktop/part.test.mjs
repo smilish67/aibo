@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
 import { desktop } from './fixture.mjs'
+
+const shots = process.env.AIBO_PICTURES
+const picture = (page, name) => shots && page.screenshot({ path: join(shots, name + '.png') })
 
 test('A part of the window that fails leaves the others as they are, and opens again', async (t) => {
   const { page, button, field, tab } = await desktop(t)
@@ -28,14 +32,42 @@ test('A part of the window that fails leaves the others as they are, and opens a
   await expect(page.locator('.d-global')).toContainText('함께 일하면 여기에 쌓여요')
   assert.equal(await page.evaluate(() => window.same), true, 'The window was not loaded anew')
 
-  // When opening it again doesn't help, the window starts afresh once.
+  // When opening it again doesn't help, the person decides whether the window is loaded anew.
   await page.keyboard.press('Escape')
   await page.route('**/arcadia/vault', nonsense)
   await nav('arcadia').click()
   await broken.waitFor()
-  await Promise.all([page.waitForEvent('load'), button('다시 열기').click()])
+  await button('다시 열기').click()
+  const still = page.getByRole('alert').filter({ hasText: '아직 문제가 있어요.' })
+  await expect(still).toBeVisible()
+  await expect(button('다시 열기')).toHaveCount(0)
+  await picture(page, 'pc-still')
+  await page.waitForTimeout(3500)
+  assert.equal(await page.evaluate(() => window.same), true, 'Nothing loaded by itself')
+  await Promise.all([page.waitForEvent('load'), button('앱 다시 불러오기').click()])
   await expect(tab('보드')).toBeVisible()
   assert.equal(await page.evaluate(() => window.same), undefined)
+  await expect(field('아이보에게 질문')).toHaveValue('쓰던 말')
+})
+
+test('What is typed to Aibo and not sent stays when the window is loaded anew', async (t) => {
+  const { page, field, tab } = await desktop(t)
+  const input = field('아이보에게 질문')
+  const again = async () => {
+    await page.reload()
+    await expect(tab('보드')).toBeVisible()
+  }
+  await input.fill('아직 안 보낸 말')
+  await again()
+  await expect(input).toHaveValue('아직 안 보낸 말')
+  await input.fill('')
+  await again()
+  await expect(input).toHaveValue('')
+  await input.fill('보낸 말')
+  await input.press('Enter')
+  await expect(input).toHaveValue('')
+  await again()
+  await expect(input).toHaveValue('')
 })
 
 test('Aibo’s own place can fail while the work goes on', async (t) => {

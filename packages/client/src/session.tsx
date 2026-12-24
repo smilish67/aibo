@@ -63,6 +63,35 @@ function Brand() {
     </div>
   )
 }
+/**
+ * What somebody has typed to Aibo and not sent yet, by conversation. It is still there after the window
+ * was loaded anew, and it is for nobody else who signs in here. Where the browser keeps nothing, it is
+ * gone with the window.
+ */
+export function typedWords(account: string) {
+  const key = 'aibo:typed:' + account
+  return {
+    read(): Record<string, string> {
+      try {
+        const kept: unknown = JSON.parse(sessionStorage.getItem(key) ?? '{}')
+        return Object.fromEntries(
+          Object.entries(kept ?? {}).filter((one): one is [string, string] => typeof one[1] === 'string')
+        )
+      } catch {
+        return {}
+      }
+    },
+    keep(words: Record<string, string>) {
+      try {
+        const some = Object.entries(words).filter(([, text]) => text)
+        if (some.length) sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(some)))
+        else sessionStorage.removeItem(key)
+      } catch {
+        // Full, or not allowed here.
+      }
+    }
+  }
+}
 type PcWelcome = (action: 'status' | 'create' | 'continue') => Promise<string>
 /** There in the app on somebody's own PC. */
 const welcome = () => (window as Window & { aiboPC?: { welcome?: PcWelcome } }).aiboPC?.welcome

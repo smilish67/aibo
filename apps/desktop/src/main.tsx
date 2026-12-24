@@ -152,7 +152,7 @@ function Shell(props: ShellProps) {
   const [replyNotice, show] = useNotice()
   const [languageOpen, closeLanguage] = useLanguageOpen()
   const [background, queue] = useState<string>()
-  const [draftStore] = useState(createDraftStore)
+  const [draftStore] = useState(() => createDraftStore(props.user.id + ':' + workspace.id))
   const { write } = draftStore
   const forgetRefs = useCallback(
     (project: string, area: string, removed: ReadonlySet<string>) => {

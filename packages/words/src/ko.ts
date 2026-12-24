@@ -1415,6 +1415,7 @@ export const ko: Words = {
   'Load again': '다시 불러오기',
   'Load messages in between': '사이의 메시지 불러오기',
   'Load moods from a file': '감정 설정 불러오기',
+  'Load the app again': '앱 다시 불러오기',
   'Load the history again': '이력 다시 불러오기',
   'Load the models again': '모델 목록 다시 불러오기',
   'Load the saved one': '저장본 불러오기',
@@ -2241,6 +2242,7 @@ export const ko: Words = {
   'Somebody joined while I was at work, so I left the answer out. Ask me once more.':
     '그사이 누가 들어와서 답을 뺐어요. 다시 한번 불러 주세요.',
   'Something in its copy is not in the project yet': '복사본에 아직 프로젝트에 없는 것이 있어요',
+  'Something is still wrong here.': '아직 문제가 있어요.',
   "Something isn't saved yet. Save the document and try again.":
     '저장하지 못한 내용이 있어요. 문서를 저장한 뒤 다시 시도하세요.',
   "Something private is in it, so it isn't kept here.": '비공개 내용이 있어서 여기에는 남기지 않았어요.',

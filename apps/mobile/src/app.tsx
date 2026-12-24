@@ -601,7 +601,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
         </footer>
         {over && (
           <div className="whole" key={JSON.stringify(over)}>
-            <Part>
+            <Part leave={back}>
               <Suspense fallback={<div className="waiting" role="status" aria-label={tr('Opening')} />}>
                 {over.at === 'session' ? (
                   <Terminal page={over} />
