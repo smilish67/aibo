@@ -354,6 +354,7 @@ export function Page(props: Props) {
       className="dp-page"
       inert={props.changing}
       data-mode={mode}
+      data-saved={state?.phase === 'ready' || undefined}
       aria-label={tr('Document editor')}
     >
       <header className="dp-header">

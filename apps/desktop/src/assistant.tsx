@@ -37,7 +37,7 @@ export function useConversation(
   props: ShellProps,
   notify: (s: string) => void,
   selected: (project: string) => string,
-  begin: (id: string, leads?: boolean) => void,
+  begin: (id: string, leads?: boolean, handsOff?: boolean) => void,
   arrived: (id: string, project: string, area: string, text: string) => void,
   progress: (
     id: string,
@@ -253,7 +253,7 @@ export function useConversation(
     const recovery = retryId && failed.find((item) => item.id === retryId)
     if (recovery && (recovery.projectId !== project || (recovery.areaId ?? 'main') !== area))
       return false
-    begin(requestId)
+    begin(requestId, true, attempt?.handsOff)
     if (!retryId || (recovery && !lines[p]?.some((line) => line.id === retryId)))
       append(p, { id: requestId, mine: true, text: instructionLabel(text) })
     else if (!recovery) removeFailure(p, retryId)

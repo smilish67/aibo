@@ -91,7 +91,9 @@ export function useEars(
     heard: () => void
     /** Where the words belong. They must not follow the user somewhere else. */
     place: string
-    said: (text: string, place: string) => void
+    said: (text: string, place: string, offAtStart?: boolean) => void
+    /** Asked as somebody begins to speak: whether their hands are off. */
+    began?: () => boolean
   }
 ) {
   const [state, set] = useState<Ears>('off')
@@ -125,17 +127,22 @@ export function useEars(
       const tap = ctx.createScriptProcessor(block, 1, 1)
       const ear = listener(ctx.sampleRate)
       let writing = 0
+      let offAtStart: boolean | undefined
       const settle = () => !cancel.signal.aborted && set(writing ? 'writing' : 'on')
       tap.onaudioprocess = ({ inputBuffer }) => {
         const over = latest.current.talking()
         const r = ear.push(inputBuffer.getChannelData(0).slice(), over)
         level.current?.style.setProperty('--level', r.level.toFixed(2))
-        if (r.event === 'start') set('hearing')
+        if (r.event === 'start') {
+          offAtStart = latest.current.began?.()
+          set('hearing')
+        }
         if (r.event === 'sure' || (r.event === 'start' && over)) latest.current.heard()
         if (r.event === 'dropped') settle()
         if (r.event !== 'end') return
         writing++
         const { place } = latest.current
+        const off = offAtStart
         settle()
         const form = new FormData()
         form.set('file', wav(r.audio!, ctx.sampleRate), 'speech.wav')
@@ -148,7 +155,7 @@ export function useEars(
             if (!res.ok) throw Error('recognizer')
             const { text } = await res.json()
             warn('')
-            if (typeof text === 'string' && text.trim()) latest.current.said(text.trim(), place)
+            if (typeof text === 'string' && text.trim()) latest.current.said(text.trim(), place, off)
           })
           .catch(() => !cancel.signal.aborted && warn('recognizer'))
           .finally(() => {

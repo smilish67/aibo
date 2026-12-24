@@ -5,7 +5,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore
+  useSyncExternalStore,
+  type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -56,6 +57,7 @@ import { ConnectAgent, connected } from './machine'
 import { usePC } from './pc'
 import { ReadPrompt } from './read-access'
 import { useGaze } from './guidance'
+import { hands } from './hands'
 import { questionTargets } from './subject'
 import { failure, localReview, updated, useHost, type Section } from './shared'
 import { useDisplayHistory, type Line, type Trail } from './conversation'
@@ -213,8 +215,11 @@ export function Assistant({
   settings,
   first,
   pending,
-  answer
+  answer,
+  back
 }: {
+  /** The way back after Aibo moved the screen. */
+  back?: ReactNode
   section?: Section
   sight: string
   lines: Conversation | []
@@ -326,12 +331,13 @@ export function Assistant({
   useLayoutEffect(() => performance.interrupt, [slot, workspace.id, character?.id])
   const talking = useRef(false)
   talking.current = audio.playing
-  const send = useRef<(text: string, place: string) => void>(() => {})
+  const send = useRef<(text: string, place: string, handsOff?: boolean) => void>(() => {})
   const ears = useEars(workspace.id, {
     talking: () => talking.current,
     heard: () => performance.interrupt(),
     place: slot,
-    said: (text, place) => send.current(text, place)
+    began: hands.off,
+    said: (text, place, handsOff) => send.current(text, place, handsOff)
   })
   const listening = ears.state !== 'off'
   const outside = useOutside({
@@ -432,7 +438,7 @@ export function Assistant({
     }
   }, [text, outside.place])
   const disabled = !writable || display.busy
-  function submit(said?: string, previous?: Line['retry']) {
+  function submit(said?: string, previous?: Line['retry'], handsOff?: boolean) {
     const spoken = said !== undefined
     const retry =
       previous ??
@@ -474,6 +480,7 @@ export function Assistant({
     void ask(retry?.project ?? p ?? '', body, ids, {
       id,
       retry: !!retry,
+      handsOff,
       subject,
       delegation: retry?.delegation
     }).then((ok) => {
@@ -489,10 +496,10 @@ export function Assistant({
     })
   }
   // Words that cannot go out here and now wait in the bar instead of vanishing.
-  send.current = (said, place) =>
+  send.current = (said, place, handsOff) =>
     place !== slot || disabled || files.pending
       ? edit(text ? text.trimEnd() + ' ' + said : said)
-      : submit(said)
+      : submit(said, undefined, handsOff)
   // Something on the canvas asked for more, such as a branch of a research map.
   useEffect(() => {
     const say = (e: Event) => send.current((e as CustomEvent<string>).detail, slot)
@@ -655,6 +662,7 @@ export function Assistant({
       )}
       {alone && !pending && !out && <ConnectAgent />}
       {!question && doing && <Working doing={doing} />}
+      {!out && back}
       {!!results?.length && !pending && (
         <Results
           links={results.slice(0, 4)}

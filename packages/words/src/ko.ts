@@ -2040,6 +2040,7 @@ export const ko: Words = {
   'Restored. {skipped} {skipped/link/links} changed since {skipped/was/were} left out.':
     '복원했어요. 이후 변경된 연결 {skipped}건은 제외했어요.',
   'Results of the work': '산출물 · 작업 결과',
+  Return: '돌아가기',
   Right: '오른쪽으로',
   'Right§letters': '오른쪽',
   rocket: '로켓 rocket',

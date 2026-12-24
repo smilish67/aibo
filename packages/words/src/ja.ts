@@ -2053,6 +2053,7 @@ export const ja: Words = {
   'Restored. {skipped} {skipped/link/links} changed since {skipped/was/were} left out.':
     '復元しました。その後に変わったつながり{skipped}件は除きました。',
   'Results of the work': '成果物 · 作業の結果',
+  Return: '戻る',
   Right: '右へ',
   'Right§letters': '右',
   rocket: 'ロケット rocket',

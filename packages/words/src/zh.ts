@@ -1991,6 +1991,7 @@ export const zh: Words = {
   'Restored. {skipped} {skipped/link/links} changed since {skipped/was/were} left out.':
     '已恢复，之后更改过的 {skipped} 个关联已排除。',
   'Results of the work': '产出 · 工作结果',
+  Return: '返回',
   Right: '向右',
   'Right§letters': '右',
   rocket: '火箭 rocket',

@@ -37,6 +37,7 @@ import { carried, dropped, type Carried, type Place } from './carry'
 import { scopeKey, scopePath } from './areas'
 import { useFront, useHandTab } from './hand'
 import { guideTo, whenVisible, type ReportTarget } from './guidance'
+import { useKept } from './way-back'
 import type { DocumentTarget } from './links'
 import { Browser, Viewer, Terminal, type TabDraft } from './surfaces'
 
@@ -397,6 +398,10 @@ export function Desk({
     preview(c)
   }, [active, space, reportTarget, cards.data])
   const focused = space?.tabs.find((t) => t.id === space.activeTabId)
+  useKept(() => {
+    const id = focused?.id
+    return id ? () => tabs.select(id) : undefined
+  })
   const slot = scopeKey(p, areaId)
   const handTab = useHandTab(slot)
   useFront(slot, active ? focused?.id : undefined)

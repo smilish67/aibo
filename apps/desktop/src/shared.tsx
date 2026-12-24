@@ -38,6 +38,8 @@ export type Spotlight = Extract<ServerEvent, { type: 'aibo:spotlight' | 'anchor:
 export type RefChip = { id: string; title: string }
 export type Attempt = {
   id: string
+  /** Whether the person's hands were off when they began to say it. */
+  handsOff?: boolean
   retry?: boolean
   subject?: AssistantSubject
   delegation?: import('@aibo/client').Delegation
