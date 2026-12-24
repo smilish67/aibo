@@ -485,6 +485,9 @@
 .st-thinking i:nth-child(3) {
   animation-delay: 0.32s;
 }
+.st-ways {
+  display: contents;
+}
 .st .d-assistant-results {
   display: flex;
   flex-wrap: wrap;
@@ -859,7 +862,7 @@
   inset: 12px auto auto 14px;
 }
 /* What was just said is already the last line of the open history. */
-.st[data-open='history'] .st-say > :is(.st-subtitle, .st-working, .st-thinking, .d-assistant-results) {
+.st[data-open='history'] .st-say > :is(.st-subtitle, .st-working, .st-thinking, .st-ways) {
   display: none;
 }
 .st-spin {
@@ -938,8 +941,24 @@
     min-height: 22px;
     max-height: 66px;
   }
-  .st .d-assistant-results {
+  /* The way back and what was made share one line, so that none of it slips under the input. */
+  .st-ways:not(:empty) {
+    display: flex;
     flex: none;
+    box-sizing: border-box;
+    width: 100%;
+    justify-content: safe center;
+    gap: 6px;
+    /* Room for the ring around the one with the focus. */
+    margin: -4px 0;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .st-ways .d-assistant-results {
+    flex: none;
+    flex-wrap: nowrap;
+    max-width: none;
   }
   .st-bar {
     margin-top: 0;

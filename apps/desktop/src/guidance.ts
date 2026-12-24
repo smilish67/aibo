@@ -38,6 +38,8 @@ function destination(target: Destination) {
 }
 const same = (a: Destination, b: Destination) =>
   JSON.stringify(destination(a)) === JSON.stringify(destination(b))
+/** One thing can be reached in several ways: a document as its card on the canvas and as a page. */
+const leadsTo = (a: Lead, b: Lead) => same(a, b) || ('id' in a && 'id' in b && !!a.id && a.id === b.id)
 
 function selector(link?: Lead) {
   const stage = '.d-desk:not([hidden]) .d-surface:not([hidden]) '
@@ -269,7 +271,7 @@ export function useAttention(cancelTab: (id: string) => void) {
     withMissed(id: string, links: Lead[] = []) {
       const { shown, moved } = turns.current.get(id) ?? {}
       const missed = shown && 'kind' in shown && !(moved && same(moved, shown)) && shown
-      return missed && !links.some((link) => same(link, missed)) ? [missed, ...links] : links
+      return missed && !links.some((link) => leadsTo(link, missed)) ? [missed, ...links] : links
     },
     /** The answer to something that was asked here, once, with what it showed last. */
     answered(id: string) {

@@ -732,16 +732,18 @@ export function Assistant({
           />
         ))}
       {told(out).length > beside && <span className="st-more">+{told(out).length - beside}</span>}
-      {!out && back}
-      {!!results?.length && !pending && (
-        <Results
-          links={results.slice(0, 4)}
-          visit={(link) => {
-            if (out) outside.front()
-            visit(link)
-          }}
-        />
-      )}
+      <div className="st-ways">
+        {!out && back}
+        {!!results?.length && !pending && (
+          <Results
+            links={results.slice(0, 4)}
+            visit={(link) => {
+              if (out) outside.front()
+              visit(link)
+            }}
+          />
+        )}
+      </div>
     </>
   )
   const trouble = ears.problem && (

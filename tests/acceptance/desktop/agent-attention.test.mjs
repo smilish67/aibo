@@ -61,6 +61,21 @@ test('600×400 · a new issue stays outlined while work goes on, and the end of 
   assert.ok(await editor.evaluate((node) => node.isConnected && !node.hasAttribute('data-aibo-working')))
 })
 
+test('600×400 · however much was made, nothing that leads there slips under the input', async (t) => {
+  const names = ['책등 교정 확인', '표지 색 맞추기', '인쇄소에 일정 묻기', '종이 견본 받기']
+  const many = { name: 'write_issues', args: { issues: names.map((title) => ({ title })) } }
+  const env = await scenario(t, [{ calls: [many, paper] }, { text: '이슈 네 개와 일정을 만들었어요.' }])
+  const { page, api, root, ask, finish } = env
+  await page.setViewportSize({ width: 600, height: 400 })
+  await finish(ask('이슈 넷과 일정을 만들어 줘'))
+  await expect(page.locator('.st-subtitle')).toBeVisible()
+  await expect(page.locator('.st-ways').getByRole('button', { name: '돌아가기' })).toBeInViewport()
+  await page.locator('[data-result]').last().click({ timeout: 3000 })
+  const rows = await api(root + '/issues')
+  const last = rows.find((row) => row.title === names.at(-1))
+  await expect(page.locator('.pl-detail:visible')).toHaveAttribute('data-aibo-issue', last.id)
+})
+
 for (const action of ['edit', 'scroll', 'switch']) {
   test('The person keeps control after ' + action + ' and can still open what was made', async (t) => {
     const first = held({ calls: [paper] })
@@ -90,7 +105,9 @@ for (const action of ['edit', 'scroll', 'switch']) {
       'data-section',
       action === 'switch' ? 'inbox' : 'issues'
     )
-    await page.locator('[data-result=document]').click()
+    // One button for each thing, and none of them under the input while the words still stand there.
+    await expect(page.locator('[data-result]')).toHaveCount(result.links.length)
+    await page.locator('[data-result=document]').click({ timeout: 3000 })
     await expect(page.locator('.dp-shell:visible')).toHaveAttribute('data-active-document', doc.id)
   })
 }
