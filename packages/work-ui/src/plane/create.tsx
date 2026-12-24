@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  * Adapted by Aibo contributors on 2026-12-18. Controlled forms with Core payloads, device drafts, Korean notifications and native focus.
  * 2026-12-20 Aibo contributors: guard title submission during IME composition.
+ * 2026-12-24 Aibo contributors: give the focus back once the form can be used again.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/quick-add/root.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/quick-add/form/root.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/quick-add/form/list.tsx
@@ -16,7 +17,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, CornerDownLeft, Link2, Maximize2, Plus, X } from 'lucide-react'
 import { tr } from '@aibo/words'
-import { Overlay, write } from '../shared.tsx'
+import { Overlay, useFocusBack, write } from '../shared.tsx'
 import { Alert, Pop, usePlane } from './context.tsx'
 import { changed, useHandoff } from './drafts.ts'
 import { BodyInput } from './markdown.tsx'
@@ -202,6 +203,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
   const [project, setProject] = useState(initial.project)
   const [data, setData] = useState<Patch>(initial.seed ?? {})
   const [busy, setBusy] = useState(false)
+  const back = useFocusBack(busy)
   const [createMore, setCreateMore] = useState(false)
   const [attempted, attempt] = useState(false)
   const library = c.library(project)
@@ -241,6 +243,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
   async function submit() {
     attempt(true)
     if (error || dates || busy) return
+    back.current = document.activeElement as HTMLElement
     setBusy(true)
     await c.run(async () => {
       const endpoint = c.path + '/projects/' + project
@@ -294,7 +297,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
         resetBaseline({})
         setDraftId(undefined)
         identity.current = ''
-        requestAnimationFrame(() => issueTitleRef.current?.focus())
+        back.current = issueTitleRef.current
       } else {
         done()
         if (!editId) c.open(saved.id)

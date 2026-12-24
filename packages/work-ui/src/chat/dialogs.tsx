@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Channel } from '@aibo/protocol'
 import { Bell, Check, Link, Plus, UserMinus } from 'lucide-react'
 import { tr } from '@aibo/words'
-import { Overlay, useData, write, stamp } from '../shared.tsx'
+import { Overlay, useData, useFocusBack, write, stamp } from '../shared.tsx'
 import { roomMutation, type Room, type Chat } from '../feed.ts'
 import { useBuzz } from './context.ts'
 import { kindOf } from './conversation.tsx'
@@ -13,6 +13,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
   const { p, w, select, prefs, update, nameOf } = useBuzz()
   const [kind, choose] = useState(initial)
   const [busy, lock] = useState(false)
+  const back = useFocusBack(busy)
   const [project, setProject] = useState(w.scope ?? w.current ?? '')
   const waitingForProject = !!project && !w.projects.some((item) => item.id === project)
   const [people, set] = useState<string[]>([])
@@ -33,6 +34,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
           const form = e.currentTarget
           const data = new FormData(form)
           const projectId = project || null
+          back.current = document.activeElement as HTMLElement
           lock(true)
           void w
             .run(async () => {

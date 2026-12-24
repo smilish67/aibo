@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { request, chromium } from 'playwright'
+import { expect } from 'playwright/test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
@@ -481,6 +482,11 @@ test('Plane · continuous creation, boundary titles and sub-issue expansion cap'
   await press('c')
   await field('제목').fill('A'.repeat(255))
   await field('연속 작성').check()
+  // Where the person was writing they can go on writing, also when it could not be saved.
+  await page.route('**' + root + '/issues', (route) => route.abort(), { times: 1 })
+  await field('제목').press('Control+Enter')
+  await page.getByRole('dialog').getByRole('alert').waitFor()
+  await expect(field('제목')).toBeFocused()
   await response(root + '/issues', () => button('이슈 생성').click())
   await page.waitForFunction(
     () => document.activeElement?.getAttribute('name') === 'title' && document.activeElement.value === ''

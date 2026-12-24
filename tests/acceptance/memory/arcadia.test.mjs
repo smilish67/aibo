@@ -23,18 +23,17 @@ async function remembered(memory, project) {
     await memory.journal(day, `## ${time} ${project.name}\n${noted('asked', '점심 뭐 먹지')}`)
   }
   const seen = words.map(([day, time, said]) => evidence({ day, time }, quoteOf(said)))
-  const note = { title: '결론의 자리', kind: 'preference', body: before, everywhere: true }
-  await memory.save(note, undefined, { seen: seen.slice(0, 1) })
+  const note = { title: '결론의 자리', kind: 'preference', body: before }
+  await memory.save(note, project, { seen: seen.slice(0, 1) })
   const [old] = await memory.list()
   await memory.save(
     {
       ...note,
       body: '요약은 앞에 둔다. <b>굵게</b>',
-      when: '긴 문서를 쓸 때',
-      everywhere: false
+      when: '긴 문서를 쓸 때'
     },
     project,
-    { seen, skill: 'research', confirmed: true }
+    { seen, skill: 'research' }
   )
   const [now] = await memory.list()
   await memory.saveDream({

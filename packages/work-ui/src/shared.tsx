@@ -49,6 +49,17 @@ export function useData<T>(client: AiboClient, path?: string, version = 0) {
   }, [client, path, version])
   return state && state.path === path ? state : { data: undefined, error: false }
 }
+/** A form is inert while it saves, and what is inert has no focus. What is in the ref then gets it as
+ * soon as the form can be used again. */
+export function useFocusBack(busy: boolean) {
+  const back = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (busy) return
+    back.current?.focus()
+    back.current = null
+  }, [busy])
+  return back
+}
 export function useWork(p: Props) {
   const [version, refresh] = useState(0)
   const [scope, setScope] = useState(p.projectId)
