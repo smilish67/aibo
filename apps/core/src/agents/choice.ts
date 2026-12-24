@@ -7,9 +7,14 @@ import { createAgentSession, type AgentOptions, type Engine } from './session.ts
 import { codexModels } from './codex.ts'
 import { launch, run } from '../desktop/host.ts'
 
-export const defaultModel = 'gemini-4-neon-high'
-/** The default as a person knows it. Any other goes by its id. */
-export const modelName = (id: string) => (id === defaultModel ? 'Gemini Neon (High)' : id)
+export const defaultModel = 'gemini-helium-high'
+/** What people have without choosing, by the name they know. Any other goes by its id. */
+const names: Record<string, string> = {
+  [defaultModel]: 'Gemini Helium (High)',
+  // Whoever began with this one keeps it.
+  'gemini-4-neon-high': 'Gemini Neon (High)'
+}
+export const modelName = (id: string) => names[id] ?? id
 export type ModelItem = { id: string; name: string }
 /** The kinds of agent that can be Aibo, by name. */
 export const AgentName = z.enum(['agy', 'codex'])

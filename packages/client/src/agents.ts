@@ -17,9 +17,13 @@ export const agentMarks: Partial<
 export const thinks = (agent: AgentChoice['agent']): agent is 'agy' | 'codex' =>
   agent === 'agy' || agent === 'codex'
 /** Aibo takes this one with AGY as long as nobody names another. */
-export const usualModel = 'gemini-4-neon-high'
+export const usualModel = 'gemini-helium-high'
+const known: Record<string, string> = {
+  [usualModel]: 'Gemini Helium (High)',
+  'gemini-4-neon-high': 'Gemini Neon (High)'
+}
 /** What it is called until the agent has said it. */
-export const modelLabel = (model: string) => (model === usualModel ? 'Gemini Neon (High)' : model)
+export const modelLabel = (model: string) => known[model] ?? model
 
 /** What a person needs to know about a session. An agent at rest needs no words. */
 export function doing({ state, kind }: { state?: string; kind?: string }) {

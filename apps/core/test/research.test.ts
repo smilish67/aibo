@@ -238,9 +238,9 @@ test('research', { skip: process.platform === 'win32', timeout: 90000 }, async (
     const by = async (question: string) =>
       map((await cards()).find((c) => c.payload.title === question)!).branches[0].found
     assert.match(await who('하나', {}), /"status":"result"/)
-    assert.equal(await by('하나'), '저는 gemini-4-neon-high이에요.')
-    assert.match(await who('둘', { model: 'helium' }), /"researchers":"AGY, Gemini Helium \(High\)"/)
-    assert.equal(await by('둘'), '저는 gemini-helium-high이에요.')
+    assert.equal(await by('하나'), '저는 gemini-helium-high이에요.')
+    assert.match(await who('둘', { model: 'neon high' }), /"researchers":"AGY, Gemini Neon \(High\)"/)
+    assert.equal(await by('둘'), '저는 gemini-4-neon-high이에요.')
     assert.match(await who('셋', { model: 'gemini-4-neon-low' }), /"status":"result"/)
     assert.equal(await by('셋'), '저는 gemini-4-neon-low이에요.')
     const asked = async (more: object) => {

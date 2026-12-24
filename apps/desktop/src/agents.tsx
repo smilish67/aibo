@@ -96,7 +96,7 @@ function ModelChoice({
     )
   // Another agent's list says nothing about this one.
   const { models } = read?.of === of ? read : {}
-  // Aibo takes Neon when no model is named. In a terminal AGY goes by its own settings.
+  // Aibo has a usual model when none is named. In a terminal AGY goes by its own settings.
   const fixed = brain && agent === 'agy'
   const model = chosen.model ?? (fixed ? usualModel : '')
   const known = !model || models?.some((m) => m.id === model)
