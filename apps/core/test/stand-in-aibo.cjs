@@ -32,9 +32,9 @@ async function call(method, params) {
 }
 async function tool(name, args) {
   known ??= (await call('tools/list')).tools
-  const near = known.find((t) => t.name === name)?._meta?.['antigravity/alwaysLoad']
-  const { isError, content } = await wire.use(name, args, near, () =>
-    call('tools/call', { name, arguments: args })
+  const it = known.find((t) => t.name === name)
+  const { isError, content } = await wire.use(name, args, it, (more) =>
+    call('tools/call', { name, arguments: { ...args, ...more } })
   )
   const [first, ...rest] = content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
   const facts = first?.startsWith('{') ? JSON.parse(first) : undefined

@@ -369,15 +369,17 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       case 'ping':
         return ok({})
       case 'tools/list':
-        return ok({ tools: list(ways[entry.engine.agent].atHand) })
+        return ok({ tools: list(ways[entry.engine.agent]) })
       case 'tools/call': {
         const run = entry.running
         if (!run || run.input.signal.aborted)
           return ok({ isError: true, content: [{ type: 'text', text: 'No request is running.' }] })
         run.segment(true)
         // Steps that depend on "the last one" must see each other in order.
-        const call = () =>
-          perform(run, String(message.params?.name ?? ''), message.params?.arguments ?? {})
+        const { adds = [] } = ways[entry.engine.agent]
+        const given = Object.entries(message.params?.arguments ?? {})
+        const args = Object.fromEntries(given.filter(([name]) => !adds.includes(name)))
+        const call = () => perform(run, String(message.params?.name ?? ''), args)
         // On a server the call comes without the person's browser, which says the language.
         const job = run.pending.then(() => (embedded() ? call() : inLanguage(run.shown, call)))
         run.pending = job.catch(() => {})

@@ -46,7 +46,8 @@ export type Tool<A extends z.ZodType = z.ZodType> = {
   /** What it does and when it is right, in as few words as that takes. For the model, in English. */
   description: string | ((place: Place) => string)
   args: A
-  /** Part of nearly every conversation, so the agent has it at hand from the first word on. */
+  /** Part of nearly every conversation, or so long to write that no first try may be lost to how it is
+   * called. The agent has it at hand from the first word on. */
   always?: true
   /** It does nothing without an open project. */
   needs?: 'project'

@@ -102,8 +102,10 @@ module.exports = {
   permission,
   model: () => chosen,
   /** As the real one does until its user tells it otherwise: every tool is asked for first. Those it
-   * has at hand go by a name of their own, the others through one that says which. */
-  async use(name, args, near, call) {
+   * has at hand go by a name of their own, the others through one that says which. There it adds what
+   * it shows to the arguments, and doesn't send them at all when the definition has no room for that. */
+  async use(name, args, it, call) {
+    const near = it?._meta?.['antigravity/alwaysLoad']
     const said = await permission(
       near
         ? { name: 'mcp_aibo_' + name, title: name, args }
@@ -114,7 +116,9 @@ module.exports = {
           }
     )
     if (said !== 'allow') throw Error('Nobody let Aibo use ' + name)
-    return call()
+    if (near) return call()
+    if (it?.inputSchema.additionalProperties === false) throw Error('toolSummary not allowed: ' + name)
+    return call({ toolSummary: 'At it', toolAction: 'Working' })
   },
   /** A command, or the call of a tool of some server. */
   permit: (value) =>

@@ -78,11 +78,12 @@ function stepOf(update: any): AgentStep | undefined {
 
 export const agy: Way = {
   notes: () => [
-    'A tool whose definition came along with a skill you call at once, without reading its file.',
+    'A tool whose definition came along with a skill you call at once, without reading its file: with call_mcp_tool, ServerName aibo.',
     `toolSummary and toolAction of a tool are shown to the user as they are. Write there briefly in ${named[language()]} what you are doing. For example: ${tr('Running the tests, Checking the installed version')}.`
   ],
   // Every other tool it knows by name only, and reads up on when it wants it.
   atHand: { 'antigravity/alwaysLoad': true },
+  adds: ['toolSummary', 'toolAction'],
   sees: ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'],
   own: true,
   connect({ host, model, data, folder, tools, instructions, answers }, link) {

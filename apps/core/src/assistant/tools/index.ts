@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { localCatalog } from '../local-catalog.ts'
+import type { Way } from '../../agents/way.ts'
 import type { Skill } from '../skills.ts'
 import { canvasTools } from './canvas.ts'
 import { dayTools } from './days.ts'
@@ -72,13 +73,17 @@ export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) 
       ]).trim()
     },
     /** The list an agent gets. `atHand` is its own mark for what nearly every conversation needs.
-     * An agent without such a mark has every tool in front of it. */
-    list: (atHand?: Record<string, unknown>) =>
-      [...tools].map(([name, spec]) => ({
-        name,
-        description: about(spec),
-        inputSchema: schema(spec),
-        ...(spec.always && atHand ? { _meta: atHand } : {})
-      }))
+     * An agent without such a mark has every tool in front of it. One that adds arguments of its own
+     * would not even send a call that the definition forbids, and write all of it a second time. */
+    list: ({ atHand, adds }: Pick<Way, 'atHand' | 'adds'> = {}) =>
+      [...tools].map(([name, spec]) => {
+        const { additionalProperties, ...open } = schema(spec) as Record<string, unknown>
+        return {
+          name,
+          description: about(spec),
+          inputSchema: adds ? open : schema(spec),
+          ...(spec.always && atHand ? { _meta: atHand } : {})
+        }
+      })
   }
 }

@@ -75,6 +75,7 @@ export const viewTools = ({ ctx }: Shared) => {
   }
   return {
     make_view: tool({
+      always: true,
       needs: 'project',
       doing: word('Making a view'),
       about: ({ title }) => title,
@@ -89,6 +90,7 @@ export const viewTools = ({ ctx }: Shared) => {
       run: (run, args, id) => build(run, id, { ...args, html: withParts(args.html) })
     }),
     edit_view: tool({
+      always: true,
       needs: 'project',
       doing: word('Changing the view'),
       about: ({ title }) => title,
