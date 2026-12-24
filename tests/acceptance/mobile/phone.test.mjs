@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
+import { sql } from '../../../apps/core/db/connect.ts'
 import { evidence, quoteOf } from '../../../apps/core/src/arcadia/journal.ts'
 import { memoryOf } from '../../../apps/core/src/arcadia/vault.ts'
 import { mountCharacter } from '../../../apps/core/test/character-files.ts'
@@ -364,6 +365,36 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     await expect(page.getByText('읽기 전용')).toBeVisible()
     await expect(button(/아이보에게 수정 요청/)).toHaveCount(1)
     await expect(sheet.getByText('요금 정리').first()).toBeVisible()
+  })
+
+  await t.test('a finding of a research is taken out as a page of its own', async () => {
+    const found = '정률이 가장 싸요.\n\n| 업체 | 수수료 |\n|---|---|\n| 해님 | 3% |'
+    const map = {
+      state: 'done',
+      branches: [{ id: 'b1', title: '요금 비교', state: 'found', way: [], found, sources: [] }]
+    }
+    const research = await owner.api(project + '/documents', 'POST', {
+      title: '결제 업체 조사',
+      markdown: '해님을 추천해요.'
+    })
+    await it.db.rows(sql`UPDATE board_cards SET
+      payload_json=${JSON.stringify({ documentId: research.id, title: '결제 업체 조사', map })}
+      WHERE id=${research.id}`)
+    // Saved once more, so that the phone hears of it.
+    await owner.api(project + '/documents/' + research.id, 'PUT', { revision: 1, mode: 'page' })
+    await button('아이보').tap()
+    await button('프로젝트').tap()
+    await sheet.getByText('결제 업체 조사').tap()
+    await sheet.getByText('조사 과정').tap()
+    await sheet.getByText('과정과 근거').tap()
+    const takeOut = sheet.getByRole('button', { name: '문서로 꺼내기' })
+    assert.ok((await takeOut.boundingBox()).height >= 44)
+    await takeOut.scrollIntoViewIfNeeded()
+    await takeOut.tap()
+    await expect(sheet.getByRole('heading', { name: '요금 비교' })).toBeVisible()
+    await expect(sheet.locator('table')).toContainText('해님')
+    await page.goBack()
+    await page.goBack()
   })
 
   await t.test('a photo is made small, asked about once and really seen', async () => {
