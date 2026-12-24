@@ -35,8 +35,9 @@ Guests have none.
 
 - A page carries a print of the words the app wrote. One that was changed by hand, or has no front
   matter at all, counts as confirmed by the person.
-- A title is one page. Where another project has it, the new page carries the name of its own project,
-  and both stay.
+- A title is one page, whatever its capitals. A page keeps the name of its file, so one named by hand
+  is read, changed and forgotten like any other. Where another project has the title, the new page
+  carries the name of its own project, and both stay.
 - A memory points at the entries it rests on. A decision or a taste that was said needs words the person
   really said: a whole phrase or sentence, or the answer they gave. Without them it is a guess, and a guess is followed only once it showed in three
   different things.

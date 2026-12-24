@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, before, after, type TestContext } from 'node:test'
@@ -310,4 +310,21 @@ test('M3: the choice the person turned down and one letter are not their words',
   assert.equal((await memory.list())[0].body, rule.body)
   await unsaid(['remember', { ...rule, body: '카카오 로그인은 둔다.', quote: '아니요, 남겨요' }])
   assert.equal((await memory.list())[0].body, '카카오 로그인은 둔다.')
+})
+
+test('M1: a page named by hand is corrected and forgotten from the screen and in words', async (t) => {
+  const { memory, api, path, ask } = await setup(t)
+  await memory.list()
+  const name = 'C# ' + 'tips '.repeat(20) + 'end'
+  const file = join(memory.root, '기억', name + '.md')
+  await writeFile(file, 'Written by hand.\n')
+  await api(path + '/note', 'PUT', { title: name, body: 'Corrected.' })
+  assert.deepEqual(
+    (await memory.list()).map((m) => [m.title, m.body]),
+    [[name, 'Corrected.']]
+  )
+  const gone = await api(path + '/archive', 'POST', { title: name })
+  await api(path + '/restore', 'POST', { name: gone.name })
+  assert.match(await ask(['forget', { title: name.toUpperCase() }]), /Forgotten/)
+  assert.deepEqual(await memory.list(), [])
 })

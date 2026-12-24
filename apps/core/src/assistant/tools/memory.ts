@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { sql } from '../../../db/connect.ts'
 import { localDay, localTime } from '../../apps/clock.ts'
 import { answerIn, evidence, quoted, quoteOf, theirs, type Entry } from '../../arcadia/journal.ts'
-import { brief, filename, NoteInput, type Memory } from '../../arcadia/note.ts'
+import { brief, NoteInput, PageTitle, sameTitle, type Memory } from '../../arcadia/note.ts'
 import { memoryOf } from '../../arcadia/vault.ts'
 import type { Running } from '../turn.ts'
 import { refused, tool, type Shared } from './tool.ts'
@@ -52,7 +52,7 @@ export const memoryTools = ({ ctx }: Shared) => {
       description:
         'Keep something for later conversations: a decision with its reason, a working preference, a lasting fact, a lesson from a mistake or a correction. Do it on your own when such a thing comes up, without announcing it. The same title again corrects the earlier memory. Never secrets, guesses or things of one day or one time.',
       args: NoteInput.extend({
-        title: NoteInput.shape.title.describe(
+        title: PageTitle.describe(
           'Names what it is about in a few words, so that it still fits when that changes'
         ),
         when: NoteInput.shape.when.describe(
@@ -96,15 +96,13 @@ export const memoryTools = ({ ctx }: Shared) => {
           )
         if (!saved) return refused('Looks like a secret. Not stored.')
         run.entry.known.set(saved.memory.title, brief(saved.memory))
-        const asked = filename(note.title)
         const { title } = saved.memory
         const done = saved.previous ? 'Memory corrected.' : 'Remembered.'
         return {
           status: 'result',
-          message:
-            title === asked
-              ? done
-              : `${done} It is called “${title}”, since another memory has the title “${asked}”.`
+          message: sameTitle(title, note.title)
+            ? done
+            : `${done} It is called “${title}”, since another memory has the title “${note.title}”.`
         }
       }
     }),
@@ -149,7 +147,7 @@ export const memoryTools = ({ ctx }: Shared) => {
       own: true,
       description:
         'Forget one memory. Only when the user says that something you remember is wrong, no longer true or should be forgotten. Use its exact title.',
-      args: z.strictObject({ title: z.string().trim().min(1).max(80) }),
+      args: z.strictObject({ title: PageTitle }),
       async run(run, { title }) {
         const { news, apart } = run.input
         if (news || (apart && !apart.called))
@@ -158,7 +156,7 @@ export const memoryTools = ({ ctx }: Shared) => {
           )
         const gone = await memoryOf(ctx, run.a).forget(title)
         if (!gone) return refused('No memory with this title. Look for it with recall.')
-        run.entry.known.delete(title)
+        run.entry.known.delete(gone.title)
         return { status: 'result', message: 'Forgotten. The user can take it back in Arcadia.' }
       }
     })
