@@ -50,6 +50,8 @@ export type Tool<A extends z.ZodType = z.ZodType> = {
   roles?: Role[]
   /** It lays something new on the canvas. For whoever makes that, a place is kept there. */
   lays?: true
+  /** It looks something up. Whoever talks has often answered before that, just to be sure. */
+  looks?: true
   /** Part of nearly every conversation, or so long to write that no first try may be lost to how it is
    * called. The agent has it at hand from the first word on. */
   always?: true

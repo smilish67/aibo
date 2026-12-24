@@ -38,6 +38,7 @@ const priority = z.enum(['urgent', 'high', 'medium', 'low', 'none'])
 export const lookTools = ({ ctx }: Shared) => ({
   find: tool({
     always: true,
+    looks: true,
     doing: word('Looking around'),
     about: ({ words }) => words,
     description:
@@ -75,6 +76,7 @@ export const lookTools = ({ ctx }: Shared) => ({
   }),
   read: tool({
     always: true,
+    looks: true,
     doing: word('Reading'),
     about: ({ things }) => things.join(', '),
     description:
@@ -93,6 +95,7 @@ export const lookTools = ({ ctx }: Shared) => ({
   }),
   whats_new: tool({
     always: true,
+    looks: true,
     own: true,
     doing: word('Looking at what is new'),
     description:

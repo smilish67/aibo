@@ -145,6 +145,30 @@ test('what was made beside the talk stands in the journal once, with what came o
   )
 })
 
+test('K1: an explanation is heard, however long it is, and leaves nothing on the canvas', async (t) => {
+  const { ask, cards } = await room(t)
+  const long = '파일이 자라면 마지막으로 읽은 자리부터 이어서 읽어요. '.repeat(40)
+  assert.equal((await ask([['say', long]])).text, long.trim())
+  assert.equal((await cards()).length, 0)
+  // What is laid out to be read comes to lie where it can be read.
+  await ask([['say', '# 정리\n\n' + long]])
+  assert.deepEqual(
+    (await cards()).map(({ title }) => title),
+    ['정리']
+  )
+})
+
+test('whoever talks says nothing twice after looking something up', async (t) => {
+  const { ask, make, seen, news } = await room(t)
+  const [found] = (await ask([['find', { words: '출시' }]])).said
+  assert.match(found.say, /Only what this adds to what they have heard from you/)
+  // Whoever makes something has said nothing yet.
+  await make('글', [['find', { words: '출시' }]])
+  await seen.making('글', ({ news }) => news)
+  const its = JSON.parse((await news()).result.text)
+  assert.deepEqual([its.status, its.say], [found.status, undefined])
+})
+
 test('L9: it is seen as a sketch first, which is nowhere but in front of the user', async (t) => {
   const { ask, make, seen, cards, owner, project } = await room(t)
   const { text } = await make(

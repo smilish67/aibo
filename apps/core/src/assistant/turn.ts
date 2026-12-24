@@ -21,6 +21,8 @@ export type Said = { role: 'user' | 'assistant'; content: string }
 export type Observation = {
   status: 'result' | 'refused' | 'displayed'
   message?: string
+  /** What is left to say about it. */
+  say?: string
   /** It is there, and not as it should be. */
   flawed?: true
   data?: unknown

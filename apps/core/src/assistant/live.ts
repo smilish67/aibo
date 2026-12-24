@@ -82,17 +82,16 @@ const one = (text: string) => text.replace(/\s+/g, ' ')
 /** Whoever makes something says at the end which of the lines that went along shaped it. */
 const whatShaped =
   'At the very end of your last words, write which of these lines shaped what you made, as <by>m1 c1</by>, with nothing between the marks if none did. Nobody sees or hears that.'
+const onlyNews =
+  'Only what this adds to what they have heard from you, or changes. Is there nothing like that, then “…” alone.'
 /** Some put it at the end of the thing itself. */
 const signed = /<by>([^<]*)<\/by>\s*$/
 /** Its first sentence ends in dots when it goes on. The rules ask for that. */
 const promising = (text: string) => /(?:…|\.{3})[\s"'”’)\]⟧]*$/.test(text)
 /** Dots alone are its way of saying nothing. */
 const worded = (text: string) => /[\p{L}\p{N}]/u.test(text)
-/** Too long, or too much laid out, to be read in the conversation. */
-const substantial = (text: string) =>
-  text.length > 380 ||
-  text.trim().split('\n').filter(Boolean).length > 5 ||
-  /^\s*(?:#{1,4} |\x60{3}|\|.*\|.*\|)/mu.test(text)
+/** Laid out to be read, not to be heard. */
+const forReading = (text: string) => /^\s*(?:#{1,4} |\x60{3}|\|.*\|.*\|)/mu.test(text)
 
 /** Where a request works. A project without a folder still gets a private one. */
 async function workFolder(ctx: Context, a: Actor, p: string) {
@@ -433,7 +432,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     const left = apart?.held.slice(before)
     if (left?.length)
       observation.message = `This needs a yes from the user, who is not there: ${left.join(' / ')}. Leave it, go on with the rest, and name in your last words what is left for them.`
-    return observation
+    return spec.looks && run.entry.role === 'talk' ? { ...observation, say: onlyNews } : observation
   }
   const reader = (run: Running) => ({
     subject: run.input.subject,
@@ -1229,11 +1228,16 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         text: text || { done: tr('Done.'), stopped: tr('Stopped.'), cut: '…' }[state],
         ...(found.length ? { links: found } : {})
       }
-      // Text meant for reading becomes a page of its own instead of a wall of
-      // chat. Files or documents the agent already made say it better.
-      const long = state === 'done' && p && !apart?.called && text.length > 900 && substantial(text)
-      if (long && !work.outputs.length && !(await holdsBack(ctx, run)).length) {
-        const title = /^#{1,3}\s+(.+)$/m.exec(text)?.[1].trim() || input.text.replace(/\s+/g, ' ').trim()
+      // Text meant for reading becomes a page of its own instead of a wall of chat. In a talk an
+      // explanation is only heard, however long it is. Files or documents the agent already made say it
+      // better.
+      const long = text.length > 900 && (!!apart || forReading(text))
+      const read = long && state === 'done' && p && !apart?.called
+      if (read && !work.outputs.length && !(await holdsBack(ctx, run)).length) {
+        const title =
+          /^#{1,3}\s+(.+)$/m.exec(text)?.[1].trim() ||
+          making?.title ||
+          input.text.replace(/\s+/g, ' ').trim()
         // Something done at set times keeps one page, however often it runs.
         const whose = apart ? input.scope : input.scope + '/' + input.id
         const id =
