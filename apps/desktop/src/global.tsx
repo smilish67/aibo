@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { VoiceSetup } from './machine'
 import { usePC } from './pc'
-import { CharacterStudio, RequestError, post } from '@aibo/client'
+import { Along, CharacterStudio, RequestError, post } from '@aibo/client'
 import { ChannelsView, IssuesView, WebLink } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
 import { locale, tr } from '@aibo/words'
@@ -166,6 +166,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     onFocusChange: typeof onFocusChange
     onSubjectProjectChange: typeof h.setSubjectProject
     atWork: (issueId: string, brief?: boolean) => ReactNode
+    beside: (issueId: string, projectId: string) => ReactNode
   } = {
     client: h.client,
     workspaceId: h.workspace.id,
@@ -175,6 +176,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     onFocusChange,
     onSubjectProjectChange: h.setSubjectProject,
     atWork: (issueId, brief) => <AtWork issue={issueId} brief={brief} />,
+    beside: (id, project) => <Along id={id} project={project} />,
     onOpen: (...args) => {
       if (live.current) h.open(...args)
     },

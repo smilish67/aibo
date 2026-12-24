@@ -80,6 +80,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 14px 6px 18px;
 }
 .d-large-view iframe {
@@ -87,4 +88,8 @@
   width: calc(100% - var(--aibo-cover, 0px));
   border: 0;
   color-scheme: dark;
+}
+.d-large-view header strong {
+  flex: 1;
+  min-width: 0;
 }

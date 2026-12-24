@@ -51,6 +51,7 @@ These papers measured other systems on other tasks. They say which way is likely
 - **Forget** works at once and can be undone.
 - **Overnight** shows what changed and why, and takes a whole night back.
 - **That's right** turns a guess into a memory. After **That's wrong** it isn't guessed again.
+- Where a result went by memories, a small brain with their number stands at the end of its title; press it to see them and put them right there.
 - On a PC the folder opens in Obsidian as it is. A page you change or write there yourself counts as confirmed by you.
 
 ## What it keeps to

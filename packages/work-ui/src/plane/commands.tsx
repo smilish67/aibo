@@ -56,7 +56,15 @@ export function useShortcuts() {
         c.undo.run()
         return
       }
-      if (modal || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) {
+      // Keys pressed in what an issue went by belong to it.
+      if (
+        modal ||
+        target.closest?.('.along') ||
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      ) {
         resetSequence()
         return
       }

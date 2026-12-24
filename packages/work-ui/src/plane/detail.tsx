@@ -888,7 +888,10 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
                   })}
                 </div>
               )}
-              <InlineText row={row} field="title" disabled={disabled} />
+              <div className="pl-titleline" data-beside={p.beside ? true : undefined}>
+                <InlineText row={row} field="title" disabled={disabled} />
+                {p.beside?.(row.id, row.projectId)}
+              </div>
               {p.atWork?.(row.id)}
               <small>
                 {tr('Written by {person} · {stamp}{note}', {

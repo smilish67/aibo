@@ -1,0 +1,237 @@
+/* What a thing went by: a quiet sign at the end of its title line, and what opens from it. */
+.along-sign,
+.desktop .along-sign {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  min-width: 34px;
+  height: 28px;
+  margin: -4px 0;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px/1 var(--words);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.along-sign > svg {
+  width: 14px;
+  height: 14px;
+}
+.along-sign:is(:hover, :focus-visible, [aria-expanded='true']),
+.desktop .along-sign:is(:hover, :focus-visible, [aria-expanded='true']) {
+  border-color: var(--line-strong);
+  color: var(--soft);
+}
+.along-sign:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.along-sign[data-touch] {
+  min-width: 44px;
+  height: 44px;
+  margin: -10px 0;
+  font-size: 13px;
+}
+.along {
+  position: fixed;
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--float);
+  color: var(--ink);
+  font: 13px/1.5 var(--words);
+  text-align: left;
+  word-break: var(--wrap);
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+  outline: none;
+}
+.along > * {
+  flex: none;
+}
+.along :is(h2, h3, p) {
+  margin: 0;
+}
+.along header {
+  display: flex;
+  align-items: center;
+}
+.along h2 {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.along section {
+  padding: 8px 0;
+}
+.along section + section {
+  border-top: 1px solid var(--line);
+}
+.along-memory > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.along i {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.along h3 {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.along h3 small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.along button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.along-memory > div:first-child > button {
+  margin: -4px -8px -4px 0;
+}
+.along button:is(:hover, :focus-visible) {
+  background: var(--fill-hover);
+  color: var(--ink);
+}
+.along :is(button, textarea, .along-words):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.along-words {
+  margin: 0 -6px;
+  padding: 2px 6px 2px 22px;
+  border-radius: 8px;
+  color: var(--soft);
+  cursor: text;
+}
+.along-words:hover {
+  background: var(--fill);
+}
+.along-words :is(p, ul, ol, h1, h2, h3, pre) {
+  margin: 0;
+}
+.along-words pre {
+  white-space: pre-wrap;
+  font: inherit;
+}
+.along-words :is(h1, h2, h3) {
+  font-size: 13px;
+}
+.along textarea {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 2px 0 0 16px;
+  min-height: 62px;
+  padding: 4px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  field-sizing: content;
+  resize: vertical;
+}
+.along-corrected h3 {
+  font-size: 12px;
+  font-weight: 600;
+}
+.along-corrected p {
+  padding-top: 2px;
+  color: var(--soft);
+}
+.along-corrected button {
+  display: block;
+  margin: 4px 0 0 -8px;
+}
+
+/* On a phone it comes up from below, and everything is large enough for a finger. */
+.along-scrim {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  background: #0000008c;
+}
+.along[data-sheet] {
+  z-index: 7;
+  position: absolute;
+  inset: auto 0 0;
+  max-height: 80%;
+  padding: 10px 18px calc(var(--bottom, 0px) + 8px);
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  background: var(--raised);
+  font-size: 15px;
+  animation: along-up var(--move);
+}
+@keyframes along-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .along[data-sheet] {
+    animation: none;
+  }
+}
+.along[data-sheet] h2 {
+  color: var(--ink);
+  font-size: 17px;
+}
+.along[data-sheet] h3 {
+  font-size: 15px;
+}
+.along[data-sheet] button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.along[data-sheet] .along-close {
+  display: grid;
+  place-items: center;
+  margin-right: -10px;
+}
+.along[data-sheet] .along-memory > div:first-child {
+  align-items: center;
+}
+.along[data-sheet] .along-memory > div:first-child > button {
+  margin: 0 -10px 0 0;
+}
+.along[data-sheet] .along-words {
+  min-height: 44px;
+}
+.along[data-sheet] textarea {
+  font-size: 16px;
+}
