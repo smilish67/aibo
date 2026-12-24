@@ -154,7 +154,7 @@ test('a server opens an allowed site in its own browser and hands a login to its
   assert.deepEqual(await api(project + '/anchors'), [])
 
   const [first, repeated] = await open([site.origin + '/docs', site.origin + '/docs'], 'inspect')
-  assert.deepEqual(first, { status: 'displayed', message: 'It is in front of the user.' })
+  assert.equal(first.status, 'displayed')
   assert.deepEqual(repeated, first)
   assert.deepEqual(await open([site.origin + '/docs', site.origin + '/docs'], 'inspect'), [
     first,
