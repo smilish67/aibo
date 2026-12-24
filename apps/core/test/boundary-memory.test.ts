@@ -233,3 +233,31 @@ test('M5: taking a night back leaves what the person confirmed since, and names 
   )
   assert.match((await memory.dreams())[0].digest, /짧은 글/)
 })
+
+test('M1: the question about a guess goes when the guess does, and a yes brings nothing back', async (t) => {
+  const { memory, night, path, api } = await setup(t)
+  const guess = { title: '표 먼저', kind: 'preference', body: '표부터 보여 준다.' }
+  /** A guess that showed often enough to be asked about. */
+  const asked = async () => {
+    await memory.journal(date, '## 08:00 봄\n' + noted('asked', '하나'))
+    await memory.journal(date, '## 08:01 봄\n' + noted('asked', '둘'))
+    await night((entry) => ({
+      save: [{ ...guess, seen: [entry('하나'), entry('둘'), entry(words)] }]
+    }))
+    assert.equal((await api(path + '/question')).body, guess.body)
+  }
+  await asked()
+  await api(path + '/undo', 'POST', { date })
+  assert.deepEqual(await api(path + '/question'), {})
+  await memory.saveDream({
+    date,
+    digest: '',
+    changes: [],
+    question: { text: '?', note: { ...guess, kind: 'preference' }, status: 'pending' }
+  })
+  await memory.guess({ ...guess, kind: 'preference' }, undefined, ['a', 'b', 'c'])
+  await api(path + '/archive', 'POST', { title: guess.title })
+  assert.deepEqual(await api(path + '/question'), {})
+  await api(path + '/question', 'POST', { date, decision: 'accept' }, 409)
+  assert.deepEqual(await memory.list(), [])
+})

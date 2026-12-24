@@ -134,6 +134,16 @@ export function vault(dataRoot: string, scope: Scope) {
     ...input,
     title: titleFor(await all(), input.title, input.everywhere ? undefined : project, from)
   })
+  /** An open question about what was taken away must not bring it back. */
+  async function withdraw({ title, body }: Memory) {
+    for (const night of await dreams()) {
+      const { question } = night
+      if (question?.status !== 'pending') continue
+      const { note } = question
+      if (filename(note.title) !== title && bare(note.body) !== bare(body)) continue
+      await keepDream({ ...night, question: { ...question, status: 'dismissed' } })
+    }
+  }
   async function retire(title: string, refused = false) {
     const path = at('notes', filename(title) + '.md')
     const file = await load(path)
@@ -141,6 +151,8 @@ export function vault(dataRoot: string, scope: Scope) {
     const name = pastName(title)
     if (refused) await replace(path, file.text.replace(/^---\r?\n/, '---\nrefused: true\n'))
     await rename(path, at('past', name))
+    const page = decode(filename(title), file.text, file.modified)
+    if (refused || page.guess) await withdraw(page)
     return { name, text: file.text }
   }
   async function put(

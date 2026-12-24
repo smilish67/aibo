@@ -267,7 +267,9 @@ export function installNights(ctx: Context) {
       tr('Undone.'),
       ...(left.size ? [tr('Later changes were left as they are.'), [...left].join(' · ')] : [])
     ].join(' ')
-    await notes.saveDream({ ...night, changes: [], digest })
+    // Reverting may have withdrawn the question of this night.
+    const now = (await notes.dreams()).find((d) => d.date === date) ?? night
+    await notes.saveDream({ ...now, changes: [], digest })
     return {}
   })
 }
