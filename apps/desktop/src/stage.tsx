@@ -52,7 +52,7 @@ import {
 import type { AssistantLink, Emotion } from '@aibo/protocol'
 import { useReportMarkdown } from '@aibo/work-ui'
 import { language, tr } from '@aibo/words'
-import { scopeKey, useAreas } from './areas'
+import { scopeKey, scopePath, useAreas } from './areas'
 import { HandCard, useHolding } from './hand'
 import { useCompanionFiles, maxRefs } from './companion-files'
 import { ConnectAgent, connected } from './machine'
@@ -296,6 +296,7 @@ export function Assistant({
   const { selected } = useAreas()
   const area = p ? selected(p) : 'main'
   const slot = p ? scopeKey(p, area) : ''
+  const companion = scopePath(`${root}/projects/${p}/companion`, area)
   const batch = Array.isArray(live) ? undefined : live
   const display = useDisplayHistory(area, live)
   const { lines } = display
@@ -557,9 +558,7 @@ export function Assistant({
   function stop(id?: string) {
     if (!id) performance.clear()
     if (p && (pending || atWork))
-      void client
-        .request(`${root}/projects/${p}/companion`, post({ action: 'stop', ...(id && { id }) }))
-        .catch(() => {})
+      void client.request(companion, post({ action: 'stop', ...(id && { id }) })).catch(() => {})
   }
   // The voice is put away when nobody has spoken for a while. It wakes as soon as someone is about to.
   const wakeVoice = useCallback(() => {
@@ -570,12 +569,12 @@ export function Assistant({
   useEffect(() => {
     if (!p || !writable || !localReview) return
     const timer = setTimeout(() => {
-      void client.request(`${root}/projects/${p}/companion`, post({ action: 'warm' })).catch(() => {})
+      void client.request(companion, post({ action: 'warm' })).catch(() => {})
       wakeVoice()
     }, 800)
     return () => clearTimeout(timer)
     // Also when another agent was chosen, so that it is as ready as the one before.
-  }, [client, root, p, writable, wakeVoice, pc.engine])
+  }, [client, companion, p, writable, wakeVoice, pc.engine])
 
   // --- What is on stage -----------------------------------------------------
   const log = useRef<HTMLDivElement>(null)

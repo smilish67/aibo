@@ -143,9 +143,14 @@ const called: Partial<Record<Kind, string>> = {
 }
 const quiet = ' Unless they asked for something else as well, end with “…” alone.'
 const begun: Observation = { status: 'result', message: 'Begun, and the user sees it.' + quiet }
-const empty = (title: string): Observation => ({
+/** What a sketch says. The parts of a view lie beside each other, those of anything else below. */
+const parts = (kind: Kind) =>
+  kind === 'view'
+    ? 'one line for each part, with its name, a colon, and what you know of it already in a few words'
+    : 'its headings, each with what you know of it already in a few words'
+const empty = (title: string, kind: Kind): Observation => ({
   status: 'result',
-  message: `Begun. The user sees an empty sheet where it will lie. Fill it for now, right away and without thinking it over, with what it is going to be: <sketch title="${title}">, its headings or parts, each with what you know of it already in a few words, </sketch>. Nobody hears that. Then you are through, unless they asked for something else as well.`
+  message: `Begun. The user sees an empty sheet where it will lie. Fill it for now, right away and without thinking it over, with what it is going to be: <sketch title="${title}">, ${parts(kind)}, </sketch>. Nobody hears that. Then you are through, unless they asked for something else as well.`
 })
 const refused = (message: string): Observation => ({ status: 'refused', message })
 const worded = (text: string) => /[\p{L}\p{N}]/u.test(text)
@@ -442,7 +447,7 @@ export function installMakings(ctx: Context, parts: Parts) {
         jobs.set(id, job)
         if (of(conversation).filter(working).length < atOnce) start(job)
         else show(job)
-        return place ? empty(wanted.title) : begun
+        return place ? empty(wanted.title, wanted.kind) : begun
       },
       tell(run, title) {
         const all = of(conversation)
