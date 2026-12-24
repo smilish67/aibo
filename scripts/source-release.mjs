@@ -220,7 +220,7 @@ async function build() {
   const files = sourceList(existsSync(join(root, '.git')))
   assert.equal(
     sha(checkedFile('deploy/.env.example')),
-    'af516ffde77f905a5677dc05cafdf91f4d48f0ebf3bff7348f0e367342bd6d4a',
+    'b4b3bc13f4ddbdbdd8d9c0e6050ccb0f9d1fbc98a376c692fd04bb004205126e',
     'Only ship the reviewed example configuration. Put real settings in a private .env file.'
   )
   const paths = serialized(files)

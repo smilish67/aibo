@@ -188,15 +188,13 @@ test('Aibo writes issues and documents', { skip: process.platform === 'win32' },
     return (await api(url, 'POST', { contentMd: 'the salary talk of ' + name })).id as string
   }
 
-  await t.test('an issue from a message, and no words of a private room in it', async () => {
+  await t.test('an issue from a message, which a private one gives no words to', async () => {
     const open = await room('open', 'public')
     const closed = await room('closed', 'private')
     const made = await page({ title: 'From the open room', message: open })
     const key = made.lines[0].split(' ')[0]
     assert.equal((await get(key)).descriptionMd, 'the salary talk of open')
     assert.match((await page({ title: 'Again', message: open })).lines[0], /linked to an issue already/)
-    const told = await page({ title: 'T', description: 'the salary talk', message: closed })
-    assert.match(told.lines[0], /private room/)
     const quiet = await page({ title: 'Follow up', message: closed })
     assert.equal((await get(quiet.lines[0].split(' ')[0])).descriptionMd, '')
     await back(made.undo)

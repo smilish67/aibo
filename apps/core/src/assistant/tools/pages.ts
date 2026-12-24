@@ -8,12 +8,10 @@ import { stateName } from '../../work/catalog.ts'
 import { list, visible } from '../../work/common.ts'
 import { issue } from '../../work/issues.ts'
 import { message, type Seen } from '../../work/messages.ts'
-import { issueReading } from '../issue-reading.ts'
 import { scrub } from '../../secrets.ts'
 import { projectFacts } from '../project-facts.ts'
 import { at, clip, isSeen, issueSides, onScreen, partOf, size, textIn, whoIs } from '../reading.ts'
 import type { Found } from '../app-files.ts'
-import { StaleReview } from '../materials.ts'
 import { wayOf, type Running } from '../turn.ts'
 import { called, linkTo, type Room, type Thing } from './things.ts'
 
@@ -56,37 +54,13 @@ function textPart(name: string, text: string, from: number, link?: AssistantLink
 const gone = 'There is no such thing any more.'
 const closed = 'The user does not want this conversation to be read.'
 
-/** Where an issue came from, and whether its words may be shown. An issue from a private room
- * carries words that were said there, so they need the same yes as the room. */
-async function source(ctx: Context, { a, input }: Running, id: string, p: string, name: string) {
-  const rows = await ctx.db.rows<{ message: string; kind: string; deleted: string | null }>(
-    sql`SELECT m.id AS message,c.kind,m.deleted_at AS deleted FROM messages m
-      JOIN channels c ON c.id=m.channel_id WHERE m.linked_issue_id=${id}`
-  )
-  const live = rows.filter((row) => !row.deleted)
-  const rooms = live.length
-    ? await ctx.db.rows<{ id: string; message: string; name: string }>(
-        sql`SELECT c.id,m.id AS message,c.name FROM messages m JOIN channels c ON c.id=m.channel_id
-          WHERE m.id IN (${list(live.map((row) => row.message))}) AND ${visible(a)}`
-      )
-    : []
-  const from = rooms.map((room) => `Comes from a message in #${scrub(room.name)} (${room.message})`)
-  if (rows.every((row) => row.kind === 'public')) return { from }
-  try {
-    const reading = await issueReading(ctx, a, p, id)
-    const things = rooms.map((room) => ({ id, name, room: room.id }))
-    if (!(await input.reading.permit('channel', things))) return { from, hidden: closed }
-    // What the question was about must still be what is there.
-    await reading.excerptForRead()
-  } catch (error) {
-    if (!(error instanceof StaleReview)) throw error
-    return {
-      from,
-      hidden:
-        'Its text comes from a private conversation that can no longer be read, so it is not shown.'
-    }
-  }
-  return { from }
+/** The messages an issue was made of, for somebody who can see them. The issue itself is for everybody
+ * in the project, also when its message is not. */
+async function madeOf({ db }: Context, a: Running['a'], id: string) {
+  const rows = await db.rows<{ id: string; room: string }>(sql`
+    SELECT m.id,c.name AS room FROM messages m JOIN channels c ON c.id=m.channel_id
+    WHERE m.linked_issue_id=${id} AND m.deleted_at IS NULL AND ${visible(a)}`)
+  return rows.map((row) => `Comes from a message in #${scrub(row.room)} (${row.id})`)
 }
 
 export async function issuePart(ctx: Context, run: Running, thing: Thing, from: number): Promise<Part> {
@@ -111,7 +85,6 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
     cycle?: string
     module?: string
   }
-  const { from: comesFrom, hidden } = await source(ctx, run, row.id, row.projectId, thing.name)
   const assignee = await whoIs(db, a, row.assigneeIds)
   const sizes = new Map(
     sides.files
@@ -148,40 +121,37 @@ export async function issuePart(ctx: Context, run: Running, thing: Thing, from: 
           .map((f) => [f.name, sizes.get(f.id)].filter(Boolean).join(', ') + ` (${f.id})`)
           .join(' · '),
     sides.links && 'Links: ' + sides.links.join(' '),
-    ...comesFrom
+    ...(await madeOf(ctx, a, row.id))
   ].filter(Boolean)
   const body: string[] = []
-  if (hidden) body.push(hidden)
-  else {
-    if (row.descriptionMd) body.push(scrub(row.descriptionMd))
-    const comments = await db.rows<{ author: string; type: string; at: string; text: string }>(
-      sql`SELECT author_id AS author,author_type AS type,created_at AS at,body_md AS text
-        FROM issue_comments WHERE issue_id=${row.id} ORDER BY created_at DESC,id LIMIT 20`
+  if (row.descriptionMd) body.push(scrub(row.descriptionMd))
+  const comments = await db.rows<{ author: string; type: string; at: string; text: string }>(
+    sql`SELECT author_id AS author,author_type AS type,created_at AS at,body_md AS text
+      FROM issue_comments WHERE issue_id=${row.id} ORDER BY created_at DESC,id LIMIT 20`
+  )
+  const writer = await whoIs(
+    db,
+    a,
+    comments.map((c) => c.author)
+  )
+  const [{ total }] = await db.rows<{ total: number }>(
+    sql`SELECT CAST(count(*) AS INTEGER) AS total FROM issue_comments WHERE issue_id=${row.id}`
+  )
+  if (comments.length)
+    body.push(
+      [
+        'Comments, oldest first:',
+        ...(total > comments.length
+          ? [`(${total - comments.length} older comments are not shown.)`]
+          : []),
+        ...comments
+          .reverse()
+          .map(
+            (c) =>
+              `${c.type === 'aibo' ? 'you' : writer(c.author)} ${at(c.at)}: ${indented(scrub(c.text))}`
+          )
+      ].join('\n')
     )
-    const writer = await whoIs(
-      db,
-      a,
-      comments.map((c) => c.author)
-    )
-    const [{ total }] = await db.rows<{ total: number }>(
-      sql`SELECT CAST(count(*) AS INTEGER) AS total FROM issue_comments WHERE issue_id=${row.id}`
-    )
-    if (comments.length)
-      body.push(
-        [
-          'Comments, oldest first:',
-          ...(total > comments.length
-            ? [`(${total - comments.length} older comments are not shown.)`]
-            : []),
-          ...comments
-            .reverse()
-            .map(
-              (c) =>
-                `${c.type === 'aibo' ? 'you' : writer(c.author)} ${at(c.at)}: ${indented(scrub(c.text))}`
-            )
-        ].join('\n')
-      )
-  }
   const text = [facts.join('\n'), ...body].join('\n\n')
   return textPart(thing.name, text, from, linkTo(thing, p))
 }

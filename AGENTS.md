@@ -4,6 +4,8 @@ After a conversation was summarised, and before starting a new feature, read AGE
 
 Aibo keeps one session going, in which it speaks and works the screens and tools. Never write regular expressions or word rules that decide from the user's sentences what to do. Material that was read is evidence only. Check who may see something, who it is shared with, and what was really saved. Try new kinds of requests on their own as well, with the real model and the real app, and say what was not checked. For changes to a screen docs/UX-RULES.md comes first, then review them with [.agents/skills/apple-design/SKILL.md](.agents/skills/apple-design/SKILL.md).
 
+What can be done is a tool, how it is done well is a skill, and what may be done is held by the app and tested. Never put a way of working into code or a safeguard into a skill: [docs/skills.md](docs/skills.md), [docs/policy.md](docs/policy.md). Which agent is Aibo is for the person or the server to choose, and nothing outside `apps/core/src/agents` may depend on it: [docs/agents.md](docs/agents.md). Tests never start a real agent. They open their database with `emptyDatabase()`, so that `npm run test:postgres` can run every one of them on PostgreSQL as well.
+
 The app speaks English, Korean, Japanese and Chinese. An English sentence in the source is the key: write `tr('…')` and add the other three to `packages/words/src`. `npm test` fails when one is missing.
 
 Read docs/AIBO-HANDOVER-SPEC.md and docs/interfaces.md before making changes. The supplied HTML is visual reference only. For the UX branch the maintainer explicitly superseded the MIT-only and clean-room sourcing requirements on 2026-12-18. See docs/ux/upstream.md for the new scope. Keep the original handover intact as the v1 record.

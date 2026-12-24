@@ -99,9 +99,8 @@ export async function keptBack(
         whom,
         [...entry.confided.values()].filter((thing) => !open(thing))
       )
-  // What stays closed never goes along. The tool says that itself.
   const sent = ((await shows.files?.(run, args)) ?? []).flatMap((file) =>
-    file && file.closed === undefined && !file.locked ? [closedFile(file)] : []
+    file && !file.locked ? [closedFile(file)] : []
   )
   const files = await kept(
     ctx,
@@ -118,7 +117,9 @@ export async function keptBack(
       {
         kind: 'permission',
         title: !sources.length
-          ? tr('Only you can see {source} so far. Let others see it too?', { source })
+          ? files.some((file) => file.room)
+            ? tr('{source} is from a private conversation. Let others see it too?', { source })
+            : tr('Only you can see {source} so far. Let others see it too?', { source })
           : room
             ? tr('This may hold what I read in {source}. Send it to {room}?', {
                 source,

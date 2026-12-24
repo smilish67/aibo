@@ -272,31 +272,22 @@ test(
       assert.doesNotMatch(got.page, /댓글 1번\n/)
     })
 
-    await t.test('an issue out of a private room shows its words only after a yes', async () => {
-      const closed = await api(base + '/channels', 'POST', {
-        name: '비밀방',
-        kind: 'private',
-        projectId: p
-      })
-      const path = base + '/channels/' + closed.id + '/messages'
-      const sent = await api(path, 'POST', { contentMd: '숨은 이야기' })
-      const made = await api(path + '/' + sent.id + '/promote', 'POST', {})
-      await api(base + '/issues/' + made.id + '/comments', 'POST', { bodyMd: '숨은 댓글' })
-      // Its words do not find it, only its title does.
-      assert.equal((await find({ words: '숨은' })).page, undefined)
-      const no = (await ask([['read', { things: [made.issueKey] }]], {}, 'skip')).first
-      assert.match(no.page, /does not want/)
-      assert.doesNotMatch(no.page, /숨은/)
-      const before = asked
-      const yes = (await ask([['read', { things: [made.issueKey] }]], {}, 'once')).first
-      assert.equal(asked, before + 1)
-      assert.match(yes.page, /숨은 댓글/)
-      await db.rows(
-        sql`DELETE FROM channel_members WHERE channel_id=${closed.id} AND user_id=${owner.userId}`
-      )
-      const gone = (await ask([['read', { things: [made.issueKey] }]])).first
-      assert.doesNotMatch(gone.page, /숨은|비밀방/)
-    })
+    await t.test(
+      'an issue out of a private room is found by its words, and its message is not',
+      async () => {
+        const closed = await api(base + '/channels', 'POST', {
+          name: '비밀방',
+          kind: 'private',
+          projectId: p
+        })
+        const path = base + '/channels/' + closed.id + '/messages'
+        const sent = await api(path, 'POST', { contentMd: '숨은 이야기' })
+        const made = await api(path + '/' + sent.id + '/promote', 'POST', {})
+        await api(base + '/issues/' + made.id + '/comments', 'POST', { bodyMd: '드러난 댓글' })
+        assert.match((await find({ words: '드러난' })).page, new RegExp(made.issueKey))
+        assert.equal((await find({ words: '숨은' })).page, undefined)
+      }
+    )
 
     await t.test('the parts of an issue, a view of older messages and a private channel', async () => {
       const whole = await issue('큰 일')

@@ -36,7 +36,6 @@ import { live } from './live.ts'
 import { loadSkills } from './skills.ts'
 import { handedOver } from './subject.ts'
 import { channelModel, mentionAnswer } from './mentions.ts'
-import { StaleReview } from './materials.ts'
 import { noModel } from './why.ts'
 import type { OpenTerminal } from './terminal.ts'
 import type { Said } from './turn.ts'
@@ -145,57 +144,43 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
       await activeSession(ctx, a, p)
       if (blockIds.length) await select(ctx, a, p, blockIds)
       let resolved: Answer
-      let restricted = true
-      let link: AssistantLink | undefined
-      let own: Awaited<ReturnType<NonNullable<typeof companion>['run']>>
-      try {
-        if (
-          (own = await companion?.run(a, p, {
-            id: sessionId,
-            text,
-            news: data.news,
-            handed: !!data.delegation,
-            terminal,
-            // The agent itself looks into what is handed to it, and says what it found.
-            subject: data.delegation ? await handedOver(ctx.db, a, data.delegation) : data.subject,
-            blockIds,
-            last: prior?.link,
-            scope: sid,
-            history: topic,
-            signal,
-            emit: foregroundStream,
-            feedback: playback,
-            ask,
-            reading,
-            recall: () => earlierTurns(ctx, a, p),
-            asked: () => looking.asking(a.user.id, a.workspaceId)
-          })) &&
-          // A permission that was withdrawn while it was at work takes the answer with it.
-          !(await reading.valid())
-        ) {
-          companion!.clear(sid)
-          own = undefined
-          throw new StaleReview()
-        }
-        if (own) {
-          resolved = own.answer
-          // On a server an answer to which something private was read is for the one who asked, and
-          // not for its files.
-          restricted = !embedded() && (await reading.destination()) !== undefined
-          link = own.link
-        } else if (data.news) fail(409, 'companion_unavailable')
-        else {
-          resolved = noModel()
-          restricted = false
-        }
-      } catch (error) {
-        if (!(error instanceof StaleReview)) throw error
+      let restricted = false
+      const own = await companion?.run(a, p, {
+        id: sessionId,
+        text,
+        news: data.news,
+        handed: !!data.delegation,
+        terminal,
+        // The agent itself looks into what is handed to it, and says what it found.
+        subject: data.delegation ? await handedOver(ctx.db, a, data.delegation) : data.subject,
+        blockIds,
+        last: prior?.link,
+        scope: sid,
+        history: topic,
+        signal,
+        emit: foregroundStream,
+        feedback: playback,
+        ask,
+        reading,
+        recall: () => earlierTurns(ctx, a, p),
+        asked: () => looking.asking(a.user.id, a.workspaceId)
+      })
+      // A permission that was withdrawn while it was at work takes the answer with it.
+      const kept = own && (await reading.valid()) ? own : undefined
+      if (kept) {
+        resolved = kept.answer
+        // On a server an answer to which something private was read is for the one who asked, and
+        // not for its files.
+        restricted = !embedded() && (await reading.destination()) !== undefined
+      } else if (own) {
+        companion!.clear(sid)
+        restricted = true
         resolved = {
-          text: tr(
-            "The material or the session changed during the review, so the result wasn't saved. Look at the material as it is now."
-          )
+          text: tr('What I may read was changed while I was at work, so I left the answer out.')
         }
-      }
+      } else if (data.news) fail(409, 'companion_unavailable')
+      else resolved = noModel()
+      const link = kept?.link
       signal.throwIfAborted()
       await activeSession(ctx, a, p)
       if (control.current() && link) {
@@ -221,7 +206,7 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
             prompt: data.news ? '' : text,
             reply: resolved,
             restricted,
-            trail: own?.trail
+            trail: kept?.trail
           },
           signal
         )

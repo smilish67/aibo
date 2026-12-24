@@ -73,8 +73,6 @@ export const talkTools = ({ ctx }: Shared) => ({
         const found = await fileBy(ctx, a, p, run.folder, ref)
         if (!found) return refused('There is no file ' + ref + '.')
         if (found.locked) return refused(found.name + ' holds keys. It stays here.')
-        if (found.closed !== undefined)
-          return refused(found.name + ' hangs in a private room. The user has to carry it over.')
         if (await barred(input, found)) return refused('The user does not let you open files of theirs.')
         enclosed.push(found)
       }

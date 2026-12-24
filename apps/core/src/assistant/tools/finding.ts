@@ -185,8 +185,7 @@ const issueHit = (row: IssueRow, today: string, rank: number, text = ''): Hit =>
   links: [issueLink({ id: row.id, issueKey: row.key }, row.title)]
 })
 
-/** Issues that have the words, ranked. What came out of a private room is found by its title only:
- * its other words are not shown without a yes. */
+/** Issues that have the words, ranked. */
 async function issuesWith(
   ctx: Context,
   run: Running,
@@ -196,8 +195,6 @@ async function issuesWith(
 ) {
   const { a, p } = run
   const { db } = ctx
-  const fromPrivate = sql`EXISTS (SELECT 1 FROM messages m JOIN channels c ON c.id=m.channel_id
-    WHERE m.linked_issue_id=i.id AND c.kind<>'public')`
   const inComments = (word: string) => {
     const like = '%' + word.replace(/[!%_]/g, '!$&') + '%'
     return sql`EXISTS (SELECT 1 FROM issue_comments k WHERE k.issue_id=i.id AND lower(k.body_md) LIKE lower(${like}) ESCAPE '!')`
@@ -209,8 +206,8 @@ async function issuesWith(
     ),
     sql` AND `
   )
-  const rows = await db.rows<{ id: string; hidden: number; text: string }>(sql`
-    SELECT i.id,CASE WHEN ${fromPrivate} THEN 1 ELSE 0 END AS hidden,i.description_md AS text
+  const rows = await db.rows<{ id: string; text: string }>(sql`
+    SELECT i.id,i.description_md AS text
     FROM active_issues i LEFT JOIN issue_details d ON d.issue_id=i.id
     WHERE i.project_id=${p} AND ${found} ORDER BY i.updated_at DESC,i.id LIMIT ${most}`)
   if (!rows.length) return []
@@ -220,9 +217,7 @@ async function issuesWith(
   const texts = new Map(
     rows.map((row) => [
       row.id,
-      Number(row.hidden)
-        ? ''
-        : scrub([row.text, ...comments.filter((c) => c.issue === row.id).map((c) => c.text)].join('\n'))
+      scrub([row.text, ...comments.filter((c) => c.issue === row.id).map((c) => c.text)].join('\n'))
     ])
   )
   const { rows: issues } = await issueRows(db, a, {

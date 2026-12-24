@@ -5,7 +5,7 @@ Each line is a decision that can be tested. When the code does something else, t
 ## R · Reading
 
 - **R1** What a person can open in the app, Aibo can read itself. What that person may not see it can't read, name, count or hint at, not even in an error.
-- **R2** A private channel, a file on the canvas and the calendar ask the first time: once, always, or not. Once holds for what the question names, as long as the request lasts. A no ends that reading and not the request. The answer belongs to the account, the device, the workspace and the model. For the files a project shares, whoever runs a server can give the answer for everybody.
+- **R2** A private channel, a file on the canvas and the calendar ask the first time: once, always, or not. Once holds for what the question names, as long as the request lasts. A no ends that reading and not the request. The answer belongs to the account, the device, the workspace and the model. For the files a project shares, whoever runs a server can give the answer for everybody. An issue that was made of a private message is an issue like any other: it starts empty, and everybody in the project can read what stands in it. The message behind it stays closed.
 - **R3** Reading leaves no trace for others: nothing counts as read by the person, nothing is created, nothing is moved.
 - **R4** A file that can't be read whole says so and says how to go on. No part is dropped in silence and none comes twice. Up to 48 MB are read, unpacked as well.
 - **R5** A broken, locked, empty or hostile file gives a plain reason. It never stops the app, never takes more than a few seconds and never leaves the project's folder, not through a link either.

@@ -66,23 +66,33 @@ test('a private conversation handed over is opened by the person, and not once t
   assert.equal(asked.length, before)
 })
 
-test('an issue made from a private message keeps its text behind the same yes', async (t) => {
-  const { ask, say, room, owner, base, db } = await serverLive(t)
+test('R2: an issue made of a private message is one like any other, and the message stays closed', async (t) => {
+  const { ask, say, room, member, owner, base } = await serverLive(t)
+  await member()
   const closed = await room('계획', 'private')
   const message = await closed.send('내년 판매 계획')
   const issue = await owner.api(closed.path + '/' + message.id + '/promote', 'POST', {})
   await owner.api(base + '/issues/' + issue.id + '/comments', 'POST', { bodyMd: '매장을 두 곳 늘려요' })
 
-  const no = await ask(read(issue.issueKey), { decide: say('skip') })
+  const seen = await ask(read(issue.issueKey))
+  assert.equal(seen.questions, 0, 'everybody in the project can read it')
+  assert.match(seen.told, /매장을 두 곳/)
+  assert.match(seen.told, new RegExp('Comes from a message in #계획 \\(' + message.id))
+  assert.doesNotMatch(seen.told, /내년 판매/)
+  const no = await ask(read(message.id), { decide: say('skip') })
   assert.equal(no.questions, 1)
-  assert.doesNotMatch(no.told, /매장을 두 곳|내년 판매/)
-  assert.match((await ask(read(issue.issueKey), { decide: say('once') })).told, /매장을 두 곳/)
+  assert.doesNotMatch(no.told, /내년 판매/)
 
-  await db.rows(sql`UPDATE messages SET deleted_at=${new Date().toISOString()} WHERE id=${message.id}`)
-  assert.doesNotMatch((await ask(read(issue.issueKey), { decide: say('once') })).told, /매장을 두 곳/)
-  await db.rows(sql`UPDATE messages SET deleted_at=NULL WHERE id=${message.id}`)
+  await owner.api(closed.path + '/' + message.id, 'PATCH', { contentMd: '올해 판매 계획' })
+  assert.match(
+    (await ask(read(issue.issueKey))).told,
+    /매장을 두 곳/,
+    'a corrected message hides nothing'
+  )
   await closed.leave()
-  assert.doesNotMatch((await ask(read(issue.issueKey))).told, /매장을 두 곳|내년 판매/)
+  const left = await ask(read(issue.issueKey))
+  assert.match(left.told, /매장을 두 곳/)
+  assert.doesNotMatch(left.told, /Comes from a message|판매 계획/, 'who left is not led back there')
 })
 
 test('R1: an issue made of a public message stays readable without the message, as it does in the app', async (t) => {

@@ -16,20 +16,15 @@ export const ja: Words = {
   '· ${totalUsd} used': '· 利用額 {totalUsd}ドル',
   '· accept request': '· 受付を承認',
   ' · Check files': 'ファイルを確認',
-  '· due {dueDate}': '· {dueDate}が期限',
   '· edit': '· 編集',
   '· limit ${dailylimitusd}': '· 上限 {dailylimitusd}ドル',
   '· mentioned you.': '· あなたがメンションされました。',
   ' · move to the trash': 'をゴミ箱へ移動',
   '· new message': '· 新しいメッセージ',
   '· new reply': '· 新しい返信',
-  '· no due date': '· 期限未定',
   '· not in the list': '· 一覧にありません',
   ' · not in this model': 'このモデルにない名前です',
-  '· only you': '· 自分だけ',
   '· opened it': '· 開設者',
-  '· Orca terminals: {terminalCount}{note}': '· オルカのターミナル {terminalCount}個{note}',
-  '· project': '· プロジェクト',
   '· read only': '· 閲覧のみ',
   '· Reply': '· 返信',
   ' · restore': 'を復元',
@@ -38,7 +33,6 @@ export const ja: Words = {
   "“{title}” won't be guessed again.": '「{title}」はもう推測しません。',
   '“Always” is remembered. You can change it in the model settings.':
     '「今後も」を選ぶと記憶します。モデル設定で変えられます。',
-  '(archived)': '(保管済み)',
   '[hidden]': '[非表示]',
   "{agentLabel} · check that it's installed": '{agentLabel} · インストールの確認が必要',
   '{companionName} and me': '自分と{companionName}',
@@ -61,11 +55,6 @@ export const ja: Words = {
     '{issueKey}は削除済み · プロジェクト{projectName}のゴミ箱{note}',
   '{key} key': '{key}キー',
   '{kind} ‘{title}’': '‘{title}’ {kind}',
-  '{label} ({dates})': '{label}({dates})は',
-  '{label}: {total} in all. Nothing from number {start} on.':
-    '{label}は全部で{total}件です。{start}番以降はありません。',
-  '{label}: {total}.': '{label}は{total}件です。',
-  '{label}: none.': '{label}はありません。',
   '{layouts}': '{layouts}表示',
   '{layouts} · by {orderNames} · {count} {count/filter/filters}':
     '{layouts} · {orderNames}順 · 条件{count}件',
@@ -87,14 +76,11 @@ export const ja: Words = {
   '{note} {value}': '{value}を{note}',
   '{note} copy': '{note} のコピー',
   '{note} The rest is on the screen.': '{note} 続きは画面で確認してください。',
-  '{note} the session “{title}”. Choose material to review or hand me a file.':
-    'セッション「{title}」を{note} 検討する資料を選ぶか、ファイルを渡してください。',
   '{note} Type a model ID or load the list again.':
     '{note} モデルIDを直接入力するか、一覧を読み込み直してください。',
   '{note}, open menu': '{note}、メニューを開く',
   '{note}Capital letters and digits, starting with a letter, up to 10':
     '{note}英字で始まる英大文字と数字、10文字まで',
-  '{note}Use this rule from now on?': '{note}これからこのルールを使いますか？',
   '{projectName} · requests': '{projectName} · 受付',
   '{range} · arrow keys adjust it': '{range} · 矢印キーで調整',
   '{replies} {replies/reply/replies}': '返信 {replies}',
@@ -105,36 +91,25 @@ export const ja: Words = {
   '{size} · ready': '{size} · 準備完了',
   '{size} × {what}': '{what}{size}件',
   '{size} characters': '{size}文字',
-  '{size} linked {size/issue/issues}.': 'つながった課題は{size}件です。',
+  '{source} is from a private conversation. Let others see it too?':
+    '{source}は非公開の会話にあるものです。ほかの人にも見せますか？',
   '{speakers} {speakers/speaker/speakers}': '話者 {speakers}人',
   '{target} · until {date}': '{target} · {date}まで',
   '{target} · until {date} · it can be entered once, on this device.':
     '{target} · {date}まで · この端末で一度だけ入力できます。',
-  '{text}\nThe model was cut off, so this is as far as I got.':
-    '{text}\nモデルとの接続が切れたため、ここまで確認しました。',
   '{title}, view larger': '{title}、大きく見る',
   '{title}?': '{title}、いいですか？',
   "{value} · can't connect": '{value} · つながりません',
   '{value} login · {id}': '{value} ログイン · {id}',
   '{voiceId} · from the package': '{voiceId} · パッケージの設定',
-  '{weekday} {date}': '{date}({weekday})',
-  '{what}: found {count}.{note}': '{what}を{count}件見つけました。{note}',
   "{window}For things like sending or deleting I'll ask again.":
     '{window}送信や削除などは、そのときにもう一度聞きます。',
   '@Aibo': '@Aibo',
   '@Aibo ': '@Aibo',
   '@Aibo {body}': '@Aibo {body}',
-  '# Personal review\n\nI looked over the chosen material.\n\n#{body}':
-    '# 個人の検討レポート\n\n選んだ資料を検討しました。\n\n#{body}',
-  '# Questions and to-dos': '# 質問とやること',
   '↑ ↓ move · Enter choose · Esc close · J K go through issues':
     '↑ ↓ 移動 · Enter 選択 · Esc 閉じる · J K 課題を移動',
   '＋ Add dates': '＋ 日程を追加',
-  '> {note}Taken from material saved on the home. No outside sources were looked up.':
-    '> {note}ホームに保存された資料の抜粋です。外部の出典は調べていません。',
-  '> The list as it was when you asked. Press a number to see the issue as it is now.':
-    '> 依頼した時点の一覧です。課題の番号を押すと今の内容を確認できます。',
-  '| Issue | Title | Status | Due | Priority |': '| 課題 | タイトル | ステータス | 期限 | 優先度 |',
   '⌘/Ctrl + Enter to send': '⌘/Ctrl + Enterで送信',
   '⌘/Ctrl + L write · ⌘/Ctrl + F search · ↑ in an empty box selects a message · R react · T reply · U unread':
     '⌘/Ctrl + L 入力欄 · ⌘/Ctrl + F 会話を検索 · 空の入力欄で↑ メッセージを選択 · R リアクション · T 返信 · U 未読',
@@ -155,11 +130,7 @@ export const ja: Words = {
     '非公開の会話から委任の依頼が届きました。',
   'A saved character can be chosen from the list and made active.':
     '保存したキャラクターは一覧から選んで有効にできます。',
-  'A sign-in code is needed. See the request in the inbox or the briefing on this device.':
-    '認証コードが必要です。この端末の受信トレイかブリーフィングで依頼を確認してください。',
   "A sub-issue can't be the parent.": '子課題を親課題にはできません。',
-  'A terminal is just being opened in this project.':
-    'このプロジェクトでターミナルを開いているところです。',
   "A thread that can't be shown": '表示できないスレッド',
   'A title can have up to 255 characters.': 'タイトルは255文字まで入力できます。',
   'A waiting message clashed with an earlier request. Check the result in the project.':
@@ -208,7 +179,6 @@ export const ja: Words = {
   'Add link§web': 'リンクを追加',
   'Add Markdown, HTML or text to the document': '本文にMarkdown、HTML、テキストを追加',
   'Add material only you see': '自分だけが見る資料を追加',
-  'Add material to the board': 'ボードに資料を追加',
   'Add media': 'メディアを追加',
   'Add property': 'プロパティを追加',
   'Add row above': '上に行を追加',
@@ -226,8 +196,6 @@ export const ja: Words = {
   'Add your first character': '最初のキャラクターを登録',
   'Add: {name}': '{name}を追加',
   'Added a new document to the library.': '新しい文書を資料に追加しました。',
-  'Added a terminal tab on this PC.': 'このPCにターミナルタブを追加しました。',
-  'Added a web tab on this PC.': 'このPCにウェブタブを追加しました。',
   'Added text': '足した文',
   'Added the file to the board.': 'ファイルをボードに追加しました。',
   'Added to the apps. You can run it and change its settings there.':
@@ -279,12 +247,9 @@ export const ja: Words = {
   'All§count': 'すべて',
   Allow: '許可',
   'Allow it under “Today” first.': '先に「今日」で許可してください。',
-  'Allow reading': '閲覧を許可',
   'Allow this once': '今回だけ許可',
   'Allowed.': '許可しました。',
-  ' already exists.': 'の課題はすでにあります。',
   'Already handled, or too late.': '処理済みか、時間切れです。',
-  'Also asked for: {subject}': '追加で頼まれた{subject}',
   'Also on your phone, and for what Aibo writes.': 'スマホの画面とAiboが書く文章にも使われます。',
   'Also send to the channel': 'チャンネルにも送る',
   Always: 'いつも',
@@ -294,28 +259,20 @@ export const ja: Words = {
   'Always fine': 'いつでもどうぞ',
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '管理者が{part}にpixi.min.js、live2dcubismcore.min.js、pixi-live2d-display-cubism4.min.jsを別途入れます。ZIPに実行ファイルやスクリプトを入れないでください。',
-  'An answer arrived in {note} work area.': '{note}作業場所に返答が届きました。',
   'An answer arrived in {place}.': '{place}から返事が届きました。',
   'An app was updated.': 'アプリが更新されました。',
-  "An archived issue can't be changed. Take it out of the archive first.":
-    '保管した課題は変更できません。先に保管を解除してください。',
-  'An original changed after the review. You can look at the earlier result again.':
-    '検討のあとに原文が変わりました。前の結果をもう一度確認できます。',
   'and {note} more': 'ほか{note}か所',
   'And§filter': 'かつ',
-  another: '別の',
   'Another change was saved first.': 'ほかの変更が先に保存されました。',
   'Another change was saved first. Check what is there now.':
     'ほかの変更が先に保存されました。今の内容を確認してください。',
   'Another title': '別のタイトル',
-  'Answer {labels} from now on?': 'これから{labels}答えますか？',
   'Answer differently': '別の返事をする',
   'Any time': '全期間',
   Approve: '承認',
   'Approved.': '承認しました。',
   Apps: 'アプリ',
   Arcadia: 'アルカディア',
-  'Arcadia has a new morning question.': 'アルカディアに新しい朝の質問があります。',
   Archive: '保管',
   'Archive conversation': '会話を保管',
   'Archive§place': '保管庫',
@@ -326,7 +283,6 @@ export const ja: Words = {
   'Arrange automatically': '自動で並べる',
   Artifact: '成果物',
   'As a link': 'リンクで表示',
-  'as usual': 'いつもどおりに',
   Ascending: '昇順',
   'Ask {companionName}': '{companionName}に頼む',
   'Ask Aibo': 'Aiboに聞く',
@@ -338,8 +294,6 @@ export const ja: Words = {
   'Asked to make it an app for all projects.': '全体アプリへの昇格を依頼しました。',
   'Assign to me': '自分に割り当てる',
   Assignees: '担当者',
-  'Assignees · {names}': '担当者 · {names}',
-  'Assignees · {note}': '担当者 · {note}',
   'Assignees {note}': '担当者 {note}',
   'At the right': '右側',
   'At the side': '横に',
@@ -361,7 +315,6 @@ export const ja: Words = {
   'Back to issues': '課題に戻る',
   'Back to the board': 'ボードに戻る',
   'Back to the canvas': 'キャンバスに戻る',
-  'Back to the channel': 'チャンネルに戻る',
   'Back to the list': '一覧へ',
   'Back to the preview': 'プレビューに戻る',
   'Back to the stage': 'ステージに戻る',
@@ -392,7 +345,6 @@ export const ja: Words = {
   'Border colour': '枠線の色',
   Both: '両方',
   'Box shadow': '箱の影',
-  briefly: '簡潔に',
   'Bring forward': '前面へ',
   'Bring in': '取り込む',
   'Bring to front': '最前面へ',
@@ -406,9 +358,6 @@ export const ja: Words = {
   'By name': '名前順',
   Calculate: '計算',
   Calendar: '予定',
-  'Calendar {label}: {count}. {dates}': '{label}の予定は{count}件です。{dates}',
-  'Calendar {label}: {count}. Ask again with “the whole calendar {label}”.':
-    '{label}の予定は{count}件です。「{label}の予定すべて」でもう一度確認してください。',
   'Calendar§layout': 'カレンダー',
   'Call @Aibo and it joins in': '@Aiboと呼ぶと一緒に話せます',
   Callout: '強調ボックス',
@@ -416,7 +365,6 @@ export const ja: Words = {
   "Can take dictation · speaking isn't ready": '書き起こしは使えます · 音声合成は準備中',
   "Can't add the file.": 'ファイルを追加できません。',
   "Can't bring in the file.": 'ファイルを取り込めません。',
-  "Can't check the Orca connection of this folder.": 'このフォルダーのオルカ接続は確認できません。',
   "Can't connect to {names}. Check where it runs and the network.":
     '{names}につながりません。実行する場所とネットワークを確認してください。',
   "Can't convert the document.": '文書を変換できません。',
@@ -426,8 +374,6 @@ export const ja: Words = {
   "Can't find the document.": '文書が見つかりません。',
   "Can't find the item or the service.": '対象かサービスが見つかりません。',
   "Can't find the linked message.": 'リンク先のメッセージが見つかりません。',
-  "Can't find the shared document. Check the trash of the library.":
-    '共有した文書が見つかりません。資料のゴミ箱を確認してください。',
   "Can't find this result. Check the trash of the home and your access.":
     'この結果が見つかりません。ホームのゴミ箱とアクセス権を確認してください。',
   "Can't find what you are replying to.": '返信先が見つかりません。',
@@ -448,8 +394,6 @@ export const ja: Words = {
   "Can't open the reference.": '参照を開けません。',
   "Can't open the working folder. Check where it is.":
     '作業フォルダーを開けません。場所を確認してください。',
-  "Can't reach the original. Check where it is and your access.":
-    '元の資料にアクセスできません。場所と権限を確認してください。',
   "Can't reach the server. Check the address and your connection.":
     'サーバーにつながりません。アドレスと接続を確認してください。',
   "Can't read the document.": '文書を読み取れません。',
@@ -478,8 +422,6 @@ export const ja: Words = {
     '前の指示が届いたか確認できません。送り直す前にプロジェクトを確認してください。',
   "Can't tell whether the earlier one was forwarded. If you change the text, it goes out as a new message.":
     '前回の転送を確認できませんでした。内容を変えると、新しいメッセージとして転送されます。',
-  "Can't tell whether the review was saved. Look at the board and try again.":
-    '検討結果を保存できたか確認できませんでした。ボードを確認してもう一度お試しください。',
   "Can't use the clipboard. Copy the link yourself.":
     'クリップボードを使えません。リンクを直接コピーしてください。',
   "Can't use the clipboard. Copy the selected text yourself.":
@@ -489,7 +431,6 @@ export const ja: Words = {
     'マイクを使えません。接続と権限を確認してください。',
   Cancel: 'キャンセル',
   'Cancel attachment': '添付をやめる',
-  'Cancel editing': '編集をやめる',
   Cancelled: 'キャンセル済み',
   'Cancelled§status': 'キャンセル',
   canvas: 'キャンバス',
@@ -509,7 +450,6 @@ export const ja: Words = {
   'Centre horizontally': '左右中央揃え',
   'Centre vertically': '上下中央揃え',
   'Change {issueKey} to {name}': '{issueKey}を{name}にする',
-  'Change {name} of {issueKey}': '{issueKey}の{name}を変更',
   'Change a card on the board': 'ボードのカードを変更',
   'Change app settings': 'アプリの設定を変更',
   'Change assignees': '担当者を変更',
@@ -523,7 +463,6 @@ export const ja: Words = {
   'Change shape': '図形を変える',
   'Change start date': '開始日を調整',
   'Change status': 'ステータスを変更',
-  'Change status of {issueKey}': '{issueKey}のステータスを変更',
   'Change the active character': '使用中のキャラクターを変更',
   'Change the cluster': 'クラスターを変更する',
   'Change the infrastructure': 'インフラを変更する',
@@ -537,9 +476,6 @@ export const ja: Words = {
   'Changed issue {issueKey}.': '課題{issueKey}を変更しました。',
   'Changed text': '変えた文',
   'Changed the default view.': '既定の表示を変えました。',
-  'Changed the shared document. You can open the earlier text in its versions.':
-    '共有文書を直しました。前の内容はバージョン履歴から開けます。',
-  'Changed.\n{result}': '変更しました。\n{result}',
   'changed§document': '直しました',
   'changed§issue': '変えました',
   'Changed§memory': '変更',
@@ -553,12 +489,9 @@ export const ja: Words = {
   'Character studio': 'キャラクター工房',
   'Character studio§title': 'キャラクター工房',
   'Check again': 'もう一度確認',
-  'Check again which text to change and how.': '変更する本文と直し方をもう一度確認してください。',
   'Check connection': '接続を確認',
   'Check files': 'ファイルを確認',
   'Check how the embedded document is being edited.': '埋め込んだ文書の編集状態を確認してください。',
-  'Check it and make it an app to start the scheduled runs.':
-    '内容を確認してアプリに昇格すると、予約実行が始まります。',
   'Check manifest.json at the top of the ZIP, the model path and the texture files.':
     'ZIPの一番上のmanifest.json、モデルのパス、テクスチャを確認してください。',
   'Check material on Google': 'Googleの資料を確認',
@@ -578,8 +511,6 @@ export const ja: Words = {
   'Check the connection and try again.': '接続の状態を確認して、もう一度お試しください。',
   'Check the connection to the service.': 'サービスとの接続を確認してください。',
   'Check the costs now': '今すぐ費用を確認',
-  'Check the current version of the document before replacing all of its text.':
-    '本文全体を変える前に、今の文書のバージョンを確認してください。',
   'Check the dates.': '日付の範囲を確認してください。',
   'Check the files the model refers to and choose again.':
     'モデルが参照するファイルを確認して、選び直してください。',
@@ -587,22 +518,14 @@ export const ja: Words = {
     'Aiboを入れたディスクの空き容量を確認してください。',
   'Check the Google settings of the server.': 'サーバーのGoogle連携設定を確認してください。',
   'Check the model and the Live2D runtime': 'モデルとLive2Dランタイムを確認してください',
-  'Check the name of the file or its number in the list.': 'ファイル名か一覧の番号を確認してください。',
   'Check the name, the moods and the length of the personality.':
     '名前、感情ごとの設定、性格の長さを確認してください。',
-  'Check the room, whether it may be read, and the name of the document.':
-    'つないだ文書室、閲覧の許可、文書名を確認してください。',
   'Check the saved connection': '保存した接続を確認',
   'Check the title': 'タイトルを確認',
-  'Check the title and text, and take out any login details.':
-    'タイトルと本文を確認し、認証情報は消してください。',
   'Check the user ID that the other person copied from their account.':
     '相手のアカウントでコピーしたユーザーIDを確認してください。',
-  'Check the working folder on this PC.': 'このPCで使えるローカルの作業フォルダーを確認してください。',
-  'Check what this should be done with.': '実行する対象を確認してください。',
   'Check what you entered and its form.': '入力した値と形式を確認してください。',
   'Check what you entered.': '入力内容を確認してください。',
-  'Check who sees it': '共有範囲を確認',
   'Check work areas and terminals': '作業場所とターミナルを確認',
   'Check your access to the workspace and try again.':
     'ワークスペースへのアクセス権を確認して、もう一度お試しください。',
@@ -642,16 +565,9 @@ export const ja: Words = {
   'Choose a terminal tab': 'ターミナルタブを選択',
   'Choose a voice in the character studio': 'キャラクター工房で声を選ぶ',
   'Choose an agent': 'エージェントを選ぶ',
-  'Choose an issue or thread of this project that you can read. If a message was moved to an issue, that one must be readable, too.':
-    'このプロジェクトで今読める課題かスレッドを選んでください。課題に移したメッセージも確認できる必要があります。',
   'Choose another project key.': '別のプロジェクトキーを選んでください。',
-  'Choose between 1 and 24 documents or materials to look at.':
-    '確認する文書か資料を1個から24個まで選んでください。',
   'Choose character': 'キャラクターを選ぶ',
   'Choose files, not a folder.': 'フォルダーではなくファイルを選んでください。',
-  'Choose just one heading or number.': '小見出しか番号を1つだけ選んでください。',
-  'Choose just one report to go on reviewing.': '続けて検討するレポートを1つだけ選んでください。',
-  'Choose just one session to go on with.': '続けるセッションを1つだけ選んでください。',
   'Choose model folder': 'モデルのフォルダーを選ぶ',
   'Choose one or make a new one': '選ぶか、新しく作ります',
   'Choose the folder of this project on the PC first.':
@@ -660,13 +576,9 @@ export const ja: Words = {
   'Choose the folder with the .model3.json file of a model you are allowed to use. Aibo copies the files it needs and sets up the character. The original folder stays as it is.':
     '使ってよいモデルの.model3.jsonがあるフォルダーを選んでください。Aiboが必要なファイルをコピーしてキャラクターの設定を作ります。元のフォルダーはそのままです。',
   'Choose the original issue': '元の課題を選択',
-  'Choose the way of answering': '答え方を選ぶ',
   'Choose the working folder again.': '作業フォルダーを選び直してください。',
-  'Choose up to 24 materials to review at a time.': '一度に検討する資料は24個まで選んでください。',
   'Choose what to compare with': '比べる元を選ぶ',
   Chose: '選択',
-  'Chose the terminal tab.': 'ターミナルタブを選びました。',
-  'Chose the web tab that is open.': '開いているウェブタブを選びました。',
   Chosen: '選びました',
   clap: '拍手 clap',
   'Clean§drawing': 'きれいな線',
@@ -710,26 +622,19 @@ export const ja: Words = {
   "Codex CLI is logged in. The model wasn't checked.":
     'Codex CLIのログインを確認しました。モデルは確認していません。',
   coffee: 'コーヒー coffee',
-  'Collected what {count} of them say.': '{count}件で確認できる内容を集めました。',
   Colour: '色',
   Colours: '色',
   Commands: 'コマンド',
   'Commands run only after you approve them.': 'コマンドは承認後に実行されます。',
   Comment: 'コメントする',
-  'Comment · {note} {at}\n{scrub}': 'コメント · {note} {at}\n{scrub}',
   Comments: 'コメント',
-  'Comments · none': 'コメント · なし',
-  'Compare with the latest': '最新版と比べる',
   Confirm: '確認',
-  Confirmed: '承認済み',
   'Connect a Google account': 'Googleアカウントをつなぐ',
   "Connect Aibo's brain on the PC first.": '先にPCでAiboの頭脳をつないでください。',
   'Connect an agent to talk with': '会話するエージェントをつなぐ',
   'Connect an existing folder or Git repository': '既存のフォルダーかGitリポジトリをつなぐ',
   'Connect another phone': '別のスマホをつなぐ',
   'Connect from your PC': 'PCで接続してください',
-  'Connect the Google account again, in the inbox or in the briefing on the phone.':
-    'Googleアカウントをつなぎ直してください。受信トレイかスマホのブリーフィングでつなげます。',
   'Connect the Google account again, or ask the owner of the document for access.':
     'Googleアカウントをつなぎ直すか、文書の所有者に閲覧権限を頼んでください。',
   'Connect to another computer': 'ほかのコンピューターに接続する',
@@ -740,8 +645,6 @@ export const ja: Words = {
     'Googleアカウントをつなぐと、予定と最近の文書が見られます。',
   Connected: '接続済み',
   'Connected phones': 'つないだスマホ',
-  'Connected the Orca session to a terminal tab.': 'オルカのセッションをターミナルタブにつなげました。',
-  'Connected to Orca.': 'オルカにつながっています。',
   Connecting: '接続中',
   'Connecting…': '接続中…',
   'Connection lost': '接続が切れました',
@@ -754,12 +657,9 @@ export const ja: Words = {
   'Content of the canvas': 'キャンバスの内容',
   Contents: '目次',
   'Continue here': '続きから開く',
-  'Continue my edits on the latest': '最新版をもとに編集を続ける',
   'Continue writing': '続きを書く',
   'Continue?': '続けますか？',
   'Conversation preferences': '会話の環境設定',
-  'Conversation with a question': '質問のある会話',
-  'Conversation with a question {value}': '質問のある会話 {value}',
   Conversations: '会話',
   "Converting documents isn't supported.": '文書の変換には対応していません。',
   Copied: 'コピーしました',
@@ -821,18 +721,12 @@ export const ja: Words = {
   "Couldn't download the picture.": '画像をダウンロードできませんでした。',
   "Couldn't export the document. Try again once its attachments have opened.":
     '文書を出力できませんでした。添付が開いてから、もう一度お試しください。',
-  "Couldn't find issue {target} in this project. Check the number and the trash.":
-    'このプロジェクトで課題{target}が見つかりませんでした。番号とゴミ箱を確認してください。',
   "Couldn't find that card on the board.": 'ボードにそのカードが見つかりませんでした。',
   "Couldn't find that character. Refresh the list.":
     '登録されたキャラクターが見つかりません。一覧を更新してください。',
   "Couldn't find that heading.": 'その見出しが見つかりませんでした。',
-  "Couldn't find that heading. The contents list shows them all.":
-    'その小見出しが見つかりませんでした。目次で確認できます。',
   "Couldn't find the folder. Check the connection and refresh.":
     'フォルダーが見つかりません。接続を確認して更新してください。',
-  "Couldn't find the list this goes by. Look at the list again or open the report.":
-    'もとになる課題の一覧が見つかりませんでした。一覧をもう一度見るか、レポートを開いてください。',
   "Couldn't find this project. Check your access and the connection.":
     'このプロジェクトが見つかりませんでした。アクセス権と接続を確認してください。',
   "Couldn't finish it. Check your access and the connection.":
@@ -880,15 +774,12 @@ export const ja: Words = {
   "Couldn't reach the agent. Check the connection or edit it yourself below.":
     'エージェントにつながりませんでした。接続を確認するか、下で直接編集してください。',
   "Couldn't reach the page": 'ページにつながりませんでした',
-  "Couldn't read the Git state. Check the folder of the work area and that Git is installed.":
-    'Gitの状態を読めませんでした。作業場所のフォルダーとGitのインストールを確認してください。',
   "Couldn't read the login of this PC. Open the app again with the system account you first used.":
     'このPCのログイン情報を読み込めませんでした。最初に使ったOSのアカウントでアプリを開き直してください。',
   "Couldn't read the speakers. Check the connection and load them again.":
     '話者の一覧を読み込めませんでした。接続を確認して、読み込み直してください。',
   "Couldn't record that sending failed. Check it before you reload.":
     '送信の失敗を記録できませんでした。再読み込みする前に確認してください。',
-  "Couldn't save it. Please choose again.": '保存できませんでした。選び直してください。',
   "Couldn't save the embedded document. Open the original again in this window to check it.":
     '埋め込んだ文書を保存できませんでした。このウィンドウで元の文書を開き直して確認してください。',
   "Couldn't save the home setting. Check the storage space of the browser.":
@@ -927,9 +818,7 @@ export const ja: Words = {
   'Create a private channel': '非公開チャンネルを作る',
   'Create a project first.': '先にプロジェクトを作ってください。',
   'Create a public channel': '公開チャンネルを作る',
-  'Create a shared document in the project': 'プロジェクトに共有文書を作る',
   'Create account': 'アカウントを作成',
-  'Create an issue from a conversation': '会話から課題を作る',
   'Create another': '続けて作成',
   'Create conversation': '会話を作る',
   'Create document': '文書を作る',
@@ -946,10 +835,8 @@ export const ja: Words = {
   'Create your first project': '最初のプロジェクトを作りましょう',
   created: '作りました',
   Created: '作成日',
-  'Created a new shared document in the project.': 'プロジェクトに新しい共有文書を作りました。',
   'Created by': '作成者',
   'Created for you': '自動で作成',
-  ' created.': 'の課題を作りました。',
   'cry tears': '涙 cry',
   'Ctrl C, stop': 'Ctrl C、止める',
   'Current branch · {branch}': '現在のブランチ · {branch}',
@@ -1004,7 +891,6 @@ export const ja: Words = {
   'Deploy to a service': 'サービスにデプロイする',
   Descending: '降順',
   Description: '説明',
-  'Details of recent Google Drive files': 'Google Driveの最近のファイル情報',
   'Developer tools': '開発者ツール',
   'Device for the second login step': '2段階認証の端末',
   Diamond: 'ひし形',
@@ -1034,8 +920,6 @@ export const ja: Words = {
   'Document editor': '文書エディター',
   'Document export': '文書の出力',
   'Document menu': '文書メニュー',
-  'Document name': '文書名',
-  'Document name (without .md)': '文書名（.mdなし）',
   'Document title': '文書のタイトル',
   'Document view': '文書の表示',
   Documents: '文書',
@@ -1064,8 +948,6 @@ export const ja: Words = {
   'Downloading…': 'ダウンロード中…',
   Draft: '下書き',
   'Draft reply': '返信の下書き',
-  'Draft text': '下書きの本文',
-  'Draft title': '下書きのタイトル',
   Drafts: '下書き',
   'Drafts {count}': '下書き {count}',
   'Drag to change the height · double-click to open or fold':
@@ -1080,12 +962,8 @@ export const ja: Words = {
   'Drop to keep it privately in your project': '放すと自分のプロジェクトに非公開で保存',
   Dropped: '外しました',
   Due: '期限',
-  'Due {date}': '{date}が期限',
-  'Due {note} ({from} – {to})': '{note}が期限 ({from} ~ {to})',
-  'Due {relative} ({date})': '{relative}が期限 ({date})',
   'Due {text}§until': '{text}まで',
   'Due date': '期限',
-  'Due date · {note}': '期限 · {note}',
   'Due today': '今日まで',
   'Due tomorrow': '明日まで',
   'Due yesterday': '昨日まで',
@@ -1100,12 +978,10 @@ export const ja: Words = {
   Edit: '編集',
   'Edit description': '説明を編集',
   'Edit document': '文書を編集',
-  'Edit draft': '下書きを編集',
   'Edit in place': '埋め込んで編集',
   'Edit issue': '課題を編集',
   'Edit message': 'メッセージを編集',
   'Edit note': 'ノートを編集',
-  'Edit private draft': '個人の下書きを編集',
   'Edit the description': '説明を直す',
   'Edit the text of a shared document': '共有文書の本文を編集',
   'Edit this view': '今のビューを編集',
@@ -1189,7 +1065,6 @@ export const ja: Words = {
   Finished: '終了',
   'Finished work': '終わった作業',
   fire: '炎 fire',
-  'First {count} of {total} open issues': '未完了の課題 {total}件のうち最初の{count}件',
   'First check that the open document is saved.': '先に、開いている文書の保存状態を確認してください。',
   'First day shown': 'ガントの開始日',
   'First project': '最初のプロジェクト',
@@ -1226,17 +1101,11 @@ export const ja: Words = {
   'Forwarded a link to the message.': 'メッセージのリンクを転送しました。',
   'Forwarding…': '転送中…',
   Found: '見つかったもの',
-  'Found {count} {count/file/files}.': 'ファイルを{count}件見つけました。',
-  'Found {size} {size/question/questions} and {size2} open {size2/to-do/to-dos} in the part I read.':
-    '読んだ部分から質問{size}件と残りの作業{size2}件を抜き出しました。',
   'Found no installed voice on this PC.': 'このPCに入っている声が見つかりませんでした。',
   'Found no matching model in this folder. Check the .onnx and .onnx.json files.':
     'このフォルダーに合うモデルが見つかりませんでした。.onnxと.onnx.jsonを確認してください。',
-  'Found no session in this work area{note}.': 'この作業場所で{note}セッションが見つかりませんでした。',
   "Found Python {python}. About 70 MB is downloaded from PyPI into a folder of Aibo's own.":
     'Python {python}が見つかりました。PyPIから約70MBをダウンロードして、Aibo専用のフォルダーに入れます。',
-  'Found this card.': 'このカードを見つけました。',
-  'Found§session': '見つけました。',
   Frame: 'フレーム',
   'Frame {number}': 'フレーム {number}',
   'Frame settings': 'フレームの設定',
@@ -1246,8 +1115,6 @@ export const ja: Words = {
   Fri: '金',
   From: '送信者',
   'From now on too': 'これからも',
-  'from number {n}': '{n}番目から',
-  'From the text\n{lines}': '本文の抜粋\n{lines}',
   'Full figure': '全身',
   'Full screen': '全画面',
   Gantt: 'ガント',
@@ -1257,8 +1124,6 @@ export const ja: Words = {
   'Get Tailscale': 'Tailscaleを入手',
   'Getting the address for your phone ready…': 'スマホで開くアドレスを準備しています…',
   'Getting the voice ready…': '音声を準備しています…',
-  'Git (without submodules) · staged {staged} · changed {modified} · untracked {untracked} · conflicts {conflicts}':
-    'Gitの状態 (サブモジュールを除く) · ステージ {staged}件 · 変更 {modified}件 · 未追跡 {untracked}件 · 競合 {conflicts}件',
   'Git worktree': 'Gitワークツリー',
   "Give a new character a name that isn't taken.":
     '新しいキャラクターには、登録済みとは別の名前を使ってください。',
@@ -1277,20 +1142,14 @@ export const ja: Words = {
   'goal target': '目標 target',
   'Google Calendar': 'Googleカレンダー',
   'Google Calendar and Drive': 'GoogleカレンダーとDrive',
-  "Google can't be reached now. Try again in a moment.":
-    '今はGoogleにつながりません。少ししてからもう一度確認してください。',
   "Google can't be reached. Try again in a moment.":
     'Googleにつながりません。少ししてからもう一度お試しください。',
   'Google Drive document': 'Google Driveの文書',
-  "Google isn't set up yet. Once Google OAuth is set on the server, you can connect the account in the inbox.":
-    'Google連携がまだ設定されていません。サーバーにGoogle OAuthを設定すると、受信トレイでアカウントをつなげます。',
   'Got no address from Tailscale.': 'Tailscaleからアドレスを受け取れませんでした。',
   'Got no answer': '答えを得られませんでした',
   'Got no answer.': '答えを受け取れませんでした。',
   'Got no result. Check the network and try again.':
     '結果を受け取れませんでした。ネットワークを確認して、もう一度お試しください。',
-  'Got no usable answer from the model. Check the connection in the settings of Aibo.':
-    'モデルの応答を確認できませんでした。Aiboの設定で接続を確認してください。',
   Green: '緑',
   Grey: 'グレー',
   Group: 'グループ',
@@ -1324,9 +1183,6 @@ export const ja: Words = {
   'heart love': 'ハート heart',
   'Height of {name}': '{name}の高さ',
   'hello wave': 'あいさつ wave',
-  'Here are the first {count}.': 'まず{count}件をお見せします。',
-  'Here is “{label}”.': '「{label}」はこちらです。',
-  'Here is the file on the board. {label}': 'ボードのファイルカードをお見せします。{label}',
   hidden: '伏せ字',
   'Hidden content': '隠した内容',
   'Hidden from the page': 'ページで非表示',
@@ -1347,7 +1203,6 @@ export const ja: Words = {
   Horizontal: '横型',
   'How “{title}” was researched': '{title}の調査過程',
   'How {count} {count/memory/memories} connect': '記憶{count}件のつながり',
-  'How it answers': '答え方',
   'How it is used': 'こう使っています',
   'How it was found': '調査の過程',
   'How long': '集中する時間',
@@ -1358,23 +1213,8 @@ export const ja: Words = {
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscaleの設定でHTTPS証明書をオンにする必要があります。',
   hundred: '満点 hundred',
-  'I already answer that way.': 'すでにその方法で答えています。',
-  "I can't go on with the list of this report. Tell me again what to look for.":
-    'このレポートの一覧を続けて見られません。調べる条件をもう一度教えてください。',
-  "I can't preview the text. Look at the card of the file.":
-    '本文をプレビューできません。ファイルカードで確認してください。',
-  "I can't tell which issue you mean. Open it or tell me its number.":
-    'どの課題か確認できません。課題を開くか番号を教えてください。',
   "I couldn't prepare an answer just now. Mention me again in a moment.":
     '今は答えを用意できませんでした。少ししてからもう一度メンションしてください。',
-  "I didn't change the due date. It would be before the start date ({startDate}).":
-    '期限を変えませんでした。開始日({startDate})より前の日付です。',
-  "I didn't copy personal documents, conversations or credentials to the shared board. Send only what may be shared.":
-    '個人の文書や会話、認証情報は共有ボードにコピーしていません。共有してよい内容だけを送ってください。',
-  "I didn't post or change anything elsewhere with the material I read. To read more, tell me which part is needed.":
-    '読んだ資料を使ってほかの場所に書いたり変更したりはしていません。さらに読むには、必要な範囲を教えてください。',
-  'I read the material but no model is connected, so nothing was saved.':
-    '資料を読みましたが、モデルにつながっていません。保存しませんでした。',
   "I'll do the rest": 'あとは自分でやる',
   "I'll wait while you do it yourself": 'ご自身でされている間、待っています',
   'idea bulb': 'アイデア bulb',
@@ -1390,16 +1230,12 @@ export const ja: Words = {
   'Import my own voice model': '自分の音声モデルを読み込む',
   'Importing the model': 'モデルを取り込み中',
   'In control': '操作中',
-  'in detail': 'くわしく',
   'In place': '本文',
   'In progress': '進行中',
-  'in talks without a project': 'プロジェクトのない会話で',
   'In the middle': '中央のウィンドウ',
   'In the research “{title}”, dig deeper into “{title2}”.':
     '「{title}」の調査で、「{title2}」をもっと掘り下げて。',
   'In this conversation': '参加者',
-  'in this project': 'このプロジェクトで',
-  'In which project?': 'どのプロジェクトでしましょうか？',
   Inbox: '受信トレイ',
   'Indian rupee': 'インドルピー',
   'Inline code': 'インラインコード',
@@ -1424,15 +1260,11 @@ export const ja: Words = {
   'Invite members': 'メンバーを招待',
   'Invite when I send': '送信時に招待',
   'Inviting them also shows them what was written before.': '招待すると、これまでの記録も公開されます。',
-  ' is already “{name}”.': 'の課題はすでに「{name}」です。',
-  ' is already linked to an issue.': 'の課題にすでにつながっています。',
   'Is empty': '空',
   'Is none of': '次のいずれでもない',
   'Is not empty': '空ではない',
   'Is not ticked': 'チェックなし',
   'Is not§filter': '等しくない',
-  ' is now “{name}”.': 'のステータスを変えました。今は「{name}」です。',
-  ' is now linked as an issue.': 'の課題につなげました。',
   'Is one of': '次のいずれか',
   'Is ticked': 'チェックあり',
   'Is§filter': '等しい',
@@ -1445,13 +1277,9 @@ export const ja: Words = {
   'Issue title': '課題のタイトル',
   Issues: '課題',
   'Issues done': '課題の完了率',
-  'Issues: {labels}': '課題（{labels}）',
-  'It already has that value.\n{result}': 'すでに同じ値です。\n{result}',
   "It becomes a small app that runs by itself when it's time, and lives here.":
     '必要なときに自分で動く小さなアプリにして、ここに置きます。',
   "It can't be forwarded to this conversation any more.": 'この会話にはもう転送できません。',
-  "It can't be saved because its source changed. Look at the recent records and skip this question.":
-    '根拠が変わったため保存できません。最近の記録を確認して、この質問は見送ってください。',
   "It can't be undone any more.": 'もう元に戻せません。',
   'It changed in the meantime. Please try again.': 'その間に変わりました。もう一度お試しください。',
   'It clashed with an earlier request. Check the result.':
@@ -1506,7 +1334,6 @@ export const ja: Words = {
   'Kind of activity': 'アクティビティの種類',
   Label: 'ラベル',
   Labels: 'ラベル',
-  'Labels · {note}': 'ラベル · {note}',
   'Labels {note}': 'ラベル {note}',
   Language: '言語',
   'Large, horizontal': '大きい横型',
@@ -1534,7 +1361,6 @@ export const ja: Words = {
   'Leave private conversation · needs a new invitation': '非公開の会話から抜ける · 再招待が必要',
   'Leave the code out of your question.': '認証番号を除いて質問を入力してください。',
   Left: '左へ',
-  'Left “{title}” on the board.': 'ボードに資料「{title}」を残しました。',
   'Left a link on the canvas.': 'キャンバスにリンクを残しました。',
   'Left as it was': 'そのまま',
   "Left out {skipped} {skipped/file/files} that aren't supported or whose settings can't be read.":
@@ -1559,7 +1385,6 @@ export const ja: Words = {
   'Link to Google Drive': 'Google Driveのリンク',
   'Linked document': '文書の参照',
   'Linked documents': 'つながった文書',
-  'Linked issues': 'つながった課題',
   Links: 'リンク',
   'Links {count}': 'つながり {count}',
   List: 'リスト',
@@ -1597,21 +1422,11 @@ export const ja: Words = {
   'Look at a web page': 'ウェブページを確認',
   'Look at this': 'これを見て',
   'look eyes': '確認 eyes',
-  'Look first at which terminals this work area has.':
-    '先に今の作業場所のターミナル一覧を確認してください。',
   'Look for places again': 'つながる場所を読み込み直す',
   'Look for the login request on the chosen device.': '指定した端末で認証の依頼を確認してください。',
   'Look in the inbox · {label}': '受信トレイで確認してください · {label}',
   'Look over the draft. You can change the name, the way of speaking and the moods, or save it as a new character.':
     '下書きを確認してください。名前、話し方、感情設定を直すか、新しいキャラクターとして保存できます。',
-  'Look over the request and the recent discussion, and sum up the evidence and the next steps.':
-    '依頼内容と最近の議論を検討し、根拠と次のステップをまとめてください。',
-  'Look up the Git state': 'Gitの状態を確認',
-  'Looked again at the changed original.': '変わった原文をもう一度確認しました。',
-  "Looked at {note}{count} {count/message/messages}: {count2} {count2/question/questions}, {files} {files/attachment/attachments}.{note2} The text isn't copied, only linked.":
-    '{note}メッセージ{count}件で質問{count2}件と添付{files}件を確認しました。{note2}会話の本文はコピーせず、元をつなげました。',
-  'Looked at the Orca work areas of this PC.': 'このPCのオルカの作業場所を確認しました。',
-  'Looked at the page “{title}” in the browser.': 'ブラウザーで「{title}」のページを確認しました。',
   Looking: '見ています',
   'Looking around': '探して見る',
   'Looking at Google Drive': 'Google ドライブを確認',
@@ -1630,11 +1445,7 @@ export const ja: Words = {
   Low: '低',
   'Lower right': '右下',
   'made {age} ago': '作ってから{age}',
-  'Made #{name} as a {access} channel.': 'チャンネル #{name} を{access}で作りました。',
   'Made from the project name': 'プロジェクト名から自動で作成',
-  'Made the document “{title}”.': '文書「{title}」を作りました。',
-  'Made the project “{name}”.': 'プロジェクト「{name}」を作りました。',
-  'Made the work area “{name}”.': '作業場所「{name}」を作りました。',
   Magenta: 'マゼンタ',
   Main: '基本',
   'Main menu': 'メインメニュー',
@@ -1683,7 +1494,6 @@ export const ja: Words = {
   'Message deleted.': 'メッセージを削除しました。',
   Messages: 'メッセージの一覧',
   'Mind map': 'マインドマップ',
-  Mine: '自分の担当',
   Minimum: '最小値',
   'Model {profile} talks with': '{profile}の会話モデル',
   'Model for conversation · {agentLabel}': '会話モデル · {agentLabel}',
@@ -1702,7 +1512,6 @@ export const ja: Words = {
   'More places · {note}': 'つながる場所をもっと見る · {note}',
   'More reactions': 'ほかのリアクション',
   'More tools': 'その他の編集ツール',
-  'More with “calendar {label} {more}”.': '「{label}の予定 {more}」で続きを見られます。',
   'Morning question': '朝の質問',
   Motion: 'モーション',
   'Move {issueKey} to the trash': '{issueKey}をゴミ箱へ移動',
@@ -1730,8 +1539,6 @@ export const ja: Words = {
   'My work': '自分の作業',
   'My workspace': '自分のワークスペース',
   Name: '名前',
-  'Name a passage that occurs only once in the original, exactly as written, spaces included.':
-    '原文に1回だけ出てくる部分を、空白まで含めてそのまま指定してください。',
   'Name and personality': '名前と性格',
   'Name and voice are kept. Expressions and motions can be edited for each model.':
     '名前と声はそのままです。表情とモーションはモデルごとに編集できます。',
@@ -1769,28 +1576,19 @@ export const ja: Words = {
   'New tab': '新しいタブ',
   'New topic': '新しい項目',
   'New view': '新しいビュー',
-  'New work area': '新しい作業場所',
   'New§conversation': '新しい会話',
   'New§memory': '新規',
   Newest: '新しい順',
   Next: '次へ',
   'Next issue': '次の課題',
   'Next month': '次の月',
-  'Next on the calendar': '次の予定',
-  'Next on the calendar.\n{line}': '次の予定です。\n{line}',
-  'next week': '来週',
   'Next week': '来週',
-  "Next week's calendar": '来週の予定',
   'Next week§calendar': '次の週',
   No: 'いいえ',
   'No {propNames}': '{propNames}なし',
   'No access': '権限なし',
   'No agents installed': 'インストール済みのエージェントなし',
   'No answer from the PC.': 'PCから応答がありません。',
-  'No assignee': '担当者なし',
-  'No changed files in the working tree.': '今の作業ツリーに変更されたファイルはありません。',
-  'No changed files in the working tree. (without submodules)':
-    '今の作業ツリーに変更されたファイルはありません。(サブモジュールを除く)',
   'No conversation model is saved.': '保存された会話モデルがありません。',
   'No conversations yet': 'まだ会話がありません',
   'No conversations yet.': 'まだ会話がありません。',
@@ -1799,54 +1597,38 @@ export const ja: Words = {
   'No document has a matching title.': 'タイトルが合う文書がありません。',
   'No documents under {filters}.': '{filters}に文書がありません。',
   'No due date': '期限なし',
-  'No due date§agenda': '期限なし',
   'No earlier versions.': '以前のバージョンはありません。',
-  'No folder belongs to this work area.': '今の作業場所につながったフォルダーがありません。',
   'No frame': 'フレームなし',
   'No group': 'グループなし',
   'No groups': 'グループ解除',
   'No heading matches.': '当てはまる見出しがありません。',
-  'No issue fits.': '条件に合う課題がありません。',
   'No issue matches.': '条件に合う課題がありません。',
-  'No issues are left in this project.': 'このプロジェクトに残っている課題はありません。',
   'No issues to count': '集計する課題がありません',
   'No issues with a due date': '期限のある課題がありません',
   'No issues yet': 'まだ課題がありません',
   'No longer a template.': 'テンプレートから外しました。',
   'No longer archived.': '保管を解除しました。',
-  'No longer highlighted.': '強調を終えました。',
   'No longer home': 'ホームから外す',
   'No longer put off.': '保留を解除しました。',
   'No longer the project home': 'プロジェクトのホームから外す',
   'No matching issues': '当てはまる課題がありません',
   'No message matches.': '当てはまるメッセージがありません。',
   'No messages yet': 'まだメッセージがありません',
-  'No messages yet.': 'まだメッセージがありません。',
   'No model is connected. Choose one in the settings of Aibo.':
     '接続されたモデルがありません。Aiboの設定で使うモデルを選んでください。',
   'No model is connected. Whoever runs the server has to connect one.':
     '接続されたモデルがありません。サーバーの管理者がモデルを接続する必要があります。',
   'No name yet': '名前未定',
-  'No new questions.': '新しい質問はありません。',
   'No open issues have a due date.': '期限のある未解決の課題がありません。',
-  'No Orca is connected to this project.': '今のプロジェクトにつながったオルカがありません。',
-  'No Orca is connected to this project. Connect the terminal on the host.':
-    'このプロジェクトにオルカがつながっていません。ホストでターミナルをつないでください。',
   'No priority': '優先度なし',
   'No project': 'プロジェクトなし',
   'No projects yet': 'まだプロジェクトがありません',
   'No projects.': 'プロジェクトがありません。',
   'No recent documents.': '最近の文書はありません。',
-  'No recent Google Drive documents.': '最近のGoogle Drive文書はありません。',
   'No records yet': 'まだ記録がありません',
-  'No records yet.': 'まだ記録がありません。',
   'No requests.': '受付はありません。',
-  'No result is saved yet.': 'まだ保存した結果がありません。',
   'No result matches.': '条件に合う結果がありません。',
   'No results': '見つかりません',
-  'No rules saved.': '保存されたルールはありません。',
-  'No session belongs to this report. You can start a new review with it.':
-    'このレポートにつながったセッションはありません。この資料で新しい検討を始められます。',
   'No shadow': '影なし',
   'No usage data': '利用データなし',
   'No value yet': 'まだ値がありません',
@@ -1859,8 +1641,6 @@ export const ja: Words = {
   Normal: 'ふつう',
   'Normal§colour': '標準',
   'Not a member': '未参加',
-  'Not all originals of the earlier review can be found. Choose again what to go on with.':
-    '前に検討した原文がすべては見つかりません。続ける資料を選び直してください。',
   'Not checked yet.': 'まだ確認していません。',
   'Not connected': '接続しない',
   'Not connected to your PC': 'PCにつながっていません',
@@ -1869,10 +1649,8 @@ export const ja: Words = {
     '保存できていない文書があるため、削除しませんでした。',
   'Not handled': '未処理',
   'Not here any more: {name}': 'もうない項目: {name}',
-  'Not now': '見送る',
   'Not saved': '保存失敗',
   'Not set': '未指定',
-  'Not set§undecided': '未定',
   'Not started': '開始前',
   'Not this time': '今回は拒否',
   'Not ticked': '未完了',
@@ -1885,20 +1663,16 @@ export const ja: Words = {
   'Note§canvas': 'ノート',
   Nothing: 'ありません',
   'Nothing found': '見つかりませんでした',
-  'Nothing found for “{name}”.': '「{name}」の検索結果はありません。',
   'Nothing found here.': '当てはまるものがありません。',
   'Nothing found.': '見つかりませんでした。',
   'Nothing has changed.': '変更はありません。',
   'Nothing here yet': 'まだ何もありません',
   'Nothing in this project': 'このプロジェクトにはありません',
-  'Nothing is here yet.': 'まだ登録された項目がありません。',
   'Nothing is pinned.': '固定されたメッセージはありません。',
   'Nothing is running on the PC': 'PCで動いている作業はありません',
   'Nothing is waiting for you': '待っていることはありません',
   'Nothing matches.': '当てはまる項目がありません。',
   'Nothing needs you right now': '今、確認することはありません',
-  'Nothing new starts {note}.': '{note}、新しく始まる予定はありません。',
-  'Nothing on the calendar {label} ({dates}).': '{label}({dates})に登録された予定はありません。',
   'Nothing planned.': '予定はありません。',
   'Nothing to choose from.': '選べる項目がありません。',
   'Nothing to show.': '表示する課題がありません。',
@@ -1914,8 +1688,6 @@ export const ja: Words = {
   'Numbered list': '番号付きリスト',
   'Numbered list§issue': '番号付きリスト',
   Off: 'オフ',
-  'Off unless you turn it on. Only rooms connected to the server can be read.':
-    '初期設定はオフです。サーバーにつないだ文書室だけを読めます。',
   'Offline · reconnecting': 'オフライン · 再接続中',
   OK: 'OK',
   'okay ok': 'オーケー ok',
@@ -1945,8 +1717,6 @@ export const ja: Words = {
   'Only you': '自分だけ',
   'Only you can see {source} so far. Let others see it too?':
     '{source}は今あなただけが見られます。ほかの人にも見せますか？',
-  'Only you can see the private draft and the list of its sources.':
-    '個人の下書きと根拠の一覧は、自分だけが見られます。',
   'Only you see it. {companionName} answers in the thread.':
     '自分だけが見られます。{companionName}の返信はスレッドに表示されます。',
   'Only you see it. Aibo answers in the thread.':
@@ -1990,7 +1760,6 @@ export const ja: Words = {
   'Open report': 'レポートを開く',
   'Open row': '行を開く',
   'Open settings': '設定を開く',
-  'Open shared document': '共有文書を開く',
   'Open tabs': '開いているタブ',
   'Open terminal': 'ターミナルを開く',
   "Open the character folder in Aibo's settings and put the runtime files into {part} yourself.":
@@ -2002,14 +1771,6 @@ export const ja: Words = {
   'Open the linked issue': 'つながった課題を開く',
   'Open the memory': '記憶を開く',
   'Open the menu of {name}': '{name}のメニューを開く',
-  'Open the one channel to send the message to.': 'メッセージを送るチャンネルを1つだけ開いてください。',
-  'Open the one shared document to change, or tell me its exact title in this project.':
-    '直す共有文書を1つ開くか、同じプロジェクト内の正確なタイトルを教えてください。',
-  'Open the thread to reply in.': '返信するスレッドを開いてください。',
-  'Open the thread with the message to link to an issue.':
-    '課題につなぐメッセージのスレッドを開いてください。',
-  "Open the thread with the message to move into an issue. I'll link it right there.":
-    '課題に移すメッセージのスレッドを開いてください。そこですぐにつなぎます。',
   'Open the workspace': 'ワークスペースを開く',
   'Open this document': 'この文書を開く',
   'Open this version as a copy': 'このバージョンをコピーとして開く',
@@ -2017,46 +1778,27 @@ export const ja: Words = {
   'Open work area': '作業場所を開く',
   'Open, save': '開く、保存',
   'Open§state': 'オープン',
-  'Open§unfinished': '未完了',
-  'Opened as a draft only you see. To share it, check the project in the draft.':
-    '自分だけが見る下書きとして開きました。共有するときは、下書きでプロジェクトを確認してください。',
-  "Opened as a report only you see. With your access the draft can't be edited or shared.":
-    '自分だけが見るレポートとして開きました。今の権限では下書きの編集や共有はできません。',
   'Opened by {nameOf}': '{nameOf}さんが開設',
-  'Opened it.': 'この項目を開きました。',
-  'Opened the document “{title}”.': '文書「{title}」を開きました。',
-  'Opened the file as a tab.': 'ファイルをタブで開きました。',
-  'Opened the login page. Log in yourself in the tab, then give control back.':
-    'ログイン画面を開きました。タブで直接進めてから操作を戻してください。',
   'Opened the original. The linked place has changed or was deleted.':
     '元の文書を開きました。つながっていた場所は変わったか、削除されています。',
-  'Opened§session': '開きました。',
   Opening: '開いています',
   'Opening it': '開く',
   'Opening the mind map…': 'マインドマップを開いています…',
   'Options for a new document': '新しい文書のオプション',
-  ' or more': '以上',
   'Or§filter': 'または',
   Orange: 'オレンジ',
-  "Orca and the terminal can't be reached here.": 'この環境ではオルカとターミナルにつなげません。',
-  "Orca didn't confirm the result. Look at the list of sessions before opening it again.":
-    'オルカで結果を確認できませんでした。もう一度開く前にセッション一覧を確認してください。',
   'Orca has to be connected. Pair the device on the server.':
     'Orcaとの接続が必要です。サーバーで端末をペアリングしてください。',
   Order: '並び順',
   'Order of the frames': 'フレームの順番',
   'Order on the page': 'ページでの順番',
   Original: '原文',
-  'Original conversation': '元の会話',
-  "Originals of conversations and Drive weren't brought into this session. Choose documents or notes to review.":
-    'このセッションには会話とドライブの原文を持ってきていません。検討する文書やメモを選んでください。',
   'Originals sent to the model': 'モデルに送る原文',
   'Other ways to install a model': 'モデルを入れるほかの方法',
   Others: 'その他',
   'Over 32 MB.': '32 MBを超えました。',
   'Over 32 MiB': '32 MiB超過',
   Overdue: '期限切れ',
-  'Overdue (before {today})': '期限切れ ({today}より前)',
   Overnight: '夜のうちに',
   'Overnight {count}': '夜のうちに {count}',
   'Own colour': '自分で選ぶ色',
@@ -2116,10 +1858,7 @@ export const ja: Words = {
   'Please send requests of up to 4,000 characters.': '依頼は4,000文字以内に分けて送ってください。',
   'Please take on issue {issueKey}': '課題{issueKey}をお願い',
   'Please try again in a moment.': 'しばらくしてからもう一度お試しください。',
-  'Point at just one thing. You can open it on the screen or tell me its name.':
-    '対象を1つだけ示してください。画面で開いておくか、名前を教えていただいても大丈夫です。',
   'Point the camera at the QR code': 'カメラでQRコードを読み取る',
-  'Possible rule': 'ルール候補',
   Post: '投稿',
   Present: '発表',
   'Presentation settings': '発表の設定',
@@ -2143,14 +1882,9 @@ export const ja: Words = {
   'Previous week': '前の週',
   Print: '印刷',
   Priority: '優先度',
-  'Priority · {priorities}': '優先度 · {priorities}',
-  'Priority {priorityLabels}': '優先度 {priorityLabels}',
-  'Priority urgent or high': '優先度 緊急・高',
-  private: '非公開',
   Private: '非公開',
   'Private channel': '非公開チャンネル',
   'Private conversation': '非公開の会話',
-  "Private conversation text wasn't copied.": '非公開の会話の内容は移していません。',
   'Private DM': '非公開DM',
   'Private group DM': '非公開グループDM',
   'Process and sources': '過程と根拠',
@@ -2173,10 +1907,8 @@ export const ja: Words = {
   'Property name': 'プロパティ名',
   'Property settings': 'プロパティの設定',
   'Property type': 'プロパティの種類',
-  public: '公開',
   Public: '公開',
   'Public channel': '公開チャンネル',
-  'Public thread': '公開スレッド',
   'Publish a package': 'パッケージを公開する',
   Purple: '紫',
   'Push or clear container images': 'イメージを上げる、または整理する',
@@ -2194,13 +1926,11 @@ export const ja: Words = {
   'Put off until {snoozedUntil} · {timezone}': '{snoozedUntil}まで保留 · {timezone}',
   'Put the .onnx file of a Piper model you are allowed to use and its .onnx.json settings file of the same name into one folder. It is only used on this PC.':
     '使ってよいPiperモデルの.onnxファイルと、同じ名前の.onnx.json設定ファイルを1つのフォルダーに用意してください。入れたモデルはこのPCでだけ使います。',
-  'Put the details together.': '詳しい内容をまとめました。',
   'Put the document back on the board.': 'ボードに文書を復元しました。',
   'Put together from the issues of this project': 'このプロジェクトの課題から整理',
   'Python 3.10–3.13 for Windows (64-bit) is needed.':
     'Windows用のPython 3.10〜3.13（64ビット）が必要です。',
   'QR code to connect': '接続用QRコード',
-  'Questions to settle': '確認する質問',
   'Quick actions': 'クイック操作',
   'Quick add': 'かんたん追加',
   'Quick add to {prefix}': '{prefix}にかんたん追加',
@@ -2215,23 +1945,16 @@ export const ja: Words = {
   'Read again': '読み直す',
   'Read only': '閲覧のみ',
   Reading: '読む',
-  "Reading private conversations isn't allowed, so nothing was passed on.":
-    '非公開の会話を読む許可がないため、内容を渡しませんでした。',
-  'Reading this room is allowed now.': 'この文書室の閲覧を許可しました。',
-  'Reading this room is no longer allowed.': 'この文書室の閲覧許可を解除しました。',
   Ready: '準備完了',
   Recent: '最近',
   'Recent documents': '最近の文書',
   'Recent Drive documents': '最近のDriveの文書',
-  'Recent Google Drive documents.\n{files}': '最近のGoogle Drive文書です。\n{files}',
   Reconnect: '再接続',
   'Reconnect before you promote it.': '接続を戻してから昇格してください。',
   'Reconnect Google': 'Googleを再接続',
   'Reconnect to the server': 'サーバーに再接続',
   'Record this version': '現在のバージョンを記録',
-  Recorded: '記録済み',
   'Recorded this version.': '現在のバージョンを記録しました。',
-  Records: '記録',
   Red: '赤',
   Redo: 'やり直す',
   'Refer to it on the board': 'ボードで参照',
@@ -2281,7 +2004,6 @@ export const ja: Words = {
   'Reopened.': '再開しました。',
   'Replace file': 'ファイルを差し替える',
   'Replace what is in {called}': '{called}にあった文を置き換える',
-  'Replied in the thread.': 'スレッドに返信しました。',
   Replies: '返信の一覧',
   Reply: '返信',
   'Reply (T)': '返信 (T)',
@@ -2302,19 +2024,12 @@ export const ja: Words = {
   'Restored. {skipped} {skipped/link/links} changed since {skipped/was/were} left out.':
     '復元しました。その後に変わったつながり{skipped}件は除きました。',
   'Results of the work': '成果物 · 作業の結果',
-  Review: '検討結果',
-  'Review of {label}': '{label}の検討',
-  'Review session': '検討セッション',
-  'Review the chosen material and save it to a personal report':
-    '選んだ資料を検討して個人レポートに保存',
   Right: '右へ',
   'Right§letters': '右',
   rocket: 'ロケット rocket',
   Role: '権限',
-  'Room ID': '文書室ID',
   'Rounded rectangle': '角丸の四角形',
   'Rules it keeps when it talks': '会話で守ること',
-  'Rules you confirmed': '確認したルール',
   Run: '実行',
   'Run {called}': '{called}を実行する',
   'Run {text} in the terminal': 'ターミナルで {text} を実行',
@@ -2335,40 +2050,30 @@ export const ja: Words = {
   Sat: '土',
   Save: '保存',
   'Save .md': '.mdを保存',
-  'Save a personal draft': '個人の下書きを保存',
-  'Save a result only you see': '自分だけが見る結果を保存',
   'Save a version of the document': '文書のバージョンを保存',
   'Save again': 'もう一度保存',
   'Save and make active': '保存して使用中にする',
   'Save as a new view': '新しいビューとして保存',
-  'Save as a rule': 'ルールとして保存',
   'Save as new character': '新しいキャラクターとして保存',
   'Save changes': '変更を保存',
   'Save changes§issue': '変更を保存',
   'Save details': '情報を保存',
-  'Save draft': '下書きを保存',
   'Save moods to a file': '感情設定を保存',
   'Save quick issue': 'かんたん追加を保存',
   'Save settings': '設定を保存',
-  'Save the result to the project': '作業結果をプロジェクトに保存',
-  'Save the review session': '任せた検討セッションを保存',
   'Save the state of a view': 'ビューの状態を保存',
   'Save to the board as a link card': 'リンクカードとしてボードに保存',
   'Save view': 'ビューを保存',
   Saved: '保存済み',
-  'Saved “{title}” to the board{note}.{tail}': '「{title}」を{note}ボードに保存しました。{tail}',
   'Saved as a new character. The original is unchanged.':
     '新しいキャラクターとして保存しました。元のキャラクターはそのままです。',
-  'Saved as a rule.': 'ルールとして保存しました。',
   'Saved text': '保存された内容',
   'Saved the draft on this device.': 'この端末に下書きを保存しました。',
   'Saved the link to the board.': 'ボードにリンクを保存しました。',
-  'Saved the review of {label} to a personal report.': '{label}の検討結果を個人レポートに保存しました。',
   'Saved the setting for {categories}.': '{categories}の設定を保存しました。',
   'Saved the settings on this PC.': 'このPCに設定を保存しました。',
   'Saved to my account on this device.': 'この端末の自分のアカウントに保存されます。',
   'Saved views': '保存したビュー',
-  'Saved your private draft.': '個人の下書きを保存しました。',
   'Saved: {row}': '保存されている値 · {row}',
   'saved§file': '保存しました',
   Saving: '保存中',
@@ -2378,7 +2083,6 @@ export const ja: Words = {
     'ポートを保存すると、工房で話者の一覧を確認し直します。',
   'Saving to the original…': '元の文書に保存中…',
   'Saving…': '保存中…',
-  'Say “show the rest” for more.': '「残りも見せて」で続きを見られます。',
   'Say something': '話しかける',
   'Say what tool you need': '必要なツールを話してください',
   Scale: '倍率',
@@ -2407,14 +2111,11 @@ export const ja: Words = {
   'Search words': '検索語',
   'Search…': '検索…',
   'Searching…': '検索中…',
-  'See {count} {count/source/sources}': '根拠の記録{count}件を見る',
   'See {title}': '{title}を見る',
   'See all': 'すべて見る',
   'See all projects': 'すべてのプロジェクトを見る',
   'See changes': '変更点を見る',
-  'See channel': 'チャンネルを見る',
   'See how the session is going and its tabs': '作業セッションの進み具合と、つながったタブを見る',
-  'See issues': '課題を見る',
   'See message': 'メッセージを見る',
   'See on the board': 'ボードで見る',
   'See only this project': '今のプロジェクトだけを見る',
@@ -2425,7 +2126,6 @@ export const ja: Words = {
   'See reply': '返信を見る',
   'See result': '結果を見る',
   'See session': 'セッションを見る',
-  'See the calendar in the inbox': '受信トレイで予定を見る',
   'See the original in {label}': '{label}の原文を見る',
   'See the original on the home{version}': 'ホームで元の資料を見る{version}',
   'See unsent replies': '未送信の返信を見る',
@@ -2447,8 +2147,6 @@ export const ja: Words = {
   'Send back in': '中に戻す',
   'Send backward': '背面へ',
   'Send mail': 'メールを送る',
-  'Send me what to sum up, or choose material on the board first.':
-    'まとめる内容を送るか、先にボードで資料を選んでください。',
   'Send only with ⌘/Ctrl + Enter': '⌘/Ctrl + Enterでだけ送信',
   'Send question': '質問を送信',
   'Send reply': '返信を送る',
@@ -2463,14 +2161,12 @@ export const ja: Words = {
   'Send§code': '送信',
   'Sending…': '送信中…',
   sent: '送りました',
-  'Sent the message to the channel.': 'チャンネルにメッセージを送りました。',
   Session: 'セッション',
   'Session agents': 'セッションのエージェント',
   'Session anchor': 'セッションアンカー',
   'Session menu': 'セッションメニュー',
   'Session name': 'セッション名',
   Sessions: 'セッション',
-  'Sessions here: {count}': '登録されたセッション {count}件',
   'Sessions waiting for an answer': '返事を待っているセッション',
   'Set up agents for work': '作業に使うエージェントの設定',
   'Setting it up': '構成する',
@@ -2478,21 +2174,15 @@ export const ja: Words = {
   'Settings for {name}': '{name}の会話設定',
   'Settings saved.': '設定を保存しました。',
   Shadow: '影',
-  'Shall I answer {how} from now on {note}? It applies from the next answer once saved.':
-    '{note}、これから{how}答えましょうか？保存すると次の答えから適用されます。',
   "Shall your phone tell you when you're away?": '席を外したらスマホでお知らせしましょうか？',
   Shape: '図形',
   Share: '共有',
   'Share and export': '共有と書き出し',
-  'Share as a new document': '新しい文書として共有',
-  'Share draft': '下書きを共有',
   'Share the original: {category}': '{category}の原文を共有',
   'Share with the project': 'プロジェクトのメンバーと共有',
   Shared: '共有',
   'Shared from a thread': 'スレッドから共有',
   'Shared views': '共有ビュー',
-  'Sharing…': '共有中…',
-  'Shell tabs: {count}': 'シェルタブ {count}個',
   'Shift + Enter for a new line': 'Shift + Enterで改行',
   'Shift+Enter for a new line': 'Shift+Enterで改行',
   Shortcuts: 'ショートカット',
@@ -2518,8 +2208,6 @@ export const ja: Words = {
   'Show on the page': 'ページに表示',
   'Show only {note}{name}': '{note}{name}だけ表示',
   'Show smaller': '小さく見る',
-  'Showing {start} to {end} of {total}.': '{total}件のうち{start}番から{end}番までまとめました。',
-  'Showing all {total}.': '{total}件をまとめました。',
   'Sign in again, then check your change.': 'もう一度ログインしてから変更内容を確認してください。',
   'Sign-in code': '認証番号',
   "Sites that don't open here can be opened in another browser.":
@@ -2527,7 +2215,6 @@ export const ja: Words = {
   Size: 'サイズ',
   Skip: 'スキップ',
   'Skip {name}': '{name}をスキップ',
-  'Skipped the question.': '質問を見送りました。',
   'Slide {size}': 'スライド {size}',
   'Small, horizontal': '小さい横型',
   'Small, vertical': '小さい縦型',
@@ -2540,10 +2227,6 @@ export const ja: Words = {
   'Some content is not on the canvas.': '一部の内容はキャンバスに表示されません。',
   "Something isn't saved yet. Save the document and try again.":
     '保存できていない内容があります。文書を保存してから、もう一度お試しください。',
-  'Something looks like a credential, so I neither saved nor opened it.':
-    '認証情報らしい部分があるため、保存も開くこともしませんでした。',
-  "Something looks like a credential, so it wasn't saved to the shared document.":
-    '認証情報らしい内容があるため、共有文書に保存しませんでした。',
   'Something went wrong and it stopped': '問題が起きて止まりました',
   'Something went wrong in this view.': 'このビューで問題が起きました。',
   'Something with this name already exists. Rename that one, then restore.':
@@ -2560,7 +2243,6 @@ export const ja: Words = {
   Sorting: '整理中',
   'Sound off': '音をオフ',
   'Sound on': '音をオン',
-  'Source changed': '根拠が変更',
   'Source code and licences': 'ソースコードとライセンス',
   Sources: '根拠',
   'Sources used': '作成の根拠',
@@ -2573,24 +2255,17 @@ export const ja: Words = {
   'Split the note': 'ノートを分ける',
   'Spoken language': '話す言語',
   Square: '四角形',
-  'SRT subtitles': 'SRT字幕',
   star: '星 star',
   'Start a session': 'セッションを始める',
   'Start date': '開始日',
   'Start focus': '集中を始める',
   'Start new': '新しく始める',
   'Start of the line': '始点の形',
-  'Start with a letter or digit, and use only letters, digits, underscores, dots, colons and hyphens. Up to 128 characters.':
-    '英数字で始め、英数字、アンダースコア、ピリオド、コロン、ハイフンだけを使ってください。128文字までです。',
-  'Start work on the board': 'ボードで作業を始める',
   'Starts with': '次で始まる',
   Status: 'ステータス',
-  'Status · {note}': 'ステータス · {note}',
   'Step outside the window': 'ウィンドウの外に出る',
   'Sticker shadow': 'ステッカーの影',
-  'Still to do': '残りの作業',
   Stop: '止める',
-  'Stop allowing': '許可を解除',
   'Stop following': '購読を解除',
   'Stop following thread': 'スレッドの購読を解除',
   'Stop here': 'やめる',
@@ -2611,15 +2286,11 @@ export const ja: Words = {
   'Sub-issues {count}': '子課題 {count}',
   'Sub-issues of {issueKey}': '{issueKey}の子課題',
   Subtitles: '字幕',
-  'Subtitles need start and end times. Please send the SRT or VTT text with them.':
-    '字幕には開始と終了の時刻が必要です。SRTかVTTの本文も一緒に送ってください。',
-  'Suggest a way of answering': '答え方の提案',
   'Suggested mentions': 'メンションの候補',
   Sum: '合計',
   'Sum up the chosen material.': '選んだ資料を要約して。',
   'Sum up threads': 'スレッドの整理',
   'Sum up threads, look up issues': 'スレッドの整理と課題の確認',
-  'Summary of material': '資料のまとめ',
   Sun: '日',
   'Switch board view': 'ボードの表示を切り替え',
   'Switch sidebar': 'サイドバーの切り替え',
@@ -2653,11 +2324,6 @@ export const ja: Words = {
   'Tap {part}{part2}': '{part}を押す{part2}',
   Tastes: '好み',
   Teal: '青緑',
-  'Tell me how often to check: every so many minutes or hours, or daily, on weekdays or on certain days with a time.':
-    '確認する間隔を教えてください。分や時間の間隔、または毎日・平日・曜日と時刻を書けます。',
-  'Tell me the address to open now.': '今開くアドレスを教えてください。',
-  "Tell me the name of the project first. I'll set up a folder with it.":
-    'まずプロジェクトの名前を教えてください。フォルダーも一緒に用意します。',
   'Telling the session': 'セッションに伝える',
   Template: 'テンプレート',
   Terminal: 'ターミナル',
@@ -2681,17 +2347,7 @@ export const ja: Words = {
   "That didn't work. Check the connection, permissions and what you entered, then try again.":
     '処理できませんでした。接続、権限、入力内容を確認して、もう一度お試しください。',
   "That didn't work. Please try again.": 'できませんでした。もう一度お試しください。',
-  'That is already in it.': 'すでに反映されている内容です。',
-  'That is more material than I can look at once. Narrow it down to what you need.':
-    '一度に確認できる資料の範囲を超えました。必要な部分にしぼってください。',
-  "That issue can't be opened now. Look in the archive or the trash.":
-    'その課題は今は開けません。保管庫かゴミ箱を確認してください。',
-  ' that only you see': '自分だけが見る',
-  ' that started or left a result on {day}': '{day}に始まったか結果を残した',
-  'That suggestion was already handled. The way of answering stays as it is.':
-    'すでに処理した提案です。答え方は変えていません。',
   'That tab was closed.': '対象のタブは閉じられました。',
-  'That was the last issue of this list.': 'この一覧の最後の課題まで確認しました。',
   "That's right": '合っています',
   "That's wrong": '違います',
   'The active character changed. Open the settings again.':
@@ -2699,15 +2355,9 @@ export const ja: Words = {
   "The agent's default": 'エージェントの既定値',
   'The approval was declined or has expired.': '承認が拒否されたか、期限が切れました。',
   "The blocks of the document don't fit together.": '文書のブロック構造が正しくありません。',
-  "The browser worker may not open this site, so I didn't.":
-    'ブラウザーワーカーに許可されたサイトではないため、開きませんでした。',
   'the canvas': 'キャンバス',
-  'The changed text is larger than a document may be.': '直した本文が文書の上限を超えています。',
-  'The channel #{name} already exists.': 'チャンネル #{name} はすでにあります。',
   'The check took too long. Try again in a moment.':
     '確認が時間切れになりました。しばらくしてからもう一度お試しください。',
-  "The chosen model didn't answer. Check the connection and try again.":
-    '選んだモデルから応答がありませんでした。接続を確認してもう一度お試しください。',
   "The chosen model isn't available now. Please choose another one.":
     '選んだモデルは今使えません。別のモデルを選んでください。',
   "The chosen model isn't in the list. Choose another or load the list again.":
@@ -2718,36 +2368,22 @@ export const ja: Words = {
     'クリップボードが使えません。下の内容を選んでCtrl+Cか⌘Cを押してください。スマホでは長押しでコピーします。',
   ' The code is on the screen. ': 'コードは画面で確認してください。',
   'The code was passed on.': '認証番号を伝えました。',
-  'The connected Orca works only in the main work area.':
-    'つながっているオルカは、基本の作業場所でだけ使えます。',
   "The connection was lost, so I stopped here. Say it again and I'll connect anew.":
     '接続が切れたので、ここで止めました。もう一度言っていただければつなぎ直します。',
-  "The conversation I read isn't the place to send to, so nothing was sent.":
-    '原文を読んだ会話と送り先が違うため、送りませんでした。',
   "The conversation wasn't saved, to protect your privacy.":
     '個人情報を守るため、会話の内容を保存しませんでした。',
   'The document changed in the meantime.': 'その間に文書が変わりました。',
-  'The document changed while I was editing. Look at the latest version again.':
-    '編集中に文書が変わりました。最新版をもう一度確認してください。',
   'The document changed. Look at the latest version and try again.':
     '文書が変わりました。最新の内容を確認してから、もう一度お試しください。',
-  "The document I read isn't the one to change, so nothing was saved.":
-    '読んだ文書と直す対象が違うため、保存しませんでした。',
   'The document is too long for one picture. Print it instead.':
     '1枚の画像にするには文書が長すぎます。印刷を使ってください。',
   'The document or an attachment is over the limit. Keep it as a file or make it smaller.':
     '文書か添付が保存の上限を超えました。ファイルとして残すか、小さくしてください。',
   'The draft changed in another window.': '別のウィンドウで下書きが変わりました。',
-  'The draft changed. Cancel and check again.':
-    '下書きが変わりました。キャンセルして確認し直してください。',
-  'The draft changed. Look at the latest version.':
-    '下書きが変わりました。最新の内容を確認してください。',
   "The draft had an expression or motion this model doesn't have, so the old moods were kept. You can choose them below.":
     '提案された表情やモーションがこのモデルにないため、以前の感情設定を残しました。下で選べます。',
   'The draft had the wrong format. Your text is still here, so try asking again.':
     '下書きの形式が合いませんでした。入力は残してあるので、もう一度頼んでみてください。',
-  'The draft was changed somewhere else. Your edits are still here.':
-    '別の場所で下書きが変わりました。自分の編集はそのまま残っています。',
   "The due date can't be before the start date.": '期限は開始日より前にできません。',
   'The edit history of the document differs.': '文書の編集履歴が異なります。',
   'The edit history of the document is incomplete.': '文書の編集履歴が不完全です。',
@@ -2755,36 +2391,24 @@ export const ja: Words = {
   'The file or text is too large.': 'ファイルか内容が大きすぎます。',
   'The files and settings are fine. The Piper engine is needed to install and play the model.':
     'ファイルと設定を確認しました。モデルを入れて再生するにはPiperエンジンが必要です。',
-  'The first {count2} of the {count} chosen.': '選んだ{count}件のうち最初の{count2}件です。',
   'The first account of this PC can set this.': 'このPCの最初のアカウントで設定できます。',
   'The folder it is based on has to be a Git repository with a commit.':
     '基準フォルダーが、コミットのあるGitリポジトリである必要があります。',
   "The folder was moved or can't be opened.": 'フォルダーが移動したか、開けません。',
   'The frame is on the page now.': 'ページにフレームを追加しました。',
-  'The Git state can be read only in local work areas of this PC.':
-    'このPCのローカルの作業場所でだけGitの状態を確認できます。',
   'The group is on the page now.': 'ページにグループを追加しました。',
   "The installed agent doesn't list the chosen model. Choose a model again.":
     '選んだモデルが、入っているエージェントの一覧にありません。モデルを選び直してください。',
-  'The issue changed in the meantime, so nothing was saved. Look at it as it is now.':
-    'その間に課題が変わったため、保存しませんでした。今の内容を確認してください。',
-  'the latest ': '最近の',
   'The link and your words are visible in the conversation that gets them. Only people who can open the original conversation see the original.':
     '元のリンクと添えた言葉は、送り先の会話に公開されます。原文は、元の会話にアクセスできる人だけが見られます。',
   'The link is shown as a card.': 'リンクはカードで表示されます。',
-  'The list changed, so I started again from the first one.':
-    '一覧が変わったので、最初から確認し直しました。',
   'The list of models is empty.': 'モデルの一覧が空です。',
   'The list of models is empty. Check that {names} is logged in, then load it again.':
     'モデルの一覧が空です。{names}にログインしているか確認して、もう一度読み込んでください。',
   'The login of my model has run out. The settings say how to log in again.':
     'モデルのログインが切れています。設定に、もう一度ログインする方法があります。',
-  "The material or the session changed during the review, so the result wasn't saved. Look at the material as it is now.":
-    '検討中に資料かセッションが変わったため、結果を保存しませんでした。今の資料を確認してください。',
   "The message was sent, but the work couldn't be handed over.":
     'メッセージは送りましたが、任せられませんでした。',
-  'The messages needed from the private channel or thread you asked about':
-    '依頼された非公開チャンネルやスレッドのうち必要なメッセージ',
   'The model files are over the size limit.': 'モデルのファイルサイズが上限を超えています。',
   'The model has no such expression or motion. Choose from the list or ask for a new draft.':
     'モデルにない表情かモーションです。一覧から選び直すか、下書きを頼み直してください。',
@@ -2793,19 +2417,12 @@ export const ja: Words = {
   "The model of this server isn't available. Please tell whoever runs the server.":
     'このサーバーのモデルが使えません。サーバーの管理者に伝えてください。',
   'The model refers to too many files.': 'モデルに関連するファイルが多すぎます。',
-  'The model returned no report. Tell me more about what to review.':
-    'モデルからレポートの本文を受け取れませんでした。検討する内容をもう少し教えてください。',
   "The model's allowance is used up until {time}. Sorting goes on by itself then.":
     '{time}まではモデルの利用枠を使い切っています。その後は自動で整理を続けます。',
   "The model's own answer · no web search": 'モデルの回答 · 外部検索なし',
   'The note is hidden from the page now.': 'ページでノートを隠しました。',
   'The note is on the page now.': 'ページにノートを表示しました。',
-  'The Orca session was made, but there is no room for more tabs. Close one and choose the session from the list.':
-    'オルカのセッションは作られましたが、タブがいっぱいです。タブを閉じてから一覧でセッションを選んでください。',
   "The original isn't in this document any more.": 'この文書に元の項目が見つかりません。',
-  'The original or your access changed during the review, so nothing was saved. Please check again.':
-    '検討中に元の資料かアクセス権が変わったため、保存しませんでした。もう一度確認してください。',
-  'The other {note} are on the board.': '残りの{note}件はボードで見られます。',
   'The paragraph for the attachment was gone, so it went to the nearest place in the original document.':
     '添付先の段落がなくなったため、元の文書のいちばん近い場所に入れました。',
   'The paragraph for the attachment was gone, so it went to the nearest place in this document.':
@@ -2814,37 +2431,22 @@ export const ja: Words = {
     'PCで音声を書き起こせません。キーボードのマイクを使ってください。',
   'The phone shows you how.': '方法はスマホの画面に出ます。',
   'the picture': '画像',
-  "The private original wasn't passed on. {text}": '非公開の原文は渡しませんでした。{text}',
   "The project {projectName} doesn't take requests.":
     'プロジェクト{projectName}では受付を使っていません。',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     'プロジェクトのホームと文書は共有します。ファイル、タブ、セッションはここで別に管理します。',
-  "The report isn't on the home. Look in the trash of the library.":
-    '探しているレポートがホームにありません。文書庫のゴミ箱を確認してください。',
   'The request has expired.': '依頼の期限が切れました。',
   'The request to connect ran out, or you are signed in on another device.':
     '接続の依頼が期限切れになったか、ログインした端末が違います。',
-  'The result is ready.': '結果の準備ができました。',
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     'コマンドを実行する前に確認する仕組みが動かないため、止めました。',
-  'The server has no address for a browser worker. You can open the web yourself in the + menu of the tabs.':
-    'サーバーにブラウザーワーカー用のアドレスが登録されていません。タブの+メニューからウェブを直接開けます。',
   'The server needs to be set up for Google.': 'サーバーにGoogle接続の設定が必要です。',
   "The session of this request can't be opened any more.": 'この依頼のセッションは、もう開けません。',
   'The settings were changed somewhere else. Save as a new character, or undo your edits and start again.':
     '別の場所で設定が変わりました。新しいキャラクターとして保存するか、編集を元に戻してやり直してください。',
-  "The state of a repository with a split index can't be read without writing.":
-    '分割インデックスを使うリポジトリは、読み取り専用で状態を確認できません。',
   'the tab “{title}”': 'タブ「{title}」',
-  'The terminal changed or ended. Look at the list again.':
-    'ターミナルが変わったか終了しました。一覧をもう一度確認してください。',
   'The terminal changed. Look at the list again.':
     'ターミナルが変わりました。一覧を確認し直してください。',
-  "The terminal of this work area isn't connected.": 'この作業場所のターミナルがつながっていません。',
-  'The text of your own material you asked about, or details of Drive files':
-    '依頼された個人資料の本文、またはDriveのファイル情報',
-  'The title and text below are copied into the project {project}. Everyone in the workspace {workspace}, guests included, can see it.':
-    '下のタイトルと本文をプロジェクト{project}にコピーします。ワークスペース{workspace}の全員（ゲストを含む）が見られます。',
   'The title was changed somewhere else too. The text is merged.':
     '別の場所でもタイトルが変わりました。本文は両方とも反映されます。',
   'The trash is empty.': 'ゴミ箱は空です。',
@@ -2854,7 +2456,6 @@ export const ja: Words = {
     '私のモデルの利用上限に達しました。上限がリセットされるまで待つか、別のモデルを選んでください。',
   'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
     'モデルの利用上限に達しました。{when}に解除されます。それまでは別のモデルに切り替えれば続けられます。',
-  'the usual way': '標準の方法で',
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '音声サービスの準備ができていません。声がなくても会話と表情は使えます。',
   'The window ‘{cut}’.': '「{cut}」のウィンドウです。',
@@ -2868,37 +2469,19 @@ export const ja: Words = {
     '選べる話者がいません。音声モデルを用意して一覧を更新してください。',
   'There are other changes · drop mine and see the latest':
     '別の変更があります · 自分の編集を捨てて最新を見る',
-  'There are several files. Choose a number from the list.':
-    'ファイルがいくつかあります。一覧から番号を選んでください。',
-  'There are several terminals. Which one shall I open?':
-    'ターミナルがいくつかあります。何番目を開きましょうか？',
   'There is no agent where it should run.': '選んだ実行場所にエージェントがありません。',
-  'There is no file I can look at now. Choose one on the board or attach it here.':
-    '今確認できるファイルがありません。ボードでファイルを選ぶか、会話に添付してください。',
-  'There is no material to look at in this project.': 'このプロジェクトに確認できる資料がありません。',
-  "There is no room for more tabs in the project. Close one you don't use first.":
-    'プロジェクトのタブがいっぱいです。使わないタブを先に閉じてください。',
-  "There is no room for more tabs. Close one you don't use and ask again.":
-    'タブがいっぱいです。使わないタブを閉じてからもう一度頼んでください。',
   'There is no room for more. Remove a file first.':
     '添付できる枠がありません。ファイルを外してください。',
   'There is no such function.': 'その機能はありません。',
-  'There is no text to read. Send me the original to review.':
-    '読める本文がありません。検討する原文を送ってください。',
   'There is nobody else in the workspace.': 'ほかのワークスペースメンバーがいません。',
   'There is nothing to bring in.': '取り込む内容がありません。',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     'このタブに一時保管する空き容量が足りません。保存されるまでウィンドウを開いておいてください。',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
     '応答がとても長くなかったので止めました。もう一度言っていただければ続けます。',
-  'There was no text, so I only looked at the title.': '本文がないため、タイトルだけ確認しました。',
   'There was nothing new to keep.': '新しく残すことはありませんでした。',
-  "There was nothing to put into the draft, so it wasn't saved.":
-    '個人の下書きに入れる内容がないため、保存しませんでした。',
   'There were other changes, so the latest board was loaded. Please try again.':
     '別の変更があったため、最新のボードを読み込みました。もう一度お試しください。',
-  'These are the first {limit} of {count} files. Tell me a name or a number.':
-    'ファイル{count}件のうち最初の{limit}件です。ファイル名か番号を教えてください。',
   Thickness: '太さ',
   'Things to manage': '管理する項目',
   'think thinking': '考える thinking',
@@ -2906,12 +2489,8 @@ export const ja: Words = {
   'Thinking about it': '考えています',
   "This address can't be opened": '開けないアドレスです',
   "This address can't be opened.": '開けないアドレスです。',
-  "This address can't be opened. Send one ordinary outside HTTP or HTTPS address without credentials or a query.":
-    'このアドレスは開けません。認証情報やクエリのない、普通のHTTPまたはHTTPSの外部アドレスを1つ送ってください。',
   "This address isn't allowed.": '許可されていないアドレスです。',
   "This block isn't supported.": '対応していないブロックです。',
-  "This can't be changed without breaking the structure of the document. Name a passage inside one paragraph.":
-    '文書の構造を保ったまま変更できません。1つの段落の中の原文を指定してください。',
   "This can't be opened on this device.": 'この端末では開けません。',
   "This can't be sent.": '送れない内容です。',
   "This channel doesn't exist, or you may not open it.":
@@ -2924,7 +2503,6 @@ export const ja: Words = {
     '開いているサイトがすべて含まれます。送信や支払いなどは、そのときにもう一度聞きます。',
   'This device': 'この端末',
   'this document': 'この文書',
-  'This document is empty.': '空の文書です。',
   'This document is in the trash.': 'ゴミ箱にある文書です。',
   'This document is in the trash.{note}': 'ゴミ箱にある文書です。{note}',
   'This document is no longer the project home.': 'プロジェクトのホームを解除しました。',
@@ -2940,21 +2518,17 @@ export const ja: Words = {
     '登録済みのフォルダーです。一覧を更新してください。',
   'This identifier is already in use.': 'すでに使われている識別子です。',
   'This is done already.': 'これはもう終わっています。',
-  'This is issue {issueKey}.': '課題{issueKey}です。',
   'This is now the active character of the workspace.':
     'このワークスペースのキャラクターに設定しました。',
   'This is only kept in this window.': 'この転送の記録は、このウィンドウにだけ残ります。',
   'This is the first frame.': '最初のフレームです。',
   'This is the last frame.': '最後のフレームです。',
-  'This is the part “{short}”.': '「{short}」の部分です。',
-  'This is what {count} cards say.': '{count}枚のカードで確認した内容です。',
   "This isn't a link.": 'リンクではありません。',
   'this issue': 'この課題',
   'This issue key is taken. Leave it empty and one is made for you.':
     '使用中の課題キーです。空にすると自動で作ります。',
   "This link can't be opened. Check the workspace and your access.":
     'このリンクを開けません。ワークスペースとアクセス権を確認してください。',
-  'This list has {count} {count/issue/issues}.': 'この一覧には課題が{count}件あります。',
   'This may hold what I read in {source}. Put it where others can see it?':
     '{source}で見た内容が含まれているかもしれません。ほかの人にも見える場所に残しますか？',
   'This may hold what I read in {source}. Send it to {room}?':
@@ -2979,12 +2553,9 @@ export const ja: Words = {
   'This project has no such document, or you may not see it.':
     'このプロジェクトに文書がないか、閲覧権限がありません。',
   'This question was already answered.': 'もう答えた質問です。',
-  'This question was already handled.': 'すでに処理した質問です。',
   'This request was already handled.': 'すでに処理された受付です。',
   "This rule doesn't work any more. Click to delete it.":
     'このルールは使えなくなりました。クリックして削除します。',
-  "This seems to contain credentials, so I didn't send it.":
-    '認証情報が含まれているようなので、送りませんでした。',
   'This sends card details': 'カード情報を送ります',
   "This server can't check models.": 'このサーバーではモデルの検査を使えません。',
   'This session has ended.': 'もう終わったセッションです。',
@@ -2994,13 +2565,7 @@ export const ja: Words = {
   'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
     '一度に進められる手順を超えたので止まりました。もう少し小さく分けて頼んでください。',
   'This tool is gone': '今はないツールです',
-  'this week': '今週',
   'This week': '今週',
-  "This week's calendar": '今週の予定',
-  "This work area isn't a Git repository. Choose one with a repository.":
-    'この作業場所はGitリポジトリではありません。リポジトリのある作業場所を選んでください。',
-  'This work is archived.': '保管した作業です。',
-  'This work is finished.': '終わった作業です。',
   'Thought about it overnight': '夜のうちに考えてみました',
   Thread: 'スレッド',
   Threads: 'スレッド',
@@ -3019,7 +2584,6 @@ export const ja: Words = {
   'To dictate with the microphone or use another voice model, connect an Aibo voice worker that runs on this PC.':
     'マイクで書き起こしたり、別の音声モデルを使ったりするときは、このPCで動いているAiboの音声ワーカーをつないでください。',
   'To do': '予定',
-  ' to go on with': '続けられる',
   'To open in this session': 'このセッションで開く資料',
   'to sort it out.': 'を押して整理します。',
   'To the document menu': '文書メニューへ',
@@ -3027,14 +2591,10 @@ export const ja: Words = {
   'To the right': '右に広げる',
   'To-do': 'やること',
   'To-do list': 'やることリスト',
-  today: '今日',
   Today: '今日',
   'Today, {count} {count/thing needs/things need} you': '今日、確認待ち{count}件',
-  "Today's calendar": '今日の予定',
   'Toggle list': '折りたたみリスト',
-  tomorrow: '明日',
   Tomorrow: '明日',
-  "Tomorrow's calendar": '明日の予定',
   'took back what Aibo had done ({summary})': 'Aiboがしたことを元に戻した ({summary})',
   Topic: '話題',
   Transparent: '透明',
@@ -3100,11 +2660,9 @@ export const ja: Words = {
   'Unread first': '未読を先に',
   'Unread only': '未読だけ',
   'Unticked§box': 'チェックなし',
-  'until Sunday next week': '来週の日曜日まで',
   Untitled: '無題',
   'Untitled card': '無題のカード',
   'Untitled document': '無題の文書',
-  'Untitled material': '無題の資料',
   Up: '上へ',
   'Up to {maxRefs} at a time, including what is open.':
     '開いている資料を含めて、一度に{maxRefs}件まで送れます。',
@@ -3123,8 +2681,6 @@ export const ja: Words = {
   'Use a tool of {server}': '{server}のツールを使う',
   "Use a voice port other than the one of Aibo's server.":
     'Aiboのサーバーとは別の音声ポートを使ってください。',
-  'Use a web address without sign-in details or search parameters.':
-    'ログイン情報や検索パラメーターのないウェブアドレスを使ってください。',
   'Use as a template': 'テンプレートにする',
   'Use mine': '自分の変更を適用',
   'Use on your phone': 'スマホで使う',
@@ -3161,8 +2717,6 @@ export const ja: Words = {
   Waiting: '待機',
   'Waiting for {companionName}…': '{companionName}の返事を待っています…',
   'Waiting for a yes': '承認待ち',
-  'Waiting for a yes.': '承認を待っています。',
-  'Waiting for another sign-in step.': '追加の認証を待っています。',
   'Waiting for approval': '承認待ち',
   'Waiting for its first run': '最初の実行を待っています',
   'Waiting for login': '認証待ち',
@@ -3183,12 +2737,11 @@ export const ja: Words = {
   Wed: '水',
   Week: '週間',
   Weight: '文字の太さ',
-  'What I can work out now is how many issues of the project are done, how the due dates stand, and the expenses entered. Which should I check, and when?':
-    '今計算できるのは、プロジェクトの課題の完了率、期限の状況、登録された支出です。どれをいつ確認しましょうか？',
+  'What I may read was changed while I was at work, so I left the answer out.':
+    '作業中に読み取りの許可が変わったので、答えは残しませんでした。',
   'what is chosen': '選んだもの',
   'What it saw': '見たもの',
   'What needs doing?': '何をしますか？',
-  'What should I note down?': '何をメモしましょうか？',
   'What to show': '表示する範囲',
   'What was done so far': 'ここまでにしたこと',
   'What will you do together, and how should it talk?':
@@ -3211,20 +2764,15 @@ export const ja: Words = {
   'Which conversations': '会話の範囲',
   'While working': '作業中だけ',
   White: '白',
-  'Who can see it has changed, or you took too long. Please check again.':
-    '共有範囲が変わったか、確認の時間が過ぎました。もう一度確認してください。',
   'Whole list': 'すべての一覧',
   'Whole list · {count}': 'すべての一覧 · {count}',
   'Why?': 'なぜ？',
   Wide: '広く',
   "Width of Aibo's place": 'Aiboの場所の幅',
   'Width of messages': 'メッセージの幅',
-  'Wiki rooms · read only': 'Wikiの文書室 · 閲覧のみ',
   Window: 'ウィンドウ',
   With: '会話の相手',
   'With archived': '保管済みを含む',
-  "With the Git settings of this repository its state can't be read safely.":
-    'このリポジトリのGit設定では、安全に状態を確認できません。',
   'With thousands separators': '桁区切り',
   'Within 7 days': '7日以内',
   'Words to find': '探す言葉',
@@ -3250,7 +2798,6 @@ export const ja: Words = {
   'Write another draft': '下書きを作り直す',
   'Write in a new document, or spread out a canvas.':
     '新しい文書に書くか、キャンバスを広げてみましょう。',
-  'Write in Markdown.': 'Markdownで書いてください。',
   'Write the first one': '最初のメッセージを書いてみましょう',
   'Write the first reply.': '最初の返信を書いてみましょう。',
   'Write, or type / for commands': '文章を書くか、/ でコマンドを選択',
@@ -3262,12 +2809,10 @@ export const ja: Words = {
   'Written from the material you selected': '選んだ資料をもとに作成',
   'Wrong file key.': 'ファイルキーが正しくありません。',
   Yellow: '黄',
-  Yes: 'はい',
   'Yes, always': 'はい、いつもそうして',
   'Yes, connect': 'はい、接続する',
   'Yes, decline': '却下する',
   'Yes§value': 'はい',
-  yesterday: '昨日',
   Yesterday: '昨日',
   'You are logged in differently now. The events and documents of the other account are hidden.':
     'ログイン状態が変わりました。以前のアカウントの予定と文書を隠しました。',
@@ -3278,24 +2823,15 @@ export const ja: Words = {
   "You aren't allowed to see the messages.": 'メッセージを見る権限がありません。',
   "You aren't allowed to see this document.": 'この文書を見る権限がありません。',
   "You aren't in any project": '参加中のプロジェクトがありません',
-  'You asked for this several times. ': '同じ依頼が繰り返されました。',
   'You can add files up to 32 MB.': 'ファイルは32MBまで追加できます。',
   'You can attach up to 8 at a time.': '一度に8件まで添付できます。',
-  'You can carry on in this document.': 'この文書で続けられます。',
-  'You can carry on in this project.': 'このプロジェクトで続けられます。',
-  'You can carry on in this work area.': 'この作業場所で続けられます。',
-  'You can look at it again here.': 'ここでもう一度見られます。',
   'You can pick this template when you create a document.':
     '新しい文書のオプションで、このテンプレートを使えます。',
-  'You can see it here.': 'ここで見られます。',
-  'You can see the last result.': '最後の結果を確認できます。',
   'You can turn a document into a template from its menu.': '文書メニューからテンプレートにできます。',
   "You can't open it": 'アクセス権なし',
   "You can't see the linked issue.": 'つながった課題を表示できません。',
   "You can't see the original message.": '元のメッセージを表示できません。',
   "You can't see the original reply.": '元の返信を表示できません。',
-  "You didn't allow the original to be shared, so I didn't work with that material.":
-    '原文の共有が許可されていないため、その資料では作業しませんでした。',
   "You don't have access.": '権限がありません。',
   'You follow this issue.': '課題を購読しています。',
   'You left the conversation.': '会話から抜けました。',

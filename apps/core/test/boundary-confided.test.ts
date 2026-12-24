@@ -120,6 +120,50 @@ test('R7: a file only the person can see is shared with an issue after a yes', a
   )
 })
 
+test('R7: what hangs in a private room goes along after a yes, whoever was in there', async (t) => {
+  const { ask, owner, project, origin, base, closed, enter, mate, member } = await setup(t)
+  await owner.api(project + '/issues', 'POST', { title: '계약서' })
+  const form = new FormData()
+  form.set('file', new File(['초안'], '초안.txt'))
+  const sent = await fetch(origin + closed.path.replace(/messages$/, 'attachments'), {
+    method: 'POST',
+    headers: { origin, cookie: owner.cookie },
+    body: form
+  })
+  const { id: file } = await sent.json()
+  await owner.api(closed.path, 'POST', {
+    clientMsgId: randomUUID(),
+    contentMd: '붙임',
+    attachmentIds: [file]
+  })
+  const attach: Step = ['write_issues', { issues: [{ key: 'DR-1', files: [file] }] }]
+  const no = await ask([attach], { reply: 'no' })
+  assert.match(no.asks[0].title!, /비공개 대화에 있던 자료예요: 초안\.txt/)
+  assert.match(no.told, /did not agree that others see it/)
+  const sending: Step = ['send_message', { channel: '협상', text: '다시 올려요', files: [file] }]
+  assert.equal((await ask([sending])).asks.length, 0, 'they have it already')
+  await enter(closed.id, mate.id)
+  assert.equal((await ask([attach])).asks.length, 0)
+  await member()
+  assert.equal((await ask([attach], { reply: 'no' })).asks.length, 1)
+  const [issue] = await owner.api(project + '/issues')
+  assert.equal((await owner.api(base + '/issues/' + issue.id)).attachments.length, 1)
+})
+
+test('R7: an issue made of a private message takes words of it along only after a yes', async (t) => {
+  const { ask, once, closed, owner, project } = await setup(t)
+  const { id } = await closed.send('위약금은 삼백')
+  const make = (fields: object = {}): Step => [
+    'write_issues',
+    { issues: [{ title: '계약 후속', message: id, ...fields }] }
+  ]
+  const told = await ask([read, make({ description: '위약금 삼백 확인' })], { ...once, reply: 'no' })
+  assert.equal(told.asks[0].detail, '계약 후속\n위약금 삼백 확인')
+  assert.deepEqual(await owner.api(project + '/issues'), [])
+  assert.equal((await ask([make()], { said: '“계약 후속” 이슈를 만들어 줘' })).asks.length, 0)
+  assert.equal((await owner.api(project + '/issues'))[0].descriptionMd, '')
+})
+
 test('R7: where nobody else is, nothing is asked', async (t) => {
   const { ask, say, room, owner, project } = await serverLive(t)
   const closed = await room('협상', 'private')

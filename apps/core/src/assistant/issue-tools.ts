@@ -20,7 +20,7 @@ import {
   trashIssue
 } from '../work/plane-trash.ts'
 import type { Detailed } from '../work/plane-details.ts'
-import { issueLink, issueTitle } from './issue-link.ts'
+import { issueLink } from './issue-link.ts'
 import { sharedFile, type Found } from './app-files.ts'
 import type { Observation } from './turn.ts'
 import { fit } from './edit-document.ts'
@@ -292,10 +292,6 @@ export async function writeIssues(
   }
   async function fileId(found: Found) {
     if (found.locked) refuse(found.name + ' holds keys. It stays where it is.')
-    if (found.closed !== undefined)
-      refuse(
-        found.name + ' hangs in a private room. The issue is for everybody, so the user has to add it.'
-      )
     const { id, copied } = await sharedFile(ctx, a, p, found)
     if (copied) newFiles.push(id)
     return id
@@ -377,19 +373,18 @@ export async function writeIssues(
     return patch
   }
 
-  /** The message a new issue comes from. Words of a private room are not carried into it. */
+  /** The message a new issue comes from. Words of a private room do not get into it by themselves. */
   async function source(wish: IssueWish) {
     const row = await message(ctx.db, a, wish.message!).catch(() =>
       refuse('There is no message with the id ' + wish.message + ' that you can see.')
     )
     const room = await getChannel(ctx.db, a, row.channelId)
     if (room.projectId && room.projectId !== p) refuse('That message belongs to another project.')
-    const open = room.kind === 'public'
-    if (!open && (wish.description !== undefined || wish.comment !== undefined))
-      refuse(
-        'That message is from a private room and the issue is for everybody. Give a title only. The user can add the rest.'
-      )
-    return { id: row.id, channel: room.id, content: open ? row.contentMd : undefined }
+    return {
+      id: row.id,
+      channel: room.id,
+      content: room.kind === 'public' ? row.contentMd : undefined
+    }
   }
 
   /** `#1` is the issue of the first wish of this call. */
@@ -593,16 +588,15 @@ export async function writeIssues(
       }
       // An archived issue is in no list, so its line is only its name.
       const row = rows.get(id)
-      const line = row
-        ? issueLine(row, today)
-        : outcome.name + ' ' + scrub((await issue(ctx.db, a, id)).title)
+      const { title } = row ?? (await issue(ctx.db, a, id))
+      const line = row ? issueLine(row, today) : outcome.name + ' ' + scrub(title)
       const what = outcome.added
         ? 'new'
         : outcome.did.length
           ? 'changed: ' + outcome.did.join(', ')
           : 'it was like that'
       lines.push(`${line} (${what})`)
-      links.set(id, issueLink({ id, issueKey: outcome.name }, (await issueTitle(ctx.db, p, id))?.title))
+      links.set(id, issueLink({ id, issueKey: outcome.name }, title))
     }
     const linksOf = (which: Outcome[]) =>
       [...new Set(which.map((d) => d.id!))].flatMap((id) => links.get(id) ?? [])

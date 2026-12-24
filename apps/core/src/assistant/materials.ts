@@ -57,6 +57,3 @@ export async function handedOver(ctx: Context, a: Actor, p: string, ids: string[
   }
   return found
 }
-
-/** What was read for an answer is no longer what is there, or may no longer be read. */
-export class StaleReview extends Error {}

@@ -16,20 +16,15 @@ export const ko: Words = {
   '· ${totalUsd} used': '· 사용액 {totalUsd}달러',
   '· accept request': '· 접수 수락',
   ' · Check files': ' · 파일 확인',
-  '· due {dueDate}': '· {dueDate} 마감',
   '· edit': '· 수정',
   '· limit ${dailylimitusd}': '· 한도 {dailylimitusd}달러',
   '· mentioned you.': '· 나를 멘션했어요.',
   ' · move to the trash': ' 휴지통으로 이동',
   '· new message': '· 새 메시지',
   '· new reply': '· 새 답글',
-  '· no due date': '· 기한 미정',
   '· not in the list': '· 목록에 없음',
   ' · not in this model': ' · 이 모델에 없는 이름이에요',
-  '· only you': '· 나만 보기',
   '· opened it': '· 개설자',
-  '· Orca terminals: {terminalCount}{note}': '· 오르카 터미널 {terminalCount}개{note}',
-  '· project': '· 프로젝트',
   '· read only': '· 읽기 전용',
   '· Reply': '· 답글',
   ' · restore': ' 복원',
@@ -38,7 +33,6 @@ export const ko: Words = {
   "“{title}” won't be guessed again.": '‘{title}’ 다시 짐작하지 않을게요.',
   '“Always” is remembered. You can change it in the model settings.':
     '‘계속’을 고르면 기억해요. 모델 설정에서 바꿀 수 있어요.',
-  '(archived)': '(보관됨)',
   '[hidden]': '[가림]',
   "{agentLabel} · check that it's installed": '{agentLabel} · 설치 확인 필요',
   '{companionName} and me': '나와 {companionName}',
@@ -61,11 +55,6 @@ export const ko: Words = {
     '{issueKey} 삭제됨 · {projectName} 프로젝트 휴지통{note}',
   '{key} key': '{key} 키',
   '{kind} ‘{title}’': '‘{title}’ {kind}',
-  '{label} ({dates})': '{label}({dates})에',
-  '{label}: {total} in all. Nothing from number {start} on.':
-    '{label}는 총 {total}건이에요. {start}번부터는 결과가 없어요.',
-  '{label}: {total}.': '{label}가 {total}건이에요.',
-  '{label}: none.': '{label}가 없어요.',
   '{layouts}': '{layouts} 보기',
   '{layouts} · by {orderNames} · {count} {count/filter/filters}':
     '{layouts} · {orderNames}순 · 조건 {count}개',
@@ -87,14 +76,11 @@ export const ko: Words = {
   '{note} {value}': '{value}를 {note}',
   '{note} copy': '{note} 사본',
   '{note} The rest is on the screen.': '{note} 나머지는 화면에서 확인해 주세요.',
-  '{note} the session “{title}”. Choose material to review or hand me a file.':
-    '“{title}” 세션을 {note} 검토할 자료를 선택하거나 파일을 건네주세요.',
   '{note} Type a model ID or load the list again.':
     '{note} 모델 ID를 직접 입력하거나 목록을 다시 불러오세요.',
   '{note}, open menu': '{note}, 메뉴 열기',
   '{note}Capital letters and digits, starting with a letter, up to 10':
     '{note}영문으로 시작하는 영문 대문자와 숫자 조합, 최대 10자',
-  '{note}Use this rule from now on?': '{note}앞으로 이 규칙을 적용할까요?',
   '{projectName} · requests': '{projectName} · 접수',
   '{range} · arrow keys adjust it': '{range} · 방향키로 조정',
   '{replies} {replies/reply/replies}': '답글 {replies}',
@@ -105,36 +91,25 @@ export const ko: Words = {
   '{size} · ready': '{size} · 준비됨',
   '{size} × {what}': '{what} {size}개',
   '{size} characters': '글 {size}자',
-  '{size} linked {size/issue/issues}.': '연결된 이슈는 {size}건이에요.',
+  '{source} is from a private conversation. Let others see it too?':
+    '비공개 대화에 있던 자료예요: {source}. 다른 사람도 보게 할까요?',
   '{speakers} {speakers/speaker/speakers}': '화자 {speakers}명',
   '{target} · until {date}': '{target} · {date}까지',
   '{target} · until {date} · it can be entered once, on this device.':
     '{target} · {date}까지 · 이 기기에서 한 번만 입력할 수 있어요.',
-  '{text}\nThe model was cut off, so this is as far as I got.':
-    '{text}\n모델 연결이 끊겨 여기까지 확인했어요.',
   '{title}, view larger': '{title}, 크게 보기',
   '{title}?': '{title}, 할까요?',
   "{value} · can't connect": '{value} · 연결할 수 없음',
   '{value} login · {id}': '{value} 로그인 · {id}',
   '{voiceId} · from the package': '{voiceId} · 패키지 설정',
-  '{weekday} {date}': '{date}({weekday})',
-  '{what}: found {count}.{note}': '{what} {count}개를 찾았어요.{note}',
   "{window}For things like sending or deleting I'll ask again.":
     '{window}보내기나 삭제 같은 일은 그때 다시 여쭤볼게요.',
   '@Aibo': '@아이보',
   '@Aibo ': '@아이보 ',
   '@Aibo {body}': '@아이보 {body}',
-  '# Personal review\n\nI looked over the chosen material.\n\n#{body}':
-    '# 개인 검토 보고서\n\n선택한 자료를 검토했어요.\n\n#{body}',
-  '# Questions and to-dos': '# 질문과 할 일',
   '↑ ↓ move · Enter choose · Esc close · J K go through issues':
     '↑ ↓ 이동 · Enter 선택 · Esc 닫기 · J K 이슈 탐색',
   '＋ Add dates': '＋ 일정 추가',
-  '> {note}Taken from material saved on the home. No outside sources were looked up.':
-    '> {note}홈에 저장된 자료의 발췌예요. 외부 출처는 조회하지 않았어요.',
-  '> The list as it was when you asked. Press a number to see the issue as it is now.':
-    '> 요청 당시의 목록이에요. 이슈 번호를 누르면 현재 내용을 확인할 수 있어요.',
-  '| Issue | Title | Status | Due | Priority |': '| 이슈 | 제목 | 상태 | 마감일 | 우선순위 |',
   '⌘/Ctrl + Enter to send': '⌘/Ctrl + Enter로 전송',
   '⌘/Ctrl + L write · ⌘/Ctrl + F search · ↑ in an empty box selects a message · R react · T reply · U unread':
     '⌘/Ctrl + L 작성란 · ⌘/Ctrl + F 대화 검색 · 빈 작성란에서 ↑ 메시지 선택 · R 반응 · T 답글 · U 미확인',
@@ -155,10 +130,7 @@ export const ko: Words = {
     '비공개 대화에서 위임 요청이 도착했어요.',
   'A saved character can be chosen from the list and made active.':
     '저장한 캐릭터는 목록에서 선택하고 활성화할 수 있어요.',
-  'A sign-in code is needed. See the request in the inbox or the briefing on this device.':
-    '인증번호가 필요해요. 이 기기의 받은 편지함이나 브리핑에서 요청을 확인해 주세요.',
   "A sub-issue can't be the parent.": '하위 이슈를 상위 이슈로 지정할 수 없어요.',
-  'A terminal is just being opened in this project.': '이 프로젝트에서 터미널을 여는 중이에요.',
   "A thread that can't be shown": '표시할 수 없는 스레드',
   'A title can have up to 255 characters.': '제목은 255자까지 입력할 수 있어요.',
   'A waiting message clashed with an earlier request. Check the result in the project.':
@@ -208,7 +180,6 @@ export const ko: Words = {
   'Add link§web': '링크 추가',
   'Add Markdown, HTML or text to the document': '본문에 Markdown, HTML 또는 텍스트 추가',
   'Add material only you see': '나만 보는 자료 추가',
-  'Add material to the board': '보드에 자료 추가',
   'Add media': '미디어 추가',
   'Add property': '속성 추가',
   'Add row above': '위에 행 추가',
@@ -226,8 +197,6 @@ export const ko: Words = {
   'Add your first character': '첫 캐릭터 등록',
   'Add: {name}': '{name} 추가',
   'Added a new document to the library.': '새 문서를 문서함에 추가했어요.',
-  'Added a terminal tab on this PC.': '이 PC에 터미널 탭을 추가했어요.',
-  'Added a web tab on this PC.': '이 PC에 웹 탭을 추가했어요.',
   'Added text': '넣은 글',
   'Added the file to the board.': '파일을 보드에 추가했어요.',
   'Added to the apps. You can run it and change its settings there.':
@@ -279,12 +248,9 @@ export const ko: Words = {
   'All§count': '전체',
   Allow: '허용',
   'Allow it under “Today” first.': '‘오늘’에서 먼저 허용해 주세요.',
-  'Allow reading': '읽기 허용',
   'Allow this once': '이번 요청만 허용',
   'Allowed.': '허용했어요.',
-  ' already exists.': ' 이슈가 이미 있어요.',
   'Already handled, or too late.': '이미 처리했거나 시간이 지났어요.',
-  'Also asked for: {subject}': '추가로 요청한 {subject}',
   'Also on your phone, and for what Aibo writes.': '휴대폰과 아이보가 쓰는 글에도 적용돼요.',
   'Also send to the channel': '채널에도 보내기',
   Always: '늘',
@@ -294,28 +260,20 @@ export const ko: Words = {
   'Always fine': '늘 괜찮아요',
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '관리자가 {part}에 pixi.min.js, live2dcubismcore.min.js, pixi-live2d-display-cubism4.min.js를 별도로 설치해요. ZIP에 실행 파일이나 스크립트를 넣지 마세요.',
-  'An answer arrived in {note} work area.': '{note} 작업공간에 답변이 도착했어요.',
   'An answer arrived in {place}.': '{place}에서 답이 왔어요.',
   'An app was updated.': '전역 앱이 업데이트됐어요.',
-  "An archived issue can't be changed. Take it out of the archive first.":
-    '보관한 이슈는 변경할 수 없어요. 먼저 보관을 해제해 주세요.',
-  'An original changed after the review. You can look at the earlier result again.':
-    '검토 뒤 원본이 바뀌었어요. 이전 결과를 다시 확인할 수 있어요.',
   'and {note} more': '외 {note}곳',
   'And§filter': '그리고',
-  another: '다른',
   'Another change was saved first.': '다른 변경이 먼저 저장됐어요.',
   'Another change was saved first. Check what is there now.':
     '다른 변경이 먼저 저장됐어요. 기존 내용을 확인해 주세요.',
   'Another title': '다른 제목',
-  'Answer {labels} from now on?': '앞으로 {labels} 답할까요?',
   'Answer differently': '다르게 답하기',
   'Any time': '전체 기간',
   Approve: '승인',
   'Approved.': '승인했어요.',
   Apps: '전역 앱',
   Arcadia: '아르카디아',
-  'Arcadia has a new morning question.': '아르카디아에 새 아침 질문이 있어요.',
   Archive: '보관',
   'Archive conversation': '대화 보관',
   'Archive§place': '보관함',
@@ -326,7 +284,6 @@ export const ko: Words = {
   'Arrange automatically': '자동으로 배치',
   Artifact: '산출물',
   'As a link': '링크로 보기',
-  'as usual': '평소대로',
   Ascending: '오름차순',
   'Ask {companionName}': '{companionName}에게 요청하기',
   'Ask Aibo': '아이보에게 묻기',
@@ -338,8 +295,6 @@ export const ko: Words = {
   'Asked to make it an app for all projects.': '전역 앱 승격을 요청했어요.',
   'Assign to me': '나에게 할당',
   Assignees: '담당자',
-  'Assignees · {names}': '담당자 · {names}',
-  'Assignees · {note}': '담당자 · {note}',
   'Assignees {note}': '담당자 {note}',
   'At the right': '오른쪽',
   'At the side': '측면',
@@ -361,7 +316,6 @@ export const ko: Words = {
   'Back to issues': '이슈로 돌아가기',
   'Back to the board': '보드로 돌아가기',
   'Back to the canvas': '캔버스로 돌아가기',
-  'Back to the channel': '채널로 돌아가기',
   'Back to the list': '목록으로',
   'Back to the preview': '미리보기로 돌아가기',
   'Back to the stage': '무대로 돌아가기',
@@ -392,7 +346,6 @@ export const ko: Words = {
   'Border colour': '테두리 색',
   Both: '둘 다',
   'Box shadow': '상자 그림자',
-  briefly: '간결하게',
   'Bring forward': '앞으로',
   'Bring in': '가져오기',
   'Bring to front': '맨 앞으로',
@@ -406,9 +359,6 @@ export const ko: Words = {
   'By name': '이름순',
   Calculate: '계산',
   Calendar: '일정',
-  'Calendar {label}: {count}. {dates}': '{label} 일정은 {count}건이에요. {dates}',
-  'Calendar {label}: {count}. Ask again with “the whole calendar {label}”.':
-    '{label} 일정은 {count}건이에요. “{label} 일정 전체”로 다시 확인해 주세요.',
   'Calendar§layout': '달력',
   'Call @Aibo and it joins in': '@아이보로 부르면 함께 이야기해요',
   Callout: '강조 상자',
@@ -416,7 +366,6 @@ export const ko: Words = {
   "Can take dictation · speaking isn't ready": '받아쓰기 가능 · 음성 합성 준비 안 됨',
   "Can't add the file.": '파일을 추가할 수 없어요.',
   "Can't bring in the file.": '파일을 가져올 수 없어요.',
-  "Can't check the Orca connection of this folder.": '이 폴더의 오르카 연결은 확인할 수 없어요.',
   "Can't connect to {names}. Check where it runs and the network.":
     '{names}에 연결할 수 없어요. 실행 위치와 네트워크를 확인하세요.',
   "Can't convert the document.": '문서를 변환할 수 없어요.',
@@ -426,8 +375,6 @@ export const ko: Words = {
   "Can't find the document.": '문서를 찾을 수 없어요.',
   "Can't find the item or the service.": '대상이나 서비스를 찾을 수 없어요.',
   "Can't find the linked message.": '연결된 메시지를 찾을 수 없어요.',
-  "Can't find the shared document. Check the trash of the library.":
-    '공유한 문서를 찾을 수 없어요. 문서함의 휴지통을 확인하세요.',
   "Can't find this result. Check the trash of the home and your access.":
     '이 결과를 찾을 수 없어요. 홈의 휴지통과 접근 권한을 확인하세요.',
   "Can't find what you are replying to.": '답글 대상을 찾을 수 없어요.',
@@ -448,8 +395,6 @@ export const ko: Words = {
   "Can't open the reference.": '참조를 열 수 없어요.',
   "Can't open the working folder. Check where it is.":
     '작업 폴더를 열 수 없어요. 폴더 위치를 확인하세요.',
-  "Can't reach the original. Check where it is and your access.":
-    '원본에 접근할 수 없어요. 자료의 위치와 권한을 확인하세요.',
   "Can't reach the server. Check the address and your connection.":
     '서버와 연결할 수 없어요. 주소와 연결을 확인하세요.',
   "Can't read the document.": '문서를 읽을 수 없어요.',
@@ -478,8 +423,6 @@ export const ko: Words = {
     '이전 지시의 전송 결과를 확인할 수 없어요. 다시 보내기 전에 프로젝트를 확인하세요.',
   "Can't tell whether the earlier one was forwarded. If you change the text, it goes out as a new message.":
     '이전 전달 여부를 확인하지 못했어요. 내용을 바꾸면 새 메시지로 전달돼요.',
-  "Can't tell whether the review was saved. Look at the board and try again.":
-    '검토 결과를 저장했는지 확인하지 못했어요. 보드를 확인하고 다시 시도해 주세요.',
   "Can't use the clipboard. Copy the link yourself.":
     '클립보드에 접근할 수 없어요. 링크를 직접 복사하세요.',
   "Can't use the clipboard. Copy the selected text yourself.":
@@ -490,7 +433,6 @@ export const ko: Words = {
     '마이크를 쓸 수 없어요. 연결과 권한을 확인해 주세요.',
   Cancel: '취소',
   'Cancel attachment': '첨부 취소',
-  'Cancel editing': '편집 취소',
   Cancelled: '취소됨',
   'Cancelled§status': '취소',
   canvas: '캔버스',
@@ -510,7 +452,6 @@ export const ko: Words = {
   'Centre horizontally': '가로 가운데 맞춤',
   'Centre vertically': '세로 가운데 맞춤',
   'Change {issueKey} to {name}': '{issueKey} {name} 상태로 전환',
-  'Change {name} of {issueKey}': '{issueKey} {name} 변경',
   'Change a card on the board': '보드 카드 변경',
   'Change app settings': '전역 앱 설정 변경',
   'Change assignees': '담당자 변경',
@@ -524,7 +465,6 @@ export const ko: Words = {
   'Change shape': '도형 바꾸기',
   'Change start date': '시작일 조정',
   'Change status': '상태 변경',
-  'Change status of {issueKey}': '{issueKey} 상태 변경',
   'Change the active character': '활성 캐릭터 변경',
   'Change the cluster': '클러스터 변경하기',
   'Change the infrastructure': '인프라 변경하기',
@@ -538,9 +478,6 @@ export const ko: Words = {
   'Changed issue {issueKey}.': '{issueKey} 이슈를 바꿨어요.',
   'Changed text': '바꾼 글',
   'Changed the default view.': '기본 보기를 바꿨어요.',
-  'Changed the shared document. You can open the earlier text in its versions.':
-    '공유 문서를 수정했어요. 이전 내용은 버전 기록에서 열 수 있어요.',
-  'Changed.\n{result}': '변경했어요.\n{result}',
   'changed§document': '고쳤어요',
   'changed§issue': '바꿨어요',
   'Changed§memory': '바뀜',
@@ -554,12 +491,9 @@ export const ko: Words = {
   'Character studio': '캐릭터제작소',
   'Character studio§title': '캐릭터 제작소',
   'Check again': '다시 확인',
-  'Check again which text to change and how.': '바꿀 본문과 수정 방법을 다시 확인해 주세요.',
   'Check connection': '연결 확인',
   'Check files': '파일 확인',
   'Check how the embedded document is being edited.': '포함한 문서의 편집 상태를 확인하세요.',
-  'Check it and make it an app to start the scheduled runs.':
-    '내용을 확인하고 전역 앱으로 승격하면 예약 실행이 시작돼요.',
   'Check manifest.json at the top of the ZIP, the model path and the texture files.':
     'ZIP 맨 위의 manifest.json과 모델 경로, 텍스처 파일을 확인하세요.',
   'Check material on Google': 'Google 자료 확인',
@@ -577,8 +511,6 @@ export const ko: Words = {
   'Check the connection and try again.': '연결 상태를 확인하고 다시 시도하세요.',
   'Check the connection to the service.': '서비스 연결을 확인하세요.',
   'Check the costs now': '지금 즉시 비용 점검 실행',
-  'Check the current version of the document before replacing all of its text.':
-    '본문 전체를 바꾸기 전에 현재 문서의 버전을 확인해 주세요.',
   'Check the dates.': '날짜 범위를 확인하세요.',
   'Check the files the model refers to and choose again.':
     '모델이 참조하는 파일을 확인한 뒤 다시 선택하세요.',
@@ -586,22 +518,14 @@ export const ko: Words = {
     '아이보 설치 폴더의 여유 공간을 확인하세요.',
   'Check the Google settings of the server.': '서버의 Google 연결 설정을 확인하세요.',
   'Check the model and the Live2D runtime': '모델과 Live2D 런타임을 확인하세요',
-  'Check the name of the file or its number in the list.': '파일 이름이나 목록의 번호를 확인해 주세요.',
   'Check the name, the moods and the length of the personality.':
     '이름과 감정별 설정, 성격 길이를 확인하세요.',
-  'Check the room, whether it may be read, and the name of the document.':
-    '연결된 문서방과 읽기 허용 여부, 문서 이름을 확인하세요.',
   'Check the saved connection': '저장된 연결 확인',
   'Check the title': '제목 확인',
-  'Check the title and text, and take out any login details.':
-    '제목과 본문을 확인하고 인증 정보는 빼 주세요.',
   'Check the user ID that the other person copied from their account.':
     '상대방의 계정에서 복사한 사용자 ID를 확인하세요.',
-  'Check the working folder on this PC.': '이 PC에서 사용할 수 있는 로컬 작업 폴더를 확인해 주세요.',
-  'Check what this should be done with.': '실행할 대상을 확인해 주세요.',
   'Check what you entered and its form.': '입력값과 형식을 확인하세요.',
   'Check what you entered.': '입력한 정보를 확인하세요.',
-  'Check who sees it': '공유 범위 확인',
   'Check work areas and terminals': '작업공간과 터미널 확인',
   'Check your access to the workspace and try again.':
     '워크스페이스 접근 권한을 확인한 뒤 다시 시도하세요.',
@@ -640,16 +564,9 @@ export const ko: Words = {
   'Choose a terminal tab': '터미널 탭 선택',
   'Choose a voice in the character studio': '캐릭터 제작소에서 목소리 선택',
   'Choose an agent': '에이전트 선택',
-  'Choose an issue or thread of this project that you can read. If a message was moved to an issue, that one must be readable, too.':
-    '이 프로젝트에서 현재 읽을 수 있는 이슈나 스레드를 선택해 주세요. 이슈로 옮긴 메시지도 확인할 수 있어야 해요.',
   'Choose another project key.': '다른 프로젝트 키를 선택하세요.',
-  'Choose between 1 and 24 documents or materials to look at.':
-    '확인할 문서나 자료를 1개에서 24개까지 골라 주세요.',
   'Choose character': '캐릭터 고르기',
   'Choose files, not a folder.': '폴더 대신 파일을 선택하세요.',
-  'Choose just one heading or number.': '소제목이나 번호 중 하나만 골라 주세요.',
-  'Choose just one report to go on reviewing.': '이어서 검토할 보고서를 하나만 골라 주세요.',
-  'Choose just one session to go on with.': '이어갈 세션을 하나만 골라 주세요.',
   'Choose model folder': '모델 폴더 선택',
   'Choose one or make a new one': '고르거나 새로 만드세요',
   'Choose the folder of this project on the PC first.': 'PC에서 이 프로젝트의 폴더를 먼저 골라 주세요.',
@@ -657,13 +574,9 @@ export const ko: Words = {
   'Choose the folder with the .model3.json file of a model you are allowed to use. Aibo copies the files it needs and sets up the character. The original folder stays as it is.':
     '사용 권한이 있는 모델의 .model3.json 파일이 놓인 폴더를 선택하세요. 아이보가 필요한 파일을 복사하고 캐릭터 설정을 만들어요. 원본 폴더는 그대로 유지돼요.',
   'Choose the original issue': '원본 이슈 선택',
-  'Choose the way of answering': '답변 방식 선택',
   'Choose the working folder again.': '작업 폴더를 다시 선택하세요.',
-  'Choose up to 24 materials to review at a time.': '한 번에 검토할 자료를 24개까지 선택해 주세요.',
   'Choose what to compare with': '비교 원본 선택',
   Chose: '고름',
-  'Chose the terminal tab.': '터미널 탭을 선택했어요.',
-  'Chose the web tab that is open.': '열려 있는 웹 탭을 선택했어요.',
   Chosen: '골랐어요',
   clap: '박수 clap',
   'Clean§drawing': '반듯하게',
@@ -707,26 +620,19 @@ export const ko: Words = {
   "Codex CLI is logged in. The model wasn't checked.":
     'Codex CLI 로그인을 확인했어요. 모델은 확인하지 않았어요.',
   coffee: '커피 coffee',
-  'Collected what {count} of them say.': '{count}건에서 확인할 수 있는 내용을 모았어요.',
   Colour: '색상',
   Colours: '색',
   Commands: '명령어',
   'Commands run only after you approve them.': '명령 실행은 승인 후 진행돼요.',
   Comment: '댓글 등록',
-  'Comment · {note} {at}\n{scrub}': '댓글 · {note} {at}\n{scrub}',
   Comments: '댓글',
-  'Comments · none': '댓글 · 없음',
-  'Compare with the latest': '최신본과 비교',
   Confirm: '확인',
-  Confirmed: '승인 완료',
   'Connect a Google account': 'Google 계정 연결',
   "Connect Aibo's brain on the PC first.": 'PC에서 아이보의 두뇌를 먼저 연결해 주세요.',
   'Connect an agent to talk with': '대화할 에이전트 연결하기',
   'Connect an existing folder or Git repository': '기존 폴더 또는 Git 저장소 연결',
   'Connect another phone': '휴대폰 더 연결하기',
   'Connect from your PC': 'PC에서 연결해 주세요',
-  'Connect the Google account again, in the inbox or in the briefing on the phone.':
-    'Google 계정을 다시 연결해 주세요. 받은 편지함이나 모바일 브리핑에서 연결할 수 있어요.',
   'Connect the Google account again, or ask the owner of the document for access.':
     'Google 계정을 다시 연결하거나 문서 소유자에게 열람 권한을 요청하세요.',
   'Connect to another computer': '다른 컴퓨터에 접속하기',
@@ -737,8 +643,6 @@ export const ko: Words = {
     'Google 계정을 연결해 일정과 최근 문서를 확인하세요.',
   Connected: '연결됨',
   'Connected phones': '연결된 휴대폰',
-  'Connected the Orca session to a terminal tab.': '오르카 세션을 터미널 탭에 연결했어요.',
-  'Connected to Orca.': '오르카에 연결돼 있어요.',
   Connecting: '연결 중',
   'Connecting…': '연결 중…',
   'Connection lost': '연결이 끊겼어요',
@@ -751,12 +655,9 @@ export const ko: Words = {
   'Content of the canvas': '캔버스 내용',
   Contents: '목차',
   'Continue here': '이어서 열기',
-  'Continue my edits on the latest': '최신본을 기준으로 내 편집 계속',
   'Continue writing': '이어서 쓰기',
   'Continue?': '계속할까요?',
   'Conversation preferences': '대화 환경설정',
-  'Conversation with a question': '질문이 있는 대화',
-  'Conversation with a question {value}': '질문이 있는 대화 {value}',
   Conversations: '대화',
   "Converting documents isn't supported.": '문서 변환을 지원하지 않아요.',
   Copied: '복사됨',
@@ -816,18 +717,12 @@ export const ko: Words = {
   "Couldn't download the picture.": '이미지를 다운로드하지 못했어요.',
   "Couldn't export the document. Try again once its attachments have opened.":
     '문서 출력에 실패했어요. 첨부가 열린 뒤 다시 시도하세요.',
-  "Couldn't find issue {target} in this project. Check the number and the trash.":
-    '이 프로젝트에서 {target} 이슈를 찾지 못했어요. 번호와 휴지통을 확인해 주세요.',
   "Couldn't find that card on the board.": '보드에서 해당 카드를 찾지 못했어요.',
   "Couldn't find that character. Refresh the list.":
     '등록된 캐릭터를 찾지 못했어요. 목록을 새로고침하세요.',
   "Couldn't find that heading.": '해당 제목을 찾지 못했어요.',
-  "Couldn't find that heading. The contents list shows them all.":
-    '해당 소제목을 찾지 못했어요. 목차에서 확인할 수 있어요.',
   "Couldn't find the folder. Check the connection and refresh.":
     '폴더를 찾지 못했어요. 연결을 확인하고 새로고침하세요.',
-  "Couldn't find the list this goes by. Look at the list again or open the report.":
-    '기준이 될 이슈 목록을 찾지 못했어요. 목록을 다시 보거나 보고서를 열어 주세요.',
   "Couldn't find this project. Check your access and the connection.":
     '이 프로젝트를 찾지 못했어요. 접근 권한과 연결을 확인하세요.',
   "Couldn't finish it. Check your access and the connection.":
@@ -875,15 +770,12 @@ export const ko: Words = {
   "Couldn't reach the agent. Check the connection or edit it yourself below.":
     '에이전트에 연결하지 못했어요. 연결을 확인하거나 아래에서 직접 편집하세요.',
   "Couldn't reach the page": '페이지에 연결하지 못했어요',
-  "Couldn't read the Git state. Check the folder of the work area and that Git is installed.":
-    'Git 상태를 읽지 못했어요. 작업공간 폴더와 Git 설치를 확인해 주세요.',
   "Couldn't read the login of this PC. Open the app again with the system account you first used.":
     '이 PC의 로그인 정보를 읽지 못했어요. 처음 사용한 운영체제 계정으로 앱을 다시 열어 주세요.',
   "Couldn't read the speakers. Check the connection and load them again.":
     '화자 목록을 읽지 못했어요. 연결을 확인하고 다시 불러오세요.',
   "Couldn't record that sending failed. Check it before you reload.":
     '전송 실패 기록을 저장하지 못했어요. 새로고침 전에 확인하세요.',
-  "Couldn't save it. Please choose again.": '저장하지 못했어요. 다시 골라 주세요.',
   "Couldn't save the embedded document. Open the original again in this window to check it.":
     '포함한 문서를 저장하지 못했어요. 이 창에서 원본을 다시 열어 확인하세요.',
   "Couldn't save the home setting. Check the storage space of the browser.":
@@ -921,9 +813,7 @@ export const ko: Words = {
   'Create a private channel': '비공개 채널 만들기',
   'Create a project first.': '먼저 프로젝트를 만드세요.',
   'Create a public channel': '공개 채널 만들기',
-  'Create a shared document in the project': '프로젝트에 공유 문서 만들기',
   'Create account': '계정 만들기',
-  'Create an issue from a conversation': '대화에서 이슈 만들기',
   'Create another': '연속 작성',
   'Create conversation': '대화 만들기',
   'Create document': '문서 만들기',
@@ -940,10 +830,8 @@ export const ko: Words = {
   'Create your first project': '첫 프로젝트를 만들어 보세요',
   created: '만들었어요',
   Created: '생성일',
-  'Created a new shared document in the project.': '프로젝트에 새 공유 문서를 만들었어요.',
   'Created by': '작성자',
   'Created for you': '자동 생성',
-  ' created.': ' 이슈를 만들었어요.',
   'cry tears': '눈물 cry',
   'Ctrl C, stop': 'Ctrl C, 멈추기',
   'Current branch · {branch}': '현재 브랜치 · {branch}',
@@ -998,7 +886,6 @@ export const ko: Words = {
   'Deploy to a service': '서비스에 배포하기',
   Descending: '내림차순',
   Description: '설명',
-  'Details of recent Google Drive files': 'Google Drive 최근 파일 정보',
   'Developer tools': '개발자 도구',
   'Device for the second login step': '2단계 인증 기기',
   Diamond: '마름모',
@@ -1028,8 +915,6 @@ export const ko: Words = {
   'Document editor': '문서 편집기',
   'Document export': '문서 출력',
   'Document menu': '문서 메뉴',
-  'Document name': '문서 이름',
-  'Document name (without .md)': '문서 이름 (.md 제외)',
   'Document title': '문서 제목',
   'Document view': '문서 보기',
   Documents: '문서',
@@ -1058,8 +943,6 @@ export const ko: Words = {
   'Downloading…': '다운로드 중…',
   Draft: '초안',
   'Draft reply': '답글 초안',
-  'Draft text': '초안 본문',
-  'Draft title': '초안 제목',
   Drafts: '초안',
   'Drafts {count}': '초안 {count}',
   'Drag to change the height · double-click to open or fold':
@@ -1074,12 +957,8 @@ export const ko: Words = {
   'Drop to keep it privately in your project': '놓아서 내 프로젝트에 비공개로 저장',
   Dropped: '뺐어요',
   Due: '마감',
-  'Due {date}': '{date} 마감',
-  'Due {note} ({from} – {to})': '{note} 마감 ({from} ~ {to})',
-  'Due {relative} ({date})': '{relative} 마감 ({date})',
   'Due {text}§until': '{text}까지',
   'Due date': '마감일',
-  'Due date · {note}': '마감일 · {note}',
   'Due today': '오늘까지',
   'Due tomorrow': '내일까지',
   'Due yesterday': '어제까지',
@@ -1094,12 +973,10 @@ export const ko: Words = {
   Edit: '편집',
   'Edit description': '설명 편집',
   'Edit document': '문서 편집',
-  'Edit draft': '초안 편집',
   'Edit in place': '포함하여 편집',
   'Edit issue': '이슈 수정',
   'Edit message': '메시지 수정',
   'Edit note': '노트 편집',
-  'Edit private draft': '개인 초안 편집',
   'Edit the description': '설명 고치기',
   'Edit the text of a shared document': '공유 문서 본문 편집',
   'Edit this view': '현재 보기 수정',
@@ -1183,7 +1060,6 @@ export const ko: Words = {
   Finished: '끝남',
   'Finished work': '끝난 작업',
   fire: '불 fire',
-  'First {count} of {total} open issues': '미완료 이슈 {total}건 중 첫 {count}건',
   'First check that the open document is saved.': '먼저 열린 문서의 저장 상태를 확인하세요.',
   'First day shown': '간트 시작일',
   'First project': '첫 프로젝트',
@@ -1220,17 +1096,11 @@ export const ko: Words = {
   'Forwarded a link to the message.': '메시지 링크를 전달했어요.',
   'Forwarding…': '전달 중…',
   Found: '찾은 것',
-  'Found {count} {count/file/files}.': '파일 {count}개를 찾았어요.',
-  'Found {size} {size/question/questions} and {size2} open {size2/to-do/to-dos} in the part I read.':
-    '읽은 부분에서 질문 {size}개와 남은 일 {size2}개를 추렸어요.',
   'Found no installed voice on this PC.': '이 PC에서 설치된 목소리를 찾지 못했어요.',
   'Found no matching model in this folder. Check the .onnx and .onnx.json files.':
     '이 폴더에서 호환되는 모델을 찾지 못했어요. .onnx와 .onnx.json 파일을 확인하세요.',
-  'Found no session in this work area{note}.': '이 작업공간에서 {note}세션을 찾지 못했어요.',
   "Found Python {python}. About 70 MB is downloaded from PyPI into a folder of Aibo's own.":
     'Python {python}을 찾았어요. PyPI에서 약 70MB를 받아 아이보 전용 폴더에 설치해요.',
-  'Found this card.': '이 카드를 찾았어요.',
-  'Found§session': '찾았어요.',
   Frame: '프레임',
   'Frame {number}': '프레임 {number}',
   'Frame settings': '프레임 설정',
@@ -1240,8 +1110,6 @@ export const ko: Words = {
   Fri: '금',
   From: '발신자',
   'From now on too': '앞으로도',
-  'from number {n}': '{n}번부터',
-  'From the text\n{lines}': '본문 발췌\n{lines}',
   'Full figure': '전체 모습',
   'Full screen': '전체 화면',
   Gantt: '간트',
@@ -1251,8 +1119,6 @@ export const ko: Words = {
   'Get Tailscale': 'Tailscale 받기',
   'Getting the address for your phone ready…': '휴대폰에서 열 주소를 준비하고 있어요…',
   'Getting the voice ready…': '음성을 준비하고 있어요…',
-  'Git (without submodules) · staged {staged} · changed {modified} · untracked {untracked} · conflicts {conflicts}':
-    'Git 상태 (하위 모듈 제외) · 스테이징 {staged}개 · 수정 {modified}개 · 미추적 {untracked}개 · 충돌 {conflicts}개',
   'Git worktree': 'Git 워크트리',
   "Give a new character a name that isn't taken.": '새 캐릭터에는 등록된 이름과 다른 이름을 사용하세요.',
   'Give control back': '제어권 반환',
@@ -1270,20 +1136,14 @@ export const ko: Words = {
   'goal target': '목표 target',
   'Google Calendar': 'Google 캘린더',
   'Google Calendar and Drive': 'Google 캘린더 및 Drive',
-  "Google can't be reached now. Try again in a moment.":
-    '지금은 Google에 연결할 수 없어요. 잠시 뒤 다시 확인해 주세요.',
   "Google can't be reached. Try again in a moment.":
     'Google에 연결할 수 없어요. 잠시 후 다시 시도하세요.',
   'Google Drive document': 'Google Drive 문서',
-  "Google isn't set up yet. Once Google OAuth is set on the server, you can connect the account in the inbox.":
-    '아직 Google 연결이 설정되지 않았어요. 서버에 Google OAuth를 설정하면 받은 편지함에서 계정을 연결할 수 있어요.',
   'Got no address from Tailscale.': 'Tailscale에서 주소를 받지 못했어요.',
   'Got no answer': '답을 얻지 못했어요',
   'Got no answer.': '답을 받지 못했어요.',
   'Got no result. Check the network and try again.':
     '확인 결과를 받지 못했어요. 네트워크 연결을 확인하고 다시 시도하세요.',
-  'Got no usable answer from the model. Check the connection in the settings of Aibo.':
-    '모델 응답을 확인하지 못했어요. 아이보 설정에서 연결을 확인해 주세요.',
   Green: '초록',
   Grey: '회색',
   Group: '그룹',
@@ -1318,9 +1178,6 @@ export const ko: Words = {
   'heart love': '하트 heart',
   'Height of {name}': '{name} 높이',
   'hello wave': '인사 wave',
-  'Here are the first {count}.': '우선 {count}개를 보여 드릴게요.',
-  'Here is “{label}”.': '“{label}” 여기 있어요.',
-  'Here is the file on the board. {label}': '보드에서 파일 카드를 보여 드릴게요. {label}',
   hidden: '가림',
   'Hidden content': '숨긴 내용',
   'Hidden from the page': '페이지에서 숨김',
@@ -1341,7 +1198,6 @@ export const ko: Words = {
   Horizontal: '가로형',
   'How “{title}” was researched': '{title} 조사 과정',
   'How {count} {count/memory/memories} connect': '기억 {count}개의 연결',
-  'How it answers': '답변 방식',
   'How it is used': '이렇게 쓰고 있어요',
   'How it was found': '조사 과정',
   'How long': '집중 시간',
@@ -1352,23 +1208,8 @@ export const ko: Words = {
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscale 설정에서 HTTPS 인증서를 켜야 해요.',
   hundred: '백점 hundred',
-  'I already answer that way.': '이미 그 방식으로 답하고 있어요.',
-  "I can't go on with the list of this report. Tell me again what to look for.":
-    '이 보고서의 목록을 이어 볼 수 없어요. 조회할 조건을 다시 알려 주세요.',
-  "I can't preview the text. Look at the card of the file.":
-    '본문을 미리 볼 수 없어요. 파일 카드에서 확인해 주세요.',
-  "I can't tell which issue you mean. Open it or tell me its number.":
-    '어떤 이슈인지 확인할 수 없어요. 이슈를 열거나 번호를 알려 주세요.',
   "I couldn't prepare an answer just now. Mention me again in a moment.":
     '지금은 답변을 준비하지 못했어요. 잠시 후 다시 멘션해 주세요.',
-  "I didn't change the due date. It would be before the start date ({startDate}).":
-    '마감일을 바꾸지 않았어요. 시작일({startDate})보다 이른 날짜예요.',
-  "I didn't copy personal documents, conversations or credentials to the shared board. Send only what may be shared.":
-    '개인 문서나 대화, 인증 정보를 공동 보드에 복사하지 않았어요. 공유할 수 있는 내용만 따로 보내 주세요.',
-  "I didn't post or change anything elsewhere with the material I read. To read more, tell me which part is needed.":
-    '읽은 자료로 다른 곳에 글을 보내거나 변경하지 않았어요. 새 자료를 더 읽으려면 필요한 범위를 알려 주세요.',
-  'I read the material but no model is connected, so nothing was saved.':
-    '자료를 읽었지만 모델에 연결되지 않았어요. 저장하지 않았어요.',
   "I'll do the rest": '내가 할게',
   "I'll wait while you do it yourself": '직접 하시는 동안 기다릴게요',
   'idea bulb': '아이디어 bulb',
@@ -1383,16 +1224,12 @@ export const ko: Words = {
   'Import my own voice model': '내 음성 모델 가져오기',
   'Importing the model': '모델 가져오는 중',
   'In control': '제어 중',
-  'in detail': '자세히',
   'In place': '본문',
   'In progress': '진행 중',
-  'in talks without a project': '프로젝트가 없는 대화에서',
   'In the middle': '중앙 창',
   'In the research “{title}”, dig deeper into “{title2}”.':
     '“{title}” 조사에서 “{title2}” 쪽을 더 파고들어 줘.',
   'In this conversation': '참여자',
-  'in this project': '이 프로젝트에서',
-  'In which project?': '어느 프로젝트에서 할까요?',
   Inbox: '받은 편지함',
   'Indian rupee': '인도 루피',
   'Inline code': '인라인 코드',
@@ -1417,15 +1254,11 @@ export const ko: Words = {
   'Invite members': '멤버 초대',
   'Invite when I send': '전송할 때 초대',
   'Inviting them also shows them what was written before.': '초대하면 이전 기록도 공개돼요.',
-  ' is already “{name}”.': ' 이슈는 이미 “{name}” 상태예요.',
-  ' is already linked to an issue.': ' 이슈에 이미 연결돼 있어요.',
   'Is empty': '비어 있음',
   'Is none of': '다음이 아님',
   'Is not empty': '비어 있지 않음',
   'Is not ticked': '체크 안 함',
   'Is not§filter': '같지 않음',
-  ' is now “{name}”.': ' 상태를 바꿨어요. 이제 “{name}” 상태예요.',
-  ' is now linked as an issue.': ' 이슈로 연결했어요.',
   'Is one of': '다음 중 하나',
   'Is ticked': '체크함',
   'Is§filter': '같음',
@@ -1438,13 +1271,9 @@ export const ko: Words = {
   'Issue title': '이슈 제목',
   Issues: '이슈',
   'Issues done': '이슈 완료율',
-  'Issues: {labels}': '{labels} 이슈',
-  'It already has that value.\n{result}': '이미 같은 값이에요.\n{result}',
   "It becomes a small app that runs by itself when it's time, and lives here.":
     '때마다 알아서 도는 작은 앱으로 만들어 여기에 둘게요.',
   "It can't be forwarded to this conversation any more.": '이 대화에는 더 이상 전달할 수 없어요.',
-  "It can't be saved because its source changed. Look at the recent records and skip this question.":
-    '근거가 달라져 저장할 수 없어요. 최근 기록을 확인하고 이 질문을 넘겨 주세요.',
   "It can't be undone any more.": '이제는 되돌릴 수 없어요.',
   'It changed in the meantime. Please try again.': '그사이 바뀌었어요. 다시 해 주세요.',
   'It clashed with an earlier request. Check the result.':
@@ -1499,7 +1328,6 @@ export const ko: Words = {
   'Kind of activity': '활동 유형',
   Label: '라벨',
   Labels: '라벨',
-  'Labels · {note}': '라벨 · {note}',
   'Labels {note}': '라벨 {note}',
   Language: '언어',
   'Large, horizontal': '큰 가로형',
@@ -1527,7 +1355,6 @@ export const ko: Words = {
   'Leave private conversation · needs a new invitation': '비공개 대화 나가기 · 재초대 필요',
   'Leave the code out of your question.': '인증번호를 제외한 질문을 입력하세요.',
   Left: '왼쪽으로',
-  'Left “{title}” on the board.': '보드에 “{title}” 자료를 남겼어요.',
   'Left a link on the canvas.': '캔버스에 링크를 남겼어요.',
   'Left as it was': '그대로 둠',
   "Left out {skipped} {skipped/file/files} that aren't supported or whose settings can't be read.":
@@ -1552,7 +1379,6 @@ export const ko: Words = {
   'Link to Google Drive': 'Google Drive 링크',
   'Linked document': '문서 참조',
   'Linked documents': '연결된 문서',
-  'Linked issues': '연결된 이슈',
   Links: '링크',
   'Links {count}': '연결 {count}',
   List: '목록',
@@ -1590,21 +1416,11 @@ export const ko: Words = {
   'Look at a web page': '웹 페이지 확인',
   'Look at this': '이거 봐 줘',
   'look eyes': '확인 eyes',
-  'Look first at which terminals this work area has.':
-    '현재 작업공간의 터미널 목록을 먼저 확인해 주세요.',
   'Look for places again': '연결 위치 다시 불러오기',
   'Look for the login request on the chosen device.': '지정한 기기에서 인증 요청을 확인하세요.',
   'Look in the inbox · {label}': '받은 편지함에서 확인하세요 · {label}',
   'Look over the draft. You can change the name, the way of speaking and the moods, or save it as a new character.':
     '초안을 검토하세요. 이름과 말투, 감정 설정을 고치거나 새 캐릭터로 저장할 수 있어요.',
-  'Look over the request and the recent discussion, and sum up the evidence and the next steps.':
-    '요청 사항과 최근 논의를 검토하고 근거와 다음 단계를 정리해 주세요.',
-  'Look up the Git state': 'Git 상태 조회',
-  'Looked again at the changed original.': '바뀐 원본을 다시 확인했어요.',
-  "Looked at {note}{count} {count/message/messages}: {count2} {count2/question/questions}, {files} {files/attachment/attachments}.{note2} The text isn't copied, only linked.":
-    '{note}메시지 {count}개에서 질문 {count2}개와 첨부 {files}개를 확인했어요.{note2} 대화 본문은 따로 복사하지 않고 원문을 연결했어요.',
-  'Looked at the Orca work areas of this PC.': '이 PC의 오르카 작업공간을 확인했어요.',
-  'Looked at the page “{title}” in the browser.': '브라우저에서 “{title}” 페이지를 확인했어요.',
   Looking: '보고 있어요',
   'Looking around': '찾아보기',
   'Looking at Google Drive': '구글 드라이브 보기',
@@ -1623,11 +1439,7 @@ export const ko: Words = {
   Low: '낮음',
   'Lower right': '오른쪽 아래',
   'made {age} ago': '만든 지 {age}',
-  'Made #{name} as a {access} channel.': '#{name} 채널을 {access}로 만들었어요.',
   'Made from the project name': '프로젝트 이름에서 자동 생성',
-  'Made the document “{title}”.': '“{title}” 문서를 만들었어요.',
-  'Made the project “{name}”.': '“{name}” 프로젝트를 만들었어요.',
-  'Made the work area “{name}”.': '“{name}” 작업공간을 만들었어요.',
   Magenta: '자홍',
   Main: '기본',
   'Main menu': '주 메뉴',
@@ -1675,7 +1487,6 @@ export const ko: Words = {
   'Message deleted.': '메시지를 삭제했어요.',
   Messages: '메시지 목록',
   'Mind map': '마인드맵',
-  Mine: '내 담당',
   Minimum: '최솟값',
   'Model {profile} talks with': '{profile}의 대화 모델',
   'Model for conversation · {agentLabel}': '대화 모델 · {agentLabel}',
@@ -1694,7 +1505,6 @@ export const ko: Words = {
   'More places · {note}': '연결 위치 더 보기 · {note}',
   'More reactions': '다른 반응',
   'More tools': '추가 편집 도구',
-  'More with “calendar {label} {more}”.': '“{label} 일정 {more}”로 더 볼 수 있어요.',
   'Morning question': '아침 질문',
   Motion: '모션',
   'Move {issueKey} to the trash': '{issueKey} 휴지통으로 이동',
@@ -1722,8 +1532,6 @@ export const ko: Words = {
   'My work': '내 작업',
   'My workspace': '내 작업실',
   Name: '이름',
-  'Name a passage that occurs only once in the original, exactly as written, spaces included.':
-    '원문에서 한 번만 나오는 부분을 띄어쓰기까지 그대로 지정해 주세요.',
   'Name and personality': '이름과 성격',
   'Name and voice are kept. Expressions and motions can be edited for each model.':
     '이름과 목소리는 유지돼요. 표정과 모션은 모델마다 따로 편집할 수 있어요.',
@@ -1761,28 +1569,19 @@ export const ko: Words = {
   'New tab': '새 탭',
   'New topic': '새 항목',
   'New view': '새 보기',
-  'New work area': '새 작업공간',
   'New§conversation': '새 대화',
   'New§memory': '새로',
   Newest: '최신순',
   Next: '다음',
   'Next issue': '다음 이슈',
   'Next month': '다음 달',
-  'Next on the calendar': '다음 일정',
-  'Next on the calendar.\n{line}': '다음 일정이에요.\n{line}',
-  'next week': '다음 주',
   'Next week': '다음 주',
-  "Next week's calendar": '다음 주 일정',
   'Next week§calendar': '다음 주',
   No: '아니요',
   'No {propNames}': '{propNames} 없음',
   'No access': '권한 없음',
   'No agents installed': '설치된 에이전트 없음',
   'No answer from the PC.': 'PC에서 응답이 없어요.',
-  'No assignee': '담당자 없음',
-  'No changed files in the working tree.': '현재 작업 트리에 변경된 파일이 없어요.',
-  'No changed files in the working tree. (without submodules)':
-    '현재 작업 트리에 변경된 파일이 없어요. (하위 모듈 제외)',
   'No conversation model is saved.': '저장된 대화 모델이 없어요.',
   'No conversations yet': '아직 나눈 대화가 없어요',
   'No conversations yet.': '아직 대화가 없어요.',
@@ -1791,54 +1590,38 @@ export const ko: Words = {
   'No document has a matching title.': '제목이 일치하는 문서가 없어요.',
   'No documents under {filters}.': '{filters}에 문서가 없어요.',
   'No due date': '마감일 없음',
-  'No due date§agenda': '기한 없음',
   'No earlier versions.': '이전 버전이 없어요.',
-  'No folder belongs to this work area.': '현재 작업공간에 연결된 폴더가 없어요.',
   'No frame': '프레임 없음',
   'No group': '그룹 없음',
   'No groups': '그룹 해제',
   'No heading matches.': '일치하는 제목이 없어요.',
-  'No issue fits.': '일치하는 이슈가 없어요.',
   'No issue matches.': '조건에 맞는 이슈가 없어요.',
-  'No issues are left in this project.': '이 프로젝트에 남은 이슈가 없어요.',
   'No issues to count': '집계할 이슈가 없어요',
   'No issues with a due date': '마감일이 있는 이슈가 없어요',
   'No issues yet': '아직 이슈가 없어요',
   'No longer a template.': '템플릿에서 제외했어요.',
   'No longer archived.': '보관을 해제했어요.',
-  'No longer highlighted.': '강조를 마쳤어요.',
   'No longer home': '홈 해제',
   'No longer put off.': '보류를 해제했어요.',
   'No longer the project home': '프로젝트 홈 해제',
   'No matching issues': '찾는 이슈가 없어요',
   'No message matches.': '일치하는 메시지가 없어요.',
   'No messages yet': '아직 메시지가 없어요',
-  'No messages yet.': '아직 메시지가 없어요.',
   'No model is connected. Choose one in the settings of Aibo.':
     '연결된 모델이 없어요. 아이보 설정에서 사용할 모델을 선택해 주세요.',
   'No model is connected. Whoever runs the server has to connect one.':
     '연결된 모델이 없어요. 서버를 관리하는 분이 모델을 연결해야 해요.',
   'No name yet': '이름 미정',
-  'No new questions.': '새 질문이 없어요.',
   'No open issues have a due date.': '마감일이 있는 미해결 이슈가 없어요.',
-  'No Orca is connected to this project.': '현재 프로젝트에 연결된 오르카가 없어요.',
-  'No Orca is connected to this project. Connect the terminal on the host.':
-    '이 프로젝트에 오르카가 연결되지 않았어요. 호스트에서 터미널을 연결해 주세요.',
   'No priority': '우선순위 없음',
   'No project': '프로젝트 없음',
   'No projects yet': '아직 프로젝트가 없어요',
   'No projects.': '프로젝트가 없어요.',
   'No recent documents.': '최근 문서가 없어요.',
-  'No recent Google Drive documents.': '최근 Google Drive 문서가 없어요.',
   'No records yet': '아직 기록이 없어요',
-  'No records yet.': '아직 기록이 없어요.',
   'No requests.': '접수 건이 없어요.',
-  'No result is saved yet.': '아직 저장한 결과가 없어요.',
   'No result matches.': '조건에 맞는 결과가 없어요.',
   'No results': '결과 없음',
-  'No rules saved.': '저장된 규칙이 없어요.',
-  'No session belongs to this report. You can start a new review with it.':
-    '이 보고서와 연결된 세션이 없어요. 이 자료로 새 검토를 시작할 수 있어요.',
   'No shadow': '그림자 없음',
   'No usage data': '정산 자료 없음',
   'No value yet': '아직 값이 없어요',
@@ -1851,8 +1634,6 @@ export const ko: Words = {
   Normal: '보통',
   'Normal§colour': '기본',
   'Not a member': '미가입',
-  'Not all originals of the earlier review can be found. Choose again what to go on with.':
-    '이전에 검토한 원본을 모두 찾을 수 없어요. 이어갈 자료를 다시 선택해 주세요.',
   'Not checked yet.': '아직 확인하지 않았어요.',
   'Not connected': '연결 안 함',
   'Not connected to your PC': 'PC와 연결되지 않았어요',
@@ -1860,10 +1641,8 @@ export const ko: Words = {
   "Not deleted, because a document isn't saved yet.": '저장하지 못한 문서가 있어 삭제하지 않았어요.',
   'Not handled': '미처리',
   'Not here any more: {name}': '이제 없는 항목: {name}',
-  'Not now': '넘기기',
   'Not saved': '저장 실패',
   'Not set': '미지정',
-  'Not set§undecided': '미정',
   'Not started': '시작 전',
   'Not this time': '이번만 거절',
   'Not ticked': '남음',
@@ -1876,20 +1655,16 @@ export const ko: Words = {
   'Note§canvas': '노트',
   Nothing: '없어요',
   'Nothing found': '찾은 것이 없어요',
-  'Nothing found for “{name}”.': '“{name}” 검색 결과가 없어요.',
   'Nothing found here.': '검색한 내용이 없어요.',
   'Nothing found.': '검색 결과가 없어요.',
   'Nothing has changed.': '변경된 내용이 없어요.',
   'Nothing here yet': '아직 놓인 것이 없어요',
   'Nothing in this project': '이 프로젝트에는 없어요',
-  'Nothing is here yet.': '아직 등록된 항목이 없어요.',
   'Nothing is pinned.': '고정된 메시지가 없어요.',
   'Nothing is running on the PC': 'PC에서 돌아가는 일이 없어요',
   'Nothing is waiting for you': '기다리는 일이 없어요',
   'Nothing matches.': '일치하는 항목이 없어요.',
   'Nothing needs you right now': '지금 확인할 건 없어요',
-  'Nothing new starts {note}.': '{note} 새로 시작하는 일정이 없어요.',
-  'Nothing on the calendar {label} ({dates}).': '{label}({dates})에 등록된 일정이 없어요.',
   'Nothing planned.': '예정된 일정이 없어요.',
   'Nothing to choose from.': '선택할 항목이 없어요.',
   'Nothing to show.': '표시할 이슈가 없어요.',
@@ -1905,8 +1680,6 @@ export const ko: Words = {
   'Numbered list': '번호 목록',
   'Numbered list§issue': '번호 매기기 목록',
   Off: '꺼짐',
-  'Off unless you turn it on. Only rooms connected to the server can be read.':
-    '기본값은 꺼짐이에요. 서버에 연결된 문서방만 읽을 수 있어요.',
   'Offline · reconnecting': '오프라인 · 재연결 중',
   OK: '확인',
   'okay ok': '오케이 ok',
@@ -1936,8 +1709,6 @@ export const ko: Words = {
   'Only you': '나만 보기',
   'Only you can see {source} so far. Let others see it too?':
     '지금은 본인만 볼 수 있어요: {source}. 다른 사람도 보게 할까요?',
-  'Only you can see the private draft and the list of its sources.':
-    '개인 초안과 작성 근거 목록은 나만 볼 수 있어요.',
   'Only you see it. {companionName} answers in the thread.':
     '나만 볼 수 있어요. {companionName} 님의 답글은 스레드에 표시돼요.',
   'Only you see it. Aibo answers in the thread.':
@@ -1982,7 +1753,6 @@ export const ko: Words = {
   'Open report': '보고서 열기',
   'Open row': '행 열기',
   'Open settings': '설정 열기',
-  'Open shared document': '공유 문서 열기',
   'Open tabs': '열린 탭',
   'Open terminal': '터미널 열기',
   "Open the character folder in Aibo's settings and put the runtime files into {part} yourself.":
@@ -1994,14 +1764,6 @@ export const ko: Words = {
   'Open the linked issue': '연결된 이슈 열기',
   'Open the memory': '기억 열기',
   'Open the menu of {name}': '{name}의 메뉴 열기',
-  'Open the one channel to send the message to.': '메시지를 보낼 채널을 하나만 열어 주세요.',
-  'Open the one shared document to change, or tell me its exact title in this project.':
-    '수정할 공유 문서 하나를 열거나 같은 프로젝트 안의 정확한 제목을 알려 주세요.',
-  'Open the thread to reply in.': '답글을 보낼 스레드를 열어 주세요.',
-  'Open the thread with the message to link to an issue.':
-    '이슈로 연결할 메시지의 스레드를 열어 주세요.',
-  "Open the thread with the message to move into an issue. I'll link it right there.":
-    '이슈로 옮길 메시지의 스레드를 열어 주세요. 거기서 바로 연결할게요.',
   'Open the workspace': '작업실 열기',
   'Open this document': '이 문서 열기',
   'Open this version as a copy': '이 버전을 사본으로 열기',
@@ -2009,46 +1771,27 @@ export const ko: Words = {
   'Open work area': '작업공간 열기',
   'Open, save': '열기, 저장',
   'Open§state': '열림',
-  'Open§unfinished': '미완료',
-  'Opened as a draft only you see. To share it, check the project in the draft.':
-    '나만 보는 초안으로 열었어요. 공유할 때는 초안에서 프로젝트를 확인해 주세요.',
-  "Opened as a report only you see. With your access the draft can't be edited or shared.":
-    '나만 보는 보고서로 열었어요. 현재 권한으로는 초안을 편집하거나 공유할 수 없어요.',
   'Opened by {nameOf}': '{nameOf} 님이 개설',
-  'Opened it.': '이 항목을 열었어요.',
-  'Opened the document “{title}”.': '“{title}” 문서를 열었어요.',
-  'Opened the file as a tab.': '파일을 탭으로 열었어요.',
-  'Opened the login page. Log in yourself in the tab, then give control back.':
-    '로그인 화면을 열었어요. 탭에서 직접 진행하고 제어권을 반환해 주세요.',
   'Opened the original. The linked place has changed or was deleted.':
     '원문을 열었어요. 연결된 위치가 바뀌었거나 삭제됐어요.',
-  'Opened§session': '열었어요.',
   Opening: '여는 중',
   'Opening it': '열기',
   'Opening the mind map…': '마인드맵을 여는 중…',
   'Options for a new document': '새 문서 옵션',
-  ' or more': ' 이상',
   'Or§filter': '또는',
   Orange: '주황',
-  "Orca and the terminal can't be reached here.": '이 환경에서는 오르카와 터미널에 연결할 수 없어요.',
-  "Orca didn't confirm the result. Look at the list of sessions before opening it again.":
-    '오르카에서 결과를 확인하지 못했어요. 다시 열기 전에 세션 목록을 확인해 주세요.',
   'Orca has to be connected. Pair the device on the server.':
     'Orca 연결이 필요해요. 서버에서 기기를 페어링하세요.',
   Order: '순서',
   'Order of the frames': '프레임 순서',
   'Order on the page': '페이지에서의 순서',
   Original: '원문',
-  'Original conversation': '원래 대화',
-  "Originals of conversations and Drive weren't brought into this session. Choose documents or notes to review.":
-    '이 세션에는 대화와 드라이브 원문을 가져오지 않았어요. 검토할 문서나 메모를 선택해 주세요.',
   'Originals sent to the model': '모델에 보내는 원문',
   'Other ways to install a model': '다른 모델 설치 방법',
   Others: '기타',
   'Over 32 MB.': '32 MB를 초과했어요.',
   'Over 32 MiB': '32 MiB 초과',
   Overdue: '기한 지남',
-  'Overdue (before {today})': '기한 지남 ({today} 이전)',
   Overnight: '밤사이',
   'Overnight {count}': '밤사이 {count}',
   'Own colour': '직접 고른 색',
@@ -2107,10 +1850,7 @@ export const ko: Words = {
   'Please send requests of up to 4,000 characters.': '요청을 4,000자 이내로 나눠서 보내 주세요.',
   'Please take on issue {issueKey}': '{issueKey} 이슈를 맡아 줘',
   'Please try again in a moment.': '잠시 후 다시 시도하세요.',
-  'Point at just one thing. You can open it on the screen or tell me its name.':
-    '대상을 하나만 짚어 주세요. 화면에서 열어 두거나 이름을 알려 주셔도 돼요.',
   'Point the camera at the QR code': '카메라로 QR 비추기',
-  'Possible rule': '규칙 후보',
   Post: '남기기',
   Present: '발표',
   'Presentation settings': '재생 설정',
@@ -2134,14 +1874,9 @@ export const ko: Words = {
   'Previous week': '이전 주',
   Print: '인쇄',
   Priority: '우선순위',
-  'Priority · {priorities}': '우선순위 · {priorities}',
-  'Priority {priorityLabels}': '우선순위 {priorityLabels}',
-  'Priority urgent or high': '우선순위 긴급·높음',
-  private: '비공개',
   Private: '비공개',
   'Private channel': '비공개 채널',
   'Private conversation': '비공개 대화',
-  "Private conversation text wasn't copied.": '비공개 대화 내용은 옮기지 않았어요.',
   'Private DM': '비공개 DM',
   'Private group DM': '비공개 그룹 DM',
   'Process and sources': '과정과 근거',
@@ -2164,10 +1899,8 @@ export const ko: Words = {
   'Property name': '속성 이름',
   'Property settings': '속성 설정',
   'Property type': '속성 유형',
-  public: '공개',
   Public: '공개',
   'Public channel': '공개 채널',
-  'Public thread': '공개 스레드',
   'Publish a package': '패키지 공개하기',
   Purple: '보라',
   'Push or clear container images': '이미지 올리기 또는 정리',
@@ -2185,12 +1918,10 @@ export const ko: Words = {
   'Put off until {snoozedUntil} · {timezone}': '{snoozedUntil}까지 보류 · {timezone}',
   'Put the .onnx file of a Piper model you are allowed to use and its .onnx.json settings file of the same name into one folder. It is only used on this PC.':
     '사용 권한이 있는 Piper 모델의 .onnx 파일과 같은 이름의 .onnx.json 설정 파일을 한 폴더에 준비하세요. 설치한 모델은 이 PC에서만 사용해요.',
-  'Put the details together.': '자세한 내용을 정리했어요.',
   'Put the document back on the board.': '보드에 문서를 복원했어요.',
   'Put together from the issues of this project': '이 프로젝트의 이슈에서 정리',
   'Python 3.10–3.13 for Windows (64-bit) is needed.': 'Windows용 Python 3.10~3.13(64비트)이 필요해요.',
   'QR code to connect': '연결 QR 코드',
-  'Questions to settle': '확인할 질문',
   'Quick actions': '빠른 작업',
   'Quick add': '빠른 추가',
   'Quick add to {prefix}': '{prefix}에 빠른 추가',
@@ -2205,23 +1936,16 @@ export const ko: Words = {
   'Read again': '다시 읽기',
   'Read only': '읽기 전용',
   Reading: '읽기',
-  "Reading private conversations isn't allowed, so nothing was passed on.":
-    '비공개 대화 읽기가 허용되지 않아 내용을 전달하지 않았어요.',
-  'Reading this room is allowed now.': '이 문서방의 읽기를 허용했어요.',
-  'Reading this room is no longer allowed.': '이 문서방의 읽기 허용을 해제했어요.',
   Ready: '준비됨',
   Recent: '최근',
   'Recent documents': '최근 문서',
   'Recent Drive documents': '최근 Drive 문서',
-  'Recent Google Drive documents.\n{files}': '최근 Google Drive 문서예요.\n{files}',
   Reconnect: '다시 연결',
   'Reconnect before you promote it.': '연결을 복구한 후 승격하세요.',
   'Reconnect Google': 'Google 다시 연결',
   'Reconnect to the server': '서버에 다시 연결',
   'Record this version': '현재 버전 기록',
-  Recorded: '기록됨',
   'Recorded this version.': '현재 버전을 기록했어요.',
-  Records: '기록',
   Red: '빨강',
   Redo: '다시 실행',
   'Refer to it on the board': '보드에 참조',
@@ -2270,7 +1994,6 @@ export const ko: Words = {
   'Reopened.': '다시 열었어요.',
   'Replace file': '파일 교체',
   'Replace what is in {called}': '{called}에 있던 글 바꾸기',
-  'Replied in the thread.': '스레드에 답글을 남겼어요.',
   Replies: '답글 목록',
   Reply: '답글',
   'Reply (T)': '답글 (T)',
@@ -2291,19 +2014,12 @@ export const ko: Words = {
   'Restored. {skipped} {skipped/link/links} changed since {skipped/was/were} left out.':
     '복원했어요. 이후 변경된 연결 {skipped}건은 제외했어요.',
   'Results of the work': '산출물 · 작업 결과',
-  Review: '검토 결과',
-  'Review of {label}': '{label} 검토',
-  'Review session': '검토 세션',
-  'Review the chosen material and save it to a personal report':
-    '선택한 자료를 검토해 개인 보고서에 저장',
   Right: '오른쪽으로',
   'Right§letters': '오른쪽',
   rocket: '로켓 rocket',
   Role: '권한',
-  'Room ID': '문서방 ID',
   'Rounded rectangle': '둥근 사각형',
   'Rules it keeps when it talks': '대화할 때 지킬 기준',
-  'Rules you confirmed': '확인한 규칙',
   Run: '실행',
   'Run {called}': '{called} 실행하기',
   'Run {text} in the terminal': '터미널에서 {text} 실행',
@@ -2324,40 +2040,30 @@ export const ko: Words = {
   Sat: '토',
   Save: '저장',
   'Save .md': '.md 저장',
-  'Save a personal draft': '개인 초안 저장',
-  'Save a result only you see': '나만 보는 결과 저장',
   'Save a version of the document': '문서 버전 저장',
   'Save again': '다시 저장',
   'Save and make active': '저장 후 활성 캐릭터로 지정',
   'Save as a new view': '새 보기로 저장',
-  'Save as a rule': '규칙으로 저장',
   'Save as new character': '새 캐릭터로 저장',
   'Save changes': '변경 저장',
   'Save changes§issue': '변경사항 저장',
   'Save details': '정보 저장',
-  'Save draft': '초안 저장',
   'Save moods to a file': '감정 설정 저장',
   'Save quick issue': '빠른 추가 저장',
   'Save settings': '설정 저장',
-  'Save the result to the project': '작업 결과를 프로젝트에 저장',
-  'Save the review session': '위임 검토 세션 저장',
   'Save the state of a view': '뷰 상태 저장',
   'Save to the board as a link card': '보드에 링크 카드로 저장',
   'Save view': '보기 저장',
   Saved: '저장됨',
-  'Saved “{title}” to the board{note}.{tail}': '“{title}”을 {note}보드에 저장했어요.{tail}',
   'Saved as a new character. The original is unchanged.':
     '새 캐릭터로 저장했어요. 원래 캐릭터는 그대로예요.',
-  'Saved as a rule.': '규칙으로 저장했어요.',
   'Saved text': '저장된 내용',
   'Saved the draft on this device.': '이 기기에 초안을 저장했어요.',
   'Saved the link to the board.': '보드에 링크를 저장했어요.',
-  'Saved the review of {label} to a personal report.': '{label} 검토 결과를 개인 보고서에 저장했어요.',
   'Saved the setting for {categories}.': '{categories} 설정을 저장했어요.',
   'Saved the settings on this PC.': '이 PC에 설정을 저장했어요.',
   'Saved to my account on this device.': '이 기기의 내 계정에 저장돼요.',
   'Saved views': '저장된 보기',
-  'Saved your private draft.': '개인 초안을 저장했어요.',
   'Saved: {row}': '저장된 값 · {row}',
   'saved§file': '저장했어요',
   Saving: '저장 중',
@@ -2367,7 +2073,6 @@ export const ko: Words = {
     '포트를 저장하면 제작소에서 화자 목록을 다시 확인해요.',
   'Saving to the original…': '원본에 저장 중…',
   'Saving…': '저장 중…',
-  'Say “show the rest” for more.': '“나머지도 보여 줘”로 이어 볼 수 있어요.',
   'Say something': '말 걸기',
   'Say what tool you need': '필요한 도구를 말해 주세요',
   Scale: '배율',
@@ -2396,14 +2101,11 @@ export const ko: Words = {
   'Search words': '검색어',
   'Search…': '검색…',
   'Searching…': '검색 중…',
-  'See {count} {count/source/sources}': '근거 기록 {count}건 보기',
   'See {title}': '{title} 보기',
   'See all': '전체 보기',
   'See all projects': '모든 프로젝트 보기',
   'See changes': '변경점 보기',
-  'See channel': '채널 보기',
   'See how the session is going and its tabs': '작업 세션의 진행 상태와 연결한 탭 보기',
-  'See issues': '이슈 보기',
   'See message': '메시지 보기',
   'See on the board': '보드에서 보기',
   'See only this project': '현재 프로젝트만 보기',
@@ -2414,7 +2116,6 @@ export const ko: Words = {
   'See reply': '답글 보기',
   'See result': '결과 보기',
   'See session': '세션 보기',
-  'See the calendar in the inbox': '받은 편지함에서 캘린더 보기',
   'See the original in {label}': '{label} 원문 보기',
   'See the original on the home{version}': '홈에서 원본 보기{version}',
   'See unsent replies': '미전송 답글 보기',
@@ -2436,8 +2137,6 @@ export const ko: Words = {
   'Send back in': '들여보내기',
   'Send backward': '뒤로',
   'Send mail': '메일 보내기',
-  'Send me what to sum up, or choose material on the board first.':
-    '정리할 내용을 보내거나 보드에서 자료를 먼저 골라 주세요.',
   'Send only with ⌘/Ctrl + Enter': '⌘/Ctrl + Enter로만 전송',
   'Send question': '질문 전송',
   'Send reply': '답장 보내기',
@@ -2452,14 +2151,12 @@ export const ko: Words = {
   'Send§code': '전송',
   'Sending…': '전송 중…',
   sent: '보냈어요',
-  'Sent the message to the channel.': '채널에 메시지를 보냈어요.',
   Session: '세션',
   'Session agents': '세션 에이전트',
   'Session anchor': '세션 앵커',
   'Session menu': '세션 메뉴',
   'Session name': '세션 이름',
   Sessions: '세션',
-  'Sessions here: {count}': '등록된 세션 {count}개',
   'Sessions waiting for an answer': '답을 기다리는 세션',
   'Set up agents for work': '작업에 쓸 에이전트 설정',
   'Setting it up': '구성하기',
@@ -2467,21 +2164,15 @@ export const ko: Words = {
   'Settings for {name}': '{name} 대화 설정',
   'Settings saved.': '설정을 저장했어요.',
   Shadow: '그림자',
-  'Shall I answer {how} from now on {note}? It applies from the next answer once saved.':
-    '{note} 앞으로 {how} 답할까요? 저장하면 다음 답변부터 적용돼요.',
   "Shall your phone tell you when you're away?": '자리를 비우면 폰으로 알려드릴까요?',
   Shape: '도형',
   Share: '공유',
   'Share and export': '공유 및 내보내기',
-  'Share as a new document': '새 문서로 공유',
-  'Share draft': '초안 공유',
   'Share the original: {category}': '{category} 원문 공유',
   'Share with the project': '프로젝트 구성원과 공유',
   Shared: '공유',
   'Shared from a thread': '스레드에서 공유',
   'Shared views': '공유 보기',
-  'Sharing…': '공유 중…',
-  'Shell tabs: {count}': '아이보 셸 탭 {count}개',
   'Shift + Enter for a new line': 'Shift + Enter로 줄바꿈',
   'Shift+Enter for a new line': 'Shift+Enter로 줄바꿈',
   Shortcuts: '단축키',
@@ -2507,8 +2198,6 @@ export const ko: Words = {
   'Show on the page': '페이지에 표시',
   'Show only {note}{name}': '{note}{name}만 보기',
   'Show smaller': '작게 보기',
-  'Showing {start} to {end} of {total}.': '{total}건 중 {start}번부터 {end}번까지 정리했어요.',
-  'Showing all {total}.': '{total}건을 정리했어요.',
   'Sign in again, then check your change.': '다시 로그인한 후 변경 내용을 확인하세요.',
   'Sign-in code': '인증번호',
   "Sites that don't open here can be opened in another browser.":
@@ -2516,7 +2205,6 @@ export const ko: Words = {
   Size: '크기',
   Skip: '건너뛰기',
   'Skip {name}': '{name} 건너뛰기',
-  'Skipped the question.': '질문을 넘겼어요.',
   'Slide {size}': '슬라이드 {size}',
   'Small, horizontal': '작은 가로형',
   'Small, vertical': '작은 세로형',
@@ -2529,10 +2217,6 @@ export const ko: Words = {
   'Some content is not on the canvas.': '일부 내용은 캔버스에 표시되지 않아요.',
   "Something isn't saved yet. Save the document and try again.":
     '저장하지 못한 내용이 있어요. 문서를 저장한 뒤 다시 시도하세요.',
-  'Something looks like a credential, so I neither saved nor opened it.':
-    '인증값으로 보이는 부분이 있어 저장하거나 열지 않았어요.',
-  "Something looks like a credential, so it wasn't saved to the shared document.":
-    '인증 정보로 보이는 내용이 있어 공유 문서에 저장하지 않았어요.',
   'Something went wrong and it stopped': '문제가 생겨 멈췄어요',
   'Something went wrong in this view.': '이 뷰에서 문제가 생겼어요.',
   'Something with this name already exists. Rename that one, then restore.':
@@ -2549,7 +2233,6 @@ export const ko: Words = {
   Sorting: '정리하는 중',
   'Sound off': '소리 끄기',
   'Sound on': '소리 켜기',
-  'Source changed': '근거 변경',
   'Source code and licences': '소스 코드와 라이선스',
   Sources: '근거',
   'Sources used': '작성 근거',
@@ -2562,24 +2245,17 @@ export const ko: Words = {
   'Split the note': '노트 나누기',
   'Spoken language': '말하는 언어',
   Square: '사각형',
-  'SRT subtitles': 'SRT 자막',
   star: '별 star',
   'Start a session': '세션 시작하기',
   'Start date': '시작일',
   'Start focus': '집중 시작',
   'Start new': '새로 시작',
   'Start of the line': '시작점 모양',
-  'Start with a letter or digit, and use only letters, digits, underscores, dots, colons and hyphens. Up to 128 characters.':
-    '영문이나 숫자로 시작하고 영문, 숫자, 밑줄, 마침표, 콜론, 하이픈만 사용하세요. 최대 128자예요.',
-  'Start work on the board': '보드에서 작업 시작',
   'Starts with': '다음으로 시작',
   Status: '상태',
-  'Status · {note}': '상태 · {note}',
   'Step outside the window': '창 밖으로 나오기',
   'Sticker shadow': '스티커 그림자',
-  'Still to do': '남은 일',
   Stop: '멈추기',
-  'Stop allowing': '허용 해제',
   'Stop following': '구독 해제',
   'Stop following thread': '스레드 구독 해제',
   'Stop here': '그만',
@@ -2600,15 +2276,11 @@ export const ko: Words = {
   'Sub-issues {count}': '하위 이슈 {count}',
   'Sub-issues of {issueKey}': '{issueKey} 하위 이슈',
   Subtitles: '자막',
-  'Subtitles need start and end times. Please send the SRT or VTT text with them.':
-    '자막에 쓸 시작과 종료 시각이 필요해요. SRT나 VTT 본문을 같이 보내 주세요.',
-  'Suggest a way of answering': '답변 방식 제안',
   'Suggested mentions': '멘션 추천',
   Sum: '합계',
   'Sum up the chosen material.': '선택한 자료를 요약해 줘.',
   'Sum up threads': '스레드 정리',
   'Sum up threads, look up issues': '스레드 정리와 이슈 조회',
-  'Summary of material': '자료 정리',
   Sun: '일',
   'Switch board view': '보드 보기 전환',
   'Switch sidebar': '레일 전환',
@@ -2643,11 +2315,6 @@ export const ko: Words = {
   'Tap {part}{part2}': '{part}를 누르고{part2}',
   Tastes: '취향',
   Teal: '청록',
-  'Tell me how often to check: every so many minutes or hours, or daily, on weekdays or on certain days with a time.':
-    '확인할 주기를 알려 주세요. 분이나 시간 간격 또는 매일·평일·요일과 시각을 함께 적을 수 있어요.',
-  'Tell me the address to open now.': '지금 열 주소를 알려 주세요.',
-  "Tell me the name of the project first. I'll set up a folder with it.":
-    '먼저 프로젝트 이름을 알려 주세요. 폴더도 함께 준비할게요.',
   'Telling the session': '세션에 말하기',
   Template: '템플릿',
   Terminal: '터미널',
@@ -2671,17 +2338,7 @@ export const ko: Words = {
   "That didn't work. Check the connection, permissions and what you entered, then try again.":
     '처리하지 못했어요. 연결과 권한, 입력값을 확인하고 다시 시도하세요.',
   "That didn't work. Please try again.": '하지 못했어요. 다시 해 주세요.',
-  'That is already in it.': '이미 반영된 내용이에요.',
-  'That is more material than I can look at once. Narrow it down to what you need.':
-    '한 번에 확인할 수 있는 자료의 범위를 넘었어요. 필요한 부분을 좁혀 주세요.',
-  "That issue can't be opened now. Look in the archive or the trash.":
-    '그 이슈를 지금은 열 수 없어요. 보관함이나 휴지통을 확인해 주세요.',
-  ' that only you see': '나만 보는',
-  ' that started or left a result on {day}': '{day}에 시작하거나 결과를 남긴',
-  'That suggestion was already handled. The way of answering stays as it is.':
-    '이미 처리한 제안이에요. 답변 방식을 바꾸지 않았어요.',
   'That tab was closed.': '대상 탭이 닫혔어요.',
-  'That was the last issue of this list.': '이 목록의 마지막 이슈까지 확인했어요.',
   "That's right": '맞아요',
   "That's wrong": '아니에요',
   'The active character changed. Open the settings again.':
@@ -2689,14 +2346,8 @@ export const ko: Words = {
   "The agent's default": '에이전트 기본값',
   'The approval was declined or has expired.': '승인이 거절되었거나 만료됐어요.',
   "The blocks of the document don't fit together.": '문서의 블록 구조가 올바르지 않아요.',
-  "The browser worker may not open this site, so I didn't.":
-    '브라우저 워커에 허용된 사이트가 아니어서 열지 않았어요.',
   'the canvas': '캔버스',
-  'The changed text is larger than a document may be.': '수정한 본문이 문서 크기 한도를 넘어요.',
-  'The channel #{name} already exists.': '#{name} 채널이 이미 있어요.',
   'The check took too long. Try again in a moment.': '확인 시간이 초과됐어요. 잠시 후 다시 확인하세요.',
-  "The chosen model didn't answer. Check the connection and try again.":
-    '선택한 모델에서 응답을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
   "The chosen model isn't available now. Please choose another one.":
     '고른 모델을 지금 쓸 수 없어요. 다른 모델을 골라 주세요.',
   "The chosen model isn't in the list. Choose another or load the list again.":
@@ -2707,34 +2358,22 @@ export const ko: Words = {
     '클립보드 접근이 차단됐어요. 아래 내용을 선택해 Ctrl+C 또는 ⌘C를 누르세요. 휴대폰에서는 길게 눌러 복사하세요.',
   ' The code is on the screen. ': ' 코드 블록은 화면에서 확인하세요. ',
   'The code was passed on.': '인증번호를 전했어요.',
-  'The connected Orca works only in the main work area.':
-    '연결된 오르카는 기본 작업공간에서만 사용할 수 있어요.',
   "The connection was lost, so I stopped here. Say it again and I'll connect anew.":
     '연결이 끊겨서 여기서 멈췄어요. 다시 말해 주시면 새로 연결할게요.',
-  "The conversation I read isn't the place to send to, so nothing was sent.":
-    '원문을 읽은 대화와 보낼 곳이 달라 전송하지 않았어요.',
   "The conversation wasn't saved, to protect your privacy.":
     '개인정보 보호를 위해 대화 내용을 저장하지 않았어요.',
   'The document changed in the meantime.': '그사이 문서가 바뀌었어요.',
-  'The document changed while I was editing. Look at the latest version again.':
-    '편집하는 동안 문서가 바뀌었어요. 최신 버전을 다시 확인해 주세요.',
   'The document changed. Look at the latest version and try again.':
     '문서가 변경됐어요. 최신 내용을 확인한 뒤 다시 시도하세요.',
-  "The document I read isn't the one to change, so nothing was saved.":
-    '읽었던 문서와 수정 대상이 달라 저장하지 않았어요.',
   'The document is too long for one picture. Print it instead.':
     '한 장의 이미지로 만들기에는 문서가 너무 커요. 인쇄를 사용하세요.',
   'The document or an attachment is over the limit. Keep it as a file or make it smaller.':
     '문서나 첨부가 저장 한도를 넘었어요. 파일로 보관하거나 크기를 줄이세요.',
   'The draft changed in another window.': '다른 창에서 초안이 변경됐어요.',
-  'The draft changed. Cancel and check again.': '초안이 바뀌었어요. 취소한 뒤 다시 확인하세요.',
-  'The draft changed. Look at the latest version.': '초안이 바뀌었어요. 최신 내용을 확인하세요.',
   "The draft had an expression or motion this model doesn't have, so the old moods were kept. You can choose them below.":
     '제안한 표정이나 모션이 이 모델에 없어 기존 감정 설정을 유지했어요. 아래에서 직접 고를 수 있어요.',
   'The draft had the wrong format. Your text is still here, so try asking again.':
     '초안 형식이 맞지 않아요. 입력을 유지했으니 다시 요청해 보세요.',
-  'The draft was changed somewhere else. Your edits are still here.':
-    '다른 곳에서 초안이 바뀌었어요. 내 편집은 그대로 남아 있어요.',
   "The due date can't be before the start date.": '마감일은 시작일보다 빠를 수 없어요.',
   'The edit history of the document differs.': '문서의 편집 기록이 달라요.',
   'The edit history of the document is incomplete.': '문서의 편집 기록이 불완전해요.',
@@ -2742,36 +2381,24 @@ export const ko: Words = {
   'The file or text is too large.': '파일이나 내용이 너무 커요.',
   'The files and settings are fine. The Piper engine is needed to install and play the model.':
     '파일과 설정을 확인했어요. 모델을 설치하고 재생하려면 Piper 엔진이 필요해요.',
-  'The first {count2} of the {count} chosen.': '선택한 {count}건 중 앞의 {count2}건이에요.',
   'The first account of this PC can set this.': '이 PC의 최초 계정에서 설정할 수 있어요.',
   'The folder it is based on has to be a Git repository with a commit.':
     '기준 폴더에 커밋이 있는 Git 저장소가 필요해요.',
   "The folder was moved or can't be opened.": '폴더가 이동되었거나 열 수 없어요.',
   'The frame is on the page now.': '페이지에 프레임을 추가했어요.',
-  'The Git state can be read only in local work areas of this PC.':
-    '이 PC의 로컬 작업공간에서만 Git 상태를 확인할 수 있어요.',
   'The group is on the page now.': '페이지에 그룹을 추가했어요.',
   "The installed agent doesn't list the chosen model. Choose a model again.":
     '선택한 모델이 설치된 에이전트의 목록에 없어요. 모델을 다시 선택하세요.',
-  'The issue changed in the meantime, so nothing was saved. Look at it as it is now.':
-    '그사이 이슈가 바뀌어 저장하지 않았어요. 현재 내용을 확인해 주세요.',
-  'the latest ': '최근 ',
   'The link and your words are visible in the conversation that gets them. Only people who can open the original conversation see the original.':
     '원본 링크와 덧붙인 말은 받는 대화에 공개돼요. 원문은 원래 대화에 접근할 수 있는 사람만 볼 수 있어요.',
   'The link is shown as a card.': '링크를 카드로 보여 줘요.',
-  'The list changed, so I started again from the first one.':
-    '목록이 바뀌어 첫 항목부터 다시 확인했어요.',
   'The list of models is empty.': '모델 목록이 비어 있어요.',
   'The list of models is empty. Check that {names} is logged in, then load it again.':
     '모델 목록이 비어 있어요. {names}에 로그인했는지 확인한 뒤 다시 불러와 주세요.',
   'The login of my model has run out. The settings say how to log in again.':
     '제 모델의 로그인이 풀렸어요. 설정에서 다시 로그인하는 방법을 볼 수 있어요.',
-  "The material or the session changed during the review, so the result wasn't saved. Look at the material as it is now.":
-    '검토 중에 자료나 세션이 바뀌어 결과를 저장하지 않았어요. 현재 자료를 확인해 주세요.',
   "The message was sent, but the work couldn't be handed over.":
     '메시지를 전송했지만 위임하지 못했어요.',
-  'The messages needed from the private channel or thread you asked about':
-    '요청하신 비공개 채널이나 스레드에서 필요한 메시지',
   'The model files are over the size limit.': '모델의 파일 크기가 설치 한도를 넘어요.',
   'The model has no such expression or motion. Choose from the list or ask for a new draft.':
     '모델에 없는 표정이나 모션이에요. 목록에서 다시 선택하거나 초안을 다시 요청하세요.',
@@ -2780,19 +2407,12 @@ export const ko: Words = {
   "The model of this server isn't available. Please tell whoever runs the server.":
     '이 서버의 모델을 쓸 수 없어요. 서버를 관리하는 분께 알려 주세요.',
   'The model refers to too many files.': '모델에 연결된 파일이 너무 많아요.',
-  'The model returned no report. Tell me more about what to review.':
-    '모델에서 보고서 본문을 받지 못했어요. 검토할 내용을 더 알려 주세요.',
   "The model's allowance is used up until {time}. Sorting goes on by itself then.":
     '{time}까지 모델 사용량을 다 썼어요. 그 뒤에 알아서 이어서 정리해요.',
   "The model's own answer · no web search": '모델 답변 · 외부 검색 없음',
   'The note is hidden from the page now.': '페이지에서 노트를 숨겼어요.',
   'The note is on the page now.': '페이지에 노트를 표시했어요.',
-  'The Orca session was made, but there is no room for more tabs. Close one and choose the session from the list.':
-    '오르카 세션은 생성됐지만 탭이 가득 찼어요. 탭을 닫은 뒤 목록에서 세션을 선택해 주세요.',
   "The original isn't in this document any more.": '이 문서에서 원본을 찾을 수 없어요.',
-  'The original or your access changed during the review, so nothing was saved. Please check again.':
-    '검토 중 원본이나 접근 권한이 바뀌어 저장하지 않았어요. 다시 확인해 주세요.',
-  'The other {note} are on the board.': '나머지 {note}건은 보드에서 볼 수 있어요.',
   'The paragraph for the attachment was gone, so it went to the nearest place in the original document.':
     '첨부할 문단이 사라져 원본 문서에서 가장 가까운 곳에 넣었어요.',
   'The paragraph for the attachment was gone, so it went to the nearest place in this document.':
@@ -2801,36 +2421,21 @@ export const ko: Words = {
     'PC에서 말을 받아쓸 수 없어요. 키보드의 마이크를 써 주세요.',
   'The phone shows you how.': '방법은 휴대폰 화면에 나와요.',
   'the picture': '그림',
-  "The private original wasn't passed on. {text}": '비공개 원문은 전달하지 않았어요. {text}',
   "The project {projectName} doesn't take requests.":
     '{projectName} 프로젝트에서 접수를 사용하지 않아요.',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     '프로젝트 홈과 문서는 공유해요. 파일과 탭, 세션은 여기서 따로 관리해요.',
-  "The report isn't on the home. Look in the trash of the library.":
-    '찾는 보고서가 홈에 없어요. 문서함의 휴지통을 확인해 주세요.',
   'The request has expired.': '요청이 만료됐어요.',
   'The request to connect ran out, or you are signed in on another device.':
     '연결 요청이 만료되었거나 로그인한 기기가 달라요.',
-  'The result is ready.': '결과가 준비됐어요.',
   "The safeguard that checks commands before they run isn't working, so I stopped.":
     '명령을 실행하기 전에 확인하는 장치가 동작하지 않아 멈췄어요.',
-  'The server has no address for a browser worker. You can open the web yourself in the + menu of the tabs.':
-    '서버에 브라우저 워커용 주소가 등록되어 있지 않아요. 탭의 + 메뉴에서 웹을 직접 열 수 있어요.',
   'The server needs to be set up for Google.': '서버에 Google 연결 설정이 필요해요.',
   "The session of this request can't be opened any more.": '이 요청의 세션을 더 이상 열 수 없어요.',
   'The settings were changed somewhere else. Save as a new character, or undo your edits and start again.':
     '다른 곳에서 설정을 변경했어요. 새 캐릭터로 저장하거나 편집을 되돌리고 다시 시작하세요.',
-  "The state of a repository with a split index can't be read without writing.":
-    '분할 인덱스를 사용하는 저장소는 읽기 전용으로 상태를 확인할 수 없어요.',
   'the tab “{title}”': '‘{title}’ 탭',
-  'The terminal changed or ended. Look at the list again.':
-    '터미널이 바뀌었거나 종료됐어요. 목록을 다시 확인해 주세요.',
   'The terminal changed. Look at the list again.': '터미널이 바뀌었어요. 목록을 다시 확인해 주세요.',
-  "The terminal of this work area isn't connected.": '이 작업공간의 터미널이 연결되어 있지 않아요.',
-  'The text of your own material you asked about, or details of Drive files':
-    '요청하신 개인 자료의 본문 또는 Drive 파일 정보',
-  'The title and text below are copied into the project {project}. Everyone in the workspace {workspace}, guests included, can see it.':
-    '{project} 프로젝트에 아래 제목과 본문을 복사해요. {workspace} 워크스페이스의 게스트를 포함한 모든 구성원이 볼 수 있어요.',
   'The title was changed somewhere else too. The text is merged.':
     '다른 곳에서도 제목을 수정했어요. 본문은 함께 반영돼요.',
   'The trash is empty.': '휴지통이 비어 있어요.',
@@ -2840,7 +2445,6 @@ export const ko: Words = {
     '지금은 제 모델의 사용 한도를 다 썼어요. 한도가 풀릴 때까지 기다리거나 다른 모델을 골라 주세요.',
   'The usage limit of my model is reached until {when}. Another model can take over meanwhile.':
     '제 모델의 사용 한도를 다 썼어요. {when}에 다시 풀리고, 그전에는 다른 모델로 바꾸면 이어서 할 수 있어요.',
-  'the usual way': '기본 방식으로',
   "The voice service isn't ready. Conversation and expressions work without a voice.":
     '음성 서비스가 준비되지 않았어요. 음성 없이도 대화와 표정 설정을 사용할 수 있어요.',
   'The window ‘{cut}’.': '‘{cut}’ 창이에요.',
@@ -2854,36 +2458,18 @@ export const ko: Words = {
     '선택할 수 있는 화자가 없어요. 음성 모델을 준비하고 목록을 새로고침하세요.',
   'There are other changes · drop mine and see the latest':
     '다른 변경이 있어요 · 내 편집을 버리고 최신 내용 보기',
-  'There are several files. Choose a number from the list.':
-    '파일이 여러 개예요. 목록에서 번호를 골라 주세요.',
-  'There are several terminals. Which one shall I open?':
-    '터미널이 여러 개예요. 몇 번째 터미널을 열까요?',
   'There is no agent where it should run.': '선택한 실행 위치에 에이전트가 없어요.',
-  'There is no file I can look at now. Choose one on the board or attach it here.':
-    '지금 확인할 수 있는 파일이 없어요. 보드에서 파일을 선택하거나 대화에 첨부해 주세요.',
-  'There is no material to look at in this project.': '이 프로젝트에서 확인할 자료가 없어요.',
-  "There is no room for more tabs in the project. Close one you don't use first.":
-    '프로젝트의 탭이 가득 찼어요. 사용하지 않는 탭을 먼저 닫아 주세요.',
-  "There is no room for more tabs. Close one you don't use and ask again.":
-    '탭이 가득 찼어요. 사용하지 않는 탭을 닫고 다시 요청해 주세요.',
   'There is no room for more. Remove a file first.': '첨부할 자리가 없어요. 파일을 제거해 주세요.',
   'There is no such function.': '없는 기능이에요.',
-  'There is no text to read. Send me the original to review.':
-    '읽을 수 있는 본문이 없어요. 검토할 원문을 보내 주세요.',
   'There is nobody else in the workspace.': '다른 워크스페이스 멤버가 없어요.',
   'There is nothing to bring in.': '가져올 내용이 없어요.',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     '이 탭에 임시 보관할 공간이 부족해요. 저장 전까지 창을 열어 두세요.',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
     '응답이 너무 오래 없어서 멈췄어요. 다시 말해 주시면 이어서 할게요.',
-  'There was no text, so I only looked at the title.': '본문이 없어 제목만 확인했어요.',
   'There was nothing new to keep.': '새로 남길 내용이 없었어요.',
-  "There was nothing to put into the draft, so it wasn't saved.":
-    '개인 초안에 넣을 내용이 없어 저장하지 않았어요.',
   'There were other changes, so the latest board was loaded. Please try again.':
     '다른 변경이 있어 최신 보드를 불러왔어요. 다시 시도하세요.',
-  'These are the first {limit} of {count} files. Tell me a name or a number.':
-    '파일 {count}개 중 처음 {limit}개예요. 파일 이름이나 번호를 알려 주세요.',
   Thickness: '굵기',
   'Things to manage': '관리 항목',
   'think thinking': '생각 thinking',
@@ -2891,12 +2477,8 @@ export const ko: Words = {
   'Thinking about it': '생각하고 있어요',
   "This address can't be opened": '열 수 없는 주소예요',
   "This address can't be opened.": '열 수 없는 주소예요.',
-  "This address can't be opened. Send one ordinary outside HTTP or HTTPS address without credentials or a query.":
-    '이 주소는 열 수 없어요. 인증 정보와 쿼리가 없는 일반 HTTP 또는 HTTPS 외부 주소 하나를 보내 주세요.',
   "This address isn't allowed.": '허용되지 않은 주소예요.',
   "This block isn't supported.": '지원하지 않는 블록이에요.',
-  "This can't be changed without breaking the structure of the document. Name a passage inside one paragraph.":
-    '문서 구조를 그대로 유지하며 바꿀 수 없어요. 한 문단 안의 원문을 지정해 주세요.',
   "This can't be opened on this device.": '이 기기에서는 열 수 없어요.',
   "This can't be sent.": '보낼 수 없는 내용이에요.',
   "This channel doesn't exist, or you may not open it.": '채널을 찾을 수 없거나 접근 권한이 없어요.',
@@ -2908,7 +2490,6 @@ export const ko: Words = {
     '열려 있는 사이트가 모두 포함돼요. 보내기나 결제 같은 일은 그때 다시 여쭤볼게요.',
   'This device': '현재 기기',
   'this document': '이 문서',
-  'This document is empty.': '빈 문서예요.',
   'This document is in the trash.': '휴지통에 있는 문서예요.',
   'This document is in the trash.{note}': '휴지통에 있는 문서예요.{note}',
   'This document is no longer the project home.': '프로젝트 홈을 해제했어요.',
@@ -2923,20 +2504,16 @@ export const ko: Words = {
   'This folder is already registered. Refresh the list.': '등록된 폴더예요. 목록을 새로고침하세요.',
   'This identifier is already in use.': '이미 사용 중인 식별자예요.',
   'This is done already.': '이미 끝난 일이에요.',
-  'This is issue {issueKey}.': '{issueKey} 이슈예요.',
   'This is now the active character of the workspace.': '이 워크스페이스의 활성 캐릭터로 지정했어요.',
   'This is only kept in this window.': '이 전달 기록은 이 창에서만 보관돼요.',
   'This is the first frame.': '첫 프레임이에요.',
   'This is the last frame.': '마지막 프레임이에요.',
-  'This is the part “{short}”.': '“{short}” 부분이에요.',
-  'This is what {count} cards say.': '{count}개 카드에서 확인한 내용이에요.',
   "This isn't a link.": '링크 주소가 아니에요.',
   'this issue': '이',
   'This issue key is taken. Leave it empty and one is made for you.':
     '이미 사용 중인 이슈 키예요. 키를 비우면 자동으로 생성해요.',
   "This link can't be opened. Check the workspace and your access.":
     '이 링크를 열 수 없어요. 워크스페이스와 접근 권한을 확인하세요.',
-  'This list has {count} {count/issue/issues}.': '이 목록에는 이슈가 {count}건 있어요.',
   'This may hold what I read in {source}. Put it where others can see it?':
     '{source}에서 본 내용이 들어 있을 수 있어요. 다른 사람도 보는 곳에 남길까요?',
   'This may hold what I read in {source}. Send it to {room}?':
@@ -2961,12 +2538,9 @@ export const ko: Words = {
   'This project has no such document, or you may not see it.':
     '이 프로젝트에 문서가 없거나 열람 권한이 없어요.',
   'This question was already answered.': '이미 답한 질문이에요.',
-  'This question was already handled.': '이미 처리한 질문이에요.',
   'This request was already handled.': '이미 처리된 접수 건이에요.',
   "This rule doesn't work any more. Click to delete it.":
     '이제 쓸 수 없는 규칙이에요. 눌러서 삭제하세요.',
-  "This seems to contain credentials, so I didn't send it.":
-    '인증 정보가 포함된 것 같아 보내지 않았어요.',
   'This sends card details': '카드 정보를 보내요',
   "This server can't check models.": '이 서버에서는 모델 검사를 사용할 수 없어요.',
   'This session has ended.': '이미 끝난 세션이에요.',
@@ -2976,13 +2550,7 @@ export const ko: Words = {
   'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.':
     '한 번에 할 수 있는 단계를 넘어서 멈췄어요. 조금 더 작게 나눠서 부탁해 주세요.',
   'This tool is gone': '지금은 없는 도구예요',
-  'this week': '이번 주',
   'This week': '이번 주',
-  "This week's calendar": '이번 주 일정',
-  "This work area isn't a Git repository. Choose one with a repository.":
-    '이 작업공간은 Git 저장소가 아니에요. 저장소가 있는 작업공간을 선택해 주세요.',
-  'This work is archived.': '보관한 작업이에요.',
-  'This work is finished.': '마친 작업이에요.',
   'Thought about it overnight': '밤사이 생각해 봤어요',
   Thread: '스레드',
   Threads: '스레드',
@@ -3000,7 +2568,6 @@ export const ko: Words = {
   'To dictate with the microphone or use another voice model, connect an Aibo voice worker that runs on this PC.':
     '마이크로 받아쓰거나 다른 음성 모델을 쓸 때 이 PC에서 실행 중인 아이보 음성 워커를 연결하세요.',
   'To do': '예정',
-  ' to go on with': '이어갈',
   'To open in this session': '이 세션에서 열 자료',
   'to sort it out.': '을 눌러 정리하세요.',
   'To the document menu': '문서 메뉴로',
@@ -3008,14 +2575,10 @@ export const ko: Words = {
   'To the right': '오른쪽으로 펼치기',
   'To-do': '할 일',
   'To-do list': '할 일 목록',
-  today: '오늘',
   Today: '오늘',
   'Today, {count} {count/thing needs/things need} you': '오늘, 확인할 것 {count}개',
-  "Today's calendar": '오늘 일정',
   'Toggle list': '접는 목록',
-  tomorrow: '내일',
   Tomorrow: '내일',
-  "Tomorrow's calendar": '내일 일정',
   'took back what Aibo had done ({summary})': '아이보가 한 일을 되돌림 ({summary})',
   Topic: '주제',
   Transparent: '투명',
@@ -3080,11 +2643,9 @@ export const ko: Words = {
   'Unread first': '미확인 우선',
   'Unread only': '미확인만',
   'Unticked§box': '체크 안 함',
-  'until Sunday next week': '다음 주 일요일까지',
   Untitled: '제목 없음',
   'Untitled card': '제목 없는 카드',
   'Untitled document': '제목 없는 문서',
-  'Untitled material': '제목 없는 자료',
   Up: '위로',
   'Up to {maxRefs} at a time, including what is open.':
     '열린 자료를 포함해 {maxRefs}개까지 한 번에 보낼 수 있어요.',
@@ -3102,8 +2663,6 @@ export const ko: Words = {
   'Use “{note}”': '‘{note}’ 사용',
   'Use a tool of {server}': '{server} 도구 쓰기',
   "Use a voice port other than the one of Aibo's server.": '아이보 서버와 다른 음성 포트를 사용하세요.',
-  'Use a web address without sign-in details or search parameters.':
-    '로그인 정보나 검색 매개변수가 없는 웹 주소를 사용해 주세요.',
   'Use as a template': '템플릿으로 지정',
   'Use mine': '내 변경 적용',
   'Use on your phone': '휴대폰에서 쓰기',
@@ -3140,8 +2699,6 @@ export const ko: Words = {
   Waiting: '대기',
   'Waiting for {companionName}…': '{companionName} 응답 대기 중…',
   'Waiting for a yes': '승인 대기',
-  'Waiting for a yes.': '승인을 기다리고 있어요.',
-  'Waiting for another sign-in step.': '추가 인증을 기다리고 있어요.',
   'Waiting for approval': '승인 대기',
   'Waiting for its first run': '첫 예약 실행 대기 중',
   'Waiting for login': '인증 대기',
@@ -3162,12 +2719,11 @@ export const ko: Words = {
   Wed: '수',
   Week: '주간',
   Weight: '글자 굵기',
-  'What I can work out now is how many issues of the project are done, how the due dates stand, and the expenses entered. Which should I check, and when?':
-    '지금 계산할 수 있는 값은 프로젝트의 이슈 완료율, 마감 현황, 등록된 지출 내역이에요. 어떤 값을 언제 확인할까요?',
+  'What I may read was changed while I was at work, so I left the answer out.':
+    '일하는 동안 읽기 허용이 바뀌어서 답을 남기지 않았어요.',
   'what is chosen': '고른 것',
   'What it saw': '본 것',
   'What needs doing?': '무엇을 할까요?',
-  'What should I note down?': '어떤 내용을 메모할까요?',
   'What to show': '보는 범위',
   'What was done so far': '지금까지 한 일',
   'What will you do together, and how should it talk?':
@@ -3189,20 +2745,15 @@ export const ko: Words = {
   'Which conversations': '대화 범위',
   'While working': '일할 때',
   White: '흰색',
-  'Who can see it has changed, or you took too long. Please check again.':
-    '공유 범위가 바뀌었거나 확인 시간이 지났어요. 다시 확인하세요.',
   'Whole list': '전체 목록',
   'Whole list · {count}': '전체 목록 · {count}',
   'Why?': '왜요?',
   Wide: '넓게',
   "Width of Aibo's place": '아이보 자리 너비',
   'Width of messages': '메시지 너비',
-  'Wiki rooms · read only': '위키 문서방 · 읽기 전용',
   Window: '창',
   With: '대화 상대',
   'With archived': '보관 포함',
-  "With the Git settings of this repository its state can't be read safely.":
-    '이 저장소의 Git 설정으로는 안전하게 상태를 조회할 수 없어요.',
   'With thousands separators': '천 단위 구분',
   'Within 7 days': '7일 이내',
   'Words to find': '찾을 말',
@@ -3227,7 +2778,6 @@ export const ko: Words = {
   'Write a draft': '초안 만들기',
   'Write another draft': '초안 다시 만들기',
   'Write in a new document, or spread out a canvas.': '새 문서에서 글을 쓰거나 캔버스를 펼쳐 보세요.',
-  'Write in Markdown.': '마크다운으로 작성하세요.',
   'Write the first one': '첫 메시지를 남겨 보세요',
   'Write the first reply.': '첫 답글을 남겨 보세요.',
   'Write, or type / for commands': '글을 쓰거나 / 를 눌러 명령을 선택하세요',
@@ -3239,12 +2789,10 @@ export const ko: Words = {
   'Written from the material you selected': '선택한 자료를 바탕으로 작성',
   'Wrong file key.': '잘못된 파일 키예요.',
   Yellow: '노랑',
-  Yes: '네',
   'Yes, always': '네, 늘 그렇게',
   'Yes, connect': '네, 연결하기',
   'Yes, decline': '거절 확인',
   'Yes§value': '예',
-  yesterday: '어제',
   Yesterday: '어제',
   'You are logged in differently now. The events and documents of the other account are hidden.':
     '로그인 상태가 변경됐어요. 이전 계정의 일정과 문서를 숨겼어요.',
@@ -3255,23 +2803,14 @@ export const ko: Words = {
   "You aren't allowed to see the messages.": '메시지를 볼 권한이 없어요.',
   "You aren't allowed to see this document.": '문서를 볼 권한이 없어요.',
   "You aren't in any project": '참여 중인 프로젝트가 없어요',
-  'You asked for this several times. ': '같은 요청이 반복됐어요. ',
   'You can add files up to 32 MB.': '파일은 32MB까지 추가할 수 있어요.',
   'You can attach up to 8 at a time.': '한 번에 8개까지 첨부할 수 있어요.',
-  'You can carry on in this document.': '이 문서에서 이어갈 수 있어요.',
-  'You can carry on in this project.': '이 프로젝트에서 이어갈 수 있어요.',
-  'You can carry on in this work area.': '이 작업공간에서 이어갈 수 있어요.',
-  'You can look at it again here.': '여기에서 다시 볼 수 있어요.',
   'You can pick this template when you create a document.': '새 문서 옵션에서 이 템플릿을 쓸 수 있어요.',
-  'You can see it here.': '여기에서 볼 수 있어요.',
-  'You can see the last result.': '마지막 결과를 확인할 수 있어요.',
   'You can turn a document into a template from its menu.': '문서 메뉴에서 템플릿으로 지정할 수 있어요.',
   "You can't open it": '접근 권한 없음',
   "You can't see the linked issue.": '연결된 이슈를 볼 수 없어요.',
   "You can't see the original message.": '원본 메시지를 볼 수 없어요.',
   "You can't see the original reply.": '원래 답글을 볼 수 없어요.',
-  "You didn't allow the original to be shared, so I didn't work with that material.":
-    '원문 공유를 허용하지 않아 그 자료로 작업하지 않았어요.',
   "You don't have access.": '권한이 없어요.',
   'You follow this issue.': '이슈를 구독해요.',
   'You left the conversation.': '대화에서 나왔어요.',
