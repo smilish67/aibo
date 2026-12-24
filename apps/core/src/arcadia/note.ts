@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
 import { tr } from '@aibo/words'
@@ -79,6 +80,12 @@ export const linksIn = (body: string) => [
 ]
 const line = (value: string) => value.replace(/[\r\n]+/g, ' ').trim()
 
+/** Of the words the app wrote into a page, so that a change made in an editor shows. Spacing, line
+ * ends and the spelling of letters may differ from one editor to the next. */
+function printOf(body: string, when = '') {
+  const words = [body, when].map((text) => text.normalize('NFC').replace(/\s+/g, ' ').trim())
+  return 'p' + createHash('sha256').update(JSON.stringify(words)).digest('hex').slice(0, 12)
+}
 export function encode(m: Memory) {
   return [
     '---',
@@ -91,6 +98,7 @@ export function encode(m: Memory) {
     ...(m.skill ? ['skill: ' + line(m.skill)] : []),
     'created: ' + m.created,
     'updated: ' + m.updated,
+    'print: ' + printOf(m.body, m.when && line(m.when).slice(0, 80)),
     'confirmed: ' + m.confirmed,
     ...(m.guess ? ['guess: true'] : []),
     ...(m.checked ? ['checked: true'] : []),
@@ -128,18 +136,22 @@ export function decode(title: string, text: string, modified: string): Memory {
     const value = fields.get(key)
     return value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : modified
   }
+  const when = fields.get('when')?.slice(0, 80) || undefined
+  const print = fields.get('print')
+  // Written or changed by hand, it is the person's own.
+  const own = match ? !!print && print !== printOf(body, when) : !!body
   return {
     id: Id.safeParse(fields.get('id')).data ?? title,
     title,
     kind: Kind.safeParse(fields.get('kind')).data ?? 'fact',
     project: fields.get('project') || undefined,
     projectId: Id.safeParse(fields.get('projectId')).data,
-    when: fields.get('when')?.slice(0, 80) || undefined,
+    when,
     skill: fields.get('skill') || undefined,
     created: time('created'),
     updated: time('updated'),
-    confirmed: fields.get('confirmed') === 'true',
-    guess: fields.get('guess') === 'true',
+    confirmed: own || fields.get('confirmed') === 'true',
+    guess: !own && fields.get('guess') === 'true',
     checked: fields.get('checked') === 'true',
     seen,
     body,
