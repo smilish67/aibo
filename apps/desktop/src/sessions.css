@@ -57,11 +57,62 @@
   background: none;
   color: var(--warn);
 }
-.desktop .ws-row:is(:hover, :focus-within) > button:first-child:not(:last-child) {
+.desktop .ws-row:not([data-kept]):is(:hover, :focus-within) > button:first-child:not(:last-child) {
   padding-right: 28px;
 }
-.ws-row:is(:hover, :focus-within) :is(small, em) {
+.ws-row:not([data-kept]):is(:hover, :focus-within) :is(small, em) {
   display: none;
+}
+/* The key is there to be pressed, so the button that closes has a place of its own beside it. */
+.desktop .ws-row[data-kept] {
+  padding-right: 23px;
+}
+/* With more at its end the row stands closer together, so that the title keeps its room. */
+.desktop .ws-row[data-kept] > button:first-child {
+  gap: 5px;
+  padding-right: 2px;
+}
+.ws-row[data-kept] .ws-icon {
+  margin-right: 3px;
+}
+.ws-row[data-kept] .ws-close {
+  right: 2px;
+}
+.ws-row em,
+.ws-row small {
+  flex: none;
+}
+.ws-row .ws-copy,
+.ws-at .ws-copy {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  opacity: 1;
+}
+.ws-row[data-rest] .ws-copy {
+  opacity: 1;
+}
+.ws-row .ws-copy[data-waits],
+.ws-at .ws-copy[data-waits] {
+  color: var(--ink);
+  stroke-width: 2.75;
+}
+.desktop .ws-key {
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 3px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+.desktop .ws-key:hover {
+  color: var(--ink);
+  background: var(--fill-hover);
 }
 .desktop .ws-row > button[aria-current='true'] {
   color: var(--ink);
@@ -213,4 +264,55 @@
 }
 .d-mini .ws-row > button:first-child {
   padding: 5px;
+}
+
+/* Who is at an issue, in its row and under its title. */
+.ws-marks {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.desktop .ws-marks button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+/* The marks begin where the title does. */
+.ws-at {
+  margin-inline: -8px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+.desktop .ws-at button {
+  justify-content: flex-start;
+  gap: 9px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+}
+.desktop :is(.ws-marks, .ws-at) button:hover {
+  background: var(--fill);
+}
+.ws-at small {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ws-at [data-rest] {
+  color: var(--muted);
+}
+:is(.ws-marks, .ws-at) [data-rest] :is(.d-agent, .ws-icon > svg) {
+  opacity: 0.5;
 }

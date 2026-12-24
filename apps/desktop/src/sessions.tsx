@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -8,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { ChevronRight, Smartphone, X } from 'lucide-react'
+import { ChevronRight, GitBranch, Smartphone, X } from 'lucide-react'
 import { doing, post, projectPath, RequestError, workspacePath } from '@aibo/client'
 import { TabSpace, type AgentChoice } from '@aibo/protocol'
 import { locale, tr } from '@aibo/words'
@@ -38,6 +39,11 @@ export type Session = {
   alive: boolean
   open: boolean
   by?: 'aibo' | 'phone'
+  /** The issue it works on. */
+  issue?: { id: string; key: string }
+  /** It works in a copy of the project that is its own. `waits`: something in there is not in the
+   * project yet. */
+  copy?: { branch: string; waits?: true }
   /** Someone looks at it on their phone right now. */
   phone?: boolean
   /** A terminal without an agent, which its tab shows. */
@@ -65,6 +71,8 @@ type Store = {
   rename: (session: Session, name: string | null) => void
   end: (session: Session) => void
   putAway: (session: Session) => void
+  /** Brings what it made in its copy into the project. */
+  bring: (session: Session) => void
 }
 const none: Session[] = []
 /** Whether the page can be seen. */
@@ -86,10 +94,19 @@ const Sessions = createContext<Store>({
   takeOut() {},
   rename() {},
   end() {},
-  putAway() {}
+  putAway() {},
+  bring() {}
 })
 export const useSessions = () => useContext(Sessions)
 export const useSession = (id?: string) => useSessions().all.find((s) => s.id === id)
+
+function askToSettle({ title }: Session) {
+  const detail = tr(
+    'Bring the work of the session “{title}” into the project and settle what is in the way.',
+    { title }
+  )
+  window.dispatchEvent(new CustomEvent('aibo:say', { detail }))
+}
 
 /** Tells the desk that shows this session to close its tab. */
 export type CloseTab = { slot: string; id: string; done?: boolean }
@@ -174,10 +191,50 @@ export function SessionStore({
     }, 1500)
     return () => clearTimeout(timer)
   }, [news, project, area, again, hear])
+  // Words for Aibo about a session go into the conversation of its project. Where another one is on
+  // screen, they wait until that one has come forward.
+  const here = useRef(place)
+  here.current = place
+  const waiting = useRef<Session>(undefined)
+  const handOver = useCallback(
+    (s: Session) => {
+      const at = here.current
+      if (at?.project === s.projectId && at.area === s.areaId) return askToSettle(s)
+      waiting.current = s
+      open(s)
+    },
+    [open]
+  )
+  useEffect(() => {
+    const s = waiting.current
+    if (!s || project === undefined) return
+    waiting.current = undefined
+    if (s.projectId === project && s.areaId === area) askToSettle(s)
+  }, [project, area])
   const store = useMemo<Store>(() => {
     const change = (id: string, body: object) =>
       client.request(path + '/' + encodeURIComponent(id), updated('PATCH', body)).then(reload)
     const say = (work: Promise<unknown>) => void work.catch((e) => notify(failure(e)))
+    async function bring(s: Session) {
+      const copy = path + '/' + encodeURIComponent(s.id) + '/bring'
+      try {
+        const { files } = await client.request<{ files: string[] }>(copy, post({}))
+        reload()
+        if (!files.length) return notify(tr('There is nothing to bring into the project.'))
+        const count = files.length
+        notify(tr('{count} {count/file is/files are} in the project now.', { count }), () =>
+          say(
+            client.request(copy, { method: 'DELETE' }).then(() => {
+              reload()
+              notify(tr('Undone.'))
+            })
+          )
+        )
+      } catch (e) {
+        const inTheWay = e instanceof RequestError && e.code.startsWith('merge_')
+        notify(failure(e), inTheWay ? () => handOver(s) : undefined, tr('Leave it to Aibo'))
+      }
+    }
     async function closeTab({ id, projectId, areaId }: Session) {
       const detail: CloseTab = { slot: scopeKey(projectId, areaId), id }
       window.dispatchEvent(new CustomEvent('aibo:close-tab', { detail }))
@@ -200,6 +257,7 @@ export function SessionStore({
       open,
       takeOut,
       rename: (s, name) => say(change(s.id, { name })),
+      bring: (s) => void bring(s),
       end: (s) =>
         say(
           (async () => {
@@ -218,7 +276,7 @@ export function SessionStore({
           )
         )
     }
-  }, [client, path, list, all, ready, current, open, takeOut, reload, notify, workspace.id])
+  }, [client, path, list, all, ready, current, open, takeOut, reload, notify, workspace.id, handOver])
   return <Sessions.Provider value={store}>{children}</Sessions.Provider>
 }
 
@@ -250,12 +308,35 @@ function since(iso: string) {
   return at.toLocaleDateString(locale(), { month: 'long', day: 'numeric' })
 }
 
+const copyWords = ({ branch, waits }: NonNullable<Session['copy']>) =>
+  waits
+    ? tr('Something in its copy is not in the project yet')
+    : tr('Works in a copy of its own ({branch})', { branch })
+function CopySign({ copy }: { copy: NonNullable<Session['copy']> }) {
+  const words = copyWords(copy)
+  return (
+    <GitBranch className="ws-copy" data-waits={copy.waits} role="img" aria-label={words}>
+      <title>{words}</title>
+    </GitBranch>
+  )
+}
+
 function Row({ session: s, past, mini }: { session: Session; past?: boolean; mini?: boolean }) {
-  const { current, open, takeOut, rename, end, putAway } = useSessions()
+  const { current, open, takeOut, rename, end, putAway, bring } = useSessions()
+  const host = useHost()
   const [editing, edit] = useState(false)
   const [menu, show] = useState<{ x: number; y: number }>()
   const label = doing(s)
   const input = useRef<HTMLInputElement>(null)
+  const issue = mini ? undefined : s.issue
+  const copy = mini ? undefined : s.copy
+  const openIssue = () => host.open('issue', s.issue!.id)
+  // The key leaves no room for the time beside it, which the tooltip keeps.
+  const time = past ? since(s.changedAt) : undefined
+  const working = s.alive && s.state === 'working'
+  const acts: [string, () => void][] = []
+  if (s.copy?.waits && !working) acts.push([tr('Bring into the project'), () => bring(s)])
+  if (s.issue) acts.push([tr('Open {key}', { key: s.issue.key }), openIssue])
   if (editing)
     return (
       <input
@@ -284,6 +365,7 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
       className="ws-row"
       data-state={s.state}
       data-rest={!s.alive || undefined}
+      data-kept={!!(issue || copy) || undefined}
       data-testid="session"
       onContextMenu={(e) => {
         e.preventDefault()
@@ -296,8 +378,8 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
       }}
     >
       <button
-        title={[s.title, label, s.say].filter(Boolean).join('\n')}
-        aria-label={[s.title, label].filter(Boolean).join(' · ')}
+        title={[s.title, label, s.say, issue && time].filter(Boolean).join('\n')}
+        aria-label={[s.title, label, copy && copyWords(copy)].filter(Boolean).join(' · ')}
         aria-current={current === s.id || undefined}
         onClick={() => open(s)}
       >
@@ -310,10 +392,21 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
                 <title>{tr('On the phone now')}</title>
               </Smartphone>
             )}
-            {past ? <small>{since(s.changedAt)}</small> : s.state === 'blocked' && <em>{label}</em>}
+            {past ? !issue && <small>{time}</small> : s.state === 'blocked' && <em>{label}</em>}
+            {copy && <CopySign copy={copy} />}
           </>
         )}
       </button>
+      {issue && (
+        <button
+          className="ws-key"
+          title={tr('Open {key}', { key: issue.key })}
+          aria-label={tr('Open {key}', { key: issue.key })}
+          onClick={openIssue}
+        >
+          {issue.key}
+        </button>
+      )}
       {!mini && (
         <button
           className="ws-close"
@@ -329,6 +422,7 @@ function Row({ session: s, past, mini }: { session: Session; past?: boolean; min
           {...menu}
           close={() => show(undefined)}
           rows={[
+            ...acts,
             [tr('Take out onto the canvas'), () => takeOut(s)],
             [tr('Rename'), () => edit(true)],
             past ? [tr('Remove from the list'), () => putAway(s)] : [tr('End session'), () => end(s)]
@@ -395,4 +489,45 @@ export function ProjectMark({ project }: { project: string }) {
   const mine = list.filter((s) => s.projectId === project && s.alive)
   const state = (['blocked', 'error', 'done'] as const).find((v) => mine.some((s) => s.state === v))
   return state ? <i className="ws-dot" data-state={state} /> : null
+}
+
+/** Who is at an issue. In a list the marks of those who are at it now or left something waiting,
+ * in the opened issue a line for each who is or was. */
+export function AtWork({ issue, brief }: { issue: string; brief?: boolean }) {
+  const { list, open } = useSessions()
+  const all = list.filter((s) => s.issue?.id === issue)
+  const shown = brief
+    ? all.filter((s) => s.alive || s.copy?.waits).slice(0, 3)
+    : [
+        ...all.filter((s) => s.alive),
+        ...all.filter((s) => !s.alive).sort((a, b) => b.changedAt.localeCompare(a.changedAt))
+      ].slice(0, 5)
+  if (!shown.length) return null
+  return (
+    <div className={brief ? 'ws-marks' : 'ws-at'} role="group" aria-label={tr('Sessions')}>
+      {shown.map((s) => {
+        const state = s.alive ? doing(s) : since(s.changedAt)
+        const words = [s.title, state, s.copy?.waits && copyWords(s.copy)].filter(Boolean).join(' · ')
+        return (
+          <button
+            key={s.id}
+            type="button"
+            title={words}
+            aria-label={words}
+            data-rest={!s.alive || undefined}
+            onClick={() => open(s)}
+          >
+            <SessionIcon session={s} />
+            {!brief && (
+              <>
+                <span className="d-truncate">{s.title}</span>
+                {s.copy?.waits && <CopySign copy={s.copy} />}
+                <small>{state}</small>
+              </>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
 }

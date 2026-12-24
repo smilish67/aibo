@@ -47,7 +47,8 @@ export type Host = ShellProps & {
   setSubjectProject: (id?: string) => void
   writable: boolean
   root: string
-  notify: (s: string, undo?: () => void) => void
+  /** A notice, with a button where something can be done about it: Undo unless named otherwise. */
+  notify: (s: string, act?: () => void, label?: string) => void
   run: (f: () => Promise<unknown>, success?: string) => void
   go: (s: Section, id?: string, channelId?: string) => void
   open: NonNullable<WorkViewProps['onOpen']>
@@ -111,6 +112,14 @@ export function failure(e: unknown) {
       key_taken: tr('This issue key is taken. Leave it empty and one is made for you.'),
       undo_unavailable: tr("It can't be undone any more."),
       undo_incomplete: tr('Later changes were left as they are.§pc'),
+      session_without_copy: tr('This session has no copy of its own.'),
+      session_working: tr('The session is still working. Try again when it has stopped.'),
+      merge_unfinished: tr('Not everything in the copy is committed yet.'),
+      merge_conflict: tr('The project changed in the same places in the meantime.'),
+      merge_in_the_way: tr('You have changes in these files that are not committed.'),
+      merge_other_branch: tr('The project folder is on another branch now.'),
+      merge_failed: tr("The work couldn't be brought in."),
+      merge_gone: tr('The work is not in the project any more.'),
       duplicate_prefix: tr('Choose another project key.')
     }
     return (

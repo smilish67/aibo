@@ -1,5 +1,5 @@
 import { MemoryRoom } from './memory'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   CalendarDays,
   Check,
@@ -30,6 +30,7 @@ import {
 } from './shared'
 import { replaceLink } from './links'
 import { NothingScheduled, Scheduled, useScheduled } from './scheduled'
+import { AtWork } from './sessions'
 import './global.css'
 
 type RequestItem = { id: string; projectId?: string; label: string; expiresAt: string }
@@ -163,6 +164,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     ) => void
     onFocusChange: typeof onFocusChange
     onSubjectProjectChange: typeof h.setSubjectProject
+    atWork: (issueId: string, brief?: boolean) => ReactNode
   } = {
     client: h.client,
     workspaceId: h.workspace.id,
@@ -171,6 +173,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     focusId: route.id,
     onFocusChange,
     onSubjectProjectChange: h.setSubjectProject,
+    atWork: (issueId, brief) => <AtWork issue={issueId} brief={brief} />,
     onOpen: (...args) => {
       if (live.current) h.open(...args)
     },
