@@ -646,6 +646,7 @@ docs/ux/system-voice.md
 docs/ux/terminal.md
 docs/ux/upstream.md
 docs/ux/verification.md
+docs/ux/views.md
 docs/ux/workflow.md
 docs/verification.md
 package-lock.json

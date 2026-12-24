@@ -18,7 +18,7 @@ Aibo is a place to work in, where the character you chose looks at the same mate
 | A short question, a small change    | Nothing                                                                                                                                      | The earlier talk                     |
 | Research                            | A map that grows branch by branch and folds into one document at the end                                                                     | **How it was found** in the document |
 | A decision, a summary, a comparison | One document. The conclusion comes first, then the evidence with links. When the same work goes on, it is changed and no second one is made. | That document                        |
-| Something you have to see or touch  | A view made the way you described it, with the present values of the project. Say it again and it changes.                                   | That view                            |
+| Something you have to see or touch  | A view made the way you described it, with the present values of the project. Say it again and it changes. See [views](views.md).            | That view                            |
 | Terminals and agents                | Nothing. They live in the list on the left. Use **Take out onto the canvas** only when you want a window.                                    | The sessions on the left             |
 
 Aibo doesn't rewrite sentences that you changed. From what you delete, shorten or keep it learns your taste: [Arcadia](../arcadia.md).

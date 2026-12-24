@@ -19,44 +19,34 @@ A view is a small page of HTML with inline style and script. It runs closed off:
 
 The page starts with the look of the app and with parts for everything ordinary. Use them: what you don't have to write, they don't have to wait for, and it looks as if it had always been here. What the idea needs beyond that you draw yourself, freely, with HTML, CSS, SVG or canvas.
 
-```html
+```
 <script>
-  const { h, show, day, days, when, timeline } = aibo
-  show(async () => {
-    const late = (await aibo.data('issues')).filter((i) => i.stage !== 'completed' && days(i.due) < 0)
-    return h(
-      'section',
-      h('header', h('h2', 'Late'), h('small', late.length)),
-      h(
-        '.rows',
-        late.map((i) =>
-          h(
-            'button',
-            { onclick: () => aibo.open({ issue: i.id }) },
-            h('.main', h('b', i.title), h('small', i.assignee)),
-            h('span.end.red', when(i.due))
-          )
-        )
-      )
-    )
-  })
+const { h, show, days, when } = aibo
+show(async () => {
+  const late = (await aibo.data('issues')).filter((i) => i.stage !== 'completed' && days(i.due) < 0)
+  return h('section',
+    h('header', h('h2', 'Late'), h('small', late.length)),
+    h('.rows', late.map((i) =>
+      h('button', { onclick: () => aibo.open({ issue: i.id }) },
+        h('.main', h('b', i.title), h('small', i.assignee)),
+        h('span.end.red', when(i.due))))))
+})
 </script>
 ```
 
-- `h('tag.class.class', {onclick, style, '--n': 2, …}, …children)` makes an element, also in SVG. Text goes in as text. Lists are spread, `null` and `false` left out. Without a tag it is a `div`.
+- `h('tag.class.class', {onclick, style, '--n': 2, …}, …children)` makes an element, also in SVG. Text goes in as text, lists are spread, `null` and `false` left out. Without a tag it is a `div`.
 - `show(draw)` puts what `draw` returns on the page, one element or a list, and draws again whenever the project changes. It gives you a function to draw again after your own changes. What somebody is typing stays.
 - `day(date)` → “Sat, Dec 26”, `when(date)` → “in 2 days” or “3 days ago”, both in the language of the app. `days(date)` → 2, or -3 when it is past.
 - `timeline(rows, {marks})` draws time along an axis with today in it. A row is `{title, note, to, class, onclick}`, with `from` as well it is a bar. A mark is `{day, to, title, class}`, for days off and the like. Give the rows in the order they should stand in.
 
-| Class                                                                        | What it is                                                                                                                                    |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `section`, `header`                                                          | A part of the page, and its heading with what stands at the right end of that line                                                            |
-| `.rows`                                                                      | A list. Every child is a line, also a `button`. In it `.main` takes the room, with a title `b` and a second line `small`; `.end` stands right |
-| `.cols` `.line`                                                              | Columns, or small things in a line. Both wrap                                                                                                 |
-| `.big` `.tag` `.dot`                                                         | The one number that counts, a label, a point                                                                                                  |
-| `.bar`                                                                       | A bar made of shares: `h('.bar', h('i.green', {'--n': 2}), h('i', {'--n': 8}))`                                                               |
-| `.box` `.empty` `button.primary`                                             | An area of its own, what stands there when there is nothing, the one button that matters                                                      |
-| `.red` `.yellow` `.green` `.blue` `.teal` `.pink` `.purple` `.soft` `.faint` | The colour of writing, label, point or share                                                                                                  |
+Classes to go with them:
+
+- `section` is a part of the page, `header` in it the heading with what stands at the right end of that line.
+- `.rows` is a list, every child of it a line, also a `button`. In a line `.main` takes the room, with a title `b` and a second line `small`, and `.end` stands at the right.
+- `.cols` puts things side by side, `.line` small things in one line. Both wrap.
+- `.big` is the one number that counts, `.tag` a label, `.dot` a point, `.box` an area of its own, `.empty` what stands there when there is nothing, `button.primary` the one button that matters.
+- `.bar` is made of shares: `h('.bar', h('i.green', {'--n': 2}), h('i', {'--n': 8}))`.
+- `.red .yellow .green .blue .teal .pink .purple .soft .faint` colour writing, labels, points, shares and rows of a timeline.
 
 ## Where the content comes from
 

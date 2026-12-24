@@ -1,12 +1,33 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import type { BoardCard } from '@aibo/protocol'
 import type { Actor } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
+import { helpers, parts } from '../src/desk/kit.ts'
 import { arrange, layoutOf, pageOf, readView, saveView, viewsOf, withParts } from '../src/desk/views.ts'
 import { installWork } from '../src/work/index.ts'
 import { live } from './live.ts'
+
+test('the skill names only parts that a view has, and leaves none out', async () => {
+  const skill = await readFile(new URL('../skills/views/SKILL.md', import.meta.url), 'utf8')
+  const page = skill.slice(skill.indexOf('## Ready parts'), skill.indexOf('## Where the content'))
+  const code = [...page.matchAll(/`([^`]+)`/g)].map(([, c]) => c).join('\n') + page
+  const has = helpers.match(/return\{([\w,]+)\}\}$/)![1].split(',')
+  assert.deepEqual(
+    has.filter((name) => !page.includes('`' + name + '(')),
+    [],
+    'told nobody of these'
+  )
+  const named = new Set([...code.matchAll(/(?<![\w)\]])\.([a-z]+)\b(?!\()/g)].map(([, name]) => name))
+  const real = new Set([...parts.matchAll(/\.([a-z]+)/g)].map(([, name]) => name))
+  assert.deepEqual(
+    [...named].filter((name) => !real.has(name)),
+    []
+  )
+  assert.ok(named.size > 12, [...named].join(' '))
+})
 
 test('views', async (t) => {
   const previous = process.env.AIBO_DESKTOP_TOKEN
