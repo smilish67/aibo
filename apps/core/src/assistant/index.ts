@@ -85,7 +85,7 @@ type Options = {
 }
 export function assistant({ terminal, patience }: Options = {}): Module {
   return async (ctx) => {
-    const readSession = installReadAccess(ctx)
+    const readSession = installReadAccess(ctx, () => void companion?.withdrawn())
     const playback = feedback(ctx)
     const history = new Map<string, Said[]>()
     const last = new Map<string, { link: AssistantLink; at: number }>()

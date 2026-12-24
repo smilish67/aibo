@@ -1139,6 +1139,15 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       if (entry?.session.busy) entry.session.interrupt()
       return !!entry
     },
+    /** A right to read was taken back. What was let in to something by it ends there. */
+    async withdrawn() {
+      for (const entry of entries.values()) {
+        const { running, halt } = entry
+        if (!running || !halt || (await running.input.reading.valid().catch(() => false))) continue
+        halt.abort(calledOff('next'))
+        if (entry.running === running && entry.session.busy) entry.session.interrupt()
+      }
+    },
     clear(scope: string) {
       void looking.get(scope)?.stop()
       looking.delete(scope)

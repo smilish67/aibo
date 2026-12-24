@@ -19,6 +19,7 @@ import { installWork } from '../../../apps/core/src/work/index.ts'
 import { fakeAgent } from '../../../apps/core/test/fake-agent.ts'
 import { fakeVoice } from '../../../apps/core/test/fake-voice.ts'
 import { live } from '../../../apps/core/test/live.ts'
+import { systemWithoutAgents } from '../../no-agents.mjs'
 
 const native = createRequire(new URL('../../../apps/desktop/native/main.cjs', import.meta.url))
 const { Sessions } = native('./sessions.cjs')
@@ -183,6 +184,7 @@ export async function pc(t) {
   )
   await writeFile(join(root, 'tailscale'), '#!' + process.execPath + '\n' + cli, { mode: 0o700 })
   const restore = await fakeAgent(root)
+  process.env.PATH = join(root, 'bin') + ':' + (await systemWithoutAgents(root))
   process.env.AIBO_TAILSCALE = join(root, 'tailscale')
   process.env.SHELL = '/bin/sh'
   const sessions = new Sessions()

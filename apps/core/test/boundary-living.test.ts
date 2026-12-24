@@ -444,26 +444,28 @@ test('F1: an agent that dies in the middle is said beside Aibo', unix, async (t)
   assert.match((await aloud(next)).text, /연결이 끊겨서/)
 })
 
-test('C5: that an answer was left out over a withdrawn right is said beside Aibo', unix, async (t) => {
-  const { owner, base, p, stream, answer } = await setup(t)
-  await owner.api(base + '/channels', 'POST', { name: '숲속회의', kind: 'private', projectId: p })
-  const access = base + '/assistant/read-access'
-  const next = await stream([
-    ['quiet', ['read', { things: ['#숲속회의'] }]],
-    ['quiet', ['ask', { question: '계속할까요?', choices: ['네', '아니요'] }]],
-    ['say', '읽어 봤어요.']
-  ])
-  await owner.api(access + '/' + (await next('read-access')).id, 'POST', { decision: 'allow' })
-  const question = await next('ask')
-  const { binding } = await owner.api(access)
-  await owner.api(access, 'PUT', { binding, category: 'channel', policy: 'deny' })
-  await answer(question.id, '네')
-  let said = await next('speak')
-  while (said.text === '읽어 봤어요.') said = await next('speak')
-  const { result } = await next('result')
-  assert.equal(said.text, '일하는 동안 읽기 허용이 바뀌어서 답을 남기지 않았어요.')
-  assert.equal(result.text, said.text)
-})
+test(
+  'C5: a withdrawn right ends the answer that rests on it, and that is said beside Aibo',
+  unix,
+  async (t) => {
+    const { owner, base, p, stream } = await setup(t)
+    await owner.api(base + '/channels', 'POST', { name: '숲속회의', kind: 'private', projectId: p })
+    const access = base + '/assistant/read-access'
+    const next = await stream([
+      ['quiet', ['read', { things: ['#숲속회의'] }]],
+      ['quiet', ['ask', { question: '계속할까요?', choices: ['네', '아니요'] }]],
+      ['say', '읽어 봤어요.']
+    ])
+    await owner.api(access + '/' + (await next('read-access')).id, 'POST', { decision: 'allow' })
+    await next('ask')
+    const { binding } = await owner.api(access)
+    await owner.api(access, 'PUT', { binding, category: 'channel', policy: 'deny' })
+    const said = await next('speak')
+    const { result } = await next('result')
+    assert.equal(said.text, '일하는 동안 읽기 허용이 바뀌어서 답을 남기지 않았어요.')
+    assert.equal(result.text, said.text)
+  }
+)
 
 test('F2: turning the model off after an answer leaves no invented reply or card', unix, async (t) => {
   const { owner, base, ask, cards } = await setup(t)

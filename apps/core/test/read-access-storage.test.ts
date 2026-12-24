@@ -48,7 +48,7 @@ test('one thing asked about twice at once puts one question to the person', asyn
     installCharacters,
     installDesk,
     async (ctx) => {
-      turn = installReadAccess(ctx)
+      turn = installReadAccess(ctx, () => {})
     }
   ])
   const questions: string[] = []

@@ -167,9 +167,8 @@ test('C5: an answer is left out when reading is closed while it is at work', asy
   const pay = await room('연봉 이야기', 'private')
   await policy('channel', 'allow')
   const called = await me.call(pay, '정리해 줘', [waits, say('7% 올려 주기로 했어요.')])
-  const asked = await question(called)
+  await question(called)
   await policy('channel', 'deny')
-  await me.answer(asked, '네')
   assert.match((await answered(called))!.contentMd, /읽기 허용이 바뀌어서/)
 })
 

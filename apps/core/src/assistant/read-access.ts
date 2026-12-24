@@ -80,7 +80,7 @@ const display = (name: string) =>
 
 // Only a matching adapter can receive a grant. Never expose endpoint paths,
 // access keys, workspace identifiers or the raw prompt in a consent event.
-export function installReadAccess(ctx: Context) {
+export function installReadAccess(ctx: Context, withdrawn: () => void) {
   const remote = connection()
   const waiting = new Map<string, Ticket>()
   ctx.app.addHook('onClose', async () => {
@@ -155,6 +155,7 @@ export function installReadAccess(ctx: Context) {
       const { provider, binding, controls, scope } = await state(a, changed)
       if (changed && changed.policy !== 'ask')
         settle(scope, changed.category, changed.policy === 'allow')
+      if (changed && changed.policy !== 'allow') withdrawn()
       return { provider, binding, controls }
     }
   })
@@ -180,6 +181,7 @@ export function installReadAccess(ctx: Context) {
         const allowed = input.decision === 'allow'
         ticket.finish(allowed && 'allow')
         settle(ticket.settings, category, allowed)
+        if (!allowed) withdrawn()
       }
       return { ok: true }
     } catch (error) {
