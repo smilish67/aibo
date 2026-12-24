@@ -285,11 +285,15 @@ class Sessions extends EventEmitter {
   write(target, viewer, text) {
     const s = this.get(target)
     if (s?.viewer !== viewer) return
-    // A line someone is in the middle of writing must not be mixed with another request.
+    // A line someone is in the middle of writing must not be mixed with another request. What is
+    // typed while a dialog is open belongs to the dialog and leaves the line as it was.
+    const asked = s.reports.sum().state === 'blocked'
     const enter = text.lastIndexOf('\r')
-    if (enter >= 0 || text === '\x03' || text === '\x1b') s.draft = false
     if (enter >= 0) s.entered = true
-    if (enter < text.length - 1 && !/^[\x00-\x1f\x7f]/.test(text)) s.draft = true
+    if (!asked) {
+      if (enter >= 0 || text === '\x03' || text === '\x1b') s.draft = false
+      if (enter < text.length - 1 && !/^[\x00-\x1f\x7f]/.test(text)) s.draft = true
+    }
     s.pty.write(text)
   }
   resize(target, viewer, cols, rows) {
