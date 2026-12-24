@@ -25,6 +25,11 @@ type Read = Card & { document: boolean; text: string; sources: Source[]; map?: R
 export const Text = ({ source }: { source: string }) => (
   <div className="md">{useReportMarkdown(source).content}</div>
 )
+/** The words often begin with the same title. */
+export function untitled(text: string, title?: string) {
+  const first = text.match(/^\s*#\s+(.+)\n/)
+  return first && first[1]!.trim() === title ? text.slice(first[0].length) : text
+}
 const host = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : url)
 
 function Sources({ of }: { of: Source[] }) {
@@ -199,21 +204,24 @@ function Attached({ url, name, picture }: { url: string; name: string; picture: 
 }
 
 export function Paper({ project, id }: { project: string; id: string }) {
-  const { client, workspace, about } = useHost()
+  const { client, workspace, about, swap } = useHost()
   const base = projectPath(workspace.id, project)
   const read = useRead<Read>(client, base + '/pages/' + encodeURIComponent(id), ['board:changed'])
   const page = read.data
   const title = page?.title
+  // A view is a screen of its own, and its words are its source.
+  const view = page?.kind === 'view'
+  useEffect(() => {
+    if (view) swap({ at: 'view', project, id })
+  }, [view, swap, project, id])
   useEffect(() => {
     if (!title) return
     about({ label: tr('this document'), ids: [id] })
     return () => about(undefined)
   }, [about, id, title])
-  if (!page) return <Quiet read={read} />
+  if (!page || view) return <Quiet read={read} />
   const { map, sources, text } = page
-  // The words often begin with the same title.
-  const first = text.match(/^\s*#\s+(.+)\n/)
-  const body = first && first[1]!.trim() === title ? text.slice(first[0].length) : text
+  const body = untitled(text, title)
   const open = !body || map?.state === 'looking' || map?.state === 'weighing'
   return (
     <article className="page paper">

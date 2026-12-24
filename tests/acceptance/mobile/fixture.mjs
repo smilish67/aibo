@@ -19,6 +19,7 @@ import { installWork } from '../../../apps/core/src/work/index.ts'
 import { fakeAgent } from '../../../apps/core/test/fake-agent.ts'
 import { fakeVoice } from '../../../apps/core/test/fake-voice.ts'
 import { live } from '../../../apps/core/test/live.ts'
+import { standIn } from '../../../apps/core/test/stand-in-endpoint.ts'
 import { systemWithoutAgents } from '../../no-agents.mjs'
 
 const native = createRequire(new URL('../../../apps/desktop/native/main.cjs', import.meta.url))
@@ -327,6 +328,83 @@ export async function pc(t) {
       const page = watch(await context.newPage())
       await page.goto(origin + '/')
       return page
+    }
+  }
+}
+
+/** A way to the server that can be shut, for a phone that sleeps. */
+async function door(t, port) {
+  let reachable = true
+  const open = new Set()
+  const server = net.createServer((socket) => {
+    if (!reachable) return socket.destroy()
+    const back = net.connect(port, '127.0.0.1')
+    for (const [one, other] of [
+      [back, socket],
+      [socket, back]
+    ]) {
+      open.add(one)
+      one.on('error', () => other.destroy())
+      one.on('close', () => (open.delete(one), other.destroy()))
+      one.pipe(other)
+    }
+  })
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
+  const cut = () => open.forEach((socket) => socket.destroy())
+  t.after(() => {
+    server.close()
+    cut()
+  })
+  return {
+    url: 'http://127.0.0.1:' + server.address().port,
+    reach(yes) {
+      reachable = yes
+      if (!yes) cut()
+    }
+  }
+}
+
+/** A server whose model the test plays, and the phone of someone who is signed in there. */
+export async function server(t, answer) {
+  await standIn(t, { answer })
+  const core = await live(t, [
+    installWork,
+    installCharacters,
+    installDesk,
+    installDesktop,
+    installShell,
+    installApps,
+    installArcadia,
+    installAssistant
+  ])
+  const line = await door(t, Number(new URL(core.origin).port))
+  const errors = []
+  const browser = await chromium.launch({ executablePath: CHROMIUM_PATH })
+  t.after(async () => {
+    await browser.close()
+    assert.deepEqual(errors, [])
+  })
+  return {
+    ...core,
+    line,
+    async phone({ size = { width: 390, height: 844 } } = {}) {
+      const context = await browser.newContext({
+        viewport: size,
+        hasTouch: true,
+        isMobile: true,
+        locale: 'ko-KR',
+        serviceWorkers: 'block'
+      })
+      const [name, value] = core.owner.cookie.split('=')
+      await context.addCookies([{ name, value, url: line.url }])
+      const page = await context.newPage()
+      page.setDefaultTimeout(9000)
+      page.on('pageerror', (error) => errors.push(String(error.stack ?? error).slice(0, 400)))
+      await page.goto(line.url + '/mobile/')
+      return {
+        page,
+        button: (name) => page.getByRole('button', { name, exact: typeof name === 'string' })
+      }
     }
   }
 }

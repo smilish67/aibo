@@ -19,6 +19,8 @@ export type Page =
   | { at: 'view'; project: string; id: string }
   | { at: 'session'; id: string; title?: string; project?: string }
   | { at: 'channels'; id?: string; thread?: string }
+  /** Something that is being made beside the talk. */
+  | { at: 'making'; project: string; id: string }
   /** What she has in hand. `mine`: to do something on it oneself. */
   | { at: 'hand'; mine?: true }
   | { at: 'talks' | 'menu' | 'memory' | 'settings' | 'all-issues' | 'tasks' }
@@ -35,6 +37,8 @@ export type Host = ShellProps & {
   go: (place: Place, ...pages: Page[]) => void
   push: (page: Page) => void
   back: () => void
+  /** Puts another page where the open one is. */
+  swap: (page: Page) => void
   show: (link: AssistantLink) => void
   about: (subject?: Subject) => void
   /** In the conversation of another project, that project is opened first. */

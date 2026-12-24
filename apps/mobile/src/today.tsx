@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Bell, CircleCheck, ShieldCheck, X } from 'lucide-react'
 import {
   memoryText,
@@ -23,6 +23,8 @@ type Question = Omit<Ask, 'type'> | (Omit<Reading, 'type'> & { kind: 'read-acces
 type Waiting = Question & { projectId: string; prompt: string }
 type Approval = { id: string; projectId?: string; label: string; action: string }
 type Code = { id: string; label: string; approvalId: string; approvalStatus: string }
+/** Something Aibo made that the person has not heard of. */
+type Made = { id: string; projectId: string; areaId: string }
 type Agenda = { timeZone: string; items: { id: string; title: string; start: string; end: string }[] }
 const none: never[] = []
 
@@ -47,6 +49,11 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
     ['app:changed', 'project:changed']
   )
   const issues = useIssueData(client, root)
+  const made = useRead<Made[]>(
+    client,
+    props.workspace.role === 'guest' ? undefined : root + '/assistant/makings',
+    ['app:changed']
+  )
   const byApproval = new Map(codes.data?.map((c) => [c.approvalId, c]))
   const pending = (approvals.data ?? none).filter(
     (a) => !byApproval.has(a.id) || byApproval.get(a.id)!.approvalStatus === 'pending'
@@ -67,6 +74,11 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
     tools: tools.data ?? none,
     tasks,
     issues,
+    made,
+    // What was made in the project on screen she tells there herself. The phone has no work areas.
+    elsewhere: (made.data ?? none).filter(
+      (one) => one.areaId === 'main' && one.projectId !== props.projectId
+    ),
     pending,
     ready,
     blocked,
@@ -203,12 +215,17 @@ function Question({
 
 export function Today({
   today: t,
-  reply
+  reply,
+  tell
 }: {
   today: TodayData
   reply: (ask: Pick<Ask, 'id'>, value: string) => Promise<unknown>
+  /** The person wants to hear what was made in this project. */
+  tell: (project: string) => void
 }) {
-  const { client, root, projects, run, notify, projectId } = useHost()
+  const { client, root, projects, run, notify, projectId, selectProject, go } = useHost()
+  // Nothing is sent when she has told of something, so what she has told is looked up here.
+  useEffect(t.made.reload, [t.made.reload])
   const [gone, answered] = useState(new Set<string>())
   const open = (id: string) => !gone.has(id)
   const settle = (id: string) => answered((all) => new Set(all).add(id))
@@ -319,9 +336,28 @@ export function Today({
           ))}
         </section>
       )}
-      {!!t.finished.length && (
+      {!!(t.finished.length || t.elsewhere.length) && (
         <section>
           <h2>{tr('Finished work')}</h2>
+          {t.elsewhere.map((one) => (
+            <button
+              key={one.id}
+              className="item session"
+              onClick={() => {
+                tell(one.projectId)
+                selectProject(one.projectId)
+                go('aibo')
+              }}
+            >
+              <span className="mark-of">
+                <CircleCheck />
+              </span>
+              <span className="item-main">
+                <span>{nameOf(one.projectId)}</span>
+                <small>{tr('See result')}</small>
+              </span>
+            </button>
+          ))}
           {t.finished.slice(0, 5).map((s) => (
             <SessionRow key={s.id} session={s} />
           ))}
@@ -333,7 +369,8 @@ export function Today({
         !waits &&
         !events.length &&
         !soon.length &&
-        !t.finished.length && (
+        !t.finished.length &&
+        !t.elsewhere.length && (
           <div className="empty">
             <CircleCheck />
             {tr('Nothing needs you right now')}

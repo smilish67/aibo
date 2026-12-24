@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   deliverSpeech,
   followCompanion,
+  Makings,
   observedRequest,
   post,
   progressFrame,
   projectPath,
   RequestError,
+  underWay,
   watchInstruction,
   workspacePath,
   type HandNow,
   type InstructionProgress,
+  type Making,
   type ShellProps,
   type Spoken,
   type WorkStep
@@ -43,6 +46,8 @@ export type Answer = {
 type Unsent = { id: string; text: string; subject?: Subject; at: number }
 type Over = { id: string; text?: string; links?: AssistantLink[]; failed?: string }
 type Frame = { type: string; id?: string; prompt?: string; mine?: boolean; at?: string } & Over
+/** How something that was made ended. The line says it once, and then knows it no more. */
+export type Ended = Pick<Making, 'id' | 'title' | 'kind' | 'state' | 'card' | 'links'>
 type Saved = { id: string; restricted?: boolean; text?: string; links?: AssistantLink[] }
 type On = {
   /** Something said that is only read here. */
@@ -66,6 +71,10 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
   const [linked, link] = useState(false)
   const [unsent, keep] = useState<Unsent>()
   const latest = useLatest(on)
+  // What she makes beside the talk, in the project on screen.
+  const makings = useMemo(() => new Makings(), [path])
+  const made = useSyncExternalStore(makings.watch, makings.list)
+  const ends = useRef(new Map<string, Ended>())
   const now = useRef<Turn>(undefined)
   const change = useCallback((id: string | undefined, next: (turn: Turn) => Turn | undefined) => {
     const turn = now.current
@@ -87,9 +96,26 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
     if (failed === 'stopped') return
     setAnswer({ id, prompt: turn.prompt, text: text ?? '', links: links ?? [], failed })
   }, [])
+  /** Something about what is made beside the talk. */
+  const beside = useCallback(
+    ({ id, event }: NonNullable<ReturnType<Makings['hear']>>) => {
+      const making = makings.list().find((one) => one.id === id)
+      if (!making || !underWay(making)) latest.current.released(id)
+      else if (event?.type === 'read-access') latest.current.reading(id, event)
+      if (event?.type === 'answered') latest.current.answered(event.id)
+    },
+    [makings]
+  )
   const hear = useCallback(
     (raw: unknown) => {
-      const frame = raw as Frame
+      const about = makings.hear(raw)
+      const frame = raw as Frame & { making?: Ended }
+      if (frame?.type === 'making') {
+        const it = frame.making!
+        if (underWay(it)) ends.current.delete(it.id)
+        else ends.current.set(it.id, it)
+      }
+      if (about) return beside(about)
       if (frame?.type === 'changed') return latest.current.changed(String(frame.at))
       if (frame?.type === 'over') return finish(frame)
       if (frame?.type === 'turn') {
@@ -130,10 +156,12 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
         latest.current.answered(event.id)
         change(undefined, (t) => ({ ...t, asks: t.asks.filter((a) => a.id !== event.id) }))
       } else if (event.type === 'read-access') id && latest.current.reading(id, event)
-      else if (event.type === 'undo') mine && latest.current.undo(event)
+      // What is made for this phone may be laid down when its request is long over.
+      else if (event.type === 'undo')
+        (mine || makings.list().some((one) => one.mine)) && latest.current.undo(event)
       else if (event.type === 'show') mine && latest.current.show(event.link)
     },
-    [client, workspace.id, projectId, slot, begin, change, finish]
+    [client, workspace.id, projectId, slot, begin, change, finish, makings, beside]
   )
 
   /** The line broke while she was at it. Her answer is kept on the PC. */
@@ -161,23 +189,25 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
     return followCompanion(client, path + '/companion/watch', {
       hear,
       link(up) {
+        makings.link(up)
         link(up)
         // The first word should not wait for a process to start.
         if (up) void client.request(path + '/companion', post({ action: 'warm' })).catch(() => {})
       },
       quiet: () => void recover()
     })
-  }, [client, path, hear, recover])
+  }, [client, path, hear, recover, makings])
   // Another project has its own conversation. What was asked there waits under “Today”.
   useEffect(
     () => () => {
       if (now.current) latest.current.released(now.current.id)
+      for (const { id } of makings.list()) latest.current.released(id)
       now.current = undefined
       setTurn(undefined)
       setAnswer(undefined)
       keep(undefined)
     },
-    [path]
+    [path, makings]
   )
   // The socket brings the answer too, should the other line be down.
   useEffect(
@@ -192,12 +222,13 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
   const reply = useCallback(
     async (ask: Pick<Ask, 'id'>, value: string) => {
       change(undefined, (t) => ({ ...t, asks: t.asks.filter((a) => a.id !== ask.id) }))
+      makings.settle(ask.id)
       await client.request(
         workspacePath(workspace.id) + '/assistant/asks/' + encodeURIComponent(ask.id),
         post({ answer: value })
       )
     },
-    [client, workspace.id, change]
+    [client, workspace.id, change, makings]
   )
   const send = useCallback(
     async ({ id, text, subject, at }: Unsent) => {
@@ -259,8 +290,14 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
     },
     [path, reply, send]
   )
+  // Whoever makes something asks and takes things in hand as she does. Her own come first.
+  const asks = turn?.asks.length ? turn.asks : (made.find((one) => one.asks.length)?.asks ?? [])
   return {
     turn,
+    asks,
+    hand: turn?.hand ?? made.find((one) => one.hand)?.hand,
+    made,
+    ended: (id: string) => ends.current.get(id),
     answer,
     linked,
     unsent,
@@ -273,6 +310,10 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
     },
     stop() {
       void client.request(path + '/companion', post({ action: 'stop' })).catch(() => {})
+    },
+    /** Only this one of the things that are being made. */
+    stopOne(id: string) {
+      void client.request(path + '/companion', post({ action: 'stop', id })).catch(() => {})
     }
   }
 }

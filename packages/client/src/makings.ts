@@ -107,6 +107,8 @@ export class Makings {
     if (said.type === 'making') {
       const making = said.making as Record<string, unknown>
       const next = read(making, this.#all.get(String(making.id)))
+      // What it asks and holds is told again after the line was down, as far as that still stands.
+      if (!this.#told.has(next.id)) Object.assign(next, { asks: [], hand: undefined })
       this.#told.add(next.id)
       // It is over, and the person knows how it went. What was made lies in its place.
       if (!underWay(next) && !next.news) this.forget(next.id)

@@ -131,6 +131,22 @@ test('after the line was down only what is told again is still there', () => {
   )
 })
 
+test('a question that was answered while the line was down is not asked again', () => {
+  const all = new Makings()
+  all.hear(making())
+  const still = ask()
+  all.hear(ask())
+  all.hear(still)
+  all.hear({ type: 'hand', on: true, title: '예약 화면', making: 'job-1' })
+  all.link(false)
+  // What still stands is told again, right after the thing itself.
+  all.hear(making())
+  all.hear(still)
+  all.link(true)
+  const [there] = all.list()
+  assert.deepEqual([there.asks.map(({ id }) => id), there.hand], [[still.id], undefined])
+})
+
 test('what does not make sense is not shown', () => {
   const all = new Makings()
   for (const over of [{ kind: 'song' }, { state: 'lost' }, { place: { x: 1 } }, { id: '' }])
