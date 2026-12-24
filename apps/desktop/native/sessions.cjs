@@ -280,21 +280,43 @@ class Sessions extends EventEmitter {
     const s = this.get(target)
     if (s?.viewer !== viewer) return
     s.viewer = undefined
+    s.pasting = undefined
     this.#flow(s)
   }
-  write(target, viewer, text) {
+  /** `own`: also what comes in one piece was written by the person, as on the phone. */
+  write(target, viewer, text, own = false) {
     const s = this.get(target)
     if (s?.viewer !== viewer) return
     // A line someone is in the middle of writing must not be mixed with another request. What is
     // typed while a dialog is open belongs to the dialog and leaves the line as it was.
     const asked = s.reports.sum().state === 'blocked'
-    const enter = text.lastIndexOf('\r')
+    const { pasted, typed } = this.#pasted(s, text)
+    const enter = typed.lastIndexOf('\r')
     if (enter >= 0) s.entered = true
     if (!asked) {
-      if (enter >= 0 || text === '\x03' || text === '\x1b') s.draft = false
-      if (enter < text.length - 1 && !/^[\x00-\x1f\x7f]/.test(text)) s.draft = true
+      if (pasted !== undefined) s.draft = true
+      if (enter >= 0 || typed === '\x03' || typed === '\x1b') s.draft = false
+      if (enter < typed.length - 1 && !/^[\x00-\x1f\x7f]/.test(typed)) s.draft = true
     }
+    if (pasted && !own) this.emit('pasted', { target: s.target, text: pasted })
     s.pty.write(text)
+  }
+  /** What is pasted stands between two marks, and may come in several pieces. No Enter in there sends
+   * anything. `typed` is what comes after it. */
+  #pasted(s, text) {
+    const [begins, ends] = ['\x1b[200~', '\x1b[201~']
+    if (s.pasting === undefined) {
+      const from = text.indexOf(begins)
+      if (from < 0) return { typed: text }
+      s.pasting = ''
+      text = text.slice(from + begins.length)
+    }
+    s.pasting += text
+    const end = s.pasting.indexOf(ends)
+    if (end < 0) return { pasted: '', typed: '' }
+    const [pasted, typed] = [s.pasting.slice(0, end), s.pasting.slice(end + ends.length)]
+    s.pasting = undefined
+    return { pasted, typed }
   }
   resize(target, viewer, cols, rows) {
     const s = this.get(target)

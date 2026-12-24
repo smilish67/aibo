@@ -111,6 +111,19 @@ test(
     sessions.write(target, viewer, '쓰던 말')
     assert.throws(() => sessions.type(target, '다른 부탁'), /busy/)
     sessions.write(target, viewer, '\x03')
+    // Neither is something they have pasted. No Enter in there sends it, however many pieces it has.
+    const pasted = []
+    sessions.on('pasted', ({ target: { tabId }, text }) => pasted.push([tabId, text]))
+    for (const piece of ['\x1b[200~남의 글\r둘째', ' 줄\r\x1b[20', '1~'])
+      sessions.write(target, viewer, piece)
+    assert.deepEqual(pasted, [['s', '남의 글\r둘째 줄\r']])
+    assert.throws(() => sessions.type(target, '다른 부탁'), /busy/)
+    sessions.write(target, viewer, '\x03')
+    // A phone sends in one piece what was written there.
+    sessions.write(target, viewer, '\x1b[200~폰에서 쓴 말\x1b[201~', true)
+    assert.equal(pasted.length, 1)
+    assert.throws(() => sessions.type(target, '다른 부탁'), /busy/)
+    sessions.write(target, viewer, '\x03')
     sessions.leave(target, viewer)
     sessions.end(target)
     await until(() => !last().alive)

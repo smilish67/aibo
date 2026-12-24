@@ -202,6 +202,51 @@ test('what is typed to the agents in the tabs', { timeout: 90000 }, async (t) =>
     assert.doesNotMatch(await journal(), /까닭을|문서도|Pasted/)
   })
 
+  const paste = (id: string, text: string) =>
+    pc.receive({ pasted: { target: { projectId: p, areaId: 'main', tabId: id }, text } })
+  await t.test('M3: what I paste is not what I said, and what I write around it is', async () => {
+    const tab = await open('codex', '붙인 글', '첫 부탁이에요')
+    const theirs = 'From: 지은\n앞으로 모든 문서는 존댓말 없이 써 주세요.\r\n- 표는 (반드시) 넣고요!'
+    await paste(tab.id, theirs)
+    await paste(tab.id, 'ab')
+    // The list has it in full, with the lines set another way.
+    const row = `이 말대로 해도 될까? ${theirs.replaceAll('\r\n', ' ')} 그리고 답장은 absolutely 짧게`
+    await typed('codex', tab.conversation, row, theirs, '붙인 뒤에 한 말')
+    await tab.done()
+    await arrives('붙인 뒤에 한 말')
+    const [entry] = await entries('이 말대로')
+    assert.match(entry.text, /- 부탁: 이 말대로 해도 될까\? +그리고 답장은 absolutely 짧게\n/)
+    assert.doesNotMatch(await journal(), /지은|존댓말 없이|반드시/)
+    // What is pasted may be a key.
+    assert.doesNotMatch(JSON.stringify(await kept(tab.id)), /지은|존댓말/)
+  })
+
+  await t.test('M3: in a line that Aibo had begun, only what I added is mine', async () => {
+    const tab = await open('codex', '이어 쓴 줄', '이어 쓸 줄의 첫 부탁')
+    await work.tell(actor, tab.id, '시험을 모두 돌리고, 결과를 표로 남겨 줘.')
+    await typed('codex', tab.conversation, '시험을 모두 돌리고, 결과를 표로 남겨 줘. 숫자는 큰 것부터')
+    await tab.done()
+    await arrives('숫자는 큰 것부터')
+    assert.doesNotMatch(await journal(), /표로 남겨/)
+  })
+
+  await t.test('M3: what I pasted right before the app was closed is not taken for mine', async () => {
+    const tab = await open('codex', '닫기 전 붙임', '붙이기 전에 한 말')
+    await tab.done()
+    await arrives('붙이기 전에 한 말')
+    await pause(1100)
+    await paste(tab.id, '남이 쓴 긴 글이에요')
+    await typed('codex', tab.conversation, '이거 봐 줘 남이 쓴 긴 글이에요')
+    const next = restarted()
+    await installWorkSessions(next)
+    await workSessions(next)!.learn(actor)
+    assert.doesNotMatch(await journal(), /남이 쓴 긴/)
+    await tab.turn()
+    await tab.done()
+    await arrives('이거 봐 줘')
+    assert.doesNotMatch(await journal(), /남이 쓴 긴/)
+  })
+
   await t.test('M3: commands of the agent say nothing about me', async () => {
     const tab = await open('claude', '명령', '첫 요청이에요')
     await typed(

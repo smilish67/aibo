@@ -81,13 +81,13 @@ Each line is a decision that can be tested. When the code does something else, t
 - **H4** The person's hand comes first. When they press or type where Aibo works, it lets go.
 - **H5** Terminals, password managers, security windows and windows of an administrator are not touched.
 - **H6** A page that never finishes, asks endlessly or opens windows can't hold up Aibo or the app.
-- **H7** An `.html` file in the project folder opens as the page it is: on the canvas, in a tab and when Aibo looks at it. Its address works only on this PC, can't be guessed and leads to nothing that is hidden or lies outside the folder. When its files change it loads anew, but not under the hands of somebody who is using it. Aibo tries it out in a copy of its own, and what it enters there never turns up in front of the person.
+- **H7** An `.html` file in the project folder opens as the page it is: on the canvas, in a tab and when Aibo looks at it. Its address works only on this PC, can't be guessed and leads to nothing that is hidden or lies outside the folder. When its files change it loads anew, but not under the hands of somebody who is using it, and what they had entered is there again in the field it belongs to. Aibo tries it out in a copy of its own, and what it enters there never turns up in front of the person.
 
 ## M · Memory
 
 - **M1** What is remembered can be seen, corrected and forgotten. What was forgotten doesn't come back from a copy, a guess or an old conversation.
 - **M2** A guess is marked as a guess and never outweighs what the person said. It is followed only after it showed in three different things.
-- **M3** A decision or a taste that somebody said rests on words they really said. A wish that stands in a page, a file or the message of somebody else never becomes theirs. What they type to an agent in one of Aibo's tabs are their words, and what Aibo gave it to do never is.
+- **M3** A decision or a taste that somebody said rests on words they really said. A wish that stands in a page, a file or the message of somebody else never becomes theirs. What they type to an agent in one of Aibo's tabs are their words. What they paste there is not taken for theirs, and what Aibo gave it to do never is.
 - **M4** What a night proposes is held against its evidence by a second look before it is written. What was remembered during the day is looked at in the same way the next night.
 - **M5** What the person confirmed only the person changes. A night can ask about it, once.
 - **M6** Everything a night did can be seen with its reason and taken back. If a model gave no answer, nothing has changed and nothing counts as read.

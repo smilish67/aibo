@@ -29,7 +29,8 @@ function bridge(sessions, { env, tell, news, notice, looking, phone, language, h
     const v = viewers.get(id)
     if (!v) return
     try {
-      if (write) sessions.write(v.target, v, write)
+      // The phone sends a line in one piece once it is written.
+      if (write) sessions.write(v.target, v, write, true)
       if (size) sessions.resize(v.target, v, size.cols, size.rows)
       if (ack) sessions.ack(v.target, v, ack)
       if (seen) sessions.seen(v.target)
@@ -51,6 +52,7 @@ function bridge(sessions, { env, tell, news, notice, looking, phone, language, h
     ...hands
   }
   sessions.on('change', (change) => tell({ change }))
+  sessions.on('pasted', (pasted) => tell({ pasted }))
   return async (asked) => {
     if (asked.op === 'news') return news(asked)
     if (asked.op === 'notice') return notice(asked)

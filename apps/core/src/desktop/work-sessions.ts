@@ -68,6 +68,7 @@ const Change = z.object({
     .optional()
 })
 type Change = z.infer<typeof Change>
+const Pasted = z.object({ target: Target, text: z.string() })
 const From = z.object({ id: Id, room: z.string() })
 const Kept = z.object({
   id: Id,
@@ -102,6 +103,8 @@ const Kept = z.object({
   given: z.array(z.string()).optional(),
   /** Up to when what the person typed into it is in the journal. */
   read: z.number().optional(),
+  /** When something was pasted into it that has not been read back from the list yet. */
+  pasted: z.number().optional(),
   /** When its process was heard of last. Later rows of its conversation were typed elsewhere. */
   until: z.number().optional(),
   hidden: z.boolean().optional(),
@@ -161,6 +164,7 @@ export type Made = {
 
 type Heard = {
   change?: unknown
+  pasted?: unknown
   /** What a session shows to a place outside the PC's own windows. */
   viewer?: number
   event?: Scene
@@ -249,9 +253,31 @@ const print = (text: string) => createHash('sha256').update(letters(text)).diges
 // What an agent puts in the place of something pasted, and how its own commands begin.
 const pasted = /\[(?:\.\.\.)?(?:pasted|truncated|image)\b[^\]\n]*\]/gi
 const commanded = /^(?:!|\/[\w:-]+(?:\s|$))/
+/** The row without these texts, which are given in their letters. */
+function without(row: string, texts: string[]) {
+  let rest = row.normalize('NFKC')
+  let found = false
+  for (const text of texts.toSorted((x, y) => y.length - x.length)) {
+    // So few may stand anywhere.
+    if (text.length < 4) continue
+    const places: number[] = []
+    let [all, at] = ['', 0]
+    for (const sign of rest) {
+      const own = letters(sign)
+      all += own
+      for (let i = 0; i < own.length; i++) places.push(at)
+      at += sign.length
+    }
+    const from = all.indexOf(text)
+    if (from < 0) continue
+    rest = rest.slice(0, places[from]) + ' ' + rest.slice(places[from + text.length] ?? rest.length)
+    found = true
+  }
+  return found ? rest : row
+}
 /** The person's own words in a row of an agent's list, if there are any. */
-function typed(row: string, given: Set<string>) {
-  const words = row.replace(pasted, ' ').trim()
+function typed(row: string, given: Set<string>, others: string[]) {
+  const words = without(row.replace(pasted, ' '), others).trim()
   if (commanded.test(words) || !letters(words)) return
   return given.has(print(row)) || given.has(print(words)) ? undefined : words
 }
@@ -318,6 +344,7 @@ async function build(ctx: Context, pc: Pc) {
     const s = all.get(id)
     all.delete(id)
     words.delete(id)
+    pastes.delete(id)
     const gone = () => (writing = writing.then(() => rm(path(id), { force: true })).catch(() => {}))
     // The file goes last. Without it nobody would know whose copy is still lying there. One that
     // could not be put away has its next turn when the app starts again.
@@ -467,6 +494,18 @@ async function build(ctx: Context, pc: Pc) {
 
   /** What Aibo said to a session last. Several that begin at the same moment are told apart by it. */
   const words = new Map<string, string>()
+  /** What the person pasted into a session, in its letters. Whose words those are nobody knows. They
+   * stay off the disk, because keys are pasted as well. */
+  const pastes = new Map<string, string[]>()
+  async function pastedInto({ target, text }: z.infer<typeof Pasted>) {
+    const s = all.get(target.tabId)
+    if (!s || s.projectId !== target.projectId || s.areaId !== target.areaId) return
+    pastes.set(s.id, [...(pastes.get(s.id) ?? []), letters(text)].slice(-20))
+    if (s.pasted) return
+    // Codex notes only the second.
+    s.pasted = Math.floor(Date.now() / 1000) * 1000
+    await save(s, true)
+  }
   const alike = (text: string, id: string) =>
     words.has(id) && line(text, 200) === line(words.get(id)!, 200)
   /** Find the conversation a request just went to, by the moment and the folder it was made in. */
@@ -507,6 +546,8 @@ async function build(ctx: Context, pc: Pc) {
 
   async function journal({ s, agent }: Spoken, rows: Row[]) {
     const given = new Set([...all.values(), s].flatMap((o) => o.given ?? []))
+    // They may have written on in a line that Aibo had begun.
+    const others = [...(pastes.get(s.id) ?? []), letters(words.get(s.id) ?? '')]
     const project = await db.one<{ name: string }>(
       sql`SELECT name FROM projects WHERE id=${s.projectId}`
     )
@@ -515,11 +556,11 @@ async function build(ctx: Context, pc: Pc) {
       name: line(scrub(titleOf(s)), 120)
     })
     const entries = rows.flatMap((row) => {
-      const words = typed(row.text, given)
-      if (!words) return []
+      const own = typed(row.text, given, others)
+      if (!own) return []
       const at = new Date(row.at)
       const head = `## ${localTime(at)} ${project?.name ?? tr('No project')}`
-      const entry = [head, noted('asked', line(scrub(words), 1200)), where].join('\n')
+      const entry = [head, noted('asked', line(scrub(own), 1200)), where].join('\n')
       return [JSON.stringify([localDay(at), entry])]
     })
     for (const once of new Set(entries)) {
@@ -543,8 +584,11 @@ async function build(ctx: Context, pc: Pc) {
         .filter((row) => row.id === conversation && row.at > since && row.at <= until)
         .sort((a, b) => a.at - b.at)
       if (!fresh.length) continue
-      await journal(from, fresh)
+      // What was pasted before the last start can no longer be told from what they typed.
+      const unclear = pastes.has(s.id) ? undefined : s.pasted
+      await journal(from, unclear ? fresh.filter((row) => row.at < unclear) : fresh)
       s.read = fresh.at(-1)!.at
+      if (s.pasted && s.read >= s.pasted) delete s.pasted
       if (all.get(s.id) === s) await save(s, true)
     }
   }
@@ -633,6 +677,10 @@ async function build(ctx: Context, pc: Pc) {
       const place = viewers.get(viewer)
       if (event && !['ready', 'data'].includes(event.type) && viewers.delete(viewer)) news()
       return void (event && place?.tell(event))
+    }
+    if (message.pasted) {
+      const { data } = Pasted.safeParse(message.pasted)
+      return void (data && (await pastedInto(data)))
     }
     const { data } = Change.safeParse(message.change)
     if (data) await heard(data)
