@@ -5,6 +5,7 @@
  * Adapted by Aibo contributors on 2026-12-18. Scoped peek modes, Core autosave and subscription, merged activity and comment history.
  * 2026-12-20 Aibo contributors: share pending edits and recover failed comments and file links. Track the open issue’s project for the assistant.
  * 2026-12-21 Aibo contributors: preserve keyboard focus while recovering a failed deletion.
+ * 2026-12-24 Aibo contributors: a place below the title for who is at the issue.
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/view.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/peek-overview/header.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/title-input.tsx
@@ -888,6 +889,7 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
                 </div>
               )}
               <InlineText row={row} field="title" disabled={disabled} />
+              {p.atWork?.(row.id)}
               <small>
                 {tr('Written by {person} · {stamp}{note}', {
                   person: person(c.catalog.people, row.reporterId),

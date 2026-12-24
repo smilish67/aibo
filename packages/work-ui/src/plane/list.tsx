@@ -9,6 +9,7 @@
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/kanban/kanban-group.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/kanban/kanban-delete-drop-zone.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/utils.tsx
+ * 2026-12-24 Aibo contributors: a place in the row and on the card for who is at the issue.
  */
 import { useState, type DragEvent } from 'react'
 import { ChevronDown, ChevronRight, GitFork, Trash2 } from 'lucide-react'
@@ -41,7 +42,7 @@ export function OpenRow({ row }: { row: Row }) {
   )
 }
 function IssueBlock({ row, axes, depth = 0, drag }: BlockProps) {
-  const { view, selected, open, children, canWrite, storage } = usePlane()
+  const { p, view, selected, open, children, canWrite, storage } = usePlane()
   const board = view.layout === 'kanban',
     subIssues = children.get(row.id) ?? []
   const blockKey = getExpandedBlockKey(row.id, JSON.stringify(axes), depth)
@@ -97,6 +98,7 @@ function IssueBlock({ row, axes, depth = 0, drag }: BlockProps) {
           </span>
         )}
         <OpenRow row={row} />
+        {p.atWork?.(row.id, true)}
         {subIssues.length > 0 && (
           <small className="pl-children">
             <GitFork />
