@@ -199,11 +199,9 @@ export async function sessionNews(ctx: Context, a: Actor, p: string): Promise<To
     text,
     // News that could not be told waits for the next time.
     async over(told) {
-      if (!told)
-        await work!.again(
-          a,
-          list.map((s) => s.id)
-        )
+      const ids = list.map((s) => s.id)
+      if (told) work!.told(a, ids)
+      else await work!.again(a, ids)
     }
   }
 }

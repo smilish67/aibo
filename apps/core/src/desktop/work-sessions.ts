@@ -501,8 +501,9 @@ async function build(ctx: Context, pc: Pc) {
     if (s.asked) {
       if (s.state === 'done' || s.state === 'error' || (s.state === 'blocked' && turned))
         s.news = s.state
-      // Whoever leaves an agent by hand knows that it is over.
-      else if (!change.alive && (change.stopped || change.exitCode)) s.news = 'ended'
+      // Whoever leaves an agent by hand knows that it is over. One that ends before anything came
+      // of it has not been left by anybody.
+      else if (!change.alive && (change.stopped || change.exitCode || !s.used)) s.news = 'ended'
       if (!change.alive || (s.news && s.news !== 'blocked')) s.asked = undefined
     }
     if (turned && (s.state === 'done' || s.state === 'error' || s.state === 'blocked')) notice(s)
@@ -518,8 +519,9 @@ async function build(ctx: Context, pc: Pc) {
         s.conversation = undefined
       resumed.delete(s.id)
     }
-    // Nothing was ever said in it, or it is a plain shell: there is nothing to come back to.
-    if (!change.alive && (!s.used || !(s.inside ?? s.agent !== 'shell'))) forget(s.id)
+    // Nothing was ever said in it, or it is a plain shell: there is nothing to come back to. What
+    // is still to be told about it stays until then.
+    if (!change.alive && !s.news && (!s.used || !(s.inside ?? s.agent !== 'shell'))) forget(s.id)
     else await save(s)
     if (s.state === 'working' && before !== 'working') void locate(s, Date.now()).catch(() => {})
     else if (s.copy && all.has(s.id) && (turned || !change.alive)) later(settle(s))
@@ -877,6 +879,14 @@ async function build(ctx: Context, pc: Pc) {
       for (const s of fresh) await save(s)
       if (told.length) news()
       return told
+    },
+    /** They were told. One that nothing was ever said in has nothing else to stay for. */
+    told(a: Actor, ids: string[]) {
+      for (const id of ids) {
+        const s = all.get(id)
+        if (s?.userId === a.user.id && !s.used && !s.news && !s.asked && !live.has(id)) forget(id)
+      }
+      news()
     },
     /** They were fetched and never told. */
     async again(a: Actor, ids: string[]) {

@@ -32,15 +32,23 @@ class Terminal {
   onTitleChange() {}
   loadAddon() {}
   dispose() {}
+  screen: string[] = []
+  get buffer() {
+    const getLine = (y: number) =>
+      y < this.screen.length ? { translateToString: () => this.screen[y] } : undefined
+    return { active: { baseY: 0, getLine } }
+  }
   write(data: string, done: () => void) {
     for (const [, id, body] of data.matchAll(/\x1b\](\d+);([^\x07]*)\x07/g))
       this.reports[Number(id)]?.(body)
+    if (!data.startsWith('\x1b')) this.screen.push(data)
     done()
   }
 }
 const written: string[] = []
 let print: (data: string) => void
 let typed: (data: string) => void = () => {}
+let exit: (status: { exitCode: number }) => void
 standIn('node-pty', {
   spawn: () => ({
     write(data: string) {
@@ -48,7 +56,7 @@ standIn('node-pty', {
       typed(data)
     },
     onData: (hear: typeof print) => (print = hear),
-    onExit() {},
+    onExit: (hear: typeof exit) => (exit = hear),
     pause() {},
     resume() {},
     resize() {},
@@ -100,4 +108,17 @@ test('L8: what the person writes meanwhile is not sent off', { timeout: 20000 },
   report('working')
   await delay(600)
   assert.equal(enters(), 0)
+})
+
+test('L5: why a session ended at its start goes along with the news of it', () => {
+  const sessions = new Sessions()
+  const changes: { alive: boolean; say?: string }[] = []
+  sessions.on('change', (change: (typeof changes)[number]) => changes.push(change))
+  sessions.start(
+    { projectId: 'p', areaId: 'main', tabId: 'three' },
+    { file: 'agent', args: [], cwd: '/', env: {} }
+  )
+  print('Please log in first.')
+  exit({ exitCode: 1 })
+  assert.deepEqual([changes.at(-1)?.alive, changes.at(-1)?.say], [false, 'Please log in first.'])
 })

@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import type { Tab } from '@aibo/protocol'
 import type { Actor, Context } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
+import { machines } from '../src/desktop/host.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import {
   entries,
@@ -323,6 +324,48 @@ test('agent sessions', { timeout: 60000 }, async (t) => {
     assert.ok((await readdir(join(data, 'sessions'))).every((name) => name.endsWith('.json')))
   })
 })
+
+test(
+  'L5: a session that ends at its start is told, and only then forgotten',
+  { timeout: 60000 },
+  async (t) => {
+    await machine(t)
+    // The programs of the test before are gone with its home.
+    await machines(true)
+    const pc = windowProcess()
+    pc.answers.start = () => 'waiting'
+    const { owner, ctx, w, p } = await live(t, [
+      async (c) => void c.app.decorate('pcTerminals', pc),
+      installDesktop,
+      installDesk
+    ])
+    const actor = {
+      user: { id: owner.userId, email: '', name: '' },
+      workspaceId: w,
+      role: 'owner',
+      deviceId: owner.deviceId,
+      areaId: 'main'
+    } as Actor
+    const work = workSessions(ctx)!
+    // A wrong login ends with a failure, a program that only prints its help ends without one.
+    for (const exitCode of [1, 0]) {
+      const s = await work.start(actor, p, { agent: 'claude', title: 'fix', task: 'fix it' })
+      const target = { projectId: p, areaId: 'main', tabId: s.id }
+      const say = 'Please log in first.'
+      await pc.receive({
+        change: { target, alive: false, exitCode, used: false, worked: false, say }
+      })
+      assert.equal((await work.list(actor, p)).length, 1)
+      const [told] = await work.news(actor, p)
+      assert.deepEqual([told.news, told.say], ['ended', say])
+      // It could not be told after all, so it waits.
+      await work.again(actor, [s.id])
+      assert.equal((await work.news(actor, p)).length, 1)
+      work.told(actor, [s.id])
+      assert.deepEqual(await work.list(actor, p), [])
+    }
+  }
+)
 
 test('the three lists of requests read as one', () => {
   assert.deepEqual(
