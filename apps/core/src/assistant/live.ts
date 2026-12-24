@@ -41,7 +41,7 @@ import { glance } from './glance.ts'
 import type { Answer } from './answer.ts'
 import { hands, handsAt, type Touch } from './hands.ts'
 import { handedOver, type Handed } from './materials.ts'
-import type { Desk } from './makings.ts'
+import type { Desk, Makings } from './makings.ts'
 import { scrub } from '../secrets.ts'
 import { onScreen, readFiles } from './reading.ts'
 import { researchers, type Research } from './research.ts'
@@ -588,6 +588,25 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     }
   }
 
+  /** Whoever talks draws what it is going to be. That is seen and not heard. */
+  function drawing(makings: Makings, said: (text: string) => void) {
+    let sketch: ReturnType<Makings['sketch']>
+    const reader = written({
+      begin: ({ title }) => (sketch = makings.sketch(title)),
+      more: (text) => sketch?.more(text),
+      end: () => sketch?.end(),
+      said
+    })
+    return {
+      push: reader.push,
+      open: () => false,
+      async over() {
+        reader.end()
+        return []
+      }
+    }
+  }
+
   /** What the agent hears of a tool that is over, and the pictures and pages that go with it. */
   function outcomeOf(run: Running, result: Observation) {
     const { entry } = run
@@ -605,7 +624,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     const { text, status, ...facts } = result
     const files = run.wanted.splice(0)
     for (const { card } of files) entry.seen.add(card)
-    const about = { user, ...facts }
+    const about = { user, meanwhile: run.input.apart?.making?.sketched(), ...facts }
     const words = [
       ...(Object.values(about).some((value) => value !== undefined) || !text
         ? [JSON.stringify({ ...about, status })]
@@ -932,7 +951,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       segment += text
       voice.push(text)
     }
-    const writes = making && pen(run, making, hear)
+    const writes = making ? pen(run, making, hear) : input.makings && drawing(input.makings, hear)
     // What it hears through the app is in its mind like what it read itself.
     for (const { id, kept, ...source } of input.news?.secret ?? [])
       entry.confided.set(id, {

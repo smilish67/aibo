@@ -128,12 +128,14 @@ test('L9: what is asked for is written beside the talk, in the place where it wi
 
 test('L9: it is seen as a sketch first, which is nowhere but in front of the user', async (t) => {
   const { ask, make, seen, cards, owner, project } = await room(t)
-  await make('발표 자료', [
-    ['say', '<sketch title="발표 자료">\n# 무엇을 만드나\n산책 앱\n</sketch>'],
-    ['wait', 700],
-    ...page('발표 자료', '# 산책길\n지도 앱이에요'),
-    ['say', '다 썼어요.']
-  ])
+  const { text } = await make(
+    '발표 자료',
+    [['wait', 1500], ...page('발표 자료', '# 산책길\n지도 앱이에요'), ['say', '다 썼어요.']],
+    'document',
+    [['say', '<sketch title="발표 자료">\n# 무엇을 만드나\n산책 앱\n</sketch>']]
+  )
+  // Whoever talks has drawn it. Nobody hears that.
+  assert.equal(text, '바로 할게요.')
   const first = await seen.until('the sketch', (f) => f.type === 'laid' && f.text!.includes('산책 앱'))
   assert.equal(first.sketch, true)
   // Nobody else finds something half made, and Aibo doesn't take it for written.
@@ -147,6 +149,27 @@ test('L9: it is seen as a sketch first, which is nowhere but in front of the use
     (await cards()).map((card) => [card.id, card.title]),
     [[id, '발표 자료']]
   )
+})
+
+test('whoever makes something knows of the sketch that the user sees meanwhile', async (t) => {
+  const { make, seen, news } = await room(t)
+  const looks: Steps = [
+    ['find', { what: 'issues' }],
+    ['find', { what: 'files' }]
+  ]
+  await make(
+    '발표 자료',
+    [
+      ['wait', 700],
+      ['together', looks]
+    ],
+    'document',
+    [['say', '<sketch title="발표 자료">\n# 무엇을 만드나\n산책 앱\n</sketch>']]
+  )
+  await seen.making('발표 자료', ({ news }) => news)
+  const [first, second] = JSON.parse((await news()).result.text)
+  assert.match(first.meanwhile, /the user sees this sketch of it:\n# 무엇을 만드나\n산책 앱$/)
+  assert.equal(second.meanwhile, undefined)
 })
 
 test('L9: what is only said, or done in a moment, lays nothing out', async (t) => {

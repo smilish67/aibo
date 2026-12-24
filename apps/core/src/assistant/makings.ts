@@ -57,6 +57,8 @@ export type Makings = {
   begin: (run: Running, wanted: { title: string; kind: Kind }, id: string) => Promise<Observation>
   tell: (run: Running, title: string) => Observation
   stop: (title?: string) => Observation
+  /** Draws what it is going to be, for the person to look at until the real one is there. */
+  sketch: (title: string) => { more: (text: string) => void; end: () => void } | undefined
   /** What Aibo knows of it while it talks. */
   now: () => object[] | undefined
 }
@@ -70,6 +72,8 @@ export type Desk = {
   undoable: Running['undoable']
   /** The person watches it being written. */
   write: { begin: (paper: Paper) => void; more: (text: string) => void }
+  /** What the person sees of it already, if that is still news here. */
+  sketched: () => string | undefined
 }
 
 type Job = Omit<Making, 'mine' | 'news' | 'since'> & {
@@ -85,7 +89,10 @@ type Job = Omit<Making, 'mine' | 'news' | 'since'> & {
   input: LiveInput
   undoable: Running['undoable']
   text: string
-  sketch?: true
+  /** Nothing yet, a sketch, or `false` when the real one has begun. */
+  sketch?: boolean
+  /** The sketch, as long as whoever makes it has not heard of it. */
+  drawn?: string
   /** Questions to the person that wait, and what it has in hand. */
   open: Map<string, Progress>
   /** How much of the talk it has heard. */
@@ -131,6 +138,10 @@ const called: Partial<Record<Kind, string>> = {
 }
 const quiet = ' Unless they asked for something else as well, end with “…” alone.'
 const begun: Observation = { status: 'result', message: 'Begun, and the user sees it.' + quiet }
+const empty = (title: string): Observation => ({
+  status: 'result',
+  message: `Begun. The user sees an empty sheet where it will lie. Fill it for now, right away and without thinking it over, with what it is going to be: <sketch title="${title}">, its headings or parts, each with what you know of it already in a few words, </sketch>. Nobody hears that. Then you are through, unless they asked for something else as well.`
+})
 const refused = (message: string): Observation => ({ status: 'refused', message })
 const worded = (text: string) => /[\p{L}\p{N}]/u.test(text)
 const listed = (jobs: Job[]) => jobs.map(({ title }) => `“${title}”`).join(', ')
@@ -171,7 +182,7 @@ export function installMakings(ctx: Context, parts: Parts) {
     looking.tell(job.conversation, (device) => ({ type: 'making', making: seen(job, device) }))
   const laid = ({ id, sketch }: Job, from: number, text: string) => ({
     ...{ type: 'laid' as const, id, from, text },
-    ...(sketch && { sketch })
+    ...(sketch && { sketch: true as const })
   })
   const lays = (job: Job, from: number, text: string) =>
     looking.tell(job.conversation, laid(job, from, text))
@@ -183,12 +194,19 @@ export function installMakings(ctx: Context, parts: Parts) {
     job.heard = n
     return [...missed, 'User: ' + scrub(job.input.text)].join('\n')
   }
+  /** So that it becomes what the person was shown. Told once. */
+  function sketched(job: Job) {
+    const { drawn } = job
+    delete job.drawn
+    return drawn && `Until the real one is there, the user sees this sketch of it:\n${scrub(drawn)}`
+  }
   function task(job: Job) {
     const others = of(job.conversation).filter((one) => one !== job && going(one))
     const what = called[job.kind] ? `, most likely ${called[job.kind]}` : ''
     return [
       `App notice: you are the one at the desk now. Make “${job.title}”${what}.`,
       job.card && 'There is something of this name already. Change it, do not make a second one.',
+      sketched(job),
       others.length > 0 &&
         `You are making this at the same time, so leave it alone here: ${listed(others)}.`,
       'The user wants it with these words:',
@@ -234,7 +252,7 @@ export function installMakings(ctx: Context, parts: Parts) {
           if (!current()) return
           if (title && !job.card) job.title = title
           job.text = ''
-          job.sketch = kind === 'sketch' || undefined
+          job.sketch = kind === 'sketch'
           lays(job, 0, '')
           show(job)
         },
@@ -243,7 +261,8 @@ export function installMakings(ctx: Context, parts: Parts) {
           lays(job, job.text.length, text)
           job.text += text
         }
-      }
+      },
+      sketched: () => sketched(job)
     }
     companion
       .run(a, p, {
@@ -398,7 +417,7 @@ export function installMakings(ctx: Context, parts: Parts) {
         jobs.set(id, job)
         if (of(conversation).filter(working).length < atOnce) start(job)
         else show(job)
-        return begun
+        return place ? empty(wanted.title) : begun
       },
       tell(run, title) {
         const all = of(conversation)
@@ -417,6 +436,22 @@ export function installMakings(ctx: Context, parts: Parts) {
         if (!wanted.length) return refused('Nothing like that is being made any more.')
         wanted.forEach(halt)
         return { status: 'result', message: 'Stopped, and the user sees it.' + quiet }
+      },
+      sketch(title) {
+        const job = titled(conversation, title) ?? of(conversation).findLast((one) => one.turn === turn)
+        if (!job?.place || job.card || job.sketch !== undefined) return
+        job.sketch = true
+        return {
+          more(text) {
+            // The real one may have begun meanwhile.
+            if (!job.sketch) return
+            lays(job, job.text.length, text)
+            job.text += text
+          },
+          end() {
+            if (job.sketch) job.drawn = job.text.trim()
+          }
+        }
       },
       now() {
         const all = of(conversation).filter((job) => going(job) || job.news)
