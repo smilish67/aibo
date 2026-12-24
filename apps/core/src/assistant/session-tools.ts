@@ -199,11 +199,9 @@ export async function sessionNews(ctx: Context, a: Actor, p: string): Promise<To
     text,
     // News that could not be told waits for the next time.
     async over(told) {
-      if (!told)
-        await work!.again(
-          a,
-          list.map((s) => s.id)
-        )
+      const ids = list.map((s) => s.id)
+      if (told) work!.told(a, ids)
+      else await work!.again(a, ids)
     }
   }
 }
@@ -353,7 +351,7 @@ export async function useSessions(ctx: Context, run: Running, call: SessionCall)
       what: tr('File'),
       ids: done.files.length ? done.files : [id],
       verb: tr('brought in'),
-      back: () => work.takeBack(a, id)
+      back: () => work.takeBack(a, id, done.merge)
     })
     return {
       status: 'result',

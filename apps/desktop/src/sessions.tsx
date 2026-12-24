@@ -218,13 +218,16 @@ export function SessionStore({
     async function bring(s: Session) {
       const copy = path + '/' + encodeURIComponent(s.id) + '/bring'
       try {
-        const { files } = await client.request<{ files: string[] }>(copy, post({}))
+        const { files, merge } = await client.request<{ files: string[]; merge?: string }>(
+          copy,
+          post({})
+        )
         reload()
         if (!files.length) return notify(tr('There is nothing to bring into the project.'))
         const count = files.length
         notify(tr('{count} {count/file is/files are} in the project now.', { count }), () =>
           say(
-            client.request(copy, { method: 'DELETE' }).then(() => {
+            client.request(copy + '?merge=' + merge, { method: 'DELETE' }).then(() => {
               reload()
               notify(tr('Undone.'))
             })

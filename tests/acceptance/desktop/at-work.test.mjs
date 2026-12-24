@@ -69,7 +69,7 @@ async function scene(t) {
       if (!pathname.endsWith('/bring')) return route.fulfill({ json: {} })
       const id = pathname.split('/').at(-2)
       if (route.request().method() === 'DELETE') {
-        sent.back.push(id)
+        sent.back.push(id + new URL(route.request().url()).search)
         return route.fulfill({ status: 204 })
       }
       sent.bring.push(id)
@@ -231,13 +231,13 @@ test('Bringing in says how it went, can be undone, and can be left to Aibo', asy
     await page.keyboard.press('Enter')
   }
   const files = ['M a.ts', 'M b.ts', 'A c.ts']
-  answers.push({ json: { files, behind: 0 } })
+  answers.push({ json: { files, behind: 0, merge: 'a'.repeat(40) } })
   await bring()
   await expect(notice.filter({ hasText: '파일 3개를 프로젝트로 가져왔어요.' })).toBeVisible()
   await shots(page, 'brought')
   await notice.getByRole('button', { name: '실행 취소', exact: true }).click()
   await expect(notice.filter({ hasText: '되돌렸어요.' })).toBeVisible()
-  assert.deepEqual(sent.back, [sessions.done.id])
+  assert.deepEqual(sent.back, [sessions.done.id + '?merge=' + 'a'.repeat(40)])
 
   answers.push({ json: { files: [], behind: 0 } })
   await bring()

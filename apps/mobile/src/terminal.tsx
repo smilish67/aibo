@@ -263,12 +263,15 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
     const path = root + '/sessions/' + encodeURIComponent(session.id) + '/bring'
     setBringing(true)
     try {
-      const { files } = await client.request<{ files: string[] }>(path, post({}))
+      const { files, merge } = await client.request<{ files: string[]; merge?: string }>(path, post({}))
       if (!files.length) return notify(tr('There is nothing to bring into the project.'))
       notify(
         tr('{count} {count/file is/files are} in the project now.', { count: files.length }),
         () =>
-          void run(() => client.request(path, { method: 'DELETE' }), tr('Undone.')).then(sessions.reload)
+          void run(
+            () => client.request(path + '?merge=' + merge, { method: 'DELETE' }),
+            tr('Undone.')
+          ).then(sessions.reload)
       )
     } catch (error) {
       // What is in the way in the project, Aibo can settle.

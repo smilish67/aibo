@@ -77,6 +77,20 @@ function colours(id, data) {
     .join('')
 }
 
+/** The last lines on a screen, as plain text. */
+function tail(term, most) {
+  const { active } = term.buffer
+  const rows = []
+  let rest = ''
+  for (let y = active.baseY + term.rows - 1; y >= 0 && rows.length < most; y--) {
+    const line = active.getLine(y)
+    const text = (line?.translateToString(!rest) ?? '') + rest
+    rest = line?.isWrapped ? text : ''
+    if (!line?.isWrapped && (rows.length || text.trim())) rows.push(text.trimEnd())
+  }
+  return rows.reverse().join('\n')
+}
+
 const mega = 1024 * 1024
 class Sessions extends EventEmitter {
   #all = new Map()
@@ -330,11 +344,19 @@ class Sessions extends EventEmitter {
       // Its first report may come a moment before its input line.
       await wait(s.worked ? 50 : 500)
       if (s.over) return
+      // A dialog that has opened meanwhile would read the words as its answer.
+      if (s.reports.sum().state === 'blocked' || s.draft) return void s.waiting.unshift(say)
       s.pty.write(
         s.term.modes.bracketedPasteMode ? '\x1b[200~' + say + '\x1b[201~' : say.replace(/\n+/g, ' ')
       )
       await wait(250)
-      if (s.over) return
+      // Enter would answer whatever dialog is open, and only the person does that. The words wait
+      // behind it, until then or until the person has started to write something of their own.
+      const free = async () => {
+        while (!s.over && !s.draft && s.reports.sum().state === 'blocked') await wait(250)
+        return !s.over && !s.draft
+      }
+      if (!(await free())) return
       s.entered = true
       const before = s.reports.sum().state
       s.pty.write('\r')
@@ -343,27 +365,18 @@ class Sessions extends EventEmitter {
         await wait(250)
         if (s.over || s.reports.sum().state !== before) return
       }
-      if (before && before !== 'working' && !s.draft) s.pty.write('\r')
+      if (before && before !== 'working' && (await free())) s.pty.write('\r')
     })().finally(() => {
       s.typing = undefined
       this.#deliver(s)
     })
   }
-  /** The last lines on its screen, as plain text. */
+  /** What is on its screen. */
   async read(target, most = 120) {
     const s = this.get(target)
     if (!s) throw Error('gone')
     await new Promise((done) => s.term.write('', done))
-    const { active } = s.term.buffer
-    const rows = []
-    let tail = ''
-    for (let y = active.baseY + s.term.rows - 1; y >= 0 && rows.length < most; y--) {
-      const line = active.getLine(y)
-      const text = (line?.translateToString(!tail) ?? '') + tail
-      tail = line?.isWrapped ? text : ''
-      if (!line?.isWrapped && (rows.length || text.trim())) rows.push(text.trimEnd())
-    }
-    return rows.reverse().join('\n').slice(-16000)
+    return tail(s.term, most).slice(-16000)
   }
 
   end(target) {
@@ -419,7 +432,11 @@ class Sessions extends EventEmitter {
       v?.send(event)
       s.reports.rest(true)
       clearTimeout(s.news)
-      this.emit('change', this.#sum(s))
+      const sum = this.#sum(s)
+      // One that ends as soon as it has begun has mostly said why, and only its screen has that.
+      if (!sum.used && !sum.say && !s.ending && Date.now() - s.born < 15000)
+        sum.say = tail(s.term, 6).slice(-400) || undefined
+      this.emit('change', sum)
       s.term.dispose()
     })
   }

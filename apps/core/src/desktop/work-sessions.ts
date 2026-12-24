@@ -501,8 +501,9 @@ async function build(ctx: Context, pc: Pc) {
     if (s.asked) {
       if (s.state === 'done' || s.state === 'error' || (s.state === 'blocked' && turned))
         s.news = s.state
-      // Whoever leaves an agent by hand knows that it is over.
-      else if (!change.alive && (change.stopped || change.exitCode)) s.news = 'ended'
+      // Whoever leaves an agent by hand knows that it is over. One that ends before anything came
+      // of it has not been left by anybody.
+      else if (!change.alive && (change.stopped || change.exitCode || !s.used)) s.news = 'ended'
       if (!change.alive || (s.news && s.news !== 'blocked')) s.asked = undefined
     }
     if (turned && (s.state === 'done' || s.state === 'error' || s.state === 'blocked')) notice(s)
@@ -518,8 +519,9 @@ async function build(ctx: Context, pc: Pc) {
         s.conversation = undefined
       resumed.delete(s.id)
     }
-    // Nothing was ever said in it, or it is a plain shell: there is nothing to come back to.
-    if (!change.alive && (!s.used || !(s.inside ?? s.agent !== 'shell'))) forget(s.id)
+    // Nothing was ever said in it, or it is a plain shell: there is nothing to come back to. What
+    // is still to be told about it stays until then.
+    if (!change.alive && !s.news && (!s.used || !(s.inside ?? s.agent !== 'shell'))) forget(s.id)
     else await save(s)
     if (s.state === 'working' && before !== 'working') void locate(s, Date.now()).catch(() => {})
     else if (s.copy && all.has(s.id) && (turned || !change.alive)) later(settle(s))
@@ -762,13 +764,13 @@ async function build(ctx: Context, pc: Pc) {
       else later(settle(s))
       return done
     },
-    /** Takes what was brought in last out of the project again. It stays in the copy. */
-    async takeBack(a: Actor, id: string) {
+    /** Takes a merge out of the project again, the last one when none is named. It stays in the copy. */
+    async takeBack(a: Actor, id: string, merge?: string) {
       const s = find(a, id)
       const { copy } = s
       if (!copy) fail(409, 'session_without_copy')
       const home = await homeOf(s)
-      await inTurn(home, () => takeOut(home, copy, s.id))
+      await inTurn(home, () => takeOut(home, copy, s.id, merge))
       await save(s, true)
       news()
     },
@@ -877,6 +879,14 @@ async function build(ctx: Context, pc: Pc) {
       for (const s of fresh) await save(s)
       if (told.length) news()
       return told
+    },
+    /** They were told. One that nothing was ever said in has nothing else to stay for. */
+    told(a: Actor, ids: string[]) {
+      for (const id of ids) {
+        const s = all.get(id)
+        if (s?.userId === a.user.id && !s.used && !s.news && !s.asked && !live.has(id)) forget(id)
+      }
+      news()
     },
     /** They were fetched and never told. */
     async again(a: Actor, ids: string[]) {
@@ -1014,7 +1024,15 @@ export async function installWorkSessions(ctx: Context) {
   app.delete(root + '/:id/bring', async (req, reply) => {
     const { actor, id } = await auth(req)
     await ctx.security.actor(req, actor.workspaceId, true, work.get(actor, id).projectId)
-    await work.takeBack(actor, id)
+    const { merge } = z
+      .strictObject({
+        merge: z
+          .string()
+          .regex(/^[0-9a-f]{40,64}$/)
+          .optional()
+      })
+      .parse(req.query)
+    await work.takeBack(actor, id, merge)
     return reply.code(204).send()
   })
   app.post(root + '/:id/end', async (req) => {

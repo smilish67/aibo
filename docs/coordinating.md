@@ -41,9 +41,9 @@ There is no screen for managing agents. The list on the left shows who works, th
 `apps/core/src/desktop/copies.ts` makes it, brings the work in and clears it away. It is a Git worktree in `Aibo/copies` in your home folder, on a branch that begins with `aibo/`.
 
 - **It starts from your last commit.** The agent is told which files you are changing at the moment and what Git ignores, because neither is in the copy. A file `.worktreeinclude` in the project says which ignored files should come along, such as `.env`. Claude Code and Codex read the same file for theirs.
-- **It comes in as one merge.** First everything is put together inside the copy. If the project has changed in the same places meanwhile, the agent that comes later settles it there, and your folder never sees a conflict. If a file you haven't committed is in the way, nothing happens and Aibo tells you.
-- **It can go out again.** Undo takes the merge back. What was made stays with its session.
-- **It goes when nobody needs it.** Then the folder is removed. What had not come in yet stays in the repository under `refs/aibo/`, also what was never committed, and is there again when the session goes on. Twelve copies of resting sessions stay at hand.
+- **It comes in as one merge.** First everything is put together inside the copy. If the project has changed in the same places meanwhile, the agent that comes later settles it there, and your folder never sees a conflict. If a file you haven't committed is in the way, also one that Git ignores, nothing happens and Aibo tells you.
+- **It can go out again.** Undo takes back the merge it belongs to. What was made stays with its session and can be brought in again.
+- **It goes when nobody needs it.** Then the folder is removed. What had not come in yet stays in the repository under `refs/aibo/`, also what was never committed, and is there again when the session goes on. Twelve copies of resting sessions stay at hand. A copy with work that Git cannot keep stays on the disk: a repository of its own inside it, or a submodule with changes or with commits that none of its remotes has.
 - **Without Git there are no copies.** Then one agent after the other works in the project’s folder.
 
 A copy of a project you trust counts as trusted. Claude Code and Codex see that by themselves. For AGY the app says it for that one session and leaves your settings as they are.

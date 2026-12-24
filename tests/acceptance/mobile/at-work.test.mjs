@@ -71,12 +71,14 @@ test('who is at which issue, on the phone', { timeout: 170000 }, async (t) => {
     socket.send(JSON.stringify({ type: 'data', data: rows.join('\r\n') + '\r\n> ' }))
   })
   const asked = []
-  let brought = () => ({ json: { files: ['M a', 'M b', 'A c'], behind: 0 } })
+  const merge = 'a'.repeat(40)
+  let brought = () => ({ json: { files: ['M a', 'M b', 'A c'], behind: 0, merge } })
   await page.route(
     (url) => url.pathname.endsWith('/bring'),
     (route) => {
       const method = route.request().method()
       asked.push(method)
+      if (method === 'DELETE') assert.match(route.request().url(), new RegExp('merge=' + merge))
       if (method === 'DELETE') {
         login.copy.waits = true
         return route.fulfill({ status: 204 })
