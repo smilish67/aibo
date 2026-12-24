@@ -345,10 +345,8 @@ test('F1: a login failure explains the next step without naming a command', unix
   }
 })
 
-test('F2: turning the model off after an answer leaves no invented reply or card', unix, async (t) => {
-  const { owner, base, ask, cards } = await setup(t)
-  assert.equal((await ask(['say', '연결됐어요.'])).text, '연결됐어요.')
-  await owner.api(base + '/desktop', 'PUT', {
+const switchOff = (owner: Awaited<ReturnType<typeof setup>>['owner'], base: string) =>
+  owner.api(base + '/desktop', 'PUT', {
     character: 'amadeus',
     settings: {
       brain: { agent: 'off', host: 'local' },
@@ -356,8 +354,83 @@ test('F2: turning the model off after an answer leaves no invented reply or card
       session: { agent: 'shell' }
     }
   })
+
+/** What is said beside Aibo while a request runs, and the answer that stays. */
+async function aloud(next: (type: string) => Promise<any>) {
+  const said = await next('speak')
+  const { result } = await next('result')
+  assert.equal(said.text, result.text)
+  return said
+}
+
+test('F2: that no agent is connected is said beside Aibo, not only written down', unix, async (t) => {
+  const { owner, base, stream } = await setup(t)
+  await switchOff(owner, base)
+  const said = await aloud(await stream([['say', '안녕']]))
+  assert.match(said.text, /연결된 에이전트가 없어서/)
+  assert.deepEqual([said.original, said.quiet], [undefined, undefined])
+})
+
+test('P1: the app speaks in the language of the voice and subtitles in its own', unix, async (t) => {
+  const { owner, base, stream } = await setup(t)
+  await switchOff(owner, base)
+  await owner.api(base + '/assistant/speaking', 'PUT', { language: 'ja', subtitles: 'both' })
+  const said = await aloud(await stream([['say', '안녕']]))
+  assert.match(said.text, /연결된 에이전트가 없어서/)
+  assert.equal(
+    said.original,
+    'まだエージェントがつながっていないので、お答えできません。先にひとつつないでください。'
+  )
+})
+
+test('F1: a used-up allowance is said beside Aibo', unix, async (t) => {
+  const { stream } = await setup(t)
+  assert.match((await aloud(await stream([['spent', 3600]]))).text, /사용 한도/)
+})
+
+test('F1: a lost login is said beside Aibo', unix, async (t) => {
+  const { stream } = await setup(t)
+  process.env.FIXTURE_LOGIN = 'unauthenticated'
+  try {
+    assert.match((await aloud(await stream([['say', '안녕']]))).text, /로그인해야/)
+  } finally {
+    delete process.env.FIXTURE_LOGIN
+  }
+})
+
+test('F1: an agent that dies in the middle is said beside Aibo', unix, async (t) => {
+  const { stream } = await setup(t)
+  const next = await stream([['dies', ['ask', { question: '요일', choices: ['월', '화'] }]]])
+  assert.match((await aloud(next)).text, /연결이 끊겨서/)
+})
+
+test('C5: that an answer was left out over a withdrawn right is said beside Aibo', unix, async (t) => {
+  const { owner, base, p, stream, answer } = await setup(t)
+  await owner.api(base + '/channels', 'POST', { name: '숲속회의', kind: 'private', projectId: p })
+  const access = base + '/assistant/read-access'
+  const next = await stream([
+    ['quiet', ['read', { things: ['#숲속회의'] }]],
+    ['quiet', ['ask', { question: '계속할까요?', choices: ['네', '아니요'] }]],
+    ['say', '읽어 봤어요.']
+  ])
+  await owner.api(access + '/' + (await next('read-access')).id, 'POST', { decision: 'allow' })
+  const question = await next('ask')
+  const { binding } = await owner.api(access)
+  await owner.api(access, 'PUT', { binding, category: 'channel', policy: 'deny' })
+  await answer(question.id, '네')
+  let said = await next('speak')
+  while (said.text === '읽어 봤어요.') said = await next('speak')
+  const { result } = await next('result')
+  assert.equal(said.text, '일하는 동안 읽기 허용이 바뀌어서 답을 남기지 않았어요.')
+  assert.equal(result.text, said.text)
+})
+
+test('F2: turning the model off after an answer leaves no invented reply or card', unix, async (t) => {
+  const { owner, base, ask, cards } = await setup(t)
+  assert.equal((await ask(['say', '연결됐어요.'])).text, '연결됐어요.')
+  await switchOff(owner, base)
   const result = await ask(['say', '완료했어요.'])
-  assert.match(result.text, /연결된 모델이 없어요.*설정/)
+  assert.match(result.text, /연결된 에이전트가 없어서/)
   assert.equal(result.links[0].page, 'brain')
   assert.deepEqual(await cards(), [])
 })
