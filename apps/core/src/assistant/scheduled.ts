@@ -177,7 +177,14 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
     }
   }
 
-  async function carryOut(one: Scheduled, a: Actor, halt: AbortSignal, due?: Date) {
+  async function carryOut(queued: Scheduled, asker: Actor, halt: AbortSignal, due?: Date) {
+    // It may have waited. What was switched off, changed or removed meanwhile is not done, and the
+    // rights are those of now.
+    const a = due ? await owner(queued) : asker
+    const now = a && (await scheduledById(ctx, a, queued.id))
+    if (!a || !now || now.since !== queued.since || (due && !now.on)) return
+    // The turn is still claimed from where it was found, so another Core can't have it too.
+    const one = due ? { ...now, ranAt: queued.ranAt } : now
     const signal = AbortSignal.any([halt, closing.signal])
     const at = new Date()
     if (signal.aborted || (due && !one.remind && +at < resting)) return

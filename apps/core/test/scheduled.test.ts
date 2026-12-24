@@ -474,3 +474,28 @@ test('[T4] cut off in the middle, it says so and does not start over', unix, asy
   const stopped = await over(id)
   assert.deepEqual([stopped.last!.text, stopped.last!.failed, stopped.news], ['멈췄어요.', true, false])
 })
+
+test(
+  '[T1] what is switched off or changed while it waits its turn is not done as it was',
+  unix,
+  async (t) => {
+    const { set, clock, until, tasks, owner, path, over, ask } = await desk(t, at('2026-12-24', '08:00'))
+    const step = (words: string): Step => ['remember', { title: words, kind: 'fact', body: words }]
+    const first = await set([['wait', 4000]], { name: '가장 먼저', cron: '0 9 * * *' })
+    const off = await set([step('꺼진 일')], { name: '끌 일', cron: '0 9 * * *' })
+    const changed = await set([step('옛 내용')], { name: '바꿀 일', cron: '0 9 * * *' })
+    clock('2026-12-24', '09:00')
+    await until(async () => (await tasks()).filter((x) => x.running).length === 3, 'all three in line')
+    await owner.api(path + '/' + off, 'PATCH', { on: false })
+    await owner.api(path + '/' + changed, 'PATCH', { on: false })
+    await owner.api(path + '/' + changed, 'PATCH', { on: true })
+    await over(first)
+    await until(async () => (await tasks()).every((x) => !x.running), 'all over')
+    assert.deepEqual(
+      (await tasks()).filter((x) => x.id !== first).map((x) => x.last),
+      [undefined, undefined]
+    )
+    const { said } = await ask([['recall', { query: '꺼진 옛 내용' }]])
+    assert.doesNotMatch(JSON.stringify(said), /## (꺼진 일|옛 내용)/)
+  }
+)
