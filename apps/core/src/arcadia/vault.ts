@@ -351,14 +351,17 @@ export function vault(dataRoot: string, scope: Scope) {
         await rm(from)
         return true
       }),
-    /** Takes back one change of a night, unless the page was changed again since. */
+    /** Takes back one change of a night, unless the page was changed again or confirmed since. Says
+     * whether it did. */
     revert: (change: Change) =>
       exclusive(async () => {
         const known = await named(change.title)
         const path = at('notes', filename(change.title) + '.md')
-        if (change.op === 'archive' ? await taken(path) : known?.body !== change.after?.trim()) return
+        const since = known?.confirmed || known?.body !== change.after?.trim()
+        if (change.op === 'archive' ? await taken(path) : since) return false
         if (change.was !== undefined) await replace(path, change.was)
         else await retire(change.title)
+        return true
       }),
     /** What Aibo goes by in a project, the most useful first. */
     async standing(projectId?: string) {

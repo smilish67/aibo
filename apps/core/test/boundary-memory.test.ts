@@ -220,3 +220,16 @@ test('M5: what the person confirmed changes in a conversation only with their ow
     ['금요일에도 배포한다.', false, false]
   )
 })
+
+test('M5: taking a night back leaves what the person confirmed since, and names it', async (t) => {
+  const { memory, night, path, api } = await setup(t)
+  const first = { title: '짧은 글', kind: 'preference', body: '글은 짧게.' }
+  await night((entry) => ({ save: [{ ...first, seen: [entry(words)] }] }))
+  await api(path + '/guess', 'POST', { title: first.title, right: true })
+  await api(path + '/undo', 'POST', { date })
+  assert.deepEqual(
+    (await memory.list()).map((m) => [m.title, m.confirmed]),
+    [[first.title, true]]
+  )
+  assert.match((await memory.dreams())[0].digest, /짧은 글/)
+})
