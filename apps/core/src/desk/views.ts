@@ -74,7 +74,8 @@ const words = () => ({
     'Can be moved: pick it up with the space bar, choose a place with the arrow keys, put it down with the space bar'
   ),
   removed: tr('Removed.'),
-  undo: tr('Undo')
+  undo: tr('Undo'),
+  undated: tr('No due date')
 })
 
 // This runs before anything Aibo wrote. It keeps the only line to the app to
@@ -86,9 +87,10 @@ const words = () => ({
 // The key shows that a line comes from here and not from the page. It works once
 // and is gone from the document before the page can read it.
 // That a page grows while it is being measured is no mistake, though browsers report it as one.
+// The ready parts are there by their names too, where a page may put something of its own.
 // It is ready when its questions are answered and nothing moved for a moment, at
 // the latest after five seconds. Then it looks whether all writing can be read.
-const bridge = (key: string) => `(()=>{
+const bridge = (key: string, ready: boolean) => `(()=>{
 document.currentScript.remove()
 for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])delete window[k]
 const {port1:line,port2}=new MessageChannel(),press=navigator.userActivation,clock=performance.now.bind(performance)
@@ -106,7 +108,9 @@ const report=x=>post({type:'problem',value:String(x&&x.stack||x&&x.message||x).s
 addEventListener('error',e=>{if(!/^ResizeObserver loop/.test(e.message))report(e.error||e.message)});addEventListener('unhandledrejection',e=>report(e.reason))
 const asks={data:k=>call('data',k),load:()=>call('load'),save:v=>call('save',v),
 open:t=>call('open',t),ask:t=>call('ask',String(t)),change:(id,v)=>call('change',{id,...v}),onchange:f=>{heard.push(f)}}
-window.aibo=Object.freeze({...asks,...(${helpers})(asks,${JSON.stringify(words())},()=>post({type:'keeps'}))})
+const kit=(${helpers})(asks,${JSON.stringify(words())},()=>post({type:'keeps'}))
+window.aibo=Object.freeze({...asks,...kit})
+${ready ? 'for(const name in kit)Object.defineProperty(window,name,{value:kit[name],writable:true,configurable:true})' : ''}
 const measure=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&Math.abs(h-height)>1)post({type:'size',value:height=h})}
 const unread=${unread}
 addEventListener('load',()=>{new ResizeObserver(measure).observe(document.documentElement);measure()
@@ -127,7 +131,7 @@ export const withParts = (html: string) => (html.startsWith(mark) ? html : mark 
 export const hasParts = (html: string) => html.startsWith(mark)
 /** The whole page around what Aibo wrote. */
 export const pageOf = (html: string, key: string) =>
-  `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}${hasParts(html) ? parts : ''}</style><script>${bridge(key)}</script></head><body>${html}</body></html>`
+  `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}${hasParts(html) ? parts : ''}</style><script>${bridge(key, hasParts(html))}</script></head><body>${html}</body></html>`
 
 const keysOut = new Map<string, string>()
 function newKey(id: string) {

@@ -21,7 +21,6 @@ The page starts with the look of the app and with parts for everything ordinary.
 
 ```
 <script>
-const { h, show, keep, when } = aibo
 const state = keep({ lane: {} })
 show(async () => {
   const open = (await aibo.data('issues')).filter((i) => !/^(completed|cancelled)$/.test(i.stage))
@@ -37,12 +36,14 @@ show(async () => {
 </script>
 ```
 
+These functions are there by their names. What belongs to the app is on `aibo`.
+
 - `h('tag.class.class', {onclick, style, '--n': 2, …}, …children)` makes an element, also in SVG. Text goes in as text, lists are spread, `null` and `false` left out. Without a tag it is a `div`.
 - `show(draw)` puts what `draw` returns on the page, one element or a list, and draws again whenever the project or what you keep changes. What somebody is typing or dragging stays. It gives you a function to draw again after changes to your own variables.
 - `keep({…})` holds what the user enters or arranges: what was saved comes back, and what you change in it, however deep, is saved and drawn by itself, on the PC and on the phone. Call it once, with everything in one object, and give things in a list an `id`. What was removed comes back with one press and any step with Ctrl+Z, so build no undo and ask for no confirmation.
 - `drag: id` on an element lets the user move it, with the mouse, a finger or the keyboard. An area with `drop: (id) => …` takes it. With `drop: (id, before) => …` the area has an order: `before` is the id of the one it was put in front of, null at the end.
 - `day(date)` → “Sat, Dec 26”, or with the options of `toLocaleDateString`; `when(date)` → “in 2 days”, “3 days ago”; both in the language of the app. `days(date)` → 2, or -3 when it is past; `days(a) - days(b)` is the time between two.
-- `timeline(rows, {marks, from, to})` draws time along an axis with today in it. A row is `{title, note, to, class, onclick}`, with `from` as well it is a bar. With `items`, a list of the same, a row holds several, each with its name on it: who does what in a week. `from` and `to` show only a part of the time: what lies outside is named at its edge, what has no day stands without a bar. A mark is `{day, to, title, class}`, for days off and the like.
+- `timeline(rows, {marks, from, to})` draws time along an axis with today in it. A row is `{title, note, to, class, onclick}`, with `from` as well it is a bar. With `items`, a list of the same, a row holds several, each with its name on it: who does what in a week. `from` and `to` show only a part of the time: what lies outside is named at its edge, what has no day says so. A mark is `{day, to, title, class}`, for days off and the like.
 
 What they look like:
 
@@ -78,7 +79,7 @@ After a press, and only then:
 - Three sizes of writing are enough. The font comes from the app, name none. Numbers that are compared stand under each other: `font-variant-numeric: tabular-nums`.
 - Space and alignment make groups. Boxes in boxes, shadows, gradients and emoji as icons do not.
 - Writing never lies on a bar, a line or other writing, and nothing sticks out at the edges, also not the first and the last on an axis.
-- Few words: labels of one or two, no sentences that explain the view, and nothing said twice. If it needs explaining, build it more simply.
+- Few words: labels of one or two, no sentences that explain the view, and nothing said twice. If it needs explaining, build it more simply. A reason, such as why something is stuck, is the exception: one plain sentence for somebody who was not there, not a row of catchwords.
 - Use the whole width, 608 pixels of it unless you make the view wider, and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.
 - With nothing in it, it says what will stand here.
 - Real buttons, reachable with the keyboard, at least 32 pixels high, and what can be pressed looks like it.

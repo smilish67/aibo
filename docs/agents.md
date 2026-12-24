@@ -48,7 +48,7 @@ A new PC takes AGY when it is there and Codex when only that is. The choice stan
 
 ## Adding one
 
-1. Write down what it does when it speaks, uses a tool, wants to run something, is interrupted, has no allowance left and has lost its sign-in. Try it, don't guess.
+1. Write down what it does when it speaks, uses a tool, wants to run something, is interrupted, ends its turn too early, has no allowance left and has lost its sign-in. Try it, don't guess.
 2. Write its file. It has to fill in `Way` in `way.ts`, and that is all the app will ask of it.
 3. Add it to the list in `session.ts` and to the choices in `choice.ts`.
 4. Give it a stand-in in `apps/core/test/` that speaks its language, and add it to `both-agents.test.ts`. The same requests have to come out the same.

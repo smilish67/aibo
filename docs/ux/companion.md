@@ -51,6 +51,8 @@ If Aibo goes to a wrong target, says it is done without having saved, or loses a
 | Have it done at a set time   | “Every weekday at nine, sort out what I have to do that day.” “Remind me tomorrow at three.” It works by itself then and speaks up only when there is something to say. What would need your yes it leaves for you. Each time uses a little of what your model allows you.         | **Apps** → Scheduled tasks: when, how it went, on and off. On the phone under **Today**.      |
 | Know what the calendar holds | On a server that is connected to Google, ask for today, tomorrow or a week. Elsewhere it can read a calendar in the browser, when you are signed in there.                                                                                                                         | The answer isn't kept in Arcadia.                                                             |
 
+It does things right away instead of asking back. When your words can be read in two ways, it takes the likelier one and says how it took them, since **Undo** is one press away. And what it says it will look into, it does. Now and then a model ends its turn right after a sentence like “I'll have a look at the plan”. The app notices, because that sentence ends in dots, and has it go on.
+
 You can go somewhere else at any time. When an answer arrives for a place you have left, it says so once and takes you there if you press it. You are never dragged along.
 
 What you ask for while it is still working counts as the last word: it follows that, and goes on with the rest only if it is still needed. **Stop** ends what it is saying and doing. What is done until then stays, and it says what is left.

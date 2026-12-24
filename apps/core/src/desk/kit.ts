@@ -57,6 +57,7 @@ th,td{vertical-align:baseline}
 .t-time .t-axis .t-track>*{top:auto;bottom:5px;white-space:nowrap}
 .t-time .t-track{position:relative}
 .t-time .t-track>*{position:absolute;top:0;bottom:0}
+.t-time .t-none{display:flex;align-items:center;color:var(--faint)}
 .t-time .t-now{width:1px;background:#ffffff57}
 .t-time .t-mark{background:color-mix(in srgb,var(--c,var(--faint)) 16%,transparent)}
 .t-time .t-span{top:50%;bottom:auto;height:8px;margin-top:-4px;min-width:8px;border-radius:8px;background:var(--c,var(--blue))}
@@ -368,7 +369,7 @@ const days=x=>x==null||x===''?NaN:count(date(x))-count(new Date())
 const day=(x,how={month:'short',day:'numeric',weekday:'short'})=>x==null||x===''?'':date(x).toLocaleDateString(lang,how)
 const near=new Intl.RelativeTimeFormat(lang,{numeric:'auto'})
 const when=x=>{const n=days(x);return n!==n?'':Math.abs(n)<15?near.format(n,'day'):day(x)}
-const placed=new Set()
+const placed=new Set(),{undated}=words
 document.fonts.addEventListener('loadingdone',()=>{for(const one of placed)one.axis.isConnected?one.place():placed.delete(one)})
 const timeline=(rows,{marks=[],from,to}={})=>{
 const known=[...rows.flatMap(r=>[r,...r.items||[]]).flatMap(r=>[r.from,r.to]),...marks.flatMap(m=>[m.day,m.to]),from,to].map(days).filter(n=>n===n).concat(0)
@@ -424,7 +425,8 @@ label.style.left=place+'px';taken.push({l:place,r:place+w})
 new ResizeObserver(place).observe(axis);placed.add({axis,place})
 return h('.t-time',h('.t-axis',h('.main'),axis),
 rows.map(r=>{const end=days(r.to),begin=days(r.from),point=end+.5
-const back=()=>[ticks(),marks.map(m=>h('.t-mark',{class:m.class,title:m.title,style:reach(days(m.day),days(m.to||m.day)+1)})),here>=a&&here<=b&&h('.t-now',{style:left(here)})]
+let back=()=>[ticks(),marks.map(m=>h('.t-mark',{class:m.class,title:m.title,style:reach(days(m.day),days(m.to||m.day)+1)})),here>=a&&here<=b&&h('.t-now',{style:left(here)})]
+if(!r.items&&end!==end)back=()=>h('small.t-none',undated)
 if(r.items)return h('.t-many',h('.main',h('b',r.title),r.note&&h('small',r.note)),plan(h('.t-track',back()),r.items))
 return h(r.onclick?'button':'div',{onclick:r.onclick},
 h('.main',h('b',r.title),r.note&&h('small',r.note)),

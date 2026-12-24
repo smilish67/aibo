@@ -69,6 +69,8 @@ function shorten(command: string) {
   return command.replace(/\s+/g, ' ').trim().slice(0, 160)
 }
 const one = (text: string) => text.replace(/\s+/g, ' ')
+/** Its first sentence ends in dots when it goes on. The rules ask for that. */
+const promising = (text: string) => /(?:…|\.{3})[\s"'”’)\]⟧]*$/.test(text)
 /** Too long, or too much laid out, to be read in the conversation. */
 const substantial = (text: string) =>
   text.length > 380 ||
@@ -470,6 +472,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
     let spoken = 0
     let refused = false
     let closing = true
+    let acted = false
     const say = (line: Line) => {
       // A long read-out is tiring. The rest stays readable in the subtitles.
       if (apart || spokenHere > 600) return
@@ -533,7 +536,9 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         latest = text || latest
         words = tool ? '' : text || words
         segment = ''
-        if (tool) spokenHere = 0
+        if (!tool) return
+        spokenHere = 0
+        acted = true
       }
     }
     entry.running = run
@@ -748,6 +753,15 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         return ended
       }
       let ended = await tell(parts.join('\n\n'), files)
+      // Once in a while a model says what it sets about and leaves it at that. Nobody should have to
+      // tell it to begin.
+      if (ended === 'done' && !acted && !refused && promising(segment)) {
+        run.segment(false)
+        ended = await tell(
+          'App notice: you said what you are about to do, and there your turn ended. Do it now. If there was nothing to do, answer with “…” alone.'
+        )
+        if (!/[\p{L}\p{N}]/u.test(segment)) segment = ''
+      }
       // Research goes on while the user talks about something else. The request that sees it end
       // writes it up.
       for (let tries = 0; tries < 4 && ended === 'done' && !refused && !input.signal.aborted; tries++) {

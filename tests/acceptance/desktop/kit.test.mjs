@@ -264,7 +264,7 @@ test('View · a slider follows the hand, decimals can be typed, what is open sta
 
 test('View · a timeline keeps its labels apart and says what a day off is', async (t) => {
   const script = `const { h, show, timeline } = aibo
-  show(async () => timeline((await aibo.data('issues')).map((i) => ({ title: i.title, note: i.key, to: i.due, onclick: () => aibo.open({ issue: i.id }) })).concat({ title: 'Building', from: '${local(-2)}', to: '${local(4)}', class: 'pink' }),
+  show(async () => timeline((await aibo.data('issues')).map((i) => ({ title: i.title, note: i.key, to: i.due, onclick: () => aibo.open({ issue: i.id }) })).concat({ title: 'Building', from: '${local(-2)}', to: '${local(4)}', class: 'pink' }, { title: 'Some day' }),
     { marks: [{ day: '${local(1)}', title: 'Day off', class: 'yellow' }] }))`
   const issues = [
     issue(1, 'Payment', local(2)),
@@ -289,6 +289,10 @@ test('View · a timeline keeps its labels apart and says what a day off is', asy
       days,
       days.toSorted((a, b) => a - b)
     )
+    // What has no day says so instead of looking like a mistake.
+    const undated = page.locator('.t-time > *', { hasText: 'Some day' })
+    await expect(undated.locator('.t-track')).toHaveText('마감일 없음')
+    await expect(undated.locator('.t-now')).toHaveCount(0)
     await page.locator('.t-time > button').first().click()
     await expect.poll(async () => (await said('open')).map((m) => m.value.issue)).toEqual([1])
   }
@@ -481,6 +485,27 @@ test('View · parts keep one distance wherever they stand, and take no name from
     })
   assert.deepEqual(await Promise.all(['cols', 'plain', 'grid'].map(between)), [20, 28, 10])
   assert.equal(await page.locator('.value').evaluate((e) => getComputedStyle(e).padding), '0px')
+})
+
+test('View · the parts answer to their names, and a page may take a name for itself', async (t) => {
+  // It is easily forgotten to take one of them out of aibo, and then nothing at all was drawn.
+  const plain = await open(
+    t,
+    `const { h, show } = aibo
+    show(() => [h('p', day('2026-12-26')), timeline([{ title: 'Release', to: '2026-12-27' }])])`,
+    []
+  )
+  await expect(plain.page.locator('p')).toHaveText('12월 26일 (토)')
+  await expect(plain.page.locator('.t-time')).toContainText('Release')
+  const own = await open(
+    t,
+    `function day() { return 'mine' }
+    let when = 3
+    show(() => h('p', day(), ' ', when, ' ', typeof aibo.when))`,
+    []
+  )
+  await expect(own.page.locator('p')).toHaveText('mine 3 function')
+  assert.doesNotMatch(pageOf('<p>From before the parts</p>', 'key'), /defineProperty\(window/)
 })
 
 test('View · a page that writes while it draws comes to rest', async (t) => {

@@ -7,6 +7,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let tools,
   known,
   news,
+  last,
   turn,
   shown = []
 async function call(method, params) {
@@ -70,6 +71,11 @@ async function aibo(text) {
     return say('소식을 들었어요.')
   }
   if (notice?.startsWith('only what you write after your last step')) return say('다 했어요.')
+  // It had only announced something, or it was no announcement at all.
+  if (notice?.startsWith('you said what you are about to do')) {
+    if (!last.includes('찾아')) return say('…')
+    return say((await tool('find', { what: 'issues' })).status === 'result' ? '다 찾았어요.' : '')
+  }
   // For what it does by itself at a set time the steps stand in what it noted down.
   const noted = /^What you noted down for it: (.*)$/m.exec(notice)?.[1]
   if (noted) news = notice
@@ -83,7 +89,7 @@ async function aibo(text) {
   const steps = JSON.parse(said.replaceAll('¦', ''))
   for (const [name, value] of steps) {
     if (turn.stopped) return
-    if (name === 'say') say(value)
+    if (name === 'say') say((last = value))
     // What the app told it: about its state now, or about something it looks after.
     else if (name === 'echo')
       say(

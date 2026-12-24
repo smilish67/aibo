@@ -100,6 +100,16 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
   await t.test('small talk', async () => {
     assert.equal((await ask([['say', '안녕하세요.']])).text, '안녕하세요.')
   })
+  await t.test('it goes on by itself when it has only said what it is about to do', async () => {
+    assert.equal((await ask([['say', '이슈를 찾아볼게요…']])).text, '이슈를 찾아볼게요…\n다 찾았어요.')
+    // Dots that promise nothing. And after a step there was no need to tell it.
+    assert.equal((await ask([['say', '오늘은 좀 쉬어요…']])).text, '오늘은 좀 쉬어요…')
+    const { text } = await ask([
+      ['quiet', ['find', { what: 'issues' }]],
+      ['say', '찾아 뒀어요…']
+    ])
+    assert.equal(text, '찾아 뒀어요…')
+  })
   await t.test('a tool that writes and one that reads', async () => {
     const made = await ask([['write_issues', { issues: [{ title: '로그인 고치기' }] }]])
     assert.match(made.text, /로그인 고치기/)
