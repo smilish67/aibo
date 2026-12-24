@@ -12,7 +12,7 @@ import {
   stat,
   writeFile
 } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { everyWay, tr, word } from '@aibo/words'
 import { holdsSecret } from '../secrets.ts'
@@ -24,6 +24,8 @@ import {
   filename,
   followed,
   linksIn,
+  pageOf,
+  sameTitle,
   titleFor,
   type Memory,
   type NoteInput
@@ -52,7 +54,8 @@ const print = (entry: Entry) => createHash('sha256').update(entry.text).digest('
 const address = (seen: string) => seen.slice(0, 16)
 
 async function replace(path: string, text: string) {
-  const tmp = path + '.' + randomUUID().slice(0, 8) + '.tmp'
+  // A name of its own, since the one of the page may be as long as a name can be.
+  const tmp = join(dirname(path), randomUUID() + '.tmp')
   await writeFile(tmp, text, { mode: 0o600, flag: 'wx' })
   await rename(tmp, path)
 }
@@ -64,10 +67,33 @@ async function load(path: string, most = limit) {
   try {
     const info = await fd.stat()
     if (!info.isFile() || info.size > most) return
-    return { text: await fd.readFile('utf8'), modified: info.mtime.toISOString() }
+    const all = await fd.readFile('utf8')
+    // Some editors begin a file with a mark of its encoding, which is no part of the page.
+    const mark = all.startsWith('\uFEFF') ? '\uFEFF' : ''
+    return { text: all.slice(mark.length), mark, modified: info.mtime.toISOString() }
   } finally {
     await fd.close()
   }
+}
+
+// A page that was turned down says so at its head, with the name of its file, until it is restored.
+// One that had no header gets one that is taken off again as a whole.
+const added = /^---\nrefused: true\nfile: (.*)\ntitle: .*\nbare: true\n---\n/
+const marking = /^---(\r?\n)refused: true\r?\n(?:file: (.*)\r?\n)?/
+function turnDown(text: string, file: string) {
+  const name = file.replace(/[\r\n]+/g, ' ')
+  if (/^---\r?\n[\s\S]*?\r?\n---\r?\n?/.test(text))
+    return text.replace(/^---(\r?\n)/, (_, end) => `---${end}refused: true${end}file: ${name}${end}`)
+  return `---\nrefused: true\nfile: ${name}\ntitle: ${name}\nbare: true\n---\n` + text
+}
+/** The page as it was before it was turned down, and the name its file had. */
+function takenBack(text: string) {
+  const bare = added.exec(text)
+  if (bare) return { page: text.slice(bare[0].length), file: bare[1] }
+  const head = marking.exec(text)
+  return head
+    ? { page: '---' + head[1] + text.slice(head[0].length), file: head[2] }
+    : { page: text, file: undefined }
 }
 
 /** Everybody has a memory of their own in every workspace. */
@@ -111,23 +137,31 @@ export function vault(dataRoot: string, scope: Scope) {
       names
         .filter((name) => name.endsWith('.md'))
         .slice(0, 2000)
-        .map(async (name) => {
+        .map(async (name): Promise<Memory | undefined> => {
           const file = await load(at('notes', name))
-          return file && decode(name.slice(0, -3), file.text, file.modified)
+          const stem = name.slice(0, -3)
+          return file && { ...decode(stem.normalize('NFC'), file.text, file.modified), file: stem }
         })
     )
     return rows.filter((row): row is Memory => !!row)
   }
-  const named = async (title: string) => (await all()).find((m) => m.title === filename(title))
+  const named = async (title: string) => pageOf(await all(), title)
+  const pathOf = (page: Memory) => at('notes', (page.file ?? filename(page.title)) + '.md')
+  /** The name in a folder that is this one, however its letters are put together. */
+  async function listed(folder: Folder, name: string) {
+    const wanted = name.normalize('NFC')
+    const names = await readdir(at(folder)).catch(() => [] as string[])
+    return names.find((n) => n === name) ?? names.find((n) => n.normalize('NFC') === wanted)
+  }
   /** Whether it would say something else, or count somewhere else. */
   const changes = (known: Memory, input: NoteInput, projectId?: string) =>
     bare(known.body) !== bare(input.body) ||
     known.kind !== input.kind ||
     (known.when ?? '') !== (input.when ?? '') ||
     known.projectId !== projectId
-  function pastName(title: string) {
+  function pastName(file: string) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    return filename(title).slice(0, 48).trim() + ' · ' + stamp + '.md'
+    return Array.from(file).slice(0, 48).join('').trim() + ' · ' + stamp + '.md'
   }
   /** The same, under the title it can have. */
   const titled = async (input: NoteInput, project?: Home, from?: Home | null) => ({
@@ -140,20 +174,20 @@ export function vault(dataRoot: string, scope: Scope) {
       const { question } = night
       if (question?.status !== 'pending') continue
       const { note } = question
-      if (filename(note.title) !== title && bare(note.body) !== bare(body)) continue
+      if (!sameTitle(note.title, title) && bare(note.body) !== bare(body)) continue
       await keepDream({ ...night, question: { ...question, status: 'dismissed' } })
     }
   }
-  async function retire(title: string, refused = false) {
-    const path = at('notes', filename(title) + '.md')
+  async function retire(page: Memory, refused = false) {
+    const path = pathOf(page)
     const file = await load(path)
     if (!file) return
-    const name = pastName(title)
-    if (refused) await replace(path, file.text.replace(/^---\r?\n/, '---\nrefused: true\n'))
+    const stem = page.file ?? filename(page.title)
+    const name = pastName(stem)
+    if (refused) await replace(path, file.mark + turnDown(file.text, stem))
     await rename(path, at('past', name))
-    const page = decode(filename(title), file.text, file.modified)
     if (refused || page.guess) await withdraw(page)
-    return { name, text: file.text }
+    return { name, text: file.text, file: stem }
   }
   async function put(
     wish: NoteInput,
@@ -163,17 +197,19 @@ export function vault(dataRoot: string, scope: Scope) {
     const input = await titled(wish, project)
     if (forbidden([input.title, input.body, input.when ?? '', ...seen].join('\n'))) return
     const now = new Date().toISOString()
-    const { title } = input
-    const path = at('notes', title + '.md')
-    const previous = await named(title)
+    const previous = await named(input.title)
+    const title = previous?.title ?? filename(input.title)
+    const file = previous?.file ?? title
+    const path = at('notes', file + '.md')
     const was = previous && (await load(path))?.text
-    if (previous && !guess) await retire(title)
+    if (previous && !guess) await retire(previous)
     // What can't be read as a memory is put away as it is, not written over.
-    if (!previous && (await taken(path))) await rename(path, at('past', pastName(title)))
+    if (!previous && (await taken(path))) await rename(path, at('past', pastName(file)))
     const owner = input.everywhere ? undefined : project
     const memory: Memory = {
       id: previous?.id ?? 'm-' + randomUUID(),
       title,
+      file,
       kind: input.kind,
       project: owner?.name,
       projectId: owner?.id,
@@ -204,10 +240,9 @@ export function vault(dataRoot: string, scope: Scope) {
       if (page === undefined) {
         const file = await load(path)
         if (!file) continue
-        const title = /^title: (.+)$/m.exec(file.text)?.[1] ?? name
-        page = /^---\r?\nrefused: true\r?\n/.test(file.text)
-          ? decode(title, file.text, file.modified)
-          : null
+        const turned = added.test(file.text) || marking.test(file.text)
+        const title = takenBack(file.text).file ?? /^title: (.+)$/m.exec(file.text)?.[1] ?? name
+        page = turned ? decode(title.normalize('NFC'), file.text, file.modified) : null
         pastPages.set(path, page)
       }
       if (page) yield page
@@ -301,9 +336,9 @@ export function vault(dataRoot: string, scope: Scope) {
         const known = await named(title)
         if (!known?.guess || (about !== undefined && bare(known.body) !== bare(about))) return
         const { kind, body, when, project = '', projectId } = known
-        if (!right) return retire(title, true)
+        if (!right) return retire(known, true)
         await put(
-          { title, kind, body, when, everywhere: !projectId },
+          { title: known.title, kind, body, when, everywhere: !projectId },
           projectId ? { id: projectId, name: project } : undefined,
           { confirmed: true }
         )
@@ -313,7 +348,7 @@ export function vault(dataRoot: string, scope: Scope) {
     check: (title: string) =>
       exclusive(async () => {
         const known = await named(title)
-        if (known) await replace(at('notes', known.title + '.md'), encode({ ...known, checked: true }))
+        if (known) await replace(pathOf(known), encode({ ...known, checked: true }))
       }),
     /** The evidence of a page that said the same. */
     join: (title: string, seen: string[]) =>
@@ -321,25 +356,30 @@ export function vault(dataRoot: string, scope: Scope) {
         const known = await named(title)
         if (!known) return false
         const all = [...new Set([...known.seen, ...seen])].sort().slice(-kept)
-        await replace(at('notes', known.title + '.md'), encode({ ...known, seen: all }))
+        await replace(pathOf(known), encode({ ...known, seen: all }))
         return true
       }),
     async refused(max = 40) {
-      const out: { title: string; body: string }[] = []
-      for await (const { title, body } of turnedDown()) if (out.push({ title, body }) >= max) break
+      const out: { title: string; body: string; projectId?: string }[] = []
+      for await (const { title, body, projectId } of turnedDown())
+        if (out.push({ title, body, projectId }) >= max) break
       return out
     },
-    archive: (title: string) => exclusive(() => retire(title)),
+    archive: (title: string) =>
+      exclusive(async () => {
+        const page = await named(title)
+        return page && retire(page)
+      }),
     /** The person wants it gone. A copy under another title goes too, and no night brings it back. */
     forget: (title: string) =>
       exclusive(async () => {
         const known = await all()
-        const wanted = known.find((m) => m.title === filename(title))
+        const wanted = pageOf(known, title)
         if (!wanted) return
-        const gone = await retire(wanted.title, true)
+        const gone = await retire(wanted, true)
         for (const m of known)
-          if (m !== wanted && bare(m.body) === bare(wanted.body)) await retire(m.title, true)
-        return gone
+          if (m !== wanted && bare(m.body) === bare(wanted.body)) await retire(m, true)
+        return gone && { ...gone, title: wanted.title }
       }),
     /** Whether anybody has ever used it. Looking does not begin one. */
     begun: () => existsSync(root),
@@ -362,14 +402,19 @@ export function vault(dataRoot: string, scope: Scope) {
     /** Undo for a removed note. The archived copy is moved back. */
     restore: (name: string) =>
       exclusive(async () => {
-        const from = at('past', filename(name.replace(/\.md$/, '')) + '.md')
-        const text = (await load(from))?.text
-        if (!text) return false
-        const title = /^title: (.+)$/m.exec(text)?.[1] ?? name.replace(/ · [\dTZ-]+\.md$/, '')
+        const found = await listed('past', name.endsWith('.md') ? name : name + '.md')
+        if (!found) return false
+        const from = at('past', found)
+        const file = await load(from)
+        if (!file?.text) return false
+        const back = takenBack(file.text)
+        const title =
+          back.file ?? /^title: (.+)$/m.exec(file.text)?.[1] ?? found.replace(/ · [\dTZ-]+\.md$/, '')
+        const stem = back.file && basename(back.file) === back.file ? back.file : filename(title)
+        const path = at('notes', stem + '.md')
         // What was saved under this title since then is newer.
-        if (await taken(at('notes', filename(title) + '.md'))) return 'taken' as const
-        const page = text.replace(/^(---\r?\n)refused: true\r?\n/, '$1')
-        await replace(at('notes', filename(title) + '.md'), page)
+        if ((await named(title)) || (await taken(path))) return 'taken' as const
+        await replace(path, file.mark + back.page)
         await rm(from)
         return true
       }),
@@ -377,12 +422,19 @@ export function vault(dataRoot: string, scope: Scope) {
      * whether it did. */
     revert: (change: Change) =>
       exclusive(async () => {
-        const known = await named(change.title)
-        const path = at('notes', filename(change.title) + '.md')
-        const since = known?.confirmed || known?.body !== change.after?.trim()
-        if (change.op === 'archive' ? await taken(path) : since) return false
-        if (change.was !== undefined) await replace(path, change.was)
-        else await retire(change.title)
+        const pages = await all()
+        if (change.op === 'archive') {
+          // Letter for letter: one of two that differ in capitals only was folded into the other.
+          const stem = change.file && basename(change.file) === change.file ? change.file : undefined
+          const path = at('notes', (stem ?? filename(change.title)) + '.md')
+          if (pages.some((m) => m.title === change.title) || (await taken(path))) return false
+          if (change.was !== undefined) await replace(path, change.was)
+          return true
+        }
+        const known = pageOf(pages, change.title)
+        if (!known || known.confirmed || known.body !== change.after?.trim()) return false
+        if (change.was !== undefined) await replace(pathOf(known), change.was)
+        else await retire(known)
         return true
       }),
     /** What Aibo goes by in a project, the most useful first. */
@@ -403,7 +455,7 @@ export function vault(dataRoot: string, scope: Scope) {
         .map(({ item }) => item)
       // Follow links one step: a decision often explains the note it points at.
       for (const title of found.flatMap((m) => m.links)) {
-        const linked = rows.find((m) => m.title === title)
+        const linked = pageOf(rows, title)
         if (linked && !found.includes(linked) && found.length < max + 3) found.push(linked)
       }
       return found
@@ -484,7 +536,7 @@ export function vault(dataRoot: string, scope: Scope) {
         const known = await named(note.title)
         const says = (body?: string) => body !== undefined && bare(known?.body ?? '') === bare(body)
         if (!yes) {
-          if (known?.guess && says(note.body)) await retire(note.title, true)
+          if (known?.guess && says(note.body)) await retire(known, true)
         } else if (known && !known.guess && known.confirmed && !says(note.body) && !says(was))
           return false
         else

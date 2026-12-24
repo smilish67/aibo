@@ -3,7 +3,16 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { evidence, noted, quoted, strength } from '../src/arcadia/journal.ts'
+import {
+  answerIn,
+  choiceMade,
+  entriesIn,
+  evidence,
+  noted,
+  quoted,
+  strength,
+  theirs
+} from '../src/arcadia/journal.ts'
 import { decode, encode, inFront, type NoteInput } from '../src/arcadia/note.ts'
 import { search } from '../src/arcadia/search.ts'
 import { vault } from '../src/arcadia/vault.ts'
@@ -536,4 +545,169 @@ test('M5: a page somebody wrote or changed in an editor is theirs, and no night 
   })
   assert.equal((await find('빌드'))!.body, '밤에 돈다 손으로.')
   assert.equal(result!.question?.note.body, '아침에 돈다.')
+})
+
+test('M1: a page named by hand is changed, answered for and forgotten under its own name', async (t) => {
+  const { memory } = await setup(t)
+  await memory.list()
+  const notes = join(memory.root, '기억')
+  const long = '아주 긴 제목 '.repeat(12).trim()
+  for (const name of ['C# tips', '회의 시간'.normalize('NFD'), long, '[초안]  메모.']) {
+    await writeFile(join(notes, name + '.md'), '손으로 적은 글.\n')
+    const [page] = await memory.list()
+    assert.equal(page.title, name.normalize('NFC'))
+    await memory.save({ title: page.title, kind: 'fact', body: '고친 글.' }, undefined, {
+      confirmed: true
+    })
+    await memory.check(page.title)
+    assert(await memory.join(page.title, ['하나']))
+    assert.deepEqual(await readdir(notes), [name + '.md'])
+    const gone = (await memory.forget(page.title))!
+    assert.deepEqual(await readdir(notes), [])
+    assert.equal((await memory.refused())[0].title, page.title)
+    assert.equal(await memory.restore(gone.name), true)
+    assert.deepEqual(await readdir(notes), [name + '.md'])
+    await memory.forget(page.title)
+  }
+})
+
+test('M5: a guess named by hand can be settled, and a night that put it away taken back', async (t) => {
+  const { memory, titles } = await setup(t)
+  await memory.list()
+  const notes = join(memory.root, '기억')
+  const header = '---\nkind: preference\nconfirmed: false\nguess: true\n---\n\n'
+  await writeFile(join(notes, 'C# style.md'), header + '짧게.\n')
+  const gone = (await memory.archive('C# style'))!
+  const change = { op: 'archive' as const, title: 'C# style', because: '' }
+  assert.equal(await memory.revert({ ...change, was: gone.text, file: gone.file }), true)
+  assert.deepEqual(await readdir(notes), ['C# style.md'])
+  await memory.saveDream({
+    date: today,
+    digest: '',
+    changes: [],
+    question: {
+      text: '?',
+      note: { title: 'C# style', kind: 'preference', body: '짧게.' },
+      status: 'pending'
+    }
+  })
+  assert.equal(await memory.answer(today, true), true)
+  assert.deepEqual(await readdir(notes), ['C# style.md'])
+  assert.equal((await memory.list())[0].confirmed, true)
+  await writeFile(join(notes, 'C# style.md'), header + '길게.\n')
+  await memory.settle('c# STYLE', false)
+  assert.deepEqual(await titles(), [])
+})
+
+test('M5: other capitals are the same title, and two old pages that differ in them stay apart', async (t) => {
+  const { memory, titles, find } = await setup(t)
+  const rule = (title: string, body: string) => ({ title, kind: 'fact' as const, body })
+  await memory.save(rule('Login methods', 'Only Kakao.'), undefined, { confirmed: true })
+  const second = rule('Login Methods', 'Google as well.')
+  assert.equal(await memory.remember(second, undefined, [], false), 'confirmed')
+  await memory.guess(second, undefined, ['하나'])
+  await memory.save(rule('Signing in', 'See [[LOGIN methods]].'))
+  assert.deepEqual(await titles(), ['Login methods', 'Signing in'])
+  assert.equal((await find('Login methods'))!.body, 'Only Kakao.')
+  assert.deepEqual(
+    (await memory.recall('Signing in')).map((m) => m.title),
+    ['Signing in', 'Login methods']
+  )
+  await writeFile(join(memory.root, '기억', 'login methods.md'), '---\nkind: fact\n---\n\n옛 글.\n')
+  await memory.save(rule('login methods', '새 글.'))
+  assert.equal((await find('login methods'))!.body, '새 글.')
+  await memory.forget('login methods')
+  assert.deepEqual(await titles(), ['Login methods', 'Signing in'])
+})
+
+test('M1: a page written without a header is refused like any other, and comes back as it was', async (t) => {
+  const { memory, find } = await setup(t)
+  await memory.list()
+  const file = join(memory.root, '기억', '연봉.md')
+  const headed = '---\r\nkind: fact\r\nconfirmed: true\r\n---\r\n\r\n삼월에 정해.\r\n'
+  for (const page of [
+    '삼월에 연봉을 다시 정해.\n',
+    '\uFEFF삼월에 정해.\r\n둘째 줄.\r\n',
+    '---\n줄로 시작하는 글\n',
+    headed,
+    '\uFEFF' + headed
+  ]) {
+    await writeFile(file, page)
+    const gone = (await memory.forget('연봉'))!
+    const [refused] = await memory.refused()
+    assert.equal(refused.title, '연봉')
+    assert.match(refused.body, /삼월|줄로/)
+    assert.equal(await memory.restore(gone.name), true)
+    assert.equal(await readFile(file, 'utf8'), page)
+    assert.equal((await find('연봉'))!.confirmed, true)
+    assert.deepEqual(await memory.refused(), [])
+    await rm(file)
+  }
+})
+
+test('M2: a byte order mark changes nothing about what a page is', async (t) => {
+  const { memory } = await setup(t)
+  await memory.guess({ title: '제목', kind: 'preference', body: '짧게.' }, project, ['하나'])
+  const file = join(memory.root, '기억', '제목.md')
+  await writeFile(file, '\uFEFF' + (await readFile(file, 'utf8')))
+  const [page] = await memory.list()
+  assert.deepEqual([page.body, page.guess, page.confirmed, page.projectId], ['짧게.', true, false, 'p1'])
+})
+
+test('a memory taught again after it was forgotten is kept up to date', async (t) => {
+  const { memory, entry, night, find } = await setup(t)
+  const other = { id: 'p2', name: '별똥별' }
+  const day = (body: string) => ({ title: '출시일', kind: 'fact' as const, body })
+  await memory.save(day('금요일.'))
+  await memory.forget('출시일')
+  await memory.save({ ...day('목요일.'), title: '마감' }, other)
+  await memory.forget('마감')
+  await memory.save(day('월요일.'))
+  await entry('2032-03-01 09:00', '이제 화요일에 출시해')
+  let told = ''
+  await night({
+    projects: [project],
+    propose: (n, prompt) => {
+      told = prompt.split('had forgotten:')[1].split('\nNew entries:')[0]
+      return {
+        save: [
+          { ...day('화요일.'), seen: [n('화요일')] },
+          // What one project turned down says nothing about another.
+          { ...day('수요일.'), title: '마감', project: '달맞이', seen: [n('화요일')] }
+        ]
+      }
+    }
+  })
+  assert.equal((await find('출시일'))!.body, '화요일.')
+  assert.equal((await find('마감'))!.body, '수요일.')
+  assert.doesNotMatch(told, /금요일/)
+  assert.match(told, /목요일/)
+})
+
+test('M3: a quote is a whole thing they said, or enough of one to be no chance', () => {
+  assert(quoted('네', ['네']))
+  assert(quoted('네, 영어로 해요.', ['아니. 네, 영어로 해요. 그리고 짧게.']))
+  assert(quoted('Yes.', ['Sure thing. Yes.']))
+  assert(!quoted('o', ['how is it going']))
+  assert(!quoted('the', ['move the deadline to May']))
+  assert(!quoted('영어로', ['네, 영어로 해요.']))
+  assert(quoted('the deadline', ['move the deadline to May']))
+  const [entry] = entriesIn(
+    '2032-03-01',
+    '## 10:00 달맞이\n' +
+      noted('chose', 'Shall we drop Kakao login? → No, keep it (the others: Drop Kakao login)')
+  )
+  assert.deepEqual(theirs(entry), ['No, keep it'])
+
+  // Whatever the question looks like, none of it is theirs.
+  const asked = 'Move the login (the others stay) → drop Kakao?'
+  assert.equal(answerIn(choiceMade(asked, 'No', ['Yes'])), 'No')
+  assert.equal(answerIn(choiceMade(asked, 'first A → then B', [])), 'first A -> then B')
+  assert.equal(answerIn(asked + ' → No (the others: Yes)'), 'No')
+})
+
+test('M2: a byte order mark hides nothing of a day', () => {
+  const day = '## 09:00 달맞이\n- 부탁: 하나\n\n## 09:10 달맞이\n- 부탁: 둘\n'
+  assert.deepEqual(entriesIn('2032-03-01', '\uFEFF' + day), entriesIn('2032-03-01', day))
+  assert.equal(entriesIn('2032-03-01', day).length, 2)
 })

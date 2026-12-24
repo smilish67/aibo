@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Id, Label } from '@aibo/protocol'
 import { language, tr, word } from '@aibo/words'
+import { choiceMade } from '../../arcadia/journal.ts'
 import { embedded } from '../../desktop/host.ts'
 import { changeLanguage } from '../../language.ts'
 import { assistantChannels } from '../../work/channel-service.ts'
@@ -38,9 +39,7 @@ export const talkTools = ({ ctx }: Shared) => ({
       )
       if (!answer) return refused('No answer. Decide sensibly yourself or stop here.')
       const others = choices.filter((choice) => choice !== answer)
-      chosen.push(
-        `${question} → ${answer}${others.length ? ` (the others: ${others.join(' / ')})` : ''}`
-      )
+      chosen.push(choiceMade(question, answer, others))
       return { status: 'result', message: 'The user answered: ' + answer }
     }
   }),

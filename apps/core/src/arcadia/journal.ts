@@ -13,7 +13,12 @@ export type Entry = {
   text: string
 }
 /** A day is a list of entries that begin with a time and a project: ## 09:05 Moon */
-export const entriesOf = (text: string) => text.split(/^(?=## \d\d:\d\d )/m).filter((e) => e.trim())
+export const entriesOf = (text: string) =>
+  text
+    // Some editors begin a file with a mark of its encoding.
+    .replace(/^\uFEFF/, '')
+    .split(/^(?=## \d\d:\d\d )/m)
+    .filter((e) => e.trim())
 export const entriesIn = (day: string, text: string): Entry[] =>
   entriesOf(text).flatMap((entry) => {
     const [, time, project] = /^## (\d\d:\d\d) (.*)$/m.exec(entry) ?? []
@@ -53,6 +58,26 @@ const own = ({ text }: Entry) =>
 /** The words of the person themself: what they asked for and what they chose. */
 export const said = (entry: Entry) =>
   own(entry).flatMap(([mark, text]) => (mark === 'asked' || mark === 'chose' ? [text] : []))
+/** What Aibo asked, and what they chose from: “question → answer (the others: a / b)”. The arrow stands
+ * there once, so that nothing of the question is ever taken for their answer. */
+export function choiceMade(question: string, answer: string, others: string[]) {
+  const plain = (text: string) => text.replaceAll(' → ', ' -> ')
+  const left = others.length ? ` (the others: ${others.join(' / ')})` : ''
+  return `${plain(question)} → ${plain(answer)}${left}`
+}
+/** Only the answer of it is what they said. */
+export function answerIn(choice: string) {
+  const from = choice.indexOf(' → ')
+  if (from < 0) return choice
+  const [head] = choice.slice(from).split(' (the others: ')
+  // In older entries the question may hold an arrow of its own.
+  return head.slice(head.lastIndexOf(' → ') + 3)
+}
+/** What they said in so many words: none of what Aibo asked them or what they turned down. */
+export const theirs = (entry: Entry) =>
+  own(entry).flatMap(([mark, text]) =>
+    mark === 'asked' ? [text] : mark === 'chose' ? [answerIn(text)] : []
+  )
 /** Where something stands in the journal, and what it says there. Evidence is kept like this. */
 export const evidence = ({ day, time }: Pick<Entry, 'day' | 'time'>, text: string) =>
   `${day} ${time} ${cut(text, 260)}`
@@ -85,13 +110,23 @@ const bare = (text: string) =>
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '')
-/** Whether these words really stand in one of the texts. A slip in copying is forgiven, a paraphrase
- * is not. */
+const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
+/** A letter of Chinese, Japanese or Korean says about as much as two others. */
+const weight = (text: string) =>
+  Array.from(text).reduce(
+    (sum, letter) => sum + (/[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u.test(letter) ? 2 : 1),
+    0
+  )
+/** Whether these words really stand in one of the texts: a whole utterance or sentence, or enough of
+ * one to be no chance. A slip in copying is forgiven, a paraphrase is not. */
 export function quoted(quote: string, texts: string[]) {
   const wanted = bare(quote)
   if (!wanted) return false
   const pairs = grams(quote)
   return texts.some((text) => {
+    const whole = [text, ...Array.from(sentences.segment(text), ({ segment }) => segment)]
+    if (whole.some((one) => bare(one) === wanted)) return true
+    if (weight(wanted) < 8) return false
     if (bare(text).includes(wanted)) return true
     const there = new Set(grams(text))
     return pairs.length >= 6 && pairs.filter((pair) => there.has(pair)).length >= pairs.length * 0.85

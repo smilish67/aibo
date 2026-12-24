@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, before, after, type TestContext } from 'node:test'
@@ -56,6 +56,19 @@ async function setup(t: TestContext) {
         prompt: JSON.stringify(steps)
       })
     ).text as string
+  /** The same, with the steps written so that their words do not stand in the request as well. */
+  const unsaid = async (...steps: [string, unknown][]) =>
+    (
+      await owner.api(project + '/instructions', 'POST', {
+        id: randomUUID(),
+        projectId: p,
+        blockIds: [],
+        prompt: JSON.stringify(steps).replace(
+          /[가-힣]/g,
+          (letter) => '\\u' + letter.charCodeAt(0).toString(16)
+        )
+      })
+    ).text as string
   /** What somebody said that day, and the night after it. */
   let minute = 0
   const night = async (propose: Script['propose'], meanwhile?: Script['meanwhile']) => {
@@ -75,7 +88,20 @@ async function setup(t: TestContext) {
     assert.equal([200, 409].includes(response.statusCode), true)
     return response.statusCode
   }
-  return { memory, night, goesBy, attempt, ask, path, api: owner.api, db, p, w, user: owner.userId }
+  return {
+    memory,
+    night,
+    goesBy,
+    attempt,
+    ask,
+    unsaid,
+    path,
+    api: owner.api,
+    db,
+    p,
+    w,
+    user: owner.userId
+  }
 }
 
 test('M1: reopening an empty vault cannot bring back an imported rule the person forgot', async (t) => {
@@ -259,5 +285,54 @@ test('M1: the question about a guess goes when the guess does, and a yes brings 
   await api(path + '/archive', 'POST', { title: guess.title })
   assert.deepEqual(await api(path + '/question'), {})
   await api(path + '/question', 'POST', { date, decision: 'accept' }, 409)
+  assert.deepEqual(await memory.list(), [])
+})
+
+test('M3: the choice the person turned down and one letter are not their words', async (t) => {
+  const { memory, unsaid } = await setup(t)
+  const rule = {
+    title: '로그인',
+    kind: 'decision' as const,
+    body: '카카오 로그인은 남겨 둔다.',
+    everywhere: true
+  }
+  await memory.save(rule, undefined, { confirmed: true })
+  const chose = noted(
+    'chose',
+    '카카오 로그인을 뺄까요? → 아니요, 남겨요 (the others: 카카오 로그인을 빼요)'
+  )
+  await memory.journal(localDay(new Date()), '## 00:01 봄\n' + chose)
+  for (const quote of ['카카오 로그인을 빼요', '카카오 로그인을 뺄까요', '요'])
+    assert.match(
+      await unsaid(['remember', { ...rule, body: '카카오 로그인을 뺀다.', quote }]),
+      /Not kept/
+    )
+  assert.equal((await memory.list())[0].body, rule.body)
+  await unsaid(['remember', { ...rule, body: '카카오 로그인은 둔다.', quote: '아니요, 남겨요' }])
+  assert.equal((await memory.list())[0].body, '카카오 로그인은 둔다.')
+})
+
+test('M1: a page named by hand is corrected and forgotten from the screen and in words', async (t) => {
+  const { memory, api, path, ask } = await setup(t)
+  await memory.list()
+  const name = 'C# ' + 'tips '.repeat(20) + 'end'
+  const file = join(memory.root, '기억', name + '.md')
+  await writeFile(file, 'Written by hand.\n')
+  await api(path + '/note', 'PUT', { title: name, body: 'Corrected.' })
+  assert.deepEqual(
+    (await memory.list()).map((m) => [m.title, m.body]),
+    [[name, 'Corrected.']]
+  )
+  // A link means the page, whatever its capitals.
+  const page = (title: string, body: string) => memory.save({ title, kind: 'fact', body })
+  await page('Login methods', 'Only Kakao.')
+  await page('Signing in', 'See [[LOGIN methods]] and [[nothing]].')
+  const { memories } = await api(path)
+  const signing = memories.find((m: { title: string }) => m.title === 'Signing in')
+  assert.deepEqual(signing.links, ['Login methods', 'nothing'])
+  for (const title of ['Login methods', 'Signing in']) await memory.archive(title)
+  const gone = await api(path + '/archive', 'POST', { title: name })
+  await api(path + '/restore', 'POST', { name: gone.name })
+  assert.match(await ask(['forget', { title: name.toUpperCase() }]), /Forgotten/)
   assert.deepEqual(await memory.list(), [])
 })

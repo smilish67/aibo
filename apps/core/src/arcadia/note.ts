@@ -20,6 +20,8 @@ export type NoteInput = z.infer<typeof NoteInput>
 export type Memory = {
   id: string
   title: string
+  /** The name of the file it stands in, without the ending. A page keeps it, whoever changes it. */
+  file?: string
   kind: Kind
   project?: string
   projectId?: string
@@ -53,7 +55,26 @@ export const filename = (title: string) =>
     .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^\.+|[. ]+$/g, '')
-    .slice(0, 80) || tr('Memory')
+    .slice(0, 80)
+    // Cut off there, it may end in what a name must not end in.
+    .replace(/[. ]+$/, '') || tr('Memory')
+/** The title of a page that is there, which may be as long as the name of a file. */
+export const PageTitle = z.string().trim().min(1).max(255)
+/** Titles that could not both stand as files are one title, whatever their capitals. */
+const fold = (title: string) => filename(title).toLowerCase()
+export const sameTitle = (a: string, b: string) => fold(a) === fold(b)
+/** The page that is called this: letter for letter if there is one. */
+export function pageOf<T extends { title: string }>(pages: T[], title: string): T | undefined {
+  const exact = title.normalize('NFC')
+  const wanted = fold(exact)
+  return pages.find((page) => page.title === exact) ?? pages.find((page) => fold(page.title) === wanted)
+}
+/** Which page a link leads to, for all links of a vault at once. */
+export function leadsTo(pages: { title: string }[]) {
+  const exact = new Set(pages.map((page) => page.title))
+  const others = new Map(pages.toReversed().map((page) => [fold(page.title), page.title]))
+  return (link: string) => (exact.has(link) ? link : (others.get(fold(link)) ?? link))
+}
 type Page = { title: string; projectId?: string }
 type Project = { id: string; name: string }
 /** The title a memory gets that counts for `owner`. A title another project has is taken, and both
@@ -71,8 +92,12 @@ export function titleFor(
   for (let n = 0; ; n++) {
     const mark = !n ? '' : ` (${name ? name + (n > 1 ? ' ' + n : '') : n + 1})`
     const next = filename(filename(title).slice(0, 80 - mark.length) + mark)
-    const held = pages.find((page) => page.title === next)
-    if (!held || takes(held)) return next
+    const held = pages.filter((page) => sameTitle(page.title, next))
+    if (!held.length) return next
+    const mine = held.filter(takes)
+    // The words as they were given count before the ones a new file would be called.
+    const page = (!n ? pageOf(mine, title) : undefined) ?? pageOf(mine, next)
+    if (page) return page.title
   }
 }
 export const linksIn = (body: string) => [

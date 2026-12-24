@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { language, named, tr } from '@aibo/words'
-import { deed, evidence, marks, quoted, quoteOf, said, witness, type Entry } from './journal.ts'
-import { enough, filename, followed, Kind, NoteInput, titleFor, type Memory } from './note.ts'
+import { deed, evidence, marks, quoted, quoteOf, theirs, witness, type Entry } from './journal.ts'
+import {
+  enough,
+  followed,
+  Kind,
+  NoteInput,
+  PageTitle,
+  pageOf,
+  sameTitle,
+  titleFor,
+  type Memory
+} from './note.ts'
 import type { Change, Dream } from './report.ts'
 import { search } from './search.ts'
 import type { Home, Vault } from './vault.ts'
@@ -109,7 +119,7 @@ const task = (skills: Map<string, string>) =>
     `- when: the situation it counts for, in a few words of ${named[language()]}, such as “writing an issue”. null if it always counts. What somebody wants for one kind of thing is no rule for others.`,
     '- project: the name of the project it belongs to. null if it is about the person wherever they work.',
     '- seen: the numbers of the entries it rests on, at least one of them new.',
-    `- quote: the words in which the person said it, copied exactly from a line that begins with ${own()}. Aibo's answers, pages and files are not the person's words. A decision needs a quote.`,
+    `- quote: the words in which the person said it, a whole phrase or sentence copied exactly from a line that begins with ${own()}, and of a line with “→” only from what follows it. Aibo's questions and answers, pages and files are not the person's words. A decision needs a quote.`,
     `- A taste nobody put into words counts too, if it shows in what the person deleted, renamed, rewrote or chose among the things Aibo made, or in a request that keeps coming back. Its kind is preference and its quote null. It is a guess, followed only after it has shown in ${enough} different things, so note a clear one the first time. Write it so concretely that the next thing can be made to fit. Correcting something wrong, clearing away finished work and adding to-dos show no taste. If another reason is just as likely, leave it out. “${tr(marks.untouched)}” only serves to compare.`,
     ...(skills.size
       ? [
@@ -144,6 +154,19 @@ const shift = (day: string, by: number) =>
   new Date(Date.parse(day) + by * 86400000).toISOString().slice(0, 10)
 const short = (text: string, size: number) => Array.from(text.trim()).slice(0, size).join('')
 const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+type Refused = Awaited<ReturnType<Vault['refused']>>
+/** Whether the person turned this down. Its words count everywhere. Its title counts only while no
+ * page has it, and one of a project says nothing about another. */
+const turnedDown = (
+  refused: Refused,
+  pages: Memory[],
+  { title, body, projectId }: { title: string; body: string; projectId?: string }
+) =>
+  refused.some(
+    (r) =>
+      same(r.body, body) ||
+      (sameTitle(r.title, title) && !pageOf(pages, title) && (!r.projectId || r.projectId === projectId))
+  )
 /** Something to keep even where the person had no part in an entry. */
 const gist = (entry: Entry) => witness(entry) ?? evidence(entry, entry.text.split('\n')[1] ?? '')
 
@@ -185,6 +208,8 @@ function remembered(existing: Memory[], part: Entry[]) {
 /** What the model proposes, as far as the journal bears it out. */
 async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
   const [existing, refused] = await Promise.all([memory.list(), memory.refused(Infinity)])
+  // What they taught again since is alive.
+  const gone = refused.filter((r) => !pageOf(existing, r.title))
   // A habit shows over days. What the person did earlier can still be pointed at.
   const earlier = read.filter(deed).slice(-40)
   const entries = [...part, ...earlier]
@@ -195,9 +220,9 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
       `Today: ${night.today}`,
       `Projects: ${JSON.stringify(night.projects.map((p) => p.name))}`,
       remembered(existing, part),
-      ...(refused.length
+      ...(gone.length
         ? [
-            `What the person refused or had forgotten:\n${refused
+            `What the person refused or had forgotten:\n${gone
               .slice(0, 40)
               .map((r) => JSON.stringify({ title: r.title, body: short(r.body, 300) }))
               .join('\n')}`
@@ -222,16 +247,19 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
     const found = [...new Set(seen)].flatMap((n) => entries[n - 1] ?? [])
     return { found, fresh: found.some((e) => part.includes(e)) }
   }
-  const known = (name: string) => existing.find((m) => m.title === filename(name))
+  const known = (name: string) => pageOf(existing, name)
   const home = (name?: string | null) => night.projects.find((p) => p.name === name)
   const proposals: Proposal[] = []
   /** One that this night writes first. */
   const saved = (name: string): Proposal['into'] =>
-    proposals
-      .filter(({ note }) => filename(note.title) === filename(name))
-      .map(({ note, seen }) => ({ title: filename(note.title), body: note.body, seen }))[0]
-  const renamed = (name: string) =>
-    saved(proposals.find((p) => p.asked && filename(p.asked) === filename(name))?.note.title ?? '')
+    pageOf(
+      proposals.map(({ note, seen }) => ({ title: note.title, body: note.body, seen })),
+      name
+    )
+  const renamed = (name: string) => {
+    const other = proposals.find((p) => p.asked && sameTitle(p.asked, name))
+    return other && saved(other.note.title)
+  }
   for (const item of each(Save, data.save)) {
     const { found, fresh } = at(item.seen)
     if (!fresh) continue
@@ -243,11 +271,10 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
     ]
     const name = titleFor(pages, item.title, project)
     const before = known(name)
-    const quote = item.quote && quoted(item.quote, found.flatMap(said)) ? item.quote : undefined
+    const quote = item.quote && quoted(item.quote, found.flatMap(theirs)) ? item.quote : undefined
     const wish = item.kind === 'decision' || item.kind === 'preference'
     if (item.kind === 'decision' && !quote && !before) continue
-    if (refused.some((r) => filename(r.title) === filename(item.title) || same(r.body, item.body)))
-      continue
+    if (turnedDown(refused, existing, { ...item, projectId: project?.id })) continue
     proposals.push({
       op: 'save',
       note: {
@@ -257,11 +284,13 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
         when: short(item.when ?? '', 80) || undefined,
         everywhere: !project
       },
-      ...(name === filename(item.title) ? {} : { asked: item.title }),
+      ...(sameTitle(name, item.title) ? {} : { asked: item.title }),
       project,
       skill: item.kind === 'lesson' && item.skill && skills.has(item.skill) ? item.skill : undefined,
       guess: item.kind === 'preference' && !quote && (!before || before.guess),
-      seen: found.map((e) => (quote && quoted(quote, said(e)) ? evidence(e, quoteOf(quote)) : gist(e))),
+      seen: found.map((e) =>
+        quote && quoted(quote, theirs(e)) ? evidence(e, quoteOf(quote)) : gist(e)
+      ),
       entries: found,
       before,
       because: '',
@@ -273,7 +302,7 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
     const into = item.into ? (renamed(item.into) ?? known(item.into) ?? saved(item.into)) : undefined
     const { found, fresh } = at(item.seen)
     if (!before || before.confirmed || into === before) continue
-    const quote = item.quote && quoted(item.quote, found.flatMap(said))
+    const quote = item.quote && quoted(item.quote, found.flatMap(theirs))
     if (!into && !(fresh && (before.guess || quote))) continue
     proposals.push({
       op: 'archive',
@@ -286,7 +315,7 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
       because: item.because ?? ''
     })
   }
-  const spoken = new Set(proposals.map((p) => filename(p.note.title)))
+  const spoken = new Set(proposals.map((p) => p.note.title))
   for (const m of existing)
     if (!m.checked && !m.confirmed && !m.guess && m.seen.length && !spoken.has(m.title))
       proposals.push({
@@ -357,10 +386,11 @@ async function tidy(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
         : proposal.note
     const because = [...seen, proposal.because].filter(Boolean).join('\n')
     // Thinking takes minutes, and the person may have changed something meanwhile.
-    const now = (await memory.list()).find((m) => m.title === filename(note.title))
+    const pages = await memory.list()
+    const now = pageOf(pages, note.title)
     if (now?.body !== before?.body || now?.confirmed !== before?.confirmed) continue
     const refused = await memory.refused(Infinity)
-    if (!now && refused.some((r) => filename(r.title) === filename(note.title))) continue
+    if (!now && turnedDown(refused, pages, { ...note, projectId: project?.id })) continue
     const drop = verdict.verdict === 'drop'
     if (drop && (op === 'archive' || since)) {
       // Whatever takes its place has to be there, and gets its evidence.
@@ -372,7 +402,8 @@ async function tidy(memory: Vault, night: Night, part: Entry[], read: Entry[]) {
         title: note.title,
         because: since ? (verdict.why ?? '') : because,
         before: before!.body,
-        was: gone.text
+        was: gone.text,
+        file: gone.file
       })
     } else if (drop || op === 'archive') continue
     else if (since && verdict.verdict === 'keep') await memory.check(note.title)
@@ -439,10 +470,10 @@ async function wonder(memory: Vault, nights: Dream[], against: Proposal[]): Prom
   const asked = nights.flatMap((d) => (d.question ? [d.question.note] : []))
   // What goes against the person's own words comes first. Then what it goes by without having been told.
   const other = against.find(
-    ({ note }) => !asked.some((n) => n.title === note.title && same(n.body, note.body))
+    ({ note }) => !asked.some((n) => sameTitle(n.title, note.title) && same(n.body, note.body))
   )
   const ripe = (await memory.list()).find(
-    (m) => m.guess && followed(m) && !asked.some((n) => filename(n.title) === m.title)
+    (m) => m.guess && followed(m) && !asked.some((n) => sameTitle(n.title, m.title))
   )
   const { note, project, seen, before } = other ?? {
     before: undefined,
@@ -453,7 +484,7 @@ async function wonder(memory: Vault, nights: Dream[], against: Proposal[]): Prom
   if (!note) return
   return {
     text: tr('Always do it this way from now on?'),
-    note: NoteInput.parse({
+    note: NoteInput.extend({ title: PageTitle }).parse({
       title: note.title,
       kind: note.kind,
       body: note.body,

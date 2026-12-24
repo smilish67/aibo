@@ -12,13 +12,13 @@ import { loadSkills } from '../assistant/skills.ts'
 import { deeds } from './deeds.ts'
 import { dream } from './dream.ts'
 import { strength } from './journal.ts'
-import { enough } from './note.ts'
+import { enough, leadsTo, pageOf, PageTitle } from './note.ts'
 import { moveIn } from './older.ts'
 import type { Dream } from './report.ts'
 import { memoryOf } from './vault.ts'
 
 const base = '/api/workspaces/:workspaceId/arcadia/vault'
-const title = z.string().trim().min(1).max(80)
+const title = PageTitle
 const minute = 60_000
 /** Reading some days takes a model minutes, and nobody is waiting for it. */
 const patience = 10 * minute
@@ -162,10 +162,12 @@ export function installNights(ctx: Context) {
       notes.days(),
       busy(a)
     ])
+    const target = leadsTo(memories)
     return {
       // In how many different things it showed. A guess counts from `enough` on.
-      memories: memories.map((m) => ({
+      memories: memories.map(({ file: _, ...m }) => ({
         ...m,
+        links: m.links.map(target),
         times: strength(m.seen),
         ...(m.guess ? { enough } : {})
       })),
@@ -173,7 +175,7 @@ export function installNights(ctx: Context) {
       dreams: dreams
         .reverse()
         .slice(0, 14)
-        .map((d) => ({ ...d, changes: d.changes.map(({ was: _, ...change }) => change) })),
+        .map((d) => ({ ...d, changes: d.changes.map(({ was: _, file: __, ...change }) => change) })),
       days: days.reverse().slice(0, 60),
       dreaming,
       ...(resting > Date.now() ? { resting: new Date(resting).toISOString() } : {})
@@ -210,7 +212,7 @@ export function installNights(ctx: Context) {
     const a = await auth(req)
     const input = z.strictObject({ title, body: z.string().trim().min(1).max(6000) }).parse(req.body)
     const notes = memory(a)
-    const before = (await notes.list()).find((m) => m.title === input.title)
+    const before = pageOf(await notes.list(), input.title)
     if (!before) fail(404, 'not_found')
     // Something its owner wrote themselves is confirmed by definition.
     const saved = await notes.save(
@@ -245,7 +247,7 @@ export function installNights(ctx: Context) {
   })
   app.post(base + '/restore', async (req) => {
     const a = await auth(req)
-    const { name } = z.strictObject({ name: z.string().min(1).max(200) }).parse(req.body)
+    const { name } = z.strictObject({ name: z.string().min(1).max(255) }).parse(req.body)
     const done = await memory(a).restore(name)
     if (!done) fail(404, 'not_found')
     if (done === 'taken') fail(409, 'memory_exists')

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
-import { encode, Kind, linksIn, NoteInput } from './note.ts'
+import { encode, Kind, linksIn, NoteInput, PageTitle } from './note.ts'
 
 // What a night did to the memory, so that it can be shown in the morning and taken back.
 
@@ -16,6 +16,8 @@ const Change = z
   .strictObject({
     ...fields,
     guess: z.boolean().optional(),
+    /** The name of the file of a page that was put away. */
+    file: z.string().optional(),
     /** The whole page as it was before the night. */
     was: z.string().optional()
   })
@@ -67,7 +69,7 @@ export const Dream = z.object({
   question: z
     .object({
       text: z.string(),
-      note: NoteInput,
+      note: NoteInput.extend({ title: PageTitle }),
       projectId: Id.optional(),
       project: z.string().optional(),
       /** What the person did that led to the question. */
