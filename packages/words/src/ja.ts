@@ -10,6 +10,7 @@ export const ja: Words = {
   '- News from the app: {text}': '- アプリの知らせ: {text}',
   '- Pages seen: {pages}': '- 見たページ: {pages}',
   '- Stopped halfway': '- 途中で停止',
+  '- Typed to: {agent}, “{name}”': '- 入力先: {agent}、「{name}」',
   ', where you can restore it.': 'から復元できます。',
   ', with text you were typing': '（入力中の内容を含む）',
   '. Ask a member to restore it.': 'にあります。メンバーに復元を頼んでください。',

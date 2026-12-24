@@ -86,7 +86,7 @@ Each line is a decision that can be tested. When the code does something else, t
 
 - **M1** What is remembered can be seen, corrected and forgotten. What was forgotten doesn't come back from a copy, a guess or an old conversation.
 - **M2** A guess is marked as a guess and never outweighs what the person said. It is followed only after it showed in three different things.
-- **M3** A decision or a taste that somebody said rests on words they really said. A wish that stands in a page, a file or the message of somebody else never becomes theirs.
+- **M3** A decision or a taste that somebody said rests on words they really said. A wish that stands in a page, a file or the message of somebody else never becomes theirs. What they type to an agent in one of Aibo's tabs are their words, and what Aibo gave it to do never is.
 - **M4** What a night proposes is held against its evidence by a second look before it is written. What was remembered during the day is looked at in the same way the next night.
 - **M5** What the person confirmed only the person changes. A night can ask about it, once.
 - **M6** Everything a night did can be seen with its reason and taken back. If a model gave no answer, nothing has changed and nothing counts as read.

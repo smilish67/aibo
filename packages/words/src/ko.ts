@@ -10,6 +10,7 @@ export const ko: Words = {
   '- News from the app: {text}': '- 앱 소식: {text}',
   '- Pages seen: {pages}': '- 본 페이지: {pages}',
   '- Stopped halfway': '- 중간에 멈춤',
+  '- Typed to: {agent}, “{name}”': '- 입력한 곳: {agent}, “{name}”',
   ', where you can restore it.': '에서 복원할 수 있어요.',
   ', with text you were typing': '· 입력 중이던 내용 포함',
   '. Ask a member to restore it.': '에 있어요. 멤버에게 복원을 요청하세요.',

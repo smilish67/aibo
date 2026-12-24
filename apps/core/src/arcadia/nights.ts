@@ -8,6 +8,7 @@ import { askAibo } from '../agents/aibo.ts'
 import { UsageLimit } from '../agents/way.ts'
 import { localDay, localTime } from '../apps/clock.ts'
 import { embedded, operator } from '../desktop/host.ts'
+import { workSessions } from '../desktop/work-sessions.ts'
 import { loadSkills } from '../assistant/skills.ts'
 import { tellMemory, wentAlong } from './along.ts'
 import { deeds } from './deeds.ts'
@@ -73,6 +74,7 @@ export function installNights(ctx: Context) {
       sql`SELECT id,name FROM projects WHERE workspace_id=${a.workspaceId} AND archived_at IS NULL`
     )
     await deeds(ctx, a).collect()
+    await workSessions(ctx)?.learn(a)
     const skills = [...(await loadSkills()).values()].map(
       ({ name, description }) => [name, description.split('. ')[0]] as const
     )

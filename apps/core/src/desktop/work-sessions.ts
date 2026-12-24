@@ -1,14 +1,18 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { AgentChoice, Id, Label, type Tab } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
+import { localDay, localTime } from '../apps/clock.ts'
+import { noted } from '../arcadia/journal.ts'
+import { memoryOf } from '../arcadia/vault.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { getTabs, onTabsSaved } from '../desk/tabs.ts'
 import { sessionsOnBoard } from '../desk/windows.ts'
+import { scrub } from '../secrets.ts'
 import { list as values } from '../work/common.ts'
 import {
   bringIn,
@@ -24,7 +28,7 @@ import {
   vouch,
   type Home
 } from './copies.ts'
-import { diary, keepsDiary, linuxPath, operator, terminal, type Launch } from './host.ts'
+import { diary, keepsDiary, linuxPath, operator, terminal, type Diarist, type Launch } from './host.ts'
 import { pcOf, PcError, type Pc } from './pc.ts'
 import { phoneAccess } from './phone.ts'
 
@@ -94,6 +98,12 @@ const Kept = z.object({
   kind: Kind.optional(),
   say: z.string().optional(),
   used: z.boolean().default(false),
+  /** Short prints of what Aibo typed into it, so that it never passes for the person's. */
+  given: z.array(z.string()).optional(),
+  /** Up to when what the person typed into it is in the journal. */
+  read: z.number().optional(),
+  /** When its process was heard of last. Later rows of its conversation were typed elsewhere. */
+  until: z.number().optional(),
   hidden: z.boolean().optional(),
   startedAt: z.string(),
   changedAt: z.string()
@@ -228,6 +238,31 @@ export function entries(text: string): Row[] {
     return [{ at: data.timestamp, id, text: data.display, folder }]
   })
 }
+
+const letters = (text: string) =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+/** An agent may trim or reflow what it lists, so only the letters are compared. */
+const print = (text: string) => createHash('sha256').update(letters(text)).digest('hex').slice(0, 16)
+// What an agent puts in the place of something pasted, and how its own commands begin.
+const pasted = /\[(?:\.\.\.)?(?:pasted|truncated|image)\b[^\]\n]*\]/gi
+const commanded = /^(?:!|\/[\w:-]+(?:\s|$))/
+/** The person's own words in a row of an agent's list, if there are any. */
+function typed(row: string, given: Set<string>) {
+  const words = row.replace(pasted, ' ').trim()
+  if (commanded.test(words) || !letters(words)) return
+  return given.has(print(row)) || given.has(print(words)) ? undefined : words
+}
+/** A conversation of a session, in the list of the agent that had it. */
+type Spoken = { s: Kept; agent: Diarist; conversation: string }
+function spoken(s: Kept): Spoken | undefined {
+  const agent = s.inside ?? s.agent
+  if (s.conversation && keepsDiary(agent)) return { s, agent, conversation: s.conversation }
+}
+/** How much of a list is read for the journal. */
+const listed = 1024 * 1024
 
 const most = 60
 /** Copies of sessions that rest stay on the disk up to this number. */
@@ -455,8 +490,10 @@ async function build(ctx: Context, pc: Pc) {
       if (!near || !conversationId.test(near.id)) continue
       if (all.get(s.id) !== s) return
       s.conversation = near.id
-      s.first ??= line(near.text, 80) || undefined
+      s.first ??= line(scrub(near.text), 80) || undefined
       await save(s)
+      // A very short turn is over before its conversation is known.
+      if (s.state !== 'working') soon(spoken(s))
       return news()
     }
   }
@@ -468,10 +505,69 @@ async function build(ctx: Context, pc: Pc) {
     areaId: s.areaId
   })
 
+  async function journal({ s, agent }: Spoken, rows: Row[]) {
+    const given = new Set([...all.values(), s].flatMap((o) => o.given ?? []))
+    const project = await db.one<{ name: string }>(
+      sql`SELECT name FROM projects WHERE id=${s.projectId}`
+    )
+    const where = tr('- Typed to: {agent}, “{name}”', {
+      agent: agentName(agent),
+      name: line(scrub(titleOf(s)), 120)
+    })
+    const entries = rows.flatMap((row) => {
+      const words = typed(row.text, given)
+      if (!words) return []
+      const at = new Date(row.at)
+      const head = `## ${localTime(at)} ${project?.name ?? tr('No project')}`
+      const entry = [head, noted('asked', line(scrub(words), 1200)), where].join('\n')
+      return [JSON.stringify([localDay(at), entry])]
+    })
+    for (const once of new Set(entries)) {
+      const [day, entry] = JSON.parse(once) as [string, string]
+      await memoryOf(ctx, person(s)).journal(day, entry)
+    }
+  }
+  /** Each list is read once, however many sessions on that machine are in it. */
+  async function readTyped(sessions: Spoken[]) {
+    const lists = new Map<string, Row[]>()
+    for (const from of sessions) {
+      const { s, agent, conversation } = from
+      const home = await homeOf(s).catch(() => undefined)
+      if (!home || s.read === undefined) continue
+      const key = home.host + ' ' + agent
+      const rows = lists.get(key) ?? entries(await diary(home.host, agent, listed).catch(() => ''))
+      lists.set(key, rows)
+      const since = s.read
+      const until = live.has(s.id) ? Date.now() : (s.until ?? 0)
+      const fresh = rows
+        .filter((row) => row.id === conversation && row.at > since && row.at <= until)
+        .sort((a, b) => a.at - b.at)
+      if (!fresh.length) continue
+      await journal(from, fresh)
+      s.read = fresh.at(-1)!.at
+      if (all.get(s.id) === s) await save(s, true)
+    }
+  }
+  let learning: Promise<unknown> = Promise.resolve()
+  /** One reading at a time, or a row could be written twice. */
+  function learn(sessions: Spoken[]) {
+    learning = learning
+      .then(() => readTyped(sessions))
+      .catch((error) => app.log.warn({ code: error?.code }, 'Could not read what was typed'))
+    return learning
+  }
+  /** A moment later, so that the agent has finished its list. */
+  function soon(from: Spoken | undefined) {
+    if (from) setTimeout(() => void learn([from]), 1000).unref()
+  }
+
   async function heard(change: Change) {
     const s = all.get(change.target.tabId)
     if (!s || s.projectId !== change.target.projectId || s.areaId !== change.target.areaId) return
     const before = s.state
+    // Whoever leaves an agent takes its conversation along, before it has been read.
+    const spokenBefore = spoken(s)
+    s.until = Date.now()
     const program = change.app ? apps[change.app] : undefined
     if (s.agent === 'shell') {
       if (program) s.inside = program
@@ -523,8 +619,11 @@ async function build(ctx: Context, pc: Pc) {
     // is still to be told about it stays until then.
     if (!change.alive && !s.news && (!s.used || !(s.inside ?? s.agent !== 'shell'))) forget(s.id)
     else await save(s)
-    if (s.state === 'working' && before !== 'working') void locate(s, Date.now()).catch(() => {})
-    else if (s.copy && all.has(s.id) && (turned || !change.alive)) later(settle(s))
+    if ((before === 'working' && s.state !== 'working') || !change.alive) soon(spoken(s) ?? spokenBefore)
+    if (s.state === 'working' && before !== 'working') {
+      // After a yes it goes on with the same request. Whatever is new in a list came from elsewhere.
+      if (before !== 'blocked' || !s.conversation) void locate(s, Date.now()).catch(() => {})
+    } else if (s.copy && all.has(s.id) && (turned || !change.alive)) later(settle(s))
     news()
     if (!change.alive) await prune(s.projectId)
   }
@@ -557,6 +656,8 @@ async function build(ctx: Context, pc: Pc) {
       called.set(s.id, Date.now())
     }
     const folder = copy ? folderOf(copy) : home.folder
+    // What its conversation got while nothing ran here was typed elsewhere. Codex counts in seconds.
+    if (!live.has(s.id)) s.read = Math.floor(Date.now() / 1000) * 1000 - 1
     const choice = { agent: s.agent, model: s.model }
     const again = s.conversation
     if (s.agent === 'shell') {
@@ -722,6 +823,8 @@ async function build(ctx: Context, pc: Pc) {
         const spec = await command(s)
         const text = typeof task === 'string' ? task : task(made)
         words.set(s.id, text)
+        s.given = [print(text)]
+        await save(s)
         await ask('start', { target: targetOf(s), spec, text }, 15000)
       } catch (error) {
         for (const known of [planned, called, words]) known.delete(s.id)
@@ -840,6 +943,8 @@ async function build(ctx: Context, pc: Pc) {
       s.asked = true
       s.news = undefined
       words.set(id, text)
+      s.given = [...(s.given ?? []), print(text)].slice(-100)
+      await save(s, true)
       if (!live.has(id)) {
         const spec = await command(s)
         s.hidden = undefined
@@ -854,6 +959,13 @@ async function build(ctx: Context, pc: Pc) {
       return String(await ask('read', { target: targetOf(s), lines }))
     },
     end,
+    /** Brings what this person typed to their agents into the journal. */
+    learn: (a: Actor) =>
+      learn(
+        [...all.values()]
+          .filter((s) => s.userId === a.user.id && s.workspaceId === a.workspaceId)
+          .flatMap((s) => spoken(s) ?? [])
+      ),
     async change(a: Actor, id: string, data: { name?: string | null; hidden?: boolean; seen?: true }) {
       const s = find(a, id)
       if (data.name !== undefined) s.name = data.name ? line(data.name, 200) : undefined
@@ -899,7 +1011,7 @@ async function build(ctx: Context, pc: Pc) {
       }
       news()
     },
-    settled: () => writing
+    settled: () => learning.then(() => writing)
   }
   // The app may have gone off before it was done with a copy.
   later(

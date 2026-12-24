@@ -10,6 +10,7 @@ export const zh: Words = {
   '- News from the app: {text}': '- 应用消息: {text}',
   '- Pages seen: {pages}': '- 浏览的页面: {pages}',
   '- Stopped halfway': '- 中途停止',
+  '- Typed to: {agent}, “{name}”': '- 输入给：{agent}，“{name}”',
   ', where you can restore it.': '中，可在那里恢复。',
   ', with text you were typing': '（包含正在输入的内容）',
   '. Ask a member to restore it.': '中，请联系成员恢复。',

@@ -314,17 +314,19 @@ const diaries = {
 } as const
 export type Diarist = keyof typeof diaries
 export const keepsDiary = (agent: string): agent is Diarist => Object.hasOwn(diaries, agent)
-/** The latest lines of that list. Only read, and only to find a conversation again. */
-export async function diary(host: string, agent: Diarist) {
+/** The latest lines of that list. It is only ever read. */
+export async function diary(host: string, agent: Diarist, most = 64 * 1024) {
   const [variable, usual] = diaries[agent]
-  const most = 64 * 1024
   if (host !== 'local')
     return run(
       linux(host, '/', [
         '/bin/sh',
         '-c',
         'tail -c ' + most + ' "${' + variable + ':-$HOME/' + usual + '}/history.jsonl"'
-      ])
+      ]),
+      10000,
+      undefined,
+      most
     ).catch(() => '')
   const root = process.env[variable]
   const path = join(root && isAbsolute(root) ? root : join(homedir(), usual), 'history.jsonl')

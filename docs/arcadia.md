@@ -22,7 +22,7 @@ Two weeks later you say: “For the investors I want the reasons in full.” Not
 
 ## How it works
 
-**The journal** holds every request, what you chose, what came out, which step failed, and what you did with it afterwards: changed, shortened, renamed, thrown away or left alone. Nothing in it is rewritten later. A secret never gets in.
+**The journal** holds every request, what you chose, what came out, which step failed, and what you did with it afterwards: changed, shortened, renamed, thrown away or left alone. Nothing in it is rewritten later. A secret never gets in. What you type yourself to Claude, Codex or AGY in one of Aibo's tabs stands there too, once, with the agent it was for. What Aibo gave them to do never counts as yours, and what you do with them outside Aibo leaves nothing.
 
 **A memory** is a small page of Markdown: a decision, a taste, a lesson or a fact, in one to three sentences, with the situation it counts for if there is one, and with the entries it rests on. A decision or a taste that was _said_ needs words you really said. The app compares them with the journal, so a wish that stands on a web page can't become yours. What nobody said but what shows in what you do is a _guess_ and is marked as one.
 
