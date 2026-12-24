@@ -7,15 +7,16 @@ import { join } from 'node:path'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { ServerEvent, Issue, Message, Channel, StateGroup, type Role } from '@aibo/protocol'
-import { connect, sql } from '../db/connect.ts'
+import { sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import { fail, type Module } from '../src/contract.ts'
 import { installWork } from '../src/work/index.ts'
+import { emptyDatabase } from './database.ts'
 
 // Only a loopback test server gets this injectable security double. Each fixture
 // owns its workspace and generates fresh identities, including on ephemeral PG.
 async function fixture(t: TestContext, browser = false) {
-  const db = await connect(process.env.WORK_TEST_DATABASE_URL ?? 'sqlite::memory:')
+  const db = await emptyDatabase()
   const root = await mkdtemp(join(tmpdir(), 'work-test-'))
   const [w, p, q, alice, bob, carol, guest] = Array.from({ length: 7 }, () => randomUUID())
   const users: string[] = [alice, bob, carol, guest]
@@ -190,7 +191,7 @@ test('issue sequence, five states, scoped CRUD, filters and HTTP latency', async
   assert.deepEqual(await api(path + '/comments'), [comment])
   t.diagnostic(
     'Loopback HTTP ' +
-      (process.env.WORK_TEST_DATABASE_URL ? 'Postgres' : 'SQLite') +
+      (process.env.TEST_DATABASE_URL ? 'Postgres' : 'SQLite') +
       ' ms ' +
       JSON.stringify(times)
   )

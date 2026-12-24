@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { BoardCard, ServerEvent } from '@aibo/protocol'
-import { connect, sql } from '../db/connect.ts'
+import { sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import { installAssistant } from '../src/assistant/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { standIn } from './stand-in-endpoint.ts'
+import { emptyDatabase } from './database.ts'
 
 const ref = { refType: 'drive', refId: 'old_1-Ab' }
 const legacy = {
@@ -32,7 +33,7 @@ async function fixture(t: TestContext) {
   t.after(() => {
     process.env = env
   })
-  const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
+  const db = await emptyDatabase()
   const events: ServerEvent[] = []
   const app = await createApp(db, [
     installSecurity,

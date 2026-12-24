@@ -24,8 +24,7 @@ export const Job = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('read'), id: z.uuid(), cursor: Id.optional() }),
   z.strictObject({ op: z.literal('submit'), id: z.uuid(), text, enter: z.boolean() }),
   z.strictObject({ op: z.literal('key'), id: z.uuid(), key: Key }),
-  z.strictObject({ op: z.literal('close'), id: z.uuid() }),
-  z.strictObject({ op: z.literal('status') })
+  z.strictObject({ op: z.literal('close'), id: z.uuid() })
 ])
 export type Job = z.infer<typeof Job>
 export const Request = z.strictObject({ requestId: z.uuid(), job: Job })

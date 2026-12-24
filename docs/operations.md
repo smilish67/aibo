@@ -50,12 +50,11 @@ A Drive reference pinned to a board stores only the id of the document. Its name
 ### The model for talking, requests and files
 
 - `AIBO_MODEL_URL` is the **full endpoint** that takes chat completions, over HTTPS or at a supported local address. Set `AIBO_MODEL` and, if needed, `AIBO_MODEL_KEY`. Inside a container `127.0.0.1` is that container itself.
-- The server has to support function calls and tool results. AGY on a PC exchanges structured calls in a session of its own. The host checks the name and arguments of a tool, the permission before it runs and what was saved. A model that can only talk can answer, but changes nothing without a tool call.
-- The model can receive your request, the active character, confirmed rules, the recent conversation and the material the work needs. Personal files, private conversations and the calendar are allowed one by one through [sharing an original](ux/companion.md#how-far-an-original-is-shared). The search for secrets is only a second line of defence. Don't paste credentials into a conversation.
-- What a tool read stays with the model that works on the same request. What was asked for before the original arrived and what you picked on the screen yourself are kept apart. A calendar or Drive range that is added after reading an original needs a new yes. An AGY session that received an original is closed when that work ends, and the text isn't carried into the next request. For how long an external model keeps data, see that service.
-- When the terminals are listed, the model refers to a shell of this work area by its number. Core checks that the number comes from the same request and that the session is still valid. The Orca CLI is limited to the worktree of this folder and the number of its terminals. No command is typed into a shell automatically.
-- Of text files that their owner has chosen, up to 24 at a time, at most 800 characters are taken from the first 8 KiB of each. With `AIBO_MODEL_FILE_CONTEXT=1`, shared files of the project can go to the model. By default the permission is checked before an excerpt is sent. This setting alone never sends a personal file.
-- For a review the model makes a personal report from what it may see. Only the review that belongs to what you gave away is marked as done. The state of the original issue changes only when you ask for that.
+- The model has to take function calls and their results. One that can only talk can answer, but it changes nothing. Aibo on a server has no web search, no commands and no sessions of its own; what it can do is described in [Which agent is Aibo](agents.md).
+- The model receives what the person said, the character, the memories of that person, their last exchanges and the material the work needs. Private channels, personal files and the calendar are allowed one by one: [how far an original is shared](ux/companion.md#how-far-an-original-is-shared). The search for secrets is only a second line of defence. Don't paste credentials into a conversation.
+- What was read stays in the conversation of the one person who asked, until it has been silent for half an hour or is cleared. Before Aibo writes something from it where others can read it, that person is asked ([R7](policy.md)). For how long an external model keeps data, see that service.
+- Files are read whole, up to 48 MB each. The person who asks is asked first. With `AIBO_MODEL_FILE_CONTEXT=1` whoever runs the server says yes for everybody, but only to files that a project shares and never to a personal one.
+- Up to 400 conversations are kept open. A person can send the next request while one is running, and it takes the place of the first.
 
 ### Orca and the web
 
@@ -67,7 +66,7 @@ npm run relay -- --list
 npm run relay -- --project PROJECT_ID --worktree path:/absolute/worktree
 ```
 
-Put the project id from the second command and the real path of the worktree into the third. A relay only handles the Orca sessions it opened itself. `git status` sends a request to read in the connected project. Ordinary commands in a terminal run with the rights of the host account, so look at what you approve. When you are done, stop the relay with Ctrl+C. It reads its secret from the local Compose volume.
+Put the project id from the second command and the real path of the worktree into the third. A relay only handles the Orca sessions it opened itself. Commands in a terminal run with the rights of the host account, so look at what you approve. When you are done, stop the relay with Ctrl+C. It reads its secret from the local Compose volume.
 
 An ordinary **web browser** or **remote VM** tab only works if the site allows being shown in a frame. The server's own worker is used only for HTTPS origins that the operator manages and listed in `AIBO_BROWSER_ORIGINS`. Another port is another origin. Ask Aibo to open an address, or choose the device for approval under **Worker** in a web tab that belongs to a session. Cookies of the tab in which you sign in and of the server's browser are kept apart. For 2FA there has to be exactly one visible field with `autocomplete="one-time-code"` at the same origin. Approve it on the chosen device and enter it within 120 seconds; it is used once. Check in the service itself whether the sign-in worked.
 

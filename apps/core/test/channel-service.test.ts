@@ -8,7 +8,7 @@ import test, { type TestContext } from 'node:test'
 import { Channel, ServerEvent, type Role } from '@aibo/protocol'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
-import { connect, sql } from '../db/connect.ts'
+import { sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import { type Actor, type Context, fail } from '../src/contract.ts'
 import { installSecurity } from '../src/security/index.ts'
@@ -19,11 +19,12 @@ import {
   findAssistantChannel,
   listAssistantChannels
 } from '../src/work/channel-service.ts'
+import { emptyDatabase } from './database.ts'
 
 // Seed disposable sessions. HTTP, membership, tier notices and WS filtering use Core.
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'aibo-channels-'))
-  const db = await connect(process.env.WORK_TEST_DATABASE_URL ?? 'sqlite::memory:')
+  const db = await emptyDatabase()
   let ctx!: Context
   const app = await createApp(
     db,

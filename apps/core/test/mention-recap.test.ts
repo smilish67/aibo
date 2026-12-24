@@ -78,7 +78,7 @@ async function scripted(t: TestContext) {
 
 async function setup(t: TestContext) {
   const script = await scripted(t)
-  const f = await fixture(t, [installWork, installAssistant], undefined, process.env.TEST_DATABASE_URL)
+  const f = await fixture(t, [installWork, installAssistant])
   const { ctx, base, app, actor } = f
   await memoryOf(ctx, actor).save({ title: 'mine', kind: 'decision', body: 'personal memory' })
   async function api(
@@ -323,12 +323,7 @@ test('a bare public link stays local, free text still uses the model, stale or f
 
 test('authenticated global, private and DM replies stay in their audience, revocation stops a pending reply', async (t) => {
   const { calls, script, evidence } = await scripted(t)
-  const { app, ctx } = await fixture(
-    t,
-    [installSecurity, installWork, installAssistant],
-    undefined,
-    process.env.TEST_DATABASE_URL
-  )
+  const { app, ctx } = await fixture(t, [installSecurity, installWork, installAssistant])
   async function account() {
     const login = await app.inject({
       url: '/api/auth/register',

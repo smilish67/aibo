@@ -191,9 +191,8 @@ test('manifest-only bindings are separate and a failed insert cleans the tempora
   assert.deepEqual(info.expressions, [])
   assert.deepEqual(info.bindings.expressions, ['rest', 'cheer'])
   assert.deepEqual((await post(path + '/draft', { brief: '차분하게' })).json(), proposal)
-  await db.rows(
-    sql`CREATE TRIGGER reject_character BEFORE INSERT ON characters BEGIN SELECT RAISE(ABORT,'rollback'); END`
-  )
+  // From here on the database takes no second character.
+  await db.rows(sql`CREATE UNIQUE INDEX only_one ON characters(workspace_id)`)
   assert.equal((await post(path + '/create', profile)).statusCode, 500)
   assert.deepEqual(await readdir(root), ['spring'])
 })

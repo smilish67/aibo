@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
-import { connect, sql } from '../db/connect.ts'
+import { sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import type { Actor, Context } from '../src/contract.ts'
 import { installSecurity } from '../src/security/index.ts'
@@ -16,12 +16,13 @@ import { installAssistant } from '../src/assistant/index.ts'
 import { createAnchor } from '../src/desk/tabs.ts'
 import { standIn } from './stand-in-endpoint.ts'
 import { Project, ServerEvent, Workspace } from '@aibo/protocol'
+import { emptyDatabase } from './database.ts'
 
 delete process.env.PUBLIC_ORIGIN
 for (const key of Object.keys(process.env)) if (key.startsWith('GOOGLE_')) delete process.env[key]
 
 async function fixture(t: TestContext, assisted = false, includeDesk = false) {
-  const db = await connect(process.env.TEST_DATABASE_URL ?? 'sqlite::memory:')
+  const db = await emptyDatabase()
   let ctx!: Context
   const app = await createApp(db, [
     installSecurity,
@@ -620,7 +621,7 @@ test('configured HTTPS cookie and CSRF checks reject missing browser origins and
   t.after(() => {
     delete process.env.PUBLIC_ORIGIN
   })
-  const app = await createApp(await connect('sqlite::memory:'), [installSecurity])
+  const app = await createApp(await emptyDatabase(), [installSecurity])
   t.after(() => app.close())
   const registration = await app.inject({
     url: '/api/auth/register',

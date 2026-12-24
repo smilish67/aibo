@@ -4,18 +4,14 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { connect } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import { installSecurity } from '../src/security/index.ts'
 import { installWork } from '../src/work/index.ts'
+import { emptyDatabase } from './database.ts'
 
 test('Plane · authenticated issue graph, assignments, archive, view locks and intake review', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'plane-'))
-  const app = await createApp(
-    await connect(process.env.WORK_TEST_DATABASE_URL ?? 'sqlite:' + join(dir, 'check.sqlite')),
-    [installSecurity, installWork],
-    dir
-  )
+  const app = await createApp(await emptyDatabase(), [installSecurity, installWork], dir)
   t.after(async () => {
     await app.close()
     await rm(dir, { recursive: true, force: true })

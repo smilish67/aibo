@@ -9,7 +9,7 @@ import { createIssue } from '../src/work/issues.ts'
 import { fixture } from './fixture.ts'
 
 async function setup(t: TestContext) {
-  const f = await fixture(t, [installWork], undefined, process.env.TEST_DATABASE_URL)
+  const f = await fixture(t, [installWork])
   const { app, actor, base, p, ctx } = f
   async function api(path: string, body?: object, method = body ? 'POST' : 'GET') {
     const response = await app.inject({

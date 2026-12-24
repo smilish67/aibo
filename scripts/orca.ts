@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { isAbsolute } from 'node:path'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
 import { Job, Request, Response } from '../apps/core/src/relay/schema.ts'
@@ -44,24 +43,6 @@ export async function orcaHost(selector: string, run: Runner = orca) {
   const terminal = async (op: string, ...args: string[]) => run('terminal', op, ...args)
   async function invoke(job: Job): Promise<unknown> {
     if (job.op === 'list') return Array.from(sessions.values(), ({ id, title }) => ({ id, title }))
-    if (job.op === 'status') {
-      if (!isAbsolute(target.path)) throw Error('rejected')
-      const { stdout } = await exec(
-        'git',
-        [
-          '--no-optional-locks',
-          '-c',
-          'core.fsmonitor=false',
-          '-c',
-          'core.quotePath=false',
-          'status',
-          '--short',
-          '--branch'
-        ],
-        { cwd: target.path, timeout: 12000, maxBuffer: 1_000_000 }
-      )
-      return stdout.trim().slice(0, 30000)
-    }
     if (job.op === 'create') {
       if (sessions.size >= 16) throw Error('busy')
       const title = 'Aibo · ' + ++serial,

@@ -7,12 +7,7 @@ import { installDesk } from '../src/desk/index.ts'
 import { announceCard, insertCard } from '../src/desk/board.ts'
 
 test('Home removes and restores a mixed selection atomically. A restored document keeps its body and versions', async (t) => {
-  const { app, base, p, actor } = await fixture(
-    t,
-    [installDesk],
-    undefined,
-    process.env.TEST_DATABASE_URL
-  )
+  const { app, base, p, actor } = await fixture(t, [installDesk])
   const root = base + '/projects/' + p
   const post = (path: string, payload: object) =>
     app.inject({ url: root + path, method: 'POST', payload })
@@ -55,12 +50,7 @@ test('Home removes and restores a mixed selection atomically. A restored documen
 })
 
 test('Personal results stay private on reads, moves, websocket and recovery', async (t) => {
-  const { app, ctx, db, p, base, actor, u } = await fixture(
-    t,
-    [installDesk],
-    undefined,
-    process.env.TEST_DATABASE_URL
-  )
+  const { app, ctx, db, p, base, actor, u } = await fixture(t, [installDesk])
   const root = base + '/projects/' + p + '/board'
   const events: unknown[] = []
   ctx.security.publish = async (audience, event) => {
@@ -101,7 +91,7 @@ test('Personal results stay private on reads, moves, websocket and recovery', as
 })
 
 test('New items use vacant places. Restoring a document or memo never hides its replacement.', async (t) => {
-  const { app, base, p } = await fixture(t, [installDesk], undefined, process.env.TEST_DATABASE_URL)
+  const { app, base, p } = await fixture(t, [installDesk])
   const root = base + '/projects/' + p
   async function post(path: string, payload: object) {
     const out = await app.inject({ url: root + path, method: 'POST', payload })

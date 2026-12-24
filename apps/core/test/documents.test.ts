@@ -15,7 +15,7 @@ function snapshot(text: string) {
   return result
 }
 async function session(t: TestContext) {
-  const f = await fixture(t, [installDesk], undefined, process.env.TEST_DATABASE_URL)
+  const f = await fixture(t, [installDesk])
   const root = f.base + '/projects/' + f.p
   const api = async (
     path: string,

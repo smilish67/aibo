@@ -14,7 +14,7 @@ import {
 } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fixture } from './fixture.ts'
-import { connect, sql } from '../db/connect.ts'
+import { sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import {
   earlierAnswer,
@@ -38,6 +38,18 @@ async function setup(t: TestContext, native = false) {
     installConversation(ctx, (a, p) => cleared.push([p, a.areaId ?? 'main']))
   }
   const f = await fixture(t, [install])
+  /** Another Core with the same database, files and device. It remembers nothing of this one. */
+  const restart = () =>
+    createApp(
+      { ...f.db, close: async () => {} },
+      [
+        async (c) => {
+          c.security = f.ctx.security
+        },
+        install
+      ],
+      f.data
+    )
   const url = f.base + '/projects/' + f.p + '/conversation'
   const get = async (path = url) => {
     const response = await f.app.inject(path)
@@ -67,7 +79,7 @@ async function setup(t: TestContext, native = false) {
     assert.ok(!res.body.includes(undoToken))
     return res.statusCode
   }
-  return { ...f, cleared, url, get, install, clear, undo, dir: join(f.data, 'conversations') }
+  return { ...f, cleared, url, get, restart, clear, undo, dir: join(f.data, 'conversations') }
 }
 
 test('Undo requires the original viewer, including the actual device on a shared native profile', async (t) => {
@@ -138,23 +150,12 @@ test('Concurrent clears, duplicate undo and new turns serialize with newest cont
 })
 
 test('Undo expires within twelve seconds and cannot be replayed in a reconstructed Core', async (t) => {
-  const { ctx, actor, p, clear, undo, get, data, db, install, url } = await setup(t)
+  const { ctx, actor, p, clear, undo, get, restart, url } = await setup(t)
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   await saveTurn(ctx, actor, p, turn('before'))
   const token = await clear()
   assert.ok(token)
-  const snapshot = join(data, 'restart.sqlite')
-  await db.rows(sql`VACUUM INTO ${snapshot}`)
-  const restarted = await createApp(
-    await connect('sqlite:' + snapshot),
-    [
-      async (c) => {
-        c.security = ctx.security
-      },
-      install
-    ],
-    data
-  )
+  const restarted = await restart()
   t.after(() => restarted.close())
   const res = await restarted.inject({
     method: 'POST',
@@ -243,7 +244,7 @@ test('Inactive viewers cannot fill the undo cache without bound', async (t) => {
 })
 
 test('Display history survives Core reconstruction and is scoped to the authenticated device, account, workspace, project and area', async (t) => {
-  const { app, db, data, ctx, actor, p, base, url, get, cleared, install } = await setup(t)
+  const { app, db, ctx, actor, p, base, url, get, cleared, restart } = await setup(t)
   const save = (a: Actor, project: string, id: string) => saveTurn(ctx, a, project, turn(id))
   const area = randomUUID()
   await db.rows(sql`INSERT INTO project_areas(project_id,user_id,id,name,kind,folder,host,branch)
@@ -264,19 +265,7 @@ test('Display history survives Core reconstruction and is scoped to the authenti
   assert.deepEqual(await get(url + '?area=main'), expected)
   assert.equal((await get(other))[0].id, 'other')
   assert.equal((await get(workspace))[0].id, 'workspace')
-  // Reopen a snapshot in a new Core with the same device and no process history.
-  const snapshot = join(data, 'restart.sqlite')
-  await db.rows(sql`VACUUM INTO ${snapshot}`)
-  const restarted = await createApp(
-    await connect('sqlite:' + snapshot),
-    [
-      async (c) => {
-        c.security = ctx.security
-      },
-      install
-    ],
-    data
-  )
+  const restarted = await restart()
   assert.deepEqual((await restarted.inject(url)).json(), expected)
   assert.equal((await restarted.inject({ method: 'DELETE', url: other })).statusCode, 200)
   assert.deepEqual(await get(other), [])

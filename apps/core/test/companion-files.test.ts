@@ -33,12 +33,7 @@ function multipart(content: string | Buffer = body, name = filename, field = 'fi
   }
 }
 async function setup(t: TestContext) {
-  const f = await fixture(
-    t,
-    [installDesk, installWork, installAssistant],
-    undefined,
-    process.env.TEST_DATABASE_URL
-  )
+  const f = await fixture(t, [installDesk, installWork, installAssistant])
   const root = f.base + '/projects/' + f.p
   const url = root + '/companion-files?requestId=' + randomUUID()
   const upload = (form = multipart(), path = url) => f.app.inject({ url: path, ...form })
@@ -57,11 +52,7 @@ async function setup(t: TestContext) {
 }
 
 test('real sessions scope personal uploads and downloads to the uploader and project, even for a new co-owner', async (t) => {
-  const { app, db, w, owner, origin, base, project, create } = await live(
-    t,
-    [installDesk, installWork],
-    process.env.TEST_DATABASE_URL
-  )
+  const { app, db, w, owner, origin, base, project, create } = await live(t, [installDesk, installWork])
   const request = randomUUID()
   async function upload(path: string, cookie: string) {
     const form = new FormData()

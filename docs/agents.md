@@ -1,0 +1,67 @@
+# Which agent is Aibo
+
+Aibo is an agent that keeps a session and uses the app like a body. Which agent that is can be exchanged. Its character, its memory, its skills, its tools and what it may do stay the same.
+
+## One scene
+
+You have worked with one agent for weeks. In the afternoon Aibo says that its allowance is used up and will be free again at nine. You open the settings of Aibo and choose the other agent on your PC. It greets you as the same character, knows what was decided on Tuesday, opens the same issue when you say “that thing with the login”, and asks before it pushes, just as before.
+
+**It counts as done when**
+
+1. the same request, sent to each kind of agent, uses the same tools and leaves the same things behind;
+2. what can't be taken back is asked about in the same words, whichever agent wants to do it, and is not done after a no;
+3. the settings, sessions and conversations of the agent you use yourself are not changed;
+4. no other part of the app knows which agent it is.
+
+## What there is today
+
+|                                            | AGY on a PC              | Codex on a PC                          | A model on a server          |
+| ------------------------------------------ | ------------------------ | -------------------------------------- | ---------------------------- |
+| How it is connected                        | ACP, one lasting session | `codex app-server`, one lasting thread | chat completions, over HTTPS |
+| Which model                                | Gemini Neon, or yours    | The one Codex takes, or yours          | The one the operator names   |
+| Works in the folder, searches the web      | yes                      | yes                                    | no                           |
+| Tools ready from the first word            | the 13 used most         | all                                    | all                          |
+| Looks at pictures                          | yes                      | yes                                    | no                           |
+| Looks at PDF pages                         | yes                      | reads the text                         | reads the text               |
+| Sessions, research and hands on the screen | yes                      | yes                                    | no                           |
+
+A new PC takes AGY when it is there and Codex when only that is. The choice stands in the settings of Aibo. The agents that work in sessions of their own are chosen separately, and there it can be any of those you have installed.
+
+## How it is divided
+
+`apps/core/src/agents/` knows agents and nothing about the app. `way.ts` says what the rest of the app gets to see: what the agent says, what it is doing, whether it may, what a turn cost. Each kind has a file that translates into that.
+
+| File          | What is in it                                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------------------------------- |
+| `session.ts`  | A conversation with any of them: one thing after the other, interrupting, silence, starting again after a break |
+| `agy.ts`      | The connection to AGY                                                                                           |
+| `codex.ts`    | The connection to Codex                                                                                         |
+| `endpoint.ts` | The connection to the model of a server, with the rounds of tools an agent would do by itself                   |
+| `gate.ts`     | Whether a command may run, for agents that work in a folder                                                     |
+| `choice.ts`   | Which one was chosen, whether it would work, and single questions such as those of a night                      |
+
+**Tools reach them all in the same way.** The app has one address for its tools, and every session gets a key of its own for it. AGY and Codex connect to it as an MCP server. The connection to a server's model calls the same functions directly.
+
+**The app asks, and not the agent.** Before any command the agent has to ask the app. The app lets it run or, when it is one of those that can't be taken back, such as a push, asks you first. What an agent's own settings allow doesn't count here, since you gave that permission for your own work with it and not to Aibo. AGY gets a hook for this that exists only in the session of Aibo, Codex a home of its own with nothing in it but a link to your sign-in.
+
+**What only one of them can do stays in its file.** AGY can have a tool ready without looking it up first, so its connection puts a mark on the ones used most. The others don't need it and never see it. Nothing in a skill or a tool speaks of it.
+
+## Adding one
+
+1. Write down what it does when it speaks, uses a tool, wants to run something, is interrupted, has no allowance left and has lost its sign-in. Try it, don't guess.
+2. Write its file. It has to fill in `Way` in `way.ts`, and that is all the app will ask of it.
+3. Add it to the list in `session.ts` and to the choices in `choice.ts`.
+4. Give it a stand-in in `apps/core/test/` that speaks its language, and add it to `both-agents.test.ts`. The same requests have to come out the same.
+5. Try the scene above with the real one, in a folder made for it, and the steps that can't be taken back with a repository that belongs to nobody.
+
+## What it doesn't do
+
+- It never uses the sign-in of an agent you use yourself for a server that serves others. For Codex, OpenAI says that a local or open-source application may go on using it, recommends Sign in with ChatGPT for the time to come, and that it “has never been permitted for commercial or hosted services” ([app server](https://learn.chatgpt.com/docs/app-server), read on 24 December 2026).
+- It changes no settings of yours. In the home that Aibo keeps for Codex there is a link to the sign-in and never a copy, because a copy would sign the other one out.
+- When you exchange the agent, the new one doesn't know the words of the running conversation, only the last exchanges the app hands it, the memory and the journal.
+
+## How it is checked
+
+- `apps/core/test/both-agents.test.ts` sends the same requests to stand-ins that speak the language of each agent. `agent-codex.test.ts`, `agent-session.test.ts` and `endpoint.test.ts` are about what is special to each.
+- Real ones were tried in December 2026. AGY 1.6.3 is what Aibo was built with. Codex 0.180.0 worked as Aibo at the first try: a greeting after 4 seconds, an issue opened after 8, and a bug sorted out with two calls after 16. Each was done once. A push it was refused did not happen, and it said so.
+- Not tried yet: Codex in WSL with the app running on Windows, a picture handed to Codex, an allowance of Codex that runs out in the middle of work, and a server with a model from outside.

@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { connect, sql } from '../db/connect.ts'
+import { sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
+import { emptyDatabase } from './database.ts'
 
-const url = process.env.TEST_DATABASE_URL ?? 'sqlite::memory:'
 test('core health checks a migrated database', async (t) => {
-  const db = await connect(url)
+  const db = await emptyDatabase()
   const app = await createApp(db)
   t.after(() => app.close())
   const result = await app.inject({ method: 'GET', url: '/health' })
@@ -15,7 +15,7 @@ test('core health checks a migrated database', async (t) => {
   assert(result.json().migrations >= 4)
 })
 test('relational boundaries, FTS and append-only notes', async (t) => {
-  const db = await connect(url)
+  const db = await emptyDatabase()
   const key = randomUUID()
   const other = randomUUID()
   t.after(async () => {

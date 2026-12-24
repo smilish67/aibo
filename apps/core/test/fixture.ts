@@ -3,16 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
 import type { TestContext } from 'node:test'
-import { connect, sql } from '../db/connect.ts'
+import { sql } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import type { Actor, Context, Module } from '../src/contract.ts'
 import { fail } from '../src/contract.ts'
 import type { ServerEvent } from '@aibo/protocol'
+import { emptyDatabase } from './database.ts'
 
 /** A private, disposable principal for isolated service tests. No production registration. */
-export async function fixture(t: TestContext, modules: Module[], directory?: string, testUrl?: string) {
+export async function fixture(t: TestContext, modules: Module[], directory?: string) {
   const data = directory ?? (await mkdtemp(join(tmpdir(), 'aibo-test-')))
-  const db = await connect(testUrl ?? 'sqlite::memory:')
+  const db = await emptyDatabase()
   const actor: Actor = {
     user: { id: randomUUID(), name: 'Owner', email: 'owner@example.invalid' },
     deviceId: randomUUID(),
@@ -23,9 +24,9 @@ export async function fixture(t: TestContext, modules: Module[], directory?: str
     u = actor.user.id,
     p = randomUUID()
   await db.rows(
-    sql`INSERT INTO users(id,email,name,password_hash) VALUES(${u},${testUrl ? u + '@example.invalid' : actor.user.email},'Owner','!')`
+    sql`INSERT INTO users(id,email,name,password_hash) VALUES(${u},${actor.user.email},'Owner','!')`
   )
-  await db.rows(sql`INSERT INTO workspaces(id,name,slug) VALUES(${w},'Aibo',${testUrl ? w : 'aibo'})`)
+  await db.rows(sql`INSERT INTO workspaces(id,name,slug) VALUES(${w},'Aibo','aibo')`)
   await db.rows(sql`INSERT INTO workspace_members(workspace_id,user_id,role) VALUES(${w},${u},'owner')`)
   await db.rows(
     sql`INSERT INTO projects(id,workspace_id,key_prefix,name) VALUES(${p},${w},'DR','드래곤')`

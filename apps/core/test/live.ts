@@ -4,17 +4,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { connect } from '../db/connect.ts'
 import { createApp } from '../src/app.ts'
 import { installSecurity } from '../src/security/index.ts'
 import type { Context, Module } from '../src/contract.ts'
+import { emptyDatabase } from './database.ts'
 
 /** Disposable private operator, project and loopback API with the real origin/cookie guard. */
-export async function live(t: TestContext, modules: Module[], database = 'sqlite::memory:') {
+export async function live(t: TestContext, modules: Module[]) {
   delete process.env.PUBLIC_ORIGIN
   for (const k of Object.keys(process.env)) if (k.startsWith('GOOGLE_')) delete process.env[k]
   const data = await mkdtemp(join(tmpdir(), 'aibo-live-'))
-  const db = await connect(database)
+  const db = await emptyDatabase()
   let ctx!: Context
   const app = await createApp(
     db,

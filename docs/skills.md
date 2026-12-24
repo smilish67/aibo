@@ -1,0 +1,62 @@
+# Skills: how Aibo knows its way around
+
+A new colleague with a key to every room still doesn't know how work is done in the house. In Aibo the keys and the know-how are two different things.
+
+| Layer                  | What it says                                                                  | Where it is                                                     |
+| ---------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| A **tool**             | What can be done: make an issue, read a file, press a button                  | `apps/core/src/assistant/tools/`                                |
+| A **skill**            | How it is done well: in what order, by which measure, what usually goes wrong | `apps/core/skills/`, Markdown that anyone can read              |
+| **What the app holds** | What may be done: permission, secrets, taking back, stopping                  | The code, and [the rules](policy.md) that are tested against it |
+
+The third layer never moves into the second. A model may forget a page it has read, so nothing that has to hold may depend on one.
+
+## One scene
+
+You drop the notes of a meeting on Aibo and say: “Make something of this we can work with.” Nothing in the app knows that sentence, and no word in it opens anything. Aibo sees the list of its skills, one line each, and takes up the one for carrying work through the app. There it says that a decision changes what is already there, that the parts of a thing belong under the whole, and that a date nobody mentioned stays empty. So the old issue about text messages is closed with a reason, two issues get a new date, three new ones stand under the release, and Aibo asks you for the one thing the notes leave open.
+
+Then you say “thanks”. That needs no skill, and none is opened.
+
+**It counts as done when**
+
+1. a small request, a greeting or a question about one thing is answered without opening a skill;
+2. with a skill the result is better than without, measured on requests that don't stand in it, with a real model;
+3. a skill names no tool that doesn't exist, and is never offered where its tools are missing;
+4. taking one out, or putting a better one in its place, means changing a folder and no code.
+
+A skill that doesn't pass the second point is taken out again.
+
+## How it works
+
+**The list is always there, the skill when it is needed.** Every conversation begins with the name of each skill and a line that says when to read it and when not to. The text itself is read with one tool, `read_skill`, when the model decides that the work calls for it, and only once in a conversation. Longer parts stand in `references/` and are read one at a time. The definitions of the tools a skill works with come along with it, so they don't take up room before.
+
+**There are two kinds.** A _base skill_ is about working with this app and fits nothing else. A _purpose skill_ is about a kind of work that exists without Aibo, such as research. It names no tool, so that it can be exchanged for a better one. What it has to do with this app stands beside it in a page of its own, `aibo.md`.
+
+| Skill      | Kind    | What it is for                                                                                       |
+| ---------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `aibo`     | base    | Carrying a piece of work through the app, from an idea to what is remembered, and explaining the app |
+| `delegate` | base    | Giving development work to agents in sessions of their own, and checking what comes back             |
+| `operate`  | base    | Working inside a website or a Windows program                                                        |
+| `research` | purpose | Finding out something on which a decision hangs                                                      |
+| `views`    | base    | Building a screen on the canvas that is looked at or touched                                         |
+
+**Only what fits is offered.** On a server there are no sessions and no hands, so the skills for them aren't in the list there, and `aibo` explains the app as it is on a server. A researcher gets the part about looking into one direction, and nothing about the canvas.
+
+**What was learned comes with it.** A lesson from working with you, such as how you like issues to be written, is kept in [Arcadia](arcadia.md) under the skill it belongs to and is handed over together with it. The skill itself isn't rewritten. No lesson widens a permission.
+
+**Every agent gets the same ones.** They are plain Markdown in the form of [agentskills.io](https://agentskills.io/specification). Whether the agent is AGY, Codex or the model of a server makes no difference: [Which agent is Aibo](agents.md).
+
+## Writing one
+
+1. **Begin with what goes wrong without it.** Let the model do three real tasks and look. What it does well by itself doesn't belong into a skill. The question for every line is whether the agent would get this wrong without it.
+2. **The description decides whether it is read.** What it is for, when to read it, when not. Other words than the ones people will use are no use.
+3. **Say by what one judges, not what the answer is.** No fixed screens, sentences or results. “Begin with what needs them” and not “write a section called Overview”.
+4. **Two screens at most.** The rest goes into `references/`.
+5. **Compare.** The same three tasks with it and without it, in words that don't stand in it, and three bits of small talk that must not open it. Look at whether the sources say what they are quoted for, whether the result answers the question, how long it took and how much was read.
+
+`apps/core/test/skills.test.ts` checks the form, that every tool named exists, and that every part is mentioned where somebody would look for it.
+
+## Why it is built like this
+
+- Skills written by people raised the share of tasks passed from 33.9 % to 50.5 % on average, over 87 tasks and 18 combinations of model and tool ([SkillsBench, 2602.12670](https://arxiv.org/abs/2602.12670)). That is why there are skills at all, and why each one has to prove itself here: an average says nothing about a single one.
+- Reading them only when needed keeps the beginning of a conversation small. Greetings and small changes are most of a day, and they shouldn't pay for research.
+- The model chooses. Rules that open a skill when a word appears in a sentence are wrong as soon as somebody talks like a person ([the principles](direction.md), 5).
