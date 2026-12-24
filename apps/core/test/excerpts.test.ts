@@ -73,10 +73,21 @@ test('six digits are a code next to a word that says so, and else an amount', ()
   assert.equal(scrub('인증 심사 비용 350000원'), '인증 심사 비용 350000원')
 })
 
-test('a request ID containing 2fa is not a sign-in code', () => {
-  const id = '8796395a-f5ae-4635-b786-3242fa556441'
-  assert.equal(scrub(id), id)
+test('ids that happen to contain 2fa and six digits stay whole', () => {
+  for (const id of [
+    '8796395a-f5ae-4635-b786-3242fa556441',
+    'b2b769a2-2fa8-2451-9c8c-19d83143dcdd',
+    'b2b769a2-7c1e-4451-9c8c-19d83143d2fa',
+    'turn-2fa697315db830fcf1136c0d0dfa87e5fa039f5e611a6aa07947d4769ce252e2',
+    'turn-70c2fa15db.482913.fcf1136c0d0dfa87e5fa039f5e611a6aa'
+  ]) {
+    assert.equal(scrub(id), id)
+    const list = `document “회의록” (${id}) report-2024 v2-final, document “회의록”`
+    assert.equal(scrub(list), list)
+  }
   assert.equal(scrub('2FA: 556441'), '2FA: [가림]')
+  assert.equal(scrub('2fa는 482 913이에요'), '2fa는 [가림]이에요')
+  assert.equal(scrub('OTP556441'), 'OTP[가림]')
 })
 
 test('quoted passphrases are covered even without digits', () => {

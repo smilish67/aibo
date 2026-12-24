@@ -32,9 +32,12 @@ function hideKeys(value: string) {
   return output + value.slice(cursor)
 }
 
+/** As a word. It also turns up inside ids, which are hex digits, and there it means nothing. */
+const twoSteps = '(?<![a-z\\d])2fa(?![a-z\\d])'
 /** What a password or a code is called. */
 const passwords =
-  'pass(?:word|wd|phrase|[-_ ]?code)|(?<![a-z])(?:pwd|pin(?:[-_ ]?code)?|otp|2fa)(?![a-z])|(?:verification|security|login|one[-_ ]?time)[-_ ]?code|비밀 ?번호|비번|패스워드|암호|(?:인증|확인|보안|접속) ?(?:번호|코드)|パスワード|パスコード|暗証(?:番号)?|認証(?:番号|コード)|確認コード|ワンタイム|密码|口令|验证码|校验码|动态码'
+  twoSteps +
+  '|pass(?:word|wd|phrase|[-_ ]?code)|(?<![a-z])(?:pwd|pin(?:[-_ ]?code)?|otp)(?![a-z])|(?:verification|security|login|one[-_ ]?time)[-_ ]?code|비밀 ?번호|비번|패스워드|암호|(?:인증|확인|보안|접속) ?(?:번호|코드)|パスワード|パスコード|暗証(?:番号)?|認証(?:番号|コード)|確認コード|ワンタイム|密码|口令|验证码|校验码|动态码'
 /** What a key is called. Plain numbers after it are amounts: a model has 4096 tokens. */
 const keys =
   'secret|token|credential|(?:api|private|access|secret|client|signing|encryption)[-_ ]?key|authorization|bearer|비밀 ?키|인증 ?키|시크릿|토큰|認証キー|トークン|秘密鍵|令牌|密钥|私钥'
@@ -85,8 +88,11 @@ function isSecret(value: string, name: string, password: boolean, stated: string
 
 /** Six digits by themselves are a code only next to a word that says so. Else they are money. */
 const code = /(?<![\p{Nd}.-])(?:[0-9０-９][ \t.-]?){5}[0-9０-９](?![\p{Nd}]|[.-][\p{Nd}])/gu
-const spoken =
-  /인증|(?:확인|보안|접속|입장|회의) ?(?:번호|코드)|일회용|otp|2fa|(?:verification|security|access|login|pass|one[- ]?time|meeting)[- ]?(?:code|id|number)|code (?:is|was)|認証|確認コード|会議番号|ワンタイム|验证|校验|动态|会议号/iu
+const spoken = new RegExp(
+  twoSteps +
+    '|인증|(?:확인|보안|접속|입장|회의) ?(?:번호|코드)|일회용|otp|(?:verification|security|access|login|pass|one[- ]?time|meeting)[- ]?(?:code|id|number)|code (?:is|was)|認証|確認コード|会議番号|ワンタイム|验证|校验|动态|会议号',
+  'iu'
+)
 
 const title = new RegExp(`^(?:(?<password>${passwords})|(?:${keys}))s?$`, 'iu')
 /** In a table the name stands at the top of the column and the values below it. */
@@ -132,8 +138,6 @@ function hideColumns(text: string, mark: string) {
 
 /** The text without passwords, keys and codes. */
 export function scrub(text: string) {
-  // A standalone UUID can contain "2fa" and six digits anywhere in its hex groups.
-  if (/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(text)) return text
   const mark = hidden()
   const clean = hideColumns(
     hideKeys(text)
@@ -183,7 +187,8 @@ export function scrub(text: string) {
   }
   output += clean.slice(cursor)
   return output.replace(code, (digits, at: number) => {
-    const before = output.slice(Math.max(0, at - 28), at)
+    // With the first digit, so that a word that goes on into it is none.
+    const before = output.slice(Math.max(0, at - 28), at + 1)
     const near = before.slice(Math.max(before.lastIndexOf('\n'), before.lastIndexOf('|')) + 1)
     return spoken.test(near) && !counted.test(output.slice(at + digits.length, at + digits.length + 12))
       ? mark
