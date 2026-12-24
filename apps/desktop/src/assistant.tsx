@@ -47,6 +47,8 @@ export function useConversation(
 ) {
   const { client, network, projectId, workspace } = props
   const access = useReadRequests(props)
+  /** The requests this page has sent and still hears from itself. */
+  const sent = useRef(new Set<string>())
   const [doing, setDoing] = useState<Record<string, Doing>>({})
   const change = (p: string, id: string, update: (d: Doing) => Doing) =>
     setDoing((all) => (all[p]?.id === id ? { ...all, [p]: update(all[p]) } : all))
@@ -127,6 +129,7 @@ export function useConversation(
     () =>
       client.observeReplay(({ id, projectId, areaId, prompt }) => {
         const slot = scopeKey(projectId, areaId ?? 'main')
+        sent.current.add(id)
         const detach = watchInstruction(id, (frame) => {
           if (frame.type === 'read-access') {
             set((all) => {
@@ -142,6 +145,7 @@ export function useConversation(
           else if (frame.type === 'release') access.finish(id)
         })
         return () => {
+          sent.current.delete(id)
           detach()
           access.finish(id)
         }
@@ -165,7 +169,8 @@ export function useConversation(
     })
   const busy = (p: string, n: number) => mark((prev) => ({ ...prev, [p]: (prev[p] || 0) + n }))
 
-  // There is one Aibo. What she is asked on a phone shows here as well, and is spoken there.
+  // There is one Aibo. What she is asked on a phone, or by this window before it was loaded anew,
+  // shows here as well. It is spoken only where it was asked.
   const area = projectId ? selected(projectId) : 'main'
   const elsewhere = useRef<{ p: string; id: string }>(undefined)
   const over = useRef((_?: { id: string; text?: string; links?: AssistantLink[] }) => {})
@@ -173,18 +178,19 @@ export function useConversation(
     const turn = elsewhere.current
     if (!turn || (result && result.id !== turn.id)) return
     elsewhere.current = undefined
+    access.finish(turn.id)
     if (result?.text) reply(turn.p, result.text, 'ws', undefined, result.links, turn.id)
     leave(turn.p, turn.id)
     busy(turn.p, -1)
   }
   const overhear = useRef((_p: string, _frame: unknown) => {})
   overhear.current = (p, raw) => {
-    const frame = raw as { type?: string; id: string; prompt?: string; mine?: boolean }
+    const frame = raw as { type?: string; id: string; prompt?: string }
     if (frame.type === 'over') return over.current(frame)
     if (frame.type === 'turn') {
       const again = elsewhere.current?.id === frame.id
       if (!again) over.current()
-      if (frame.mine) return
+      if (sent.current.has(frame.id)) return
       setDoing((all) => ({ ...all, [p]: { id: frame.id, steps: [], asks: [] } }))
       if (again) return
       elsewhere.current = { p, id: frame.id }
@@ -198,7 +204,11 @@ export function useConversation(
     if (event.type === 'speak') {
       append(p, { id: 'speech/' + event.speechId, text: event.text, turn: turn.id })
       showSpeech(client, p, event.text, event.original)
-    } else if (stepping(event)) step(p, turn.id, event)
+    } else if (event.type === 'read-access') access.receive(p, turn.id, event)
+    else if (stepping(event)) {
+      if (event.type === 'answered') access.settle(event.id)
+      step(p, turn.id, event)
+    }
     // What is in front of the person stays. A tab in the background is one they will find.
     else if (event.type === 'tab' && 'quiet' in event && projectId)
       progress(turn.id, event, projectId, area)
@@ -295,6 +305,7 @@ export function useConversation(
     const p = scopeKey(project, area)
     setDoing((all) => ({ ...all, [p]: { id: requestId, steps: [], asks: [] } }))
     busy(p, 1)
+    sent.current.add(requestId)
     const unwatch = watchInstruction(
       requestId,
       (frame) => {
@@ -329,6 +340,7 @@ export function useConversation(
         arrived(requestId, project, area, r.text)
       }
     } finally {
+      sent.current.delete(requestId)
       unwatch()
       access.finish(requestId)
       leave(p, requestId)

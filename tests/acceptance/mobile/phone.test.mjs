@@ -117,6 +117,56 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     await window.context().close()
   })
 
+  await t.test(
+    'a question stays when the PC window is loaded anew, or the phone comes back',
+    async () => {
+      const room = await owner.api(base + '/channels', 'POST', {
+        name: '연봉',
+        kind: 'private',
+        projectId: project.split('/').at(-1)
+      })
+      await owner.api(base + '/channels/' + room.id + '/messages', 'POST', {
+        clientMsgId: crypto.randomUUID(),
+        contentMd: '7%'
+      })
+      const window = await it.window()
+      const field = window.getByRole('textbox', { name: '아이보에게 질문' })
+      await field.fill(
+        steps(['read', { things: ['#연봉'] }], ['permit', 'npm publish'], ['say', '둘 다 물어봤어요.'])
+      )
+      await field.press('Enter')
+      const reading = window.locator('[data-aibo-consent]')
+      await expect(reading).toContainText('#연봉')
+
+      await window.reload()
+      await expect(reading).toContainText('#연봉')
+      await expect(reading).toHaveCount(1)
+
+      // The phone was not there when it was asked for.
+      await page.reload()
+      const card = page.locator('.words .ask')
+      await expect(card).toContainText('#연봉')
+      await button(/^오늘/).tap()
+      await expect(sheet.locator('.ask')).toContainText('#연봉')
+      await expect(page.locator('.words .ask')).toHaveCount(0)
+      await page.goBack()
+      await card.getByRole('button', { name: '이번만' }).tap()
+      await expect(reading).toHaveCount(0)
+
+      const there = window.locator('.st-ask')
+      await expect(there).toContainText('npm publish')
+      await window.reload()
+      await expect(there).toContainText('npm publish')
+      await there.getByRole('button').first().click()
+      await expect(there).toHaveCount(0)
+      await expect(card).toHaveCount(0)
+      // The answer stands in the window that only followed, once.
+      await window.getByRole('button', { name: '지난 대화', exact: true }).click()
+      await expect(window.locator('.st-said').filter({ hasText: '둘 다 물어봤어요.' })).toHaveCount(1)
+      await window.context().close()
+    }
+  )
+
   await t.test('a touch opens the sound, and opens it again after a call', async () => {
     const other = await it.phone()
     await other.page.addInitScript(() => {
