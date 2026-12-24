@@ -145,7 +145,7 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
         scope,
         text: told(one, due, new Date()),
         news: {},
-        apart: { held, conversation: conversationKey(a, p) },
+        apart: { held, conversation: conversationKey(a, p), task: one.name + ' ' + one.task },
         blockIds: [],
         history: [],
         recall: async () => [],

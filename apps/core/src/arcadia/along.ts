@@ -13,14 +13,14 @@ import { memoryOf, replace } from './vault.ts'
 // A taste is not looked up, it is known. It goes along right before something is made and when work is
 // handed on, and what went along is kept, so that it can be seen beside the result and put right.
 
-/** What a thing of this kind is called in a memory, and what Aibo makes of it that can be corrected. */
-const sorts: Record<Kind, { name?: string; made?: MadeKind }> = {
-  document: { name: word('document'), made: 'document' },
-  view: { name: word('view'), made: 'view' },
-  issues: { name: word('issue'), made: 'issue' },
-  research: { name: word('Research'), made: 'document' },
-  code: { name: word('Code') },
-  other: {}
+/** What a thing of this kind is called in a memory, and what may come of it that can be corrected. */
+const sorts: Record<Kind, { name?: string; made: MadeKind[] }> = {
+  document: { name: word('document'), made: ['document'] },
+  view: { name: word('view'), made: ['view'] },
+  issues: { name: word('issue'), made: ['issue'] },
+  research: { name: word('Research'), made: ['document'] },
+  code: { name: word('Code'), made: [] },
+  other: { made: ['document', 'view', 'issue'] }
 }
 /** What one conversation was told so far, in the order of the names it was given: m1, m2 and c1. */
 export type Told = { memories: string[]; corrected: string[] }
@@ -41,11 +41,11 @@ export async function goesAlong(
   const memories = (await memory.along(query, projectId || undefined, skills)).flatMap((m) =>
     told.memories.includes(m.id) ? [] : [labelled(m, 'm' + told.memories.push(m.id))]
   )
-  const corrected = (made ? await deeds(ctx, a).lately(made) : []).flatMap((thing) =>
+  const corrected = (made.length ? await deeds(ctx, a).lately(made, projectId) : []).flatMap((thing) =>
     told.corrected.includes(thing.id)
       ? []
       : [
-          `[c${told.corrected.push(thing.id)}] ${made} ‘${thing.title}’: ${thing.corrected!.map(correction).join(', ')}`
+          `[c${told.corrected.push(thing.id)}] ${thing.kind} ‘${thing.title}’: ${thing.corrected!.map(correction).join(', ')}`
         ]
   )
   if (!memories.length && !corrected.length) return

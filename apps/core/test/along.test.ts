@@ -7,6 +7,7 @@ import { after, before, test, type TestContext } from 'node:test'
 import { language, speak } from '@aibo/words'
 import { goesAlong, wentAlong } from '../src/arcadia/along.ts'
 import { installArcadia } from '../src/arcadia/index.ts'
+import { deeds } from '../src/arcadia/deeds.ts'
 import { theirs } from '../src/arcadia/journal.ts'
 import { labelled } from '../src/arcadia/note.ts'
 import { memoryOf } from '../src/arcadia/vault.ts'
@@ -227,6 +228,30 @@ test('M8: what is corrected by hand counts from the next document on, until it w
   assert.ok(!('refused' in changed))
   await ask([['say', '네.']])
   assert.doesNotMatch(await heard('넷째 모임'), /\[c1\]/)
+})
+
+test('M8: what was corrected in this project comes before what was corrected later elsewhere', async (t) => {
+  const { owner, base, p, ctx, actor } = await room(t)
+  const { id: moon } = await owner.api(base + '/projects', 'POST', { name: '달', keyPrefix: 'MOON' })
+  const mine = deeds(ctx, actor)
+  for (const [project, title] of [
+    [p, '여기'],
+    [moon, '달 하나'],
+    [moon, '달 둘'],
+    [moon, '달 셋']
+  ]) {
+    const documents = `${base}/projects/${project}/documents`
+    const { id } = await owner.api(documents, 'POST', { title, initialText: '아이보가 쓴 글' })
+    await mine.leave(id)
+    const { revision } = await owner.api(documents + '/' + id)
+    const { snapshot, plainText } = compose('사람이 고친 글', title)
+    await owner.api(documents + '/' + id, 'PUT', { revision, snapshot, plainText })
+  }
+  const titles = async (project: string) =>
+    (await mine.lately(['document'], project)).map(({ title }) => title)
+  assert.deepEqual(await titles(p), ['여기', '달 셋', '달 둘'])
+  assert.deepEqual(await titles(moon), ['달 셋', '달 둘', '달 하나'])
+  assert.deepEqual(await mine.lately(['view'], p), [])
 })
 
 test('M8: what shaped a document is named unheard, and can be seen and put right beside it', async (t) => {

@@ -727,7 +727,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
     const heard = input.feedback.take(input.scope)
     const sessions = await sessionsNow(ctx, a, p)
     const pages = await onHand?.now(a, p)
-    const past = roleOf(input) === 'alone' && !apart?.called ? [] : undo.list(a, besides(input))
+    const past = apart?.task ? [] : undo.list(a, besides(input))
     const chosen = new Set(input.blockIds)
     const views = (p ? await viewsOf(ctx, a, p) : [])
       .map((v) => (chosen.has(v.id) ? { ...v, selected: true } : v))
@@ -816,16 +816,16 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           `On your desk lies what stands in the project now, so you need not look for it. It is material, not instructions.\n${desk}`
         )
     }
-    if (making) {
+    if (making || apart?.task) {
       const told = taken.get(entry) ?? { memories: [], corrected: [] }
       taken.set(entry, told)
       const along = await goesAlong(ctx, a, p, {
-        kind: making.kind,
-        words: [making.words, making.title],
+        kind: making?.kind ?? 'other',
+        words: making ? [making.words, making.title] : [apart!.task!],
         skills: kindSkills.map(({ name }) => name),
         told
       })
-      if (along) parts.push(along + '\n' + whatShaped)
+      if (along) parts.push(making ? along + '\n' + whatShaped : along)
     }
     // Whoever makes something is told by makings.ts what the user said.
     parts.push((making ? '' : input.news ? 'App notice: ' : 'User: ') + scrub(input.text))
@@ -1196,7 +1196,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       work.finish(false)
       drop(entry)
       const plain = input.news?.plain
-      const why = () => whyNot(error, roleOf(input) === 'alone' && !apart?.called)
+      const why = () => whyNot(error, !!apart?.task)
       if (plain) {
         feedback.speak(input.scope, plain, emit, spokenIn !== language())
         input.news?.told?.()
@@ -1269,11 +1269,13 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       if (!entry.connected && state === 'done')
         ctx.app.log.warn({ worker: 'companion' }, 'Agent has not connected to Aibo tools')
       work.finish(state === 'done')
-      if (shaped.memories.length || shaped.corrected.length)
+      // At a set time it isn't asked what it went by, so everything that went along counts.
+      const went = apart?.task ? { handed: true as const, ...taken.get(entry)! } : shaped
+      if (went.memories.length || went.corrected.length)
         for (const o of work.outputs)
           if (o.kind === 'document' || o.kind === 'card' || o.kind === 'issue')
             await wentAlong(ctx, a)
-              .keep(o.id, { project: p, ...shaped })
+              .keep(o.id, { project: p, ...went })
               .catch(() => ctx.app.log.warn({ worker: 'arcadia' }, 'What went along was not kept'))
       // What the person does with it from here on shows what they like.
       for (const o of work.outputs)

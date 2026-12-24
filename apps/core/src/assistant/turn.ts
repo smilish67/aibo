@@ -66,7 +66,8 @@ export type Apart = {
   held: string[]
   /** What it makes. The person is there, and hears its last words. */
   making?: Desk
-  /** Without this and without `making` the time for something has come, and nobody is there at all. */
+  /** What it does because the time for it has come, as it was noted down. Nobody is there at all. */
+  task?: string
   called?: {
     /** The room, as the app writes it. */
     room: string

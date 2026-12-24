@@ -290,17 +290,22 @@ export function deeds(ctx: Context, a: Actor) {
         const time = new Date().toISOString()
         await keep({ ...made, ...thing, made: made?.made ?? time, left: time })
       }),
-    /** The things of this kind of the last month that the person corrected by hand, the latest first. */
-    lately: async (kind: Kind) =>
+    /** What the person corrected by hand in the last month, in things of these kinds: first those of this
+     * project, and always the latest first. */
+    lately: async (kinds: Kind[], projectId: string) =>
       (await inTurn(async () => {
         const found: Made[] = []
         for (const id of await ids()) {
           const made = await known(id)
-          if (made?.kind !== kind || Date.now() - Date.parse(made.made) > 30 * day) continue
+          if (!made || !kinds.includes(made.kind)) continue
+          if (Date.now() - Date.parse(made.made) > 30 * day) continue
           const now = await compare(id)
           if (now?.corrected) found.push(now)
         }
-        return found.sort((x, y) => y.correctedAt!.localeCompare(x.correctedAt!)).slice(0, 3)
+        const here = ({ project }: Made) => Number(project.id === projectId)
+        return found
+          .sort((x, y) => here(y) - here(x) || y.correctedAt!.localeCompare(x.correctedAt!))
+          .slice(0, 3)
       })) ?? [],
     /** What was corrected in one thing, as far as that still counts. */
     correction: async (id: string) => {

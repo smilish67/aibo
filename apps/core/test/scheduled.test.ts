@@ -15,7 +15,11 @@ import { installDesk } from '../src/desk/index.ts'
 import { binaries, machines } from '../src/desktop/host.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
-import { vault } from '../src/arcadia/vault.ts'
+import { wentAlong } from '../src/arcadia/along.ts'
+import { deeds } from '../src/arcadia/deeds.ts'
+import { memoryOf, vault } from '../src/arcadia/vault.ts'
+import type { Actor } from '../src/contract.ts'
+import { compose } from '../src/desk/markdown.ts'
 import { asking } from './asking.ts'
 import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
@@ -334,6 +338,47 @@ for (const agent of ['agy', 'codex'] as const)
     assert.doesNotMatch(text, /It was due at/)
     assert.equal((await owner.api(base + '/apps')).length, 0)
   })
+
+test('[M8] at its time it knows the tastes, and what was put right by hand before', unix, async (t) => {
+  // The database looks at a clock of its own when Aibo makes something.
+  const { set, owner, path, project, over, ask, ctx, w, p } = await desk(t, Date.now())
+  const { user } = await owner.api('/api/auth/me')
+  const actor = { user, workspaceId: w, role: 'owner' } as Actor
+  const { memory } = (await memoryOf(ctx, actor).save(
+    { title: '돌아보는 글', kind: 'preference', body: '끝낸 것부터 적는다.' },
+    { id: p, name: '드래곤' }
+  ))!
+  const text = '# 끝낸 것\n\n로그인 화면\n\n길게 풀어 쓴 머리말'
+  const steps: Step[] = [
+    ['quiet', ['write_document', { title: '이번 주', text }]],
+    ['whole', 0]
+  ]
+  const id = await set(steps, { cron: '0 9 31 12 *' })
+  const run = async (before?: Task) => {
+    await owner.api(path + '/' + id + '/run', 'POST', {}, 202)
+    const done = await over(id, before)
+    return { done, heard: JSON.parse(done.last!.text).whole as string }
+  }
+  const first = await run()
+  assert.match(first.heard, /\[m1\] 돌아보는 글: 끝낸 것부터 적는다\./)
+  assert.doesNotMatch(first.heard, /<by>|\[c1\]/)
+  const [link] = first.done.last!.links as { id: string }[]
+  assert.deepEqual(await wentAlong(ctx, actor).of(link.id), {
+    handed: true,
+    memories: [(await memoryOf(ctx, actor).list()).find((m) => m.id === memory.id)],
+    corrected: []
+  })
+
+  await deeds(ctx, actor).look(link.id)
+  t.mock.timers.setTime(Date.now() + 60 * 60_000)
+  const page = project + '/documents/' + link.id
+  const { revision, title } = await owner.api(page)
+  const { snapshot, plainText } = compose('# 끝낸 것\n\n로그인 화면', title)
+  await owner.api(page, 'PUT', { revision, snapshot, plainText })
+  await ask([['schedule_task', { id, task: JSON.stringify([['whole', 0]]) }]])
+  const { heard } = await run(first.done)
+  assert.match(heard, /\[c1\] document ‘이번 주’: removed “길게 풀어 쓴 머리말”/)
+})
 
 test('[T3] what needs a yes is left, and named', unix, async (t) => {
   const { set, owner, path, over, ask, tasks } = await desk(t, at('2026-12-24', '09:39'))
