@@ -254,7 +254,6 @@ export const zh: Words = {
   'Always fine': '以后都可以',
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '由管理员在 {part} 中另行安装 pixi.min.js、live2dcubismcore.min.js 和 pixi-live2d-display-cubism4.min.js。请勿在 ZIP 中放入可执行文件或脚本。',
-  'An answer arrived in {place}.': '{place} 有回复了。',
   'and {note} more': '等另外 {note} 处',
   'And§filter': '且',
   'Another change was saved first.': '其他更改已先保存。',
@@ -2263,6 +2262,7 @@ export const zh: Words = {
   'Tailscale on this PC is off or not logged in.': '这台 PC 的 Tailscale 未开启或未登录。',
   'Take control': '接管控制权',
   'Take off the canvas': '移出画布',
+  'Take out as a document': '提取为文档',
   'Take out of the archive': '取消归档',
   'Take out of the folder': '移出文件夹',
   'Take out of the group': '移出分组',
@@ -2546,6 +2546,7 @@ export const zh: Words = {
   'Toggle list': '折叠列表',
   Tomorrow: '明天',
   'Tomorrow at 3 pm, remind me to check the release': '明天下午3点提醒我检查发布',
+  'Took “{title}” out as a document.': '已将“{title}”提取为文档。',
   'took back what Aibo had done ({summary})': '撤销了 Aibo 做的事 ({summary})',
   Topic: '主题',
   Transparent: '透明',

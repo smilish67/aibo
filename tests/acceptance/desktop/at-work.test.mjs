@@ -269,3 +269,55 @@ test('Bringing in says how it went, can be undone, and can be left to Aibo', asy
   assert.equal(sent.asked[1].pathname, root + '/instructions')
   await expect(page.locator('.d-desk:visible')).toHaveAttribute('data-project', root.split('/').at(-1))
 })
+
+test('News of a session reaches the person in another project, and leads back there', async (t) => {
+  const { page, api, ws, root, sessions, changed, notice, other } = await scene(t)
+  const here = page.locator('.d-desk:visible')
+  const area = await api(root + '/areas', { name: '알림 고치기' })
+  const asked = []
+  let busy = 1
+  const told = '로그인을 고쳤고 시험도 통과했어요.'
+  await page.route(
+    (url) => url.pathname.endsWith('/companion'),
+    async (route) => {
+      const { action, id } = route.request().postDataJSON()
+      if (action !== 'news') return route.fallback()
+      const { pathname, searchParams } = new URL(route.request().url())
+      const [project, where] = [pathname.split('/').at(-2), searchParams.get('area') ?? 'main']
+      asked.push([project, where])
+      if (busy-- > 0) return route.fulfill({ status: 409, json: { code: 'conversation_busy' } })
+      for (const s of Object.values(sessions))
+        if (s.projectId === project && s.areaId === where) delete s.news
+      await route.fulfill({
+        contentType: 'application/x-ndjson',
+        body: JSON.stringify({ type: 'result', result: { id, text: told, links: [] } }) + '\n'
+      })
+      await changed()
+    }
+  )
+  await page.locator('.d-rail').getByTitle(other.name, { exact: true }).click()
+  await expect(here).toHaveAttribute('data-project', other.id)
+
+  // What is on screen comes first, also when it has to be asked for a second time.
+  sessions.mine = { ...sessions.done, id: randomUUID(), projectId: other.id, news: 'done' }
+  sessions.done.news = 'done'
+  sessions.past.areaId = area.id
+  sessions.past.news = 'done'
+  await changed()
+  const project = root.split('/').at(-1)
+  await expect.poll(() => asked.length, { timeout: 30000 }).toBe(4)
+  assert.deepEqual(asked, [
+    [other.id, 'main'],
+    [other.id, 'main'],
+    [project, 'main'],
+    [project, area.id]
+  ])
+  const last = notice.filter({ hasText: '기록실 · 알림 고치기' })
+  await expect(last).toContainText(told)
+  await shots(page, 'news')
+  await expect(here).toHaveAttribute('data-project', other.id)
+  await last.getByRole('button', { name: '작업공간 열기', exact: true }).click()
+  await expect(here).toHaveAttribute('data-project', project)
+  // The words are in the conversation they belong to.
+  await expect(page.locator('.st-subtitle').filter({ hasText: told })).toBeVisible()
+})

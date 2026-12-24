@@ -352,9 +352,35 @@ function Canvas(props: Props & { tools: ReactNode }) {
       }
     })
   }
-  const follow = (link: CardLink) => {
+  const lifting = useRef(new Set<string>())
+  // A page just made, to be brought into view once it lies on the board.
+  const [made, make] = useState<string>()
+  function lift(card: BoardCard, branch: string) {
+    const key = card.id + '/' + branch
+    if (lifting.current.has(key)) return
+    lifting.current.add(key)
+    run(async () => {
+      try {
+        const page = await client.request<{ id: string; title: string }>(
+          scopePath(path + '/documents/' + card.id + '/branches/' + branch, areaId),
+          post()
+        )
+        make(page.id)
+        notify(tr('Took “{title}” out as a document.', { title: page.title }), () => {
+          const added = live.current.props.cards.find((c) => c.id === page.id)
+          if (added) live.current.remove([added])
+        })
+        reload()
+      } finally {
+        lifting.current.delete(key)
+      }
+    })
+  }
+  const follow = (link: CardLink, card: BoardCard) => {
     if (link.kind === 'page') props.openPage?.(link.url)
-    else window.dispatchEvent(new CustomEvent('aibo:say', { detail: link.text }))
+    else if (link.kind === 'say')
+      window.dispatchEvent(new CustomEvent('aibo:say', { detail: link.text }))
+    else lift(card, link.branch)
   }
   const [scale, rescale] = useState(1)
   const [enlarged, enlarge] = useState<string>()
@@ -398,7 +424,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
         else live.current.props.open(c)
       },
       onGuide: (detail) => window.dispatchEvent(new CustomEvent('aibo:look', { detail })),
-      onLink: (link) => live.current.follow(link),
+      onLink: (link, card) => live.current.follow(link, card),
       onEnter: (c) => void live.current.inside.enter(c),
       onMove: () => live.current.inside.moved(),
       onBlank: (at) => live.current.blank(at),
@@ -422,6 +448,11 @@ function Canvas(props: Props & { tools: ReactNode }) {
     }
   }, [p, writable, page, attempt])
   useEffect(() => handle?.setCards(rendered), [handle, rendered])
+  useEffect(() => {
+    if (!made || !handle || !cards.some((c) => c.id === made)) return
+    void handle.show(made)
+    make(undefined)
+  }, [handle, cards, made])
   const done = useRef<BoardCommand | undefined>(undefined)
   const { command } = props
   useEffect(() => {

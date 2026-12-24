@@ -39,7 +39,11 @@ export const windowKind = (card: BoardCard) =>
     : undefined
 
 /** Something a card refers to that opens elsewhere in the app. */
-export type CardLink = { kind: 'page'; url: string } | { kind: 'say'; text: string }
+export type CardLink =
+  | { kind: 'page'; url: string }
+  | { kind: 'say'; text: string }
+  /** Make a page of its own of what a researcher wrote. */
+  | { kind: 'lift'; branch: string }
 export type Source = { url: string; title: string; image?: string }
 /** The pages a document is based on. Saved by Core with its card. */
 export function sources(card: BoardCard): Source[] {

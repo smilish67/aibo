@@ -785,8 +785,13 @@ summary {
 summary:hover {
   color: var(--ink);
 }
-.more {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 8px;
+}
+.more {
   padding: 4px 12px;
   border-radius: 12px;
   font-size: 12px;

@@ -10,6 +10,7 @@ import { access, lockProject, projectKeys, projectRoot, type DeskAction } from '
 import {
   announceCard,
   below,
+  covers,
   insertCard,
   makeRoom,
   occupied,
@@ -169,7 +170,9 @@ function material(
 
 // A page that Aibo wrote is meant to be read on the canvas, so its card starts
 // as tall as its text needs. The card fades out at the end of a long page.
-const spread = { width: 400, wide: 600, least: 120, most: 560, sources: 92 }
+const spread = { width: 400, wide: 600, least: 120, most: 560, sources: 104 }
+/** How wide a page is while the map of its research is unfolded. */
+const mapWidth = 760
 function stature(markdown: string, width: number) {
   const wide = (text: string) =>
     Array.from(text).reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 0.55 : 1), 0)
@@ -182,7 +185,7 @@ function stature(markdown: string, width: number) {
         height += 11 + 19 * Math.max(...row.map((c) => rows(words(c), room / row.length - 10)))
     else
       for (const line of linesOf([piece]))
-        height += piece.kind === 'code' ? 19 * line.split('\n').length : 22 * rows(line, room)
+        height += piece.kind === 'code' ? 18 + 19 * line.split('\n').length : 22 * rows(line, room)
     height += piece.kind === 'list' ? 3 : piece.kind === 'divider' ? 20 : 10
     if (height > spread.most) return spread.most
   }
@@ -275,7 +278,7 @@ export async function drawMap(
     payload.map = map
     let { x, y, width, height } = card
     if (started) {
-      width = 760
+      width = mapWidth
       height = 76 + map.branches.length * 124
       const others = (await occupied(tx, actor, project)).filter((r) => r.x !== x || r.y !== y)
       const clear = others.every(
@@ -306,13 +309,17 @@ export async function drawMap(
       { type: 'board:changed', projectId: project, blockId: id }
     )
 }
-type Mapped = { state: string; branches: { id: string; title: string; state: string }[] }
+type Mapped = {
+  state: string
+  branches: { id: string; title: string; state: string; found?: string; sources: Source[] }[]
+}
 /** Pages with a record of how they were researched, latest first. */
-export async function mapsOf(ctx: Context, actor: Actor, project: string) {
+export async function mapsOf(ctx: Context, actor: Actor, project: string, only?: string) {
   const rows = await ctx.db.rows<{ id: string; title: string; payload: string }>(
     sql`SELECT b.id,d.title,b.payload_json AS payload FROM board_cards b
       JOIN project_documents d ON d.card_id=b.id WHERE b.project_id=${project} AND b.removed_at IS NULL
       AND d.archived_at IS NULL AND b.payload_json LIKE '%"map":{"state"%' AND ${visibleCard(actor)}
+      ${only ? sql`AND b.id=${only}` : sql.empty()}
       ORDER BY b.updated_at DESC LIMIT 20`
   )
   return rows.flatMap(({ payload, ...row }) => {
@@ -384,12 +391,28 @@ function dto(row: Document) {
   return { ...row, template: Boolean(row.template) }
 }
 
+/** What a page takes over from the page it was taken out of. */
+type Origin = Bounds & { personal: number; sources: Source[] }
+
+/** To the right of a page, clear of its unfolded map, if nothing lies there yet. */
+async function beside(tx: Query, actor: Actor, project: string, page: Bounds, size: Partial<Bounds>) {
+  const at = {
+    x: page.x + Math.max(page.width ?? 300, mapWidth) + 30,
+    y: page.y,
+    width: size.width ?? null,
+    height: size.height ?? null
+  }
+  const taken = await occupied(tx, actor, project)
+  return taken.some((other) => covers(at, other)) ? {} : { x: at.x, y: at.y }
+}
+
 export async function createDocument(
   ctx: Context,
   actor: Actor,
   projectId: string,
   input: unknown,
-  id: string = randomUUID()
+  id: string = randomUUID(),
+  takenFrom?: Origin
 ) {
   const db = ctx.db
   const data = creation.parse(input)
@@ -411,14 +434,18 @@ export async function createDocument(
       made?.markdown ??
       (snapshot ? await readSnapshot(ctx, snapshot)?.catch(() => undefined) : undefined)
     const view = data.mode ?? origin?.mode ?? 'page'
+    const sources = takenFrom?.sources ?? []
+    const size = made && {
+      width: breadth(made.markdown),
+      height: stature(made.markdown, breadth(made.markdown)) + (sources.length ? spread.sources : 0)
+    }
     const card = await insertCard(tx, actor, projectId, {
       id,
       cardType: 'material',
-      payload: material(id, name, text, 1, view, markdown),
-      ...(made && {
-        width: breadth(made.markdown),
-        height: stature(made.markdown, breadth(made.markdown))
-      })
+      payload: { ...material(id, name, text, 1, view, markdown), ...(sources.length && { sources }) },
+      personal: !!takenFrom?.personal,
+      ...size,
+      ...(takenFrom && size && (await beside(tx, actor, projectId, takenFrom, size)))
     })
     await tx.rows(sql`INSERT INTO project_documents(card_id,title,default_mode,snapshot_b64,plain_text,edited_by)
         VALUES(${id},${name},${view},${snapshot},${text},${actor.user.id})`)
@@ -663,6 +690,25 @@ export function installDocuments(ctx: Context) {
       label: tr('Create document')
     })
     return createDocument(ctx, actor, projectId, req.body)
+  })
+
+  app.post(detail + '/branches/:branch', async (req) => {
+    const { id, actor, projectId } = await resolve(req, {
+      action: 'document.edit',
+      label: tr('Create document')
+    })
+    const { branch } = z.object({ branch: z.string() }).parse(req.params)
+    const [page] = await mapsOf(ctx, actor, projectId, id)
+    const taken = page?.map.branches.find((b) => b.id === branch)
+    if (!taken?.found) fail(404, 'document_not_found')
+    const card = await db.one<Bounds & { personal: number }>(
+      sql`SELECT x,y,width,height,personal FROM board_cards WHERE id=${id}`
+    )
+    const written = { title: taken.title, markdown: taken.found }
+    return createDocument(ctx, actor, projectId, written, undefined, {
+      ...card!,
+      sources: taken.sources
+    })
   })
 
   app.put(detail, { bodyLimit: maxSnapshot * 2 }, async (req) => {

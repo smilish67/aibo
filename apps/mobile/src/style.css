@@ -2057,6 +2057,12 @@ details:not([open]) > summary svg {
   font-size: 14px;
   color: var(--muted);
 }
+.tree .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
 .way {
   display: grid;
   gap: 8px;

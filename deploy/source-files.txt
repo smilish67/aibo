@@ -335,6 +335,7 @@ apps/core/test/stand-in-voice.cjs
 apps/core/test/studio-recovery.test.ts
 apps/core/test/studio.test.ts
 apps/core/test/system-voice.test.ts
+apps/core/test/take-out.test.ts
 apps/core/test/taste-turns.test.ts
 apps/core/test/taste.test.ts
 apps/core/test/upgrade.test.ts
@@ -847,6 +848,7 @@ tests/acceptance/desktop/selection-restore.test.mjs
 tests/acceptance/desktop/source.test.mjs
 tests/acceptance/desktop/studio-local.test.mjs
 tests/acceptance/desktop/studio.test.mjs
+tests/acceptance/desktop/take-out.test.mjs
 tests/acceptance/desktop/terminal-drafts.test.mjs
 tests/acceptance/desktop/views.test.mjs
 tests/acceptance/desktop/voice-recovery.test.mjs

@@ -44,6 +44,12 @@ export function showSpeech(client: ShellProps['client'], slot: string, text: str
   players.get(client)?.(slot, { text, original, silent: true })
 }
 
+const kept = new WeakMap<ShellProps['client'], { slot: string; text: string }>()
+/** What Aibo said while another conversation was on screen. It is read once that one is. */
+export function readThere(client: ShellProps['client'], slot: string, text: string) {
+  if (!players.get(client)?.(slot, { text, silent: true })) kept.set(client, { slot, text })
+}
+
 /** How long a line needs to be read when there is no voice to pace it. */
 const reading = (text: string) => Math.min(9000, 1100 + Array.from(text).length * 75)
 
@@ -132,6 +138,11 @@ export function usePerformance(
     const receive: Player = (to, item) => to === slot && add(item)
     actions.current = { cancel, say: add }
     players.set(client, receive)
+    const before = kept.get(client)
+    if (before?.slot === slot) {
+      kept.delete(client)
+      add({ text: before.text, silent: true })
+    }
     return () => {
       live = false
       clearTimeout(fade)

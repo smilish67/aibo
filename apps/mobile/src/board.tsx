@@ -71,7 +71,7 @@ export function Board({ tall }: { tall: () => void }) {
   const { client, workspace, projectId, about, write, pc } = useHost()
   const [way, choose] = useState(() => localStorage.getItem('aibo:canvas') ?? 'recent')
   const path = projectId ? projectPath(workspace.id, projectId) : undefined
-  const cards = useRead<Card[]>(client, path && path + '/pages', ['board:changed'])
+  const cards = useRead<Card[]>(client, path && path + '/pages', ['board:changed', 'aibo:insert_card'])
   const open = useOpen()
   useEffect(() => {
     if (way === 'map') tall()

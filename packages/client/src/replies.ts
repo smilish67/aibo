@@ -10,8 +10,10 @@ type Receipt = {
 }
 export class ReplyReceipts {
   #recent: Receipt[] = []
-  has(slot: string, id: string) {
-    return this.#recent.some((r) => r.slot === slot && r.id === id)
+  /** What the answer to a request said, once it has arrived. */
+  text(slot: string, id: string) {
+    const found = this.#recent.find((r) => r.slot === slot && r.id === id)
+    return found && (JSON.parse(found.key)[1] as string)
   }
   receive(
     slot: string,

@@ -259,7 +259,6 @@ export const ko: Words = {
   'Always fine': '늘 괜찮아요',
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '관리자가 {part}에 pixi.min.js, live2dcubismcore.min.js, pixi-live2d-display-cubism4.min.js를 별도로 설치해요. ZIP에 실행 파일이나 스크립트를 넣지 마세요.',
-  'An answer arrived in {place}.': '{place}에서 답이 왔어요.',
   'and {note} more': '외 {note}곳',
   'And§filter': '그리고',
   'Another change was saved first.': '다른 변경이 먼저 저장됐어요.',
@@ -2318,6 +2317,7 @@ export const ko: Words = {
     '이 PC의 Tailscale이 꺼져 있거나 로그인되어 있지 않아요.',
   'Take control': '제어권 인수',
   'Take off the canvas': '캔버스에서 치우기',
+  'Take out as a document': '문서로 꺼내기',
   'Take out of the archive': '보관 해제',
   'Take out of the folder': '분류 해제',
   'Take out of the group': '그룹에서 빼기',
@@ -2614,6 +2614,7 @@ export const ko: Words = {
   'Toggle list': '접는 목록',
   Tomorrow: '내일',
   'Tomorrow at 3 pm, remind me to check the release': '내일 오후 3시에 배포 확인하라고 알려 줘',
+  'Took “{title}” out as a document.': '‘{title}’ 문서로 꺼냈어요.',
   'took back what Aibo had done ({summary})': '아이보가 한 일을 되돌림 ({summary})',
   Topic: '주제',
   Transparent: '투명',

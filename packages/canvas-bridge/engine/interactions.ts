@@ -65,7 +65,7 @@ export function interactions(
       const card = m.card
       const link = event.target.closest<HTMLElement>('[data-link]')?.dataset.link
       if (link) {
-        options.onLink?.(JSON.parse(link) as CardLink)
+        options.onLink?.(JSON.parse(link) as CardLink, card)
         return
       }
       if (action === 'open' || (!action && store.readonly && m.kind === 'live_ref')) open(card)

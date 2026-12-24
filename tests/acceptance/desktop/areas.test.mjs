@@ -152,7 +152,8 @@ test('Somebody who went on to another project is told that an answer arrived and
   await (await answered).finished()
   await expect(active).toHaveAttribute('data-project', other)
   await expect(chat).toHaveValue('새 프로젝트 초안')
-  await expect(page.getByText('기록실에서 답이 왔어요.')).toBeVisible()
+  const arrived = page.locator('.d-toast').filter({ hasText: '문서를 만들었어요.' })
+  await expect(arrived.locator('small')).toHaveText('기록실')
   await button('결과 보기').click()
   await expect(active).toHaveAttribute('data-project', id)
   // What she wrote lies unfolded on the canvas.

@@ -13,7 +13,7 @@ export interface BoardOptions {
   onOpen?: (card: BoardCard) => void
   onGuide?: (point: { x: number; y: number }) => void
   /** A page, issue, channel or file inside the record of one request. */
-  onLink?: (link: CardLink) => void
+  onLink?: (link: CardLink, card: BoardCard) => void
   /** Someone clicked into a window on the board. The app decides whether to let them in. */
   onEnter?: (card: BoardCard) => void
   /** The board or a card is on the move under whatever the app draws over it. */

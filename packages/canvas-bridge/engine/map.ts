@@ -109,19 +109,32 @@ function node(branch: Branch, all: Branch[], title: string, writable: boolean): 
               ${rest ? markdown(rest, '') : nothing}
               ${
                 writable && branch.state === 'found'
-                  ? html`<button
-                      type="button"
-                      class="more"
-                      data-link=${JSON.stringify({
-                        kind: 'say',
-                        text: tr('In the research “{title}”, dig deeper into “{title2}”.', {
-                          title,
-                          title2: branch.title
-                        })
-                      })}
-                    >
-                      ${tr('Dig deeper')}
-                    </button>`
+                  ? html`<div class="actions">
+                      <button
+                        type="button"
+                        class="more"
+                        data-link=${JSON.stringify({
+                          kind: 'say',
+                          text: tr('In the research “{title}”, dig deeper into “{title2}”.', {
+                            title,
+                            title2: branch.title
+                          })
+                        })}
+                      >
+                        ${tr('Dig deeper')}
+                      </button>
+                      ${
+                        rest
+                          ? html`<button
+                              type="button"
+                              class="more"
+                              data-link=${JSON.stringify({ kind: 'lift', branch: branch.id })}
+                            >
+                              ${tr('Take out as a document')}
+                            </button>`
+                          : nothing
+                      }
+                    </div>`
                   : nothing
               }
             </details>`

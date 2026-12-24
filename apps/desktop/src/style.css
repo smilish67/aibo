@@ -973,6 +973,21 @@
 .d-toast:not(:has(button)) {
   padding-right: 16px;
 }
+.d-toast > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  max-width: 46ch;
+  overflow: hidden;
+}
+.d-toast > span small {
+  display: block;
+  font-size: 11px;
+  color: var(--soft);
+}
+.d-toast > button {
+  flex: none;
+}
 .d-toast button {
   border-radius: 14px;
   color: var(--ink);

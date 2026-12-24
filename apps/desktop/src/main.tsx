@@ -6,6 +6,7 @@ import {
   workspacePath,
   projectPath,
   post,
+  readThere,
   useLanguageOpen,
   type MorningQuestion,
   type ShellProps
@@ -71,7 +72,8 @@ import {
   Workspaces
 } from './areas'
 
-type Notice = { text: string; action: () => void; label: string }
+/** `from` is where something was said, when that is not on screen. */
+type Notice = { text: string; action: () => void; label: string; from?: string }
 
 function useNotice() {
   const [notice, set] = useState<Notice>()
@@ -83,7 +85,10 @@ function useNotice() {
   const close = () => set(undefined)
   const content = notice && (
     <div className="d-toast" role="status">
-      {notice.text}
+      <span>
+        {notice.from && <small>{notice.from}</small>}
+        {notice.text}
+      </span>
       <button
         onClick={() => {
           close()
@@ -393,7 +398,7 @@ function Shell(props: ShellProps) {
   }
   /** An answer is here. Where its conversation is not on the screen any more, the person hears of
    * it and decides when to go there. */
-  function arrived(id: string, project: string, area: string) {
+  function arrived(id: string, project: string, area: string, text: string) {
     const turn = attention.answered(id)
     const here = project === speakingIn && area === areas.selected(project)
     if (!turn || !project || here) return
@@ -404,11 +409,13 @@ function Shell(props: ShellProps) {
         areas.list(project).find((row) => row.id === area)?.name
     ]
     show({
-      text: tr('An answer arrived in {place}.', { place: place.filter(Boolean).join(' · ') }),
+      from: place.filter(Boolean).join(' · '),
+      text,
       label: shown ? tr('See result') : tr('Open work area'),
       action: () => {
         areas.choose(project, area)
         back(project)
+        readThere(client, scopeKey(project, area), text)
         if (!shown) return
         if ('tabId' in shown) navigation.current.spot(shown, true)
         else navigation.current.visit(shown, undefined, area)
@@ -457,7 +464,7 @@ function Shell(props: ShellProps) {
     notify,
     areas.selected,
     attention.begin,
-    (id, projectId, areaId) => navigation.current.arrived(id, projectId, areaId),
+    (...answer) => navigation.current.arrived(...answer),
     (id, event, projectId, areaId) => {
       if (event.type === 'release') attention.release(id)
       else if (event.type === 'undo')

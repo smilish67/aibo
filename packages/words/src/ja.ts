@@ -259,7 +259,6 @@ export const ja: Words = {
   'Always fine': 'いつでもどうぞ',
   "An administrator puts pixi.min.js, live2dcubismcore.min.js and pixi-live2d-display-cubism4.min.js into {part}. Don't put programs or scripts into the ZIP.":
     '管理者が{part}にpixi.min.js、live2dcubismcore.min.js、pixi-live2d-display-cubism4.min.jsを別途入れます。ZIPに実行ファイルやスクリプトを入れないでください。',
-  'An answer arrived in {place}.': '{place}から返事が届きました。',
   'and {note} more': 'ほか{note}か所',
   'And§filter': 'かつ',
   'Another change was saved first.': 'ほかの変更が先に保存されました。',
@@ -2329,6 +2328,7 @@ export const ja: Words = {
   'Tailscale on this PC is off or not logged in.': 'このPCのTailscaleがオフか、ログインしていません。',
   'Take control': '操作を引き受ける',
   'Take off the canvas': 'キャンバスから片づける',
+  'Take out as a document': '文書として取り出す',
   'Take out of the archive': '保管を解除',
   'Take out of the folder': 'フォルダーから外す',
   'Take out of the group': 'グループから外す',
@@ -2633,6 +2633,7 @@ export const ja: Words = {
   'Toggle list': '折りたたみリスト',
   Tomorrow: '明日',
   'Tomorrow at 3 pm, remind me to check the release': '明日の午後3時に、リリースの確認を知らせて',
+  'Took “{title}” out as a document.': '「{title}」を文書として取り出しました。',
   'took back what Aibo had done ({summary})': 'Aiboがしたことを元に戻した ({summary})',
   Topic: '話題',
   Transparent: '透明',

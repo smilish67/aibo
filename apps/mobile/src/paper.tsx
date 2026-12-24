@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, FileText, Globe, Pencil, Search, Share, SquareTerminal } from 'lucide-react'
-import { projectPath } from '@aibo/client'
+import { post, projectPath } from '@aibo/client'
 import { useReportMarkdown } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
 import type { Card } from './board'
@@ -59,8 +59,29 @@ const looks: Record<string, typeof Search> = {
   run: SquareTerminal
 }
 /** The way a question was looked into. On the canvas it unfolds to the right, here downwards. */
-function Tree({ map, title }: { map: Research; title: string }) {
-  const { say, go } = useHost()
+function Tree({
+  map,
+  project,
+  id,
+  title
+}: {
+  map: Research
+  project: string
+  id: string
+  title: string
+}) {
+  const { client, workspace, say, go, push, run } = useHost()
+  const [lifting, lift] = useState<string>()
+  const writable = workspace.role !== 'guest'
+  const takeOut = async (branch: string) => {
+    lift(branch)
+    await run(async () => {
+      const path = projectPath(workspace.id, project) + '/documents/' + id + '/branches/' + branch
+      const page = await client.request<{ id: string }>(path, post())
+      push({ at: 'paper', project, id: page.id })
+    })
+    lift(undefined)
+  }
   const ids = new Set(map.branches.map((b) => b.id))
   const under = (id?: string) =>
     map.branches.filter((b) => (id ? b.parent === id : !b.parent || !ids.has(b.parent)))
@@ -86,20 +107,27 @@ function Tree({ map, title }: { map: Research; title: string }) {
             {rest && <Text source={rest} />}
             {!!b.sources?.length && <Sources of={b.sources} />}
             {b.state === 'found' && (
-              <button
-                className="soft"
-                onClick={() => {
-                  say(
-                    tr('In the research “{title}”, dig deeper into “{title2}”.', {
-                      title,
-                      title2: b.title
-                    })
-                  )
-                  go('aibo')
-                }}
-              >
-                {tr('Dig deeper')}
-              </button>
+              <div className="actions">
+                <button
+                  className="soft"
+                  onClick={() => {
+                    say(
+                      tr('In the research “{title}”, dig deeper into “{title2}”.', {
+                        title,
+                        title2: b.title
+                      })
+                    )
+                    go('aibo')
+                  }}
+                >
+                  {tr('Dig deeper')}
+                </button>
+                {writable && !!rest && (
+                  <button className="soft" disabled={!!lifting} onClick={() => void takeOut(b.id)}>
+                    {tr('Take out as a document')}
+                  </button>
+                )}
+              </div>
             )}
           </details>
         )}
@@ -194,7 +222,7 @@ export function Paper({ project, id }: { project: string; id: string }) {
       {page.file && (
         <Attached url={base + '/files/' + page.file} name={title!} picture={page.kind === 'picture'} />
       )}
-      {map && open && <Tree map={map} title={title!} />}
+      {map && open && <Tree map={map} project={project} id={id} title={title!} />}
       {body && !page.file && <Text source={body} />}
       {page.url && /^https?:/i.test(page.url) && (
         <a className="soft" href={page.url} target="_blank" rel="noopener noreferrer">
@@ -213,7 +241,7 @@ export function Paper({ project, id }: { project: string; id: string }) {
             <h2>{tr('How it was found')}</h2>
             <ChevronDown />
           </summary>
-          <Tree map={map} title={title!} />
+          <Tree map={map} project={project} id={id} title={title!} />
         </details>
       )}
     </article>
