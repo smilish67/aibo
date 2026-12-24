@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { after, before, test, type TestContext } from 'node:test'
 import { sql } from '../db/connect.ts'
+import type { Actor } from '../src/contract.ts'
+import { readView } from '../src/desk/views.ts'
 import { installAssistant } from '../src/assistant/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { installWork } from '../src/work/index.ts'
@@ -16,14 +18,17 @@ import { watching } from './watching.ts'
 // What takes longer than a moment is made beside the talk (docs/policy.md, L and M).
 
 type Steps = [string, unknown][]
-type Kind = 'agy' | 'codex'
-async function room(t: TestContext, ...agents: Kind[]) {
-  const root = await mkdtemp(join(tmpdir(), 'aibo-makings-'))
-  const restore = await fakeAgent(root, ...agents)
-  t.after(async () => {
-    restore()
-    await rm(root, { recursive: true, force: true, maxRetries: 3 })
-  })
+let restore: () => void
+let root: string
+before(async () => {
+  root = await mkdtemp(join(tmpdir(), 'aibo-makings-'))
+  restore = await fakeAgent(root, 'agy', 'codex')
+})
+after(async () => {
+  restore()
+  await rm(root, { recursive: true, force: true, maxRetries: 3 })
+})
+async function room(t: TestContext) {
   const app = await live(t, [installWork, installDesk, installAssistant])
   const seen = await watching(t, app)
   const ask = asking(app)
@@ -119,4 +124,272 @@ test('what is asked for is written beside the talk, in the place where it will l
     knows,
     /beside this conversation:.*You finished “인수인계” and told the user: 다 썼어요\./
   )
+})
+
+test('the talk goes on meanwhile, and what the user says about it goes into it', async (t) => {
+  const { ask, make, seen, cards } = await room(t)
+  await make('회의 안내', [
+    ['say', '<document title="회의 안내">\n# 언제\n금요일 세 시\n# 어디\n'],
+    ['wait', 20_000],
+    ['say', '</document>']
+  ])
+  const { id, place } = await seen.making('회의 안내')
+  await seen.until('what it has so far', (f) => f.type === 'laid' && f.text!.includes('어디'))
+
+  // Something else is answered at once, and Aibo knows what it is making and how far it is.
+  const other = await ask([['echo', 'being_made']])
+  const [now] = other.text.split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(now, {
+    title: '회의 안내',
+    kind: 'document',
+    state: 'working',
+    written_up_to: '어디'
+  })
+
+  const told = await ask([
+    ['say', '네, 바꿀게요.'],
+    ['quiet', ['tell', { title: '회의 안내' }]],
+    ['desk', { '회의 안내': [...page('회의 안내', '목요일 두 시'), ['whole', 0]] }],
+    ['say', '…']
+  ])
+  assert.equal(told.text, '네, 바꿀게요.')
+  const done = await seen.making('회의 안내', ({ state }) => state === 'done')
+  // It is still the one thing in the one place, and nothing is left of what was given up.
+  assert.equal(done.id, id)
+  assert.equal(seen.written(id), '목요일 두 시\n')
+  const [card, ...others] = await cards()
+  assert.equal(others.length, 0)
+  assert.deepEqual([card.id, card.x, card.y, card.text.trim()], [id, place!.x, place!.y, '목요일 두 시'])
+})
+
+test('whoever makes something hears all that was said about it since', async (t) => {
+  const { ask, make, seen, news } = await room(t)
+  await make('안내', [['wait', 20_000]])
+  await ask([['say', '오늘은 금요일이에요.']])
+  await ask([
+    ['quiet', ['tell', { title: '안내' }]],
+    ['desk', { 안내: [['whole', 0]] }],
+    ['say', '…']
+  ])
+  await seen.making('안내', (making) => making.news)
+  const { result } = await news()
+  const { whole } = JSON.parse(result.text)
+  assert.match(whole, /App notice: the user has said something about “안내” while you were at it/)
+  assert.match(
+    whole,
+    /You: 바로 할게요\.\nUser: \[\["say","오늘은 금요일이에요\."\]\]\nYou: 오늘은 금요일이에요\.\nUser: /
+  )
+})
+
+test('once it is there, a word is enough to have it changed', async (t) => {
+  const { ask, make, seen, cards, news } = await room(t)
+  await make('할 일', page('할 일', '- 하나'))
+  const { id } = await seen.making('할 일', ({ state }) => state === 'done')
+  // It ended without a word, and was asked for one.
+  assert.equal((await news()).result.text, '다 했어요.')
+  await ask([
+    ['quiet', ['tell', { title: '할 일' }]],
+    ['desk', { '할 일': [['quiet', ['edit_document', { document: '할 일', add: '- 둘' }]]] }],
+    ['say', '…']
+  ])
+  await seen.until('the change', () => seen.now('할 일')?.state === 'done' && seen.now('할 일')?.news)
+  assert.equal((await news()).result.text, '다 했어요.')
+  const [card, ...others] = await cards()
+  assert.equal(others.length, 0)
+  assert.equal(card.id, id)
+  assert.match(card.text, /하나[^]*둘/)
+})
+
+test('what is there already under that name is changed and not made a second time', async (t) => {
+  const { make, seen, cards, owner, project } = await room(t)
+  const { id } = await owner.api(project + '/documents', 'POST', { title: '회의록', markdown: '- 하나' })
+  await make('회의록', [
+    ['quiet', ['read', { things: [id] }]],
+    ...page('회의록', '- 하나', '\n- 둘'),
+    ['say', '고쳤어요.']
+  ])
+  const begun = await seen.making('회의록')
+  // There is no new place. What is being changed is known from the start.
+  assert.deepEqual([begun.card, begun.place], [id, undefined])
+  await seen.making('회의록', ({ state }) => state === 'done')
+  const [card, ...others] = await cards()
+  assert.equal(others.length, 0)
+  assert.match(card.text, /하나[^]*둘/)
+})
+
+test('stop leaves nothing half made, and the place is free again', async (t) => {
+  const { ask, make, seen, cards, owner, project, news } = await room(t)
+  const long = (title: string): Steps => [
+    ['say', `<document title="${title}">\n# 하나\n`],
+    ['wait', 20_000],
+    ['say', '</document>']
+  ]
+  await make('첫 번째', long('첫 번째'))
+  await make('두 번째', long('두 번째'))
+  const [one, two] = [await seen.making('첫 번째'), await seen.making('두 번째')]
+  assert.notDeepEqual(one.place, two.place)
+  await seen.until('the second one', (f) => f.type === 'laid' && f.id === two.id && f.text)
+
+  // By word it is only the one that is named.
+  assert.equal(
+    (
+      await ask([
+        ['say', '그만할게요.'],
+        ['quiet', ['stop', { title: '첫 번째' }]]
+      ])
+    ).text,
+    '그만할게요.'
+  )
+  await seen.making('첫 번째', ({ state }) => state === 'stopped')
+  assert.equal(seen.now('두 번째')!.state, 'working')
+  // The button means everything.
+  await owner.api(project + '/companion', 'POST', { action: 'stop' })
+  await seen.making('두 번째', ({ state }) => state === 'stopped')
+  assert.equal((await cards()).length, 0)
+  await news(404)
+  // Aibo knows of the button.
+  assert.match((await ask([['told', 0]])).text, /The user stopped “두 번째”/)
+
+  await make('세 번째', page('세 번째', '글'))
+  assert.deepEqual((await seen.making('세 번째')).place, one.place)
+  await seen.making('세 번째', ({ state }) => state === 'done')
+})
+
+test('it goes back with what was asked for, also when it came long after the answer', async (t) => {
+  const { ask, make, seen, cards, owner, base } = await room(t)
+  await make('안내문', [
+    ...page('안내문', '글'),
+    ['quiet', ['write_issues', { issues: [{ title: '안내문 보내기' }] }]]
+  ])
+  await seen.making('안내문', ({ state }) => state === 'done')
+  // The way back reaches whoever watches, although the request is long over.
+  const undo = seen.frames.findLast((frame) => frame.type === 'undo')!
+  assert.match(undo.text!, /문서 1개, 이슈 1개/)
+  await owner.api(base + '/assistant/undo/' + undo.id, 'POST', undefined, 204)
+  assert.equal((await cards()).length, 0)
+  // Both who talks and who made it know that it is gone.
+  assert.match((await ask([['told', 0]])).text, /The user took back what you had done: [^"]*문서 1개/)
+  await ask([
+    ['quiet', ['tell', { title: '안내문' }]],
+    ['desk', { 안내문: [['told', 0]] }],
+    ['say', '…']
+  ])
+  const said = await seen.until(
+    'what it was told',
+    () => seen.now('안내문')?.news && seen.now('안내문')?.state === 'done'
+  )
+  assert.ok(said)
+})
+
+test('a view is watched and laid down the same way', async (t) => {
+  const { make, seen, ctx, p, db } = await room(t)
+  await make(
+    '점수판',
+    [
+      ['say', '<view title="점수판" width="720">\n<h2>'],
+      ['say', '우리 팀</h2>\n</view>'],
+      ['say', '다 만들었어요.']
+    ],
+    'view'
+  )
+  const begun = await seen.making('점수판')
+  assert.deepEqual([begun.place!.width, begun.place!.height], [640, 360])
+  const { card } = await seen.making('점수판', ({ state }) => state === 'done')
+  assert.equal(card, begun.id)
+  const { html, title, width } = (await readView(
+    ctx,
+    { user: { id: (await db.one<{ id: string }>(sql`SELECT id FROM users`))!.id } } as Actor,
+    p,
+    begun.id
+  ))!
+  assert.deepEqual([title, width], ['점수판', 720])
+  assert.match(html, /<h2>우리 팀<\/h2>/)
+})
+
+test('what did not turn out right goes back to the one who wrote it', async (t) => {
+  const { make, seen, cards, news } = await room(t)
+  const wrong = page('열쇠', 'ghp_' + '¦' + 'a1B2c3D4e5'.repeat(4))
+  await make('열쇠', [
+    ...wrong,
+    ['mend', [...page('열쇠', '열쇠는 지은 님께 물어보세요'), ['whole', 0]]]
+  ])
+  await seen.making('열쇠', ({ state }) => state === 'done')
+  const { whole } = JSON.parse((await news()).result.text)
+  assert.match(whole, /did not turn out right\.[^]*looks like it holds a secret/)
+  assert.deepEqual(
+    (await cards()).map(({ text }) => text.trim()),
+    ['열쇠는 지은 님께 물어보세요']
+  )
+})
+
+test('a question of whoever makes something reaches the user, and the talk goes on', async (t) => {
+  const { ask, make, seen, owner, base, origin, project, news } = await room(t)
+  await make('초대장', [
+    ['quiet', ['ask', { question: '언제로 할까요?', choices: ['금요일', '토요일'] }]],
+    ...page('초대장', '토요일에 봐요'),
+    ['say', '보낼 준비가 됐어요.']
+  ])
+  const { id } = await seen.making('초대장')
+  const question = await seen.until('the question', (f) => f.type === 'ask')
+  assert.deepEqual([question.title, question.making], ['언제로 할까요?', id])
+  // Somebody who comes now sees it as well.
+  const later = await watching(t, { origin, project, owner })
+  assert.equal((await later.until('the question', (f) => f.type === 'ask')).id, question.id)
+  assert.equal((await later.making('초대장')).state, 'working')
+
+  assert.equal((await ask([['say', '오늘은 금요일이에요.']])).text, '오늘은 금요일이에요.')
+  const [, second] = question.options!
+  await owner.api(base + '/assistant/asks/' + question.id, 'POST', { answer: second.id }, 204)
+  await seen.making('초대장', ({ state }) => state === 'done')
+  assert.equal((await news()).result.text, '보낼 준비가 됐어요.')
+})
+
+test('four are made at a time, and the next one waits for its turn', async (t) => {
+  const { ask, seen, cards } = await room(t)
+  const titles = ['가', '나', '다', '라', '마']
+  await ask([
+    ...titles.map((title): [string, unknown] => ['quiet', ['make', { title, kind: 'document' }]]),
+    [
+      'desk',
+      Object.fromEntries(titles.map((title) => [title, [['wait', 1000], ...page(title, title + ' 글')]]))
+    ]
+  ])
+  await seen.making('마')
+  assert.deepEqual(
+    titles.map((title) => seen.now(title)!.state),
+    ['working', 'working', 'working', 'working', 'waiting']
+  )
+  // Each has a place of its own from the start.
+  assert.equal(new Set(titles.map((title) => JSON.stringify(seen.now(title)!.place))).size, 5)
+  await seen.making('마', ({ state }) => state === 'done')
+  assert.deepEqual((await cards()).map(({ title }) => title).sort(), titles)
+})
+
+test('it reads the talk when its conversation could not split off', async (t) => {
+  process.env.FIXTURE_FORK = 'refused'
+  t.after(() => delete process.env.FIXTURE_FORK)
+  const { ask, make, seen, cards, news } = await room(t)
+  await ask([['say', '우리 앱 이름은 드래곤이에요.']])
+  await make('소개', [...page('소개', '드래곤을 소개해요'), ['whole', 0]])
+  await seen.making('소개', ({ state }) => state === 'done')
+  const { whole } = JSON.parse((await news()).result.text)
+  assert.match(whole, /Project: 드래곤[^]*Earlier conversation:[^]*You: 우리 앱 이름은 드래곤이에요\./)
+  assert.equal((await cards()).length, 1)
+})
+
+test('whoever talks begins things, and whoever makes them has the tools for it', async (t) => {
+  const { ask, make, seen, news } = await room(t)
+  const [{ tools: talks }] = (await ask([['tools', 0]])).said
+  await make('목록', [['tools', 0]], 'other')
+  await seen.making('목록', (making) => making.news)
+  const { tools: makes } = JSON.parse((await news()).result.text)
+  for (const name of ['make', 'tell', 'stop', 'open', 'take_back'])
+    assert.deepEqual([talks.includes(name), makes.includes(name)], [true, false], name)
+  for (const name of ['edit_view'])
+    assert.deepEqual([talks.includes(name), makes.includes(name)], [false, true], name)
+  // These are written out, so that they can be watched.
+  for (const name of ['write_document', 'make_view'])
+    assert.ok(!talks.includes(name) && !makes.includes(name), name)
+  for (const name of ['find', 'read', 'write_issues', 'edit_document', 'ask', 'remember'])
+    assert.ok(talks.includes(name) && makes.includes(name), name)
 })

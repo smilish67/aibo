@@ -15,6 +15,7 @@ import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
 import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
+import { watching } from './watching.ts'
 
 // The person must not notice which agent plays Aibo. The same requests go to each of them.
 
@@ -308,6 +309,32 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
       new RegExp(`^image image/png ${png.length} \\| 화이트보드\\.png \\(attached here\\)`)
     )
     assert.match(text, /예산은 350000원이에요/)
+  })
+  await t.test('L9: what takes longer is made beside the talk', async (t) => {
+    const seen = await watching(t, { origin, project, owner })
+    const { text } = await ask([
+      ['say', '바로 쓸게요.'],
+      ['quiet', ['make', { title: '드래곤 소개', kind: 'document' }]],
+      [
+        'desk',
+        {
+          '드래곤 소개': [
+            ['say', '<document title="드래곤 소개">\n# 무엇인가요\n'],
+            ['wait', 300],
+            ['say', '지도 앱이에요.\n</document>'],
+            ['say', '소개를 다 썼어요.']
+          ]
+        }
+      ],
+      ['say', '…']
+    ])
+    assert.equal(text, '바로 쓸게요.')
+    const { id, card } = await seen.making('드래곤 소개', ({ state }) => state === 'done')
+    assert.equal(card, id)
+    assert.equal(seen.written(id).replace(/\n+/g, '\n'), '# 무엇인가요\n지도 앱이에요.\n')
+    const cards = (await api(project + '/board')) as BoardCard[]
+    assert.match(String(cards.find((card) => card.id === id)!.payload.text), /지도 앱이에요/)
+    seen.leave()
   })
   await t.test('research with its map', async () => {
     const directions = [
