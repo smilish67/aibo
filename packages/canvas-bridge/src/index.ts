@@ -23,6 +23,8 @@ export interface BoardOptions {
   onZoom?: (scale: number) => void
   onHighlight?: (anchorId: string | null) => void
   onCloseTabs?: (anchorId: string) => void
+  /** Stop what is being made in a pane of glass. */
+  onStop?: (id: string) => void
 }
 
 export interface BoardHandle {

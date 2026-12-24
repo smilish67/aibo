@@ -2,7 +2,7 @@ import type { BoardCard } from '@aibo/protocol'
 import { type BlockStdScope, GfxController } from '#blocksuite'
 import type { BoardOptions } from '../src/index.ts'
 import { details, field, windowKind, type CardLink } from '../src/cards.ts'
-import { CardModel, children, geometry } from './models.ts'
+import { CardModel, geometry, realCards } from './models.ts'
 
 type Drag = {
   pointer: number
@@ -41,7 +41,9 @@ export function interactions(
   const view = (m: CardModel) => std.view.getBlock(m.id)?.querySelector('article')
   const model = (el: EventTarget | null) => {
     const id = el instanceof Element && el.closest<HTMLElement>('aibo-card')?.dataset.blockId
-    return id ? (store.getModelById<CardModel>(id) ?? undefined) : undefined
+    const found = id ? store.getModelById<CardModel>(id) : undefined
+    // A press on glass is a press on the bare board.
+    return found && !found.glass ? found : undefined
   }
   function open(card: BoardCard) {
     const url = field(card, 'url')
@@ -58,9 +60,11 @@ export function interactions(
   viewport.addEventListener(
     'click',
     (event) => {
-      if (within(event)) return
+      if (within(event) || !(event.target instanceof Element)) return
+      const stop = event.target.closest('[data-action="stop"]')
+      if (stop) return options.onStop?.(stop.closest('article')!.dataset.cardId!)
       const m = model(event.target)
-      if (!m || !(event.target instanceof Element)) return
+      if (!m) return
       const action = event.target.closest('button')?.dataset.action
       const card = m.card
       const link = event.target.closest<HTMLElement>('[data-link]')?.dataset.link
@@ -132,7 +136,7 @@ export function interactions(
   function remove(items: CardModel[]) {
     if (store.readonly || !items.length || !options.onRemove) return
     const discard = new Set(items.map((m) => m.id))
-    const all = children(store)
+    const all = realCards(store)
     const index = all.findIndex((m) => discard.has(m.id))
     const neighbor = all.slice(index + 1).find((m) => !discard.has(m.id)) ?? all[index - 1]
     cancel()
@@ -295,6 +299,8 @@ export function interactions(
       // The board holds the pointer while it is down, so the event names the board and not the card.
       const root = viewport.getRootNode() as Document | ShadowRoot
       const hit = root.elementFromPoint(event.clientX, event.clientY)
+      // Nor does a double click on glass make a memo behind it.
+      if (hit?.closest('[data-making="glass"]')) return
       const m = model(hit)
       if (!m) {
         const { x, y } = point(event)
@@ -388,7 +394,7 @@ export function interactions(
         rect.y -= parseFloat(host.style.getPropertyValue('--top'))
         const hits = gfx
           .getElementsByBound(rect, { type: 'block' })
-          .filter((m): m is CardModel => m instanceof CardModel)
+          .filter((m): m is CardModel => m instanceof CardModel && !m.glass)
         select(shift ? [...current(), ...hits] : hits)
         return
       }
@@ -407,7 +413,7 @@ export function interactions(
       })
       relayout()
       if (!size) select(moving)
-      options.onChange?.(children(store).map((m) => m.card))
+      options.onChange?.(realCards(store).map((m) => m.card))
     },
     listener
   )

@@ -324,7 +324,9 @@ export function installMakings(ctx: Context, parts: Parts) {
   /** What it does is seen beside the talk. The screen stays where it is, whatever it does. */
   function passOn(job: Job, frame: Progress) {
     if (frame.type === 'work') {
-      const { label, done } = frame.step
+      const { done } = frame.step
+      // Its name is in the line above already.
+      const label = frame.step.label.replace(' · ' + job.title, '')
       if (done && job.doing !== label) return
       job.doing = done ? undefined : label
       return show(job)

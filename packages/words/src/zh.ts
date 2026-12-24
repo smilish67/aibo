@@ -2772,6 +2772,7 @@ export const zh: Words = {
   'Write the first reply.': '来写第一条回复吧。',
   'Write your own answer': '自己写回答',
   'Write, or type / for commands': '输入内容，或键入 / 选择命令',
+  'Writing “{heading}”': '正在写“{heading}”',
   'Writing a document': '撰写文档',
   'Writing a draft': '正在撰写草稿',
   'Writing in the channel': '在频道中发言',

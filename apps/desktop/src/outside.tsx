@@ -29,7 +29,7 @@ const saved = (): Comes => {
 
 type Room = { view: Window; place: HTMLElement }
 const hers =
-  'button, textarea, .st-hold, .st-bar, .st-subtitle, .st-ask, .st-fault, .st-doing, .d-read-prompt'
+  'button, textarea, .st-hold, .st-bar, .st-subtitle, .st-ask, .st-fault, .st-doing, .st-making, .d-read-prompt'
 /** Opens the window, still out of sight, with the styles of this page in it. */
 async function furnish(): Promise<Room | undefined> {
   const view = window.open('about:blank', 'aibo-outside')

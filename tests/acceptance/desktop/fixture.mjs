@@ -23,16 +23,19 @@ for (const key of ['PUBLIC_ORIGIN', 'VOICE_URL', 'GOOGLE_CLIENT_ID', 'AIBO_MODEL
 
 /**
  * Plays the model behind Aibo. Each time it is asked, the next turn is its answer: words, calls of
- * Aibo's tools, or a function that gets what it was asked and returns one of them.
- * @param {(import('../../../apps/core/test/stand-in-endpoint.ts').Answer | Function)[]} turns
+ * Aibo's tools, or a function that gets what it was asked and the response. It returns one of them,
+ * or nothing when it writes the response itself. Where several conversations are asked at the same
+ * time, one such function in place of the list answers them all.
+ * @param {(import('../../../apps/core/test/stand-in-endpoint.ts').Answer | Function)[] | Function} turns
  */
 async function model(t, turns) {
+  if (typeof turns === 'function') return (await standIn(t, { answer: turns })).asked
   let unexpected = 0
   const { asked } = await standIn(t, {
-    async answer(request) {
+    async answer(request, response) {
       const next = turns.shift()
       if (!next) unexpected++
-      return typeof next === 'function' ? next(request) : (next ?? { text: '' })
+      return typeof next === 'function' ? next(request, response) : (next ?? { text: '' })
     }
   })
   t.after(() => {
@@ -42,13 +45,15 @@ async function model(t, turns) {
   return asked
 }
 
-async function core(data, site, modules) {
+async function core(data, site, modules, pc) {
   if (site) {
     assert.match(site, /^http:\/\/127\.0\.0\.1:\d+$/)
     process.env.AIBO_BROWSER_ORIGINS = site
   }
   const db = await connect('sqlite:' + join(data, 'core.sqlite'))
   let ctx
+  // What Aibo can do is settled when it starts, and drawing views is something it can do on a PC.
+  if (pc) process.env.AIBO_DESKTOP_TOKEN = 'a'.repeat(64)
   const app = await createApp(
     db,
     [
@@ -68,6 +73,8 @@ async function core(data, site, modules) {
     ],
     data
   )
+  // From then on the model of the test answers, which only a server would ask.
+  if (pc) delete process.env.AIBO_DESKTOP_TOKEN
   return { app, ctx }
 }
 
@@ -80,8 +87,9 @@ export async function showHistory(page) {
   if ((await history.getAttribute('aria-pressed')) !== 'true') await history.click()
 }
 
-/** `modules` are further parts of the Core that a file needs. They are installed before Aibo. */
-export async function desktop(t, site, { empty = false, aibo, modules = [] } = {}) {
+/** `modules` are further parts of the Core that a file needs. They are installed before Aibo. With
+ * `pc` Aibo has the hands it has on a PC. */
+export async function desktop(t, site, { empty = false, aibo, modules = [], pc = false } = {}) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
   let app, browser, ctx
   const asked = aibo && (await model(t, aibo))
@@ -98,7 +106,7 @@ export async function desktop(t, site, { empty = false, aibo, modules = [] } = {
     }
     assert.deepEqual(errors, [])
   })
-  ;({ app, ctx } = await core(data, site, modules))
+  ;({ app, ctx } = await core(data, site, modules, pc))
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   browser = await chromium.launchPersistentContext(join(data, 'profile'), {
     headless: true,

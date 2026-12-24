@@ -22,7 +22,7 @@ import { scopeKey, scopePath } from './areas'
 import { carried, dropped, sizes, type Carried, type Place } from './carry'
 import { useSessions } from './sessions'
 import { hands } from './hands'
-import { shows, useMakings } from './makings'
+import { shows, stopMaking, useMakings } from './makings'
 import { useEntered, Windows } from './windows'
 import type { DocumentTarget } from './links'
 import { isView, LargeView, useViews, viewAddress } from './views'
@@ -282,12 +282,16 @@ function Canvas(props: Props & { tools: ReactNode }) {
         }
       }),
       // What is being made lies there as glass, until the card with the same id takes its place.
-      ...makings.flatMap(({ id, title, kind, place, state, doing, text, sketch, card }) => {
-        if (!place || cards.some((c) => c.id === (card ?? id))) return []
+      ...makings.flatMap((one) => {
+        const { id, title, kind, place, state, doing, text, sketch, card } = one
+        // What is over without a card leaves nothing behind.
+        if (!place || !(underWay(one) || card) || cards.some((c) => c.id === (card ?? id))) return []
         const making = { state, doing, text, sketch }
-        const artifactType = kind === 'view' ? 'view' : 'document'
-        const payload = { title, artifactType, making }
-        return [{ id, projectId: p, cardType: 'artifact' as const, payload, ...place }]
+        // Of the same type as the card that is coming, so that the pane itself turns into it.
+        const view = kind === 'view'
+        const cardType = view ? ('artifact' as const) : ('material' as const)
+        const payload = { title, making, ...(view && { artifactType: 'view' }) }
+        return [{ id, projectId: p, cardType, payload, ...place }]
       })
     ],
     [cards, recent, catalog.data, workspace.id, path, sessions, makings, p]
@@ -449,6 +453,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       emit: (e) => live.current.emit(e),
       onRemove: (list) => live.current.remove(list),
       onChange: (list) => live.current.moved(list),
+      onStop: (id) => stopMaking(client, scopePath(path + '/companion', areaId), id),
       onOpen: (c) => {
         if (isDrive(c) && !c.payload.url)
           return notify(

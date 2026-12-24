@@ -2868,6 +2868,7 @@ export const ja: Words = {
   'Write the first reply.': '最初の返信を書いてみましょう。',
   'Write your own answer': '自分で答えを書く',
   'Write, or type / for commands': '文章を書くか、/ でコマンドを選択',
+  'Writing “{heading}”': '「{heading}」を書いています',
   'Writing a document': '文書を書く',
   'Writing a draft': '下書きを作っています',
   'Writing in the channel': 'チャンネルに書く',

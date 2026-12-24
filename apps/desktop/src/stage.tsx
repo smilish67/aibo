@@ -60,7 +60,7 @@ import { usePC } from './pc'
 import { ReadPrompt } from './read-access'
 import { useGaze } from './guidance'
 import { hands } from './hands'
-import { useAside, useMakings } from './makings'
+import { stopMaking, useAside, useMakings } from './makings'
 import { questionTargets } from './subject'
 import { failure, localReview, updated, useHost, type Section } from './shared'
 import { useDisplayHistory, type Line, type Trail } from './conversation'
@@ -196,8 +196,11 @@ function Beside({
   return (
     <div className="st-making" data-state={state} role="status">
       <button disabled={!link} onClick={() => link && visit(link)}>
-        <strong className="d-truncate">{title}</strong>
-        <small className="d-truncate">{how}</small>
+        <i />
+        <span>
+          <strong className="d-truncate">{title}</strong>
+          <small className="d-truncate">{how}</small>
+        </span>
       </button>
       {underWay(making) && (
         <button title={tr('Stop')} aria-label={tr('Stop “{title}”', { title })} onClick={stop}>
@@ -207,6 +210,9 @@ function Beside({
     </div>
   )
 }
+
+/** So many at once. Of the older ones only their number is told. */
+const beside = 3
 
 /** Opens a page or a file of the past in the project on screen. */
 const Said = ({ text }: { text: string }) => (
@@ -307,6 +313,8 @@ export function Assistant({
   const makings = useMakings(slot)
   const atWork = makings.some(underWay)
   const aside = useAside(slot)
+  // Outside her window nobody sees the canvas.
+  const told = (out: boolean) => (out ? makings : aside).toReversed()
   // The request itself waits for its question. Beside what is being made the talk goes on.
   const waits = doing?.asks[0]
   const question = waits ?? (writable ? makings.find(({ asks }) => asks.length)?.asks[0] : undefined)
@@ -557,8 +565,7 @@ export function Assistant({
   /** Without one that is meant it is for everything Aibo is at. */
   function stop(id?: string) {
     if (!id) performance.clear()
-    if (p && (pending || atWork))
-      void client.request(companion, post({ action: 'stop', ...(id && { id }) })).catch(() => {})
+    if (p && (pending || atWork)) stopMaking(client, companion, id)
   }
   // The voice is put away when nobody has spoken for a while. It wakes as soon as someone is about to.
   const wakeVoice = useCallback(() => {
@@ -711,18 +718,20 @@ export function Assistant({
       )}
       {alone && !pending && !out && <ConnectAgent />}
       {!question && doing && <Working doing={doing} />}
-      {/* Outside her window nobody sees the canvas. */}
-      {(out ? makings : aside).map((making) => (
-        <Beside
-          key={making.id}
-          making={making}
-          stop={() => stop(making.id)}
-          visit={(link) => {
-            if (out) outside.front()
-            visit(link)
-          }}
-        />
-      ))}
+      {told(out)
+        .slice(0, beside)
+        .map((making) => (
+          <Beside
+            key={making.id}
+            making={making}
+            stop={() => stop(making.id)}
+            visit={(link) => {
+              if (out) outside.front()
+              visit(link)
+            }}
+          />
+        ))}
+      {told(out).length > beside && <span className="st-more">+{told(out).length - beside}</span>}
       {!out && back}
       {!!results?.length && !pending && (
         <Results

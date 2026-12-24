@@ -34,6 +34,7 @@ export const mount: typeof mountBoard = async (container, options) => {
   viewport.toggleAttribute('data-readonly', readOnly)
   viewport.toggleAttribute('data-open', !!options.onOpen)
   viewport.toggleAttribute('data-close', !!options.onCloseTabs)
+  viewport.toggleAttribute('data-stop', !readOnly && !!options.onStop)
   const band = document.createElement('div')
   band.className = 'band'
   band.hidden = true

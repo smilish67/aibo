@@ -2844,6 +2844,7 @@ export const ko: Words = {
   'Write the first reply.': '첫 답글을 남겨 보세요.',
   'Write your own answer': '직접 답 쓰기',
   'Write, or type / for commands': '글을 쓰거나 / 를 눌러 명령을 선택하세요',
+  'Writing “{heading}”': '“{heading}” 쓰는 중',
   'Writing a document': '문서 쓰기',
   'Writing a draft': '초안을 작성하고 있어요',
   'Writing in the channel': '채널에 글 쓰기',

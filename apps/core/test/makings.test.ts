@@ -351,6 +351,7 @@ test('a view is watched and laid down the same way', async (t) => {
   )
   const begun = await seen.making('점수판')
   assert.deepEqual([begun.place!.width, begun.place!.height], [640, 360])
+  assert.equal((await seen.making('점수판', ({ doing }) => doing)).doing, '뷰 만들기')
   const { card } = await seen.making('점수판', ({ state }) => state === 'done')
   assert.equal(card, begun.id)
   const { html, title, width } = (await readView(

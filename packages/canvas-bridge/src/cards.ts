@@ -31,6 +31,12 @@ export function field(card: BoardCard, key: string) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+/** What Aibo is doing to a card, and for one that is not there yet what there is of it so far. */
+export type MakingNow = { state: string; doing?: string; sketch?: string; text?: string }
+export const making = (card: BoardCard) => card.payload.making as MakingNow | undefined
+/** A pane of glass lies where something is being made. It is no card yet, unlike one being changed. */
+export const isGlass = (card: BoardCard) => making(card)?.sketch !== undefined
+
 /** Something that runs or changes elsewhere in the app, shown on the board as it is now. */
 export type WindowKind = 'session' | 'page' | 'file'
 export const windowKind = (card: BoardCard) =>
