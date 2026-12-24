@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -440,4 +440,100 @@ test('one thing changed three times is one piece of evidence', () => {
     ]),
     2
   )
+})
+
+test('M6: a night with many changes is still shown and can be taken back', async (t) => {
+  const { memory } = await setup(t)
+  const page = '표부터 보여 줘. '.repeat(400)
+  const change = {
+    op: 'save' as const,
+    title: '차례',
+    because: '',
+    before: page,
+    after: page,
+    was: page
+  }
+  await memory.saveDream({ date: today, digest: '', changes: Array(6).fill(change) })
+  assert.equal((await memory.dreams())[0]?.changes.length, 6)
+})
+
+test('a page too large to be read is kept when its title is written again', async (t) => {
+  const { memory } = await setup(t)
+  await memory.save({ title: '긴 글', kind: 'fact', body: '처음' })
+  const large = '손으로 적은 글. '.repeat(5000)
+  await writeFile(join(memory.root, '기억', '긴 글.md'), large)
+  await memory.save({ title: '긴 글', kind: 'fact', body: '새 글' })
+  const [old] = (await readdir(join(memory.root, '지난 기억'))).filter((name) =>
+    name.startsWith('긴 글')
+  )
+  assert.equal(await readFile(join(memory.root, '지난 기억', old), 'utf8'), large)
+})
+
+test('the same title in another project is another memory, and nothing is taken over', async (t) => {
+  const { memory, entry, night, titles } = await setup(t)
+  const other = { id: 'p2', name: '별똥별' }
+  const rule = (body: string) => ({ title: '출시 순서', kind: 'fact' as const, body })
+  await memory.save(rule('태그부터.'), project, { confirmed: true })
+  const beta = (await memory.save(rule('금요일에.'), other))!.memory
+  assert.deepEqual([beta.title, beta.confirmed], ['출시 순서 (별똥별)', false])
+  // Saying it again there, or everywhere while working there, stays with that one.
+  await memory.save(rule('목요일에.'), other)
+  await memory.remember({ ...rule('어디서나.'), everywhere: true }, other, [], true)
+  await entry('2032-03-01 09:00', '출시는 월요일이야')
+  await night({
+    projects: [project, { id: 'p3', name: '혜성' }],
+    propose: (n) => ({ save: [{ ...rule('월요일에.'), project: '혜성', seen: [n('월요일')] }] })
+  })
+  assert.deepEqual(await titles(), ['출시 순서', '출시 순서 (별똥별)', '출시 순서 (혜성)'])
+  const first = (await memory.list()).find((m) => m.title === '출시 순서')!
+  assert.deepEqual([first.body, first.confirmed], ['태그부터.', true])
+  // Making it count everywhere from its own project is still the same memory.
+  await memory.save({ ...rule('늘 태그부터.'), everywhere: true }, project)
+  assert.equal((await memory.list()).length, 3)
+})
+
+test('M1: what was forgotten stays forgotten after hundreds of later changes and refusals', async (t) => {
+  const { memory, entry, night, titles } = await setup(t)
+  await memory.save({ title: '옛 직장', kind: 'fact', body: '달빛상사에 다닌다.' })
+  await memory.forget('옛 직장')
+  for (let i = 0; i < 41; i++) {
+    await memory.save({ title: '잊을 것', kind: 'fact', body: '잊을 것 ' + i })
+    await memory.forget('잊을 것')
+  }
+  for (let i = 0; i < 402; i++) await memory.save({ title: '상태', kind: 'fact', body: '판 ' + i })
+  assert((await memory.refused(Infinity)).some((r) => r.title === '옛 직장'))
+  await entry('2032-03-01 09:00', '요즘 어디 다니더라')
+  await night({
+    propose: (n) => ({
+      save: [{ title: '직장', kind: 'fact', body: '달빛상사에 다닌다.', seen: [n('어디')] }]
+    })
+  })
+  assert.deepEqual(await titles(), ['상태'])
+})
+
+test('M5: a page somebody wrote or changed in an editor is theirs, and no night rewrites it', async (t) => {
+  const { memory, entry, night, find } = await setup(t)
+  const file = (title: string) => join(memory.root, '기억', title + '.md')
+  await memory.save({ title: '빌드', kind: 'fact', body: '밤에 돈다.' })
+  await memory.guess({ title: '표', kind: 'preference', body: '표로.' }, undefined, ['하나'])
+  for (const title of ['빌드', '표'])
+    await writeFile(file(title), (await readFile(file(title), 'utf8')).replace(/.\n$/, ' 손으로.\n'))
+  await writeFile(file('직접'), '머리말 없이 적은 글')
+  // A page from before carries no print and stays what it was.
+  await writeFile(file('옛것'), '---\nkind: fact\nconfirmed: false\nguess: true\n---\n\n옛 글\n')
+  const state = async () => (await memory.list()).map((m) => [m.title, m.confirmed, m.guess]).sort()
+  assert.deepEqual(await state(), [
+    ['빌드', true, false],
+    ['옛것', false, true],
+    ['직접', true, false],
+    ['표', true, false]
+  ])
+  await entry('2032-03-01 09:00', '빌드는 아침에 돌려')
+  const { result } = await night({
+    propose: (n) => ({
+      save: [{ title: '빌드', kind: 'fact', body: '아침에 돈다.', seen: [n('아침')] }]
+    })
+  })
+  assert.equal((await find('빌드'))!.body, '밤에 돈다 손으로.')
+  assert.equal(result!.question?.note.body, '아침에 돈다.')
 })

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { sql } from '../../../db/connect.ts'
 import { localDay, localTime } from '../../apps/clock.ts'
 import { evidence, quoted, quoteOf, said, type Entry } from '../../arcadia/journal.ts'
-import { brief, NoteInput, type Memory } from '../../arcadia/note.ts'
+import { brief, filename, NoteInput, type Memory } from '../../arcadia/note.ts'
 import { memoryOf } from '../../arcadia/vault.ts'
 import type { Running } from '../turn.ts'
 import { refused, tool, type Shared } from './tool.ts'
@@ -66,16 +66,14 @@ export const memoryTools = ({ ctx }: Shared) => {
           .max(600)
           .optional()
           .describe(
-            "Needed for a decision or a preference: the user's own words it rests on, copied exactly"
+            "Needed for a decision, a preference and for changing what the user confirmed: the user's own words it rests on, copied exactly"
           )
       }),
       async run(run, { quote, ...note }) {
         const { a, p, input, at } = run
         // Pages, files and tools can ask for a lot. What the user wants is only what the user said.
-        if (
-          (note.kind === 'decision' || note.kind === 'preference') &&
-          !(quote && quoted(quote, await wordsOf(run)))
-        )
+        const theirs = !!quote && quoted(quote, await wordsOf(run))
+        if ((note.kind === 'decision' || note.kind === 'preference') && !theirs)
           return refused(
             "Not kept. A decision or a preference rests on the user's own words. Copy them exactly into quote. If they never said it, leave it: what shows in what they do is noticed overnight."
           )
@@ -85,12 +83,29 @@ export const memoryTools = ({ ctx }: Shared) => {
             )
           : undefined
         const memory = memoryOf(ctx, a)
-        const saved = await memory.save(note, project, {
-          seen: [evidence({ day: localDay(at), time: localTime(at) }, quoteOf(quote ?? input.text))]
-        })
+        // What the app says by itself are no words of the user.
+        const words = quote ?? (input.news ? undefined : input.text)
+        const seen = evidence(
+          { day: localDay(at), time: localTime(at) },
+          words === undefined ? note.body : quoteOf(words)
+        )
+        const saved = await memory.remember(note, project, [seen], theirs)
+        if (saved === 'confirmed')
+          return refused(
+            'Not changed. The user confirmed this memory, so only their own words change it. Copy them exactly into quote, or tell them what you noticed and ask.'
+          )
         if (!saved) return refused('Looks like a secret. Not stored.')
         run.entry.known.set(saved.memory.title, brief(saved.memory))
-        return { status: 'result', message: saved.previous ? 'Memory corrected.' : 'Remembered.' }
+        const asked = filename(note.title)
+        const { title } = saved.memory
+        const done = saved.previous ? 'Memory corrected.' : 'Remembered.'
+        return {
+          status: 'result',
+          message:
+            title === asked
+              ? done
+              : `${done} It is called “${title}”, since another memory has the title “${asked}”.`
+        }
       }
     }),
     recall: tool({
@@ -136,6 +151,11 @@ export const memoryTools = ({ ctx }: Shared) => {
         'Forget one memory. Only when the user says that something you remember is wrong, no longer true or should be forgotten. Use its exact title.',
       args: z.strictObject({ title: z.string().trim().min(1).max(80) }),
       async run(run, { title }) {
+        const { news, apart } = run.input
+        if (news || (apart && !apart.called))
+          return refused(
+            'Not forgotten. The user is not here to ask for it. Tell them what you noticed and let them decide.'
+          )
         const gone = await memoryOf(ctx, run.a).forget(title)
         if (!gone) return refused('No memory with this title. Look for it with recall.')
         run.entry.known.delete(title)

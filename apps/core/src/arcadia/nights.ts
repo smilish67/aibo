@@ -260,8 +260,16 @@ export function installNights(ctx: Context) {
     const notes = memory(a)
     const night = (await notes.dreams()).find((d) => d.date === date)
     if (!night) fail(404, 'not_found')
-    for (const change of night.changes.toReversed()) await notes.revert(change)
-    await notes.saveDream({ ...night, changes: [], digest: tr('Undone.') })
+    const left = new Set<string>()
+    for (const change of night.changes.toReversed())
+      if (!(await notes.revert(change))) left.add(change.title)
+    const digest = [
+      tr('Undone.'),
+      ...(left.size ? [tr('Later changes were left as they are.'), [...left].join(' · ')] : [])
+    ].join(' ')
+    // Reverting may have withdrawn the question of this night.
+    const now = (await notes.dreams()).find((d) => d.date === date) ?? night
+    await notes.saveDream({ ...now, changes: [], digest })
     return {}
   })
 }

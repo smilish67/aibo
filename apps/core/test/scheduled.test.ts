@@ -15,6 +15,7 @@ import { installDesk } from '../src/desk/index.ts'
 import { binaries, machines } from '../src/desktop/host.ts'
 import { installDesktop } from '../src/desktop/index.ts'
 import { installWork } from '../src/work/index.ts'
+import { vault } from '../src/arcadia/vault.ts'
 import { asking } from './asking.ts'
 import { fakeAgent } from './fake-agent.ts'
 import { live } from './live.ts'
@@ -474,3 +475,48 @@ test('[T4] cut off in the middle, it says so and does not start over', unix, asy
   const stopped = await over(id)
   assert.deepEqual([stopped.last!.text, stopped.last!.failed, stopped.news], ['멈췄어요.', true, false])
 })
+
+test(
+  '[T1] what is switched off or changed while it waits its turn is not done as it was',
+  unix,
+  async (t) => {
+    const { set, clock, until, tasks, owner, path, over, ask } = await desk(t, at('2026-12-24', '08:00'))
+    const step = (words: string): Step => ['remember', { title: words, kind: 'fact', body: words }]
+    const first = await set([['wait', 4000]], { name: '가장 먼저', cron: '0 9 * * *' })
+    const off = await set([step('꺼진 일')], { name: '끌 일', cron: '0 9 * * *' })
+    const changed = await set([step('옛 내용')], { name: '바꿀 일', cron: '0 9 * * *' })
+    clock('2026-12-24', '09:00')
+    await until(async () => (await tasks()).filter((x) => x.running).length === 3, 'all three in line')
+    await owner.api(path + '/' + off, 'PATCH', { on: false })
+    await owner.api(path + '/' + changed, 'PATCH', { on: false })
+    await owner.api(path + '/' + changed, 'PATCH', { on: true })
+    await over(first)
+    await until(async () => (await tasks()).every((x) => !x.running), 'all over')
+    assert.deepEqual(
+      (await tasks()).filter((x) => x.id !== first).map((x) => x.last),
+      [undefined, undefined]
+    )
+    const { said } = await ask([['recall', { query: '꺼진 옛 내용' }]])
+    assert.doesNotMatch(JSON.stringify(said), /## (꺼진 일|옛 내용)/)
+  }
+)
+
+test(
+  '[M5, T1] while nobody is there nothing is forgotten, and no words are put into their mouth',
+  unix,
+  async (t) => {
+    const { data, w, owner, set, path, over } = await desk(t, at('2026-12-24', '09:39'))
+    const memory = vault(data, { workspaceId: w, userId: owner.userId })
+    const rule = { title: '배포', kind: 'decision' as const, body: '금요일에는 배포하지 않는다.' }
+    await memory.save(rule, undefined, { confirmed: true })
+    const id = await set([
+      ['forget', { title: rule.title }],
+      ['remember', { title: '빌드', kind: 'fact', body: '빌드는 금요일에 돈다.' }]
+    ])
+    await owner.api(path + '/' + id + '/run', 'POST', {}, 202)
+    await over(id)
+    const kept = await memory.list()
+    assert.deepEqual(kept.map((m) => m.title).sort(), ['배포', '빌드'])
+    assert.doesNotMatch(kept.find((m) => m.title === '빌드')!.seen.join(), /“|It is time/)
+  }
+)
