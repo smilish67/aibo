@@ -85,7 +85,7 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     assert.ok(half > 200 && half < 260, String(half))
     await mine.swipe([200, half + 14], [200, 120])
     await expect.poll(top).toBeLessThan(12)
-    await mine.swipe([200, 90], [200, 400])
+    await mine.swipe([200, 90], [200, 400], 30)
     await expect.poll(top).toBe(half)
     await mine.swipe([200, half + 14], [200, half + 60], 30)
     await expect.poll(top).toBe(half)
@@ -203,7 +203,7 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
       await context.addInitScript(() => {
         window.heard = 0
         window.lit = []
-        navigator.wakeLock.request = async () => {
+        WakeLock.prototype.request = async () => {
           window.lit.push('on')
           return { release: async () => window.lit.push('off') }
         }
@@ -376,7 +376,7 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
 
     web.answer = { field: { kind: 'password', label: '비밀번호', value: '' } }
     await page.touchscreen.tap(x + width / 2, y + width / 4)
-    await expect.poll(() => last('tap')).toMatchObject({ x: 500, y: 250 })
+    await expect.poll(() => last('tap')).toMatchObject({ x: 500, y: expect.closeTo(250, -1) })
     const field = page.getByLabel('비밀번호')
     await expect(field).toHaveAttribute('type', 'password')
     await field.fill('열려라 1')

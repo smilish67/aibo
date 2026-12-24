@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import net from 'node:net'
 import { test } from 'node:test'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { pageOf, policy, served } from '../../../apps/core/src/desk/views.ts'
 
 // K4, tried from the inside: a page of a view tries every way we know to reach somebody outside.
+// On an iPhone it runs in the engine of Safari. AIBO_PHONE_ENGINE=webkit tries them there.
+const { AIBO_PHONE_ENGINE, CHROMIUM_PATH, WEBKIT_PATH } = process.env
+const safari = AIBO_PHONE_ENGINE === 'webkit'
 
 const xhtml = `'http://www.w3.org/1999/xhtml'`
 const run = (code) =>
@@ -106,7 +109,9 @@ const before = { 'content-security-policy': policy.replace(/; require-trusted-ty
 
 /** Opens pages in a frame, as the phone does, some at a time. */
 async function visit(t, pages, whole, headers, look) {
-  const browser = await chromium.launch()
+  const browser = safari
+    ? await webkit.launch({ executablePath: WEBKIT_PATH })
+    : await chromium.launch({ executablePath: CHROMIUM_PATH })
   t.after(() => browser.close())
   const left = Object.entries(pages)
   async function next() {
@@ -210,12 +215,16 @@ async function linked(t, ways, whole, headers) {
   })
   return Object.keys(pages).filter((name) => found.has(name))
 }
+/** Safari has no elements of one's own that extend a frame or a link, and nothing that takes pieces. */
+const known = Object.keys(ways).filter(
+  (name) => !safari || !['as an element of its own', 'in pieces, one after the other'].includes(name)
+)
 
 test('K4: nothing leaves a view, whichever way its page tries', async (t) => {
-  // Without the lock all these ways are open, so the test can hear.
+  // Without the lock all these ways are open, so the test can hear. Safari connects for a mere link.
   assert.deepEqual(await reached(t, ways, open, before), [
-    ...Object.keys(ways),
-    'a frame whose address is a script'
+    ...known,
+    safari ? 'fetching, pictures, files' : 'a frame whose address is a script'
   ])
   assert.deepEqual(await reached(t, tricks, (html) => pageOf(html, 'key'), served), [])
 })
@@ -223,12 +232,12 @@ test('K4: nor where the browser does not know the header for allowed connections
   assert.deepEqual(await reached(t, tricks, (html) => pageOf(html, 'key'), rest), [])
   // A link has a name looked up, which no server on this computer would hear.
   assert.deepEqual(await linked(t, { ...ways, ...safely }, open, before), [
-    ...Object.keys(ways),
-    ...Object.keys(safely)
+    ...known,
+    ...(safari ? [] : Object.keys(safely))
   ])
   assert.deepEqual(await linked(t, { ...tricks, ...safely }, (html) => pageOf(html, 'key'), rest), [])
 })
-test('K4: that header is enough by itself where the browser knows it', async (t) => {
+test('K4: that header is enough by itself where the browser knows it', { skip: safari }, async (t) => {
   assert.deepEqual(await reached(t, ways, open, { ...before, 'Connection-Allowlist': allowed }), [])
 })
 test('K4: a browser that learns another way to make elements is noticed', async (t) => {
@@ -258,6 +267,7 @@ test('K4: a browser that learns another way to make elements is noticed', async 
                 )
               )
                 (found[kind] ??= []).push(what)
+          found[name]?.sort()
         }
         return found
       })
@@ -268,9 +278,10 @@ test('K4: a browser that learns another way to make elements is noticed', async 
     Document: ['createElement', 'createElementNS', 'writeln'],
     DOMImplementation: ['createDocument', 'createHTMLDocument'],
     DOMParser: ['parseFromString'],
-    Element: ['innerHTML', 'outerHTML', 'getHTML', 'insertAdjacentHTML'],
+    Element: ['getHTML', 'innerHTML', 'insertAdjacentHTML', 'outerHTML'],
     Range: ['createContextualFragment'],
-    ShadowRoot: ['innerHTML', 'getHTML'],
+    ShadowRoot: ['getHTML', 'innerHTML'],
+    ...(safari && { TextTrackCue: ['getCueAsHTML'] }),
     TrustedTypePolicy: ['createHTML'],
     TrustedTypePolicyFactory: ['emptyHTML', 'isHTML'],
     VTTCue: ['getCueAsHTML']

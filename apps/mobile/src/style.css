@@ -955,7 +955,7 @@ svg {
   position: absolute;
   inset: auto 0 0;
   height: calc(var(--dock) + 26px);
-  background: linear-gradient(transparent, var(--sheet) 56%);
+  background: linear-gradient(transparent, var(--sheet) 34%);
   transition: opacity 0.2s;
 }
 .shelf[data-leaving]::after {

@@ -145,7 +145,11 @@ export function Portrait(props: PortraitProps) {
       const motion = createPortraitMotion(model)
       model.anchor.set(0.5, 0)
       let crop = latest.current.crop
+      // A canvas loses its picture together with its size. So it only changes right before she
+      // is drawn anew, and nobody ever sees her gone for a moment.
+      let fits = false
       const fit = () => {
+        fits = true
         crop = latest.current.crop
         const rect = element.getBoundingClientRect()
         const w = Math.max(1, Math.floor(rect.width)),
@@ -162,7 +166,9 @@ export function Portrait(props: PortraitProps) {
         model.scale.set(scale)
         model.position.set(w / 2, Math.max(0, h - inner.height * scale))
       }
-      const observer = new (host as Window & typeof globalThis).ResizeObserver(fit)
+      const observer = new (host as Window & typeof globalThis).ResizeObserver(() => {
+        fits = false
+      })
       let raf = 0,
         elapsed = 0,
         count = 0,
@@ -206,7 +212,7 @@ export function Portrait(props: PortraitProps) {
         elapsed = cadence.tick(now)
         if (!elapsed) return
         try {
-          if (crop !== latest.current.crop) fit()
+          if (!fits || crop !== latest.current.crop) fit()
           model.update(elapsed)
           app.render()
         } catch {
@@ -226,11 +232,11 @@ export function Portrait(props: PortraitProps) {
           if (slow >= 2 && tried && fps < tried.fps * 1.1) {
             app.renderer.resolution = tried.resolution
             capped = true
-            fit()
+            fits = false
           } else if (slow >= 2 && app.renderer.resolution > 1) {
             tried ??= { fps, resolution: app.renderer.resolution }
             app.renderer.resolution = Math.max(1, app.renderer.resolution - 0.25)
-            fit()
+            fits = false
             slow = 0
           }
           latest.current.onStats?.({
@@ -253,7 +259,6 @@ export function Portrait(props: PortraitProps) {
         inner.off('beforeModelUpdate', pose)
         app.destroy(false, destroy)
       }
-      fit()
       observer.observe(element)
       host.document.addEventListener('visibilitychange', visibility)
       element.addEventListener('pointermove', move)

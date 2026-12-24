@@ -6,9 +6,19 @@ import { expect } from 'playwright/test'
 import { build } from 'vite'
 
 // Test-only adapter. Capture the last parameter values consumed by a canvas
-// draw, and fail if the model is updated twice, or outside the render loop.
+// draw, and fail if the model is updated twice, or outside the render loop. Count every moment in
+// which a canvas that changed its size would be shown without its picture.
 function syntheticRuntime() {
-  const state = (window.rig = { frames: 0, models: 0, disposed: 0, listeners: 0, draws: 0 })
+  const state = (window.rig = {
+    frames: 0,
+    models: 0,
+    disposed: 0,
+    listeners: 0,
+    draws: 0,
+    sizes: 0,
+    empty: 0,
+    slow: 0
+  })
   async function from(url, options) {
     if (options.autoUpdate || options.autoInteract) throw Error('unexpected ticker')
     const { ids } = await (await fetch(url)).json()
@@ -59,6 +69,7 @@ function syntheticRuntime() {
       draw(context) {
         if (!dt || state.fail) throw Error('render failed')
         dt = 0
+        for (const until = performance.now() + state.slow; performance.now() < until;);
         update()
         context.clearRect(0, 0, 4, 4)
         context.fillRect(1 + values.ParamEyeBallX, 1 - values.ParamEyeBallY, 1, 1 + values.Jaw)
@@ -83,6 +94,11 @@ function syntheticRuntime() {
         resize(w, h) {
           view.width = w
           view.height = h
+          state.sizes++
+          const drawn = state.draws
+          queueMicrotask(() => {
+            if (state.draws === drawn) state.empty++
+          })
         }
       }
       this.render = () => {
@@ -110,7 +126,11 @@ test('mounted Portrait follows input, resizes, recovers and releases a late mode
     executablePath: process.env.CHROMIUM_PATH
   })
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, serviceWorkers: 'block' })
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    deviceScaleFactor: 2,
+    serviceWorkers: 'block'
+  })
   page.setDefaultTimeout(6000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -189,6 +209,16 @@ test('mounted Portrait follows input, resizes, recovers and releases a late mode
   await page.mouse.move(0, 250)
   await page.setViewportSize({ width: 390, height: 620 })
   await page.waitForFunction(() => rig.position[0] === 195 && Math.abs(rig.pose.ParamEyeBallY) < 0.1)
+  // A device that is too slow for her gets a coarser picture, and still never an empty one.
+  const sizes = await page.evaluate(() => {
+    rig.slow = 30
+    return rig.sizes
+  })
+  await page.waitForFunction((before) => rig.sizes > before, sizes)
+  await page.evaluate(() => {
+    rig.slow = 0
+  })
+  assert.equal(await page.evaluate(() => rig.empty), 0)
   await show('one', { activity: 'listening' })
   await page.waitForFunction(() => rig.pose.ParamBodyAngleZ > 3)
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { installApps } from '../../../apps/core/src/apps/index.ts'
 import { installArcadia } from '../../../apps/core/src/arcadia/index.ts'
 import { installAssistant } from '../../../apps/core/src/assistant/index.ts'
@@ -25,6 +25,9 @@ const { Sessions } = native('./sessions.cjs')
 const { bridge } = native('./bridge.cjs')
 export const host = 'pc.tail1234.ts.net'
 const login = 'someone@example.com'
+// An iPhone runs the engine of Safari. AIBO_PHONE_ENGINE=webkit tests in it, after
+// `npx playwright install webkit`. The PC keeps its Chromium.
+const { AIBO_PHONE_ENGINE: engine = 'chromium', CHROMIUM_PATH, WEBKIT_PATH } = process.env
 
 /** What Tailscale does between a phone and the PC: a secure name, and who it is that comes in. */
 async function network(t, root, port) {
@@ -104,6 +107,38 @@ async function network(t, root, port) {
       if (!yes) cut()
     }
   }
+}
+
+/** The phone's way out of here. It leads to the PC and to nobody else. */
+async function way(t, port) {
+  const server = http.createServer((_req, res) => res.writeHead(502).end())
+  server.on('connect', ({ url }, socket) => {
+    if (url !== host + ':443') return socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')
+    const back = net.connect(port, '127.0.0.1', () => {
+      socket.write('HTTP/1.1 200 OK\r\n\r\n')
+      back.pipe(socket)
+      socket.pipe(back)
+    })
+    for (const [one, other] of [
+      [back, socket],
+      [socket, back]
+    ]) {
+      one.on('error', () => other.destroy())
+      one.on('close', () => other.destroy())
+    }
+  })
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready))
+  t.after(() => server.close())
+  return { server: 'http://127.0.0.1:' + server.address().port }
+}
+
+/** A finger in Safari, which nobody can put on it from outside. */
+function touch({ type, points }) {
+  const kind = type.toLowerCase()
+  if (kind === 'touchstart') window.touched = document.elementFromPoint(...points[0])
+  const target = window.touched
+  const touches = points.map(([clientX, clientY]) => ({ identifier: 1, target, clientX, clientY }))
+  target.dispatchEvent(Object.assign(new Event(kind, { bubbles: true, cancelable: true }), { touches }))
 }
 
 /** One page of the browser on the PC, which only keeps what is done to it. */
@@ -194,18 +229,21 @@ export async function pc(t) {
   door = Number(new URL(Object.values(serve.Web)[0].Handlers['/'].Proxy).port)
 
   const errors = []
+  const proxy = await way(t, line.port)
   const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH,
+    executablePath: CHROMIUM_PATH,
     args: [
-      `--host-resolver-rules=MAP ${host} 127.0.0.1:${line.port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
-      // The name above belongs to nobody, so its certificate is one of our own.
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      // The name of the PC belongs to nobody, so its certificate is one of our own.
       '--ignore-certificate-errors',
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream'
     ]
   })
+  const safari = engine === 'webkit' && (await webkit.launch({ executablePath: WEBKIT_PATH }))
   t.after(async () => {
     await browser.close()
+    if (safari) await safari.close()
     assert.deepEqual(errors, [])
   })
   const watch = (page) => {
@@ -223,7 +261,8 @@ export async function pc(t) {
     key: async () => (await owner.api('/api/phone/key', 'POST', {})).url,
     /** An iPhone. In the browser first, or from its home screen. */
     async phone({ installed = true, worker = false, size = { width: 402, height: 874 } } = {}) {
-      const context = await browser.newContext({
+      const context = await (safari || browser).newContext({
+        proxy,
         viewport: size,
         hasTouch: true,
         isMobile: true,
@@ -234,17 +273,23 @@ export async function pc(t) {
           'Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1'
       })
       t.after(() => context.close())
+      if (safari)
+        await context.addInitScript(() =>
+          Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5 })
+        )
       if (installed)
         await context.addInitScript(() =>
           Object.defineProperty(navigator, 'standalone', { value: true })
         )
       const page = watch(await context.newPage())
-      const finger = await context.newCDPSession(page)
+      const finger = safari ? undefined : await context.newCDPSession(page)
       const press = (type, points) =>
-        finger.send('Input.dispatchTouchEvent', {
-          type,
-          touchPoints: points.map(([x, y]) => ({ x, y, id: 1 }))
-        })
+        finger
+          ? finger.send('Input.dispatchTouchEvent', {
+              type,
+              touchPoints: points.map(([x, y]) => ({ x, y, id: 1 }))
+            })
+          : page.evaluate(touch, { type, points })
       return {
         context,
         page,

@@ -2,6 +2,16 @@
 
 How the app flows is checked automatically in Chromium at the size of an iPhone and in the real Electron. What follows can only be known on a real device, a mobile network and iOS. Nothing here is claimed to work before it has been checked.
 
+An iPhone draws every web app with the engine of Safari. The same tests run in that engine too, and it is worth doing after every change to the phone app or to [views](ux/views.md):
+
+```sh
+npx playwright install --with-deps webkit
+AIBO_PHONE_ENGINE=webkit npm run test:mobile
+AIBO_PHONE_ENGINE=webkit node --import tsx --test tests/acceptance/desktop/alone.test.mjs
+```
+
+It has no speaker, no camera and no home screen, and a finger that moves is only imitated there.
+
 ## Getting ready
 
 1. Open Aibo on the PC and turn it on under **Settings → Phone**. Tailscale has to use the same account on both devices.
