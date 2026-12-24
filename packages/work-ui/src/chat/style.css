@@ -549,6 +549,165 @@
   border-radius: 4px;
   padding-inline: 2px;
 }
+.aibo-work.bz .bz-answering,
+.aibo-work.bz .bz-undo {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  min-height: 26px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.aibo-work.bz .bz-answering > [role='status'] {
+  flex: none;
+}
+.aibo-work.bz .bz-step {
+  margin-left: 0.25em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.aibo-work.bz .bz-unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+.aibo-work.bz .bz-dots {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin-right: 6px;
+
+  i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--aibo);
+    animation: bz-breathe 1.1s ease-in-out infinite;
+  }
+  i:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+  i:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+}
+@keyframes bz-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aibo-work.bz .bz-dots i {
+    animation: none;
+  }
+}
+.aibo-work.bz button.bz-stop {
+  margin-left: 8px;
+  padding: 0;
+  width: 26px;
+  min-height: 26px;
+  border-color: var(--line-strong);
+
+  svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+  }
+}
+.aibo-work.bz .bz-undo {
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    min-height: 26px;
+    padding: 0 10px;
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+}
+.aibo-work.bz :is(.bz-answering, .bz-ask, .bz-undo) button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+.aibo-work.bz .bz-ask {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--raised);
+  /* The row under the pointer has the same ground. */
+  border: 1px solid var(--line);
+  border-radius: 8px;
+
+  b,
+  .bz-ask-title {
+    color: var(--ink);
+  }
+  > :is(p, blockquote, pre) {
+    margin: 0;
+    max-height: 30dvh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  > blockquote {
+    padding-left: 10px;
+    border-left: 3px solid var(--line-strong);
+  }
+  > pre {
+    padding: 6px 8px;
+    font-family: ui-monospace, monospace;
+    background: var(--sheet);
+    border-radius: 6px;
+  }
+  > :is(div, form) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  input {
+    flex: 1;
+    width: 100px;
+    background: var(--sheet);
+    border-color: var(--line-strong);
+  }
+  button {
+    min-height: 30px;
+    padding: 0 11px;
+    color: var(--ink);
+    font-size: 13px;
+    background: var(--fill);
+    border-color: var(--line-strong);
+    border-radius: 8px;
+    white-space: normal;
+  }
+  button:hover {
+    background: var(--fill-hover);
+  }
+}
+/* A thing of the app named in a message looks like a link in the text. */
+.aibo-work.bz .bz-markdown button.bz-name {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  vertical-align: baseline;
+  white-space: normal;
+  color: var(--link);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .aibo-work.bz .aw-content .aw-actions:not(:empty) {
   margin: 6px 0 2px;
 }
@@ -746,37 +905,6 @@
   margin-bottom: 4px;
   background: var(--raised);
   border-radius: 6px;
-}
-/* The keyboard goes there, and the light ground is enough to show it. */
-.aibo-work.bz .bz-tray > .bz-ask {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  color: var(--soft);
-  font-size: 13px;
-  line-height: 1.5;
-  outline: none;
-
-  b {
-    color: var(--ink);
-  }
-  > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  button {
-    min-height: 30px;
-    padding: 0 11px;
-    color: var(--ink);
-    font-size: 13px;
-    background: var(--fill);
-    border-color: var(--line-strong);
-    border-radius: 8px;
-  }
-  button:hover {
-    background: var(--fill-hover);
-  }
 }
 .aibo-work.bz .bz-tray label {
   margin-left: 6px;
@@ -1216,7 +1344,26 @@
   .aibo-work.bz .aw-content button.bz-issue {
     min-height: 38px;
   }
-  .aibo-work.bz .bz-tray > .bz-ask button {
-    min-height: 44px;
+}
+.aibo-work.bz.aw-compact :is(.bz-ask button, .bz-ask input, .bz-undo button) {
+  min-height: 44px;
+  min-width: 44px;
+}
+/* The whole of it is touched, and only the square in the middle is drawn as a button. */
+.aibo-work.bz.aw-compact button.bz-stop {
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+  background: transparent;
+
+  svg {
+    box-sizing: content-box;
+    padding: 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
   }
+}
+.aibo-work.bz.aw-compact .bz-markdown button.bz-name {
+  margin-block: -10px;
+  padding-block: 10px;
 }
