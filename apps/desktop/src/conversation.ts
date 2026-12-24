@@ -3,7 +3,7 @@ import { instructionLabel, projectPath, type WorkStep } from '@aibo/client'
 import type { AssistantLink, AssistantSubject } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { scopePath } from './areas'
-import { useHost } from './shared'
+import { useHost, type Lead } from './shared'
 
 export type Line = {
   id: string
@@ -27,7 +27,7 @@ export type Line = {
     delegation?: import('@aibo/client').Delegation
   }
   recovery?: { reason: string; online: boolean; retry: () => void; dismiss: () => void }
-  links?: AssistantLink[]
+  links?: Lead[]
   trail?: Trail
 }
 /** How an answer came about. */
@@ -168,7 +168,7 @@ export function useDisplayHistory(area: string, live: Live | []) {
           reload()
         }
         if ((e.type === 'board:changed' || e.type === 'issue:changed') && e.projectId === p) {
-          const pointsHere = (row: { links?: AssistantLink[] }) =>
+          const pointsHere = (row: { links?: Lead[] }) =>
             row.links?.some((l) =>
               e.type === 'issue:changed'
                 ? l.kind === 'issue' && l.id === e.issueId

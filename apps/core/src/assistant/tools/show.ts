@@ -2,12 +2,14 @@ import { z } from 'zod'
 import type { AssistantLink } from '@aibo/protocol'
 import { tr, word } from '@aibo/words'
 import { sql } from '../../../db/connect.ts'
-import { getTabs } from '../../desk/tabs.ts'
+import { lockProject } from '../../desk/access.ts'
+import { getTabs, saveTabs } from '../../desk/tabs.ts'
+import { forPerson, pagesOfFolders } from '../../desktop/folder-pages.ts'
 import { workSessions } from '../../desktop/work-sessions.ts'
 import { digest } from '../../security/identity.ts'
 import { filesNamed } from '../app-files.ts'
-import type { Observation } from '../turn.ts'
-import type { Running } from '../turn.ts'
+import type { Progress } from '../progress.ts'
+import type { Observation, Running } from '../turn.ts'
 import { candidates, linkTo, thingsBy, type Thing } from './things.ts'
 import { refused, tool, type Shared } from './tool.ts'
 
@@ -33,12 +35,21 @@ const scheme = /^https?:\/\//i
 /** Somebody typed it without the scheme: a host with a top level name, an address or this computer. */
 const bare = /^(localhost|(\d{1,3}\.){3}\d{1,3}|([\p{L}\p{N}-]+\.)+\p{L}{2,})(:\d{1,5})?([/?#]\S*)?$/iu
 
+/** The way browsers write that somebody wants to read a page as it is written. */
+const asText = /^view-source:/i
+
 // Whoever went on to something else keeps their screen, and finds it beside Aibo.
 const shown: Observation = {
   status: 'displayed',
   message:
     'It is in front of the user, or right beside you if they have gone on to something else by now. They see it come up: unless they asked something about it, end with “…” alone.'
 }
+/** Whoever makes something beside the talk has nothing in front of the person until it is told. */
+const comes: Observation = {
+  status: 'result',
+  message: 'The user gets to see it together with your last words, unless they are at something else.'
+}
+const said = (run: Running) => (run.input.apart?.making ? comes : shown)
 /** A page only goes on when the person has done their part. */
 const handedOver = {
   login:
@@ -51,14 +62,17 @@ function open(run: Running, link: AssistantLink) {
   run.last = link
   run.met.push(link)
   run.input.emit?.({ type: 'show', link })
-  return shown
-}
-function openTab(run: Running, tabId: string, more: { session?: true; startShell?: true } = {}) {
-  run.input.emit?.({ type: 'tab', tabId, ...more })
-  return shown
+  return said(run)
 }
 
 export const showTools = ({ ctx }: Shared) => {
+  type Tab = Omit<Extract<Progress, { type: 'tab'; quiet?: never }>, 'type' | 'tabId'>
+  async function openTab(run: Running, tabId: string, more: Tab = {}) {
+    const { tabs } = await getTabs(ctx.db, run.a, run.p)
+    const tab = tabs.find(({ id }) => id === tabId)
+    run.input.emit?.({ type: 'tab', tabId, ...(tab && { title: tab.title }), ...more })
+    return said(run)
+  }
   async function place(run: Running, name: Place): Promise<Observation> {
     const { p } = run
     const settings = {
@@ -113,11 +127,18 @@ export const showTools = ({ ctx }: Shared) => {
     const found = (await work?.list(a, undefined, true))?.find((one) => one.id === id)
     if (found) {
       if (found.projectId !== p) return refused('That session is in another project.')
-      return openTab(run, id, { session: true })
+      return openTab(run, id, { session: true, title: found.title })
     }
     if (!p) return
-    const { tabs } = await getTabs(ctx.db, a, p)
-    if (tabs.some((tab) => tab.id === id && tab.kind === 'terminal')) return openTab(run, id)
+    const known = await ctx.db.transaction(async (tx) => {
+      await lockProject(tx, p)
+      const space = await getTabs(tx, a, p)
+      if (!space.tabs.some((tab) => tab.id === id && tab.kind === 'terminal')) return
+      // The window only goes to a terminal that is in front here as well.
+      await saveTabs(tx, a, p, { ...space, activeTabId: id })
+      return true
+    })
+    if (known) return openTab(run, id)
   }
 
   async function page(run: Running, address: string): Promise<Observation> {
@@ -136,14 +157,16 @@ export const showTools = ({ ctx }: Shared) => {
     return openTab(run, tabId)
   }
 
+  /** What a file of the folder says, with colours and its changes. */
+  async function source(run: Running, path: string) {
+    const { openFile } = await import('../../browser/index.ts')
+    const answer = await openFile(ctx, run.a, run.p, path)
+    return 'refused' in answer ? refused(answer.refused) : openTab(run, answer.tabId)
+  }
   /** A file of the folder gets a tab. An upload is shown where it lies. */
   async function file(run: Running, { file }: Extract<Thing, { kind: 'file' }>) {
     const { a, p } = run
-    if (file.own) {
-      const { openFile } = await import('../../browser/index.ts')
-      const answer = await openFile(ctx, a, p, file.ref)
-      return 'refused' in answer ? refused(answer.refused) : openTab(run, answer.tabId)
-    }
+    if (file.own) return source(run, file.ref)
     const placed = p
       ? (await filesNamed(ctx, a, p, file.name)).find((one) => one.file.ref === file.ref)
       : undefined
@@ -173,7 +196,16 @@ export const showTools = ({ ctx }: Shared) => {
   }
 
   async function thing(run: Running, ref: string): Promise<Observation> {
-    if (scheme.test(ref)) return page(run, ref)
+    const itself = run.input.apart?.making?.itself(ref)
+    if (itself) return open(run, itself)
+    if (scheme.test(ref)) return page(run, forPerson(ref))
+    const own = await pagesOfFolders(ctx)?.find(run.folder, ref.replace(asText, ''))
+    if (own && asText.test(ref)) return source(run, ref.replace(asText, ''))
+    if (own) {
+      const opened = await page(run, own.url)
+      const other = ` Should they have meant its source, open “view-source:${ref}”.`
+      return opened.status === 'refused' ? opened : { ...opened, message: opened.message + other }
+    }
     const running = await session(run, ref)
     if (running) return running
     const { things, exact } = await thingsBy(ctx, run, ref)
@@ -194,13 +226,15 @@ export const showTools = ({ ctx }: Shared) => {
 
   return {
     open: tool({
-      roles: ['talk', 'alone'],
       always: true,
       facing: 'screen',
       doing: word('Opening it'),
       about: ({ thing }) => (thing && URL.canParse(thing) ? new URL(thing).hostname : thing),
-      description: ({ pc }) =>
-        `Put something in front of the user because they want to see it, never for your own reading. Give thing: named as in read, or a web address, ${pc ? 'a session, ' : ''}another project. Or place: a part of the app.`,
+      description: ({ pc }, role) =>
+        (role === 'make'
+          ? 'Put something in front of the user together with your last words. Only when they said that they want to see it as soon as it is done, and never for your own reading. What lies on the canvas they have seen grow.'
+          : 'Put something in front of the user because they want to see it, never for your own reading.') +
+        ` Give thing: named as in read, or a web address, ${pc ? 'a session, ' : ''}another project. Or place: a part of the app.`,
       args: z.strictObject({
         thing: z.string().trim().min(1).max(4096).optional(),
         place: z.enum(places).optional()

@@ -9,6 +9,7 @@ import { access, projectKeys, projectRoot, audience, lockProject } from '../desk
 import { getTabs, saveTabs, anchor, createAnchor, changeStatus } from '../desk/tabs.ts'
 import { membership } from '../security/identity.ts'
 import { scrub } from '../secrets.ts'
+import { fileOfPage } from '../desktop/folder-pages.ts'
 import { embedded, operator } from '../desktop/host.ts'
 import { getArea } from '../desk/areas.ts'
 import { pagesOnBoard } from '../desk/windows.ts'
@@ -170,7 +171,8 @@ async function localTab(ctx: Context, a: Actor, p: string, raw: string, quiet = 
     const tabId = existing?.id ?? randomUUID()
     if (!existing) {
       if (space.tabs.length >= 128) return noRoom
-      space.tabs.push({ id: tabId, kind: 'web', url: url.href, title: url.hostname.slice(0, 160) })
+      const title = (fileOfPage(url.href) ?? url.hostname).slice(0, 160)
+      space.tabs.push({ id: tabId, kind: 'web', url: url.href, title })
     }
     if (!quiet) space.activeTabId = tabId
     await saveTabs(tx, a, p, TabSpace.parse(space))

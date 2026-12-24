@@ -62,7 +62,7 @@ import { useGaze } from './guidance'
 import { hands } from './hands'
 import { stopMaking, useAside, useMakings } from './makings'
 import { questionTargets } from './subject'
-import { failure, localReview, updated, useHost, type Section } from './shared'
+import { failure, localReview, updated, useHost, type Lead, type Section } from './shared'
 import { useDisplayHistory, type Line, type Trail } from './conversation'
 import type { AskFrame, Conversation, createDraftStore, Doing } from './assistant'
 import { LinkIcon } from './link-icon'
@@ -179,7 +179,7 @@ function Beside({
 }: {
   making: Making
   stop: () => void
-  visit: (link: AssistantLink) => void
+  visit: (link: Lead) => void
 }) {
   const { id, title, place, card, links, doing, state } = making
   const target = card ?? (place && id)
@@ -270,7 +270,7 @@ export function Assistant({
   sight: string
   lines: Conversation | []
   draftStore: ReturnType<typeof createDraftStore>
-  visit: (link: AssistantLink) => void
+  visit: (link: Lead) => void
   settings?: Extract<AssistantLink, { kind: 'settings' }>
   first: string | null
   pending: boolean
@@ -1140,13 +1140,7 @@ export function Assistant({
   )
 }
 
-export function Results({
-  links,
-  visit
-}: {
-  links: AssistantLink[]
-  visit: (l: AssistantLink) => void
-}) {
+export function Results({ links, visit }: { links: Lead[]; visit: (l: Lead) => void }) {
   return (
     <div className="d-assistant-results">
       {links.map((link, i) => (

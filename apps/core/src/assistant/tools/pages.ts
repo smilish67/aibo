@@ -37,6 +37,16 @@ export const nothing = (name: string, why: string): Part => ({
   failed: true
 })
 
+/** A web page, the way the browser of the person shows it. A long one comes in numbered parts. */
+export async function webPart(run: Running, url: string, part: number): Promise<Part> {
+  if (!run.hand) return nothing(url, 'There is no browser of the user here to open it in.')
+  const args = { url, part: part || 1 }
+  const { status, message = '', text } = await run.hand.use({ name: 'look_at_page', args })
+  if (status !== 'result') return nothing(url, message)
+  const says = text ?? message
+  return { name: url, size: says.length, render: (room) => clip(says, room) }
+}
+
 /** A long text that carries on where `from` says. */
 function textPart(name: string, text: string, from: number, link?: AssistantLink): Part {
   if (from && from >= text.length)

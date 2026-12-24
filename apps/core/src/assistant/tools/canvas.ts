@@ -6,6 +6,7 @@ import { deeds } from '../../arcadia/deeds.ts'
 import { moveCards } from '../../desk/trash.ts'
 import { arrange } from '../../desk/views.ts'
 import { putWindow, shownPage } from '../../desk/windows.ts'
+import { forPerson, pagesOfFolders } from '../../desktop/folder-pages.ts'
 import { made, refused, reveal, tool, type Shared } from './tool.ts'
 
 const site = (url: string) => new URL(url).hostname.replace(/^www\./, '')
@@ -22,7 +23,13 @@ export const canvasTools = ({ ctx }: Shared) => ({
         .url({ protocol: /^https?$/ })
         .max(4096)
         .optional(),
-      file: z.string().trim().min(1).max(4000).optional().describe('Path inside the project folder')
+      file: z
+        .string()
+        .trim()
+        .min(1)
+        .max(4000)
+        .optional()
+        .describe('Path inside the project folder. An .html file is shown as the page it is')
     }),
     async run(run, { session, url, file }) {
       const { a, p } = run
@@ -35,21 +42,31 @@ export const canvasTools = ({ ctx }: Shared) => ({
         projectId: p,
         label: tr('Taking it out on the canvas')
       })
-      const page = url && (await shownPage(ctx, a, p, url))
+      const own = file && (await pagesOfFolders(ctx)?.find(run.folder, file))
+      const page = own || (url && { url: forPerson(url), title: site(url) })
       const card = await putWindow(
         ctx,
         a,
         p,
         session
           ? { window: 'session', refId: session }
-          : url
-            ? { window: 'page', url, ...(page || { refId: randomUUID(), title: site(url) }) }
+          : page
+            ? {
+                ...{ window: 'page', refId: randomUUID(), ...page },
+                ...(await shownPage(ctx, a, p, page.url))
+              }
             : { window: 'file', path: file! }
       )
       const link = { kind: 'board' as const, projectId: p, id: card.id, label: card.title }
       made(run, [link])
       reveal(run, link)
-      return { status: 'displayed', message: 'It is on the canvas in front of the user.' }
+      return {
+        status: 'displayed',
+        message:
+          'It is on the canvas' +
+          (run.input.apart ? '.' : ' in front of the user.') +
+          (own ? ' Whenever its files change, it shows them anew by itself.' : '')
+      }
     }
   }),
   arrange_canvas: tool({

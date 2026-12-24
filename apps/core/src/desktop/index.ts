@@ -9,6 +9,7 @@ import { getTabs } from '../desk/tabs.ts'
 import { getArea, picked, selectedFolder } from '../desk/areas.ts'
 import { importPiper, installEngine, piperStatus, scanPiper } from './piper.ts'
 import { embedded, HostId, machines, operator, terminal, type Machine } from './host.ts'
+import { installFolderPages } from './folder-pages.ts'
 import { source } from './source.ts'
 import { installPhone } from './phone.ts'
 import { installWorkSessions, workSessions } from './work-sessions.ts'
@@ -180,4 +181,5 @@ export const installDesktop: Module = async (ctx) => {
   })
   await installPhone(ctx)
   await installWorkSessions(ctx)
+  await installFolderPages(ctx)
 }

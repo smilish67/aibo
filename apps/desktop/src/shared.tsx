@@ -8,7 +8,13 @@ import {
   type ReactNode
 } from 'react'
 import { Part, RequestError, type ShellProps } from '@aibo/client'
-import type { ServerEvent, WorkViewProps, BoardCard, AssistantSubject } from '@aibo/protocol'
+import type {
+  AssistantLink,
+  AssistantSubject,
+  BoardCard,
+  ServerEvent,
+  WorkViewProps
+} from '@aibo/protocol'
 import { X, RefreshCw } from 'lucide-react'
 import { tr } from '@aibo/words'
 
@@ -35,6 +41,10 @@ export type Route = {
   returnTo?: string
 }
 export type Spotlight = Extract<ServerEvent, { type: 'aibo:spotlight' | 'anchor:takeover' }>
+/** What a button beside Aibo leads to. Only this window knows of a tab. */
+export type Lead =
+  | AssistantLink
+  | (Extract<Spotlight, { type: 'aibo:spotlight' }> & { kind: 'tab'; label: string; session?: true })
 export type RefChip = { id: string; title: string }
 export type Attempt = {
   id: string

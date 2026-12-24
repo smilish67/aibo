@@ -26,6 +26,8 @@ export type Seen = {
   title?: string
   options?: { id: string; label: string }[]
   link?: { kind: string; id?: string }
+  tabId?: string
+  awaited?: true
 }
 type Place = Pick<Awaited<ReturnType<typeof live>>, 'origin' | 'project' | 'owner'>
 

@@ -137,7 +137,7 @@ export function content(
   return (
     shown +
     (parts.length > 1
-      ? `[part ${part} of ${parts.length}. ${part < parts.length ? 'Go on with part, or look for words with find.' : 'The end.'}]`
+      ? `[part ${part} of ${parts.length}. ${part < parts.length ? `Go on with part ${part + 1}, or look for words with find.` : 'The end.'}]`
       : '')
   )
 }

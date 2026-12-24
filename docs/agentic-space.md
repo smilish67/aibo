@@ -51,6 +51,7 @@ What can be tested stands in the [policy](policy.md). The numbers in brackets ar
 
 - What one of them read in private the others know to be private, so it is asked about whoever writes it down (R7).
 - Work on code leaves nothing on the canvas, unless there was a decision worth keeping.
+- A web page in the project folder is shown as the page it is, and comes anew when its files change. Aibo tries it out in a copy of its own (H7).
 
 ## Screens
 
@@ -60,6 +61,7 @@ What can be tested stands in the [policy](policy.md). The numbers in brackets ar
 | ----------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
 | “Show me”, “open” (V1)                          | There at once                            | There at once, but not before a drag or a letter is finished                 |
 | “Make”, “write”, “change” (V2)                  | There once, as soon as the glass is laid | The screen stays. A small pane beside Aibo shows it, and a press leads there |
+| “Show me once it is done” (V3)                  | There once, when Aibo says it is done    | The screen stays, and a button beside Aibo leads there                       |
 | Ends later, set for a time, from elsewhere (V3) | The screen stays, and a word tells of it | The same                                                                     |
 
 You are at something while you type, paste, drag, select, scroll or compose a letter, while words at your cursor aren't saved yet, and while another window is in front.

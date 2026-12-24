@@ -3,9 +3,8 @@
 import { useEffect, useState } from 'react'
 import { Bell, Clock, Pencil, Play, Square, Trash2 } from 'lucide-react'
 import { momentOf, post, whenOf, type ScheduledTask } from '@aibo/client'
-import type { AssistantLink } from '@aibo/protocol'
 import { tr } from '@aibo/words'
-import { Empty, updated, useHost, useResource } from './shared'
+import { Empty, updated, useHost, useResource, type Lead } from './shared'
 import { Results } from './stage'
 import './scheduled.css'
 
@@ -17,8 +16,7 @@ export function useScheduled() {
   ])
 }
 
-const visit = (link: AssistantLink) =>
-  window.dispatchEvent(new CustomEvent('aibo:visit', { detail: link }))
+const visit = (link: Lead) => window.dispatchEvent(new CustomEvent('aibo:visit', { detail: link }))
 
 function Task({ task, reload }: { task: ScheduledTask; reload: () => void }) {
   const { root, client, run, notify, suggest, projects } = useHost()

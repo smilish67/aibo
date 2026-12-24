@@ -340,6 +340,49 @@ test('V2 · hands off in another tab: the screen goes to the glass once, and one
   await expect(row(handover)).toHaveCount(0)
 })
 
+/** They want to see an issue as soon as it is there, and whoever makes it opens it at the end. */
+async function awaited(env) {
+  const issue = await env.api(env.root + '/issues', { title: '배포 점검' })
+  await env.make('점검할 일을 나눠 줘. 다 되면 보여 줘', { title: '배포 점검', kind: 'issues' })
+  const desk = await env.aibo.desk('배포 점검')
+  desk.call('open', { thing: 'DOC-1' })
+  const last = await env.aibo.desk('배포 점검')
+  const shown = env.page.locator('.d-global:visible .pl-detail')
+  return { issue, shown, end: () => last.end('세 가지로 나눴어요.') }
+}
+
+test('V3 · what I want to see as soon as it is there comes up when it is told, and one press leads back', async (t) => {
+  const env = await scene(t)
+  const { page, away, back } = env
+  const { issue, shown, end } = await awaited(env)
+  await expect(away).toHaveCount(0)
+  end()
+  await expect(shown).toHaveAttribute('data-aibo-issue', issue.id)
+  await expect(page.getByText('세 가지로 나눴어요.').first()).toBeVisible()
+  await back.click()
+  await expect(away).toHaveCount(0)
+})
+
+test('V3 · whoever is writing by then finds it beside Aibo', async (t) => {
+  const env = await scene(t)
+  const { page, root, response, button, field, away, back } = env
+  const { issue, shown, end } = await awaited(env)
+  await response(root + '/documents', () => button('새 문서').click())
+  await expect(field('문서 제목')).toBeVisible({ timeout: 15_000 })
+  await field('문서 제목').fill('작업 노트')
+  await field('문서 제목').press('Enter')
+  await page.keyboard.insertText('쓰는 중')
+  end()
+  const link = page.locator('[data-result="issue"]')
+  await expect(link).toContainText('배포 점검')
+  await page.keyboard.insertText(' 그대로')
+  await expect(page.locator('.dp-page:visible')).toContainText('쓰는 중 그대로')
+  await expect(away).toHaveCount(0)
+  await expect(back).toHaveCount(0)
+  await link.click()
+  await expect(shown).toHaveAttribute('data-aibo-issue', issue.id)
+})
+
 test('V2 · writing in a document: the screen stays, and the line beside Aibo leads there', async (t) => {
   const { page, aibo, make, glass, row, root, response, button, field } = await scene(t)
   await response(root + '/documents', () => button('새 문서').click())

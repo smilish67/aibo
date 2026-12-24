@@ -52,7 +52,8 @@ type Saved = { id: string; restricted?: boolean; text?: string; links?: Assistan
 type On = {
   /** Something said that is only read here. */
   quiet: (line: Spoken) => void
-  show: (link: AssistantLink) => void
+  /** `awaited`: they had asked to see it as soon as it is there. */
+  show: (link: AssistantLink, awaited?: boolean) => void
   undo: (change: { id: string; text: string }) => void
   reading: (turn: string, frame: Reading) => void
   /** A question that needs no answer any more. */
@@ -159,7 +160,7 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
       // What is made for this phone may be laid down when its request is long over.
       else if (event.type === 'undo')
         (mine || makings.list().some((one) => one.mine)) && latest.current.undo(event)
-      else if (event.type === 'show') mine && latest.current.show(event.link)
+      else if (event.type === 'show') mine && latest.current.show(event.link, event.awaited)
     },
     [client, workspace.id, projectId, slot, begin, change, finish, makings, beside]
   )

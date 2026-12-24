@@ -390,9 +390,12 @@ export function App(props: ShellProps & { pc?: boolean }) {
   const reading = useReadRequests(props)
   const speech = useRef<Pick<Host, 'say'>['say']>(() => {})
   const voice = useVoice(props, root, slot, (text) => speech.current(text), notify)
+  // Whoever reads or types something finds what they were waiting for beside her words.
+  const free = () =>
+    place === 'aibo' && !pages.length && !document.documentElement.hasAttribute('data-typing')
   const talk = useTalk(props, slot, {
     quiet: voice.performance.say,
-    show,
+    show: (link, awaited) => (!awaited || free()) && show(link),
     reading: (turn, frame) => reading.receive(slot, turn, frame),
     answered: reading.settle,
     released: reading.finish,

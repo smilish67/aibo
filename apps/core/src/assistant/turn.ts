@@ -8,7 +8,7 @@ import type { Confided, Source } from './confided.ts'
 import type { HandTurn } from './hands.ts'
 import type { Handed } from './materials.ts'
 import type { Desk, Makings } from './makings.ts'
-import type { Emit, Feedback } from './progress.ts'
+import type { Emit, Feedback, Progress } from './progress.ts'
 import type { ReadSession } from './read-access.ts'
 import type { OpenTerminal } from './terminal.ts'
 import type { Change } from './undo.ts'
@@ -46,6 +46,8 @@ export type News = {
   trail?: Trail
   /** On a server: it rests on something private, so it is kept nowhere. These are its sources. */
   secret?: Source[]
+  /** What they had asked to see as soon as it is there. */
+  awaited?: Progress
   /** The person gets to hear it. */
   told?: () => void
 }

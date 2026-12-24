@@ -213,6 +213,7 @@ export function assistant({ terminal, patience }: Options = {}): Module {
           say.push(words)
           say.flush()
         } else playback.speak(sid, resolved, foregroundStream, voice !== language())
+        if (news.awaited) foregroundStream?.(news.awaited)
         news.told?.()
       } else if (news) fail(409, 'companion_unavailable')
       else {

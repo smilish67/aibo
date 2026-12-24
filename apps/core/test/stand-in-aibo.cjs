@@ -7,7 +7,7 @@ const wire = require(process.argv[2] === 'app-server' ? './stand-in-codex.cjs' :
 let last
 const say = (text) => wire.say((last = text))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-let tools, news, turn, left
+let tools, news, turn, left, opened
 // Where several conversations run at once, each has its own tools and its own stop.
 const mine = () => wire.current?.() ?? turn
 async function call(method, params, patience) {
@@ -195,7 +195,10 @@ async function play(steps, text) {
       if (all.some((result) => result.page?.includes('End your turn now'))) return say('…')
       say(JSON.stringify(all) + '\n')
     } else {
-      const result = await tool(name, value)
+      // The page it opened by itself. Nobody else knows what it is called.
+      const own = value?.page === 'last' ? { ...value, page: opened } : value
+      const result = await tool(name, own)
+      opened = /^page (\w+) /.exec(result.page)?.[1] ?? opened
       if (result.page?.includes('End your turn now')) return say('…')
       say(JSON.stringify(result) + '\n')
     }

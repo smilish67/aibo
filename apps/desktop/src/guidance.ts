@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AssistantLink } from '@aibo/protocol'
 import { hands } from './hands'
-import type { Spotlight } from './shared'
+import type { Lead, Spotlight } from './shared'
 
 type Spot = Extract<Spotlight, { type: 'aibo:spotlight' }>
-type Destination = AssistantLink | Spot
+type Destination = Lead | Spot
 
 // Labels can change between progress and the receipt. Match the actual route,
 // including the part of a document or report the user asked to see.
@@ -39,7 +39,7 @@ function destination(target: Destination) {
 const same = (a: Destination, b: Destination) =>
   JSON.stringify(destination(a)) === JSON.stringify(destination(b))
 
-function selector(link?: AssistantLink) {
+function selector(link?: Lead) {
   const stage = '.d-desk:not([hidden]) .d-surface:not([hidden]) '
   const attr = (name: string, id: string) => '[' + name + '="' + CSS.escape(id) + '"]'
   switch (link?.kind) {
@@ -62,7 +62,7 @@ function selector(link?: AssistantLink) {
   }
 }
 
-export function visibleDestination(link: AssistantLink) {
+export function visibleDestination(link: Lead) {
   const item = document.querySelector<HTMLElement>(selector(link))
   if (!item?.getClientRects().length) return
   switch (link.kind) {
@@ -87,7 +87,7 @@ export function visibleDestination(link: AssistantLink) {
   }
 }
 
-function highlight(link?: AssistantLink) {
+function highlight(link?: Lead) {
   const query = selector(link)
   let visible: HTMLElement | undefined
   const update = () => {
@@ -188,6 +188,11 @@ export function useAttention(cancelTab: (id: string) => void) {
     current.current = undefined
   }
   const follows = (id: string) => !document.hidden && current.current === id
+  function lead(id: string) {
+    interrupt()
+    current.current = document.hidden ? undefined : id
+    underWay.current = hands.composing()
+  }
   useEffect(() => {
     // Observe scroll gestures, not scroll events caused by revealing a card,
     // focusing a heading or appending a line to the conversation.
@@ -230,20 +235,25 @@ export function useAttention(cancelTab: (id: string) => void) {
     leading: () => current.current,
     /** Without the lead it changes nothing on screen, and only its answer is announced. */
     begin(id: string, leads = true, off = hands.off()) {
-      if (leads) {
-        interrupt()
-        current.current = document.hidden ? undefined : id
-        underWay.current = hands.composing()
-      }
+      if (leads) lead(id)
       if (turns.current.size >= 150) turns.current.delete(turns.current.keys().next().value!)
       turns.current.set(id, { off })
     },
-    /** `made` is what Aibo made of its own work, not what the person asked to see. */
-    progress(id: string, target: Destination, open: () => void, made?: boolean) {
+    /** `made` is what Aibo made of its own work, not what the person asked to see. What they had
+     * asked to see as soon as it is there comes with a request that has no lead. It takes it once,
+     * from nobody who is at something and from no other request. */
+    progress(
+      id: string,
+      target: Destination,
+      open: () => void,
+      { made, awaited }: { made?: boolean; awaited?: boolean } = {}
+    ) {
       const turn = turns.current.get(id)
       if (!turn) return
       turn.shown = target
-      if (!follows(id) || (made && !(turn.off && hands.off()))) return
+      const off = turn.off && hands.off()
+      if (awaited && off && !turns.current.has(current.current ?? '')) lead(id)
+      if (!follows(id) || (made && !off)) return
       if (!hands.held()) return move(id, turn, target, open)
       hands.whenFree(() => {
         if (follows(id) && turn.shown === target) move(id, turn, target, open)
@@ -256,7 +266,7 @@ export function useAttention(cancelTab: (id: string) => void) {
     },
     /** What an answer leads to. What the person asked to see and did not, because they had gone on
      * to something else by then, is part of it. */
-    withMissed(id: string, links: AssistantLink[] = []) {
+    withMissed(id: string, links: Lead[] = []) {
       const { shown, moved } = turns.current.get(id) ?? {}
       const missed = shown && 'kind' in shown && !(moved && same(moved, shown)) && shown
       return missed && !links.some((link) => same(link, missed)) ? [missed, ...links] : links

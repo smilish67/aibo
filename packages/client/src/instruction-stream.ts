@@ -35,10 +35,19 @@ export type InstructionProgress =
   /** Somebody answered it, here or on another device. */
   | { type: 'answered'; id: string }
   | { type: 'work'; step: WorkStep }
-  /** `made` came out of Aibo's work. Without it the person asked to see it. */
-  | { type: 'show'; link: AssistantLink; made?: true }
+  /** `made` came out of Aibo's work. Without it the person asked to see it, or with `awaited` asked to
+   * see it as soon as it is there. */
+  | { type: 'show'; link: AssistantLink; made?: true; awaited?: true }
   | { type: 'release' }
-  | { type: 'tab'; tabId: string; startShell?: true; session?: true; made?: true }
+  | {
+      type: 'tab'
+      tabId: string
+      title?: string
+      startShell?: true
+      session?: true
+      made?: true
+      awaited?: true
+    }
   /** A tab that came or moved on in the background. The person stays where they are. */
   | { type: 'tab'; tabId: string; quiet: true; url: string; title: string }
   /** One Aibo only read, and nobody looked at. */
@@ -121,7 +130,8 @@ export function frame(value: unknown): InstructionProgress {
       return {
         type: value.type,
         link: AssistantLink.parse(value.link),
-        ...('made' in value && value.made === true ? { made: true as const } : {})
+        ...('made' in value && value.made === true ? { made: true as const } : {}),
+        ...('awaited' in value && value.awaited === true ? { awaited: true as const } : {})
       }
     if (value.type === 'hand' && 'on' in value) {
       const { on, title, tabId } = value as Record<string, unknown>
@@ -149,9 +159,13 @@ export function frame(value: unknown): InstructionProgress {
       return {
         type: value.type,
         tabId: Id.parse(value.tabId),
+        ...('title' in value && typeof value.title === 'string'
+          ? { title: value.title.slice(0, 200) }
+          : {}),
         ...('startShell' in value && value.startShell === true ? { startShell: true as const } : {}),
         ...('session' in value && value.session === true ? { session: true as const } : {}),
-        ...('made' in value && value.made === true ? { made: true as const } : {})
+        ...('made' in value && value.made === true ? { made: true as const } : {}),
+        ...('awaited' in value && value.awaited === true ? { awaited: true as const } : {})
       }
     if (
       value.type === 'speak' &&

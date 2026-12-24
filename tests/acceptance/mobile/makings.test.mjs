@@ -440,6 +440,46 @@ test('it is told once when it is finished, and the link opens it', { timeout: 60
 })
 
 test(
+  'V3: what I want to see as soon as it is there opens by itself, unless I am reading something',
+  { timeout: 60000 },
+  async (t) => {
+    const it = await scene(t, {
+      '점검할 일 나눠 줘. 다 되면 보여 줘': begin('배포 점검', 'issues'),
+      '문서도 봐 줘. 다 되면 보여 줘': begin('문서 점검', 'issues')
+    })
+    const { aibo, button, tell, words, sheet, owner, project } = it
+    await owner.api(project + '/issues', 'POST', { title: '점검표 만들기' })
+    const issue = sheet.getByText('점검표 만들기').first()
+    /** Whoever makes it opens the issue before the last words. */
+    async function finish(title) {
+      const desk = await aibo.desk(title)
+      desk.use('open', { thing: 'DR-1' })
+      return () => aibo.desk(title).then((last) => last.done(title + '을 끝냈어요.'))
+    }
+    await tell('점검할 일 나눠 줘. 다 되면 보여 줘')
+    const first = await finish('배포 점검')
+    await expect(sheet).toHaveCount(0)
+    await first()
+    await expect(issue).toBeVisible()
+
+    await button('아이보').tap()
+    await expect(sheet).toHaveCount(0)
+    await tell('문서도 봐 줘. 다 되면 보여 줘')
+    const second = await finish('문서 점검')
+    await button('프로젝트').tap()
+    await expect(sheet).toHaveCount(1)
+    await second()
+    await expect(words).toContainText('문서 점검을 끝냈어요.')
+    await expect(issue).toHaveCount(0)
+    await words
+      .locator('.results')
+      .getByRole('button', { name: /점검표 만들기/ })
+      .tap()
+    await expect(issue).toBeVisible()
+  }
+)
+
+test(
   'what was finished in another project waits under “Today” and is told there',
   { timeout: 60000 },
   async (t) => {

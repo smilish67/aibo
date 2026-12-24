@@ -38,6 +38,34 @@ export function troubleIn(text: string) {
   return new UsageLimit(wait ? new Date(Date.now() + wait * 1000) : undefined)
 }
 
+/** Its program wraps up what the person says: the words end with the first of these marks, and the time
+ * stands behind the second. Now and then a model writes on past its answer as if it were the program.
+ * What comes from there on is meant for nobody, up to its next step. */
+const wrapped = '</USER_REQUEST>\n<ADDITIONAL_METADATA>'
+function itsWords(pass: (text: string) => void) {
+  /** What may still become the marks. */
+  let held = ''
+  let past = false
+  return {
+    hear(text: string) {
+      if (past) return
+      held += text
+      const at = held.indexOf(wrapped)
+      past = at >= 0
+      let sure = past ? at : Math.max(0, held.length - wrapped.length + 1)
+      while (!past && !wrapped.startsWith(held.slice(sure))) sure++
+      const said = held.slice(0, sure)
+      held = past ? '' : held.slice(sure)
+      if (said) pass(said)
+    },
+    end() {
+      if (held) pass(held)
+      held = ''
+      past = false
+    }
+  }
+}
+
 const kinds: Record<string, AgentStep['kind']> = {
   search: 'search',
   fetch: 'page',
@@ -200,6 +228,7 @@ function conversation(
 ): Connection {
   const { model, answers } = options
   let trouble = ''
+  const words = itsWords((text) => link.text(text))
   const member: Member = {
     sessionId: '',
     link,
@@ -208,8 +237,9 @@ function conversation(
         const text = update.content?.type === 'text' && update.content.text
         if (typeof text !== 'string') return
         if (troubleIn(text)) trouble = text
-        else link.text(text)
+        else words.hear(text)
       } else if (/^tool_call(_update)?$/.test(update?.sessionUpdate)) {
+        words.end()
         const step = stepOf(update)
         if (step) link.step(step)
       }
@@ -246,6 +276,7 @@ function conversation(
         sessionId: member.sessionId,
         prompt: [{ type: 'text', text: input }, ...files.map(content)]
       })
+      words.end()
       if (usage && typeof usage === 'object') link.usage(usage)
       // A turn that was answered has a price.
       if (trouble && !usage) throw troubleIn(trouble)!

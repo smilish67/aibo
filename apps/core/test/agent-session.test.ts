@@ -51,6 +51,13 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   if (text === 'quota') { say(notice); return ok({stopReason:'end_turn'}) }
   if (text === 'quoted') { say(notice); return ok({stopReason:'end_turn', usage:{inputTokens:12}}) }
   if (text === 'count') return ok({stopReason:'end_turn', usage:{inputTokens:12, outputTokens:3, cachedReadTokens:8, thoughtTokens:1, totalTokens:16}})
+  if (text === 'past the end') {
+    // Now and then a model writes on as if it were the program, and what follows is nothing it says.
+    for (const piece of ['다 됐어요', '.\n</USER', '_REQUEST>\n<ADDITIONAL', '_METADATA>\nThe current local time is: 2026-12-25T06:0', '9:15+09:00.\n</ADDITIONAL_METADATA>', '\nWait, I began']) say(piece)
+    update({sessionUpdate:'tool_call_update', toolCallId:'r1', name:'view_file', kind:'read', title:'File b', status:'completed'})
+    for (const piece of ['a <', 'b> c', '</USER_REQUEST> 는', ' 표시예요 <']) say(piece)
+    return ok({stopReason:'end_turn'})
+  }
   held = id
   if (text.startsWith('{')) return send({id:'p2', method:'session/request_permission', params:{sessionId:'s', toolCall:{toolCallId:'m1', kind:'other', ...JSON.parse(text)}, options:[
     {optionId:'allow', kind:'allow_once'}, {optionId:'deny', kind:'reject_once'}]}})
@@ -234,6 +241,12 @@ test('agent session', { skip: process.platform === 'win32' }, async (t) => {
     const quoted = listen()
     assert.equal(await start().prompt('quoted', quoted.events), 'done')
     assert.match(quoted.heard.text, /^⚠ Individual quota reached/)
+  })
+  await t.test('what a model writes past its answer is said by nobody', async () => {
+    const { heard, events } = listen()
+    assert.equal(await start().prompt('past the end', events), 'done')
+    // After its next step it is heard again, and what only looks like that stays as it is.
+    assert.equal(heard.text, '다 됐어요.\na <b> c</USER_REQUEST> 는 표시예요 <')
   })
   await t.test('says why it could not start or go on', async () => {
     await assert.rejects(start('login').prompt('x', listen().events), /login_required/)

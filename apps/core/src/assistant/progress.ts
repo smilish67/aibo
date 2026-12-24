@@ -28,10 +28,19 @@ export type Progress =
       /** To be read and not said aloud, because its moment is over or the voice speaks another language. */
       quiet?: true
     }
-  /** `made` came out of Aibo's work. Without it the person asked to see it. */
-  | { type: 'show'; link: AssistantLink; made?: true }
+  /** `made` came out of Aibo's work. Without it the person asked to see it, or with `awaited` asked to
+   * see it as soon as it is there. */
+  | { type: 'show'; link: AssistantLink; made?: true; awaited?: true }
   | { type: 'release' }
-  | { type: 'tab'; tabId: string; startShell?: true; session?: true; made?: true }
+  | {
+      type: 'tab'
+      tabId: string
+      title?: string
+      startShell?: true
+      session?: true
+      made?: true
+      awaited?: true
+    }
   /** A tab that came or moved on in the background. The person stays where they are. */
   | { type: 'tab'; tabId: string; quiet: true; url: string; title: string }
   /** One Aibo only read, and nobody looked at. */

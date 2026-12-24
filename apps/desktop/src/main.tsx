@@ -50,6 +50,7 @@ import {
   useEvents,
   useHost,
   type Host,
+  type Lead,
   type Section,
   type Route,
   type Spotlight
@@ -371,7 +372,8 @@ function Shell(props: ShellProps) {
       if (project || p) focus(project || p!, id)
     } else go(kind === 'thread' ? 'channels' : 'issues', id)
   }
-  function visit(link: AssistantLink, requestId?: string, areaId?: string) {
+  function visit(link: Lead, requestId?: string, areaId?: string) {
+    if (link.kind === 'tab') return spot(link, true)
     // What belongs to a project opens in one of its work areas, which may not be the one in front.
     const changeArea = areaId && 'projectId' in link && areaId !== areas.selected(link.projectId)
     const visible = !changeArea && visibleDestination(link)
@@ -439,7 +441,7 @@ function Shell(props: ShellProps) {
     })
   /** An answer is here. Where its conversation is not on the screen any more, the person hears of
    * it and decides when to go there. One that was cut in on before its first word says nothing. */
-  function arrived(id: string, project: string, area: string, text: string, links?: AssistantLink[]) {
+  function arrived(id: string, project: string, area: string, text: string, links?: Lead[]) {
     const turn = attention.answered(id)
     const here = project === speakingIn && area === areas.selected(project)
     if (!turn || !project || here || !/[\p{L}\p{N}]/u.test(text)) return
@@ -493,7 +495,7 @@ function Shell(props: ShellProps) {
     return () => window.removeEventListener('aibo:open', show)
   }, [])
   useEffect(() => {
-    const go = (e: Event) => navigation.current.visit((e as CustomEvent<AssistantLink>).detail)
+    const go = (e: Event) => navigation.current.visit((e as CustomEvent<Lead>).detail)
     window.addEventListener('aibo:visit', go)
     return () => window.removeEventListener('aibo:visit', go)
   }, [])
@@ -526,7 +528,7 @@ function Shell(props: ShellProps) {
           if (link.kind !== 'settings' && !visibleDestination(link)) navigation.current.keep(id)
           navigation.current.visit(link, id, area)
         }
-        attention.progress(id, event.link, show, event.made)
+        attention.progress(id, event.link, show, event)
       } else if (event.type === 'tab' && 'quiet' in event)
         window.dispatchEvent(
           new CustomEvent('aibo:quiet-tab', {
@@ -540,6 +542,7 @@ function Shell(props: ShellProps) {
         )
       else if (event.type === 'tab') {
         const tab = {
+          ...(event.title ? { kind: 'tab', label: event.title } : {}),
           type: 'aibo:spotlight',
           requestId: id,
           projectId,
@@ -553,7 +556,7 @@ function Shell(props: ShellProps) {
           navigation.current.keep(id)
           navigation.current.spot(tab, true)
         }
-        attention.progress(id, tab, show, event.made)
+        attention.progress(id, tab, show, event)
       }
     },
     attention.withMissed

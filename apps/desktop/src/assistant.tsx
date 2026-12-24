@@ -26,7 +26,7 @@ import {
 import { tr } from '@aibo/words'
 import { visibleDestination } from './guidance'
 import { inSight, inView } from './makings'
-import { failure, localReview, type RefChip, type Attempt } from './shared'
+import { failure, localReview, type Attempt, type Lead, type RefChip } from './shared'
 import { bounded, type Live, type Line } from './conversation'
 
 export type AskFrame = Extract<InstructionProgress, { type: 'ask' }>
@@ -42,7 +42,7 @@ export function useConversation(
   notify: (s: string) => void,
   selected: (project: string) => string,
   begin: (id: string, leads?: boolean, handsOff?: boolean) => void,
-  arrived: (id: string, project: string, area: string, text: string, links?: AssistantLink[]) => void,
+  arrived: (id: string, project: string, area: string, text: string, links?: Lead[]) => void,
   progress: (
     id: string,
     event: Exclude<InstructionProgress, { type: 'speak' | 'read-access' | Step }>,
@@ -50,7 +50,7 @@ export function useConversation(
     area: string
   ) => void,
   /** The links of an answer, with what this window knows of it. */
-  withMissed: (id: string, links?: AssistantLink[]) => AssistantLink[]
+  withMissed: (id: string, links?: Lead[]) => Lead[]
 ) {
   const { client, network, projectId, workspace } = props
   const access = useReadRequests(props)
@@ -109,7 +109,7 @@ export function useConversation(
     text: string,
     source: 'http' | 'ws',
     anchorId?: string,
-    links?: AssistantLink[],
+    links?: Lead[],
     requestId?: string
   ) {
     if (requestId) {

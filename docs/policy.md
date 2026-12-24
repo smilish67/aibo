@@ -48,7 +48,7 @@ Each line is a decision that can be tested. When the code does something else, t
 
 - **V1** What somebody asks to see comes up at once, whatever they are doing. If they are dragging something or in the middle of composing a letter, it waits until that is over.
 - **V2** What somebody asks to be made never takes the screen from them while they are at something: typing, pasting, dragging, scrolling, selecting, composing, with words at the cursor that are not saved yet, or with another window in front. It is announced where Aibo stands and waits there. If their hands are off, the screen goes there once.
-- **V3** What ends long after, was set for a time or comes from elsewhere never moves the screen. A reply of Aibo in a channel opens its thread only for who is in that channel with their hands off, and a page that needs somebody who is at something waits beside them.
+- **V3** What ends long after, was set for a time or comes from elsewhere never moves the screen. Only what somebody wanted to see as soon as it is there comes up once: when they are told that it is, with their hands off (V2). Otherwise it waits beside Aibo. A reply of Aibo in a channel opens its thread only for who is in that channel with their hands off, and a page that needs somebody who is at something waits beside them.
 - **V4** Whoever presses, types or scrolls takes the lead back. For that request it does not return, and what they had asked to see waits beside Aibo.
 - **V5** After Aibo moved the screen, one press leads back to where the person was: the tab, the place in it, what was selected and the cursor.
 
@@ -81,6 +81,7 @@ Each line is a decision that can be tested. When the code does something else, t
 - **H4** The person's hand comes first. When they press or type where Aibo works, it lets go.
 - **H5** Terminals, password managers, security windows and windows of an administrator are not touched.
 - **H6** A page that never finishes, asks endlessly or opens windows can't hold up Aibo or the app.
+- **H7** An `.html` file in the project folder opens as the page it is: on the canvas, in a tab and when Aibo looks at it. Its address works only on this PC, can't be guessed and leads to nothing that is hidden or lies outside the folder. When its files change it loads anew, but not under the hands of somebody who is using it. Aibo tries it out in a copy of its own, and what it enters there never turns up in front of the person.
 
 ## M · Memory
 

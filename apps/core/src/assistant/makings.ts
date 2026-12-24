@@ -72,6 +72,8 @@ export type Desk = {
   words: string
   /** The id for the first thing that is laid down, as long as nothing lies there. */
   vacant: () => string | undefined
+  /** That thing by its name, before it is there. */
+  itself: (name: string) => AssistantLink | undefined
   /** Everything that is done for one request is taken back together. */
   undoable: Running['undoable']
   /** The person watches it being written. */
@@ -101,6 +103,8 @@ type Job = Omit<Making, 'mine' | 'news' | 'since'> & {
   untold?: true
   /** Questions to the person that wait, and what it has in hand. */
   open: Map<string, Progress>
+  /** What they had asked to see as soon as it is there. */
+  awaited?: Progress
   /** How much of the talk it has heard. */
   heard: number
   /** Only what the latest turn says counts. */
@@ -250,6 +254,7 @@ export function installMakings(ctx: Context, parts: Parts) {
     const current = () => jobs.get(job.id) === job && job.turns === turn
     Object.assign(job, { state: 'working', doing: undefined, over: undefined, news: undefined })
     delete job.stopped
+    delete job.awaited
     show(job)
     const watched = looking.begin(
       scope,
@@ -273,6 +278,10 @@ export function installMakings(ctx: Context, parts: Parts) {
       kind: job.kind,
       words: input.text,
       vacant: () => (job.card ? undefined : job.id),
+      itself: (name) =>
+        job.place && !job.card && plain(name) === plain(job.title)
+          ? { kind: 'board', projectId: p, id: job.id, label: job.title }
+          : undefined,
       undoable: job.undoable,
       write: {
         begin({ kind, title }) {
@@ -331,6 +340,10 @@ export function installMakings(ctx: Context, parts: Parts) {
       job.doing = done ? undefined : label
       return show(job)
     }
+    if ((frame.type === 'show' || (frame.type === 'tab' && !('quiet' in frame))) && !frame.made) {
+      job.awaited = { ...frame, awaited: true }
+      return
+    }
     if (frame.type === 'show') {
       const { link } = frame
       if (job.card || (link.kind !== 'board' && link.kind !== 'document')) return
@@ -358,11 +371,20 @@ export function installMakings(ctx: Context, parts: Parts) {
     job.state = stopped ? 'stopped' : failed ? 'failed' : 'done'
     if (link) latest(conversation, link)
     if (!stopped) {
-      job.links = answer.links
-      if (worded(answer.text)) {
-        job.news = { plain: answer, links: answer.links, aloud, trail, secret }
+      const idOf = (link: AssistantLink) => ('id' in link && link.id) || link.label
+      const target = job.awaited?.type === 'show' ? job.awaited.link : undefined
+      // What it wanted to make under this name may not have come about.
+      const gone = target && idOf(target) === job.id && !job.card
+      const awaited = failed || gone ? undefined : job.awaited
+      const links = [...(answer.links ?? [])]
+      // If they are at something by then, a button leads there.
+      if (awaited && target && !links.some((one) => idOf(one) === idOf(target))) links.unshift(target)
+      job.links = links
+      const words = worded(answer.text)
+      if (words || awaited) {
+        job.news = { plain: { ...answer, links }, links, aloud, trail, secret, awaited }
         spread(job)
-        if (!secret) void letter(a, 'aibo/' + p, 'making-' + job.id, answer.text)
+        if (words && !secret) void letter(a, 'aibo/' + p, 'making-' + job.id, answer.text)
       } else companion.note(conversation, `You finished “${job.title}”.`)
     }
     show(job)

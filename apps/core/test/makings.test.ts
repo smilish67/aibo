@@ -169,6 +169,43 @@ test('whoever talks says nothing twice after looking something up', async (t) =>
   assert.deepEqual([its.status, its.say], [found.status, undefined])
 })
 
+test('V3: what they wanted to see as soon as it is there comes up when they hear of it', async (t) => {
+  const { make, seen, news, cards, owner, project } = await room(t)
+  const issue = await owner.api(project + '/issues', 'POST', { title: '배포 준비' })
+  const theirs = (frame: { type: string }) => frame.type === 'show' || frame.type === 'tab'
+  const open = (thing: string): Steps => [['quiet', ['open', { thing }]]]
+  await make('할 일', [...open('DR-1'), ['say', '나눠 뒀어요.']], 'issues')
+  await seen.making('할 일', ({ news }) => news)
+  // The screen has not been touched while it was at work.
+  assert.deepEqual(seen.frames.filter(theirs), [])
+  const { frames, result } = await news()
+  const [shown, ...others] = frames.filter(theirs)
+  assert.deepEqual([shown.link.kind, shown.link.id, shown.awaited], ['issue', issue.id, true])
+  assert.equal(others.length, 0)
+  // Whoever is at something by then finds it beside Aibo.
+  assert.deepEqual(
+    result.links.map(({ id }: { id: string }) => id),
+    [issue.id]
+  )
+
+  // What it makes itself goes by its name, whether it is there already or not. Nothing more needs to
+  // be said.
+  await make('안내문', [...page('안내문', '세 시'), ...open('안내문'), ['say', '…']])
+  await seen.making('안내문', ({ news }) => news)
+  const late = (await news()).frames.find(theirs)
+  await make('순서', [...open('순서'), ...page('순서', '하나'), ['say', '…']])
+  await seen.making('순서', ({ news }) => news)
+  const early = (await news()).frames.find(theirs)
+  const [notice, order] = await cards()
+  assert.deepEqual([late.link.kind, late.link.id, late.awaited], ['document', notice.id, true])
+  assert.deepEqual([early.link.kind, early.link.id, early.awaited], ['board', order.id, true])
+
+  // Nobody waits any more for what did not come about.
+  await make('약도', [...open('약도'), ['say', '주소가 없어요.']])
+  await seen.making('약도', ({ news }) => news)
+  assert.deepEqual((await news()).frames.filter(theirs), [])
+})
+
 test('L9: it is seen as a sketch first, which is nowhere but in front of the user', async (t) => {
   const { ask, make, seen, cards, owner, project } = await room(t)
   const { text } = await make(
@@ -569,13 +606,13 @@ test('whoever talks begins things, and whoever makes them has the tools for it',
   await make('목록', [['tools', 0]], 'other')
   await seen.making('목록', (making) => making.news)
   const { tools: makes } = JSON.parse((await news()).result.text)
-  for (const name of ['make', 'tell', 'stop', 'open', 'take_back'])
+  for (const name of ['make', 'tell', 'stop', 'take_back'])
     assert.deepEqual([talks.includes(name), makes.includes(name)], [true, false], name)
   for (const name of ['edit_view'])
     assert.deepEqual([talks.includes(name), makes.includes(name)], [false, true], name)
   // These are written out, so that they can be watched.
   for (const name of ['write_document', 'make_view'])
     assert.ok(!talks.includes(name) && !makes.includes(name), name)
-  for (const name of ['find', 'read', 'write_issues', 'edit_document', 'ask', 'remember'])
+  for (const name of ['find', 'read', 'open', 'write_issues', 'edit_document', 'ask', 'remember'])
     assert.ok(talks.includes(name) && makes.includes(name), name)
 })

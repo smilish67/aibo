@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   CircleDot,
   FileText,
   FolderClosed,
@@ -9,9 +10,9 @@ import {
   Settings2,
   SquareTerminal
 } from 'lucide-react'
-import type { AssistantLink } from '@aibo/protocol'
+import type { Lead } from './shared'
 
-const icons: Partial<Record<AssistantLink['kind'], typeof FileText>> = {
+const icons: Partial<Record<Lead['kind'], typeof FileText>> = {
   issue: CircleDot,
   channel: Hash,
   thread: MessageSquare,
@@ -19,9 +20,10 @@ const icons: Partial<Record<AssistantLink['kind'], typeof FileText>> = {
   report: Newspaper,
   project: FolderClosed,
   area: SquareTerminal,
-  settings: Settings2
+  settings: Settings2,
+  tab: AppWindow
 }
-export function LinkIcon({ kind }: { kind: AssistantLink['kind'] }) {
+export function LinkIcon({ kind }: { kind: Lead['kind'] }) {
   const Icon = icons[kind] ?? LayoutGrid
   return <Icon aria-hidden="true" />
 }

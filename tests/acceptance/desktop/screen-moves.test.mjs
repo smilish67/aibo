@@ -149,6 +149,31 @@ test('V4 · whoever goes on writing after asking keeps the screen, also when let
   await intact('이어서')
 })
 
+test('V4 · a tab waits beside Aibo like anything else that was asked for', async (t) => {
+  let answer
+  const looked = new Promise((resolve) => (answer = resolve))
+  const shell = { id: randomUUID(), kind: 'terminal', title: '서버 창', resourceId: randomUUID() }
+  const [open, done] = see(shell.id)
+  const env = await scene(t, [() => looked.then(() => open), done])
+  const { page, api, root, say, answered, link, back, tab } = env
+  const space = await api(root + '/tabs')
+  await api(root + '/tabs', { ...space, tabs: [...space.tabs, shell] }, 'PUT')
+  await page.reload()
+  await expect(tab('서버 창')).toBeVisible()
+  const { intact } = await writing(env)
+  const request = say('서버 창 보여 줘')
+  await expect(page.getByRole('status', { name: '생각하고 있어요' })).toBeVisible()
+  await page.keyboard.insertText('이어서')
+  answer()
+  await answered(request)
+  await expect(link).toHaveText('서버 창')
+  await expect(tab('서버 창')).toHaveAttribute('aria-selected', 'false')
+  await expect(back).toHaveCount(0)
+  await intact('이어서')
+  await link.click()
+  await expect(tab('서버 창')).toHaveAttribute('aria-selected', 'true')
+})
+
 test('V4 · whoever goes on in a web page after asking keeps the screen', async (t) => {
   let answer
   const looked = new Promise((resolve) => (answer = resolve))

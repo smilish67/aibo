@@ -164,6 +164,24 @@ test(
       assert.deepEqual(pc.of('page.drop').at(-1)?.keys, [p + '/' + id])
       assert.deepEqual(await tabs(), before)
     })
+    await t.test('an address the person names is read like any other thing of theirs', async () => {
+      const before = await tabs()
+      const { said, asked } = await ask([
+        ['read', { things: ['https://news.example/', 'http://localhost:5173/'] }],
+        ['read', { things: ['https://gone.example/'] }]
+      ])
+      assert.deepEqual(asked, [])
+      assert.match(said[0].page, /=== https:\/\/news\.example\/ ===[^]*첫 기사[^]*button 삭제/)
+      assert.deepEqual(
+        [said[1].status, said[1].page?.match(/did not load/)?.[0]],
+        ['refused', 'did not load']
+      )
+      assert.deepEqual(await tabs(), before)
+      // The site knows them, so they are asked, as with any other hand on it.
+      const shop = ['read', { things: ['https://shop.example/cart'] }] as [string, unknown]
+      const no = await ask([shop], [[may('shop.example'), 'no']])
+      assert.match(no.said[0].page, /does not want you to act on shop\.example/)
+    })
     /** Opens a page for good, as the person does. */
     async function visit(url: string) {
       const space = await tabs()

@@ -25,6 +25,7 @@ import {
   screenPart,
   talkPart,
   viewPart,
+  webPart,
   type Part
 } from './pages.ts'
 import { candidates, channelsOf, plain, thingsBy, type Thing } from './things.ts'
@@ -79,8 +80,8 @@ export const lookTools = ({ ctx }: Shared) => ({
     looks: true,
     doing: word('Reading'),
     about: ({ things }) => things.join(', '),
-    description:
-      'Read up to 8 things of the app at once, each whole: an issue with its comments, files and sub-issues, a document, a view, a conversation, a file of any kind with pictures and PDF. Name each the way the user would: DR-3, #design, a title, a file name or path, an id. Or project (how it is set up), canvas (every card with id, place and size), screen (what the user looks at). Name everything you need in one call. Nobody notices that you read.',
+    description: ({ pages }) =>
+      `Read up to 8 things of the app at once, each whole: an issue with its comments, files and sub-issues, a document, a view, a conversation, a file of any kind with pictures and PDF. Name each the way the user would: DR-3, #design, a title, a file name or path, an id. ${pages ? 'A web address they give you is read in their browser, which gets to places that your own tools can’t. ' : ''}Or project (how it is set up), canvas (every card with id, place and size), screen (what the user looks at). Name everything you need in one call. Nobody notices that you read.`,
     args: z.strictObject({
       things: z.array(z.string().trim().min(1).max(1000)).min(1).max(8),
       from: z
@@ -272,6 +273,10 @@ async function read(
           ? await own[word](ctx, run, Number(from ?? 0))
           : nothing(ref, 'Open or create a project first.')
       )
+      continue
+    }
+    if (/^https?:\/\//i.test(ref)) {
+      wanted.push(await webPart(run, ref, Number(from ?? 0)))
       continue
     }
     const found = (await branchPart(ctx, run, ref, Number(from ?? 0))) ?? (await meant(ctx, run, ref))
