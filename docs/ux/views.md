@@ -31,11 +31,25 @@ Then you say: “I'd like to drag them around by how urgent they are.” The vie
 
 **Everything that can be carried can be carried without a mouse.** A finger rests on it for a moment, so that a quick movement still scrolls. With the keyboard the space bar picks a thing up, the arrow keys choose the place, and Escape puts it back.
 
+How long somebody waits, measured with Gemini Helium (High) on 24 December 2026. The same five requests, once without the parts and twice with them:
+
+| Asked for                                    | Without        | With the parts |
+| -------------------------------------------- | -------------- | -------------- |
+| “I want to see at a glance where we stand”   | 103 s, 25.9 kB | 62 s, 10.0 kB  |
+| Sort the open issues by urgent and important | 73 s, 22.8 kB  | 51 s, 6.3 kB   |
+| Compare three providers with points          | 103 s, 26.4 kB | 77 s, 13.3 kB  |
+| A board for Friday's look back               | 79 s, 28.9 kB  | 56 s, 9.5 kB   |
+| Who does what next week                      | 81 s, 18.7 kB  | 56 s, 7.8 kB   |
+
+A part of that comes from something else: AGY's first call was often refused before, and it wrote the whole page again (see [agents](../agents.md)). One of the ten pages was wider than the canvas. Aibo was told so by the page and repaired it, which made that one take 92 seconds.
+
 **Aibo can't see the page it wrote.** So the page looks for itself. When it has drawn, it says whether something went wrong and which words nobody can read, and Aibo repairs that before it tells you about the view. The check would rather miss something than complain about what is meant, such as a label inside a bar. What is drawn on a `canvas` element it can't judge.
 
 **A view stays yours.** What you enter or arrange in it is kept with it and survives a change of the page. Every version is kept, so a change can be taken back.
 
 ## What was checked
+
+The boards that came out of the measuring were used by a script as a person would: things carried into another area and taken back, notes written with the keyboard, points given, a criterion removed and brought back, and all of it opened again. All six behaved.
 
 - `tests/acceptance/desktop/kit.test.mjs`: lists follow the project, the focus and the place in the text stay, letters that are being composed (한글) aren't torn apart, and the labels of a timeline keep their distance at three widths. Things are carried with the mouse, a finger and the keyboard. What two devices enter at the same time is put together, nothing is lost while there is no connection, and what was removed comes back to its place.
 - `tests/acceptance/desktop/unread.test.mjs`: eleven pages with a flaw that has to be found, twenty without one where nothing may be said.

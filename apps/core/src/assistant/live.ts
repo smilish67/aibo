@@ -159,7 +159,10 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       tools: { url: `http://${host}:${port}/api/companion/tools`, token: token.toString('base64url') },
       instructions: [
         `You are ${who?.name || 'Aibo'}.`,
-        who?.persona_prompt && scrub(who.persona_prompt),
+        // Nobody described it, and it still has to be the same one from one answer to the next.
+        who?.persona_prompt
+          ? scrub(who.persona_prompt)
+          : 'You are calm, warm and to the point. You always speak politely, also to somebody who speaks casually.',
         !called && speakingRules(voice.language, language()),
         ...rules(skillIndex(skills), {
           own: ways[engine.agent].own,
