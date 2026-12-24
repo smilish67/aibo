@@ -100,6 +100,10 @@ const obstacles: Record<Obstacle['code'], (o: Obstacle) => string> = {
     `Nothing was brought in. The folder of the project is on ${branch ? 'the branch ' + branch : 'no branch'} now, and this work began on another one. Ask the user where it belongs.`,
   merge_failed: () =>
     'Nothing was brought in, Git could not do it. Look at the folder of the project with git status. Something may be going on there.',
+  merge_held: () =>
+    'Nothing was changed. Another program is using these files, so Git could not write them. Tell the user to close it, then try again.',
+  merge_half: () =>
+    'Git stopped halfway and these files could not be put back, so the folder of the project is half changed. Tell the user, and look at it with git status before doing anything else there.',
   merge_gone: () => 'It is not in the project any more.'
 }
 /** Setting up Git is no step for a folder the person brought along, unless they say so. */

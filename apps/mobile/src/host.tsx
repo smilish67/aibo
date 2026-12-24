@@ -145,6 +145,8 @@ const words: Record<string, string> = {
   merge_in_the_way: tr('You have changes in these files that are not committed.'),
   merge_other_branch: tr('The project folder is on another branch now.'),
   merge_failed: tr("The work couldn't be brought in."),
+  merge_held: tr('Another program is using these files. Close it and try again.'),
+  merge_half: tr('The project is left half changed. Check these files.'),
   merge_gone: tr('The work is not in the project any more.')
 }
 const numbers: Record<number, string> = {
@@ -158,6 +160,9 @@ const numbers: Record<number, string> = {
 }
 export function failure(error: unknown) {
   if (!(error instanceof RequestError)) return tr('Not connected to your PC.')
+  const files = error.details.files
+  if ((error.code === 'merge_held' || error.code === 'merge_half') && Array.isArray(files))
+    return words[error.code] + ' (' + files.slice(0, 3).join(', ') + ')'
   return words[error.code] ?? numbers[error.status] ?? tr("That didn't work. Please try again.")
 }
 export const updated = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) })

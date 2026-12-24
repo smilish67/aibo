@@ -228,7 +228,7 @@ test('whatever stands in the way is named, and nothing has changed', async (t) =
   await commit(copy.root, { 'a.txt': 'mine and two\n', '새 화면/c.txt': 'both\n' }, 'both')
   assert.equal((await bring())?.behind, 0)
   await put(folder, { 'a.txt': 'going on\n' })
-  await unchanged(() => takeOut(home, copy, id), 'merge_in_the_way')
+  await unchanged(() => takeOut(home, copy, id), 'merge_in_the_way', 'a.txt')
 })
 
 test('a copy leaves the disk and comes back as it was', async (t) => {
@@ -602,3 +602,95 @@ test('C2: what was already pushed is taken out by a commit, so that a pull does 
   assert.equal((await bringIn(home, copy, 'Two again'))?.files.length, 1)
   assert.equal(await text(folder, 'a.txt'), 'two\n')
 })
+
+// A folder that nobody may write in stands for a file that a program holds. Windows has no such folder.
+const locked = { skip: process.platform === 'win32' || process.getuid?.() === 0 }
+const many = Object.fromEntries(
+  Array.from({ length: 500 }, (_, i) => ['made/' + 'long-name-'.repeat(8) + i, i + '\n'])
+)
+for (const how of ['brought in', 'taken out by cutting back', 'taken out by a commit'])
+  test(`L6: work is ${how} whole or not at all when a file cannot be replaced`, locked, async (t) => {
+    const { home, folder, git, put, commit, there, make } = await project(t, {
+      'apps/a.txt': 'one\n',
+      'apps/:odd [1].txt': 'one\n',
+      'apps/「말」 "q".txt': 'one\n',
+      'apps/locked/b.txt': 'one\n',
+      'apps/gone.txt': 'gone\n',
+      'mine.txt': 'old\n'
+    })
+    const inner = { ...home, folder: join(folder, 'apps') }
+    const { copy } = await makeCopy(join(folder, '..'), inner, id)
+    git(copy.root, 'rm', '-q', 'apps/gone.txt')
+    await commit(copy.root, {
+      ...many,
+      'apps/a.txt': 'two\n',
+      'apps/:odd [1].txt': 'two\n',
+      ...(process.platform === 'win32' ? {} : { 'apps/「말」 "q".txt': 'two\n' }),
+      'apps/locked/b.txt': 'two\n',
+      'apps/new/deep/c.txt': 'c\n'
+    })
+    if (how !== 'brought in') await bringIn(inner, copy, 'Two')
+    if (how === 'taken out by a commit') await commit(folder, { 'later.txt': '' })
+    await put(folder, { 'mine.txt': 'being written\n' })
+    const around = () => [
+      git(folder, 'rev-parse', 'HEAD'),
+      git(folder, 'status', '--porcelain', '--untracked-files=all')
+    ]
+    const before = around()
+    const made = await there(join(folder, 'made'))
+    const shut = join(folder, 'apps/locked')
+    await chmod(shut, 0o500)
+    const step = () => (how === 'brought in' ? bringIn(inner, copy, 'Two') : takeOut(inner, copy, id))
+    await assert
+      .rejects(step(), stops('merge_held', 'apps/locked/b.txt'))
+      .finally(() => chmod(shut, 0o700))
+    assert.deepEqual(around(), before)
+    assert.equal(await there(join(folder, 'made')), made)
+    await step()
+    assert.equal(git(folder, 'status', '--porcelain'), 'M mine.txt'.padStart(11))
+  })
+
+test('L6: when what Git wrote cannot be put back either, that is said', locked, async (t) => {
+  const { home, folder, git, commit, make } = await project(t, {
+    'a.txt': 'one\n',
+    'locked/b.txt': 'one\n',
+    '.gitattributes': 'a.txt filter=once\n'
+  })
+  const { copy } = await make()
+  await commit(copy.root, { 'a.txt': 'two\n', 'locked/b.txt': 'two\n' })
+  // Writes the file a first time and not a second.
+  const flag = join(folder, '.git', 'written')
+  git(folder, 'config', 'filter.once.smudge', `test ! -e '${flag}' && touch '${flag}' && cat`)
+  git(folder, 'config', 'filter.once.clean', 'cat')
+  git(folder, 'config', 'filter.once.required', 'true')
+  const shut = join(folder, 'locked')
+  await chmod(shut, 0o500)
+  await assert
+    .rejects(bringIn(home, copy, 'Two'), stops('merge_half', 'a.txt'))
+    .finally(() => chmod(shut, 0o700))
+})
+
+test(
+  'L6: a file that a program on Windows holds keeps all of the work out',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const { home, folder, commit, text, state, make } = await project(t, {
+      'a.txt': 'one\n',
+      'z.txt': 'one\n'
+    })
+    const { copy } = await make()
+    await commit(copy.root, { 'a.txt': 'two\n', 'z.txt': 'two\n', 'new.txt': 'n\n' })
+    const script = "$f=[IO.File]::Open($env:HELD,'Open','Read','None'); 'held'; [Console]::ReadLine()"
+    const program = spawn('powershell.exe', ['-NoProfile', '-Command', script], {
+      env: { ...process.env, HELD: join(folder, 'z.txt') }
+    })
+    await once(program.stdout, 'data')
+    const before = state()
+    await assert.rejects(bringIn(home, copy, 'Two'), stops('merge_held', 'z.txt')).finally(async () => {
+      program.stdin.end('\n')
+      await once(program, 'exit')
+    })
+    assert.deepEqual(state(), before)
+    assert.equal(await text(folder, 'a.txt'), 'one\n')
+  }
+)

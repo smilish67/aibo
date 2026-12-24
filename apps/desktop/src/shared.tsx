@@ -120,9 +120,14 @@ export function failure(e: unknown) {
       merge_in_the_way: tr('You have changes in these files that are not committed.'),
       merge_other_branch: tr('The project folder is on another branch now.'),
       merge_failed: tr("The work couldn't be brought in."),
+      merge_held: tr('Another program is using these files. Close it and try again.'),
+      merge_half: tr('The project is left half changed. Check these files.'),
       merge_gone: tr('The work is not in the project any more.'),
       duplicate_prefix: tr('Choose another project key.')
     }
+    const files = e.details.files
+    if ((e.code === 'merge_held' || e.code === 'merge_half') && Array.isArray(files))
+      return known[e.code] + ' (' + files.slice(0, 3).join(', ') + ')'
     return (
       known[e.code] ??
       (
