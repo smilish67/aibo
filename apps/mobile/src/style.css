@@ -1432,7 +1432,7 @@ details:not([open]) > summary svg {
   display: flex;
   gap: 3px;
   padding: 3px;
-  border-radius: 22px;
+  border-radius: 25px;
   background: var(--fill);
 }
 .pick button {
@@ -1441,9 +1441,9 @@ details:not([open]) > summary svg {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 7px;
-  border-radius: 19px;
+  border-radius: 22px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -2177,6 +2177,9 @@ details:not([open]) > summary svg {
   min-height: 44px;
   font-size: 13px;
   color: var(--muted);
+}
+.settings > p.fine {
+  justify-items: start;
 }
 [role='switch'] {
   -webkit-appearance: none;
