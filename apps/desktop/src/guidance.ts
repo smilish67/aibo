@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AssistantLink } from '@aibo/protocol'
+import { hands } from './hands'
 import type { Spotlight } from './shared'
 
 type Spot = Extract<Spotlight, { type: 'aibo:spotlight' }>
@@ -126,18 +127,30 @@ function highlight(link?: AssistantLink) {
   }
 }
 
+type Turn = {
+  shown?: Destination
+  moved?: Destination
+  /** Nobody was at anything when this was asked for. */
+  off: boolean
+}
+
 // Only the latest local turn can steer, and only as long as the person leaves the lead to it. What
 // it would have shown to somebody who went on to something else is kept for them.
 export function useAttention(cancelTab: (id: string) => void) {
   const current = useRef<string | undefined>(undefined)
   const active = useRef<ReturnType<typeof highlight> | undefined>(undefined)
-  const turns = useRef(new Map<string, { shown?: Destination }>())
+  const turns = useRef(new Map<string, Turn>())
+  /** The letter that was being composed when the request with the lead was made. */
+  const underWay = useRef<number | undefined>(undefined)
   function stop(keepGuide = false) {
     active.current?.(keepGuide)
     active.current = undefined
     if (!keepGuide && current.current) window.dispatchEvent(new Event('aibo:cancel-guide'))
   }
   function interrupt(event?: Event) {
+    // Finishing the letter that was begun before the request is nothing new.
+    const unfinished = underWay.current && underWay.current === hands.composing()
+    if (unfinished && ['keydown', 'input'].includes(event?.type ?? '')) return
     // An answer to this turn's own access prompt continues its work.
     // A click in a different turn, any editing or a navigation still wins.
     if (current.current && event?.target instanceof Element) {
@@ -189,28 +202,41 @@ export function useAttention(cancelTab: (id: string) => void) {
       window.removeEventListener('pagehide', interrupt)
     }
   }, [])
+  function move(id: string, turn: Turn, target: Destination, open: () => void) {
+    const same =
+      turn.moved && JSON.stringify(destination(turn.moved)) === JSON.stringify(destination(target))
+    if (same && active.current) return
+    turn.moved = target
+    stop()
+    if (!same) open()
+    active.current = highlight('kind' in target ? target : undefined)
+    // A letter or a drag can last longer than the answer. Nothing is left to mark then.
+    if (!turns.current.has(id)) stop(true)
+  }
   return {
     follows,
+    /** The request that may still move the screen. */
+    leading: () => current.current,
     /** Without the lead it changes nothing on screen, and only its answer is announced. */
-    begin(id: string, leads = true) {
+    begin(id: string, leads = true, off = hands.off()) {
       if (leads) {
         interrupt()
         current.current = document.hidden ? undefined : id
+        underWay.current = hands.composing()
       }
       if (turns.current.size >= 150) turns.current.delete(turns.current.keys().next().value!)
-      turns.current.set(id, {})
+      turns.current.set(id, { off })
     },
-    progress(id: string, target: Destination, open: () => void) {
+    /** `made` is what Aibo made of its own work, not what the person asked to see. */
+    progress(id: string, target: Destination, open: () => void, made?: boolean) {
       const turn = turns.current.get(id)
       if (!turn) return
-      const { shown } = turn
       turn.shown = target
-      if (!follows(id)) return
-      const same = shown && JSON.stringify(destination(shown)) === JSON.stringify(destination(target))
-      if (same && active.current) return
-      stop()
-      if (!same) open()
-      active.current = highlight('kind' in target ? target : undefined)
+      if (!follows(id) || (made && !(turn.off && hands.off()))) return
+      if (!hands.held()) return move(id, turn, target, open)
+      hands.whenFree(() => {
+        if (follows(id) && turn.shown === target) move(id, turn, target, open)
+      })
     },
     /** The work is over. What points at its last place fades by itself, also when the place is
      * still loading. */

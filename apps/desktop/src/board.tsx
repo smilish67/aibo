@@ -21,6 +21,7 @@ import { Documents, flushDocuments } from './documents/workspace'
 import { scopePath } from './areas'
 import { carried, dropped, sizes, type Carried, type Place } from './carry'
 import { useSessions } from './sessions'
+import { hands } from './hands'
 import { useEntered, Windows } from './windows'
 import type { DocumentTarget } from './links'
 import { isView, LargeView, useViews, viewAddress } from './views'
@@ -295,6 +296,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       // This button submits a turn directly. Its retry keeps these ids on
       // the original message, never on the next unrelated question.
       forgetRefs(p, areaId, new Set(event.blockIds))
+      hands.finished()
       void ask(
         p,
         event.prompt || tr('Go over the selected material together and sum up what matters.'),

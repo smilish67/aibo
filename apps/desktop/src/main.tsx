@@ -56,6 +56,7 @@ import { useConversation, createDraftStore } from './assistant'
 import { Assistant } from './stage'
 import { channelFragment, consumeLink, replaceLink, type DocumentTarget } from './links'
 import { Desk, type Reopened } from './desk'
+import { useWayBack } from './way-back'
 import { ProjectMark, SessionList, SessionStore, type Session } from './sessions'
 import { getProjectHome } from './documents/preferences'
 import { Global, useInbox } from './global'
@@ -113,6 +114,20 @@ function Shell(props: ShellProps) {
   const root = workspacePath(workspace.id)
   const [route, navigate] = useState<Route>()
   const [subjectProject, setSubjectProject] = useState<string>()
+  const way = useWayBack<{ route?: Route; project: string | null; area: string; subject?: string }>(
+    (where) => {
+      waitForProject(undefined)
+      openReport(undefined)
+      direct(undefined)
+      replaceLink()
+      if (where.project) {
+        selectProject(where.project)
+        areas.choose(where.project, where.area)
+      }
+      setSubjectProject(where.subject)
+      navigate(where.route)
+    }
+  )
   // Global views can show another project's issue or room. The assistant follows
   // that item, while Escape still returns to the originating desk and its draft.
   const speakingIn =
@@ -404,6 +419,14 @@ function Shell(props: ShellProps) {
         break
     }
   }
+  /** Right before Aibo moves the screen. */
+  const keep = (request: string) =>
+    way.keep(request, {
+      route,
+      project: p,
+      area: p ? areas.selected(p) : 'main',
+      subject: subjectProject
+    })
   /** An answer is here. Where its conversation is not on the screen any more, the person hears of
    * it and decides when to go there. One that was cut in on before its first word says nothing. */
   function arrived(id: string, project: string, area: string, text: string) {
@@ -421,6 +444,7 @@ function Shell(props: ShellProps) {
       text,
       label: shown ? tr('See result') : tr('Open work area'),
       action: () => {
+        way.drop()
         areas.choose(project, area)
         back(project)
         readThere(client, scopeKey(project, area), text)
@@ -465,13 +489,16 @@ function Shell(props: ShellProps) {
   }, [])
   // Stream callbacks outlive the render that submitted the question. Read the
   // current project and return route especially after an earlier tool moved us.
-  const navigation = useRef({ visit, spot, arrived })
-  navigation.current = { visit, spot, arrived }
+  const navigation = useRef({ visit, spot, arrived, keep, drop: way.drop })
+  navigation.current = { visit, spot, arrived, keep, drop: way.drop }
   const chat = useConversation(
     props,
     notify,
     areas.selected,
-    attention.begin,
+    (id, leads = true, handsOff) => {
+      if (leads) navigation.current.drop()
+      attention.begin(id, leads, handsOff)
+    },
     (...answer) => navigation.current.arrived(...answer),
     (id, event, projectId, areaId) => {
       if (event.type === 'release') attention.release(id)
@@ -483,7 +510,13 @@ function Shell(props: ShellProps) {
       else if (event.type === 'show') {
         const area =
           event.link.kind === 'report' && event.link.projectId === projectId ? areaId : undefined
-        attention.progress(id, event.link, () => navigation.current.visit(event.link, id, area))
+        const show = () => {
+          const { link } = event
+          // Settings are a dialog, which closes back to where it was opened.
+          if (link.kind !== 'settings' && !visibleDestination(link)) navigation.current.keep(id)
+          navigation.current.visit(link, id, area)
+        }
+        attention.progress(id, event.link, show, event.made)
       } else if (event.type === 'tab' && 'quiet' in event)
         window.dispatchEvent(
           new CustomEvent('aibo:quiet-tab', {
@@ -506,7 +539,11 @@ function Shell(props: ShellProps) {
           ...(event.session ? { session: true as const } : {}),
           durationMs: 2500
         } as const
-        attention.progress(id, tab, () => navigation.current.spot(tab, true))
+        const show = () => {
+          navigation.current.keep(id)
+          navigation.current.spot(tab, true)
+        }
+        attention.progress(id, tab, show, event.made)
       }
     }
   )
@@ -564,6 +601,7 @@ function Shell(props: ShellProps) {
             <Machine>
               <Layout
                 route={route}
+                kept={way.kept?.route}
                 going={!!target}
                 finding={finding}
                 find={find}
@@ -575,14 +613,22 @@ function Shell(props: ShellProps) {
                   bumpVisit((all) => ({ ...all, [slot]: (all[slot] ?? 0) + 1 }))
                 }}
                 spot={spot}
+                takenOver={() => {
+                  const request = attention.leading()
+                  if (request) keep(request)
+                }}
                 assistant={
                   <Context.Provider value={speakingIn === p ? host : { ...host, projectId: speakingIn }}>
                     <Part>
                       <Assistant
                         section={route?.section}
                         sight={sight}
+                        back={way.button}
                         draftStore={draftStore}
-                        visit={visit}
+                        visit={(link) => {
+                          way.drop()
+                          visit(link)
+                        }}
                         settings={settings}
                         first={chat.first}
                         lines={chat.lines[conversationSlot] ?? []}
@@ -663,6 +709,8 @@ function newWindow() {
 }
 function Layout({
   route,
+  kept,
+  takenOver,
   going,
   finding,
   find,
@@ -673,6 +721,10 @@ function Layout({
   assistant
 }: {
   route?: Route
+  /** A global view that stays built while there is a way back to it. */
+  kept?: Route
+  /** A page is about to be handed to the person. */
+  takenOver: () => void
   /** Something on the desk is about to be shown, and gets the focus. */
   going: boolean
   finding: boolean
@@ -713,8 +765,11 @@ function Layout({
     )
   useEvents((e) => {
     switch (e.type) {
-      case 'aibo:spotlight':
       case 'anchor:takeover':
+        takenOver()
+        spot(e)
+        break
+      case 'aibo:spotlight':
         spot(e)
         break
       case 'google:reauth':
@@ -948,20 +1003,26 @@ function Layout({
         }}
       >
         {children}
-        {route && (
-          <section
-            className="d-global"
-            data-section={route.section}
-            key={route.key}
-            aria-label={labels[route.section]}
-          >
-            <div className="d-flex">
-              <Part>
-                <Global route={route} inbox={inbox} />
-              </Part>
-            </div>
-          </section>
-        )}
+        {[...new Map([kept, route].flatMap((r) => (r ? [[r.key, r]] : [])))]
+          .sort(([a], [b]) => a - b)
+          .map(([key, view]) => {
+            const shown = key === route?.key
+            return (
+              <section
+                className={shown ? 'd-global' : 'd-global-kept'}
+                hidden={!shown}
+                data-section={view.section}
+                key={key}
+                aria-label={labels[view.section]}
+              >
+                <div className="d-flex">
+                  <Part>
+                    <Global route={view} inbox={inbox} />
+                  </Part>
+                </div>
+              </section>
+            )
+          })}
         {finding && <Finder signs={sections} close={() => find(false)} />}
       </main>
       {assistant}

@@ -23,6 +23,7 @@ import type { DocumentMode } from '@aibo/canvas-bridge'
 import { tr } from '@aibo/words'
 import { Status, updated, useEvents, useHost, useResource, type Spotlight } from '../shared'
 import { scopePath } from '../areas'
+import { useKept } from '../way-back'
 import type { DocumentTarget } from '../links'
 import { date, useDocumentPreferences, useProjectHome } from './preferences'
 import { type DocumentSync, type PageSummary, type PageData, type ReferenceLocation } from './sync'
@@ -312,6 +313,21 @@ export function Documents({
     drop(false)
     void current.current?.flush()
   }
+  // What lies in the first tab, to come back to: the canvas or one document.
+  const lying = useRef({ board, selection, open, materials })
+  lying.current = { board, selection, open, materials }
+  useKept(() => {
+    const { board, selection } = lying.current
+    const id = board ? undefined : selection!.id
+    const kind = mode.current
+    return () => {
+      const now = lying.current
+      if (!id) {
+        if (!now.board) now.materials()
+      } else if (now.board || now.selection!.id !== id)
+        now.open(id, now.selection?.id === id ? undefined : kind)
+    }
+  })
   const entered = useRef<number | undefined>(undefined)
   const previousHome = useRef(home)
   useEffect(() => {
