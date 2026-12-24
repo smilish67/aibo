@@ -2396,6 +2396,8 @@ export const zh: Words = {
   'The project folder is on another branch now.': '项目文件夹现在位于另一个分支。',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     '项目主页和文档共享，文件、标签页和会话在这里单独管理。',
+  'The project is in the middle of a merge or a revert. Finish that first.':
+    '项目正在进行合并或撤销。请先完成它。',
   'The request has expired.': '请求已过期。',
   'The request to connect ran out, or you are signed in on another device.':
     '连接请求已过期，或登录的设备不同。',

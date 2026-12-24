@@ -539,3 +539,48 @@ test('C4: when what was taken out no longer fits, nothing changes', async (t) =>
   assert.deepEqual(where(), before)
   assert.equal(copy.undone?.length, 1)
 })
+
+for (const what of ['revert', 'cherry-pick', 'merge', 'rebase'])
+  test(`C2: nothing is brought in or taken out while the person is in a ${what}`, async (t) => {
+    const { home, folder, git, put, commit, text, state, make } = await project(t, {
+      'a.txt': 'one\n',
+      'mine.txt': '1\n'
+    })
+    const { copy } = await make()
+    await commit(copy.root, { 'a.txt': 'two\n' })
+    await bringIn(home, copy, 'Two')
+    await commit(copy.root, { 'next.txt': '' })
+    git(folder, 'switch', '-qc', 'other')
+    await commit(folder, { 'mine.txt': 'other\n' })
+    git(folder, 'switch', '-q', 'main')
+    await commit(folder, { 'mine.txt': '2\n' })
+    await commit(folder, { 'mine.txt': '3\n' })
+    const begin = {
+      revert: ['revert', '--no-edit', 'HEAD~1'],
+      'cherry-pick': ['cherry-pick', 'other'],
+      merge: ['merge', 'other'],
+      rebase: ['rebase', 'other']
+    }[what]!
+    assert.throws(() => git(folder, ...begin))
+    await put(folder, { 'mine.txt': 'an hour of settling\n' })
+    git(folder, 'add', 'mine.txt')
+    const before = state()
+    await assert.rejects(takeOut(home, copy, id), stops('merge_busy'))
+    await assert.rejects(bringIn(home, copy, 'Next'), stops('merge_busy'))
+    assert.deepEqual(state(), before)
+    assert.equal(await text(folder, 'mine.txt'), 'an hour of settling\n')
+  })
+
+test('L6: a merge its agent has not concluded is not thrown away', async (t) => {
+  const { home, git, commit, make } = await project(t)
+  const { copy } = await make()
+  git(copy.root, 'switch', '-qc', 'side')
+  await commit(copy.root, { 'a.txt': 'side\n' })
+  git(copy.root, 'switch', '-q', copy.branch)
+  await commit(copy.root, { 'a.txt': 'own\n' })
+  assert.throws(() => git(copy.root, 'merge', 'side'))
+  git(copy.root, 'checkout', '--ours', 'a.txt')
+  git(copy.root, 'add', 'a.txt')
+  await assert.rejects(bringIn(home, copy, 'Own'), stops('merge_unfinished'))
+  git(copy.root, 'rev-parse', '--verify', 'MERGE_HEAD')
+})

@@ -139,6 +139,7 @@ const words: Record<string, string> = {
   file_too_large: tr('The file is too large.'),
   session_without_copy: tr('This session has no copy of its own.'),
   session_working: tr('The session is still working. Try again when it has stopped.'),
+  merge_busy: tr('The project is in the middle of a merge or a revert. Finish that first.'),
   merge_unfinished: tr('Not everything in the copy is committed yet.'),
   merge_conflict: tr('The project changed in the same places in the meantime.'),
   merge_in_the_way: tr('You have changes in these files that are not committed.'),

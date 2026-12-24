@@ -2469,6 +2469,8 @@ export const ja: Words = {
   'The project folder is on another branch now.': 'プロジェクトフォルダーは今、別のブランチにあります。',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     'プロジェクトのホームと文書は共有します。ファイル、タブ、セッションはここで別に管理します。',
+  'The project is in the middle of a merge or a revert. Finish that first.':
+    'プロジェクトはマージか取り消しの途中です。先にそれを終えてください。',
   'The request has expired.': '依頼の期限が切れました。',
   'The request to connect ran out, or you are signed in on another device.':
     '接続の依頼が期限切れになったか、ログインした端末が違います。',

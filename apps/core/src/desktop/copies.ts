@@ -45,6 +45,7 @@ export class Obstacle extends Error {
       | 'copy_no_repository'
       | 'copy_no_commit'
       | 'copy_failed'
+      | 'merge_busy'
       | 'merge_unfinished'
       | 'merge_conflict'
       | 'merge_in_the_way'
@@ -87,6 +88,13 @@ async function signed(at: Hand) {
 }
 const kept = (id: string) => 'refs/aibo/' + id.replace(/[^A-Za-z0-9_-]/g, '')
 const folderAt = async (path: string) => !!(await stat(path).catch(() => undefined))?.isDirectory()
+/** Somebody is in the middle of a merge, a revert, a cherry-pick or a rebase there. */
+async function busy(at: Hand) {
+  for (const head of ['MERGE_HEAD', 'REVERT_HEAD', 'CHERRY_PICK_HEAD'])
+    if (await commitOf(at, head)) return true
+  // Git may leave this one behind. During a rebase HEAD is on no branch.
+  return !!(await commitOf(at, 'REBASE_HEAD')) && !(await branchOf(at))
+}
 /** A copy on its way off the disk. If the app stops in between, it is either there or gone, never half. */
 const aside = (copy: Copy) => copy.root + '~'
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean)
@@ -388,8 +396,11 @@ async function inTheWay(at: Hand, top: string, paths: string[]) {
 export async function bringIn(home: Home, copy: Copy, title: string) {
   const at = hand(home.host, home.folder)
   const inIt = hand(home.host, copy.root)
+  if (await busy(at)) throw new Obstacle('merge_busy')
   const on = await branchOf(at)
   if (on !== copy.from) throw new Obstacle('merge_other_branch', [], on)
+  // Its agent may have settled a merge and not committed it. That one is its own to finish.
+  if (await busy(inIt)) throw new Obstacle('merge_unfinished')
   const left = await loose(inIt)
   if (left.length) throw new Obstacle('merge_unfinished', left)
   const before = await at(['rev-parse', 'HEAD'])
@@ -436,6 +447,7 @@ export async function takeOut(home: Home, copy: Copy, id: string, merge = copy.m
   const brought = copy.merges ?? (copy.merge ? [copy.merge] : [])
   if (!merge || !brought.includes(merge) || !(await within(at, merge, 'HEAD')))
     throw new Obstacle('merge_gone')
+  if (await busy(at)) throw new Obstacle('merge_busy')
   const on = await branchOf(at)
   if (on !== copy.from) throw new Obstacle('merge_other_branch', [], on)
   // Git would write a file that comes back over one of the person that it ignores.
@@ -452,10 +464,17 @@ export async function takeOut(home: Home, copy: Copy, id: string, merge = copy.m
     if (!(await holds(at(['reset', '--quiet', '--keep', merge + '^1']))))
       throw new Obstacle('merge_in_the_way')
   } else {
-    if (!(await holds(at([...(await signed(at)), 'revert', '--no-edit', '-m', '1', merge])))) {
-      // Others have built on it since, so it would have gone by a commit of its own.
-      await at(['revert', '--abort']).catch(() => {})
-      throw new Obstacle('merge_conflict')
+    // Others have built on it since, or have it already, so it goes by a commit of its own.
+    const who = await signed(at)
+    try {
+      await at([...who, 'revert', '--no-edit', '-m', '1', merge])
+    } catch (error) {
+      // Only a revert that began here is undone here. This also leaves a longer one of the
+      // person's where it is.
+      if ((await commitOf(at, 'REVERT_HEAD')) !== merge) throw error
+      const files = lines(await at(['diff', '--name-only', '--diff-filter=U']).catch(() => ''))
+      await at(['reset', '--quiet', '--merge'])
+      throw new Obstacle(files.length ? 'merge_conflict' : 'merge_failed', files)
     }
     copy.undone = [...(copy.undone ?? []), await at(['rev-parse', 'HEAD'])]
   }

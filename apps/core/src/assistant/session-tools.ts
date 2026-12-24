@@ -88,6 +88,8 @@ const obstacles: Record<Obstacle['code'], (o: Obstacle) => string> = {
   copy_no_commit: () =>
     'Nothing was started. Nothing in the folder of this project is committed yet, so a copy would be empty. Without own_copy one session after the other can work in it.',
   copy_failed: () => 'Git could not make the copy. Look at the folder of the project with git status.',
+  merge_busy: () =>
+    'Nothing was changed. The folder of the project is in the middle of a merge, a revert, a cherry-pick or a rebase that the user began. Tell them, and do not finish or abort it unless they ask.',
   merge_unfinished: () =>
     'Nothing was brought in. These files in its copy are not committed. Tell it to commit what belongs to the work and to remove the rest.',
   merge_conflict: ({ branch }) =>

@@ -2456,6 +2456,8 @@ export const ko: Words = {
   'The project folder is on another branch now.': '프로젝트 폴더가 지금은 다른 브랜치에 있어요.',
   'The project home and documents are shared. Files, tabs and sessions are kept separately here.':
     '프로젝트 홈과 문서는 공유해요. 파일과 탭, 세션은 여기서 따로 관리해요.',
+  'The project is in the middle of a merge or a revert. Finish that first.':
+    '프로젝트가 병합이나 되돌리기를 하는 중이에요. 먼저 끝내 주세요.',
   'The request has expired.': '요청이 만료됐어요.',
   'The request to connect ran out, or you are signed in on another device.':
     '연결 요청이 만료되었거나 로그인한 기기가 달라요.',
