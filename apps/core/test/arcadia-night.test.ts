@@ -468,3 +468,26 @@ test('a page too large to be read is kept when its title is written again', asyn
   )
   assert.equal(await readFile(join(memory.root, '지난 기억', old), 'utf8'), large)
 })
+
+test('the same title in another project is another memory, and nothing is taken over', async (t) => {
+  const { memory, entry, night, titles } = await setup(t)
+  const other = { id: 'p2', name: '별똥별' }
+  const rule = (body: string) => ({ title: '출시 순서', kind: 'fact' as const, body })
+  await memory.save(rule('태그부터.'), project, { confirmed: true })
+  const beta = (await memory.save(rule('금요일에.'), other))!.memory
+  assert.deepEqual([beta.title, beta.confirmed], ['출시 순서 (별똥별)', false])
+  // Saying it again there, or everywhere while working there, stays with that one.
+  await memory.save(rule('목요일에.'), other)
+  await memory.remember({ ...rule('어디서나.'), everywhere: true }, other, [], true)
+  await entry('2032-03-01 09:00', '출시는 월요일이야')
+  await night({
+    projects: [project, { id: 'p3', name: '혜성' }],
+    propose: (n) => ({ save: [{ ...rule('월요일에.'), project: '혜성', seen: [n('월요일')] }] })
+  })
+  assert.deepEqual(await titles(), ['출시 순서', '출시 순서 (별똥별)', '출시 순서 (혜성)'])
+  const first = (await memory.list()).find((m) => m.title === '출시 순서')!
+  assert.deepEqual([first.body, first.confirmed], ['태그부터.', true])
+  // Making it count everywhere from its own project is still the same memory.
+  await memory.save({ ...rule('늘 태그부터.'), everywhere: true }, project)
+  assert.equal((await memory.list()).length, 3)
+})

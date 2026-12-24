@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { language, named, tr } from '@aibo/words'
 import { deed, evidence, marks, quoted, quoteOf, said, witness, type Entry } from './journal.ts'
-import { enough, filename, followed, Kind, NoteInput, type Memory } from './note.ts'
+import { enough, filename, followed, Kind, NoteInput, titleFor, type Memory } from './note.ts'
 import type { Change, Dream } from './report.ts'
 import { search } from './search.ts'
 import type { Home, Vault } from './vault.ts'
@@ -75,6 +75,8 @@ function json(raw: string): unknown {
 type Proposal = {
   op: 'save' | 'archive'
   note: NoteInput
+  /** The title the model gave it, where it had to get another one. */
+  asked?: string
   project?: Home
   skill?: string
   guess: boolean
@@ -225,25 +227,34 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
     proposals
       .filter(({ note }) => filename(note.title) === filename(name))
       .map(({ note, seen }) => ({ title: filename(note.title), body: note.body, seen }))[0]
+  const renamed = (name: string) =>
+    saved(proposals.find((p) => p.asked && filename(p.asked) === filename(name))?.note.title ?? '')
   for (const item of each(Save, data.save)) {
     const { found, fresh } = at(item.seen)
     if (!fresh) continue
-    const before = known(item.title)
+    const project = home(item.project)
+    // Two of one night under one title must not fall on each other either.
+    const pages = [
+      ...existing,
+      ...proposals.map((p) => ({ title: p.note.title, projectId: p.project?.id }))
+    ]
+    const name = titleFor(pages, item.title, project)
+    const before = known(name)
     const quote = item.quote && quoted(item.quote, found.flatMap(said)) ? item.quote : undefined
     const wish = item.kind === 'decision' || item.kind === 'preference'
     if (item.kind === 'decision' && !quote && !before) continue
     if (refused.some((r) => filename(r.title) === filename(item.title) || same(r.body, item.body)))
       continue
-    const project = home(item.project)
     proposals.push({
       op: 'save',
       note: {
-        title: short(item.title, 80),
+        title: name,
         kind: item.kind,
         body: item.body,
         when: short(item.when ?? '', 80) || undefined,
         everywhere: !project
       },
+      ...(name === filename(item.title) ? {} : { asked: item.title }),
       project,
       skill: item.kind === 'lesson' && item.skill && skills.has(item.skill) ? item.skill : undefined,
       guess: item.kind === 'preference' && !quote && (!before || before.guess),
@@ -256,7 +267,7 @@ async function propose(memory: Vault, night: Night, part: Entry[], read: Entry[]
   }
   for (const item of each(Archive, data.archive)) {
     const before = known(item.title)
-    const into = item.into ? (known(item.into) ?? saved(item.into)) : undefined
+    const into = item.into ? (renamed(item.into) ?? known(item.into) ?? saved(item.into)) : undefined
     const { found, fresh } = at(item.seen)
     if (!before || before.confirmed || into === before) continue
     const quote = item.quote && quoted(item.quote, found.flatMap(said))

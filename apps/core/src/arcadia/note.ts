@@ -53,6 +53,27 @@ export const filename = (title: string) =>
     .replace(/\s+/g, ' ')
     .replace(/^\.+|[. ]+$/g, '')
     .slice(0, 80) || tr('Memory')
+type Page = { title: string; projectId?: string }
+type Project = { id: string; name: string }
+/** The title a memory gets that counts for `owner`. A title another project has is taken, and both
+ * stay. What is to count everywhere takes over the page of the project it was said in, or of any
+ * project where no `from` limits what the writer saw. */
+export function titleFor(
+  pages: Page[],
+  title: string,
+  owner: Project | undefined,
+  from?: Project | null
+) {
+  const takes = ({ projectId }: Page) =>
+    projectId === owner?.id || (!owner && (from === undefined || projectId === from?.id))
+  const name = (owner ?? from)?.name.slice(0, 30)
+  for (let n = 0; ; n++) {
+    const mark = !n ? '' : ` (${name ? name + (n > 1 ? ' ' + n : '') : n + 1})`
+    const next = filename(filename(title).slice(0, 80 - mark.length) + mark)
+    const held = pages.find((page) => page.title === next)
+    if (!held || takes(held)) return next
+  }
+}
 export const linksIn = (body: string) => [
   ...new Set([...body.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)].map((m) => m[1].trim()))
 ]

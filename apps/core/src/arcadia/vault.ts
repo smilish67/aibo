@@ -18,7 +18,16 @@ import { everyWay, tr, word } from '@aibo/words'
 import { holdsSecret } from '../secrets.ts'
 import type { Actor, Context } from '../contract.ts'
 import { entriesIn, entriesOf, said, strength, type Entry } from './journal.ts'
-import { decode, encode, filename, followed, linksIn, type Memory, type NoteInput } from './note.ts'
+import {
+  decode,
+  encode,
+  filename,
+  followed,
+  linksIn,
+  titleFor,
+  type Memory,
+  type NoteInput
+} from './note.ts'
 import { Dream, type Change } from './report.ts'
 import { search } from './search.ts'
 
@@ -118,6 +127,11 @@ export function vault(dataRoot: string, scope: Scope) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     return filename(title).slice(0, 48).trim() + ' · ' + stamp + '.md'
   }
+  /** The same, under the title it can have. */
+  const titled = async (input: NoteInput, project?: Home, from?: Home | null) => ({
+    ...input,
+    title: titleFor(await all(), input.title, input.everywhere ? undefined : project, from)
+  })
   async function retire(title: string, refused = false) {
     const path = at('notes', filename(title) + '.md')
     const file = await load(path)
@@ -128,13 +142,14 @@ export function vault(dataRoot: string, scope: Scope) {
     return { name, text: file.text }
   }
   async function put(
-    input: NoteInput,
+    wish: NoteInput,
     project: Home | undefined,
     { seen = [], confirmed, checked, skill, guess = false }: Backing & { guess?: boolean }
   ) {
+    const input = await titled(wish, project)
     if (forbidden([input.title, input.body, input.when ?? '', ...seen].join('\n'))) return
     const now = new Date().toISOString()
-    const title = filename(input.title)
+    const { title } = input
     const path = at('notes', title + '.md')
     const previous = await named(title)
     const was = previous && (await load(path))?.text
@@ -241,19 +256,21 @@ export function vault(dataRoot: string, scope: Scope) {
      * own words say so. */
     remember: (input: NoteInput, project: Home | undefined, seen: string[], theirs: boolean) =>
       exclusive(async () => {
-        const known = await named(input.title)
-        const projectId = input.everywhere ? undefined : project?.id
-        if (!theirs && known?.confirmed && changes(known, input, projectId)) return 'confirmed' as const
-        return put(input, project, { seen })
+        const page = await titled(input, project, project ?? null)
+        const known = await named(page.title)
+        const projectId = page.everywhere ? undefined : project?.id
+        if (!theirs && known?.confirmed && changes(known, page, projectId)) return 'confirmed' as const
+        return put(page, project, { seen })
       }),
     /** Something nobody said. What was seen again makes it stronger. */
     guess: (input: NoteInput, project: Home | undefined, seen: string[], backing: Backing = {}) =>
       exclusive(async () => {
-        const known = await named(input.title)
+        const page = await titled(input, project)
+        const known = await named(page.title)
         if (known && !known.guess) return
         const nothingNew = seen.every((entry) => known?.seen.includes(entry))
         if (known?.body === input.body.trim() && known.when === input.when && nothingNew) return
-        return put(input, project, { ...backing, seen, guess: true })
+        return put(page, project, { ...backing, seen, guess: true })
       }),
     /** The person says whether a guess is right. A wrong one is not made again. With a body, the
      * answer is only about the guess that says just that. */

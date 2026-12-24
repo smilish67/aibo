@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { sql } from '../../../db/connect.ts'
 import { localDay, localTime } from '../../apps/clock.ts'
 import { evidence, quoted, quoteOf, said, type Entry } from '../../arcadia/journal.ts'
-import { brief, NoteInput, type Memory } from '../../arcadia/note.ts'
+import { brief, filename, NoteInput, type Memory } from '../../arcadia/note.ts'
 import { memoryOf } from '../../arcadia/vault.ts'
 import type { Running } from '../turn.ts'
 import { refused, tool, type Shared } from './tool.ts'
@@ -96,7 +96,16 @@ export const memoryTools = ({ ctx }: Shared) => {
           )
         if (!saved) return refused('Looks like a secret. Not stored.')
         run.entry.known.set(saved.memory.title, brief(saved.memory))
-        return { status: 'result', message: saved.previous ? 'Memory corrected.' : 'Remembered.' }
+        const asked = filename(note.title)
+        const { title } = saved.memory
+        const done = saved.previous ? 'Memory corrected.' : 'Remembered.'
+        return {
+          status: 'result',
+          message:
+            title === asked
+              ? done
+              : `${done} It is called “${title}”, since another memory has the title “${asked}”.`
+        }
       }
     }),
     recall: tool({
