@@ -17,15 +17,19 @@ Then you say: “I'd like to drag them around by how urgent they are.” The vie
 
 ## How it works
 
-| Part                                                             | What it does                                                                                                                                                              |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/core/skills/views/`                                        | Tells Aibo how to go about it: what to decide first, what a page can call, what makes it easy to read                                                                     |
-| `apps/core/src/desk/views.ts`                                    | Keeps every version of the page and serves it into a frame that is closed off. One line leads out, and the questions about the project go through it                      |
-| `apps/core/src/desk/kit.ts`                                      | The ready parts: lists, labels, bars, a timeline, dates in your language, and a function that draws again when the project changes without disturbing what you are typing |
-| `apps/core/src/desk/unread.ts`                                   | Looks at the finished page from within: words on words, something drawn across them, letters cut off or beyond the edge                                                   |
-| `packages/client/src/view-line.ts`, `apps/desktop/src/views.tsx` | Answer the page on the PC and on the phone. To open, change or say something needs a press inside that very page, and a change to an issue comes with Undo                |
+| Part                                                             | What it does                                                                                                                                                             |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/core/skills/views/`                                        | Tells Aibo how to go about it: what to decide first, what a page can call, what makes it easy to read                                                                    |
+| `apps/core/src/desk/views.ts`                                    | Keeps every version of the page and serves it into a frame that is closed off. One line leads out, and the questions about the project go through it                     |
+| `apps/core/src/desk/kit.ts`                                      | The ready parts: lists, labels, bars, dates in your language, a plan of who does what on which day, things that are carried, and what you enter kept and drawn by itself |
+| `apps/core/src/desk/unread.ts`                                   | Looks at the finished page from within: words on words, something drawn across them, letters cut off or beyond the edge                                                  |
+| `packages/client/src/view-line.ts`, `apps/desktop/src/views.tsx` | Answer the page on the PC and on the phone. To open, change or say something needs a press inside that very page, and a change to an issue comes with Undo               |
 
-**Aibo writes what is special about a view, not what is ordinary.** Without the ready parts it wrote the same lists, bars and date functions anew each time, a third of the page, and you waited for them. It may leave them aside and draw whatever it wants.
+**Aibo writes what is special about a view, not what is ordinary.** Without the ready parts it wrote the same lists, bars, date functions and dragging anew each time, half of the page or more, and you waited for them. It may leave them aside and draw whatever it wants.
+
+**What you put into a view is there, wherever you open it.** Nothing has to be saved. If you write a note on the PC while somebody holds the phone with the same view, both notes stand there a moment later. Without a connection the view goes on working, says that it couldn't save yet, and catches up. Nobody is asked “Are you sure?”: what was removed can be brought back where you pressed, and Ctrl+Z takes back any step without touching what somebody else wrote in the meantime.
+
+**Everything that can be carried can be carried without a mouse.** A finger rests on it for a moment, so that a quick movement still scrolls. With the keyboard the space bar picks a thing up, the arrow keys choose the place, and Escape puts it back.
 
 **Aibo can't see the page it wrote.** So the page looks for itself. When it has drawn, it says whether something went wrong and which words nobody can read, and Aibo repairs that before it tells you about the view. The check would rather miss something than complain about what is meant, such as a label inside a bar. What is drawn on a `canvas` element it can't judge.
 
@@ -33,6 +37,6 @@ Then you say: “I'd like to drag them around by how urgent they are.” The vie
 
 ## What was checked
 
-- `tests/acceptance/desktop/kit.test.mjs`: lists follow the project, the focus and the place in the text stay, letters that are being composed (한글) aren't torn apart, and the labels of a timeline keep their distance at three widths.
-- `tests/acceptance/desktop/unread.test.mjs`: eleven pages with a flaw that has to be found, nineteen without one where nothing may be said.
-- `tests/acceptance/desktop/views.test.mjs` and `apps/core/test/views.test.ts`: the closed frame, the line to the app, pressing, saving, versions.
+- `tests/acceptance/desktop/kit.test.mjs`: lists follow the project, the focus and the place in the text stay, letters that are being composed (한글) aren't torn apart, and the labels of a timeline keep their distance at three widths. Things are carried with the mouse, a finger and the keyboard. What two devices enter at the same time is put together, nothing is lost while there is no connection, and what was removed comes back to its place.
+- `tests/acceptance/desktop/unread.test.mjs`: eleven pages with a flaw that has to be found, twenty without one where nothing may be said.
+- `tests/acceptance/desktop/views.test.mjs` and `apps/core/test/views.test.ts`: the closed frame, the line to the app, pressing, saving, versions, and news from the other device.

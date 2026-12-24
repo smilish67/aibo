@@ -68,11 +68,14 @@ button{cursor:pointer}button:hover{background:#ffffff1f}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
 :focus-visible{outline:2px solid #f2f2f5;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`
-/** What is read out for a thing that can be carried. */
-const howToMove = () =>
-  tr(
+/** What the ready parts say by themselves. */
+const words = () => ({
+  move: tr(
     'Can be moved: pick it up with the space bar, choose a place with the arrow keys, put it down with the space bar'
-  )
+  ),
+  removed: tr('Removed.'),
+  undo: tr('Undo')
+})
 
 // This runs before anything Aibo wrote. It keeps the only line to the app to
 // itself and says with every message whether the person has just pressed
@@ -103,7 +106,7 @@ const report=x=>post({type:'problem',value:String(x&&x.stack||x&&x.message||x).s
 addEventListener('error',e=>{if(!/^ResizeObserver loop/.test(e.message))report(e.error||e.message)});addEventListener('unhandledrejection',e=>report(e.reason))
 const asks={data:k=>call('data',k),load:()=>call('load'),save:v=>call('save',v),
 open:t=>call('open',t),ask:t=>call('ask',String(t)),change:(id,v)=>call('change',{id,...v}),onchange:f=>{heard.push(f)}}
-window.aibo=Object.freeze({...asks,...(${helpers})(asks,${JSON.stringify(howToMove())},()=>post({type:'keeps'}))})
+window.aibo=Object.freeze({...asks,...(${helpers})(asks,${JSON.stringify(words())},()=>post({type:'keeps'}))})
 const measure=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&Math.abs(h-height)>1)post({type:'size',value:height=h})}
 const unread=${unread}
 addEventListener('load',()=>{new ResizeObserver(measure).observe(document.documentElement);measure()

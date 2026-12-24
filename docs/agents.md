@@ -20,7 +20,7 @@ You have worked with one agent for weeks. In the afternoon Aibo says that its al
 | How it is connected                        | ACP, one lasting session | `codex app-server`, one lasting thread | chat completions, over HTTPS |
 | Which model                                | Gemini Neon, or yours    | The one Codex takes, or yours          | The one the operator names   |
 | Works in the folder, searches the web      | yes                      | yes                                    | no                           |
-| Tools ready from the first word            | the 13 used most         | all                                    | all                          |
+| Tools ready from the first word            | the 15 used most         | all                                    | all                          |
 | Looks at pictures                          | yes                      | yes                                    | no                           |
 | Looks at PDF pages                         | yes                      | reads the text                         | reads the text               |
 | Sessions, research and hands on the screen | yes                      | yes                                    | no                           |
@@ -44,7 +44,7 @@ A new PC takes AGY when it is there and Codex when only that is. The choice stan
 
 **The app asks, and not the agent.** Before any command the agent has to ask the app. The app lets it run or, when it is one of those that can't be taken back, such as a push, asks you first. What an agent's own settings allow doesn't count here, since you gave that permission for your own work with it and not to Aibo. AGY gets a hook for this that exists only in the session of Aibo, Codex a home of its own with nothing in it but a link to your sign-in.
 
-**What only one of them can do stays in its file.** AGY can have a tool ready without looking it up first, so its connection puts a mark on the ones used most. The others don't need it and never see it. Nothing in a skill or a tool speaks of it.
+**What only one of them does stays in its file.** AGY can have a tool ready without looking it up first, so its connection puts a mark on the ones used most. It also writes two remarks of its own into the arguments of every other tool. The connection names them, and the app takes them out before the tool runs. Until it did, a page of 20,000 letters was refused for one word too many, and AGY wrote all of it again. The others don't need it and never see it. Nothing in a skill or a tool speaks of it.
 
 ## Adding one
 

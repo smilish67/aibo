@@ -274,7 +274,7 @@ test('View · a timeline keeps its labels apart and says what a day off is', asy
   for (const width of [900, 640, 380]) {
     const { page, problems, flaws, said } = await open(t, script, issues, width)
     assert.deepEqual([problems, flaws], [[], []], String(width))
-    const labels = page.locator('.axis .track > :visible')
+    const labels = page.locator('.t-axis .t-track > :visible')
     await expect(labels.filter({ hasText: 'Day off' })).toHaveCount(1)
     await expect(labels.filter({ hasText: /^(Today|오늘)$/ })).toHaveCount(1)
     const boxes = await labels.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()))
@@ -282,14 +282,14 @@ test('View · a timeline keeps its labels apart and says what a day off is', asy
     for (let i = 1; i < boxes.length; i++) assert(boxes[i].left >= boxes[i - 1].right + 7, String(width))
     // A deadline lies on its day, late ones on the other side of today.
     const left = (place) => place.evaluate((e) => e.getBoundingClientRect().left)
-    const x = (title) => left(page.locator('.time > *', { hasText: title }).locator('.point'))
-    const now = await left(page.locator('.now').first())
+    const x = (title) => left(page.locator('.t-time > *', { hasText: title }).locator('.t-point'))
+    const now = await left(page.locator('.t-now').first())
     const days = [await x('Broken path'), now, await x('Payment'), await x('Release')]
     assert.deepEqual(
       days,
       days.toSorted((a, b) => a - b)
     )
-    await page.locator('.time > button').first().click()
+    await page.locator('.t-time > button').first().click()
     await expect.poll(async () => (await said('open')).map((m) => m.value.issue)).toEqual([1])
   }
 })
@@ -366,6 +366,123 @@ test('View · what was kept comes back, also into a page that knows more', async
   }
 })
 
+test('View · what was removed comes back with one press, and any step with the keyboard', async (t) => {
+  const { page, change, keeps, problems } = await open(t, board, [])
+  const notes = page.locator('.main')
+  const field = page.getByLabel('Note')
+  const undo = page.getByRole('button', { name: /^(Undo|실행 취소)$/ })
+  await field.click()
+  for (const text of ['one', 'two', 'three']) {
+    await page.keyboard.type(text)
+    await page.keyboard.press('Enter')
+  }
+  await expect(notes).toHaveText(['one', 'two', 'three'])
+  await expect(undo).toBeHidden()
+
+  // It is offered where the person pressed, and the note comes back to its place. What was written on
+  // the phone in the meantime stays.
+  const second = page.getByRole('button', { name: 'Delete' }).nth(1)
+  const at = await second.boundingBox()
+  await second.click()
+  await expect(notes).toHaveText(['one', 'three'])
+  await expect(page.getByRole('status')).toContainText(/Removed|지웠어요/)
+  const box = await undo.boundingBox()
+  assert(Math.abs(box.y - at.y) < 60 && box.x + box.width <= 640, JSON.stringify([at, box]))
+  await expect.poll(async () => (await keeps()).notes.length).toBe(2)
+  const there = await keeps()
+  await page.evaluate(
+    (there) => {
+      window.kept = there
+    },
+    { ...there, notes: [...there.notes, { id: 'phone', text: 'phone', votes: 0 }] }
+  )
+  await change([])
+  await expect(notes).toHaveText(['one', 'three', 'phone'])
+  await undo.click()
+  await expect(notes).toHaveText(['one', 'two', 'three', 'phone'])
+  await expect(undo).toBeHidden()
+  await expect
+    .poll(async () => (await keeps()).notes.map((n) => n.id).join())
+    .toBe('one,two,three,phone')
+
+  // Every other step goes back with the keyboard, and forward again. A text field keeps its own undo.
+  const votes = page.getByRole('button', { name: /Votes/ }).first()
+  await votes.click()
+  await votes.click()
+  await expect(votes).toHaveText('Votes 2')
+  await expect(undo).toBeHidden()
+  await page.keyboard.press('Control+z')
+  await expect(votes).toHaveText('Votes 1')
+  await page.keyboard.press('Control+z')
+  await expect(votes).toHaveText('Votes 0')
+  await page.keyboard.press('Control+Shift+z')
+  await expect(votes).toHaveText('Votes 1')
+  await field.click()
+  await page.keyboard.type('half')
+  await page.keyboard.press('Control+z')
+  await page.keyboard.type('new')
+  await expect(votes).toHaveText('Votes 1')
+  await expect.poll(async () => (await keeps()).notes[0].votes).toBe(1)
+  assert.deepEqual(problems, [])
+})
+
+test('View · what was typed or slid goes back in one step', async (t) => {
+  const { page, keeps, problems } = await open(
+    t,
+    `const { h, show, keep } = aibo
+    const state = keep({ about: 'Before', much: 10, marks: { a: 1, b: 2, c: 3 } })
+    show(() => [
+      h('textarea', { ariaLabel: 'About', value: state.about, oninput: (e) => { state.about = e.target.value } }),
+      h('input', { type: 'range', ariaLabel: 'Much', value: state.much, oninput: (e) => { state.much = +e.target.value } }),
+      h('button', { onclick: () => { state.marks = {} } }, 'Clear'),
+      h('p', state.about + '/' + state.much + '/' + Object.keys(state.marks).length)])`,
+    []
+  )
+  const seen = page.locator('p')
+  await page.getByLabel('About').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' and after', { delay: 15 })
+  await expect(seen).toHaveText('Before and after/10/3')
+  const slider = await page.getByLabel('Much').boundingBox()
+  await page.mouse.move(slider.x + slider.width * 0.1, slider.y + slider.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(slider.x + slider.width * 0.9, slider.y + slider.height / 2, { steps: 9 })
+  await page.mouse.up()
+  await expect(seen).toHaveText(/after\/(8|9)\d\/3$/)
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(seen).toHaveText(/\/0$/)
+  await expect(page.getByRole('status')).toBeVisible()
+  await page.keyboard.press('Control+z')
+  await expect(seen).toHaveText(/\/3$/)
+  await expect(page.getByRole('status')).toBeHidden()
+  await page.keyboard.press('Control+z')
+  await expect(seen).toHaveText('Before and after/10/3')
+  await page.keyboard.press('Control+z')
+  await expect(seen).toHaveText('Before/10/3')
+  await expect(page.getByLabel('About')).toHaveValue('Before')
+  await expect.poll(keeps).toEqual({ about: 'Before', much: 10, marks: { a: 1, b: 2, c: 3 } })
+  assert.deepEqual(problems, [])
+})
+
+test('View · parts keep one distance wherever they stand, and take no name from the page', async (t) => {
+  const { page } = await open(
+    t,
+    `const { h, show } = aibo
+    const two = () => [h('section', 'one'), h('section', 'two')]
+    show(() => [h('.cols', { '--min': '400px', id: 'cols' }, two()), h('div', { id: 'plain' }, two()),
+      h('div', { id: 'grid', style: 'display:grid;gap:10px' }, two()),
+      h('p', { id: 'own' }, h('span.value.empty', '–'))])`,
+    []
+  )
+  const between = (id) =>
+    page.locator('#' + id).evaluate((e) => {
+      const [a, b] = [...e.querySelectorAll('section')].map((s) => s.getBoundingClientRect())
+      return Math.round(b.top - a.bottom)
+    })
+  assert.deepEqual(await Promise.all(['cols', 'plain', 'grid'].map(between)), [20, 28, 10])
+  assert.equal(await page.locator('.value').evaluate((e) => getComputedStyle(e).padding), '0px')
+})
+
 test('View · a page that writes while it draws comes to rest', async (t) => {
   const { page, keeps } = await open(
     t,
@@ -436,6 +553,20 @@ test('View · things are carried with the mouse, a finger or the keyboard', asyn
   await page.mouse.up()
   assert.deepEqual(await order(page), ['bad', 'c', ''])
   await expect(page.locator('[data-carried],[data-held],[data-there],[data-gap]')).toHaveCount(0)
+  // Side by side they are all as long as the longest, and a little beside is still meant for it.
+  const never = await page.getByRole('region', { name: 'Never' }).boundingBox()
+  const last = await place(page, 'd')
+  await carry('b', never.x + 40, last.y + 30)
+  await page.mouse.up()
+  await expect.poll(() => order(page)).toEqual(['ad', 'c', 'b'])
+  const now = await page.getByRole('region', { name: 'Now' }).boundingBox()
+  await carry('b', now.x + now.width + 6, now.y + now.height + 20)
+  await page.mouse.up()
+  await expect.poll(() => order(page)).toEqual(['adb', 'c', ''])
+  await carry('b', ...middle(await place(page, 'a')))
+  await page.mouse.move((await place(page, 'a')).x + 30, (await place(page, 'a')).y + 3)
+  await page.mouse.up()
+  await expect.poll(() => order(page)).toEqual(['bad', 'c', ''])
   assert.deepEqual(await mouse.said('open'), [])
   await page.mouse.click(...middle(await place(page, 'd')))
   await expect.poll(async () => (await mouse.said('open')).map((m) => m.value.issue)).toEqual(['d'])
@@ -491,7 +622,7 @@ test('View · who does what in a week: every bar readable, what lies outside nam
     { title: 'Seoyun', note: '3', items: [
       { title: 'Release for everybody', from: '${local(1)}', to: '${local(1)}', onclick: () => aibo.open({ issue: 'r' }) },
       { title: 'Privacy notice', note: 'needs a lawyer', from: '${local(0)}', to: '${local(2)}', class: 'yellow' },
-      { title: 'Broken path on the map', to: '${local(-3)}', class: 'red' },
+      { title: 'Broken path on the map of the evening walk', to: '${local(-3)}', class: 'red' },
       { title: 'Store pictures', from: '${local(4)}', to: '${local(9)}' }] },
     { title: 'Minsu', items: [{ title: 'Payment', from: '${local(-5)}', to: '${local(12)}', class: 'green' }, { title: 'Someday' }, { title: 'New sign-in' }, { title: 'After that', to: '${local(8)}' }] },
     { title: 'Harin', note: 'free', items: [] }
@@ -499,12 +630,12 @@ test('View · who does what in a week: every bar readable, what lies outside nam
   for (const width of [900, 640, 380]) {
     const { page, problems, flaws, said } = await open(t, script, [], width)
     assert.deepEqual([problems, flaws], [[], []], String(width))
-    const rows = page.locator('.many')
+    const rows = page.locator('.t-many')
     await expect(rows).toHaveCount(3)
     for (const row of await rows.all()) {
       const boxes = await row.evaluate((row) => {
-        const track = row.querySelector('.track').getBoundingClientRect()
-        return [...row.querySelectorAll('.task')].map((e) => {
+        const track = row.querySelector('.t-track').getBoundingClientRect()
+        return [...row.querySelectorAll('.t-task')].map((e) => {
           const r = e.getBoundingClientRect()
           return { l: r.left - track.left, r: r.right - track.right, t: r.top, b: r.bottom, w: r.width }
         })
@@ -518,10 +649,10 @@ test('View · who does what in a week: every bar readable, what lies outside nam
           )
       }
     }
-    const task = (name) => page.locator('.task', { hasText: name })
+    const task = (name) => page.locator('.t-task', { hasText: name })
     // One day is one day wide, however long its name.
     const day = await page
-      .locator('.track')
+      .locator('.t-track')
       .nth(1)
       .evaluate((e) => e.clientWidth / 5)
     const band = await task('Release')
@@ -529,6 +660,14 @@ test('View · who does what in a week: every bar readable, what lies outside nam
       .evaluate((e) => e.getBoundingClientRect().width)
     assert(Math.abs(band - day) < 2, String([band, day]))
     await expect(task('Broken path')).toContainText('‹')
+    // Nothing is cut off as long as there is room for it.
+    if (width > 600)
+      assert(
+        await task('Broken path')
+          .locator('b')
+          .evaluate((e) => e.scrollWidth <= e.clientWidth),
+        String(width)
+      )
     await expect(task('After that')).toContainText('›')
     for (const name of ['Broken path', 'After that', 'Someday'])
       await expect(task(name).locator('i')).toHaveCount(0)

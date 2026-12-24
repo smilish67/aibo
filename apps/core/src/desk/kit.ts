@@ -16,13 +16,17 @@ button.primary{background:var(--text);color:#16161b;border-color:transparent;fon
 button.quiet{border-color:transparent;background:none;color:var(--soft)}button.quiet:hover{color:var(--text)}
 button[aria-pressed=true]{background:#ffffff2e;border-color:#ffffff4d;color:var(--text);font-weight:600}
 button:disabled{opacity:.45;cursor:default}
-section{margin:0 0 28px}section:last-child{margin-bottom:0}main>*+section{margin-top:20px}
+.choice{display:inline-flex;gap:2px;max-width:100%;padding:2px;overflow-x:auto;border-radius:11px;background:#ffffff0d}
+.choice>button{min-width:26px;min-height:30px;padding:3px 8px;border-color:transparent;border-radius:9px;background:none;color:var(--soft);white-space:nowrap}.choice>button:hover{color:var(--text)}
+.choice>button[aria-pressed=true]{background:color-mix(in srgb,var(--c,#fff) 20%,transparent);color:var(--c,var(--text))}
+section{margin:0 0 28px}:is(section:last-child,section[data-apart]){margin-bottom:0}main>*+section{margin-top:20px}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 6px}header>*{margin:0}
+th,td{vertical-align:baseline}
 .rows{display:grid}
 .rows>*{display:flex;align-items:center;gap:12px;min-width:0;min-height:44px;padding:8px 0}
-.rows>*,.time>*{position:relative;isolation:isolate;border:0;border-radius:0;background:none;text-align:left}
-.rows>*+*::before,.time>*+*::before{content:'';position:absolute;inset:0 0 auto;border-top:1px solid var(--line)}
-:is(.rows,.time)>button:hover{background:none}:is(.rows,.time)>button:hover::after{content:'';position:absolute;z-index:-1;inset:0 -10px;border-radius:10px;background:#ffffff0d}
+.rows>*,.t-time>*{position:relative;isolation:isolate;border:0;border-radius:0;background:none;text-align:left}
+.rows>*+*::before,.t-time>*+*::before{content:'';position:absolute;inset:0 0 auto;border-top:1px solid var(--line)}
+:is(.rows,.t-time)>button:hover{background:none}:is(.rows,.t-time)>button:hover::after{content:'';position:absolute;z-index:-1;inset:0 -10px;border-radius:10px;background:#ffffff0d}
 .main{flex:1;min-width:0}.main>*{display:block}
 .main>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .main>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
@@ -38,39 +42,41 @@ header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
 .card{display:block;width:100%;min-width:0;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:#ffffff0d;text-align:left}
 .card>:is(b,small){display:block}.card>b{font-weight:600}
 .stack{display:grid;gap:8px;align-content:start;min-width:0}
-.empty{padding:18px 0;color:var(--faint);text-align:center}
+.empty[class=empty]{padding:18px 0;color:var(--faint);text-align:center}
 [data-drag]{cursor:grab;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 [data-held]{opacity:.35}
 [data-carried]{position:fixed!important;z-index:9;margin:0!important;pointer-events:none;background-color:#2b2b33!important;box-shadow:0 12px 32px #000a;transition:none!important}[data-carried]::before{display:none}
 [data-there]{border-radius:12px;outline:2px solid color-mix(in srgb,var(--c,#fff) 50%,transparent);outline-offset:4px}
+.cols>[data-drop]{align-self:stretch}
+[data-undo]{position:fixed;z-index:9;display:flex;align-items:center;gap:10px;padding:5px 6px 5px 14px;border:1px solid var(--line);border-radius:12px;background:#2b2b33;box-shadow:0 12px 32px #000a;font-size:13px;white-space:nowrap}[data-undo][hidden]{display:none}
 [data-gap]{position:fixed;z-index:9;border-radius:2px;background:var(--text);pointer-events:none}
-.time{display:grid}
-.time>*{display:grid;grid-template-columns:minmax(110px,34%) 1fr;gap:16px;align-items:stretch;min-height:42px;padding:0}
-.time .main{align-self:center;padding:6px 0}
-.time .axis{min-height:26px;font-size:12px;color:var(--faint)}
-.time .axis .track>*{top:auto;bottom:5px;white-space:nowrap}
-.time .track{position:relative}
-.time .track>*{position:absolute;top:0;bottom:0}
-.time .now{width:1px;background:#ffffff57}
-.time .mark{background:color-mix(in srgb,var(--c,var(--faint)) 16%,transparent)}
-.time .span{top:50%;bottom:auto;height:8px;margin-top:-4px;min-width:8px;border-radius:8px;background:var(--c,var(--blue))}
-.time .tick{width:1px;background:var(--line)}
-.time>.many,.time:has(.many)>.axis{grid-template-columns:minmax(64px,16%) 1fr}
-.time .many .main{align-self:start;padding:9px 0}
-.time .many .now{background:#ffffff40}
-.time .task{bottom:auto;display:flex;align-items:center;gap:6px;width:max-content;height:28px;padding:0 9px;border:0;border-radius:7px;background:none;font-size:13px;white-space:nowrap;overflow:hidden;isolation:isolate;text-align:left}
-.time .task>*{overflow:hidden;text-overflow:ellipsis}.time .task>b{font-weight:600;color:var(--text)}.time .task>small{flex-shrink:4;color:var(--soft)}
-.time .task>i{position:absolute;z-index:-1;top:0;bottom:0;border-left:3px solid var(--c,var(--blue));border-radius:6px;background:color-mix(in srgb,var(--c,var(--blue)) 24%,transparent)}
-.time button.task:hover{background:#ffffff0d}.time button.task:hover>i{background:color-mix(in srgb,var(--c,var(--blue)) 38%,transparent)}
-.time .way{top:50%;bottom:auto;height:2px;margin-top:-1px;background:var(--c,var(--blue));opacity:.4}
-.time .point{top:50%;bottom:auto;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--c,var(--blue))}
-@media(max-width:430px){.time>*,.time>.many,.time:has(.many)>.axis{grid-template-columns:1fr;gap:0}.time .many .main{padding-bottom:0}.time .axis>.main{display:none}.time .track{height:22px}.time .many .track{height:auto}.time .main{padding-bottom:0}}`
+.t-time{display:grid}
+.t-time>*{display:grid;grid-template-columns:minmax(110px,34%) 1fr;gap:16px;align-items:stretch;min-height:42px;padding:0}
+.t-time .main{align-self:center;padding:6px 0}
+.t-time .t-axis{min-height:26px;font-size:12px;color:var(--faint)}
+.t-time .t-axis .t-track>*{top:auto;bottom:5px;white-space:nowrap}
+.t-time .t-track{position:relative}
+.t-time .t-track>*{position:absolute;top:0;bottom:0}
+.t-time .t-now{width:1px;background:#ffffff57}
+.t-time .t-mark{background:color-mix(in srgb,var(--c,var(--faint)) 16%,transparent)}
+.t-time .t-span{top:50%;bottom:auto;height:8px;margin-top:-4px;min-width:8px;border-radius:8px;background:var(--c,var(--blue))}
+.t-time .t-tick{width:1px;background:var(--line)}
+.t-time>.t-many,.t-time:has(.t-many)>.t-axis{grid-template-columns:minmax(64px,16%) 1fr}
+.t-time .t-many .main{align-self:start;padding:9px 0}
+.t-time .t-many .t-now{background:#ffffff40}
+.t-time .t-task{bottom:auto;display:flex;align-items:center;gap:6px;width:max-content;height:28px;padding:0 9px;border:0;border-radius:7px;background:none;font-size:13px;white-space:nowrap;overflow:hidden;isolation:isolate;text-align:left}
+.t-time .t-task>*{overflow:hidden;text-overflow:ellipsis}.t-time .t-task>b{font-weight:600;color:var(--text)}.t-time .t-task>small{flex-shrink:4;color:var(--soft)}
+.t-time .t-task>i{position:absolute;z-index:-1;top:0;bottom:0;border-left:3px solid var(--c,var(--blue));border-radius:6px;background:color-mix(in srgb,var(--c,var(--blue)) 24%,transparent)}
+.t-time button.t-task:hover{background:#ffffff0d}.t-time button.t-task:hover>i{background:color-mix(in srgb,var(--c,var(--blue)) 38%,transparent)}
+.t-time .t-way{top:50%;bottom:auto;height:2px;margin-top:-1px;background:var(--c,var(--blue));opacity:.4}
+.t-time .t-point{top:50%;bottom:auto;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--c,var(--blue))}
+@media(max-width:430px){.t-time>*,.t-time>.t-many,.t-time:has(.t-many)>.t-axis{grid-template-columns:1fr;gap:0}.t-time .t-many .main{padding-bottom:0}.t-time .t-axis>.main{display:none}.t-time .t-track{height:22px}.t-time .t-many .t-track{height:auto}.t-time .main{padding-bottom:0}}`
 
 /**
  * What a view can call on `aibo` besides asking the app. It gets the few functions the line to the app
  * offers and returns its own. It is written for the page, so nothing from outside can stand in it.
  */
-export const helpers = String.raw`(aibo,howToMove,keeping)=>{
+export const helpers = String.raw`(aibo,words,keeping)=>{
 const lang=document.documentElement.lang,space='http://www.w3.org/2000/svg'
 const drawn=new Set('svg g path line rect circle ellipse polyline polygon text tspan title defs linearGradient radialGradient stop clipPath mask pattern marker use foreignObject'.split(' '))
 const plain=x=>!!x&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype
@@ -88,7 +94,7 @@ if(name==='button')node.type='button'
 for(const[k,v]of Object.entries(own)){
 if(v==null||v===false||k==='value')continue
 if(k==='class'||k==='className')node.classList.add(...flat(v).join(' ').split(/\s+/).filter(Boolean))
-else if(k==='drag'||k==='drop'){heed(node,' '+k,v);node.dataset[k]='';if(k==='drag'){if(node.tabIndex<0)node.tabIndex=0;node.setAttribute('aria-description',howToMove)}}
+else if(k==='drag'||k==='drop'){heed(node,' '+k,v);node.dataset[k]='';if(k==='drag'){if(node.tabIndex<0)node.tabIndex=0;node.setAttribute('aria-description',words.move)}}
 else if(typeof v==='function')heed(node,k.replace(/^on/i,'').toLowerCase(),v)
 else if(k.startsWith('--'))node.style.setProperty(k,v)
 else if(plain(v)&&k==='style')for(const[a,b]of Object.entries(v))a.startsWith('--')?node.style.setProperty(a,b):node.style[a]=b
@@ -106,8 +112,10 @@ const given=new WeakMap()
 let composing=false,pressed=null,dragging=false,acted=null;const later=new Set()
 const on=(names,f)=>{for(const n of names.split(' '))addEventListener(n,f,true)}
 const free=()=>setTimeout(()=>{const all=[...later];later.clear();for(const f of all)f()})
-let touched=0
+let touched=0,where=[0,0]
 on('pointerdown pointerup keydown input change click drop',()=>{touched=performance.now()})
+on('pointerdown pointerup',e=>{where=[e.clientX,e.clientY]})
+on('keydown',e=>{const r=e.target.getBoundingClientRect?.();if(r)where=[r.left+r.width/2,r.bottom]})
 on('compositionstart',()=>{composing=true})
 on('compositionend',()=>{composing=false;free()})
 on('pointerdown',e=>{pressed=e.target;dragging=false})
@@ -179,6 +187,7 @@ const focus=moved?held:inside&&!next?twin(mark(at,main),fresh):null
 const from=!moved&&inside&&writing(at)?[at.selectionStart,at.selectionEnd]:caret
 if(next)stay(used,next,main,late);else main.replaceChildren(...fresh.childNodes)
 acted=null
+for(const s of main.querySelectorAll('section')){const{display,rowGap}=getComputedStyle(s.parentElement);s.toggleAttribute('data-apart',/flex|grid/.test(display)&&rowGap!=='normal')}
 for(const[e,x,y]of places)e?.scrollTo(x,y)
 if(focus&&!main.contains(document.activeElement)){focus.focus({preventScroll:true});if(from[0]!=null&&writing(focus))focus.setSelectionRange(...from)}
 }
@@ -211,6 +220,10 @@ const one=b.has(k)?b.get(k):c.get(k)
 if(b.has(k)&&c.has(k))out.set(k,merge(a.get(k),one,c.get(k)))
 else if(!a.has(k)||!same(a.get(k),one))out.set(k,one)}
 return list?[...out.values()]:Object.fromEntries(out)}
+const tally=(x,ids=new Set(),n=[0])=>{
+for(const y of Array.isArray(x)?x:plain(x)?Object.values(x):[]){if(Array.isArray(x)&&y?.id!=null)ids.add(y.id);else if(y||y===0)n[0]++;tally(y,ids,n)}
+return{ids,n:n[0]}}
+const lost=(a,b)=>{const x=tally(a),y=tally(b);return[...x.ids].some(id=>!y.ids.has(id))||y.n<x.n-1}
 const keep=first=>{
 if(keeps.length)throw Error('keep() can be called once in a view. Put everything into one object.')
 const own=JSON.parse(JSON.stringify(first)),json=()=>JSON.stringify(own)
@@ -234,12 +247,32 @@ open=true
 const settle=()=>sync().then(()=>{misses=0},x=>{
 if(x.final||++misses%3===0)setTimeout(()=>{throw x})
 if(!x.final)setTimeout(settle,Math.min(30,misses*1.5)*1000)})
+const past=[],ahead=[],chip=h('div',{role:'status',hidden:true});chip.dataset.undo='';document.body.append(chip);let going
+const turn=(from,to)=>{
+const one=from.pop();if(!one)return
+const[was,mine]=[one.after,one.before].map(x=>JSON.parse(x))
+put(merge(was,mine,JSON.parse(json())));to.push({before:one.after,after:one.before});chip.hidden=true;draw();settle()}
+const fade=()=>{clearTimeout(going);going=setTimeout(()=>chip.matches(':hover,:focus-within')?fade():chip.hidden=true,7000)}
+const noted=(before,after)=>{
+const at=document.activeElement,by=pressed?.matches('[type=range]')?pressed:!acted&&writing(at)?at:null,last=past.at(-1)
+ahead.length=0
+if(by&&last?.by===by)last.after=after;else past.push({before,after,by});if(past.length>50)past.shift()
+chip.hidden=true
+if(!lost(JSON.parse(before),JSON.parse(after)))return
+chip.replaceChildren(words.removed,h('button',{onclick:()=>turn(past,ahead)},words.undo));chip.hidden=false
+const{width,height}=chip.getBoundingClientRect()
+chip.style.left=Math.max(6,Math.min(where[0]-width/2,innerWidth-width-6))+'px';chip.style.top='clamp(4px,'+(where[1]+12)+'px,calc(100vh - '+(height+6)+'px))'
+fade()}
+on('keydown',e=>{
+if(!(e.ctrlKey||e.metaKey)||e.altKey||carried||writing(e.target))return
+const redo=e.code==='KeyY'||e.code==='KeyZ'&&e.shiftKey,from=redo?ahead:e.code==='KeyZ'?past:[]
+if(from.length){e.preventDefault();turn(from,redo?past:ahead)}})
 keeping();keeps.push(settle())
 aibo.onchange(()=>{asked++;settle()})
 on('pagehide',()=>{if(open&&json()!==saved)aibo.save(JSON.parse(json()))})
 return watch(own,()=>{
 if(due)return;due=true
-queueMicrotask(()=>{due=false;if(json()===shown)return;draw();settle()})})}
+queueMicrotask(()=>{due=false;const now=json();if(now===shown)return;if(open)noted(shown,now);draw();settle()})})}
 const land=e=>e&&e.closest('[data-drop]'),line=document.createElement('i');line.dataset.gap=''
 let begun=null,carried=null
 const kin=area=>[...area.querySelectorAll('[data-drag]')].filter(e=>e!==carried.item&&!('carried'in e.dataset)&&land(e.parentElement)===area)
@@ -253,8 +286,12 @@ if(!at)return line.remove()
 const r=at.getBoundingClientRect(),x=before?r.left-5:r.right+3,y=before?r.top-5:r.bottom+3
 Object.assign(line.style,beside(at,all)?{left:x+'px',top:r.top+'px',width:'2px',height:r.height+'px'}:{left:r.left+'px',top:y+'px',width:r.width+'px',height:'2px'})
 document.body.append(line)}
+const nearest=(x,y)=>{
+let best,least=48
+for(const a of document.querySelectorAll('[data-drop]')){const r=a.getBoundingClientRect(),far=Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom));if(far<least){least=far;best=a}}
+return best}
 const over=(x,y)=>{
-const area=land(document.elementFromPoint(x,y));if(!area||carried.item.contains(area))return aim()
+const area=land(document.elementFromPoint(x,y))||nearest(x,y);if(!area||carried.item.contains(area))return aim()
 const all=kin(area)
 aim(area,ordered(area)?all.find(e=>{const r=e.getBoundingClientRect();return y<r.top||y<r.bottom&&(beside(e,all)?x<r.left+r.width/2:y<r.top+r.height/2)}):undefined)}
 const lift=(item,copied)=>{
@@ -306,17 +343,20 @@ if(!last||!ordered(area))return[{area,at:[r.left+r.width/2,r.top+r.height/2]}]
 const spot=(e,before)=>{const q=e.getBoundingClientRect(),row=beside(e,all);return{area,before,at:row?[before?q.left:q.right,q.top+q.height/2]:[q.left+q.width/2,before?q.top:q.bottom]}}
 return[...all.map(e=>spot(e,e)),spot(last)]})
 const step=(dx,dy)=>{
-const all=spots(),here=all.find(s=>s.area===carried.area&&s.before===carried.before),r=carried.item.getBoundingClientRect(),at=here?here.at:[r.left+r.width/2,r.top+r.height/2]
+const all=spots(),here=all.find(s=>s.area===carried.area&&s.before===carried.before),e=carried.item,r=e.getBoundingClientRect(),home=land(e.parentElement)
+const own=home&&beside(e,kin(home))?[r.left,r.top+r.height/2]:[r.left+r.width/2,r.top],at=[...(here?here.at:own)],beyond=(p,a,b)=>Math.max(a-p,0,p-b)
+if(carried.still)at[dx?1:0]=own[dx?1:0]
 let best,least=Infinity
 for(const s of all){
-const x=s.at[0]-at[0],y=s.at[1]-at[1],along=x*dx+y*dy,far=along+3*(Math.abs(x*dy)+Math.abs(y*dx))
+const q=s.area.getBoundingClientRect(),x=s.at[0]-at[0],y=s.at[1]-at[1],along=x*dx+y*dy,across=Math.abs(dx?y:x)
+const far=along+across/10+3*(s.area===carried.area?across:dx?beyond(at[1],q.top,q.bottom):beyond(at[0],q.left,q.right))
 if(along>3&&far<least){least=far;best=s}}
-if(best){aim(best.area,best.before);(best.before||best.area).scrollIntoView({block:'nearest'})}}
+if(best){carried.still=false;aim(best.area,best.before);(best.before||best.area).scrollIntoView({block:'nearest'})}}
 on('keydown',e=>{
 const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
 if(!carried){
 if(e.key!==' '||e.isComposing||!e.target.matches('[data-drag]'))return
-e.preventDefault();lift(e.target)
+e.preventDefault();lift(e.target);carried.still=true
 const area=land(e.target.parentElement),all=area?[...area.querySelectorAll('[data-drag]')].filter(e=>land(e.parentElement)===area):[]
 return aim(area,area&&ordered(area)?all[all.indexOf(e.target)+1]:undefined)}
 if(begun){if(e.key==='Escape')end(false);return}
@@ -345,12 +385,12 @@ const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n),i=count(d)
 if(step<7?i%step:step<30?(i+3)%step:d.getDate()!==1||d.getMonth()%Math.round(step/30))continue
 word(n+.5,day(d,step<2&&to?{day:'numeric',weekday:'short'}:step<30?{month:'numeric',day:'numeric'}:{month:'short',...(step>90?{year:'2-digit'}:{})}))
 }
-const axis=h('.track',words.map(w=>h('span',{class:w.c},w.text)))
-const ticks=()=>b-a>10?[]:Array.from({length:Math.ceil(b)-Math.floor(a)-1},(_,i)=>h('i.tick',{style:left(Math.floor(a)+1+i)}))
+const axis=h('.t-track',words.map(w=>h('span',{class:w.c},w.text)))
+const ticks=()=>b-a>10?[]:Array.from({length:Math.ceil(b)-Math.floor(a)-1},(_,i)=>h('i.t-tick',{style:left(Math.floor(a)+1+i)}))
 const plan=(track,items)=>{
 const parts=items.map(i=>{
 const from=days(i.from??i.to),till=days(i.to??i.from)+1,none=from!==from||till!==till,early=till<=a,late=from>=b,out=early||late
-return{none,early,l:at(from)/100||0,r:at(till)/100||0,cut:[from<a,till>b],e:h(i.onclick?'button.task':'.task',{onclick:i.onclick,class:out||none?'soft':i.class,title:[i.title,i.note,i.from&&day(i.from),day(i.to)].filter(Boolean).join(' · ')},
+return{none,early,l:at(from)/100||0,r:at(till)/100||0,cut:[from<a,till>b],e:h(i.onclick?'button.t-task':'.t-task',{onclick:i.onclick,class:out||none?'soft':i.class,title:[i.title,i.note,i.from&&day(i.from),day(i.to)].filter(Boolean).join(' · ')},
 !out&&!none&&h('i'),early&&'‹',h('b',i.title),h('small',out?day(early?i.to??i.from:i.from??i.to):i.note),late&&'›')}})
 .sort((x,y)=>x.none-y.none||y.early-x.early||x.l-y.l||y.r-x.r)
 track.append(...parts.map(p=>p.e));plans.push({track,parts})
@@ -361,7 +401,7 @@ const sizes=plans.map(({track,parts})=>[track.clientWidth,parts.map(p=>p.e.offse
 plans.forEach(({track,parts},n)=>{
 const[wide,own]=sizes[n],ends=[];let loose=-1
 parts.forEach(({e,l,r,none,cut},i)=>{
-const long=(r-l)*wide,w=Math.min(wide,Math.max(long,Math.min(own[i]+1,280)))
+const long=(r-l)*wide,w=Math.min(wide,Math.max(long,own[i]+1))
 let x=none?0:Math.min(l*wide,wide-w),lane=none?loose:ends.findIndex(end=>end+4<=x)
 if(none&&lane>=0&&ends[lane]+4+w<=wide)x=ends[lane]+4;else if(none||lane<0)lane=ends.length
 if(none)loose=lane
@@ -382,12 +422,12 @@ if(place===undefined)return void(label.hidden=true)
 label.style.left=place+'px';taken.push({l:place,r:place+w})
 })}
 new ResizeObserver(place).observe(axis);placed.add({axis,place})
-return h('.time',h('.axis',h('.main'),axis),
+return h('.t-time',h('.t-axis',h('.main'),axis),
 rows.map(r=>{const end=days(r.to),begin=days(r.from),point=end+.5
-const back=()=>[ticks(),marks.map(m=>h('.mark',{class:m.class,title:m.title,style:reach(days(m.day),days(m.to||m.day)+1)})),here>=a&&here<=b&&h('.now',{style:left(here)})]
-if(r.items)return h('.many',h('.main',h('b',r.title),r.note&&h('small',r.note)),plan(h('.track',back()),r.items))
-return h(r.onclick?'button':'div',{onclick:r.onclick,class:r.class&&'row'},
+const back=()=>[ticks(),marks.map(m=>h('.t-mark',{class:m.class,title:m.title,style:reach(days(m.day),days(m.to||m.day)+1)})),here>=a&&here<=b&&h('.t-now',{style:left(here)})]
+if(r.items)return h('.t-many',h('.main',h('b',r.title),r.note&&h('small',r.note)),plan(h('.t-track',back()),r.items))
+return h(r.onclick?'button':'div',{onclick:r.onclick},
 h('.main',h('b',r.title),r.note&&h('small',r.note)),
-h('.track',{class:r.class},back(),
-end!==end?null:begin===begin?h('.span',{title:day(r.from)+' – '+day(r.to),style:reach(begin,end+1)}):[h('.way',{style:reach(Math.min(here,point),Math.max(here,point))}),h('.point',{title:day(r.to),style:left(point)})]))}))}
+h('.t-track',{class:r.class},back(),
+end!==end?null:begin===begin?h('.t-span',{title:day(r.from)+' – '+day(r.to),style:reach(begin,end+1)}):[h('.t-way',{style:reach(Math.min(here,point),Math.max(here,point))}),h('.t-point',{title:day(r.to),style:left(point)})]))}))}
 return{h,show,keep,day,days,when,timeline}}`

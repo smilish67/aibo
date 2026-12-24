@@ -17,7 +17,7 @@ A view is a small page of HTML with inline style and script. It runs closed off:
 
 ## Ready parts
 
-The page starts with the look of the app and with parts for everything ordinary. Use them: what you don't have to write, they don't have to wait for, and it looks as if it had always been here. Give a style of your own only to what is special about this view, and draw that freely, with HTML, CSS, SVG or canvas. A board to sort the open issues on is no more than this:
+The page starts with the look of the app and with parts for everything ordinary. Use them: what you don't have to write, they don't have to wait for, and it looks as if it had always been here. Give a style of your own only to what is special about this view, and draw that freely, with HTML, CSS, SVG or canvas. A long `<style>` is the sign that you are building again what stands below. A board to sort the open issues on is no more than this:
 
 ```
 <script>
@@ -39,14 +39,15 @@ show(async () => {
 
 - `h('tag.class.class', {onclick, style, '--n': 2, …}, …children)` makes an element, also in SVG. Text goes in as text, lists are spread, `null` and `false` left out. Without a tag it is a `div`.
 - `show(draw)` puts what `draw` returns on the page, one element or a list, and draws again whenever the project or what you keep changes. What somebody is typing or dragging stays. It gives you a function to draw again after changes to your own variables.
-- `keep({…})` holds what the user enters or arranges: what was saved comes back, and what you change in it, however deep, is saved and drawn by itself, on the PC and on the phone. Call it once, with everything in one object, and give things in a list an `id`.
+- `keep({…})` holds what the user enters or arranges: what was saved comes back, and what you change in it, however deep, is saved and drawn by itself, on the PC and on the phone. Call it once, with everything in one object, and give things in a list an `id`. What was removed comes back with one press and any step with Ctrl+Z, so build no undo and ask for no confirmation.
 - `drag: id` on an element lets the user move it, with the mouse, a finger or the keyboard. An area with `drop: (id) => …` takes it. With `drop: (id, before) => …` the area has an order: `before` is the id of the one it was put in front of, null at the end.
 - `day(date)` → “Sat, Dec 26”, or with the options of `toLocaleDateString`; `when(date)` → “in 2 days”, “3 days ago”; both in the language of the app. `days(date)` → 2, or -3 when it is past; `days(a) - days(b)` is the time between two.
 - `timeline(rows, {marks, from, to})` draws time along an axis with today in it. A row is `{title, note, to, class, onclick}`, with `from` as well it is a bar. With `items`, a list of the same, a row holds several, each with its name on it: who does what in a week. `from` and `to` show only a part of the time: what lies outside is named at its edge, what has no day stands without a bar. A mark is `{day, to, title, class}`, for days off and the like.
 
 What they look like:
 
-- A plain `button`, `input`, `select`, `textarea`, `table`, `h2` or `small` already looks like the app, with hover and focus. The one button that matters is `button.primary`, one in the background `button.quiet`, and of several to choose from the chosen one has `ariaPressed: true`.
+- A plain `button`, `input`, `select`, `textarea`, `table`, `h2` or `small` already looks like the app, with hover and focus. The one button that matters is `button.primary`, one in the background `button.quiet`.
+- `.choice` holds the buttons of which one is chosen, a filter or 1 to 5. The chosen one has `ariaPressed: true`.
 - `section` is a part of the page, `header` in it the heading with what stands at the right end of that line.
 - `.rows` is a list, every child of it a line, also a `button`. In a line `.main` takes the room, with a title `b` and a second line `small`, and `.end` stands at the right.
 - `.cols` puts things side by side, `'--min': '150px'` is how narrow one may become. `.stack` puts them under each other, `.line` small things in one line.
@@ -77,10 +78,10 @@ After a press, and only then:
 - Three sizes of writing are enough. The font comes from the app, name none. Numbers that are compared stand under each other: `font-variant-numeric: tabular-nums`.
 - Space and alignment make groups. Boxes in boxes, shadows, gradients and emoji as icons do not.
 - Writing never lies on a bar, a line or other writing, and nothing sticks out at the edges, also not the first and the last on an axis.
-- Few words: labels of one or two, no sentences that explain the view. If it needs explaining, build it more simply.
+- Few words: labels of one or two, no sentences that explain the view, and nothing said twice. If it needs explaining, build it more simply.
 - Use the whole width, 608 pixels of it unless you make the view wider, and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.
 - With nothing in it, it says what will stand here.
-- Real buttons, reachable with the keyboard, at least 32 pixels high, and what can be pressed looks like it. What is dragged also works without dragging.
+- Real buttons, reachable with the keyboard, at least 32 pixels high, and what can be pressed looks like it.
 
 ## Afterwards
 
