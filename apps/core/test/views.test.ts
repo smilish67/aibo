@@ -63,7 +63,7 @@ test('views', async (t) => {
     const res = await fetch(origin + url + '/1', { headers: { cookie: owner.cookie } })
     const policy = res.headers.get('content-security-policy')!
     for (const rule of [
-      'sandbox allow-scripts;',
+      'sandbox allow-scripts allow-forms;',
       "default-src 'none'",
       "connect-src 'none'",
       "form-action 'none'"

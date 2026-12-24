@@ -155,7 +155,8 @@ test('K4: a view one byte too large leaves the previous page and its private sta
   await page.text()
   assert.equal(page.status, 200)
   const policy = page.headers.get('content-security-policy')!
-  assert.match(policy, /sandbox allow-scripts;/)
+  assert.match(policy, /sandbox allow-scripts allow-forms;/)
+  assert.match(policy, /form-action 'none'/)
   assert.doesNotMatch(policy, /allow-same-origin|allow-popups|allow-top-navigation/)
   assert.match(policy, /connect-src 'none'/)
 })

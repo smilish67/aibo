@@ -170,7 +170,7 @@ export function LargeView(props: {
         ref={props.frame}
         src={viewAddress(props.path, props.card)}
         title={title}
-        sandbox="allow-scripts"
+        sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"
       />
     </section>

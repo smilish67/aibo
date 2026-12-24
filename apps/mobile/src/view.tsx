@@ -103,7 +103,7 @@ export default function View({ project, id }: { project: string; id: string }) {
           key={data?.version}
           title={data?.title}
           src={address + '/' + data?.version}
-          sandbox="allow-scripts"
+          sandbox="allow-scripts allow-forms"
         />
       </Quiet>
     </section>

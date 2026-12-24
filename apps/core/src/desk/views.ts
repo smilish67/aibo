@@ -28,8 +28,9 @@ import { currentWindow } from './windows.ts'
 // A view is a small page Aibo writes on request and puts on the canvas. It
 // runs in a frame of its own without an origin, a network or the app around
 // it. Project data comes in through a few questions the app answers.
-const policy = [
-  'sandbox allow-scripts',
+export const policy = [
+  // Forms may be used but go nowhere: without this their fields and buttons would be dead.
+  'sandbox allow-scripts allow-forms',
   "default-src 'none'",
   "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",

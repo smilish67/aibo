@@ -17,6 +17,14 @@ const wordsOf = (html = '') =>
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
 
+/** What a page that is closed off calls in vain: no window opens, and the answer is always no. */
+const vain = (html: string) =>
+  ['alert', 'confirm', 'prompt'].filter(
+    (name) =>
+      new RegExp(`(?<![\\w$.])(?:window\\.)?${name}\\(`).test(html) &&
+      !new RegExp(`(?:function|const|let|var)\\s+${name}\\b`).test(html)
+  )
+
 export const viewTools = ({ ctx }: Shared) => {
   /** It draws itself in the window of the person, and says how that went. */
   async function build(
@@ -50,15 +58,18 @@ export const viewTools = ({ ctx }: Shared) => {
     const link = { kind: 'board' as const, projectId: p, id, label: next.title }
     made(run, [link])
     reveal(run, link)
+    const dead = vain(next.html)
     return {
       status: 'result',
       message: seen?.problem
         ? 'It is on the canvas but there was a problem. Repair it with edit_view.'
-        : seen?.unread?.length
-          ? 'It is on the canvas, but not all of its writing can be read. Repair that with edit_view.'
-          : seen
-            ? 'It is on the canvas and drew without errors.'
-            : 'It is on the canvas. No window has drawn it yet, so say it is there, not that it works.',
+        : dead.length
+          ? `It is on the canvas, but ${dead.join(' and ')} does nothing in a view. Ask on the page itself: repair it with edit_view.`
+          : seen?.unread?.length
+            ? 'It is on the canvas, but not all of its writing can be read. Repair that with edit_view.'
+            : seen
+              ? 'It is on the canvas and drew without errors.'
+              : 'It is on the canvas. No window has drawn it yet, so say it is there, not that it works.',
       data: { id, version, ...seen, ...(seen?.unread && { unread: seen.unread.map(scrub) }) }
     }
   }

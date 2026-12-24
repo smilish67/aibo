@@ -282,6 +282,9 @@ test(
         assert.equal(changed.undo?.text, '뷰 1개를 고쳤어요')
         assert.match(changed.text, /drew without errors/)
         assert.doesNotMatch(changed.text, /can be read/)
+        // A closed page has no dialogs, so a button that asks with one would do nothing.
+        const asks = await ask(['make_view', { title: '메모판', html: '<b onclick="confirm(1)">x</b>' }])
+        assert.match(asks.text, /confirm does nothing in a view/)
         assert.match(await source(), /새 점수판.*그다음/)
         await undo(changed.undo!.id)
         assert.match(await source(), /점수판[^]*처음/)

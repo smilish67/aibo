@@ -180,7 +180,7 @@ class CardView extends BlockComponent<CardModel> {
             ? html`<iframe
                 src=${frame}
                 title=${title}
-                sandbox="allow-scripts"
+                sandbox="allow-scripts allow-forms"
                 referrerpolicy="no-referrer"
               ></iframe>`
             : picture

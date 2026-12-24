@@ -52,9 +52,14 @@ header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
  */
 export const helpers = String.raw`aibo=>{
 const lang=document.documentElement.lang,space='http://www.w3.org/2000/svg'
-const drawn=new Set('svg g path line rect circle ellipse polyline polygon text tspan defs linearGradient radialGradient stop clipPath mask pattern marker use'.split(' '))
+const drawn=new Set('svg g path line rect circle ellipse polyline polygon text tspan title defs linearGradient radialGradient stop clipPath mask pattern marker use foreignObject'.split(' '))
 const plain=x=>!!x&&typeof x==='object'&&Object.getPrototypeOf(x)===Object.prototype
 const flat=x=>x==null||typeof x==='boolean'?[]:typeof x==='object'&&!(x instanceof Node)&&x[Symbol.iterator]?[...x].flatMap(flat):[x]
+const acts=new WeakMap()
+const heed=(node,type,act)=>{
+let all=acts.get(node);if(!all)acts.set(node,all={})
+if(!(type in all))node.addEventListener(type,e=>acts.get(node)[type]?.call(node,e))
+all[type]=act}
 const h=(what,...rest)=>{
 const[tag,...names]=String(what).split('.'),name=tag||'div',shape=drawn.has(name)
 const node=shape?document.createElementNS(space,name):document.createElement(name),own=plain(rest[0])?rest.shift():{}
@@ -63,36 +68,94 @@ if(name==='button')node.type='button'
 for(const[k,v]of Object.entries(own)){
 if(v==null||v===false||k==='value')continue
 if(k==='class'||k==='className')node.classList.add(...flat(v).join(' ').split(/\s+/).filter(Boolean))
-else if(typeof v==='function')node.addEventListener(k.replace(/^on/i,'').toLowerCase(),v)
+else if(typeof v==='function')heed(node,k.replace(/^on/i,'').toLowerCase(),v)
 else if(k.startsWith('--'))node.style.setProperty(k,v)
 else if(plain(v)&&k==='style')for(const[a,b]of Object.entries(v))a.startsWith('--')?node.style.setProperty(a,b):node.style[a]=b
 else if(k==='dataset')Object.assign(node.dataset,v)
-else if(!shape&&k in node)node[k]=v
+else if(!shape&&k in node){node[k]=v;if(node[k]==null)node.setAttribute(k,v)}
 else node.setAttribute(k,v===true?'':v)
 }
 node.append(...flat(rest));if(own.value!=null)node.value=own.value
 return node}
-let composing=false;const later=[]
-addEventListener('compositionstart',()=>{composing=true})
-addEventListener('compositionend',()=>{composing=false;setTimeout(()=>{for(const f of later.splice(0))f()})})
+const editable='[contenteditable]:not([contenteditable=false])',holding='details,select,textarea,input:not([type=file]),'+editable
+const writing=e=>e.matches('textarea,'+editable+',input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=button],[type=submit],[type=reset],[type=file])')
+const place=e=>e.matches('details')?'open':/^(checkbox|radio)$/.test(e.type)?'checked':e.matches(editable)?'innerHTML':'value'
+const given=new WeakMap()
+let composing=false,pressed=null,dragging=false,acted=null;const later=new Set()
+const on=(names,f)=>{for(const n of names.split(' '))addEventListener(n,f,true)}
+const free=()=>setTimeout(()=>{const all=[...later];later.clear();for(const f of all)f()})
+on('compositionstart',()=>{composing=true})
+on('compositionend',()=>{composing=false;free()})
+on('pointerdown',e=>{pressed=e.target;dragging=false})
+on('pointerup pointercancel',()=>{pressed=null;free()})
+on('dragstart',()=>{dragging=true})
+on('dragend drop pointermove',()=>{if(dragging){dragging=false;free()}})
+on('click submit',e=>{acted={at:e.target,when:performance.now()}})
+on('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)acted={at:e.target,when:performance.now()}})
+on('input',e=>{if(writing(e.target))acted=null})
+const finished=(e,late)=>{
+if(!acted||performance.now()-acted.when>1500)return false
+const by=late?acted.at.closest('button,a,select,input,textarea,form'):acted.at,group=by&&(by.form||by.closest('form')||by.parentElement)
+return!!group&&group.contains(e)}
+const text=e=>e?e.textContent.slice(0,90):''
+const mark=(e,root)=>{
+const line=[];for(let at=e;at!==root;at=at.parentElement){const kin=[...at.parentElement.children],i=kin.indexOf(at);line.push([at.localName,i,kin.length-i,at.getAttribute('class')])}
+return{kind:[e.localName,e.type,e.name,e.placeholder,e.getAttribute('aria-label'),e.id].join(),line,was:given.get(e),own:text(e),near:text(e.parentElement)}}
+const twin=(m,root)=>{
+let best=null,most=-1
+for(const e of root.querySelectorAll(m.line[0][0])){
+const n=mark(e,root)
+if(n.kind!==m.kind||n.line.length!==m.line.length||n.line.some((x,i)=>x[0]!==m.line[i][0]))continue
+const points=n.line.reduce((sum,x,i)=>sum+(x[1]===m.line[i][1])+(x[2]===m.line[i][2])+(x[3]===m.line[i][3]),(n.was===m.was)+2*(n.own===m.own)+2*(n.near===m.near))
+if(points>most){most=points;best=e}}
+return best}
+const take=(old,next)=>{
+for(const{name}of[...old.attributes])if(!next.hasAttribute(name))old.removeAttribute(name)
+for(const{name,value}of next.attributes)if(old.getAttribute(name)!==value)old.setAttribute(name,value)
+const now=acts.get(next)||{};for(const type in acts.get(old)||{})if(!now[type])heed(old,type)
+for(const type in now)heed(old,type,now[type])}
+const stay=(old,next,main,late)=>{
+const key=place(old),want=next[key],now=old[key],before=given.get(old)
+const same=want===now||old.type==='number'&&now!==''&&+now===+want||old.validity?.badInput
+if(!same&&!composing&&(want!==before||writing(old)&&finished(old,late))){const from=old.selectionStart,to=old.selectionEnd;old[key]=want;if(from!=null&&want)old.setSelectionRange(from,to)}
+given.set(old,want);take(old,next)
+for(const k of[key,'valueAsNumber','textContent','innerText','selectionStart','selectionEnd'])if(k in old)Object.defineProperty(next,k,{get:()=>old[k],set:v=>{old[k]=v},configurable:true})
+for(const k of['focus','blur','select','setSelectionRange'])if(old[k])next[k]=(...a)=>old[k](...a)
+for(let a=old,b=next;a!==main;){
+const up=a.parentElement,by=b.parentElement,all=[...by.childNodes],i=all.indexOf(b)
+for(const n of[...up.childNodes])if(n!==a)n.remove()
+a.before(...all.slice(0,i));a.after(...all.slice(i+1))
+if(up!==main)take(up,by)
+a=up;b=by}}
 const show=draw=>{
-const main=document.body.appendChild(document.createElement('main'));let turn=0
-const again=async outside=>{
-const mine=++turn,made=flat(await draw())
+const main=document.body.appendChild(document.createElement('main'));let turn=0,owed=false,moves=false
+const own=()=>again(),outside=()=>again(true)
+const again=async late=>{
+if(!late)owed=true
+if(composing&&moves||!owed&&(pressed||dragging))return void later.add(late?outside:own)
+const mine=++turn,held=main.contains(document.activeElement)&&document.activeElement!==main?document.activeElement:null,caret=held&&writing(held)?[held.selectionStart,held.selectionEnd]:[]
+const made=flat(await draw())
 if(mine!==turn)return
-if(composing)return void later.push(()=>again(outside))
+if(!owed&&(pressed||dragging))return void later.add(outside)
+owed=false
+const fresh=document.createElement('main');fresh.append(...made)
+const moved=held&&fresh.contains(held);if(moved)moves=true
+for(const e of fresh.querySelectorAll(holding))given.set(e,e[place(e)])
 const at=document.activeElement,inside=at!==main&&main.contains(at)
-const field=inside&&at.matches('textarea,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=button])')
-if(field&&outside)return void at.addEventListener('blur',()=>again(true),{once:true})
-const way=[],from=field?[at.selectionStart,at.selectionEnd]:[]
-if(inside)for(let e=at;e!==main;e=e.parentElement)way.unshift([...e.parentElement.children].indexOf(e))
-main.replaceChildren(...made)
-if(!inside)return
-const next=way.reduce((e,i)=>e&&e.children[i],main)
-if(!next||next.tagName!==at.tagName)return
-next.focus({preventScroll:true});if(from[0]!=null)next.setSelectionRange(...from)
+const used=pressed&&main.contains(pressed)&&pressed.matches('[type=range]')?pressed:inside&&writing(at)?at:null
+const next=used&&twin(mark(used,main),fresh)
+for(const e of main.querySelectorAll(holding)){
+if(e===used&&next||e[place(e)]===given.get(e)||(writing(e)?finished(e,late):!e.matches('details')&&acts.has(e)))continue
+const n=twin(mark(e,main),fresh);if(n&&given.get(n)===given.get(e))n[place(e)]=e[place(e)]}
+const places=[...main.querySelectorAll('*')].filter(e=>e.scrollTop||e.scrollLeft).map(e=>[mark(e,main),e.scrollLeft,e.scrollTop]).map(([m,x,y])=>[twin(m,fresh),x,y])
+const focus=moved?held:inside&&!next?twin(mark(at,main),fresh):null
+const from=!moved&&inside&&writing(at)?[at.selectionStart,at.selectionEnd]:caret
+if(next)stay(used,next,main,late);else main.replaceChildren(...fresh.childNodes)
+acted=null
+for(const[e,x,y]of places)e?.scrollTo(x,y)
+if(focus&&!main.contains(document.activeElement)){focus.focus({preventScroll:true});if(from[0]!=null&&writing(focus))focus.setSelectionRange(...from)}
 }
-aibo.onchange(()=>again(true));again();return()=>again()}
+aibo.onchange(outside);again();return own}
 const date=x=>x instanceof Date?x:new Date(/^\d{4}-\d\d-\d\d$/.test(x)?x+'T00:00':x)
 const count=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5
 const days=x=>x==null||x===''?NaN:count(date(x))-count(new Date())

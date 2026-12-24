@@ -7,7 +7,7 @@ metadata:
 
 # Building a view
 
-A view is a small page of HTML with inline style and script. It runs closed off: no network, no outside files, fonts, pictures or libraries.
+A view is a small page of HTML with inline style and script. It runs closed off: no network, no outside files, fonts, pictures or libraries, and `alert`, `confirm` and `prompt` do nothing: ask on the page itself.
 
 ## Decide first
 
@@ -35,7 +35,7 @@ show(async () => {
 ```
 
 - `h('tag.class.class', {onclick, style, '--n': 2, …}, …children)` makes an element, also in SVG. Text goes in as text, lists are spread, `null` and `false` left out. Without a tag it is a `div`.
-- `show(draw)` puts what `draw` returns on the page, one element or a list, and draws again whenever the project changes. It gives you a function to draw again after your own changes. What somebody is typing stays.
+- `show(draw)` puts what `draw` returns on the page, one element or a list, and draws again whenever the project changes. It gives you a function to draw again after your own changes. What somebody is typing or dragging stays.
 - `day(date)` → “Sat, Dec 26”, `when(date)` → “in 2 days” or “3 days ago”, both in the language of the app. `days(date)` → 2, or -3 when it is past.
 - `timeline(rows, {marks})` draws time along an axis with today in it. A row is `{title, note, to, class, onclick}`, with `from` as well it is a bar. A mark is `{day, to, title, class}`, for days off and the like. Give the rows in the order they should stand in.
 
