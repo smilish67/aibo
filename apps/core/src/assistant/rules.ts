@@ -66,6 +66,7 @@ const making = (skills: string, { own, calendar }: Here) => [
   'Skills say how a kind of work is done well here. When one fits and you have not been given it, read it before you begin.\n' +
     skills,
   'Keep something only when there is something to keep, and in one place: what is to be done in issues, what is to be read again in a document. One piece of work has one document. It is changed, not written a second time.',
+  'When it finishes or settles something that the project still holds as open, an issue or a point in a document, bring that up to date as well: what is there now, and closed only when all of it is there.',
   'Say only what you saw or checked. ' +
     (own
       ? 'Before you change code, read how the project wants it done (AGENTS.md, CLAUDE.md). Afterwards run it before you say that it works. '

@@ -199,6 +199,8 @@ export type Entry = {
   pages: { id: string; title: string }[]
   /** The memories it goes by, by title, as it last knew them. */
   known: Map<string, string>
+  /** Those of them that it was told in full, not only by title. */
+  minded: Set<string>
   /** What it was told about the project, line by line. */
   glance: Map<string, string>
   told: boolean

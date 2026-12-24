@@ -196,11 +196,15 @@ export function labelled(m: Memory, label: string) {
   const text = Array.from(line(m.body)).slice(0, 300).join('')
   return `[${label}${m.guess ? ', a guess' : ''}] ${m.title}${m.when ? ` (${m.when})` : ''}: ${text}`
 }
+/** How many there is room for in full when a conversation begins. */
+export function roomFor(rows: Memory[], room = 6000) {
+  const end = rows.findIndex((m) => (room -= brief(m).length) < 0)
+  return end < 0 ? rows.length : end
+}
 /** What stands in front of Aibo when a conversation begins: in full as far as there is room, and the
  * rest by title, so that it knows what there is to look up. */
-export function inFront(rows: Memory[], room = 6000) {
-  const end = rows.findIndex((m) => (room -= brief(m).length) < 0)
-  const [full, rest] = end < 0 ? [rows, []] : [rows.slice(0, end), rows.slice(end)]
+export function inFront(rows: Memory[]) {
+  const [full, rest] = [rows.slice(0, roomFor(rows)), rows.slice(roomFor(rows))]
   return [
     ...full.map(brief),
     ...(rest.length

@@ -451,6 +451,8 @@ export function vault(dataRoot: string, scope: Scope) {
         return true
       }),
     standing,
+    /** Those of them that these words touch, the likeliest first. */
+    fitting,
     /** What goes along when something is made: of what Aibo goes by, the likely ones first, as many as
      * there is room for. */
     async along(words: string, projectId: string | undefined, skills: string[], room = 1500) {

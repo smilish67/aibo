@@ -11,7 +11,7 @@ import { localDay, localTime, timeZone } from '../apps/clock.ts'
 import { goesAlong, wentAlong, type Told } from '../arcadia/along.ts'
 import { deeds } from '../arcadia/deeds.ts'
 import { noted } from '../arcadia/journal.ts'
-import { brief, followed, inFront } from '../arcadia/note.ts'
+import { brief, followed, inFront, roomFor } from '../arcadia/note.ts'
 import { moveIn } from '../arcadia/older.ts'
 import { memoryOf } from '../arcadia/vault.ts'
 import type { Actor, Context } from '../contract.ts'
@@ -276,6 +276,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       used: Date.now(),
       pages: [],
       known: new Map(),
+      minded: new Set(),
       glance: new Map(),
       told: false,
       seen: new Set(),
@@ -294,10 +295,11 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         () => false
       )
       if (ready) {
-        const { known, glance, seen, read, pages } = talk
+        const { known, minded, glance, seen, read, pages } = talk
         Object.assign(entry, {
           told: true,
           known: new Map(known),
+          minded: new Set(minded),
           glance: new Map(glance),
           seen: new Set(seen),
           read: new Map(read),
@@ -676,9 +678,11 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         : undefined
       entry.glance = p ? await glance(ctx, a, p) : new Map()
       parts.push([`Project: ${project?.name ?? 'none opened yet'}`, ...entry.glance.values()].join('\n'))
-      if (standing.length)
+      if (standing.length) {
         parts.push(`What you remember (more with recall):
 ${inFront(standing)}`)
+        entry.minded = new Set(standing.slice(0, roomFor(standing)).map((m) => m.title))
+      }
       // On the first day it would look for something in vain with every request.
       else if (!a.among && !(await memory.days()).length)
         parts.push('You have only just met. There is nothing to recall yet.')
@@ -719,6 +723,14 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       if (lost.length) parts.push(`Memories to follow no longer: ${lost.join(', ')}`)
     }
     entry.known = known
+    for (const [title] of first ? [] : fresh) entry.minded.add(title)
+    // What there was no room for at the beginning comes to mind once their words touch it.
+    if (!making && !apart?.task && !input.news) {
+      const near = memory.fitting(standing, input.text).slice(0, 6)
+      const mind = near.filter((m) => !entry.minded.has(m.title))
+      if (mind.length) parts.push(`This comes to your mind with it:\n${mind.map(brief).join('\n')}`)
+      for (const m of mind) entry.minded.add(m.title)
+    }
     const undone = entry.undone.splice(0)
     if (undone.length) parts.push(`The user took back what you had done: ${undone.join(' / ')}`)
     const elsewhere = entry.elsewhere.splice(0).slice(-5)

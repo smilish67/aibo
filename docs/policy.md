@@ -91,7 +91,7 @@ Each line is a decision that can be tested. When the code does something else, t
 - **M5** What the person confirmed only the person changes. A night can ask about it, once.
 - **M6** Everything a night did can be seen with its reason and taken back. If a model gave no answer, nothing has changed and nothing counts as read.
 - **M7** On a server everybody has a memory of their own. Nobody else reads it, is asked its questions or is told that a night has ended, and nothing others did counts as this person's taste.
-- **M8** Tastes go along by themselves when something is made or handed on. Which ones were used can be seen beside the result and put right there. Aibo doesn't talk about it.
+- **M8** What is remembered is there by itself when it is needed: with the words it fits, when something is made and when work is handed on. Which tastes went into a thing can be seen beside it and put right there. Aibo doesn't talk about it.
 
 ## P · Language, voice, phone
 

@@ -23,7 +23,12 @@ export const makeTools = ({ pc }: Place): Tools => ({
       title: Label.describe('A name for it, two to five words in the language of the app.'),
       kind: z
         .enum(pc ? kinds : kinds.filter(onServer))
-        .describe('What it becomes.' + (pc ? ' view: a screen or form of its own on the canvas.' : ''))
+        .describe(
+          'What it becomes.' +
+            (pc
+              ? ' view: a screen or form of its own on the canvas, for whoever works in this app. code: what runs outside of it.'
+              : '')
+        )
     }),
     run: async (run, args, id) => run.input.makings?.begin(run, args, id) ?? yourself
   }),

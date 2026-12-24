@@ -133,6 +133,29 @@ async function room(t: TestContext) {
 }
 const lines = (told: string) => told.split('\n').filter((line) => /^\[m\d+/.test(line))
 
+test('M8: what there was no room for at first comes to mind with the words it fits, once', async (t) => {
+  const { memory, taste, ask } = await room(t)
+  for (let i = 0; i < 45; i++)
+    await taste(`순서 ${i}`, `${i}번째로 정한 순서대로 하나씩 해 나간다. `.repeat(8), {
+      everywhere: true
+    })
+  await memory.save(
+    { title: '비행기 자리', kind: 'fact', body: '언제나 창가 자리로 잡는다.' },
+    undefined
+  )
+  /** All it is told with these words. */
+  const told = async (words: string) => JSON.parse((await ask([['whole', words]])).text).whole as string
+
+  const first = await told('좋은 아침이에요.')
+  assert.match(first, /\nMore, by title: .*비행기 자리/)
+  assert.doesNotMatch(first, /창가 자리로/)
+  assert.match(
+    await told('제주 가는 비행기 표를 잡아 주세요.'),
+    /This comes to your mind with it:\n- \[fact\] 비행기 자리: 언제나 창가 자리로 잡는다\./
+  )
+  assert.doesNotMatch(await told('비행기 표는 아침 것으로요.'), /창가 자리로/)
+})
+
 test('M8: what was said once goes along with the next document, in the same message as its task', async (t) => {
   const { taste, heard, ask } = await room(t)
   await ask([['say', '네.']])
