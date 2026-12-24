@@ -129,7 +129,7 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
       else if (event.type === 'answered') {
         latest.current.answered(event.id)
         change(undefined, (t) => ({ ...t, asks: t.asks.filter((a) => a.id !== event.id) }))
-      } else if (event.type === 'read-access') latest.current.reading(id, event)
+      } else if (event.type === 'read-access') id && latest.current.reading(id, event)
       else if (event.type === 'undo') mine && latest.current.undo(event)
       else if (event.type === 'show') mine && latest.current.show(event.link)
     },
@@ -168,9 +168,10 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
       quiet: () => void recover()
     })
   }, [client, path, hear, recover])
-  // Another project has its own conversation.
+  // Another project has its own conversation. What was asked there waits under “Today”.
   useEffect(
     () => () => {
+      if (now.current) latest.current.released(now.current.id)
       now.current = undefined
       setTurn(undefined)
       setAnswer(undefined)

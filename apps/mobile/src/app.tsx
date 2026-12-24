@@ -366,8 +366,9 @@ export function App(props: ShellProps & { pc?: boolean }) {
   useEffect(() => {
     if (!talk.turn) void voice.look()
   }, [!talk.turn, voice.look])
-  // On her stage her question stands in front of her, so only what else waits is counted there.
-  const waiting = count - Number(!!talk.turn?.asks.length || !!reading.requests.length)
+  // What stands in front of her on the stage is not counted as waiting elsewhere as well.
+  const front = new Set([talk.turn?.asks[0]?.id, ...reading.requests.map((r) => r.frame.id)])
+  const waiting = count - (today.asks.data?.filter((a) => front.has(a.id)).length ?? 0)
   useNews(props, sessions.data, today.tasks.data, talk, go, notify)
 
   const [subject, about] = useState<Subject>()

@@ -192,6 +192,8 @@ export function useConversation(
       const again = elsewhere.current?.id === frame.id
       if (!again) over.current()
       if (sent.current.has(frame.id)) return
+      // What is still open is told again. What was answered while the line was down is not.
+      if (again) access.finish(frame.id)
       setDoing((all) => ({ ...all, [p]: { id: frame.id, steps: [], asks: [] } }))
       if (again) return
       elsewhere.current = { p, id: frame.id }

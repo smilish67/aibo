@@ -141,6 +141,8 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
       await window.reload()
       await expect(reading).toContainText('#연봉')
       await expect(reading).toHaveCount(1)
+      // What was sent is not in the bar again.
+      await expect(field).toHaveValue('')
 
       // The phone was not there when it was asked for.
       await page.reload()
@@ -150,8 +152,37 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
       await expect(sheet.locator('.ask')).toContainText('#연봉')
       await expect(page.locator('.words .ask')).toHaveCount(0)
       await page.goBack()
+
+      // The PC's line is down while the phone answers.
+      let back
+      const down = new Promise((now) => (back = now))
+      const line = '**/companion/watch'
+      await window.route(line, async (route) => {
+        await down
+        await route.continue().catch(() => {})
+      })
+      const hidden = (value) =>
+        window.evaluate((value) => {
+          Object.defineProperty(document, 'hidden', { get: () => value, configurable: true })
+          document.dispatchEvent(new Event('visibilitychange'))
+        }, value)
+      const again = window.waitForRequest((request) => request.url().includes('/companion/watch'))
+      await hidden(true)
+      await window.waitForTimeout(4200)
+      await hidden(false)
+      await again
       await card.getByRole('button', { name: '이번만' }).tap()
+      await expect(card).not.toContainText('#연봉')
+      await expect(reading).toHaveCount(1)
+      back()
       await expect(reading).toHaveCount(0)
+      await window.unroute(line)
+
+      // What was sent is not typed again, what was not is.
+      await speak.fill('아직 안 보낸 말')
+      await page.reload()
+      await expect(speak).toHaveValue('아직 안 보낸 말')
+      await speak.fill('')
 
       const there = window.locator('.st-ask')
       await expect(there).toContainText('npm publish')
@@ -508,6 +539,35 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     await button('블로그, 메뉴 열기').tap()
     await sheet.getByRole('radio', { name: '드래곤' }).tap()
     await expect(button('드래곤, 메뉴 열기')).toBeVisible()
+  })
+
+  await t.test('a question of another project leaves the stage with it', async () => {
+    const window = await it.window()
+    const field = window.getByRole('textbox', { name: '아이보에게 질문' })
+    await field.fill(steps(['read', { things: ['#연봉'] }], ['say', '봤어요.']))
+    await field.press('Enter')
+    const card = page.locator('.words .ask')
+    await expect(card).toContainText('#연봉')
+    const due = page.locator('.hud .due b')
+    await expect(due).toHaveCount(0)
+    const changeTo = async (from, to) => {
+      await button(from + ', 메뉴 열기').tap()
+      // Her question may lie over the list.
+      await sheet.getByRole('radio', { name: to }).dispatchEvent('click')
+      await expect(button(to + ', 메뉴 열기')).toBeVisible()
+      await button('아이보').tap()
+      await expect(sheet).toHaveCount(0)
+    }
+    // Elsewhere it is not on the stage, and it waits under “Today”.
+    await changeTo('드래곤', '블로그')
+    await expect(card).toHaveCount(0)
+    await expect(due).toHaveText('1')
+    await changeTo('블로그', '드래곤')
+    await expect(card).toContainText('#연봉')
+    await expect(due).toHaveCount(0)
+    await card.getByRole('button', { name: '이번만' }).tap()
+    await expect(card).toHaveCount(0)
+    await window.context().close()
   })
 
   await t.test(
