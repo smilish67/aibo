@@ -9,7 +9,7 @@ import { expect } from 'playwright/test'
 import { alone, install, isolate, isolated, open, stage } from './local-app.mjs'
 
 if (!isolated) await isolate('local-pages')
-else test('local desktop · H7: a page of the project folder is a page', { timeout: 120000 }, journey)
+else test('local desktop · H7: a page of the project folder is a page', { timeout: 200000 }, journey)
 
 const html = (title) => `<!doctype html><meta charset="utf-8"><title>${title}</title>
 <link rel="stylesheet" href="style.css">
@@ -134,6 +134,113 @@ async function journey(t) {
     await expect.poll(() => inPage(told)).toBe('true,저녁,note')
     await keys('s')
     await expect.poll(() => inPage(told)).toBe('true,저녁,notes')
+  })
+
+  await t.test('one long line that is drawn, or a thing that is carried, keeps the page', async () => {
+    const mouse = (type, x, y) =>
+      host.evaluate(
+        ({ webContents }, event) =>
+          webContents
+            .getAllWebContents()
+            .find((w) => /^http:\/\/[0-9a-f]{20}\.localhost/.test(w.getURL()))
+            .sendInputEvent(event),
+        {
+          type,
+          x,
+          y,
+          button: 'left',
+          clickCount: 1,
+          ...(type === 'mouseMove' && { modifiers: ['leftButtonDown'] })
+        }
+      )
+    await inPage('window.first = true, scrollTo(0, 400)')
+    await mouse('mouseDown', 60, 200)
+    await put('style.css', 'h1 { color: rgb(7, 8, 9) }')
+    for (let i = 0; i < 20; i++) {
+      await mouse('mouseMove', 60 + i, 200)
+      await page.waitForTimeout(250)
+    }
+    assert.equal(await inPage('window.first'), true)
+    await mouse('mouseUp', 80, 200)
+    const look = `getComputedStyle(document.querySelector('h1')).color`
+    await expect.poll(() => inPage(look), { timeout: 9000 }).toBe('rgb(7, 8, 9)')
+  })
+
+  await t.test('what they wrote goes where it belongs in the new page, or nowhere', async () => {
+    const row = (name, price = '') => `<tr><td>${name}<td><input value="${price}"></tr>`
+    const write = (rows, more = '') =>
+      put(
+        'index.html',
+        `<!doctype html><meta charset="utf-8"><title>점심 메뉴</title>${more}<table>${rows.join('')}</table>
+        <div contenteditable><b>메모</b>: </div><p contenteditable>처음 말</p><input type="password">`
+      )
+    await write([row('사과', '1'), row('배', '2')])
+    await expect.poll(() => inPage(`document.querySelectorAll('td').length`), { timeout: 9000 }).toBe(4)
+    const type = async (where, text) => {
+      await inPage(`{
+        const it = document.querySelector('${where}')
+        it.focus()
+        if (it.isContentEditable) getSelection().selectAllChildren(it), getSelection().collapseToEnd()
+      }`)
+      await keys(text)
+    }
+    const all = `[...document.querySelectorAll('td:first-child')].map((it) => it.textContent + '=' + it.nextSibling.firstChild.value).join()`
+    const written = `[...document.querySelectorAll('[contenteditable]')].map((it) => it.textContent.trim()).join('/')`
+    await inPage(`document.querySelectorAll('input')[1].focus()`)
+    await keys('9')
+    await type('p', 'abc')
+    await type('div', 'milk')
+    await inPage(`getSelection().modify('move', 'backward', 'character')`)
+    assert.match(await inPage(written), /메모: ?milk\/처음 말abc/)
+    // A row comes in above, one part of the page has new words, and what they wrote stays with its own.
+    await put('app.js', script('third'))
+    await write([row('감', '7'), row('사과', '1'), row('배', '2')], '<h2>과일</h2>')
+    await expect.poll(() => inPage(all), { timeout: 9000 }).toMatch(/감=7,사과=1,배=(29|92)/)
+    await expect.poll(() => inPage(written)).toMatch(/메모: ?milk\/처음 말abc/)
+    await keys('X')
+    assert.match(await inPage(written), /메모: ?milXk/)
+    // The row is gone, and so is what stood in it.
+    await write(
+      [row('감', '7'), row('귤', '1')],
+      '<h2>과일</h2><script>document.body.dataset.mark = "fourth"</script>'
+    )
+    await expect.poll(() => inPage('document.body.dataset.mark'), { timeout: 9000 }).toBe('fourth')
+    await page.waitForTimeout(500)
+    assert.equal(await inPage(all), '감=7,귤=1')
+    // A password cannot be put back, so the page waits for it.
+    await type('input[type=password]', 'pw')
+    await write([row('감', '8')])
+    await page.waitForTimeout(6000)
+    assert.equal(await inPage(all), '감=7,귤=1')
+    await inPage(`document.querySelector('input[type=password]').value = ''`)
+    await expect.poll(() => inPage(all), { timeout: 9000 }).toBe('감=8')
+  })
+
+  await t.test('a page that keeps itself does not come anew again and again', async () => {
+    await put(
+      'sw.js',
+      `addEventListener('install', () => skipWaiting())
+      addEventListener('activate', (event) => event.waitUntil(clients.claim()))
+      addEventListener('fetch', (event) => event.request.mode === 'navigate' &&
+        event.respondWith(caches.open('all').then(async (all) => (await all.match(event.request)) ??
+          fetch(event.request).then((page) => all.put(event.request, page.clone()).then(() => page)))))`
+    )
+    const count = `<script>sessionStorage.times = 1 + +(sessionStorage.times ?? 0)
+      navigator.serviceWorker.register('/sw.js')</script>`
+    await put('index.html', html('점심 메뉴') + count)
+    await expect.poll(() => inPage('!!navigator.serviceWorker.controller'), { timeout: 9000 }).toBe(true)
+    await inPage('location.reload()')
+    await page.waitForTimeout(1500)
+    const times = Number(await inPage('sessionStorage.times'))
+    await put('index.html', html('점심 메뉴') + count + '<i>new</i>')
+    await page.waitForTimeout(7000)
+    assert.ok(Number(await inPage('sessionStorage.times')) <= times + 1)
+    await inPage(
+      `navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((one) => one.unregister()))).then(() => caches.delete('all'))`
+    )
+    await put('index.html', html('점심 메뉴'))
+    await inPage('location.reload()')
+    await expect.poll(() => inPage(`!!document.getElementById('menu')`)).toBe(true)
   })
 
   await t.test('what Aibo tries out stays in its own copy', async () => {

@@ -8,7 +8,9 @@ import { basename, extname, isAbsolute, join, relative } from 'node:path'
 import { z } from 'zod'
 import { sql } from '../../db/connect.ts'
 import type { Context } from '../contract.ts'
+import { keyStore } from '../assistant/materials.ts'
 import { lifeOf } from '../life.ts'
+import { pageScript } from './page-script.ts'
 
 // A web page in the folder of a project is opened the way a browser gets it from a server: with the
 // scripts and pictures that lie beside it, and anew as soon as one of them changes. Only this PC
@@ -56,69 +58,7 @@ const kindOf = (path: string) => types[extname(path).slice(1).toLowerCase()]
 const makesPage = /^(?:text\/(?:html|javascript|css)|image\/|font\/)/
 
 const own = { script: '/.aibo/page.js', version: '/.aibo/version' }
-/** Whoever is at something in the page is not interrupted. It comes anew once they pause, and what
- * they had entered is there again: a browser forgets it. */
-const script = `const was = new URL(document.currentScript.src).search
-const kept = 'aibo:entered'
-const entered = new Set()
-let last = 0
-for (const name of ['pointerdown', 'keydown', 'input', 'wheel'])
-  addEventListener(
-    name,
-    (event) => {
-      last = Date.now()
-      if (name === 'input') entered.add(event.target)
-    },
-    { capture: true, passive: true }
-  )
-const place = (item) =>
-  item.id
-    ? '#' + CSS.escape(item.id)
-    : item.parentElement
-      ? place(item.parentElement) + '>:nth-child(' + (1 + [...item.parentElement.children].indexOf(item)) + ')'
-      : ':root'
-function keep() {
-  const fields = [...entered].filter(
-    (item) =>
-      item.isConnected && item.matches('input, textarea, select') && !/^(password|file)$/.test(item.type)
-  )
-  const now = fields.map((item) => {
-    const what = /^(checkbox|radio)$/.test(item.type) ? 'checked' : 'value'
-    const at = item === document.activeElement && [item.selectionStart, item.selectionEnd]
-    return { place: place(item), what, is: item[what], at }
-  })
-  sessionStorage.setItem(kept, JSON.stringify(now))
-}
-async function putBack() {
-  let rest = JSON.parse(sessionStorage.getItem(kept) ?? '[]')
-  sessionStorage.removeItem(kept)
-  // A page may draw its fields a moment later.
-  for (let i = 0; rest.length && i < 10; i++) {
-    rest = rest.filter(({ place, what, is, at }) => {
-      const item = document.querySelector(place)
-      if (!item || !(what in item)) return true
-      if (at) item.focus({ preventScroll: true })
-      if (item[what] !== is) {
-        Object.getOwnPropertyDescriptor(item.constructor.prototype, what).set.call(item, is)
-        item.dispatchEvent(new Event('input', { bubbles: true }))
-        // What somebody was still typing is not to be taken for finished.
-        if (what === 'checked' || item.matches('select')) item.dispatchEvent(new Event('change', { bubbles: true }))
-      }
-      if (at && at[0] !== null) item.setSelectionRange(...at)
-    })
-    await new Promise((done) => setTimeout(done, 200))
-  }
-}
-addEventListener('load', putBack)
-setInterval(async () => {
-  if (document.hidden || Date.now() - last < 3000) return
-  const now = await fetch('${own.version}').then((r) => r.ok && r.text(), () => '')
-  // They may have begun again while it was asked.
-  if (!now || '?' + now === was || Date.now() - last < 3000) return
-  keep()
-  location.reload()
-}, 1000)
-`
+const script = pageScript(own.version)
 
 /** A path as whoever works in the folder writes it. In a Linux on Windows the root is another one. */
 export function reached(root: string, path: string) {
@@ -129,7 +69,8 @@ export function reached(root: string, path: string) {
   if (/^[a-z]:/i.test(root)) return path.replace(/^\/mnt\/([a-z])\//i, '$1:\\')
   return path
 }
-/** A file of the folder. Nothing outside of it, and nothing that is kept out of sight in it. */
+/** A file of the folder. Nothing outside of it, and nothing that is kept out of sight in it or holds
+ * keys. */
 async function inside(root: string, path: string) {
   const hidden = (parts: string[]) => parts.some((part) => part.startsWith('.'))
   const parts = path.split(/[\\/]/).filter((part) => part && part !== '.')
@@ -137,7 +78,11 @@ async function inside(root: string, path: string) {
   const file = await realpath(join(root, ...parts)).catch(() => undefined)
   const near = file && relative(root, file)
   if (!file || near === undefined || isAbsolute(near) || hidden(near.split(/[\\/]/))) return
-  return { file, near, info: await stat(file) }
+  const info = await stat(file)
+  // What a page is made of holds none, also in a folder that is called “tokens”.
+  const plain = !info.isFile() || makesPage.test(kindOf(file) ?? '')
+  if (!plain && [...parts, ...near.split(/[\\/]/)].some((name) => keyStore.test(name))) return
+  return { file, near, info }
 }
 
 function folderPages(ctx: Context) {

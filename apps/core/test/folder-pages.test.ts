@@ -84,13 +84,17 @@ function get(url: string, { method = 'GET', host = new URL(url).host, path = '' 
   )
 }
 
-test('H7: a page of the folder comes with what lies beside it, and with nothing else', async (t) => {
+test('H7, S2: a page of the folder comes with what lies beside it, and with nothing else', async (t) => {
   const { folder, put, pages } = await place(t)
   await put('.env', 'KEY=1')
   await put('docs/.notes/a.html', 'x')
   await put('docs/index.html', 'docs')
   await put('data.json', '{}')
   await put('style.css', 'h1{}')
+  const keys = ['credentials.json', 'service-account.json', 'server.key', 'id_rsa', 'secrets/live.txt']
+  for (const path of keys) await put(path, 'x')
+  await symlink(join(folder, 'server.key'), join(folder, 'plain.txt'))
+  await put('tokens/index.html', 'colors')
   const outside = join(root, 'outside.html')
   await writeFile(outside, 'secret')
   await symlink(outside, join(folder, 'link.html'))
@@ -122,7 +126,8 @@ test('H7: a page of the folder comes with what lies beside it, and with nothing 
     '/style.css': 'text/css; charset=utf-8',
     '/data.json': 'application/json; charset=utf-8',
     '/': 'text/html; charset=utf-8',
-    '/docs/': 'text/html; charset=utf-8'
+    '/docs/': 'text/html; charset=utf-8',
+    '/tokens/': 'text/html; charset=utf-8'
   }
   for (const [path, type] of Object.entries(kinds)) assert.equal((await from(path)).type, type, path)
   const moved = await from('/docs')
@@ -137,7 +142,9 @@ test('H7: a page of the folder comes with what lies beside it, and with nothing 
     '/..%2f..%2foutside.html',
     '/%2e%2e/outside.html',
     '/gone.html',
-    '/.aibo/other'
+    '/.aibo/other',
+    '/plain.txt',
+    ...keys.map((path) => '/' + path)
   ])
     assert.equal((await from(path)).status, 404, path)
   assert.equal((await get(found!.url, { method: 'POST' })).status, 405)
