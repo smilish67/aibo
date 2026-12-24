@@ -118,24 +118,21 @@ test('Buzz · invite atomically, scoped activity and search, muted preferences a
   await a.api(dm + '/messages', { contentMd: '합류 금지', inviteIds: [c.id] }, 'POST', 403)
 })
 
-test('Buzz · Solo stays private and archive is enforced for all writers', async (t) => {
+test('Buzz · a room of its own stays private and archive is enforced for all writers', async (t) => {
   const { a, b, create, channels } = await fixture(t)
-  const solo = await create('개인', { isSolo: true, kind: 'private' })
-  assert.equal((await a.api(channels))[0].isSolo, true)
-  await a.api(solo + '/members/' + b.id, {}, 'PUT', 403)
-  await b.api(solo, undefined, 'GET', 404)
-  const path = solo + '/messages'
+  const own = await create('개인', { kind: 'private' })
+  await b.api(own, undefined, 'GET', 404)
+  const path = own + '/messages'
   const item = await a.api(path, { contentMd: '한 건' })
-  await a.api(path + '/' + item.id, { isPinned: true }, 'PATCH', 400)
-  await a.api(solo, { archived: true }, 'PATCH')
+  await a.api(own, { archived: true }, 'PATCH')
   assert.equal((await a.api(channels))[0].canWrite, false)
   await a.api(path, { contentMd: '차단' }, 'POST', 409)
   await a.api(path + '/' + item.id, { contentMd: '수정' }, 'PATCH', 409)
   await a.api(path + '/' + item.id + '/reactions', { emoji: '🔥' }, 'POST', 409)
   await a.api(path + '/' + item.id, undefined, 'DELETE', 409)
-  await a.api(solo + '/attachments', undefined, 'POST', 409)
+  await a.api(own + '/attachments', undefined, 'POST', 409)
   assert.equal((await a.api(path))[0].contentMd, item.contentMd)
-  await a.api(solo, { archived: false }, 'PATCH')
+  await a.api(own, { archived: false }, 'PATCH')
   await a.api(path, { contentMd: '재개' })
 })
 

@@ -181,8 +181,8 @@ test(
         sql`INSERT INTO users(id,email,name,password_hash) VALUES(${mate},'mate@example.invalid','지은','!')`
       )
       const closed = randomUUID()
-      await db.rows(sql`INSERT INTO channels(id,workspace_id,project_id,name,kind,topic,created_by,is_solo)
-      VALUES(${closed},${place.w},${p},'연봉','private','',${mate},0)`)
+      await db.rows(sql`INSERT INTO channels(id,workspace_id,project_id,name,kind,topic,created_by)
+      VALUES(${closed},${place.w},${p},'연봉','private','',${mate})`)
       for (const thing of ['#연봉', '연봉', closed]) {
         const { answer, shown } = await open({ thing })
         assert.equal(answer.status, 'refused', thing)

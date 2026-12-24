@@ -19,7 +19,7 @@ When you come back from another screen, the place where you were editing is rest
 
 ## 3. Turn one line of a conversation into an issue
 
-Open a conversation with **Channels → New conversation** and send a file or a message. In **Solo** what you send goes to Amadeus. Conversations with certain people are under **Direct message**. **Folders** arrange the list only for you, on this device. The people in a conversation stay the same.
+Open a conversation with **Channels → New conversation** and send a file or a message. A **Private channel** is only for those you invite, or for you alone. Conversations with certain people are under **Direct message**. **Folders** arrange the list only for you, on this device. The people in a conversation stay the same.
 
 Right-click a message and choose **Make it an issue**. At the top you see for which project. The message gets a number and a state, and **See the original** in the issue leads back. The original opens only for those who may see the channel. When you type an answer, look whether the field below is for the whole channel or for the thread.
 

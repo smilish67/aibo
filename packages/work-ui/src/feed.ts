@@ -9,6 +9,7 @@ import { flushSync } from 'react-dom'
 import type { Message, Channel } from '@aibo/protocol'
 import type { IssueLink, IssueLinks } from './chat/issue-link.tsx'
 import type { Transfers } from './chat/transfers.ts'
+import type { Reading } from './chat/reading.tsx'
 import { type Props, type Work } from './shared.tsx'
 
 export type FileInfo = { id: string; filename: string; mimeType: string; sizeBytes: number }
@@ -23,6 +24,7 @@ export type Row = Message & {
   replyToId?: string | null
   sharedToChannel?: boolean
   inviteIds?: string[]
+  reading?: Reading
   targetProject?: string
   participants?: { author: string; at: string }[]
   quote?: { authorId: string; excerpt: string }
@@ -41,7 +43,6 @@ export type Room = Channel & {
   notifyLevel: 'all' | 'mentions' | 'none' | null
   memberCount: number
   archivedAt: string | null
-  isSolo: boolean
   canWrite: boolean
 }
 export type Mode = 'main' | 'pinned' | 'mentions'
@@ -413,7 +414,9 @@ export function useFeed({
     // Commit synchronously in the submit event before initiating network I/O.
     const pending: Row = { ...row, pending: 'sending' }
     outbox.rows.set(row.id, pending)
-    const agent = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(row.contentMd)
+    const agent =
+      row.reading !== 'skip' &&
+      /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(row.contentMd)
     if (agent) setWaiting((old) => new Set(old).add(row.id))
     flushSync(() => {
       showJump(false)
@@ -435,6 +438,7 @@ export function useFeed({
           replyToId: row.replyToId,
           sharedToChannel: row.sharedToChannel,
           inviteIds: row.inviteIds,
+          reading: row.reading,
           attachmentIds: row.attachments.map((f) => f.id)
         })
       })
@@ -480,7 +484,8 @@ export function useFeed({
     attachments: FileInfo[],
     replyToId?: string,
     sharedToChannel?: boolean,
-    inviteIds?: string[]
+    inviteIds?: string[],
+    reading?: Reading
   ) {
     const clientMsgId = newMessageId()
     void transmit({
@@ -488,6 +493,7 @@ export function useFeed({
       replyToId,
       sharedToChannel,
       inviteIds,
+      reading,
       targetProject: project,
       channelId: room.id,
       parentMessageId: parent ?? null,

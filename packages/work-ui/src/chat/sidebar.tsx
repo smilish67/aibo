@@ -31,11 +31,10 @@ import { Overlay } from '../shared.tsx'
 import { markRead, type Room } from '../feed.ts'
 import { useBuzz } from './context.ts'
 import { roomIcon } from './conversation.tsx'
-import { draftKey, useHasDraft, type SectionFilter } from './preferences.ts'
+import { draftKey, FAVORITES, useHasDraft, type SectionFilter } from './preferences.ts'
 
-const FAVORITES = 'starred'
 const dragType = 'application/x-aibo-room'
-const home = (r: Room) => (r.isSolo ? 'solo' : r.kind.endsWith('dm') ? 'dm' : 'channel')
+const home = (r: Room) => (r.kind.endsWith('dm') ? 'dm' : 'channel')
 function RoomButton({ room }: { room: Room }) {
   const { active, prefs, p, select, options, session } = useBuzz()
   const Icon = roomIcon(room)
@@ -251,10 +250,7 @@ function Group({
           <button
             aria-label={tr('New conversation in {name}', { name })}
             onClick={() =>
-              create(
-                id === 'dm' ? 'dm' : id === 'solo' ? 'solo' : 'public',
-                custom || id === FAVORITES ? id : undefined
-              )
+              create(id === 'dm' ? 'dm' : 'public', custom || id === FAVORITES ? id : undefined)
             }
           >
             <Plus />
@@ -401,19 +397,19 @@ export function Sidebar({ open, close }: { open: boolean; close: () => void }) {
   const [query, find] = useState('')
   const [group, show] = useState(false)
   const [expanded, expand] = useState('')
+  const favourites = { id: FAVORITES, name: tr('Favourites') }
   const sections = focusing
-    ? [{ id: 'solo', name: 'Solo' }]
+    ? [favourites]
     : [
-        { id: FAVORITES, name: tr('Favourites') },
+        favourites,
         ...prefs.groups,
         { id: 'channel', name: tr('Channels') },
-        { id: 'dm', name: tr('Direct message') },
-        { id: 'solo', name: 'Solo' }
+        { id: 'dm', name: tr('Direct message') }
       ]
   // An empty section is a heading with nothing under it. New conversations of any
   // kind start from one button.
   const always = (id: string) => focusing || id === 'channel' || id.startsWith('group:')
-  const place = (r: Room) => (focusing ? home(r) : prefs.placement[r.id] || home(r))
+  const place = (r: Room) => prefs.placement[r.id] || home(r)
   const matches = rooms.filter(
     (r) =>
       (!expanded || expanded === 'all' || place(r) === expanded) &&

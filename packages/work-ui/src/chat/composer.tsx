@@ -2,7 +2,8 @@
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Adapted composition, shortcut order, send guards, conflict controls and explicit invitations to an Aibo textarea and a single assistant.
  * 2026-12-20: Allow choosing channel sharing before typing a direct reply.
- * 2026-12-20: Show the active companion alongside the existing mention and Solo controls.
+ * 2026-12-20: Show the active companion alongside the existing mention.
+ * 2026-12-24: Ask before a message that calls Aibo leaves a private conversation. Drop the Solo controls.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/MessageComposer.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/useOutsideMentions.tsx
  * See docs/ux/buzz-implementation.md for scope and NOTICE.
@@ -24,7 +25,6 @@ import {
   SendHorizontal,
   Slash,
   Smile,
-  Sparkles,
   Strikethrough,
   X,
   Type
@@ -37,6 +37,7 @@ import { draftKey, useDraft } from './preferences.ts'
 import { useBuzz } from './context.ts'
 import { Markdown } from './markdown.tsx'
 import { useUploads } from './attachments.tsx'
+import { ReadQuestion, useReading, type Reading } from './reading.tsx'
 
 export const emoji = [
   ['👍', tr('like thumbsup')],
@@ -110,16 +111,17 @@ export function Composer({
   const [preview, showPreview] = useState(false)
   const [tools, showTools] = useState(true)
   const [selected, invite] = useState<string[]>([])
-  const [includeAgent, allowAgent] = useState(false)
+  const [asking, ask] = useState(false)
   const dm = room.kind.endsWith('dm')
   const hasAgent = /(?:^|\s)@(?:아이보|aibo|아마데우스|amadeus)(?=$|[\s,.!?，。])/iu.test(text)
+  const reading = useReading(chat, hasAgent)
   const outside = w.people.filter(
     (person) =>
       person.id !== p.userId &&
       !members.some((m) => m.userId === person.id) &&
       mentionsName(text, person.name)
   )
-  const canInvite = !dm && !room.isSolo && p.userId === room.createdBy
+  const canInvite = !dm && p.userId === room.createdBy
   const targetData = useData<Row>(
     p.client,
     draft.target ? w.path + '/messages/' + draft.target : undefined,
@@ -153,7 +155,6 @@ export function Composer({
     for (const [value, hint] of emoji) choices.push({ value, label: value, hint })
   } else if (trigger === '/' && text.trimStart().startsWith('/')) {
     for (const [value, hint] of commands) {
-      if (value === 'pins' && room.isSolo) continue
       choices.push({
         value,
         label: '/' + value,
@@ -168,20 +169,15 @@ export function Composer({
   useSuggestionBounds(input, !!matches.length)
   const picked = active < matches.length ? active : 0
   const blocked =
-    (!!draft.target && !replying) ||
-    conflict ||
-    uploads.blocked ||
-    (!text.trim() && !draft.files.length) ||
-    (hasAgent && dm && !includeAgent)
+    (!!draft.target && !replying) || conflict || uploads.blocked || (!text.trim() && !draft.files.length)
   useEffect(() => {
     if (!target) return
     change({ target: target.id, share: false })
     input.current?.focus()
     consume()
   }, [target])
-  useEffect(() => {
-    if (!hasAgent) allowAgent(false)
-  }, [hasAgent])
+  // What was asked about is the message as it stood.
+  useEffect(() => ask(false), [text])
   useEffect(() => {
     if (selected.some((id) => !outside.some((x) => x.id === id)))
       invite(selected.filter((id) => outside.some((x) => x.id === id)))
@@ -264,26 +260,31 @@ export function Composer({
       replace(start, end, lines)
     } else replace(start, end, before + value + after, start + before.length, end + before.length)
   }
-  function submit() {
+  function submit(settled = false, read?: Reading) {
     if (blocked || composing.current || !editor.ready() || input.current?.closest('[inert]')) return
+    if (!settled && (reading.waiting || reading.provider)) return ask(true)
     const body = text.trim() || draft.files.map((f) => f.filename).join(', ')
-    const content = room.isSolo && !hasAgent ? tr('@Aibo {body}', { body }) : body
     feed.send(
-      content,
+      body,
       draft.files,
       draft.target,
       draft.share,
-      canInvite ? outside.filter((x) => selected.includes(x.id)).map((x) => x.id) : []
+      canInvite ? outside.filter((x) => selected.includes(x.id)).map((x) => x.id) : [],
+      read
     )
     editor.clear()
     uploads.clear()
     invite([])
-    allowAgent(false)
+    ask(false)
     suggest(false)
     showPreview(false)
     move(0)
     input.current?.focus()
   }
+  // Sent before it was known whether there is anything to ask.
+  useEffect(() => {
+    if (asking && !reading.waiting && !reading.provider) submit(true)
+  }, [asking, reading.waiting, reading.provider])
   function keys(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || composing.current) return
     const mod = event.ctrlKey || event.metaKey
@@ -437,11 +438,6 @@ export function Composer({
           </div>
         )}
         {editor.temporary && <small>{tr('This draft is only kept in this window.')}</small>}
-        {room.isSolo && (
-          <small>
-            <Sparkles /> {tr('Send to Aibo{note}', { note: companion && ' · ' + companion })}
-          </small>
-        )}
         {draft.target && (
           <div className="bz-context">
             <div>
@@ -489,17 +485,17 @@ export function Composer({
             )}
           </div>
         ))}
-        {hasAgent && dm && (
-          <label>
-            <input
-              type="checkbox"
-              checked={includeAgent}
-              onChange={(e) => allowAgent(e.target.checked)}
-            />
-            {tr('Send this message to Aibo and get a reply in the conversation{note}', {
-              note: companion && ' · ' + companion
-            })}
-          </label>
+        {asking && reading.provider && (
+          <ReadQuestion
+            name={room.name}
+            provider={reading.provider}
+            always={reading.always}
+            send={(read) => submit(true, read)}
+            close={() => {
+              ask(false)
+              input.current?.focus()
+            }}
+          />
         )}
         {uploads.tray}
         {preview && prefs.format && text && <Markdown text={text} />}
@@ -530,15 +526,13 @@ export function Composer({
       <textarea
         rows={1}
         ref={input}
-        maxLength={room.isSolo ? 32760 : 32768}
+        maxLength={32768}
         value={text}
         aria-label={parent ? tr('Reply in thread') : tr('Message')}
         placeholder={
           parent
             ? tr('Reply in this thread')
-            : room.isSolo
-              ? tr('Ask {companionName}', { companionName })
-              : tr('Message {note}{name}', { note: dm ? '' : '#', name: room.name })
+            : tr('Message {note}{name}', { note: dm ? '' : '#', name: room.name })
         }
         onChange={(e) => {
           change({ text: e.target.value })
@@ -615,12 +609,12 @@ export function Composer({
           className="aw-primary"
           disabled={blocked}
           aria-label={parent ? tr('Send reply') : tr('Send')}
-          onClick={submit}
+          onClick={() => submit()}
         >
           <SendHorizontal />
         </button>
       </div>
-      {parent && !draft.target && !dm && !room.isSolo && (
+      {parent && !draft.target && !dm && (
         <label className="bz-share">
           <input
             type="checkbox"

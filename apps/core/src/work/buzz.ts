@@ -48,20 +48,14 @@ export async function checkGrant(db: Query, a: Actor, room: Channel, joined?: st
     fail(403, 'membership_changed')
 }
 
-export async function channelState(db: Query, id: string) {
-  return (
-    (await db.one<{ archived_at: string | null; is_solo: number }>(
-      sql`SELECT archived_at,is_solo FROM channels WHERE id=${id}`
-    )) ?? fail(404, 'channel_not_found')
-  )
-}
-
 // Called after taking the channel write lock. Reads, cursor updates and removals
 // of members remain possible in an archived room.
 export async function writableChannel(db: Query, id: string) {
-  const state = await channelState(db, id)
-  if (state.archived_at) fail(409, 'channel_archived')
-  return state
+  const room = await db.one<{ archived_at: string | null }>(
+    sql`SELECT archived_at FROM channels WHERE id=${id}`
+  )
+  if (!room) fail(404, 'channel_not_found')
+  if (room.archived_at) fail(409, 'channel_archived')
 }
 
 // Start a newly invited reader at the end of the previous private history.
@@ -79,7 +73,7 @@ export async function invite(db: Query, room: Channel, userId: string) {
 
 export async function rooms(db: Query, a: Actor, projectId?: string, channelId?: string) {
   const rows = await db.rows(sql`SELECT ${channelFields},
-    cm.joined_at AS "joinedAt",c.archived_at AS "archivedAt",c.is_solo AS "isSolo",cm.notify_level AS "notifyLevel",
+    cm.joined_at AS "joinedAt",c.archived_at AS "archivedAt",cm.notify_level AS "notifyLevel",
     coalesce(r.unread_count,0) AS "unreadCount",r.last_read_message_id AS "lastReadMessageId",
     last_read.created_at AS "lastReadAt",
     (SELECT max(m.created_at) FROM messages m WHERE m.channel_id=c.id AND m.deleted_at IS NULL) AS "latestAt",
@@ -99,7 +93,6 @@ export async function rooms(db: Query, a: Actor, projectId?: string, channelId?:
     viewerSession,
     recoveryKey: recoveryKey(a, r),
     viewerGuest: a.role === 'guest',
-    isSolo: !!r.isSolo,
     canWrite: a.role !== 'guest' && !r.archivedAt
   }))
 }

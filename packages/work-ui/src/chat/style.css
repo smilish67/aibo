@@ -747,6 +747,37 @@
   background: var(--raised);
   border-radius: 6px;
 }
+/* The keyboard goes there, and the light ground is enough to show it. */
+.aibo-work.bz .bz-tray > .bz-ask {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+
+  b {
+    color: var(--ink);
+  }
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  button {
+    min-height: 30px;
+    padding: 0 11px;
+    color: var(--ink);
+    font-size: 13px;
+    background: var(--fill);
+    border-color: var(--line-strong);
+    border-radius: 8px;
+  }
+  button:hover {
+    background: var(--fill-hover);
+  }
+}
 .aibo-work.bz .bz-tray label {
   margin-left: 6px;
   color: var(--aw-accent);
@@ -1184,5 +1215,8 @@
 @media (pointer: coarse) {
   .aibo-work.bz .aw-content button.bz-issue {
     min-height: 38px;
+  }
+  .aibo-work.bz .bz-tray > .bz-ask button {
+    min-height: 44px;
   }
 }

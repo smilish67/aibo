@@ -10,6 +10,7 @@ import { useMemo, useSyncExternalStore, useState, useEffect, useRef } from 'reac
 import type { Props } from '../shared.tsx'
 import type { FileInfo, Room } from '../feed.ts'
 
+export const FAVORITES = 'starred'
 export type Preferences = {
   compact: boolean
   narrow: boolean
@@ -19,6 +20,7 @@ export type Preferences = {
   thread: 'sheet' | 'right' | 'main'
   focusUntil: number
   groups: { id: string; name: string }[]
+  /** The folder a conversation was put into, or the favourites. */
   placement: Record<string, string>
   hidden: Record<string, boolean>
   manual: Record<string, string>

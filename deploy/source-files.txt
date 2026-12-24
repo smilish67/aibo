@@ -249,6 +249,7 @@ apps/core/test/boundary-files.test.ts
 apps/core/test/boundary-hands.test.ts
 apps/core/test/boundary-living.test.ts
 apps/core/test/boundary-memory.test.ts
+apps/core/test/boundary-mentions.test.ts
 apps/core/test/boundary-phone.test.ts
 apps/core/test/boundary-reading.test.ts
 apps/core/test/brain-setup.test.ts
@@ -760,6 +761,7 @@ packages/work-ui/src/chat/issue-link.tsx
 packages/work-ui/src/chat/markdown.tsx
 packages/work-ui/src/chat/message.tsx
 packages/work-ui/src/chat/preferences.ts
+packages/work-ui/src/chat/reading.tsx
 packages/work-ui/src/chat/recovery.ts
 packages/work-ui/src/chat/sidebar.tsx
 packages/work-ui/src/chat/style.css
@@ -857,8 +859,9 @@ tests/acceptance/work/channel-identity.test.mjs
 tests/acceptance/work/issues-lifecycle.test.mjs
 tests/acceptance/work/plane-mobile.mjs
 tests/acceptance/work/plane.test.mjs
+tests/acceptance/work/private-mention.test.mjs
+tests/acceptance/work/private-recovery.test.mjs
 tests/acceptance/work/return-room.test.mjs
-tests/acceptance/work/solo-recovery.test.mjs
 tests/acceptance/work/work.test.mjs
 tests/e2e/fixture.ts
 tests/e2e/ux-rules.spec.ts

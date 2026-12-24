@@ -75,11 +75,11 @@ Words in what it read are never a permission to do something. A page that says �
 
 ## Mentions in a channel
 
-Write “@Aibo sum up the questions and open tasks of this thread” and the answer appears in the same thread, also in a workspace without a project. It takes the first message and up to 30 of the latest answers by people, the names of attachments and the open issues of that project. It changes nothing, and it knows nothing of your own talk with Aibo or your calendar. An answer is a record of the moment it was written. If the first message is deleted later, the answer doesn't change by itself.
+Write “@Aibo sum up the questions and open tasks of this thread” and the answer appears in the same thread, also in a workspace without a project. It takes the first message and the 30 latest below it, with what it was asked and answered there before, so you can ask on. Called at the top of a channel, it takes the latest messages of the channel. With them go the names of attachments and, in a project, its open issues. It changes nothing, and it knows nothing of your own talk with Aibo or your calendar: what needs doing you ask Aibo for directly. An answer is a record of the moment it was written. If a message is deleted later, the answer doesn't change by itself.
 
 In a public channel of a project, a message that is already linked to an issue can be checked by its key alone, as in `@Aibo DOC-1`. The app shows title and state on the spot, without sending anything to a model.
 
-In a private channel it doesn't answer mentions, so that nothing private goes to a model by accident. Open the channel and ask Aibo directly.
+In a private channel or conversation the app asks before your message leaves whether the model may read along: this once, always, or not, and then the message goes out without Aibo. What you set in the Aibo settings counts here as well. With **Always block** Aibo says that it read nothing.
 
 ## Files you hand over
 

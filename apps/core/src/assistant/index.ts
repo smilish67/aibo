@@ -488,7 +488,7 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
         })
       )
     }
-    ctx.hooks.delegate = async (a, p, _hint, sourceId) => {
+    ctx.hooks.delegate = async (a, p, cleared, sourceId) => {
       await membership(ctx.db, a, a.workspaceId, true, p || undefined)
       const source = await message(ctx.db, a, sourceId)
       if (source.authorId !== a.user.id || source.authorType !== 'user') fail(403, 'invalid_mention')
@@ -498,7 +498,8 @@ export function assistant({ terminal }: { terminal?: OpenTerminal } = {}): Modul
         projectId: p || undefined,
         label: tr('Aibo replies in the thread')
       })
-      const answer = await mentionAnswer(ctx, a, p, source, askModel)
+      const reading = readSession(a, AbortSignal.timeout(120_000))
+      const answer = await mentionAnswer(ctx, a, p, source, askModel, !!cleared, reading)
       const posted = await replyToMention(ctx, a, source, p, answer)
       // The channel has already received its message. Workspace-only recaps
       // have no project for a spotlight, session or project transcript.

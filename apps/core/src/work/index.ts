@@ -15,7 +15,7 @@ import {
   params,
   visible
 } from './common.ts'
-import { activity, channelState, rooms, writableChannel, invite, checkViewer } from './buzz.ts'
+import { activity, rooms, writableChannel, invite, checkViewer } from './buzz.ts'
 import { channelInput, createChannel } from './channel-service.ts'
 import { catalog } from './catalog.ts'
 import { issues } from './issues.ts'
@@ -98,8 +98,6 @@ export const installWork: Module = async (ctx) => {
       const c = await getChannel(tx, a, channelId, true)
       await checkViewer(tx, req, a, c)
       const self = userId === a.user.id
-      const state = await channelState(tx, c.id)
-      if (!self && state.is_solo) fail(403, 'forbidden')
       if (!self && (c.createdBy !== a.user.id || c.kind.endsWith('dm'))) fail(403, 'forbidden')
       await checkMembers(tx, a, [userId])
       if (undo) {
@@ -120,7 +118,7 @@ export const installWork: Module = async (ctx) => {
         removals.delete(key)
         return
       }
-      if (state.archived_at) fail(409, 'channel_archived')
+      await writableChannel(tx, c.id)
       if (self)
         await tx.rows(
           sql`INSERT INTO channel_members(channel_id,user_id,notify_level) VALUES(${channelId},${userId},${notifyLevel}) ON CONFLICT(channel_id,user_id) DO UPDATE SET notify_level=excluded.notify_level`

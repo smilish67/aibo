@@ -92,6 +92,9 @@ const sendInput = z
     replyToId: Id.nullish(),
     sharedToChannel: z.boolean().optional(),
     inviteIds: z.array(Id).max(32).optional(),
+    /** Asked before a message that calls Aibo leaves a private conversation: it may read it for
+     * this once, or the message goes out without Aibo. Else the setting of the person decides. */
+    reading: z.enum(['once', 'skip']).optional(),
     contentMd: bodyText,
     attachmentIds: z.array(Id).max(8).default([]),
     projectId: Id.optional()
@@ -129,16 +132,16 @@ async function send(
       fail(409, 'idempotency_conflict')
     return { row, inserted: false }
   }
-  const state = await writableChannel(tx, c.id)
+  await writableChannel(tx, c.id)
   if (d.replyToId) {
     const target = await message(tx, a, d.replyToId, c.id)
     if (!d.parentMessageId || target.parentMessageId !== d.parentMessageId)
       fail(400, 'invalid_reply_target')
   }
-  if (d.sharedToChannel && (!d.parentMessageId || d.replyToId || state.is_solo || c.kind.endsWith('dm')))
+  if (d.sharedToChannel && (!d.parentMessageId || d.replyToId || c.kind.endsWith('dm')))
     fail(400, 'invalid_broadcast')
   if (d.inviteIds?.length) {
-    if (c.createdBy !== a.user.id || state.is_solo || c.kind.endsWith('dm')) fail(403, 'forbidden')
+    if (c.createdBy !== a.user.id || c.kind.endsWith('dm')) fail(403, 'forbidden')
     await checkMembers(tx, a, d.inviteIds)
     for (const user of new Set(d.inviteIds)) await invite(tx, c, user)
   }
@@ -367,16 +370,14 @@ export function messages(ctx: Context) {
     if (inserted) {
       await announce(ctx, a, { type: 'channel:message', channelId: c.id, message: row })
       const projectId = c.projectId ?? d.projectId
-      if (!d.forwardFrom && assistantMention.test(row.contentMd)) {
-        const prompt =
-          c.kind === 'public'
-            ? row.contentMd
-            : tr('A request to hand over work came from a private conversation.')
+      if (!d.forwardFrom && d.reading !== 'skip' && assistantMention.test(row.contentMd)) {
         try {
           if (!ctx.hooks.delegate) fail(503, 'delegate_unavailable')
           // Match the assistant's workspace-only scope. Reading the conversation
-          // needs no project, and never implies permission to access one.
-          await ctx.hooks.delegate(a, projectId ?? '', prompt, row.id)
+          // needs no project, and never implies permission to access one. The words are handed
+          // over only where they may go to a model.
+          const cleared = c.kind === 'public' || d.reading === 'once' ? row.contentMd : ''
+          await ctx.hooks.delegate(a, projectId ?? '', cleared, row.id)
         } catch {
           await ctx.security.publish(
             { workspaceId: a.workspaceId, userId: a.user.id },
@@ -443,7 +444,7 @@ export function messages(ctx: Context) {
         const { channelId, id } = params(req)
         const result = await db.transaction(async (tx) => {
           const c = await getChannel(tx, a, channelId, true)
-          const state = await writableChannel(tx, c.id)
+          await writableChannel(tx, c.id)
           // Recheck the caller's original login and private-room membership
           // while holding the same channel lock as invitation changes.
           await checkViewer(tx, req, a, c)
@@ -465,7 +466,6 @@ export function messages(ctx: Context) {
             const { contentMd, isPinned } = z
               .strictObject({ contentMd: bodyText.optional(), isPinned: z.boolean().optional() })
               .parse(req.body)
-            if (isPinned && state.is_solo) fail(400, 'solo_pin')
             if (contentMd && row.authorId !== a.user.id) fail(403, 'not_author')
             await tx.rows(
               sql`UPDATE messages SET content_md=${contentMd ?? row.contentMd},is_pinned=${Number(isPinned ?? row.isPinned)},edited_at=${contentMd ? now() : row.editedAt} WHERE id=${id}`

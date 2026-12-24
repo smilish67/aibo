@@ -2,7 +2,7 @@
  * Buzz App, Block, Inc. and Buzz contributors. Apache-2.0.
  * Changed for Aibo on 2026-12-18. Mapped timeline boundaries, empty states, pin errors and thread composition to Aibo feeds and pane placement.
  * 2026-12-20: Gate invitations on available recipients and suppress writing on denied history.
- * 2026-12-20: Explain the stable mention in empty channels and identify the Solo companion.
+ * 2026-12-20: Explain the stable mention in empty channels.
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ChannelTimeline.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/features/messages/ThreadPanel.tsx
  * https://github.com/block/buzz-app/blob/2ecd784879b0f5cfadf6aef8688822404c5395dd/src/bundled/channels/pins-panel.tsx
@@ -19,7 +19,6 @@ import {
   PanelRight,
   Pin,
   Search,
-  Sparkles,
   Star,
   Users,
   X,
@@ -43,22 +42,21 @@ import { useBuzz } from './context.ts'
 import { Composer } from './composer.tsx'
 import { useIssueLinks } from './issue-link.tsx'
 import { MessageItem } from './message.tsx'
+import { FAVORITES } from './preferences.ts'
 import { calendarDay, dateLabel, continuesMessageGroup, JumpToLatestButton } from './timeline.tsx'
 
 export const roomIcon = (room: Room) =>
-  room.isSolo
-    ? Sparkles
-    : { public: Hash, private: Lock, dm: MessageSquare, group_dm: MessagesSquare }[room.kind]
+  ({ public: Hash, private: Lock, dm: MessageSquare, group_dm: MessagesSquare })[room.kind]
 const labels = {
   public: tr('Public channel'),
   private: tr('Private channel'),
   dm: tr('Direct message'),
   group_dm: tr('Group message')
 }
-export const kindOf = (room: Room) => (room.isSolo ? 'Solo' : labels[room.kind])
+export const kindOf = (room: Room) => labels[room.kind]
 function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
   const { room, w, members, p } = chat
-  const { options, nameOf, companionName } = useBuzz()
+  const { options, nameOf } = useBuzz()
   const Icon = roomIcon(room)
   const joined = !!room.joinedAt
   const canInvite =
@@ -75,13 +73,9 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
       </h3>
       <div>
         {kindOf(room)} ·{' '}
-        {room.isSolo
-          ? companionName === tr('Aibo')
-            ? tr('Aibo and me')
-            : tr('{companionName} and me', { companionName })
-          : dm
-            ? members.map((x) => x.name).join(', ')
-            : tr('Opened by {nameOf}', { nameOf: nameOf(room.createdBy) })}{' '}
+        {dm
+          ? members.map((x) => x.name).join(', ')
+          : tr('Opened by {nameOf}', { nameOf: nameOf(room.createdBy) })}{' '}
         · {stamp(room.createdAt)}
       </div>
       {room.topic && <p>{room.topic}</p>}
@@ -89,12 +83,12 @@ function Beginning({ chat, empty }: { chat: Chat; empty: boolean }) {
         <p>
           {!room.canWrite
             ? tr('No messages yet')
-            : dm || room.isSolo
+            : dm
               ? tr('Write the first one')
               : tr('Call @Aibo and it joins in')}
         </p>
       )}
-      {!dm && !room.isSolo && (
+      {!dm && (
         <div className="aw-actions">
           {room.kind === 'public' && !joined && room.canWrite && (
             <button
@@ -431,7 +425,7 @@ export function Conversation({
     (row) => row.parentMessageId && row.parentMessageId !== parent
   )
   const mainCovered = !!parent && (placement !== 'right' || overlay)
-  const starred = prefs.placement[room.id] === 'starred'
+  const starred = prefs.placement[room.id] === FAVORITES
   return (
     <div
       className="aw-body bz-conversation"
@@ -460,7 +454,7 @@ export function Conversation({
             aria-label={tr('Favourites')}
             aria-pressed={starred}
             onClick={() =>
-              update({ placement: { ...prefs.placement, [room.id]: starred ? '' : 'starred' } })
+              update({ placement: { ...prefs.placement, [room.id]: starred ? '' : FAVORITES } })
             }
           >
             <Star fill={starred ? 'currentColor' : 'none'} />
@@ -494,16 +488,14 @@ export function Conversation({
             <Users />
             {room.memberCount}
           </button>
-          {!room.isSolo && (
-            <button
-              title={tr('Pinned messages')}
-              aria-label={tr('Pinned messages')}
-              aria-pressed={mode === 'pinned'}
-              onClick={() => switchMode('pinned')}
-            >
-              <Pin />
-            </button>
-          )}
+          <button
+            title={tr('Pinned messages')}
+            aria-label={tr('Pinned messages')}
+            aria-pressed={mode === 'pinned'}
+            onClick={() => switchMode('pinned')}
+          >
+            <Pin />
+          </button>
           <button
             title={tr('Mentions of me')}
             aria-label={tr('Mentions of me')}

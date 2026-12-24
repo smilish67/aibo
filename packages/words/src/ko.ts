@@ -35,7 +35,6 @@ export const ko: Words = {
     '‘계속’을 고르면 기억해요. 모델 설정에서 바꿀 수 있어요.',
   '[hidden]': '[가림]',
   "{agentLabel} · check that it's installed": '{agentLabel} · 설치 확인 필요',
-  '{companionName} and me': '나와 {companionName}',
   '{count} {count/document links/documents link} here': '여기를 가리키는 문서 {count}',
   '{count} {count/reply/replies}': '답글 {count}',
   '{count} {count/step/steps}': '과정 {count}',
@@ -107,7 +106,6 @@ export const ko: Words = {
     '{window}보내기나 삭제 같은 일은 그때 다시 여쭤볼게요.',
   '@Aibo': '@아이보',
   '@Aibo ': '@아이보 ',
-  '@Aibo {body}': '@아이보 {body}',
   '↑ ↓ move · Enter choose · Esc close · J K go through issues':
     '↑ ↓ 이동 · Enter 선택 · Esc 닫기 · J K 이슈 탐색',
   '＋ Add dates': '＋ 일정 추가',
@@ -127,8 +125,6 @@ export const ko: Words = {
     '목록에 없는 이름은 재생을 확인할 수 없어요. 감정 설정을 저장할 때는 목록의 이름을 사용하세요.',
   'A question from overnight is waiting in Arcadia.': '아르카디아에 밤사이 생긴 질문이 있어요.',
   'A reply arrived in the channel.': '채널에 답글이 도착했어요.',
-  'A request to hand over work came from a private conversation.':
-    '비공개 대화에서 위임 요청이 도착했어요.',
   'A saved character can be chosen from the list and made active.':
     '저장한 캐릭터는 목록에서 선택하고 활성화할 수 있어요.',
   "A sub-issue can't be the parent.": '하위 이슈를 상위 이슈로 지정할 수 없어요.',
@@ -218,7 +214,6 @@ export const ko: Words = {
   'AGY is connected and the model is available. No answer was asked for.':
     'AGY 연결과 모델 선택을 확인했어요. 답변은 요청하지 않았어요.',
   Aibo: '아이보',
-  'Aibo and me': '아이보와 나',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '정해 둔 시간에 알아서 하고, 알릴 것이 있을 때만 말해요.',
   'Aibo is opening': '아이보를 여는 중이에요',
@@ -287,7 +282,6 @@ export const ko: Words = {
   Artifact: '산출물',
   'As a link': '링크로 보기',
   Ascending: '오름차순',
-  'Ask {companionName}': '{companionName}에게 요청하기',
   'Ask Aibo': '아이보에게 묻기',
   'Ask Aibo about this document': '이 문서를 아이보에게 묻기',
   'Ask Aibo to change it': '아이보에게 수정 요청',
@@ -819,7 +813,6 @@ export const ko: Words = {
   'Count values': '값 개수',
   Create: '만들기',
   'Create a private channel': '비공개 채널 만들기',
-  'Create a project first.': '먼저 프로젝트를 만드세요.',
   'Create a public channel': '공개 채널 만들기',
   'Create account': '계정 만들기',
   'Create another': '연속 작성',
@@ -1341,8 +1334,8 @@ export const ko: Words = {
     '참조를 {maxRefs}개 이하로 줄여 주세요.',
   'Keep my draft': '내 초안 유지',
   'Keep my title': '내 제목 유지',
-  'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.':
-    'Solo만 목록에 남기고 다른 대화 알림을 잠시 꺼요. 검색과 미확인 기록은 유지돼요.',
+  'Keeps only your favourites in the list and pauses notifications of other conversations. Search and unread messages still work.':
+    '즐겨찾기만 목록에 남기고 다른 대화의 알림은 잠시 멈춰요. 검색과 안 읽은 메시지 표시는 그대로예요.',
   Keys: '키',
   Kind: '종류',
   'Kind of activity': '활동 유형',
@@ -1730,10 +1723,6 @@ export const ko: Words = {
   'Only you': '나만 보기',
   'Only you can see {source} so far. Let others see it too?':
     '지금은 본인만 볼 수 있어요: {source}. 다른 사람도 보게 할까요?',
-  'Only you see it. {companionName} answers in the thread.':
-    '나만 볼 수 있어요. {companionName} 님의 답글은 스레드에 표시돼요.',
-  'Only you see it. Aibo answers in the thread.':
-    '나만 볼 수 있어요. 메시지를 보내면 아이보가 스레드에 답해요.',
   Open: '열기',
   'Open {host}': '{host} 열기',
   'Open {name}': '{name} 열기',
@@ -2166,12 +2155,10 @@ export const ko: Words = {
   'Send reply': '답장 보내기',
   'Send request': '접수 등록',
   'Send text to {host}': '{host}에 글 보내기',
-  'Send this message to Aibo and get a reply in the conversation{note}':
-    '이 메시지를 아이보에게 보내고 대화에 답글 받기{note}',
-  'Send to Aibo{note}': '아이보에게 보내기{note}',
   'Send to an outside service': '외부 서비스로 보내기',
   'Send to back': '맨 뒤로',
   'Send what is written in {called}': '{called}에 쓴 글 보내기',
+  'Send without Aibo': '아이보 없이 보내기',
   'Send§code': '전송',
   'Sending…': '전송 중…',
   sent: '보냈어요',
@@ -2336,7 +2323,6 @@ export const ko: Words = {
   'Talk to {name}': '{name}에게 말하기',
   'Talk to Aibo': '아이보에게 질문',
   'Talk to Aibo, and what it does unfolds here': '아이보에게 말을 걸면 하는 일이 여기에 펼쳐져요',
-  'Talk with Aibo': '아이보와 대화',
   "Talk, check in and carry on the work of this PC while you're out.":
     '밖에서도 이야기하고, 확인하고, 이 PC의 작업을 이어 가요.',
   'Tap {part}{part2}': '{part}를 누르고{part2}',
@@ -2511,8 +2497,8 @@ export const ko: Words = {
   "This can't be sent.": '보낼 수 없는 내용이에요.',
   "This channel doesn't exist, or you may not open it.": '채널을 찾을 수 없거나 접근 권한이 없어요.',
   'This conversation is archived.': '보관된 대화예요.',
-  "This conversation is private, so I didn't send it to a model. Open an issue and ask Aibo directly.":
-    '이 대화는 비공개라 내용을 모델에 보내지 않았어요. 이슈를 열고 아이보에게 직접 물어보세요.',
+  "This conversation is private, so I didn't read it. You can choose whether I may in the Aibo settings.":
+    '비공개 대화라 읽지 않았어요. 제가 읽어도 되는지는 아이보 설정에서 정할 수 있어요.',
   'This conversation is read only.': '읽기 전용 대화예요.',
   "This covers every site that is open. For things like sending or paying I'll ask again.":
     '열려 있는 사이트가 모두 포함돼요. 보내기나 결제 같은 일은 그때 다시 여쭤볼게요.',

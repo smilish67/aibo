@@ -10,17 +10,16 @@ import { MoveToSubmenu } from './sidebar.tsx'
 
 type Close = { close: () => void }
 export function CreateRoom({ initial, group, close }: { initial: string; group?: string } & Close) {
-  const { p, w, select, prefs, update, nameOf, companionName } = useBuzz()
+  const { p, w, select, prefs, update, nameOf } = useBuzz()
   const [kind, choose] = useState(initial)
   const [busy, lock] = useState(false)
   const [project, setProject] = useState(w.scope ?? w.current ?? '')
   const waitingForProject = !!project && !w.projects.some((item) => item.id === project)
   const [people, set] = useState<string[]>([])
-  const solo = kind === 'solo',
-    dm = kind.endsWith('dm')
+  const dm = kind.endsWith('dm')
   const recipients = w.people.filter((x) => x.id !== p.userId)
   // The default room name is saved and must survive active character changes.
-  const auto = solo ? tr('Talk with Aibo') : dm ? people.map(nameOf).join(', ').slice(0, 200) : ''
+  const auto = dm ? people.map(nameOf).join(', ').slice(0, 200) : ''
   return (
     <Overlay title={tr('New conversation')} close={close}>
       {w.notice}
@@ -41,8 +40,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
                 name: String(data.get('name')).trim() || auto,
                 projectId,
                 topic: data.get('topic'),
-                kind: solo ? 'private' : kind,
-                isSolo: solo,
+                kind,
                 memberIds: people
               })
               // Closing the dialog and choosing another room supersedes this request.
@@ -69,25 +67,17 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
             <option value="private">{tr('Private channel')}</option>
             <option value="dm">{tr('Direct message')}</option>
             <option value="group_dm">{tr('Group conversation')}</option>
-            <option value="solo">Solo · {companionName}</option>
           </select>
         </label>
         <label>
           {tr('Project')}
-          <select
-            name="projectId"
-            required={solo}
-            value={project}
-            onChange={(e) => setProject(e.target.value)}
-          >
+          <select name="projectId" value={project} onChange={(e) => setProject(e.target.value)}>
             {waitingForProject && (
               <option value={project} disabled>
                 {tr('Checking projects…')}
               </option>
             )}
-            <option value="" disabled={solo}>
-              {solo ? tr('Choose a project') : tr('For the whole workspace')}
-            </option>
+            <option value="">{tr('For the whole workspace')}</option>
             {w.projects.map((i) => (
               <option key={i.id} value={i.id}>
                 {i.name}
@@ -99,7 +89,7 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
           {tr('Name of the conversation')}
           <input
             name="name"
-            required={!dm && !solo}
+            required={!dm}
             pattern=".*\S.*"
             maxLength={200}
             placeholder={auto}
@@ -110,57 +100,42 @@ export function CreateRoom({ initial, group, close }: { initial: string; group?:
           {tr('Topic')}
           <input name="topic" maxLength={1000} />
         </label>
-        {solo ? (
-          <small className="aw-wide">
-            {w.projects.length
-              ? companionName === tr('Aibo')
-                ? tr('Only you see it. Aibo answers in the thread.')
-                : tr('Only you see it. {companionName} answers in the thread.', { companionName })
-              : tr('Create a project first.')}
-          </small>
-        ) : (
-          <fieldset className="aw-wide">
-            <legend>
-              {kind === 'dm'
-                ? tr('With')
-                : kind === 'group_dm'
-                  ? tr('2 or more people')
-                  : tr('In this conversation')}
-            </legend>
-            {recipients.length ? (
-              recipients.map((x) => (
-                <label className="aw-member" key={x.id}>
-                  <input
-                    type={kind === 'dm' ? 'radio' : 'checkbox'}
-                    name="members"
-                    value={x.id}
-                    checked={people.includes(x.id)}
-                    onChange={(e) =>
-                      set(
-                        kind === 'dm'
-                          ? [x.id]
-                          : e.target.checked
-                            ? [...people, x.id]
-                            : people.filter((id) => id !== x.id)
-                      )
-                    }
-                  />
-                  {x.name}
-                </label>
-              ))
-            ) : (
-              <small>{tr('There is nobody else in the workspace.')}</small>
-            )}
-          </fieldset>
-        )}
+        <fieldset className="aw-wide">
+          <legend>
+            {kind === 'dm'
+              ? tr('With')
+              : kind === 'group_dm'
+                ? tr('2 or more people')
+                : tr('In this conversation')}
+          </legend>
+          {recipients.length ? (
+            recipients.map((x) => (
+              <label className="aw-member" key={x.id}>
+                <input
+                  type={kind === 'dm' ? 'radio' : 'checkbox'}
+                  name="members"
+                  value={x.id}
+                  checked={people.includes(x.id)}
+                  onChange={(e) =>
+                    set(
+                      kind === 'dm'
+                        ? [x.id]
+                        : e.target.checked
+                          ? [...people, x.id]
+                          : people.filter((id) => id !== x.id)
+                    )
+                  }
+                />
+                {x.name}
+              </label>
+            ))
+          ) : (
+            <small>{tr('There is nobody else in the workspace.')}</small>
+          )}
+        </fieldset>
         <button
           className="aw-primary aw-wide"
-          disabled={
-            busy ||
-            waitingForProject ||
-            (dm && people.length < (kind === 'dm' ? 1 : 2)) ||
-            (solo && !project)
-          }
+          disabled={busy || waitingForProject || (dm && people.length < (kind === 'dm' ? 1 : 2))}
         >
           {tr('Create conversation')}
         </button>
@@ -175,7 +150,7 @@ export function RoomOptions({ room, close }: { room: Room } & Close) {
   const members = useData<Chat['members']>(p.client, path + '/members', w.version)
   const candidates = w.people.filter((x) => !members.data?.some((m) => m.userId === x.id))
   const owner = !guest && room.createdBy === p.userId
-  const manageable = owner && !room.kind.endsWith('dm') && !room.isSolo
+  const manageable = owner && !room.kind.endsWith('dm')
   const [selection, pick] = useState('')
   const [busy, lock] = useState(false)
   const [copy, setCopy] = useState<'copied' | 'manual'>()
@@ -459,7 +434,7 @@ export function Preferences({ close }: Close) {
         <strong>{tr('Focus mode')}</strong>
         <small>
           {tr(
-            'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.'
+            'Keeps only your favourites in the list and pauses notifications of other conversations. Search and unread messages still work.'
           )}
         </small>
         {focusing ? (

@@ -17,7 +17,6 @@ import {
 
 export const channelInput = z.strictObject({
   name: Label,
-  isSolo: z.boolean().default(false),
   kind: ChannelKind.default('public'),
   projectId: Id.nullish(),
   topic: z.string().max(1000).default(''),
@@ -47,14 +46,12 @@ async function lockScope(tx: Query, a: Actor, projectId?: string | null) {
 
 async function insertChannel(tx: Query, a: Actor, id: string, d: Input) {
   const members = [...new Set([a.user.id, ...d.memberIds])]
-  if (d.isSolo && (d.kind !== 'private' || members.length !== 1 || !d.projectId))
-    fail(400, 'invalid_solo')
   if ((d.kind === 'dm' && members.length !== 2) || (d.kind === 'group_dm' && members.length < 3))
     fail(400, 'invalid_participants')
   await checkMembers(tx, a, members)
   const added =
-    await tx.one(sql`INSERT INTO channels(id,workspace_id,project_id,name,kind,topic,created_by,is_solo)
-    VALUES(${id},${a.workspaceId},${d.projectId ?? null},${d.name},${d.kind},${d.topic},${a.user.id},${Number(d.isSolo)})
+    await tx.one(sql`INSERT INTO channels(id,workspace_id,project_id,name,kind,topic,created_by)
+    VALUES(${id},${a.workspaceId},${d.projectId ?? null},${d.name},${d.kind},${d.topic},${a.user.id})
     ON CONFLICT(id) DO NOTHING RETURNING id`)
   if (!added) fail(409, 'idempotency_conflict')
   for (const user of members)
@@ -204,8 +201,7 @@ async function ensure(
       kind,
       topic,
       projectId,
-      memberIds: [],
-      isSolo: false
+      memberIds: []
     })
     return { channel, created: true }
   })

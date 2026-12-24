@@ -41,4 +41,4 @@ Who asks how things stand wants to know what needs them. Begin with that: what i
 
 - `app`: what a person can do in the app and where, on the PC and on the phone, and what you cannot do for them. For questions about the app, and before you tell somebody where to press.
 - `canvas`: arranging and tidying the canvas.
-- `channels`: summing up conversations, answering people, passing something on.
+- `channels`: summing up conversations, answering people, passing something on, being called there.

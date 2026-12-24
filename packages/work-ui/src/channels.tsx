@@ -16,7 +16,7 @@ import { mentionsName, type Room, type Row } from './feed.ts'
 import { Context, type Workspace } from './chat/context.ts'
 import { useTransfers } from './chat/transfers.ts'
 import { grantKey } from './chat/recovery.ts'
-import { useSettings } from './chat/preferences.ts'
+import { FAVORITES, useSettings } from './chat/preferences.ts'
 import { Sidebar } from './chat/sidebar.tsx'
 import { Conversation } from './chat/conversation.tsx'
 import { CreateRoom, Preferences, RoomOptions } from './chat/dialogs.tsx'
@@ -467,7 +467,7 @@ function Channels(p: ChannelProps) {
           !target?.notifyLevel ||
           target.archivedAt ||
           m.authorId === p.userId ||
-          (focusing && !target.isSolo)
+          (focusing && prefs.placement[target.id] !== FAVORITES)
         )
           return
         const me = w.people.find((person) => person.id === p.userId)

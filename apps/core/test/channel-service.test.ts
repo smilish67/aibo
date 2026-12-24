@@ -147,7 +147,6 @@ test('POST keeps public defaults, participant checks and manual duplicates, ensu
   assert.notEqual((await owner.api('', { name, projectId: p })).id, manual.id)
   await owner.api('', { name, kind: 'dm' }, 400)
   await owner.api('', { name, kind: 'group_dm', memberIds: [member.id] }, 400)
-  await owner.api('', { name, isSolo: true, projectId: p }, 400)
   await owner.api('', { name, memberIds: [randomUUID()] }, 400)
   const existing = await ensureAssistantChannel(ctx, member.actor, p, 'read', {
     name: ' 테스트 ',

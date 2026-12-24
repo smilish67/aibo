@@ -35,7 +35,6 @@ export const zh: Words = {
     '选择“始终”会被记住，可在模型设置中更改。',
   '[hidden]': '[已隐藏]',
   "{agentLabel} · check that it's installed": '{agentLabel} · 需要确认安装',
-  '{companionName} and me': '我和 {companionName}',
   '{count} {count/document links/documents link} here': '指向此处的文档 {count}',
   '{count} {count/reply/replies}': '{count} 条回复',
   '{count} {count/step/steps}': '过程 {count}',
@@ -105,7 +104,6 @@ export const zh: Words = {
     '{window}发送或删除这类事情，到时会再问你。',
   '@Aibo': '@Aibo',
   '@Aibo ': '@Aibo',
-  '@Aibo {body}': '@Aibo {body}',
   '↑ ↓ move · Enter choose · Esc close · J K go through issues':
     '↑ ↓ 移动 · Enter 选择 · Esc 关闭 · J K 浏览事项',
   '＋ Add dates': '＋ 添加日程',
@@ -125,7 +123,6 @@ export const zh: Words = {
     '列表中没有的名称无法播放确认。保存情绪设置时请使用列表中的名称。',
   'A question from overnight is waiting in Arcadia.': 'Arcadia 里有一个昨夜的问题。',
   'A reply arrived in the channel.': '频道收到了回复。',
-  'A request to hand over work came from a private conversation.': '收到来自私密对话的委托请求。',
   'A saved character can be chosen from the list and made active.': '保存的角色可在列表中选择并启用。',
   "A sub-issue can't be the parent.": '不能将子事项设为父事项。',
   "A thread that can't be shown": '无法显示的讨论串',
@@ -212,7 +209,6 @@ export const zh: Words = {
   'AGY is connected and the model is available. No answer was asked for.':
     '已确认 AGY 连接和模型选择，没有请求回答。',
   Aibo: 'Aibo',
-  'Aibo and me': 'Aibo 和我',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '到了时间会自己完成，只在有事要说时才开口。',
   'Aibo is opening': '正在打开 Aibo',
@@ -280,7 +276,6 @@ export const zh: Words = {
   Artifact: '产出',
   'As a link': '链接视图',
   Ascending: '升序',
-  'Ask {companionName}': '请求 {companionName}',
   'Ask Aibo': '问 Aibo',
   'Ask Aibo about this document': '就此文档询问 Aibo',
   'Ask Aibo to change it': '请 Aibo 修改',
@@ -788,7 +783,6 @@ export const zh: Words = {
   'Count values': '值的个数',
   Create: '创建',
   'Create a private channel': '创建私密频道',
-  'Create a project first.': '请先创建项目。',
   'Create a public channel': '创建公开频道',
   'Create account': '创建账号',
   'Create another': '继续创建',
@@ -1298,8 +1292,8 @@ export const zh: Words = {
   'Keep it to {maxRefs} {maxRefs/reference/references} or fewer.': '引用请不要超过 {maxRefs} 个。',
   'Keep my draft': '保留我的草稿',
   'Keep my title': '保留我的标题',
-  'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.':
-    '列表中只保留 Solo，并暂停其他对话的通知。搜索和未读记录不受影响。',
+  'Keeps only your favourites in the list and pauses notifications of other conversations. Search and unread messages still work.':
+    '列表中只保留收藏，并暂停其他对话的通知。搜索和未读标记不受影响。',
   Keys: '按键',
   Kind: '种类',
   'Kind of activity': '动态类型',
@@ -1683,9 +1677,6 @@ export const zh: Words = {
   'Only you': '仅自己可见',
   'Only you can see {source} so far. Let others see it too?':
     '目前只有你能看到{source}。也让其他人看到吗？',
-  'Only you see it. {companionName} answers in the thread.':
-    '仅自己可见。{companionName} 的回复会显示在讨论串中。',
-  'Only you see it. Aibo answers in the thread.': '仅自己可见。发送消息后，Aibo 会在讨论串中回复。',
   Open: '打开',
   'Open {host}': '打开 {host}',
   'Open {name}': '打开{name}',
@@ -2111,12 +2102,10 @@ export const zh: Words = {
   'Send reply': '发送回复',
   'Send request': '登记提交',
   'Send text to {host}': '向 {host} 发送文字',
-  'Send this message to Aibo and get a reply in the conversation{note}':
-    '将此消息发送给 Aibo 并在对话中获得回复{note}',
-  'Send to Aibo{note}': '发送给 Aibo{note}',
   'Send to an outside service': '发送到外部服务',
   'Send to back': '置于底层',
   'Send what is written in {called}': '发送在{called}中写的内容',
+  'Send without Aibo': '不经 Aibo 直接发送',
   'Send§code': '发送',
   'Sending…': '正在发送…',
   sent: '发送了',
@@ -2278,7 +2267,6 @@ export const zh: Words = {
   'Talk to {name}': '和 {name} 说话',
   'Talk to Aibo': '向 Aibo 提问',
   'Talk to Aibo, and what it does unfolds here': '和 Aibo 说话，它做的事会在这里展开',
-  'Talk with Aibo': '和 Aibo 对话',
   "Talk, check in and carry on the work of this PC while you're out.":
     '出门在外也能聊天、确认，并继续这台 PC 上的工作。',
   'Tap {part}{part2}': '点 {part}{part2}',
@@ -2448,8 +2436,8 @@ export const zh: Words = {
   "This can't be sent.": '无法发送该内容。',
   "This channel doesn't exist, or you may not open it.": '找不到频道或没有访问权限。',
   'This conversation is archived.': '此对话已归档。',
-  "This conversation is private, so I didn't send it to a model. Open an issue and ask Aibo directly.":
-    '此对话是私密的，因此没有将内容发送给模型。请打开事项并直接询问 Aibo。',
+  "This conversation is private, so I didn't read it. You can choose whether I may in the Aibo settings.":
+    '这是私密对话，所以我没有读。要不要让我读，可以在 Aibo 设置里决定。',
   'This conversation is read only.': '此对话为只读。',
   "This covers every site that is open. For things like sending or paying I'll ask again.":
     '包括所有打开的网站。发送或付款这类事情，到时会再问你。',

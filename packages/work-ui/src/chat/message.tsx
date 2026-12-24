@@ -425,7 +425,7 @@ export function MessageItem({
                   <MessageSquare />
                   {tr('Reply')}
                 </button>
-                {rooms.some((r) => r.canWrite && !r.isSolo) && (
+                {rooms.some((r) => r.canWrite) && (
                   <button onClick={() => show('forward')}>
                     <Forward />
                     {tr('Forward message')}
@@ -452,7 +452,7 @@ export function MessageItem({
                   {muted ? <Bell /> : <BellOff />}
                   {muted ? tr('Follow thread') : tr('Stop following thread')}
                 </button>
-                {allowed && !room.isSolo && (
+                {allowed && (
                   <button
                     onClick={() =>
                       run(async () =>

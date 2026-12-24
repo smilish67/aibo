@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
 import { desktop } from '../desktop/fixture.mjs'
 
-test('Buzz · Solo reply arrives while private membership is being rechecked', async (t) => {
+test('Buzz · a reply arrives while private membership is being rechecked', async (t) => {
   const { page, ws, id, api, field, button, response } = await desktop(t)
   const origin = new URL(page.url()).origin
   const socketOrigin = origin.replace('http:', 'ws:')
   const list = ws + '/channels'
-  const solo = await api(list, { name: '개인 작업', kind: 'private', isSolo: true, projectId: id })
-  const messages = list + '/' + solo.id + '/messages'
+  const own = await api(list, { name: '개인 작업', kind: 'private', projectId: id })
+  const messages = list + '/' + own.id + '/messages'
 
   // Keep the real Core guard notice, message events and spotlight. Deliver the
   // spotlight after React has hidden private content, before the list returns.
@@ -19,7 +19,7 @@ test('Buzz · Solo reply arrives while private membership is being rechecked', a
     (socket) => {
       socket.connectToServer().onMessage((payload) => {
         const event = JSON.parse(payload)
-        if (event.type === 'aibo:spotlight' && event.channelId === solo.id)
+        if (event.type === 'aibo:spotlight' && event.channelId === own.id)
           spotlight = { id: event.blockId, deliver: () => socket.send(payload) }
         else socket.send(payload)
       })
@@ -30,8 +30,7 @@ test('Buzz · Solo reply arrives while private membership is being rechecked', a
   await page.setViewportSize({ width: 600, height: 400 })
   await page.getByTestId('nav-channels').click()
   const input = field('메시지')
-  await page.getByText('아이보에게 보내기').waitFor()
-  await input.fill('남은 이슈')
+  await input.fill('@아이보 남은 이슈')
   const refresh = Promise.withResolvers()
   await page.route(
     (url) => url.origin === origin && url.pathname === list,

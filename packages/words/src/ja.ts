@@ -35,7 +35,6 @@ export const ja: Words = {
     '「今後も」を選ぶと記憶します。モデル設定で変えられます。',
   '[hidden]': '[非表示]',
   "{agentLabel} · check that it's installed": '{agentLabel} · インストールの確認が必要',
-  '{companionName} and me': '自分と{companionName}',
   '{count} {count/document links/documents link} here': 'ここにリンクする文書 {count}',
   '{count} {count/reply/replies}': '返信 {count}',
   '{count} {count/step/steps}': '過程 {count}',
@@ -107,7 +106,6 @@ export const ja: Words = {
     '{window}送信や削除などは、そのときにもう一度聞きます。',
   '@Aibo': '@Aibo',
   '@Aibo ': '@Aibo',
-  '@Aibo {body}': '@Aibo {body}',
   '↑ ↓ move · Enter choose · Esc close · J K go through issues':
     '↑ ↓ 移動 · Enter 選択 · Esc 閉じる · J K 課題を移動',
   '＋ Add dates': '＋ 日程を追加',
@@ -127,8 +125,6 @@ export const ja: Words = {
     '一覧にない名前は再生を確認できません。感情設定を保存するときは一覧の名前を使ってください。',
   'A question from overnight is waiting in Arcadia.': 'アルカディアに、夜のあいだの質問があります。',
   'A reply arrived in the channel.': 'チャンネルに返信が届きました。',
-  'A request to hand over work came from a private conversation.':
-    '非公開の会話から委任の依頼が届きました。',
   'A saved character can be chosen from the list and made active.':
     '保存したキャラクターは一覧から選んで有効にできます。',
   "A sub-issue can't be the parent.": '子課題を親課題にはできません。',
@@ -217,7 +213,6 @@ export const ja: Words = {
   'AGY is connected and the model is available. No answer was asked for.':
     'AGYの接続とモデルの選択を確認しました。返答は求めていません。',
   Aibo: 'Aibo',
-  'Aibo and me': 'Aiboと自分',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '決めた時刻に自分で進め、伝えることがあるときだけ話します。',
   'Aibo is opening': 'Aiboを開いています',
@@ -286,7 +281,6 @@ export const ja: Words = {
   Artifact: '成果物',
   'As a link': 'リンクで表示',
   Ascending: '昇順',
-  'Ask {companionName}': '{companionName}に頼む',
   'Ask Aibo': 'Aiboに聞く',
   'Ask Aibo about this document': 'この文書についてAiboに聞く',
   'Ask Aibo to change it': 'Aiboに修正を頼む',
@@ -824,7 +818,6 @@ export const ja: Words = {
   'Count values': '値の件数',
   Create: '作成',
   'Create a private channel': '非公開チャンネルを作る',
-  'Create a project first.': '先にプロジェクトを作ってください。',
   'Create a public channel': '公開チャンネルを作る',
   'Create account': 'アカウントを作成',
   'Create another': '続けて作成',
@@ -1347,8 +1340,8 @@ export const ja: Words = {
     '参照は{maxRefs}件以下にしてください。',
   'Keep my draft': '自分の下書きを残す',
   'Keep my title': '自分のタイトルを残す',
-  'Keeps only Solo in the list and pauses notifications of other conversations. Search and unread messages still work.':
-    '一覧にSoloだけを残し、ほかの会話の通知をしばらく止めます。検索と未読の記録はそのままです。',
+  'Keeps only your favourites in the list and pauses notifications of other conversations. Search and unread messages still work.':
+    '一覧にお気に入りだけを残し、ほかの会話の通知をしばらく止めます。検索と未読の表示はそのままです。',
   Keys: 'キー',
   Kind: '種類',
   'Kind of activity': 'アクティビティの種類',
@@ -1738,10 +1731,6 @@ export const ja: Words = {
   'Only you': '自分だけ',
   'Only you can see {source} so far. Let others see it too?':
     '{source}は今あなただけが見られます。ほかの人にも見せますか？',
-  'Only you see it. {companionName} answers in the thread.':
-    '自分だけが見られます。{companionName}の返信はスレッドに表示されます。',
-  'Only you see it. Aibo answers in the thread.':
-    '自分だけが見られます。メッセージを送るとAiboがスレッドで答えます。',
   Open: '開く',
   'Open {host}': '{host}を開く',
   'Open {name}': '{name}を開く',
@@ -2176,12 +2165,10 @@ export const ja: Words = {
   'Send reply': '返信を送る',
   'Send request': '受付を登録',
   'Send text to {host}': '{host}に文を送る',
-  'Send this message to Aibo and get a reply in the conversation{note}':
-    'このメッセージをAiboに送り、会話で返信を受け取る{note}',
-  'Send to Aibo{note}': 'Aiboに送る{note}',
   'Send to an outside service': '外部サービスに送る',
   'Send to back': '最背面へ',
   'Send what is written in {called}': '{called}に書いた文を送る',
+  'Send without Aibo': 'Aiboなしで送る',
   'Send§code': '送信',
   'Sending…': '送信中…',
   sent: '送りました',
@@ -2346,7 +2333,6 @@ export const ja: Words = {
   'Talk to {name}': '{name}に話す',
   'Talk to Aibo': 'Aiboに質問',
   'Talk to Aibo, and what it does unfolds here': 'Aiboに話しかけると、していることがここに広がります',
-  'Talk with Aibo': 'Aiboと会話',
   "Talk, check in and carry on the work of this PC while you're out.":
     '外でも話して、確認して、このPCの作業を続けられます。',
   'Tap {part}{part2}': '{part}を押す{part2}',
@@ -2525,8 +2511,8 @@ export const ja: Words = {
   "This channel doesn't exist, or you may not open it.":
     'チャンネルが見つからないか、アクセス権がありません。',
   'This conversation is archived.': '保管された会話です。',
-  "This conversation is private, so I didn't send it to a model. Open an issue and ask Aibo directly.":
-    'この会話は非公開なので、内容をモデルに送りませんでした。課題を開いてAiboに直接聞いてください。',
+  "This conversation is private, so I didn't read it. You can choose whether I may in the Aibo settings.":
+    '非公開の会話なので読んでいません。読んでもよいかは、Aiboの設定で決められます。',
   'This conversation is read only.': '閲覧のみの会話です。',
   "This covers every site that is open. For things like sending or paying I'll ask again.":
     '開いているサイトがすべて含まれます。送信や支払いなどは、そのときにもう一度聞きます。',

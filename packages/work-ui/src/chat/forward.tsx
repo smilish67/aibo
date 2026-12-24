@@ -35,7 +35,7 @@ export function ForwardDialog({
       mounted.current = false
     }
   }, [])
-  const options = rooms.filter((r) => r.canWrite && !r.isSolo)
+  const options = rooms.filter((r) => r.canWrite)
   const target = options.find((r) => accessKey(r) === selected)
   const key = target ? forwardKey(source, accessKey(target)) : ''
   const draft = outbox.forwards.get(key)
