@@ -358,3 +358,63 @@ test('without a model of the server nothing answers in its place', async (t) => 
   assert.ok(p)
   assert.equal(asked.length, 0)
 })
+
+test('P2: a question about reading waits for a device that comes back', async (t) => {
+  await standIn(t)
+  const { owner, base, project, p, origin } = await server(t)
+  const room = await owner.api(base + '/channels', 'POST', {
+    name: '연봉',
+    kind: 'private',
+    projectId: p
+  })
+  await owner.api(base + '/channels/' + room.id + '/messages', 'POST', {
+    clientMsgId: randomUUID(),
+    contentMd: '7%'
+  })
+  const watch = async () => {
+    const leave = new AbortController()
+    const response = await fetch(origin + project + '/companion/watch', {
+      headers: { cookie: owner.cookie },
+      signal: leave.signal
+    })
+    const frames: (Frame & { category?: string; subject?: string })[] = []
+    void (async () => {
+      let rest = ''
+      const stream = response.body!.pipeThrough(new TextDecoderStream())
+      for await (const chunk of stream as unknown as AsyncIterable<string>) {
+        const lines = (rest + chunk).split('\n')
+        rest = lines.pop()!
+        for (const line of lines.filter(Boolean)) frames.push(JSON.parse(line))
+      }
+    })().catch(() => {})
+    const next = async (type: string) => {
+      for (let tries = 0; tries < 300; tries++) {
+        const found = frames.find((frame) => frame.type === type)
+        if (found) return found
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      return assert.fail('no ' + type)
+    }
+    return { next, leave: () => leave.abort() }
+  }
+  const first = await watch()
+  await owner.api(project + '/companion', 'POST', {
+    action: 'say',
+    id: randomUUID(),
+    prompt: JSON.stringify([['read', { things: ['#연봉'] }]])
+  })
+  const asked = await first.next('read-access')
+  first.leave()
+
+  const again = await watch()
+  t.after(again.leave)
+  assert.equal((await again.next('read-access')).id, asked.id)
+  const [waiting] = await owner.api(base + '/assistant/asks')
+  assert.deepEqual(
+    [waiting.id, waiting.kind, waiting.subject, waiting.projectId],
+    [asked.id, 'read-access', '#연봉', p]
+  )
+  await owner.api(base + '/assistant/read-access/' + asked.id, 'POST', { decision: 'once' })
+  await again.next('over')
+  assert.deepEqual(await owner.api(base + '/assistant/asks'), [])
+})

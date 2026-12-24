@@ -1,6 +1,8 @@
 import type { AssistantLink } from '@aibo/protocol'
+import { tr } from '@aibo/words'
 import type { AskFrame } from './asks.ts'
 import type { Emit, Progress } from './progress.ts'
+import type { ReadFrame } from './read-access.ts'
 import type { WorkFrame } from './works.ts'
 
 // There is one Aibo, whatever it is watched on. A request made on the PC can be followed on a
@@ -29,7 +31,7 @@ type About = {
   areaId?: string
 }
 type Turn = About & { steps: Map<string, WorkFrame>; said?: Progress; hand?: Progress }
-type Asked = About & { frame: AskFrame }
+type Asked = About & { frame: AskFrame | ReadFrame }
 type Onlooker = { device: string; tell: (frame: Seen) => void }
 
 export function onlookers() {
@@ -64,12 +66,13 @@ export function onlookers() {
             turn.steps.delete(frame.step.id)
             turn.steps.set(frame.step.id, frame)
             if (turn.steps.size > 40) turn.steps.delete(turn.steps.keys().next().value!)
-          } else if (frame.type === 'ask') asked.set(frame.id, { ...about, frame })
+          } else if (frame.type === 'ask' || frame.type === 'read-access')
+            asked.set(frame.id, { ...about, frame })
           else if (frame.type === 'answered') asked.delete(frame.id)
           else if (frame.type === 'speak') turn.said = frame
           else if (frame.type === 'hand') turn.hand = frame.on ? frame : undefined
           if (now() || frame.type === 'answered') tell(scope, frame)
-          if (frame.type === 'ask' || frame.type === 'answered') recount(about.userId)
+          if (['ask', 'read-access', 'answered'].includes(frame.type)) recount(about.userId)
         },
         end(result: { text: string; links?: AssistantLink[] } | { failed: string }) {
           if (!now()) return
@@ -106,12 +109,17 @@ export function onlookers() {
     asking: (userId: string, workspaceId?: string) =>
       [...asked.values()]
         .filter((ask) => ask.userId === userId && (!workspaceId || ask.workspaceId === workspaceId))
-        .map(({ frame: { type: _, ...ask }, projectId, areaId, prompt }) => ({
-          ...ask,
-          projectId,
-          areaId,
-          prompt
-        })),
+        .map(({ frame, projectId, areaId, prompt }) => {
+          const where = { projectId, areaId, prompt }
+          if (frame.type === 'ask') {
+            const { type: _, ...ask } = frame
+            return { ...ask, ...where }
+          }
+          const { type: _, ...reading } = frame
+          const [model] = reading.provider.split(' · ')
+          const title = tr('Show it to {model}?', { model })
+          return { ...reading, kind: 'read-access' as const, title, ...where }
+        }),
     waits: (id: string) => asked.has(id),
     /** Tells when a question came up or was answered, in any project. */
     onAsks(userId: string, say: () => void) {

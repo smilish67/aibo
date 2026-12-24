@@ -181,10 +181,17 @@ export function AskCard({
 }
 
 /** Whether something of the person's own may go to the model she thinks with. */
-function Permit({ request: { frame, status, decide } }: { request: ReadRequest }) {
+export function Permit({
+  request: { frame, status, decide },
+  about
+}: {
+  request: Pick<ReadRequest, 'frame' | 'status' | 'decide'>
+  about?: string
+}) {
   const [model] = frame.provider.split(' · ')
   return (
     <div className="card ask" role="group" aria-label={tr('Show it?')} aria-busy={status === 'sending'}>
+      {about && <small>{about}</small>}
       <small>{frame.subject}</small>
       <b>{tr('Show it to {model}?', { model })}</b>
       {status === 'failed' && (
@@ -325,9 +332,7 @@ export function Words({
   return (
     <div className="words">
       {!ask && !open && <Subtitle voice={voice} open={() => push({ at: 'talks' })} />}
-      {requests.map((r) => (
-        <Permit key={r.frame.id} request={r} />
-      ))}
+      {!quiet && requests.map((r) => <Permit key={r.frame.id} request={r} />)}
       {hand && <HandCard hand={hand} />}
       {ask && (
         <AskCard

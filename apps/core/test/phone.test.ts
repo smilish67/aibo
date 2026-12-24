@@ -467,6 +467,63 @@ test('the phone', { skip: process.platform === 'win32', timeout: 90000 }, async 
     await reading
   })
 
+  await t.test('answers on the phone what may be read for a request of the PC', async () => {
+    const room = await owner.api(base + '/channels', 'POST', {
+      name: '연봉',
+      kind: 'private',
+      projectId: p
+    })
+    await owner.api(base + '/channels/' + room.id + '/messages', 'POST', {
+      clientMsgId: randomUUID(),
+      contentMd: '7%'
+    })
+    await mine.post('/api/phone/here', { visible: false })
+    pc.answers.looking = false
+    const written = letters.length
+    const work = owner.api(project + '/instructions', 'POST', {
+      id: randomUUID(),
+      projectId: p,
+      blockIds: [],
+      prompt: JSON.stringify([
+        ['read', { things: ['#연봉'] }],
+        ['say', '읽었어요.']
+      ])
+    })
+    const open = await until(
+      async () => (await mine.say(base + '/assistant/asks')).body[0],
+      'the question'
+    )
+    assert.deepEqual([open.kind, open.subject], ['read-access', '#연봉'])
+    await until(() => letters.length > written, 'the letter')
+    const done = await mine.post(base + '/assistant/read-access/' + open.id, { decision: 'once' })
+    assert.equal(done.status, 200)
+    assert.match((await work).text, /읽었어요/)
+    assert.deepEqual((await mine.say(base + '/assistant/asks')).body, [])
+  })
+
+  await t.test('shows below a call of the PC what may be read, and takes the answer', async () => {
+    const room = await owner.api(base + '/channels', 'POST', {
+      name: '인사',
+      kind: 'private',
+      projectId: p
+    })
+    const path = base + '/channels/' + room.id + '/messages'
+    const called = await owner.api(path, 'POST', {
+      clientMsgId: randomUUID(),
+      contentMd: '@아이보 정리해 줘'
+    })
+    const question = await until(
+      async () => (await mine.say(base + '/messages/' + called.id)).body.answering?.question,
+      'the question below the call'
+    )
+    assert.equal(question.type, 'read-access')
+    await mine.post(base + '/assistant/read-access/' + question.id, { decision: 'skip' })
+    await until(
+      async () => !(await mine.say(base + '/messages/' + called.id)).body.answering,
+      'the end of the call'
+    )
+  })
+
   await t.test('goes when the person turns it off, and leaves nothing behind', async () => {
     await owner.api('/api/phone', 'PUT', { on: false })
     await assert.rejects(mine.say('/health'))

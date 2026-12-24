@@ -63,7 +63,7 @@ test(
     async function ask(
       steps: [string, unknown][],
       decision: Answer = 'once',
-      whenAsked?: (id: string) => Promise<void>,
+      whenAsked?: (id: string) => Promise<unknown>,
       blockIds: string[] = []
     ) {
       const res = await fetch(origin + project + '/instructions', {
@@ -95,8 +95,8 @@ test(
           last = JSON.parse(row)
           if (last.type !== 'read-access') continue
           questions.push(last.category)
-          await whenAsked?.(last.id)
-          await api(access + '/' + last.id, 'POST', { decision })
+          if ((await whenAsked?.(last.id)) !== 'answered')
+            await api(access + '/' + last.id, 'POST', { decision })
         }
       }
       const said = String(last.result?.text ?? last.text ?? '')
@@ -255,13 +255,14 @@ test(
     })
 
     await t.test(
-      'R2: a different login cannot answer and a one-time answer expires after the request',
+      'R2: another login of the person at this PC can answer, and once holds for the request only',
       async () => {
         const second = await create()
         assert.notEqual(second.deviceId, owner.deviceId)
         const card = await upload('점검.txt', '오후에 점검')
         const first = await ask([read(card.id)], 'once', async (id) => {
-          await second.api(access + '/' + id, 'POST', { decision: 'allow' }, 404)
+          await second.api(access + '/' + id, 'POST', { decision: 'once' })
+          return 'answered'
         })
         assert.deepEqual(first.questions, ['file'])
         assert.match(first.said, /오후에 점검/)
