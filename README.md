@@ -136,7 +136,8 @@ npm run dev
 | In English, Korean, Japanese and Chinese, with subtitles            | Talking by **microphone** needs speech recognition, installed separately |
 | Use your own Live2D character and voice                             | Other **Windows programs** were only tried with test programs so far     |
 | Research, documents, issues, terminals and web in one place         | Not tried on a **real iPhone** yet                                       |
-| Uses web pages and other programs, asks before what can't be undone | First words usually take **4 to 9 seconds**                              |
+| Makes documents and screens while you go on talking                 | First words usually take **2 to 4 seconds**                              |
+| Uses web pages and other programs, asks before what can't be undone | A finished document or screen takes **half a minute to a minute**        |
 | Files and memories are stored on your PC                            | No app for **Mac** or **Linux**                                          |
 
 What you say and show goes to the model that you chose (AGY, Codex). The [board](https://github.com/users/smilish67/projects/7/views/2) shows where things stand.
