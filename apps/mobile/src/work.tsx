@@ -32,8 +32,9 @@ export function SessionRow({ session: s }: { session: Session }) {
       <span className="item-main">
         <span>{s.title}</span>
         <small>
+          {s.issue && <b className="key">{s.issue.key}</b>}
           {label && <em>{label}</em>}
-          {other && <span>{other}</span>}
+          {other && <span className="where">{other}</span>}
           {s.say ? <span className="cut">{s.say}</span> : !label && since(s.changedAt)}
         </small>
         {parts.map((p) => (
@@ -44,6 +45,56 @@ export function SessionRow({ session: s }: { session: Session }) {
         ))}
       </span>
     </button>
+  )
+}
+
+const order = ['blocked', 'error', 'done', 'working', 'idle']
+const urgency = (s: Session) => order.indexOf(s.state ?? 'idle')
+
+/** Who is at an issue, or was. `brief`: only the marks, as they stand on a card among many. */
+export function AtWork({ issue, brief }: { issue: string; brief?: boolean }) {
+  const { sessions, push } = useHost()
+  const there = (sessions.data ?? [])
+    .filter((s) => s.issue?.id === issue && (!brief || s.alive || s.copy?.waits))
+    .sort((a, b) => Number(b.alive) - Number(a.alive) || (a.alive ? urgency(a) - urgency(b) : 0))
+    .slice(0, brief ? 3 : 5)
+  if (!there.length) return null
+  return (
+    <div className={brief ? 'at-marks' : 'at-work'}>
+      {there.map((s) => {
+        const state = (s.alive || s.state === 'done' || s.state === 'error') && doing(s)
+        return (
+          <button
+            key={s.id}
+            className={brief ? undefined : 'item session'}
+            data-state={state ? s.state : undefined}
+            data-rest={!s.alive || undefined}
+            aria-label={brief ? [s.title, state].filter(Boolean).join(', ') : undefined}
+            onClick={(e) => {
+              // A mark may stand on a card that opens the issue itself.
+              e.stopPropagation()
+              push({ at: 'session', id: s.id, title: s.title })
+            }}
+          >
+            {brief ? (
+              <AgentIcon agent={s.agent} />
+            ) : (
+              <>
+                <span className="mark-of">
+                  <AgentIcon agent={s.agent} />
+                </span>
+                <span className="item-main">
+                  <span>{s.title}</span>
+                  <small>
+                    <em>{state || since(s.changedAt)}</em>
+                  </small>
+                </span>
+              </>
+            )}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -124,8 +175,7 @@ export function Work() {
   const list = sessions.data ?? []
   const live = list.filter((s) => s.alive)
   const past = list.filter((s) => !s.alive)
-  const order = ['blocked', 'error', 'done', 'working', 'idle']
-  live.sort((a, b) => order.indexOf(a.state ?? 'idle') - order.indexOf(b.state ?? 'idle'))
+  live.sort((a, b) => urgency(a) - urgency(b))
   return (
     <div className="page">
       <Quiet read={sessions}>

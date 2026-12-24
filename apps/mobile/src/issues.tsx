@@ -5,6 +5,7 @@ import type { Issue as IssueData } from '@aibo/protocol'
 import { levels, useReportMarkdown } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
 import { due, Quiet, since, updated, useHost, useRead } from './host'
+import { AtWork } from './work'
 
 type State = { id: string; projectId: string; name: string; stateGroup: Group; color: string }
 type Group = 'backlog' | 'unstarted' | 'started' | 'completed' | 'cancelled'
@@ -429,6 +430,7 @@ export function Issue({ id }: { id: string }) {
           />
         </label>
       </div>
+      <AtWork issue={id} />
       {writable && !over(state?.stateGroup) && (
         <button
           className="main hers"

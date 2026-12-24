@@ -854,6 +854,7 @@ tests/acceptance/desktop/welcome.test.mjs
 tests/acceptance/memory/arcadia.test.mjs
 tests/acceptance/memory/fixture.mjs
 tests/acceptance/memory/watchdog.test.mjs
+tests/acceptance/mobile/at-work.test.mjs
 tests/acceptance/mobile/fixture.mjs
 tests/acceptance/mobile/hosted.test.mjs
 tests/acceptance/mobile/phone.test.mjs

@@ -1335,6 +1335,31 @@ svg {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.item-main small .key {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--soft);
+}
+.item-main small .where {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-work .item-main > span {
+  -webkit-line-clamp: 1;
+}
+.at-marks {
+  display: flex;
+}
+.at-marks button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
 .session[data-state='working'] em {
   color: var(--ok);
 }
@@ -2380,6 +2405,25 @@ details:not([open]) > summary svg {
 .terminal header em[data-state='error'] {
   color: var(--bad);
 }
+.about {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 12px 6px;
+}
+.about .key {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.about .main {
+  margin-left: auto;
+}
+:root[data-typing] .about {
+  display: none;
+}
 .scrim {
   position: fixed;
   z-index: 1;
@@ -2525,8 +2569,25 @@ details:not([open]) > summary svg {
   box-shadow: 0 10px 40px #000a;
   animation: drop 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.toast > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.toast > span small {
+  display: block;
+  color: var(--soft);
+}
+/* Below the key and the button of a session, which stay in reach. */
+.whole:has(.about) ~ .toast {
+  top: calc(var(--top) + 104px);
+  background: var(--raised);
+}
 .toast button {
-  min-height: 40px;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
   margin-right: -10px;
   padding: 0 10px;
   font-weight: 600;
