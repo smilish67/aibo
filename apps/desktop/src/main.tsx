@@ -256,10 +256,15 @@ function Shell(props: ShellProps) {
     navigate(undefined)
     direct(undefined)
   }
-  function spot(event: Spotlight, requested = false) {
+  function spot(event: Spotlight & { session?: true }, requested = false) {
     if (!projects.some((x) => x.id === event.projectId)) {
       waitForProject(event)
       void props.refresh()
+      return
+    }
+    // The sessions know where each of them belongs.
+    if (event.session) {
+      window.dispatchEvent(new CustomEvent('aibo:session', { detail: event.tabId }))
       return
     }
     // Aibo answered a mention. Whoever is not in that channel decides when to look.
@@ -486,8 +491,6 @@ function Shell(props: ShellProps) {
             }
           })
         )
-      else if (event.type === 'tab' && event.session)
-        window.dispatchEvent(new CustomEvent('aibo:session', { detail: event.tabId }))
       else if (event.type === 'tab') {
         const tab = {
           type: 'aibo:spotlight',
@@ -496,6 +499,7 @@ function Shell(props: ShellProps) {
           areaId,
           tabId: event.tabId,
           ...(event.startShell ? { startShell: true as const } : {}),
+          ...(event.session ? { session: true as const } : {}),
           durationMs: 2500
         } as const
         attention.progress(id, tab, () => navigation.current.spot(tab, true))
