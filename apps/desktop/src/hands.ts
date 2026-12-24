@@ -26,6 +26,8 @@ let composing: { number: number; own: boolean } | undefined
 let press: { x: number; y: number } | undefined
 let dragging = false
 const written = new WeakSet<Element>()
+/** Fields that held words after the person's last letter in them. */
+const filled = new WeakSet<Element>()
 const touched = (on: Element) => {
   if (!atAibo(on)) last = { at: performance.now(), on }
 }
@@ -50,6 +52,11 @@ const listen = <K extends keyof DocumentEventMap>(name: K, hear: (event: Documen
 // An editor that writes by itself takes `beforeinput` and lets no `input` follow.
 for (const name of ['keydown', 'beforeinput', 'paste', 'wheel', 'touchmove'] as const)
   listen(name, typed)
+listen('input', (event) => {
+  const on = origin(event)
+  if ((on as Field).value && !around(on, '.xterm')) filled.add(on)
+  else filled.delete(on)
+})
 listen('compositionstart', (event) => {
   composing = { number: ++compositions, own: atAibo(origin(event)) }
 })
@@ -83,6 +90,8 @@ function unsaved(element: Element | null) {
   if (around(element, '.xterm')) return true
   return !!((element as Field).value ?? element.textContent)?.trim()
 }
+/** A message that was sent has left its field empty. Whoever erases it is still writing. */
+const sent = (on?: Element) => !!on && filled.has(on) && !(on as Field).value
 /** The letter or the drag that has to end before the screen may change. */
 const held = () => !!composing || !!press || dragging
 
@@ -100,7 +109,7 @@ export const hands = {
     if (element?.matches('iframe, webview') && !atAibo(element)) return false
     if (press || dragging || (composing && !composing.own) || unsaved(element)) return false
     // What was typed into a field that has been closed since is finished.
-    return performance.now() - last.at > justNow || !last.on?.getClientRects().length
+    return performance.now() - last.at > justNow || !last.on?.getClientRects().length || sent(last.on)
   },
   /** Calls back once the letter or the drag is over. */
   whenFree(then: () => void) {

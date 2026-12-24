@@ -14,6 +14,8 @@ import {
   type ShellProps
 } from '@aibo/client'
 import { guideTo, useAttention, visibleDestination, whenVisible, type ReportTarget } from './guidance'
+import { isFront } from './hand'
+import { hands } from './hands'
 import type { AssistantLink, BoardCard, FolderSelection, WorkViewProps } from '@aibo/protocol'
 import {
   Boxes,
@@ -285,21 +287,27 @@ function Shell(props: ShellProps) {
       window.dispatchEvent(new CustomEvent('aibo:session', { detail: event.tabId }))
       return
     }
-    // Aibo answered a mention. Whoever is not in that channel decides when to look.
+    const later = (text: string, label: string) => show({ text, label, action: () => spot(event, true) })
+    // Aibo answered a mention. Whoever is not in that channel, or is at something, decides when to
+    // look.
     if (
       !requested &&
       event.type === 'aibo:spotlight' &&
       !event.areaId &&
       event.tabId === 'channels' &&
       event.blockId &&
-      (route?.section !== 'channels' || !event.channelId || activeChannel.current !== event.channelId)
-    ) {
-      show({
-        text: tr('A reply arrived in the channel.'),
-        label: tr('See reply'),
-        action: () => spot(event, true)
-      })
-      return
+      (route?.section !== 'channels' ||
+        !event.channelId ||
+        activeChannel.current !== event.channelId ||
+        !hands.off())
+    )
+      return later(tr('A reply arrived in the channel.'), tr('See reply'))
+    if (event.type === 'anchor:takeover') {
+      const slot = scopeKey(event.projectId, event.areaId ?? 'main')
+      if (!requested && !hands.off() && !isFront(slot, event.tabId))
+        return later(tr('A web page needs you.'), tr('Go to this tab'))
+      const request = attention.leading()
+      if (request) keep(request)
     }
     if (event.areaId) areas.choose(event.projectId, event.areaId)
     if (event.type === 'aibo:spotlight' && (event.tabId === 'issues' || event.tabId === 'channels')) {
@@ -614,10 +622,6 @@ function Shell(props: ShellProps) {
                   bumpVisit((all) => ({ ...all, [slot]: (all[slot] ?? 0) + 1 }))
                 }}
                 spot={spot}
-                takenOver={() => {
-                  const request = attention.leading()
-                  if (request) keep(request)
-                }}
                 assistant={
                   <Context.Provider value={speakingIn === p ? host : { ...host, projectId: speakingIn }}>
                     <Part>
@@ -711,7 +715,6 @@ function newWindow() {
 function Layout({
   route,
   kept,
-  takenOver,
   going,
   finding,
   find,
@@ -724,8 +727,6 @@ function Layout({
   route?: Route
   /** A global view that stays built while there is a way back to it. */
   kept?: Route
-  /** A page is about to be handed to the person. */
-  takenOver: () => void
   /** Something on the desk is about to be shown, and gets the focus. */
   going: boolean
   finding: boolean
@@ -767,9 +768,6 @@ function Layout({
   useEvents((e) => {
     switch (e.type) {
       case 'anchor:takeover':
-        takenOver()
-        spot(e)
-        break
       case 'aibo:spotlight':
         spot(e)
         break

@@ -24,6 +24,7 @@ You have worked with one agent for weeks. In the afternoon Aibo says that its al
 | Looks at pictures                          | yes                      | yes                                    | no                           |
 | Looks at PDF pages                         | yes                      | reads the text                         | reads the text               |
 | Sessions, research and hands on the screen | yes                      | yes                                    | no                           |
+| Makes things while you go on talking       | splits off from the talk | is told the talk, and begins there     | splits off from the talk     |
 
 A new PC takes AGY when it is there and Codex when only that is. The choice stands in the settings of Aibo, on the PC and on the phone. With AGY the model is Gemini Helium (High) unless you choose another, and a chosen one stays. The agents that work in sessions of their own are chosen separately, and there it can be any of those you have installed.
 
@@ -72,6 +73,8 @@ On a server there is nothing for you to choose, so it names whoever runs the ser
 **The app asks, and not the agent.** Before any command the agent has to ask the app. The app lets it run or, when it is one of those that can't be taken back, such as a push, asks you first. What an agent's own settings allow doesn't count here, since you gave that permission for your own work with it and not to Aibo. The app reads the line the way a shell would, with the names set in it and the folder it stands in by then. A push counts behind a wrapper or in the middle of a loop as well, and one that a commit message only mentions doesn't. Deleting a folder of the project by its name is everyday work. Deleting anything outside of it asks, and so does a line that nobody can read. AGY gets a hook for this that exists only in the session of Aibo, Codex a home of its own with nothing in it but a link to your sign-in.
 
 **What only one of them does stays in its file.** AGY can have a tool ready without looking it up first, so its connection puts a mark on the ones used most. It also writes two remarks of its own into the arguments of every other tool. The connection names them, and the app takes them out before the tool runs. Until it did, a page of 20,000 letters was refused for one word too many, and AGY wrote all of it again. The others don't need it and never see it. Nothing in a skill or a tool speaks of it.
+
+**Whoever makes something comes out of the talk.** The [agentic space](agentic-space.md) says why there are two. An agent whose conversation can split says so (`split`), and the second one knows all that was said, with tools and rules of its own. AGY does it with `session/fork`, a server's model with a copy of the messages. Codex keeps the talk with Aibo in memory only and can't split that. There a new conversation begins, and is handed the talk as text.
 
 **Nobody has to be quick for the sake of an agent.** When Aibo asks you something, you may think it over for an hour. AGY gives up on a tool after three minutes, whatever it is told in the meantime. Its connection says so (`waits`), and shortly before that the app tells it that the step goes on and that it may end its turn. As soon as you have answered, it hears what you said and what was done, and goes on from there.
 

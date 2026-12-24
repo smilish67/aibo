@@ -134,6 +134,7 @@ export const ja: Words = {
   'A title can have up to 255 characters.': 'タイトルは255文字まで入力できます。',
   'A waiting message clashed with an earlier request. Check the result in the project.':
     '待機中の指示が前の依頼とぶつかりました。プロジェクトで結果を確認してください。',
+  'A web page needs you.': 'ご本人の操作が必要なWebページがあります。',
   'A ZIP can be up to 32 MB, and 128 MB unpacked.': 'ZIPは32MBまで、展開後は合計128MBまでです。',
   'A ZIP for Aibo has manifest.json at the top, together with the model definition, .moc3, textures and linked files. Up to 32 MB.':
     'Aibo用のZIPは、一番上にmanifest.jsonを置き、モデル定義、.moc3、テクスチャと関連ファイルを一緒に入れてください。最大32MBです。',

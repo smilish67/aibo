@@ -2,7 +2,7 @@
 
 In Aibo you give work to a colleague you like, in the words you always use, and you can lay hands on what that colleague is looking at. **Talk stays short, evidence stays next to its source, and results can be opened again.**
 
-This is what the product aims at and what it is checked against. What has passed and what is left stands on the [public board](https://github.com/users/smilish67/projects/7/views/2). The contracts of the [handover](AIBO-HANDOVER-SPEC.md) and the [UX rules](UX-RULES.md) apply as well.
+This is what the product aims at and what it is checked against. What has passed and what is left stands on the [public board](https://github.com/users/smilish67/projects/7/views/2). The contracts of the [handover](AIBO-HANDOVER-SPEC.md) and the [UX rules](UX-RULES.md) apply as well. How answers, work, memory, tools and screens play together stands in the [agentic space](agentic-space.md).
 
 ## The principles the owner gave
 

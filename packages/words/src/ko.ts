@@ -133,6 +133,7 @@ export const ko: Words = {
   'A title can have up to 255 characters.': '제목은 255자까지 입력할 수 있어요.',
   'A waiting message clashed with an earlier request. Check the result in the project.':
     '대기 중인 지시가 기존 요청과 충돌했어요. 프로젝트에서 처리 결과를 확인하세요.',
+  'A web page needs you.': '직접 해 주셔야 할 웹페이지가 있어요.',
   'A ZIP can be up to 32 MB, and 128 MB unpacked.':
     'ZIP은 32MB 이하, 압축을 푼 파일은 총 128MB 이하로 준비하세요.',
   'A ZIP for Aibo has manifest.json at the top, together with the model definition, .moc3, textures and linked files. Up to 32 MB.':

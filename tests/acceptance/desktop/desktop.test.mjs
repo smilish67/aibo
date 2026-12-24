@@ -467,6 +467,8 @@ test('T3.3 · anchor colors, server-driven 50/50 takeover, return and owned-only
   assert.equal(takeover.anchorId, anchor.id)
   assert.equal(takeover.projectId, id)
   assert.equal(waiting.status, 'waiting_approval')
+  // An address that is not sent yet stands at the cursor, so the page waits beside it.
+  await button('이 탭으로 가기').click()
   await button('제어권 반환').waitFor()
   await card.getByText('승인 대기').waitFor()
   const panels = page.getByRole('tabpanel')

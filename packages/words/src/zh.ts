@@ -131,6 +131,7 @@ export const zh: Words = {
   'A title can have up to 255 characters.': '标题最多可输入 255 个字符。',
   'A waiting message clashed with an earlier request. Check the result in the project.':
     '等待中的指示与先前的请求冲突，请在项目中查看处理结果。',
+  'A web page needs you.': '有网页需要你亲自操作。',
   'A ZIP can be up to 32 MB, and 128 MB unpacked.': 'ZIP 不超过 32MB，解压后总计不超过 128MB。',
   'A ZIP for Aibo has manifest.json at the top, together with the model definition, .moc3, textures and linked files. Up to 32 MB.':
     'Aibo 用 ZIP 需在顶层放置 manifest.json，并包含模型定义、.moc3、纹理及关联文件，最大 32MB。',

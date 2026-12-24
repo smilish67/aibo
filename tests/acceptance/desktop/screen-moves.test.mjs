@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
+import { createAnchor } from '../../../apps/core/src/desk/tabs.ts'
 import { desktop } from './fixture.mjs'
 
 const login = '로그인 문제'
@@ -310,6 +311,46 @@ test('V1 V5 · a comment is being written: what is asked for comes up, and the d
   await back.click()
   await expect(back).toHaveCount(0)
   await expect.poll(place).toEqual(before)
+})
+
+test('V3 · a message is being written: a reply of Aibo waits, and not a letter is lost', async (t) => {
+  let reply
+  const held = new Promise((resolve) => (reply = resolve))
+  const { page, api, ws, id, title, field, button } = await scene(t, [
+    () => held.then(() => ({ text: '네, 확인했어요.' }))
+  ])
+  const thread = page.locator('.aw-thread')
+  await api(ws + '/channels', { kind: 'public', name: '검수', projectId: id })
+  await title('채널').click()
+  await field('메시지').fill('@아이보 확인해 줘')
+  await button('보내기').click()
+  await expect(field('메시지')).toHaveValue('')
+  await field('메시지').pressSequentially('그리고 하나')
+  reply()
+  await expect(button('답글 보기')).toBeVisible()
+  await page.keyboard.type(' 더 있어요')
+  await expect(field('메시지')).toHaveValue('그리고 하나 더 있어요')
+  await expect(thread).toHaveCount(0)
+  await button('답글 보기').click()
+  await expect(thread.getByText('네, 확인했어요.')).toBeVisible()
+})
+
+test('V3 · a comment is being written: a page that needs the person waits, and one press leads there', async (t) => {
+  const env = await scene(t, [])
+  const { api, ws, root, id, ctx, button, moved } = env
+  const me = await api('/api/auth/me')
+  const actor = { ...me, workspaceId: ws.split('/').at(-1), role: 'owner' }
+  const anchor = await createAnchor(ctx, actor, id, { title: '예약', goalPrompt: '자리를 알아봐요' })
+  const space = await api(root + '/tabs')
+  const page = { id: randomUUID(), kind: 'web', title: '예약 화면', anchorId: anchor.id }
+  await api(root + '/tabs', { ...space, tabs: [...space.tabs, page] }, 'PUT')
+  const { place, before } = await commenting(env)
+  await api(root + '/anchors/' + anchor.id + '/takeover', { tabId: page.id })
+  await expect(button('이 탭으로 가기')).toBeVisible()
+  assert.deepEqual(await place(), before)
+  await button('이 탭으로 가기').click()
+  await expect(button('제어권 반환')).toBeVisible()
+  await expect(moved).toHaveCount(0)
 })
 
 for (const [rule, what, turns] of [

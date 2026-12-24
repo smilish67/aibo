@@ -40,6 +40,7 @@ export function useFront(slot: string, tab: string | undefined) {
     }
   }, [slot, tab])
 }
+export const isFront = (slot: string, tab: string) => places.front[slot] === tab
 /** The tab Aibo works in. */
 export const useHandTab = (slot: string) => usePlaces().hands[slot]?.tabId
 
