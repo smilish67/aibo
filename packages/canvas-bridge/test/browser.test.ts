@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { expect } from 'playwright/test'
 import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
 
@@ -394,8 +395,35 @@ test('T3.2 · BlockSuite board', async (t) => {
         { kind: 'page', url: 'https://one.example/a' },
         { kind: 'say', text: '“어느 쪽이 나을까” 조사에서 “국내” 쪽을 더 파고들어 줘.' }
       ])
+      // A finding of one line is not worth a page of its own.
+      await draw(
+        'done',
+        [
+          { ...found, found: '국내가 싸다' },
+          { ...found, id: 'b2' }
+        ],
+        '**국내**로 가요.'
+      )
+      const takeOut = map.getByRole('button', { name: '문서로 꺼내기' })
+      await map.locator('summary').nth(1).click()
+      await expect(map.getByRole('button', { name: '더 파고들기' })).toHaveCount(2)
+      await expect(takeOut).toHaveCount(1)
+      await takeOut.click()
+      assert.deepEqual(await page.evaluate(() => window.fixture.links.at(-1)), {
+        kind: 'lift',
+        branch: 'b2',
+        card: 'research'
+      })
       await map.getByRole('button', { name: '접기' }).click()
       assert.equal(await map.locator('.branch').count(), 0)
+
+      // Whoever may only read sees what was found and can change nothing.
+      await page.evaluate(() => window.fixture.start({ readOnly: true }))
+      await draw('done', [found], '**국내**로 가요.')
+      await fold.click()
+      await map.locator('summary').click()
+      await expect(takeOut).toHaveCount(0)
+      await expect(map.getByRole('button', { name: '더 파고들기' })).toHaveCount(0)
     }
   )
   await t.test('documents and memos are drawn as text, and only web addresses act', async () => {

@@ -66,7 +66,8 @@ async function start(options: Partial<BoardOptions> = {}) {
     emit: (e) => events.push(CanvasToAiboEvent.parse(e)),
     onChange: (c) => changes.push(c),
     onOpen: (c) => opened.push(c),
-    onLink: (link) => links.push(link),
+    // Only what is made out of a card needs to say which card.
+    onLink: (link, card) => links.push(link.kind === 'lift' ? { ...link, card: card.id } : link),
     onCloseTabs: (id) => closed.push(id),
     onHighlight: (id) => highlights.push(id),
     onEnter: (c) => {
