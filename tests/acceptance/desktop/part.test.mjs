@@ -71,3 +71,40 @@ test('The way in says when Aibo cannot be reached, and goes on by itself once it
     await expect(away).toHaveCount(0)
   }
 })
+
+test('An old attempt that fails late does not take the app away', async (t) => {
+  const { page, field, tab } = await desktop(t)
+  let asked = 0
+  let fail
+  const late = new Promise((now) => (fail = now))
+  await page.route('**/api/workspaces', async (route) => {
+    const one = ++asked
+    if (one > 2) return route.continue()
+    if (one === 2) await late
+    return route.abort()
+  })
+  await page.reload()
+  await expect(tab('보드')).toBeVisible({ timeout: 15000 })
+  await field('아이보에게 질문').fill('한참 적던 긴 글')
+  await page.evaluate(() => (window.same = document.querySelector('.st-bar textarea')))
+  fail()
+  await page.waitForTimeout(1000)
+  assert.equal(await page.evaluate(() => window.same.isConnected), true)
+  await expect(page.getByText('연결하지 못했어요.')).toHaveCount(0)
+})
+
+test('A PC that answers slowly still gets the app there', async (t) => {
+  const { page, tab } = await desktop(t)
+  const slow = async (route) => {
+    await new Promise((next) => setTimeout(next, 5000))
+    await route.continue().catch(() => {})
+  }
+  // The first attempt fails, and every later one takes longer than the wait until the next.
+  for (const asked of ['**/api/workspaces', '**/api/workspaces/*/projects']) {
+    await page.route(asked, slow)
+    await page.route(asked, (route) => route.abort(), { times: 1 })
+    await page.reload()
+    await expect(tab('보드')).toBeVisible({ timeout: 20000 })
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
