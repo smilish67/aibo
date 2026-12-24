@@ -8,9 +8,20 @@ if (process.argv[2] === 'models') {
   process.stdout.write(models.map((model) => model.join('\t') + '\n').join(''))
   process.exit(0)
 }
-let chosen
+// It carries several conversations at once. What is said or asked while one of them is played belongs
+// to that one.
+const playing = new (require('node:async_hooks').AsyncLocalStorage)()
+const conversations = new Map()
+let opened = 0
+function open(history) {
+  const sessionId = opened++ ? 's' + opened : 's'
+  conversations.set(sessionId, { sessionId, history })
+  return conversations.get(sessionId)
+}
+const own = () => playing.getStore()
 const send = (data) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...data }) + '\n')
-const update = (u) => send({ method: 'session/update', params: { sessionId: 's', update: u } })
+const update = (u) =>
+  send({ method: 'session/update', params: { sessionId: own().sessionId, update: u } })
 const say = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
 const step = (toolCallId, kind, args, status) =>
   update({
@@ -32,7 +43,7 @@ function permission(call) {
       id: 'p' + asked,
       method: 'session/request_permission',
       params: {
-        sessionId: 's',
+        sessionId: own().sessionId,
         toolCall: { toolCallId: 's2', kind: 'execute', ...call },
         options: [
           { optionId: 'allow', kind: 'allow_once' },
@@ -44,25 +55,27 @@ function permission(call) {
 }
 const command = (line) => ({ name: 'run_command', title: line, args: { CommandLine: line } })
 
-let tools, turn, spent
 /** A picture or a page as it reached the agent. */
 function described(part) {
   const { mimeType, data, blob } = part.resource ?? part
   return part.type + ' ' + mimeType + ' ' + Buffer.from(data ?? blob, 'base64').length
 }
 function serve(play) {
-  let held
   require('node:readline')
     .createInterface({ input: process.stdin })
     .on('line', async (line) => {
       const { id, method, params, result } = JSON.parse(line)
       const ok = (result) => send({ id, result })
       if (!method) return answers.get(id)?.(result.outcome.optionId)
+      const conversation = conversations.get(params.sessionId)
+      const connect = ([server]) => server && { url: server.url, authorization: server.headers[0].value }
       if (method === 'session/cancel') {
+        const turn = conversation?.turn
+        if (!turn) return
         if (turn.fragile) process.exit(1)
-        if (turn.lingers) say(turn.lingers)
+        if (turn.lingers) playing.run(turn, () => say(turn.lingers))
         turn.stopped = true
-        return send({ id: held, result: { stopReason: 'cancelled' } })
+        return send({ id: turn.held, result: { stopReason: 'cancelled' } })
       }
       if (method === 'initialize')
         return ok({
@@ -74,35 +87,58 @@ function serve(play) {
         })
       if (method === 'auth/status') return ok({ state: process.env.FIXTURE_LOGIN || 'authenticated' })
       if (method === 'session/new') {
-        const [server] = params.mcpServers
-        tools = server && { url: server.url, authorization: server.headers[0].value }
+        const made = open([])
+        made.tools = connect(params.mcpServers)
         return ok({
-          sessionId: 's',
+          sessionId: made.sessionId,
           models: { availableModels: models.map(([modelId]) => ({ modelId })) }
         })
       }
-      if (method === 'session/set_model') chosen = params.modelId
+      if (!conversation) return send({ id, error: { code: -32602, message: 'No such conversation' } })
+      if (method === 'session/fork') {
+        if (process.env.FIXTURE_FORK === 'silent') return
+        if (process.env.FIXTURE_FORK === 'refused')
+          return send({ id, error: { code: -32603, message: 'Not forked' } })
+        const made = open([...conversation.history])
+        made.tools = connect(params.mcpServers)
+        return ok({ sessionId: made.sessionId })
+      }
+      if (method === 'session/close') {
+        conversations.delete(conversation.sessionId)
+        return ok({})
+      }
+      if (method === 'session/set_model') conversation.model = params.modelId
+      if (method === 'session/set_mode') conversation.mode = params.modeId
       if (method !== 'session/prompt') return ok({})
-      held = id
-      spent = false
-      const mine = (turn = {
+      const mine = (conversation.turn = {
+        sessionId: conversation.sessionId,
+        held: id,
         text: params.prompt[0].text,
         shown: params.prompt.slice(1).map(described),
-        tools,
+        tools: conversation.tools,
+        /** What it was told before this, here or in the conversation it was copied from. */
+        history: [...conversation.history],
+        model: conversation.model,
+        mode: conversation.mode,
         stopped: false
       })
-      await play(mine)
+      conversation.history.push(mine.text)
+      await playing.run(mine, () => play(mine))
       // Only a turn that was answered has a price.
       const usage = { inputTokens: 100, outputTokens: 10, totalTokens: 110 }
-      if (!mine.stopped) ok({ stopReason: 'end_turn', ...(spent ? {} : { usage }) })
+      if (!mine.stopped) ok({ stopReason: 'end_turn', ...(mine.spent ? {} : { usage }) })
     })
 }
 
 module.exports = {
   serve,
   say,
+  update,
   permission,
-  model: () => chosen,
+  current: own,
+  /** The conversations that are open. */
+  open: () => [...conversations.keys()],
+  model: () => conversations.get(own().sessionId).model,
   /** As the real one does until its user tells it otherwise: every tool is asked for first. Those it
    * has at hand go by a name of their own, the others through one that says which. There it adds what
    * it shows to the arguments, and doesn't send them at all when the definition has no room for that. */
@@ -135,7 +171,7 @@ module.exports = {
     return permission(command(line))
   },
   spent(seconds) {
-    spent = true
+    own().spent = true
     const left = `${Math.floor(seconds / 3600)}h${Math.floor((seconds % 3600) / 60)}m${seconds % 60}s`
     say(
       `⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in ${left}.`

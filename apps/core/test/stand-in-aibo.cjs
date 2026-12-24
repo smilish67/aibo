@@ -7,21 +7,18 @@ const wire = require(process.argv[2] === 'app-server' ? './stand-in-codex.cjs' :
 let last
 const say = (text) => wire.say((last = text))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-let tools,
-  known,
-  news,
-  turn,
-  left,
-  shown = []
+let tools, known, news, turn, left
+// Where several conversations run at once, each has its own tools and its own stop.
+const mine = () => wire.current?.() ?? turn
 async function call(method, params, patience) {
   // Like the real one, this is not a browser and sends no browser headers.
   const reply = await new Promise((resolve, reject) => {
     const req = require('node:http')
       .request(
-        tools.url,
+        mine().tools.url,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: tools.authorization }
+          headers: { 'content-type': 'application/json', authorization: mine().tools.authorization }
         },
         (res) => {
           let body = ''
@@ -99,7 +96,7 @@ async function aibo(text) {
 }
 async function play(steps, text) {
   for (const [i, [name, value]] of steps.entries()) {
-    if (turn.stopped) return
+    if (mine().stopped) return
     left = steps.slice(i + 1)
     if (name === 'say') say(value)
     // What the app told it: about its state now, or about something it looks after.
@@ -112,7 +109,7 @@ async function play(steps, text) {
       )
     // The pictures and pages that came with the request, and what the app says about them.
     else if (name === 'seen')
-      say(shown.join(', ') + ' | ' + (/^Material you were given: (.*)$/m.exec(text)?.[1] ?? ''))
+      say(mine().shown.join(', ') + ' | ' + (/^Material you were given: (.*)$/m.exec(text)?.[1] ?? ''))
     // The words of the files that came with the request.
     else if (name === 'papers')
       say(JSON.stringify({ papers: /^Files you were given[^]*?(?=\n\nUser: )/m.exec(text)?.[0] ?? '' }))
@@ -150,12 +147,12 @@ async function play(steps, text) {
     }
     // It breaks down when somebody cuts in, also in the middle of a tool.
     else if (name === 'fragile') {
-      turn.fragile = true
+      mine().fragile = true
       if (value) await tool(...value)
       await sleep(20_000)
     }
     // Some words are still on their way when somebody cuts in.
-    else if (name === 'lingers') turn.lingers = value
+    else if (name === 'lingers') mine().lingers = value
     // Several calls that do not wait for each other. They get there in this order.
     else if (name === 'together') {
       const all = await Promise.all(
@@ -198,7 +195,6 @@ async function begin() {
   wire.serve(async (request) => {
     turn = request
     tools = request.tools
-    shown = request.shown
     const { text } = request
     await (tools ? aibo(text) : researcher(text))
   })

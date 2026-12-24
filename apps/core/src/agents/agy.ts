@@ -2,7 +2,15 @@ import { language, named, tr } from '@aibo/words'
 import { gateFolder } from './gate.ts'
 import { launch } from '../desktop/host.ts'
 import { addresses, agentCwd, difference, speaker, type Speaker } from './lines.ts'
-import { UsageLimit, type AgentFile, type AgentStep, type Way } from './way.ts'
+import {
+  UsageLimit,
+  type AgentFile,
+  type AgentOptions,
+  type AgentStep,
+  type Connection,
+  type Link,
+  type Way
+} from './way.ts'
 
 // Antigravity's command line speaks the Agent Client Protocol. What it does beyond the protocol, or
 // in a way of its own, is dealt with here and nowhere else.
@@ -76,6 +84,230 @@ function stepOf(update: any): AgentStep | undefined {
   }
 }
 
+/** The servers a conversation is connected to: the one through which the app lends its tools. */
+const servers = (tools: AgentOptions['tools']) =>
+  tools
+    ? [
+        {
+          type: 'http',
+          name: 'aibo',
+          url: tools.url,
+          headers: [{ name: 'authorization', value: 'Bearer ' + tools.token }]
+        }
+      ]
+    : []
+
+type Member = { sessionId: string; link: Link; hear: (update: any) => void }
+
+/** One program carries several conversations. Each is told only what is its own, and the program lives
+ * as long as one of them does. */
+function program() {
+  const over = new AbortController()
+  const members = new Set<Member>()
+  let peer: Speaker
+  /** What the program says about itself when it starts, for every conversation on it. */
+  const facts: { cwd?: string; sees?: { image?: boolean; embeddedContext?: boolean } } = {}
+
+  async function permission(member: Member | undefined, id: string | number, params: any) {
+    const options: { optionId: string; kind: string }[] = Array.isArray(params?.options)
+      ? params.options
+      : []
+    const step = params?.toolCall
+    const { CommandLine: command, Cwd: at } = step?.args ?? {}
+    const tool = borrowed(step?.name, step?.args)
+    const allowed = await member?.link.permission(String(step?.toolCallId ?? ''), {
+      title: String(step?.title ?? '').slice(0, 4000),
+      ...(step?.kind === 'execute' ? { runs: true } : {}),
+      ...(typeof command === 'string' ? { command } : {}),
+      ...(typeof at === 'string' ? { at } : {}),
+      ...(tool ? { tool } : {})
+    })
+    const kind = allowed ? 'allow_once' : 'reject_once'
+    const optionId = options.find((o) => o?.kind === kind)?.optionId
+    peer.write({
+      id,
+      result: { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } }
+    })
+  }
+
+  /** The conversation is let go of, while the program goes on for the others. */
+  function discard(sessionId: string) {
+    if (!sessionId) return
+    peer.write({ method: 'session/cancel', params: { sessionId } })
+    peer.request('session/close', { sessionId }).catch(() => {
+      /* the program is gone, and the conversation with it */
+    })
+  }
+
+  return {
+    facts,
+    signal: over.signal,
+    discard,
+    request: <T = any>(method: string, params: object) => peer.request<T>(method, params),
+    write: (message: object) => peer.write(message),
+    join(member: Member) {
+      members.add(member)
+      member.link.signal.addEventListener(
+        'abort',
+        () => {
+          members.delete(member)
+          if (members.size) discard(member.sessionId)
+          else over.abort(member.link.signal.reason)
+        },
+        { once: true }
+      )
+    },
+    start(cmd: Parameters<typeof speaker>[0]) {
+      const link = {
+        signal: over.signal,
+        stop: (error: Error) => [...members].forEach((member) => member.link.stop(error)),
+        // What it says is a sign of life only for the conversation it is about.
+        alive() {}
+      }
+      peer = speaker(
+        cmd,
+        link,
+        ({ id, method, params }) => {
+          const member = [...members].find(
+            ({ sessionId }) => sessionId && sessionId === params?.sessionId
+          )
+          member?.link.alive()
+          if (id !== undefined) {
+            if (method === 'session/request_permission') void permission(member, id, params)
+            else peer.write({ id, error: { code: -32601, message: 'Capability unavailable' } })
+          } else if (method === 'session/update') member?.hear(params.update)
+        },
+        { jsonrpc: '2.0' }
+      )
+    }
+  }
+}
+
+type Program = ReturnType<typeof program>
+
+/** `begin` gets the conversation from the program, as a new one or as a copy of another. */
+function conversation(
+  shared: Program,
+  options: AgentOptions,
+  link: Link,
+  begin: () => Promise<any>
+): Connection {
+  const { model, answers } = options
+  let trouble = ''
+  const member: Member = {
+    sessionId: '',
+    link,
+    hear(update) {
+      if (update?.sessionUpdate === 'agent_message_chunk') {
+        const text = update.content?.type === 'text' && update.content.text
+        if (typeof text !== 'string') return
+        if (troubleIn(text)) trouble = text
+        else link.text(text)
+      } else if (/^tool_call(_update)?$/.test(update?.sessionUpdate)) {
+        const step = stepOf(update)
+        if (step) link.step(step)
+      }
+    }
+  }
+  shared.join(member)
+
+  function content({ name, type, data }: AgentFile) {
+    const image = type.startsWith('image/')
+    const bytes = data.toString('base64')
+    if (!(image ? shared.facts.sees?.image : shared.facts.sees?.embeddedContext))
+      return { type: 'text', text: `(material that can't be seen: ${name})` }
+    return image
+      ? { type: 'image', mimeType: type, data: bytes }
+      : {
+          type: 'resource',
+          resource: { uri: 'file:///' + encodeURIComponent(name), mimeType: type, blob: bytes }
+        }
+  }
+
+  return {
+    async open() {
+      const { sessionId } = await begin()
+      if (typeof sessionId !== 'string' || !sessionId) throw Error('agent_unavailable')
+      member.sessionId = sessionId
+      // It was closed while the program was still making it.
+      if (link.signal.aborted) return shared.discard(sessionId)
+      await shared.request('session/set_model', { sessionId, modelId: model })
+      await shared.request('session/set_mode', { sessionId, modeId: answers ? 'plan' : 'auto' })
+    },
+    async prompt(input, files) {
+      trouble = ''
+      const { stopReason, usage } = await shared.request('session/prompt', {
+        sessionId: member.sessionId,
+        prompt: [{ type: 'text', text: input }, ...files.map(content)]
+      })
+      if (usage && typeof usage === 'object') link.usage(usage)
+      // A turn that was answered has a price.
+      if (trouble && !usage) throw troubleIn(trouble)!
+      if (trouble) link.text(trouble)
+      if (stopReason === 'refusal') throw Error('agent_refused')
+      return stopReason === 'cancelled' ? 'cancelled' : 'done'
+    },
+    cancel: () => shared.write({ method: 'session/cancel', params: { sessionId: member.sessionId } }),
+    split(tools, other) {
+      const { sessionId } = member
+      return conversation(shared, { ...options, tools }, other, () =>
+        shared.request('session/fork', {
+          sessionId,
+          cwd: shared.facts.cwd,
+          mcpServers: servers(tools)
+        })
+      )
+    }
+  }
+}
+
+/** Starts the program and asks it for its first conversation. */
+async function first(
+  shared: Program,
+  { host, model, data, folder, tools, instructions, answers }: AgentOptions
+) {
+  if (!model) throw Error('unsupported_model')
+  const { signal } = shared
+  const cmd = await launch(
+    host,
+    'agy',
+    [
+      'acp',
+      '--stdio',
+      '--include-default-customizations=false',
+      '--disable-telemetry',
+      // A folder of our own that makes this one session ask before each command.
+      ...(answers ? ['--sandbox'] : ['--add-dir', await gateFolder(data, host)])
+    ],
+    folder
+  )
+  const cwd = (shared.facts.cwd = await agentCwd(host, cmd, signal))
+  shared.start(cmd)
+  const hello = await shared.request('initialize', {
+    protocolVersion: 1,
+    clientCapabilities: {},
+    clientInfo: { name: 'Aibo', version: '1' }
+  })
+  if (hello.protocolVersion !== 1) throw Error('agent_unavailable')
+  shared.facts.sees = hello.agentCapabilities?.promptCapabilities ?? {}
+  if (hello.agentCapabilities?.auth?.status) {
+    const { state } = await shared.request('auth/status', {})
+    if (state === 'unauthenticated') throw Error('login_required')
+  }
+  const session = await shared
+    .request('session/new', {
+      cwd,
+      mcpServers: servers(tools),
+      ...(instructions ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } } : {})
+    })
+    .catch((error) => {
+      throw error.cause?.code === -32000 ? Error('login_required') : error
+    })
+  if (!session.models?.availableModels?.some((m: any) => m?.modelId === model))
+    throw Error('unsupported_model')
+  return session
+}
+
 export const agy: Way = {
   notes: () => [
     'A tool whose definition came along with a skill you call at once, without reading its file: with call_mcp_tool, ServerName aibo.',
@@ -88,140 +320,8 @@ export const agy: Way = {
   own: true,
   // It hangs up after three minutes, whatever it hears in the meantime.
   waits: 150_000,
-  connect({ host, model, data, folder, tools, instructions, answers }, link) {
-    let peer: Speaker
-    let sessionId = ''
-    let sees: { image?: boolean; embeddedContext?: boolean } = {}
-    let trouble = ''
-
-    async function permission(id: string | number, params: any) {
-      const options: { optionId: string; kind: string }[] = Array.isArray(params?.options)
-        ? params.options
-        : []
-      const step = params?.toolCall
-      const { CommandLine: command, Cwd: at } = step?.args ?? {}
-      const tool = borrowed(step?.name, step?.args)
-      const allowed = await link.permission(String(step?.toolCallId ?? ''), {
-        title: String(step?.title ?? '').slice(0, 4000),
-        ...(step?.kind === 'execute' ? { runs: true } : {}),
-        ...(typeof command === 'string' ? { command } : {}),
-        ...(typeof at === 'string' ? { at } : {}),
-        ...(tool ? { tool } : {})
-      })
-      const kind = allowed ? 'allow_once' : 'reject_once'
-      const optionId = options.find((o) => o?.kind === kind)?.optionId
-      peer.write({
-        id,
-        result: { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } }
-      })
-    }
-
-    function content({ name, type, data }: AgentFile) {
-      const image = type.startsWith('image/')
-      const bytes = data.toString('base64')
-      if (!(image ? sees.image : sees.embeddedContext))
-        return { type: 'text', text: `(material that can't be seen: ${name})` }
-      return image
-        ? { type: 'image', mimeType: type, data: bytes }
-        : {
-            type: 'resource',
-            resource: { uri: 'file:///' + encodeURIComponent(name), mimeType: type, blob: bytes }
-          }
-    }
-
-    return {
-      async open() {
-        if (!model) throw Error('unsupported_model')
-        const { signal } = link
-        const cmd = await launch(
-          host,
-          'agy',
-          [
-            'acp',
-            '--stdio',
-            '--include-default-customizations=false',
-            '--disable-telemetry',
-            // A folder of our own that makes this one session ask before each command.
-            ...(answers ? ['--sandbox'] : ['--add-dir', await gateFolder(data, host)])
-          ],
-          folder
-        )
-        const cwd = await agentCwd(host, cmd, signal)
-        peer = speaker(
-          cmd,
-          link,
-          ({ id, method, params }) => {
-            if (id !== undefined) {
-              if (method === 'session/request_permission') void permission(id, params)
-              else peer.write({ id, error: { code: -32601, message: 'Capability unavailable' } })
-              return
-            }
-            if (method !== 'session/update' || params?.sessionId !== sessionId) return
-            const { update } = params
-            if (update?.sessionUpdate === 'agent_message_chunk') {
-              const text = update.content?.type === 'text' && update.content.text
-              if (typeof text !== 'string') return
-              if (troubleIn(text)) trouble = text
-              else link.text(text)
-            } else if (/^tool_call(_update)?$/.test(update?.sessionUpdate)) {
-              const step = stepOf(update)
-              if (step) link.step(step)
-            }
-          },
-          { jsonrpc: '2.0' }
-        )
-        const hello = await peer.request<any>('initialize', {
-          protocolVersion: 1,
-          clientCapabilities: {},
-          clientInfo: { name: 'Aibo', version: '1' }
-        })
-        if (hello.protocolVersion !== 1) throw Error('agent_unavailable')
-        sees = hello.agentCapabilities?.promptCapabilities ?? {}
-        if (hello.agentCapabilities?.auth?.status) {
-          const { state } = await peer.request<any>('auth/status', {})
-          if (state === 'unauthenticated') throw Error('login_required')
-        }
-        const session = await peer
-          .request<any>('session/new', {
-            cwd,
-            mcpServers: tools
-              ? [
-                  {
-                    type: 'http',
-                    name: 'aibo',
-                    url: tools.url,
-                    headers: [{ name: 'authorization', value: 'Bearer ' + tools.token }]
-                  }
-                ]
-              : [],
-            ...(instructions
-              ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }
-              : {})
-          })
-          .catch((error) => {
-            throw error.cause?.code === -32000 ? Error('login_required') : error
-          })
-        if (typeof session.sessionId !== 'string' || !session.sessionId) throw Error('agent_unavailable')
-        sessionId = session.sessionId
-        if (!session.models?.availableModels?.some((m: any) => m?.modelId === model))
-          throw Error('unsupported_model')
-        await peer.request('session/set_model', { sessionId, modelId: model })
-        await peer.request('session/set_mode', { sessionId, modeId: answers ? 'plan' : 'auto' })
-      },
-      async prompt(input, files) {
-        trouble = ''
-        const { stopReason, usage } = await peer.request<any>('session/prompt', {
-          sessionId,
-          prompt: [{ type: 'text', text: input }, ...files.map(content)]
-        })
-        if (usage && typeof usage === 'object') link.usage(usage)
-        // A turn that was answered has a price.
-        if (trouble && !usage) throw troubleIn(trouble)!
-        if (trouble) link.text(trouble)
-        if (stopReason === 'refusal') throw Error('agent_refused')
-        return stopReason === 'cancelled' ? 'cancelled' : 'done'
-      },
-      cancel: () => peer.write({ method: 'session/cancel', params: { sessionId } })
-    }
+  connect(options, link) {
+    const shared = program()
+    return conversation(shared, options, link, () => first(shared, options))
   }
 }
