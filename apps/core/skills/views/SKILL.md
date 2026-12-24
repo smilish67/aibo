@@ -12,7 +12,7 @@ A view is a small page of HTML with inline style and script. It runs closed off:
 ## Decide first
 
 - What will the user want to see at the first glance? That one thing is largest and stands first. Everything else is quieter or gone.
-- What will they do here: only look, or drag, tick, enter, compare? Build that and nothing more.
+- What will they do here: only look, or drag, tick, enter, compare? Build that and nothing more. They are waiting for it, and what the app shows elsewhere anyway, such as the whole list of issues, can stay there.
 - Which form shows it best: time runs along an axis, amounts are lengths, belonging together is closeness, a choice is a table with the deciding rows. A row of equal cards is rarely the answer.
 
 ## Where the content comes from
@@ -41,6 +41,7 @@ It lies on the dark canvas of the app and should look as if it had always been p
 - The app draws the title above it. Do not repeat it, and write no introduction.
 - Colours: `--text`, `--soft`, `--faint` for writing, `--panel` and `--line` for areas and lines, `--blue --green --yellow --red --pink --teal --purple` for meaning. One colour means one thing in the whole view. Red is for what is late or wrong.
 - Three sizes of writing are enough. The font comes from the app, name none. Numbers that are compared stand under each other: `font-variant-numeric: tabular-nums`.
+- Writing never lies on a bar, a line or other writing, and nothing sticks out at the edges, also not the first and the last on an axis.
 - Space and alignment make groups. Boxes in boxes, shadows, gradients and emoji as icons do not.
 - Few words: labels of one or two, no sentences that explain the view. If it needs explaining, build it more simply.
 - Use the whole width and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.

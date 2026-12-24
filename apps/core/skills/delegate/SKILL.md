@@ -48,6 +48,6 @@ Say what, not how, unless the how was decided.
 - That is a claim. Look at what it shows, and at the change itself: does it do what was asked, does it do more, did the tests run or was it only said? When something is missing, send it back with what exactly. If the second try fails for the same reason, the task was wrong and not the session: look into it yourself before you send it a third time.
 - Where a mistake would be dear, such as data, money, logins or many files at once, let a fresh session look, best another agent. It gets the task and the branch, changes nothing and reports what is wrong. It knows less than you: weigh what it finds against what the user wanted.
 - Then `bring_in`, one after the other. When the project has changed in the same places meanwhile, the session that comes later settles it in its own copy.
-- What came in from several sides has never run together. Run the tests in the project before you say that it works.
+- What came in from several sides has never run together. Run the tests in the project before you say that it works. What you add there yourself to finish it, you commit as well.
 - An attempt that failed is a result, too. Say what did not work and what you would try next.
 - Bring the issue up to date, start what was waiting for it, and tell the user in one or two sentences what is different for them now.

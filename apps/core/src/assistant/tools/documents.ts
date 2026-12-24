@@ -56,7 +56,7 @@ export const documentTools = ({ ctx }: Shared) => ({
     about: ({ title }) => title,
     shows: { words: ({ title, text }) => [title, text] },
     description:
-      'Write a new document. It unfolds on the canvas in front of the user, who can go on writing in it. Only for something that has no document yet.',
+      'Write a new document. It unfolds on the canvas in front of the user, who can go on writing in it. Only for something that has no document yet. Write it for whoever will read it: when it is meant for somebody else, your doubts, your sources and what is still to be cleared up go to the user in your answer and not into the text.',
     args: z.strictObject({ title: Label, text: text.describe('Markdown, without the title') }),
     async run(run, args, callId) {
       const { a, p, entry } = run

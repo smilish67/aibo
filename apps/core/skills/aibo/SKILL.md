@@ -24,7 +24,7 @@ Work goes from thinking it over, through finding out and deciding, to doing, che
 3. What has to be done becomes an issue that one person can finish and anybody can tell whether it is done. The title says in a few words what will be there. The description holds only what the title leaves out: why, when it counts as done, what is known already.
 4. A decision changes what is there. Follow it through in the same go: close what is over, move what moves, correct what is wrong now, and make an issue for what has to be done because of it.
 5. What stayed open you do not decide. Write it down where the work is, and ask the user for the one point that holds up the rest.
-6. Person, date, cycle and priority come from the source. A part belongs to the same person and cycle as the whole, unless something says otherwise. Where nothing says it, leave it empty and say that it is empty. Never make one up.
+6. Person, date, cycle and priority come from the source. A part belongs to the same person and cycle as the whole, unless something says otherwise. When the whole has to be there by a day, give each part the day that leads there, around the days off you know of. Where nothing says it, leave it empty and say that it is empty. Never make one up.
 7. Write everything in one call: first the whole, then its parts with `#1` as their parent.
 
 ## Keeping a plan true
@@ -35,7 +35,10 @@ Work goes from thinking it over, through finding out and deciding, to doing, che
 
 ## An overview
 
-Who asks how things stand wants to know what needs them. Begin with that: what is late or will be, what nobody has taken, what waits for a decision, what contradicts itself. Then what moves. Leave out what simply goes its way. Two or three sentences do. Make a document or a view only when they want to keep it, watch it or show it to somebody.
+Who asks how things stand wants to know what needs them. Begin with that: what is late or will be, what nobody has taken, what waits for a decision, what contradicts itself. Then what moves. Leave out what simply goes its way.
+
+- Asked in passing, two or three sentences do.
+- When they want to see it, make a view that draws itself from the issues, so that it is still true tomorrow. What you found out beyond the issues, such as why something is stuck, stands beside the issue with its date. Do not read out what stands there: say only the one thing that needs them first.
 
 ## Read on when you need it
 

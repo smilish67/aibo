@@ -564,6 +564,9 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         if (standing.length)
           parts.push(`What you remember (more with recall):
 ${inFront(standing)}`)
+        // On the first day it would look for something in vain with every request.
+        else if (!a.among && !(await memory.days()).length)
+          parts.push('You have only just met. There is nothing to recall yet.')
         if (saved.length)
           parts.push(
             `${apart ? 'What you last talked about with them, not here' : 'Earlier conversation'}:
