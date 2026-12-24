@@ -82,7 +82,7 @@
 ## 시작하기
 
 1. **내려받기.** [Windows용 ZIP](https://github.com/smilish67/aibo/releases/latest)을 풀고 `Aibo.exe`를 열어요. 서명하지 않은 앱이라 Windows가 한 번 막아요. **추가 정보 → 실행**을 누르면 열려요. 처음에는 1분쯤 걸릴 수 있어요.
-2. **에이전트 로그인.** [AGY](https://antigravity.google/docs/getting-started/?tab=cli)(Google)나 [Codex](https://github.com/openai/codex)(OpenAI) 중 하나를 PC에 깔고 로그인해요. 아이보는 무료이고, 대화와 작업에는 그 계정의 사용량이 들어요.
+2. **에이전트 로그인.** [AGY](https://antigravity.google/docs/getting-started/?tab=cli)(Google)나 [Codex](https://github.com/openai/codex)(OpenAI) 중 하나를 PC에 깔고 로그인해요. 아이보가 알아서 찾아 연결해요. 아이보는 무료이고, 대화와 작업에는 그 계정의 사용량이 들어요.
 3. **말 걸기.** 처음에는 영어로 열려요. 첫 화면 아래에서 **한국어**를 고르면 바로 바뀌어요. 그다음 오른쪽 아래 칸에 “안녕”이라고 써 보세요.
 
 <details>
@@ -91,9 +91,8 @@
 
 내려받은 파일에는 캐릭터도 목소리도 없어요. 내가 써도 되는 것을 골라 넣어요.
 
-1. **캐릭터제작소 → Live2D 폴더 가져오기**에서 `.model3.json`이 든 폴더를 골라요. 가진 모델이 없다면 [Live2D 공식 샘플](https://www.live2d.com/ko/learn/sample/)이 있어요.
-2. **캐릭터 폴더 열기**로 연 폴더에 `runtime` 폴더를 만들고, 모델을 움직이는 파일 세 개를 이 이름 그대로 넣어요. [`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
-3. **활성 캐릭터로 지정**을 눌러요.
+1. **캐릭터제작소 → Live2D 폴더 가져오기**에서 `.model3.json`이 든 폴더를 골라요. 가진 모델이 없다면 [Live2D 공식 샘플](https://www.live2d.com/ko/learn/sample/)이 있어요. 첫 캐릭터는 바로 활성 캐릭터가 돼요.
+2. 제작소의 **캐릭터를 움직이는 파일**에서 세 파일([`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js), [`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js), [`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js))의 **받기**를 눌러 Ctrl+S로 저장한 뒤, **저장한 파일 넣기**를 눌러요.
 
 목소리는 Windows에 깔린 음성이나 [Piper](https://github.com/OHF-Voice/piper1-gpl) 음성을 골라요. 자세한 순서는 [PC 안내](docs/ux/desktop-pc.md)(영어)에 있어요.
 

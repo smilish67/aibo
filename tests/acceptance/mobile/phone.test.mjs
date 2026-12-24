@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
@@ -10,6 +10,14 @@ import { mountCharacter } from '../../../apps/core/test/character-files.ts'
 import { host, pc } from './fixture.mjs'
 
 const steps = (...list) => JSON.stringify(list)
+const pictures = process.env.AIBO_PICTURES
+async function picture(page, name) {
+  if (!pictures) return
+  await mkdir(pictures, { recursive: true })
+  // Sheets slide in.
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: join(pictures, name + '.png') })
+}
 
 test('Aibo on the phone', { timeout: 170000 }, async (t) => {
   const it = await pc(t)
@@ -674,5 +682,134 @@ test('Aibo on the phone', { timeout: 170000 }, async (t) => {
     it.line.reach(true)
     await expect(other.button('아이보')).toBeVisible({ timeout: 15000 })
     await other.context.close()
+  })
+})
+
+test('the agent Aibo talks through is changed on the phone', { timeout: 60000 }, async (t) => {
+  const it = await pc(t)
+  const { owner, base } = it
+  const bin = process.env.PATH.split(':')[0]
+  // An agent installed on the machine that runs the test must be neither found nor started.
+  process.env.PATH = bin
+  const [agy, codex] = [join(bin, 'agy'), join(bin, 'codex')]
+  // One program stands in for both and goes by how it is called.
+  await copyFile(agy, codex)
+  const found = () => owner.api(base + '/desktop?refresh=1')
+  await found()
+  const talks = async () => (await owner.api(base + '/desktop')).settings.brain
+
+  const { page, button, sheet } = await it.phone({ size: { width: 390, height: 844 } })
+  await page.goto(await it.key())
+  const open = async () => {
+    await button(/메뉴 열기/).tap()
+    await sheet.getByRole('button', { name: '설정' }).tap()
+  }
+  const agents = sheet.getByRole('radiogroup', { name: '대화 에이전트' })
+  const agent = (name) => agents.getByRole('radio', { name })
+  const model = sheet.getByRole('combobox', { name: '모델' })
+  const fits = async (name) => {
+    for (const size of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 }
+    ]) {
+      await page.setViewportSize(size)
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width)
+      const { low, wide } = await sheet.locator('.settings').evaluate((settings) => ({
+        low: [...settings.querySelectorAll('button, a, select, label')]
+          .map((one) => [one.textContent, one.getBoundingClientRect().height])
+          .filter(([, height]) => Math.round(height) < 44),
+        wide: [document.documentElement, settings.closest('.sheet-body')]
+          .map((box) => box.scrollWidth - box.clientWidth)
+          .filter((over) => over > 0)
+      }))
+      assert.deepEqual({ low, wide }, { low: [], wide: [] }, `${size.width} wide`)
+      await picture(page, `phone-agent-${name}-${size.width}`)
+    }
+  }
+
+  await t.test('the agents that were found are there to press, with their models', async () => {
+    await open()
+    await expect(agents.getByRole('radio')).toHaveText([/AGY$/, /Codex$/])
+    await expect(agent('AGY')).toBeChecked()
+    await expect(model).toHaveValue('gemini-helium-high')
+    await fits('agy')
+  })
+
+  await t.test('a press counts at once, and each agent keeps the model it had', async () => {
+    await model.selectOption('gemini-4-neon-low')
+    await expect.poll(talks).toMatchObject({ agent: 'agy', model: 'gemini-4-neon-low' })
+
+    let release
+    const held = new Promise((now) => (release = now))
+    await page.route('**/desktop', async (route) => {
+      if (route.request().method() === 'PUT') await held
+      await route.continue()
+    })
+    await agent('Codex').tap()
+    // It shows before the PC has answered.
+    await expect(agent('Codex')).toBeChecked()
+    assert.equal((await talks()).agent, 'agy')
+    release()
+    await expect.poll(async () => (await talks()).agent).toBe('codex')
+    await page.unroute('**/desktop')
+
+    await expect(model).toHaveValue('')
+    await expect(model.locator('option:checked')).toHaveText('Codex 기본값')
+    await model.selectOption({ label: 'Stand-in' })
+    await expect.poll(talks).toMatchObject({ agent: 'codex', model: 'gpt-stand-in' })
+    await agent('AGY').tap()
+    await expect.poll(talks).toMatchObject({ agent: 'agy', model: 'gemini-4-neon-low' })
+    await expect(model).toHaveValue('gemini-4-neon-low')
+    await agent('Codex').tap()
+    await expect.poll(talks).toMatchObject({ agent: 'codex', model: 'gpt-stand-in' })
+    await agent('AGY').tap()
+    await expect.poll(talks).toMatchObject({ agent: 'agy' })
+  })
+
+  await t.test('what the PC refuses goes back, and says why', async () => {
+    await rm(codex)
+    await agent('Codex').tap()
+    await expect(page.locator('.toast')).toContainText('선택한 실행 위치에 에이전트가 없어요.')
+    await expect(agent('AGY')).toBeChecked()
+    assert.equal((await talks()).agent, 'agy')
+
+    // The phone still lists a model that the agent has dropped since.
+    const gone = {
+      id: 'gone-model',
+      name: 'Gemini Experimental Thinking Preview with Extended Reasoning (High)'
+    }
+    await page.route('**/desktop/models?*', async (route) => {
+      const listed = await route.fetch()
+      if (!listed.ok()) return route.fulfill({ response: listed })
+      await route.fulfill({ json: [...(await listed.json()), gone] })
+    })
+    await button('아이보').tap()
+    await open()
+    await model.selectOption(gone.id)
+    await expect(page.getByText('선택한 모델이 설치된 에이전트의 목록에 없어요.')).toBeVisible()
+    await expect(model).toHaveValue('gemini-4-neon-low')
+    assert.equal((await talks()).model, 'gemini-4-neon-low')
+    // A name that long is cut off and pushes nothing aside.
+    await page.route('**/desktop', async (route) => {
+      const status = await (await route.fetch()).json()
+      status.settings.brain.model = gone.id
+      await route.fulfill({ json: status })
+    })
+    await button('아이보').tap()
+    await open()
+    await expect(model).toHaveValue(gone.id)
+    await fits('long')
+    await page.unroute('**/desktop')
+  })
+
+  await t.test('without an agent it says where to connect one', async () => {
+    await rm(agy)
+    await found()
+    await button('아이보').tap()
+    await open()
+    await expect(sheet.getByText('PC에서 먼저 에이전트를 연결해 주세요.')).toBeVisible()
+    await expect(agents).toHaveCount(0)
+    await expect(model).toHaveCount(0)
+    await fits('none')
   })
 })

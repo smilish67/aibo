@@ -82,7 +82,7 @@ iPhoneのホーム画面から、同じ会話を続けられます。課題を�
 ## はじめかた
 
 1. **ダウンロード。** [Windows用ZIP](https://github.com/smilish67/aibo/releases/latest)を展開して`Aibo.exe`を開きます。署名のないアプリなので、Windowsが一度止めます。**詳細情報 → 実行**を押すと開きます。初回は1分ほどかかることがあります。
-2. **エージェントにログイン。** [AGY](https://antigravity.google/docs/getting-started/?tab=cli)(Google)か[Codex](https://github.com/openai/codex)(OpenAI)のどちらかをPCに入れてログインします。Aiboは無料です。会話と作業には、そのアカウントの利用枠を使います。
+2. **エージェントにログイン。** [AGY](https://antigravity.google/docs/getting-started/?tab=cli)(Google)か[Codex](https://github.com/openai/codex)(OpenAI)のどちらかをPCに入れてログインします。Aiboが自分で見つけて接続します。Aiboは無料です。会話と作業には、そのアカウントの利用枠を使います。
 3. **話しかける。** 最初は英語で開きます。最初の画面の下で**日本語**を選ぶと、すぐに切り替わります。それから右下の欄に「こんにちは」と書いてみてください。
 
 <details>
@@ -91,9 +91,8 @@ iPhoneのホーム画面から、同じ会話を続けられます。課題を�
 
 ダウンロードしたファイルには、キャラクターも声も入っていません。自分が使ってよいものを入れます。
 
-1. **キャラクター工房**で**Live2Dフォルダーを読み込む**を押し、`.model3.json`のあるフォルダーを選びます。モデルがなければ[Live2D公式サンプル](https://www.live2d.com/learn/sample/)があります。
-2. **キャラクターフォルダーを開く**で開いたフォルダーに`runtime`フォルダーを作り、モデルを動かす三つのファイルをこの名前のまま入れます。[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)
-3. **使用中にする**を押します。
+1. **キャラクター工房**で**Live2Dフォルダーを読み込む**を押し、`.model3.json`のあるフォルダーを選びます。モデルがなければ[Live2D公式サンプル](https://www.live2d.com/learn/sample/)があります。最初のキャラクターは、そのまま使用中になります。
+2. 工房の**キャラクターを動かすファイル**で、3つのファイル（[`pixi.min.js`](https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js)、[`live2dcubismcore.min.js`](https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js)、[`pixi-live2d-display-cubism4.min.js`](https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js)）の**入手**を押してCtrl+Sで保存し、**保存したファイルを追加**を押します。
 
 声は、Windowsに入っている音声か[Piper](https://github.com/OHF-Voice/piper1-gpl)の音声から選びます。詳しい手順は[PCガイド](docs/ux/desktop-pc.md)(英語)にあります。
 

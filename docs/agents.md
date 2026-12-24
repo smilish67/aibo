@@ -18,14 +18,39 @@ You have worked with one agent for weeks. In the afternoon Aibo says that its al
 |                                            | AGY on a PC              | Codex on a PC                          | A model on a server          |
 | ------------------------------------------ | ------------------------ | -------------------------------------- | ---------------------------- |
 | How it is connected                        | ACP, one lasting session | `codex app-server`, one lasting thread | chat completions, over HTTPS |
-| Which model                                | Gemini Neon, or yours    | The one Codex takes, or yours          | The one the operator names   |
+| Which model                                | Gemini Helium, or yours  | The one Codex takes, or yours          | The one the operator names   |
 | Works in the folder, searches the web      | yes                      | yes                                    | no                           |
 | Tools ready from the first word            | the 15 used most         | all                                    | all                          |
 | Looks at pictures                          | yes                      | yes                                    | no                           |
 | Looks at PDF pages                         | yes                      | reads the text                         | reads the text               |
 | Sessions, research and hands on the screen | yes                      | yes                                    | no                           |
 
-A new PC takes AGY when it is there and Codex when only that is. The choice stands in the settings of Aibo. The agents that work in sessions of their own are chosen separately, and there it can be any of those you have installed.
+A new PC takes AGY when it is there and Codex when only that is. The choice stands in the settings of Aibo, on the PC and on the phone. With AGY the model is Gemini Helium (High) unless you choose another, and a chosen one stays. The agents that work in sessions of their own are chosen separately, and there it can be any of those you have installed.
+
+## How they are found
+
+| Where        | Where the app looks                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Windows      | The folders the installers of AGY and Codex use, WinGet and npm, `.local\bin` and `.opencode\bin` of your home, and PATH |
+| WSL          | Every distribution: the usual folders of Linux, your own, and Codex under nvm, fnm, Volta, npm or Bun                    |
+| Linux, macOS | `.local/bin` and `.opencode/bin` of your home, and PATH                                                                  |
+
+One that is installed while the app is open is found with **Look again**, or when you come back to the window while none is connected or the settings show the agents. The first one that was found stays Aibo: one installed later doesn't take its place unasked. One that updated itself is still found. When the chosen one is gone, the choice stays, the app says that it can't find it, and you choose another.
+
+## When it can't answer
+
+What the app has to say then, it says in Aibo's place: beside Aibo, written and spoken in the language of its voice.
+
+| What happened                           | What is said, and where it leads on a PC               |
+| --------------------------------------- | ------------------------------------------------------ |
+| No agent is connected                   | That it can't answer yet. **Connect an agent**         |
+| The allowance is used up                | Until when, if that is known. **Choose a model**       |
+| The login is lost                       | That you have to log in. **See how to log in**         |
+| The agent is gone                       | That it isn't on this PC any more. **Choose an agent** |
+| The model isn't available               | That it has to be another. **Choose a model**          |
+| The connection broke, or no answer came | That it stopped. Say it again                          |
+
+On a server there is nothing for you to choose, so it names whoever runs the server.
 
 ## How it is divided
 

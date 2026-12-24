@@ -83,9 +83,20 @@ test('earlier talk on the phone', { timeout: 60000 }, async (t) => {
       ]) {
         await page.setViewportSize(size)
         await picture(page, `phone-${name}-${size.width}`)
-        const [a, b] = await Promise.all(
-          (await whole.getByRole('button').all()).map((one) => one.boundingBox())
-        )
+        // Both are read in one go, once the new size has arrived and nothing moves any more.
+        let seen
+        await expect
+          .poll(async () => {
+            const before = seen
+            seen = await whole
+              .getByRole('button')
+              .evaluateAll((buttons) =>
+                JSON.stringify([innerWidth, ...buttons.map((one) => one.getBoundingClientRect())])
+              )
+            return seen === before && JSON.parse(seen)[0] === size.width
+          })
+          .toBe(true)
+        const [, a, b] = JSON.parse(seen)
         assert.equal(Math.round(a.y), Math.round(b.y), 'side by side')
         for (const one of [a, b]) {
           assert.ok(Math.round(one.height) >= 44)
