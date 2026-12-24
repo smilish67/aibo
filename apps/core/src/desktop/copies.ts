@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
-import { cp, lstat, readlink, rename, rm, rmdir, stat } from 'node:fs/promises'
+import { cp, lstat, open, readlink, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { git, homeFile, homeOn, linuxPath, removeFolder, windows, worktreeDestination } from './host.ts'
@@ -411,6 +411,22 @@ async function inTheWay(at: Hand, top: string, paths: string[]) {
       }
   return own
 }
+/** Why Git has stopped before it wrote anything. */
+async function stoppedBy(at: Hand, top: string, files: { paths: string[] }[]) {
+  const paths = files.flatMap((file) => file.paths)
+  const own = await inTheWay(at, top, paths)
+  // On Windows a program can keep a file to itself, and Git takes one that it cannot read for changed.
+  const held: string[] = []
+  for (const path of own) {
+    try {
+      await (await open(join(top, path))).close()
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EBUSY') held.push(path)
+    }
+  }
+  if (held.length) return new Obstacle('merge_held', held)
+  return new Obstacle(own.length ? 'merge_in_the_way' : 'merge_failed', own)
+}
 
 /** Git puts a name with a quote, a backslash or a line end in quotes, as C writes a text. (Its other
  * way, with NUL between names, does not come through `run`.) */
@@ -566,9 +582,8 @@ export async function bringIn(home: Home, copy: Copy, title: string) {
   if (on !== copy.from) throw new Obstacle('merge_other_branch', [], on)
   await land(inIt)
   // Its agent may have settled a merge and not committed it. That one is its own to finish.
-  if (await busy(inIt)) throw new Obstacle('merge_unfinished')
   const left = await loose(inIt)
-  if (left.length) throw new Obstacle('merge_unfinished', left)
+  if (left.length || (await busy(inIt))) throw new Obstacle('merge_unfinished', left)
   const before = await at(['rev-parse', 'HEAD'])
   const count = async (...range: string[]) => Number(await inIt(['rev-list', '--count', ...range]))
   const undone = await standing(at, copy)
@@ -592,9 +607,7 @@ export async function bringIn(home: Home, copy: Copy, title: string) {
       await whole(home, copy, [before, merge], () => at([...who, ...onto], 5 * minutes))
     } catch (error) {
       if (error instanceof Obstacle) throw error
-      const paths = files.flatMap((file) => file.paths)
-      const own = await inTheWay(at, topOf(home, copy), paths)
-      throw new Obstacle(own.length ? 'merge_in_the_way' : 'merge_failed', own)
+      throw await stoppedBy(at, topOf(home, copy), files)
     }
     copy.merges = [...(copy.merges ?? (copy.merge ? [copy.merge] : [])), merge].slice(-50)
     copy.merge = merge
@@ -630,9 +643,7 @@ export async function takeOut(home: Home, copy: Copy, id: string, merge = copy.m
       await whole(home, copy, [merge, merge + '^1'], step)
     } catch (error) {
       if (error instanceof Obstacle) throw error
-      const paths = files.flatMap((file) => file.paths)
-      const own = await inTheWay(at, topOf(home, copy), paths)
-      throw new Obstacle(own.length ? 'merge_in_the_way' : 'merge_failed', own)
+      throw await stoppedBy(at, topOf(home, copy), files)
     }
   }
   // What a remote branch has would come back with the next pull, were it only cut off here.

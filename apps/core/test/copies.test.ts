@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -706,30 +706,44 @@ test(
   }
 )
 
-test(
-  'L6: a file that a program on Windows holds keeps all of the work out',
-  { skip: process.platform !== 'win32' },
-  async (t) => {
-    const { home, folder, commit, text, state, make } = await project(t, {
-      'a.txt': 'one\n',
-      'z.txt': 'one\n'
-    })
-    const { copy } = await make()
-    await commit(copy.root, { 'a.txt': 'two\n', 'z.txt': 'two\n', 'new.txt': 'n\n' })
-    const script = "$f=[IO.File]::Open($env:HELD,'Open','Read','None'); 'held'; [Console]::ReadLine()"
-    const program = spawn('powershell.exe', ['-NoProfile', '-Command', script], {
-      env: { ...process.env, HELD: join(folder, 'z.txt') }
-    })
-    await once(program.stdout, 'data')
-    const before = state()
-    await assert.rejects(bringIn(home, copy, 'Two'), stops('merge_held', 'z.txt')).finally(async () => {
-      program.stdin.end('\n')
-      await once(program, 'exit')
-    })
-    assert.deepEqual(state(), before)
-    assert.equal(await text(folder, 'a.txt'), 'one\n')
-  }
-)
+for (const [shares, old] of [
+  ['None', false],
+  ['None', true],
+  ['Read', true]
+] as const)
+  test(
+    `L6: a file that a program on Windows holds keeps all of the work out (${shares}, ${old ? 'old' : 'new'})`,
+    { skip: process.platform !== 'win32' },
+    async (t) => {
+      const { home, folder, git, commit, text, state, make } = await project(t, {
+        'a.txt': 'one\n',
+        'z.txt': 'one\n'
+      })
+      // Git reads a file again that is as new as what it knows about it, and goes by its time later.
+      if (old) {
+        for (const name of ['a.txt', 'z.txt']) await utimes(join(folder, name), 1e9, 1e9)
+        git(folder, 'status', '--short')
+      }
+      const { copy } = await make()
+      await commit(copy.root, { 'a.txt': 'two\n', 'z.txt': 'two\n', 'new.txt': 'n\n' })
+      const script = `$f=[IO.File]::Open($env:HELD,'Open','Read','${shares}'); 'held'; [Console]::ReadLine()`
+      const program = spawn('powershell.exe', ['-NoProfile', '-Command', script], {
+        env: { ...process.env, HELD: join(folder, 'z.txt') }
+      })
+      await once(program.stdout, 'data')
+      const before = state()
+      const letGo = async () => {
+        program.stdin.end('\n')
+        await once(program, 'exit')
+      }
+      await assert.rejects(bringIn(home, copy, 'Two'), stops('merge_held', 'z.txt')).finally(letGo)
+      assert.deepEqual(state(), before)
+      assert.equal(await text(folder, 'a.txt'), 'one\n')
+      // Once the program has let go of it, everything comes in.
+      assert.equal((await bringIn(home, copy, 'Two'))!.files.length, 3)
+      assert.equal((await text(folder, 'z.txt')).trim(), 'two')
+    }
+  )
 
 // What is left when the app stops while it puts back a work that was taken out: the copy is on the
 // project's commit and not on its branch. A hook cannot stop Git there, so the mark is set by hand.
