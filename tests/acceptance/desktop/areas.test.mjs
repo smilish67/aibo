@@ -70,6 +70,12 @@ test('Aibo · create with a name, keep chat and tabs separate, share project hom
   await expect(tab('웹 브라우저')).toHaveAttribute('aria-selected', 'true')
   await expect(button('제어권 인수')).toBeVisible()
   await page.setViewportSize({ width: 600, height: 400 })
+  // The settings stay in reach when the projects are more than the window has room for.
+  const [rail, foot] = [page.locator('.d-rail'), page.locator('.d-rail-foot button').last()]
+  await expect.poll(async () => (await foot.boundingBox()).y).toBeLessThan(370)
+  assert(
+    await rail.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollWidth === el.clientWidth)
+  )
   await button('기본 작업공간').click()
   await expect(active).toHaveAttribute('data-area', 'main')
   await active.getByTitle('새 탭').click()

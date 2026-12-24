@@ -2399,6 +2399,7 @@ export const ja: Words = {
     'クリップボードが使えません。下の内容を選んでCtrl+Cか⌘Cを押してください。スマホでは長押しでコピーします。',
   ' The code is on the screen. ': 'コードは画面で確認してください。',
   'The code was passed on.': '認証番号を伝えました。',
+  'The connection was lost, so I stopped here.': '接続が切れたので、ここで止めました。',
   "The connection was lost, so I stopped here. Say it again and I'll connect anew.":
     '接続が切れたので、ここで止めました。もう一度言っていただければつなぎ直します。',
   "The conversation wasn't saved, to protect your privacy.":
@@ -2516,6 +2517,7 @@ export const ja: Words = {
   'There is nothing to bring into the project.': 'プロジェクトに取り込むものはありません。',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     'このタブに一時保管する空き容量が足りません。保存されるまでウィンドウを開いておいてください。',
+  'There was no answer for too long, so I stopped.': '応答がとても長くなかったので止めました。',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
     '応答がとても長くなかったので止めました。もう一度言っていただければ続けます。',
   'There was nothing new to keep.': '新しく残すことはありませんでした。',

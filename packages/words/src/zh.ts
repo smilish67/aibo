@@ -2330,6 +2330,7 @@ export const zh: Words = {
     '剪贴板被阻止。请选择下方内容并按 Ctrl+C 或 ⌘C，在手机上请长按复制。',
   ' The code is on the screen. ': '代码请看屏幕。',
   'The code was passed on.': '已传达验证码。',
+  'The connection was lost, so I stopped here.': '连接中断，所以在这里停下了。',
   "The connection was lost, so I stopped here. Say it again and I'll connect anew.":
     '连接中断，所以在这里停下了。再说一次我会重新连接。',
   "The conversation wasn't saved, to protect your privacy.": '为保护隐私，没有保存对话内容。',
@@ -2439,6 +2440,7 @@ export const zh: Words = {
   'There is nothing to bring into the project.': '没有可合并到项目的内容。',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     '此标签页的临时存储空间不足，保存完成前请不要关闭窗口。',
+  'There was no answer for too long, so I stopped.': '太久没有响应，所以停下了。',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
     '太久没有响应，所以停下了。再说一次我就继续。',
   'There was nothing new to keep.': '没有需要新记下的内容。',

@@ -13,8 +13,11 @@ const moment = (at: Date) =>
     ...(localDay(at) === localDay(new Date()) ? {} : { month: 'long', day: 'numeric' })
   }).format(at)
 
-/** `choose` is whether the person can take another model, which on a server they cannot. */
-function reason(error: unknown, choose: boolean) {
+/**
+ * `choose` is whether the person can take another model, which on a server they cannot. `alone` is
+ * whether it was done at a set time. Then nobody said anything that could be said again.
+ */
+function reason(error: unknown, choose: boolean, alone: boolean) {
   if (error instanceof UsageLimit) {
     if (!choose) return tr('The usage limit of my model is reached for now. Please try again later.')
     return error.until
@@ -34,7 +37,9 @@ function reason(error: unknown, choose: boolean) {
         ? tr("The chosen model isn't available now. Please choose another one.")
         : tr("The model of this server isn't available. Please tell whoever runs the server.")
     case 'agent_timeout':
-      return tr("There was no answer for too long, so I stopped. Say it again and I'll carry on.")
+      return alone
+        ? tr('There was no answer for too long, so I stopped.')
+        : tr("There was no answer for too long, so I stopped. Say it again and I'll carry on.")
     case 'agent_unguarded':
       return tr("The safeguard that checks commands before they run isn't working, so I stopped.")
     case 'agent_refused':
@@ -44,7 +49,9 @@ function reason(error: unknown, choose: boolean) {
         'This took more steps than I may take at once, so I stopped. Give me a smaller part of it.'
       )
     default:
-      return tr("The connection was lost, so I stopped here. Say it again and I'll connect anew.")
+      return alone
+        ? tr('The connection was lost, so I stopped here.')
+        : tr("The connection was lost, so I stopped here. Say it again and I'll connect anew.")
   }
 }
 const chooseModel = () => ({
@@ -64,13 +71,13 @@ export function noModel(): Answer {
 }
 
 /** What the person hears when a request came to nothing, and where they can do something about it. */
-export function whyNot(error: unknown): Answer {
+export function whyNot(error: unknown, alone = false): Answer {
   const choose = embedded()
   const model =
     error instanceof UsageLimit ||
     (error instanceof Error && ['login_required', 'unsupported_model'].includes(error.message))
   return {
-    text: reason(error, choose),
+    text: reason(error, choose, alone),
     ...(model && choose ? { links: [chooseModel()] } : {})
   }
 }

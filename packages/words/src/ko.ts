@@ -2387,6 +2387,7 @@ export const ko: Words = {
     '클립보드 접근이 차단됐어요. 아래 내용을 선택해 Ctrl+C 또는 ⌘C를 누르세요. 휴대폰에서는 길게 눌러 복사하세요.',
   ' The code is on the screen. ': ' 코드 블록은 화면에서 확인하세요. ',
   'The code was passed on.': '인증번호를 전했어요.',
+  'The connection was lost, so I stopped here.': '연결이 끊겨서 여기서 멈췄어요.',
   "The connection was lost, so I stopped here. Say it again and I'll connect anew.":
     '연결이 끊겨서 여기서 멈췄어요. 다시 말해 주시면 새로 연결할게요.',
   "The conversation wasn't saved, to protect your privacy.":
@@ -2501,6 +2502,7 @@ export const ko: Words = {
   'There is nothing to bring into the project.': '프로젝트에 가져올 것이 없어요.',
   "There isn't enough room to keep it in this tab. Leave the window open until it is saved.":
     '이 탭에 임시 보관할 공간이 부족해요. 저장 전까지 창을 열어 두세요.',
+  'There was no answer for too long, so I stopped.': '응답이 너무 오래 없어서 멈췄어요.',
   "There was no answer for too long, so I stopped. Say it again and I'll carry on.":
     '응답이 너무 오래 없어서 멈췄어요. 다시 말해 주시면 이어서 할게요.',
   'There was nothing new to keep.': '새로 남길 내용이 없었어요.',

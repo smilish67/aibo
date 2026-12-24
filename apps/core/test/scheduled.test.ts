@@ -361,9 +361,10 @@ test('[T3] what needs a yes is left, and named', unix, async (t) => {
 test('[T5] it speaks up only when there is something to say', unix, async (t) => {
   const place = await desk(t, at('2026-12-24', '09:39'))
   const { set, owner, path, over, news, ask, tasks, clock, pass, db } = place
-  const run = async (steps: Step[]) => {
+  const run = async (steps: Step[] | string) => {
     const { id } = (await tasks())[0]
-    await ask([['schedule_task', { id, task: JSON.stringify(steps) }]])
+    const task = typeof steps === 'string' ? steps : JSON.stringify(steps)
+    await ask([['schedule_task', { id, task }]])
     await owner.api(path + '/' + id + '/run', 'POST', {}, 202)
     return over(id)
   }
@@ -390,6 +391,9 @@ test('[T5] it speaks up only when there is something to say', unix, async (t) =>
   assert.equal((await news()).status, 200)
   const again = await run([['spent', 3000]])
   assert.deepEqual([again.last!.failed, again.news], [true, false])
+  // Nobody said anything, so nobody is asked to say it again.
+  const lost = await run('연결이 끊기는 말')
+  assert.deepEqual([lost.last!.failed, lost.last!.text], [true, '연결이 끊겨서 여기서 멈췄어요.'])
   const better = await run([['say', '다시 됐어요.']])
   assert.deepEqual(
     [better.last!.failed, better.last!.text, better.news],

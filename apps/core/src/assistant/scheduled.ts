@@ -171,7 +171,7 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
     } catch (error) {
       if (signal.aborted) return { text: tr('Stopped.'), failed: true, told: true }
       app.log.warn({ worker: 'scheduled' }, 'Something set for a time did not work')
-      return { ...whyNot(error), failed: true }
+      return { ...whyNot(error, true), failed: true }
     } finally {
       companion?.clear(scope)
     }

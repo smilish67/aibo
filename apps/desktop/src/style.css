@@ -292,7 +292,7 @@
   flex-direction: column;
   overflow: auto;
   gap: 1px;
-  padding: 0 var(--gap) var(--gap);
+  padding: 0 var(--gap);
 }
 .d-rail-head,
 .d-rail-projects,
@@ -395,10 +395,14 @@
   color: oklch(0.93 0.05 var(--hue));
   background: oklch(0.42 0.07 var(--hue));
 }
+/* It stays in reach when what stands above it is longer than the window. */
 .d-rail-foot {
+  position: sticky;
+  bottom: 0;
   margin-top: auto;
-  padding-top: 8px;
+  padding: 8px 0 var(--gap);
   gap: 2px;
+  background: var(--ground);
 }
 .d-network {
   display: flex;
@@ -423,6 +427,11 @@
 /* That all is well needs no sign. */
 .d-network.online i {
   display: none;
+}
+/* All its signs stand on one line. */
+.d-mini .d-rail {
+  padding-inline: 5px;
+  scrollbar-width: none;
 }
 .d-mini .d-rail button:not(dialog button) {
   width: 44px;
@@ -453,6 +462,20 @@
 }
 .d-mini .d-network {
   padding: 8px;
+}
+/* In a window as low as it gets, the open project is in sight as well. */
+@media (max-height: 450px) {
+  .d-mini .d-rail-head {
+    padding-top: 2px;
+    margin-bottom: 0;
+  }
+  .d-mini .d-rail > button,
+  .d-mini .d-rail .pc-project > button {
+    min-height: 30px;
+  }
+  .d-mini .d-rail-projects {
+    margin: 6px 0 0;
+  }
 }
 
 /* Before the first answer of the server. Aibo's stroke of the sign comes and goes. */

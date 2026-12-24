@@ -853,7 +853,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         input.news?.told?.()
       }
       return {
-        answer: plain ?? whyNot(error),
+        answer: plain ?? whyNot(error, !!apart && !apart.called),
         failed: error,
         trail: work.trail(),
         secret: await secretly(run)
