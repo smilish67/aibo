@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  AlongProvider,
   Mark,
   Part,
   WorkspaceGate,
@@ -53,6 +54,7 @@ import {
   type Route,
   type Spotlight
 } from './shared'
+import { useReportMarkdown } from '@aibo/work-ui'
 import {} from './orca'
 import { useConversation, createDraftStore } from './assistant'
 import { Assistant } from './stage'
@@ -596,111 +598,124 @@ function Shell(props: ShellProps) {
   const sight = route ? labels[route.section] : p ? sights[currentSlot] || tr('Board') : tr('Workspace')
   return (
     <Context.Provider value={host}>
-      <Areas.Provider value={areas}>
-        <SessionStore
-          open={toSession}
-          takeOut={takeOutSession}
-          place={
-            chat.pending[conversationSlot]
-              ? undefined
-              : { project: speakingIn ?? '', area: conversationArea }
-          }
-          hear={hear}
-        >
-          <PhoneStore>
-            <Machine>
-              <Layout
-                route={route}
-                kept={way.kept?.route}
-                going={!!target}
-                finding={finding}
-                find={find}
-                back={back}
-                visitProject={(id) => {
-                  back(id)
-                  if (!getProjectHome(props.user.id, id)) return
-                  const slot = scoped(id)
-                  bumpVisit((all) => ({ ...all, [slot]: (all[slot] ?? 0) + 1 }))
-                }}
-                spot={spot}
-                assistant={
-                  <Context.Provider value={speakingIn === p ? host : { ...host, projectId: speakingIn }}>
-                    <Part>
-                      <Assistant
-                        section={route?.section}
-                        sight={sight}
-                        back={way.button}
-                        draftStore={draftStore}
-                        visit={(link) => {
-                          way.drop()
-                          visit(link)
-                        }}
-                        settings={settings}
-                        first={chat.first}
-                        lines={chat.lines[conversationSlot] ?? []}
-                        pending={!!chat.pending[conversationSlot]}
-                        answer={chat.answer}
+      <AlongProvider
+        client={client}
+        root={root}
+        guest={workspace.role === 'guest'}
+        notify={notify}
+        failure={failure}
+        Words={Words}
+      >
+        <Areas.Provider value={areas}>
+          <SessionStore
+            open={toSession}
+            takeOut={takeOutSession}
+            place={
+              chat.pending[conversationSlot]
+                ? undefined
+                : { project: speakingIn ?? '', area: conversationArea }
+            }
+            hear={hear}
+          >
+            <PhoneStore>
+              <Machine>
+                <Layout
+                  route={route}
+                  kept={way.kept?.route}
+                  going={!!target}
+                  finding={finding}
+                  find={find}
+                  back={back}
+                  visitProject={(id) => {
+                    back(id)
+                    if (!getProjectHome(props.user.id, id)) return
+                    const slot = scoped(id)
+                    bumpVisit((all) => ({ ...all, [slot]: (all[slot] ?? 0) + 1 }))
+                  }}
+                  spot={spot}
+                  assistant={
+                    <Context.Provider
+                      value={speakingIn === p ? host : { ...host, projectId: speakingIn }}
+                    >
+                      <Part>
+                        <Assistant
+                          section={route?.section}
+                          sight={sight}
+                          back={way.button}
+                          draftStore={draftStore}
+                          visit={(link) => {
+                            way.drop()
+                            visit(link)
+                          }}
+                          settings={settings}
+                          first={chat.first}
+                          lines={chat.lines[conversationSlot] ?? []}
+                          pending={!!chat.pending[conversationSlot]}
+                          answer={chat.answer}
+                        />
+                      </Part>
+                    </Context.Provider>
+                  }
+                >
+                  {areas.visited.map(({ p: id, area }) => {
+                    const project = projects.find((v) => v.id === id)
+                    if (!project) return null
+                    const key = scopeKey(id, area)
+                    const selected = currentSlot === key
+                    return (
+                      <Desk
+                        key={key}
+                        project={project}
+                        areaId={area}
+                        active={!route && selected}
+                        homeVisits={homeVisits[key] ?? 0}
+                        reopened={reopened?.slot === key ? reopened : undefined}
+                        target={
+                          selected &&
+                          target?.projectId === id &&
+                          (!target.areaId || target.areaId === area)
+                            ? target
+                            : undefined
+                        }
+                        reportTarget={
+                          selected && reportTarget?.projectId === id && reportTarget.areaId === area
+                            ? reportTarget
+                            : undefined
+                        }
+                        documentTarget={
+                          selected && documentTarget?.projectId === id ? documentTarget : undefined
+                        }
+                        setSight={(value) =>
+                          update((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
+                        }
                       />
-                    </Part>
-                  </Context.Provider>
-                }
-              >
-                {areas.visited.map(({ p: id, area }) => {
-                  const project = projects.find((v) => v.id === id)
-                  if (!project) return null
-                  const key = scopeKey(id, area)
-                  const selected = currentSlot === key
-                  return (
-                    <Desk
-                      key={key}
-                      project={project}
-                      areaId={area}
-                      active={!route && selected}
-                      homeVisits={homeVisits[key] ?? 0}
-                      reopened={reopened?.slot === key ? reopened : undefined}
-                      target={
-                        selected &&
-                        target?.projectId === id &&
-                        (!target.areaId || target.areaId === area)
-                          ? target
-                          : undefined
-                      }
-                      reportTarget={
-                        selected && reportTarget?.projectId === id && reportTarget.areaId === area
-                          ? reportTarget
-                          : undefined
-                      }
-                      documentTarget={
-                        selected && documentTarget?.projectId === id ? documentTarget : undefined
-                      }
-                      setSight={(value) =>
-                        update((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
-                      }
-                    />
-                  )
-                })}
-                {!route && !current && <Welcome />}
-                <Notices>
-                  {background && (
-                    <div className="d-toast" role="status" key="background">
-                      {background}
-                      <button aria-label={tr('Close notice')} onClick={() => queue(undefined)}>
-                        <X size={15} />
-                      </button>
-                    </div>
-                  )}
-                  {languageOpen && <LanguageNotice close={closeLanguage} key="language" />}
-                  {replyNotice}
-                  {undoNotice}
-                </Notices>
-              </Layout>
-            </Machine>
-          </PhoneStore>
-        </SessionStore>
-      </Areas.Provider>
+                    )
+                  })}
+                  {!route && !current && <Welcome />}
+                  <Notices>
+                    {background && (
+                      <div className="d-toast" role="status" key="background">
+                        {background}
+                        <button aria-label={tr('Close notice')} onClick={() => queue(undefined)}>
+                          <X size={15} />
+                        </button>
+                      </div>
+                    )}
+                    {languageOpen && <LanguageNotice close={closeLanguage} key="language" />}
+                    {replyNotice}
+                    {undoNotice}
+                  </Notices>
+                </Layout>
+              </Machine>
+            </PhoneStore>
+          </SessionStore>
+        </Areas.Provider>
+      </AlongProvider>
     </Context.Provider>
   )
 }
+
+const Words = ({ source }: { source: string }) => useReportMarkdown(source).content
 
 const sections = {
   inbox: InboxIcon,

@@ -9,6 +9,8 @@
   display: none;
 }
 .d-local-terminal-screen {
+  /* The terminal's own layers stay among themselves, under what stands over it. */
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -89,4 +91,14 @@
   border-radius: 5px;
   background-clip: padding-box;
   border: 2px solid transparent;
+}
+
+/* A terminal has no title line, so what it was passed stands in its upper right corner. */
+.d-local-terminal > .along-sign {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 14px;
+  margin: 0;
+  background: var(--sheet);
 }

@@ -198,6 +198,7 @@ class CardView extends BlockComponent<CardModel> {
               </button>`
             : remove
         }
+        ${glass ? nothing : html`<slot name=${'along-' + card.id}></slot>`}
       </header>
       ${
         glass

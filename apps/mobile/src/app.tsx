@@ -18,6 +18,7 @@ import {
   SquareTerminal
 } from 'lucide-react'
 import {
+  AlongProvider,
   Part,
   post,
   projectPath,
@@ -55,7 +56,7 @@ import { TaskPage, Tasks } from './scheduled'
 import { Issue, Issues, NewIssue } from './issues'
 import { Work } from './work'
 import { Board } from './board'
-import { Paper } from './paper'
+import { Paper, Text } from './paper'
 import { MakingPage } from './making'
 import { Memory, Menu, Settings, Talks } from './menu'
 import HandPage from './hand'
@@ -539,159 +540,169 @@ export function App(props: ShellProps & { pc?: boolean }) {
 
   return (
     <HostProvider value={host}>
-      <div className="app" ref={frame} data-open={open ? (tall ? 'tall' : 'half') : undefined}>
-        <Part>
-          <Figure
-            view={over || (open && tall) ? 'away' : open ? 'face' : 'whole'}
-            voice={voice}
-            turn={talk.turn}
-            onFace={picture}
-          />
-        </Part>
-        {/* A touch on her leads back to her. */}
-        {open && (
-          <button className="her" aria-label={tr('Back to the stage')} onClick={() => go('aibo')} />
-        )}
-        <header className="hud">
-          <button
-            className="glass"
-            aria-label={tr('{note}, open menu', { note: project?.name ?? workspace.name })}
-            onClick={() => push({ at: 'menu' })}
-          >
-            <span>{project?.name ?? workspace.name}</span>
-            <ChevronDown />
-          </button>
-          {network !== 'online' ? (
-            <span className="glass off" role="status">
-              {tr('Connecting…')}
-            </span>
-          ) : (
-            // Once a sheet is up, the number is on its tab.
-            !!waiting &&
-            !open && (
-              <button className="glass due" onClick={() => go('today')}>
-                {rich('Needs you {waiting}', { waiting: <b>{waiting}</b> })}
-              </button>
-            )
+      <AlongProvider
+        client={client}
+        root={root}
+        guest={workspace.role === 'guest'}
+        sheet={frame}
+        notify={notify}
+        failure={failure}
+        Words={Text}
+      >
+        <div className="app" ref={frame} data-open={open ? (tall ? 'tall' : 'half') : undefined}>
+          <Part>
+            <Figure
+              view={over || (open && tall) ? 'away' : open ? 'face' : 'whole'}
+              voice={voice}
+              turn={talk.turn}
+              onFace={picture}
+            />
+          </Part>
+          {/* A touch on her leads back to her. */}
+          {open && (
+            <button className="her" aria-label={tr('Back to the stage')} onClick={() => go('aibo')} />
           )}
-          {today.next && !open && (
-            <button className="next" onClick={() => go('today')}>
-              {today.next}
-            </button>
-          )}
-        </header>
-        <Words
-          talk={talk}
-          voice={voice}
-          requests={reading.requests}
-          quiet={place === 'today' && !under}
-          results={!open || talk.answer?.id !== old}
-        />
-        {sheet && (
-          <div className="shelf" data-leaving={!open || undefined}>
-            <Sheet
-              title={sheet.title}
-              scrollKey={sheet.key}
-              tall={tall}
-              onTall={grow}
-              close={() => go('aibo')}
-              back={under ? back : undefined}
-              action={!under && place === 'issues' ? <NewIssue /> : undefined}
+          <header className="hud">
+            <button
+              className="glass"
+              aria-label={tr('{note}, open menu', { note: project?.name ?? workspace.name })}
+              onClick={() => push({ at: 'menu' })}
             >
-              <Part key={sheet.key}>{sheet.content}</Part>
-            </Sheet>
-          </div>
-        )}
-        <footer className="dock" ref={dock}>
-          <Capsule voice={voice} subject={subject} input={input} draft={draft} />
-          <nav aria-label={tr('Main menu')}>
-            <Tab
-              label={tr('Today')}
-              icon={<CalendarCheck2 />}
-              on={place === 'today'}
-              open={tab('today')}
-              mark={count && open ? String(count) : undefined}
-              hint={
-                count ? tr('Today, {count} {count/thing needs/things need} you', { count }) : undefined
-              }
-            />
-            <Tab
-              label={tr('Issues')}
-              icon={<CircleDot />}
-              on={place === 'issues'}
-              open={tab('issues')}
-            />
-            <Tab
-              label={tr('Aibo')}
-              icon={
-                face ? <img src={face} alt="" /> : <span className="noface" children={<Mark calm />} />
-              }
-              on={place === 'aibo'}
-              open={tab('aibo')}
-            />
-            <Tab
-              label={tr('Work')}
-              icon={<SquareTerminal />}
-              on={place === 'work'}
-              open={tab('work')}
-              state={blocked ? 'blocked' : busy ? 'working' : undefined}
-              hint={blocked ? tr('Work, needs you') : busy ? tr('Work, in progress') : undefined}
-            />
-            <Tab
-              label={tr('Projects')}
-              icon={<LayoutDashboard />}
-              on={place === 'project'}
-              open={tab('project')}
-            />
-          </nav>
-        </footer>
-        {over && (
-          <div className="whole" key={JSON.stringify(over)}>
-            <Part leave={back}>
-              <Suspense
-                fallback={
-                  <>
-                    <button className="icon" aria-label={tr('Back')} onClick={back}>
-                      <ChevronLeft />
-                    </button>
-                    <div className="waiting" role="status" aria-label={tr('Opening')} />
-                  </>
-                }
-              >
-                {over.at === 'session' ? (
-                  <Terminal page={over} />
-                ) : over.at === 'view' ? (
-                  <View project={over.project} id={over.id} />
-                ) : over.at === 'hand' ? (
-                  <HandPage talk={talk} start={!!over.mine} />
-                ) : over.at === 'channels' ? (
-                  <Channels page={over} />
-                ) : (
-                  <AllIssues />
-                )}
-              </Suspense>
-            </Part>
-          </div>
-        )}
-        {toast && (
-          <div className="toast" role="status" key={toast.id}>
-            <span>
-              {toast.from && <small>{toast.from}</small>}
-              {toast.text}
-            </span>
-            {toast.action && (
-              <button
-                onClick={() => {
-                  tell(undefined)
-                  toast.action!()
-                }}
-              >
-                {toast.label ?? tr('Undo§what Aibo did')}
+              <span>{project?.name ?? workspace.name}</span>
+              <ChevronDown />
+            </button>
+            {network !== 'online' ? (
+              <span className="glass off" role="status">
+                {tr('Connecting…')}
+              </span>
+            ) : (
+              // Once a sheet is up, the number is on its tab.
+              !!waiting &&
+              !open && (
+                <button className="glass due" onClick={() => go('today')}>
+                  {rich('Needs you {waiting}', { waiting: <b>{waiting}</b> })}
+                </button>
+              )
+            )}
+            {today.next && !open && (
+              <button className="next" onClick={() => go('today')}>
+                {today.next}
               </button>
             )}
-          </div>
-        )}
-      </div>
+          </header>
+          <Words
+            talk={talk}
+            voice={voice}
+            requests={reading.requests}
+            quiet={place === 'today' && !under}
+            results={!open || talk.answer?.id !== old}
+          />
+          {sheet && (
+            <div className="shelf" data-leaving={!open || undefined}>
+              <Sheet
+                title={sheet.title}
+                scrollKey={sheet.key}
+                tall={tall}
+                onTall={grow}
+                close={() => go('aibo')}
+                back={under ? back : undefined}
+                action={!under && place === 'issues' ? <NewIssue /> : undefined}
+              >
+                <Part key={sheet.key}>{sheet.content}</Part>
+              </Sheet>
+            </div>
+          )}
+          <footer className="dock" ref={dock}>
+            <Capsule voice={voice} subject={subject} input={input} draft={draft} />
+            <nav aria-label={tr('Main menu')}>
+              <Tab
+                label={tr('Today')}
+                icon={<CalendarCheck2 />}
+                on={place === 'today'}
+                open={tab('today')}
+                mark={count && open ? String(count) : undefined}
+                hint={
+                  count ? tr('Today, {count} {count/thing needs/things need} you', { count }) : undefined
+                }
+              />
+              <Tab
+                label={tr('Issues')}
+                icon={<CircleDot />}
+                on={place === 'issues'}
+                open={tab('issues')}
+              />
+              <Tab
+                label={tr('Aibo')}
+                icon={
+                  face ? <img src={face} alt="" /> : <span className="noface" children={<Mark calm />} />
+                }
+                on={place === 'aibo'}
+                open={tab('aibo')}
+              />
+              <Tab
+                label={tr('Work')}
+                icon={<SquareTerminal />}
+                on={place === 'work'}
+                open={tab('work')}
+                state={blocked ? 'blocked' : busy ? 'working' : undefined}
+                hint={blocked ? tr('Work, needs you') : busy ? tr('Work, in progress') : undefined}
+              />
+              <Tab
+                label={tr('Projects')}
+                icon={<LayoutDashboard />}
+                on={place === 'project'}
+                open={tab('project')}
+              />
+            </nav>
+          </footer>
+          {over && (
+            <div className="whole" key={JSON.stringify(over)}>
+              <Part leave={back}>
+                <Suspense
+                  fallback={
+                    <>
+                      <button className="icon" aria-label={tr('Back')} onClick={back}>
+                        <ChevronLeft />
+                      </button>
+                      <div className="waiting" role="status" aria-label={tr('Opening')} />
+                    </>
+                  }
+                >
+                  {over.at === 'session' ? (
+                    <Terminal page={over} />
+                  ) : over.at === 'view' ? (
+                    <View project={over.project} id={over.id} />
+                  ) : over.at === 'hand' ? (
+                    <HandPage talk={talk} start={!!over.mine} />
+                  ) : over.at === 'channels' ? (
+                    <Channels page={over} />
+                  ) : (
+                    <AllIssues />
+                  )}
+                </Suspense>
+              </Part>
+            </div>
+          )}
+          {toast && (
+            <div className="toast" role="status" key={toast.id}>
+              <span>
+                {toast.from && <small>{toast.from}</small>}
+                {toast.text}
+              </span>
+              {toast.action && (
+                <button
+                  onClick={() => {
+                    tell(undefined)
+                    toast.action!()
+                  }}
+                >
+                  {toast.label ?? tr('Undo§what Aibo did')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </AlongProvider>
     </HostProvider>
   )
 }

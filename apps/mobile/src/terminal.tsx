@@ -5,7 +5,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { doing, post, RequestError, wayBack } from '@aibo/client'
+import { Along, doing, post, RequestError, wayBack } from '@aibo/client'
 import { tr } from '@aibo/words'
 import theme from '../../desktop/native/terminal-theme.json'
 import { failure, updated, useHost, useLatest, type Page, type Session as SessionData } from './host'
@@ -333,6 +333,7 @@ export default function Session({ page }: { page: Extract<Page, { at: 'session' 
           <h1>{title}</h1>
         )}
         {word && <em data-state={known.state}>{word}</em>}
+        {known && <Along id={id} project={known.projectId} session />}
         <button
           className="icon"
           aria-label={tr('Session menu')}

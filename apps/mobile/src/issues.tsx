@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, Pencil, Plus, Search } from 'lucide-react'
-import { post, projectPath, type ShellProps } from '@aibo/client'
+import { Along, post, projectPath, type ShellProps } from '@aibo/client'
 import type { Issue as IssueData } from '@aibo/protocol'
 import { levels, useReportMarkdown } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
@@ -357,35 +357,38 @@ export function Issue({ id }: { id: string }) {
   return (
     <article className="page issue">
       <small className="key">{key}</small>
-      <textarea
-        key={i.title}
-        className="title"
-        aria-label={tr('Issue title')}
-        defaultValue={i.title}
-        rows={1}
-        maxLength={255}
-        readOnly={!writable}
-        enterKeyHint="done"
-        ref={(el) => {
-          if (!el) return
-          el.style.height = 'auto'
-          el.style.height = el.scrollHeight + 'px'
-        }}
-        onInput={(e) => {
-          e.currentTarget.style.height = 'auto'
-          e.currentTarget.style.height = e.currentTarget.scrollHeight + 'px'
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-          e.preventDefault()
-          e.currentTarget.blur()
-        }}
-        onBlur={(e) => {
-          const title = e.target.value.replace(/\s+/gu, ' ').trim()
-          if (!title) e.target.value = i.title
-          else if (title !== i.title) save({ title })
-        }}
-      />
+      <div className="titled">
+        <textarea
+          key={i.title}
+          className="title"
+          aria-label={tr('Issue title')}
+          defaultValue={i.title}
+          rows={1}
+          maxLength={255}
+          readOnly={!writable}
+          enterKeyHint="done"
+          ref={(el) => {
+            if (!el) return
+            el.style.height = 'auto'
+            el.style.height = el.scrollHeight + 'px'
+          }}
+          onInput={(e) => {
+            e.currentTarget.style.height = 'auto'
+            e.currentTarget.style.height = e.currentTarget.scrollHeight + 'px'
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            e.currentTarget.blur()
+          }}
+          onBlur={(e) => {
+            const title = e.target.value.replace(/\s+/gu, ' ').trim()
+            if (!title) e.target.value = i.title
+            else if (title !== i.title) save({ title })
+          }}
+        />
+        <Along id={id} project={i.projectId} />
+      </div>
       <div className="facts">
         <label>
           <Ring state={state} />

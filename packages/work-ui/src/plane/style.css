@@ -908,6 +908,17 @@
   & .pl-inline [tabindex] {
     cursor: text;
   }
+  /* The end of the title line is kept for what the issue went by. */
+  & .pl-titleline[data-beside] {
+    position: relative;
+    padding-right: 46px;
+  }
+  & .pl-titleline > .along-sign {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+  }
   & .pl-main button.pl-origin {
     align-self: flex-start;
     min-width: 0;

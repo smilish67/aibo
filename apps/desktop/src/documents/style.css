@@ -522,3 +522,21 @@
   white-space: normal;
   text-align: start;
 }
+
+/* What it went by stands in the margin, so the title keeps its place. */
+.dp-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.dp-line .along-sign {
+  position: absolute;
+  left: 100%;
+}
+.dp-page[data-mode='edgeless'] .dp-line {
+  flex: 1;
+  min-width: 0;
+}
+.dp-page[data-mode='edgeless'] .dp-line .along-sign {
+  position: static;
+}

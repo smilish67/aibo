@@ -19,7 +19,9 @@ type Drag = {
 }
 /** What happens inside a window on the board is that window's own business. */
 const within = (event: Event) =>
-  event.composedPath().some((el) => el instanceof HTMLSlotElement && /^(window|tools)-/.test(el.name))
+  event
+    .composedPath()
+    .some((el) => el instanceof HTMLSlotElement && /^(window|tools|along)-/.test(el.name))
 
 export function interactions(
   std: BlockStdScope,

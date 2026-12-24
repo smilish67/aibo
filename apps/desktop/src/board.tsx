@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { mountBoard, windowKind, type CardLink, type WindowKind } from '@aibo/canvas-bridge'
-import { doing, post, underWay } from '@aibo/client'
+import { Along, doing, post, underWay } from '@aibo/client'
 import type { BoardCard, CanvasToAiboEvent } from '@aibo/protocol'
 import { LayoutGrid, List, Maximize, Minus, NotebookPen, Paperclip, Plus } from 'lucide-react'
 import { tr } from '@aibo/words'
@@ -830,6 +831,23 @@ function Canvas(props: Props & { tools: ReactNode }) {
           openPage={(url) => props.openPage?.(url)}
         />
       )}
+      {handle &&
+        cards.map((card) => {
+          // A window or a line to something elsewhere went by what that thing did.
+          const { refType, refId } = card.payload
+          const elsewhere = windowKind(card) === 'session' || refType === 'issue'
+          const id = elsewhere ? string(refId) : card.id
+          return createPortal(
+            <Along
+              id={id}
+              project={card.projectId}
+              session={windowKind(card) === 'session'}
+              slot={'along-' + card.id}
+            />,
+            handle.host,
+            card.id
+          )
+        })}
     </section>
   )
 }

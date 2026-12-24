@@ -13,7 +13,7 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from 'react'
-import { post } from '@aibo/client'
+import { Along, post } from '@aibo/client'
 import {
   ArchiveRestore,
   ArrowLeft,
@@ -464,7 +464,10 @@ export function Page(props: Props) {
             </div>
           )}
           <div className="dp-title">
-            {titleField}
+            <div className="dp-line">
+              {titleField}
+              <Along id={id} project={p} />
+            </div>
             <div className="dp-info">
               {isTemplate && (
                 <small>

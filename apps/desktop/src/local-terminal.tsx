@@ -7,6 +7,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
+import { Along } from '@aibo/client'
 import { tr } from '@aibo/words'
 import { FindBar } from './find-bar'
 import theme from '../native/terminal-theme.json'
@@ -383,6 +384,8 @@ function Pane({ tab, p, areaId, active, openLink, card }: Props) {
   return (
     <section className="d-local-terminal" aria-label={tab.title} hidden={!active}>
       <div className="d-local-terminal-screen" ref={host} />
+      {/* A window on the canvas has it in the title line of its card. */}
+      {!card && <Along id={tab.id} project={p} session />}
       {finding !== undefined && (
         <FindBar
           query={finding}

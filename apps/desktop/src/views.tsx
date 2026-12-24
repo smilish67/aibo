@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import type { mountBoard } from '@aibo/canvas-bridge'
 import {
+  Along,
   acceptLine,
   answerView,
   isNews,
@@ -170,6 +171,7 @@ export function LargeView(props: {
     >
       <header>
         <strong>{title}</strong>
+        <Along id={props.card.id} project={props.card.projectId} />
         <button
           ref={back}
           type="button"
