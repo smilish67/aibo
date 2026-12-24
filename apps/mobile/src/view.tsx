@@ -14,6 +14,10 @@ import { tr } from '@aibo/words'
 import type { Card } from './board'
 import { Quiet, useHost, useLatest, useRead } from './host'
 
+// What a page may turn into elements is checked by the browser itself, see alone.ts. Before Safari 26
+// it doesn't, and a view could say outside what it holds.
+const closes = 'trustedTypes' in window
+
 /** A screen Aibo built, over the whole phone. What it may ask is in view-line.ts. */
 export default function View({ project, id }: { project: string; id: string }) {
   const host = useHost()
@@ -113,13 +117,19 @@ export default function View({ project, id }: { project: string; id: string }) {
       </header>
       <Quiet read={read}>
         {problem && <p className="fault">{tr('Something went wrong in this view.')}</p>}
-        <iframe
-          ref={frame}
-          key={data?.version}
-          title={data?.title}
-          src={address + '/' + data?.version}
-          sandbox="allow-scripts allow-forms"
-        />
+        {closes ? (
+          <iframe
+            ref={frame}
+            key={data?.version}
+            title={data?.title}
+            src={address + '/' + data?.version}
+            sandbox="allow-scripts allow-forms"
+          />
+        ) : (
+          <p className="fault">
+            {tr('This needs a newer browser. Update your phone, or open it on your PC.')}
+          </p>
+        )}
       </Quiet>
     </section>
   )

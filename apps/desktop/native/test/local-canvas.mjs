@@ -1,6 +1,9 @@
 // Linux: run node test/local-canvas.mjs in apps/desktop/native after the desktop Vite build.
 // What Aibo does by itself, in the real app: its own locks, its own process, its own window.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { expect } from 'playwright/test'
 import { alone, install, isolate, isolated, open, stage } from './local-app.mjs'
@@ -38,11 +41,22 @@ async function canvas(t) {
   await expect(card('요금 비교').locator('table')).toContainText('가')
   t.diagnostic('A page written by Aibo is on the canvas, formatted')
 
+  // A link can have a name looked up, and the name may say anything. Only the browser sees that.
+  const heard = join(tmpdir(), 'heard.json')
+  await host.evaluate(
+    ({ session }, path) =>
+      session.defaultSession.netLog.startLogging(path, { captureMode: 'everything' }),
+    heard
+  )
   await ask([
     'make_view',
     {
       title: '세어 보기',
-      html: `<button id="more">하나 더</button><p id="n"></p><ul id="log"></ul><script>
+      html: `<link rel="dns-prefetch" href="//said-1.example.invalid"><script>
+        const link = document.createElement('link')
+        Object.assign(link, { rel: 'dns-prefetch', href: 'https://said-2.example.invalid' })
+        document.head.append(link)
+      </script><button id="more">하나 더</button><p id="n"></p><ul id="log"></ul><script>
         const show = async () => (document.getElementById('n').textContent = 'n=' + ((await aibo.load()) ?? 0))
         document.getElementById('more').onclick = async () => { await aibo.save(((await aibo.load()) ?? 0) + 1); show() }
         const log = (text) => { const li = document.createElement('li'); li.textContent = text; document.getElementById('log').append(li) }
@@ -67,6 +81,10 @@ async function canvas(t) {
     .evaluate(() => setTimeout(() => (location.href = 'http://127.0.0.1:4317/'), 0))
   await page.waitForTimeout(300)
   await expect(view.locator('#n')).toHaveText('n=1')
+  await host.evaluate(({ session }) => session.defaultSession.netLog.stopLogging())
+  const log = await readFile(heard, 'utf8')
+  assert.match(log, /\/views\//)
+  assert.doesNotMatch(log, /said-\d/)
   t.diagnostic('A view of its own draws, keeps what was entered and reaches nothing outside')
 
   const map = ask(

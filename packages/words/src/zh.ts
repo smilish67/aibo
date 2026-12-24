@@ -2500,6 +2500,8 @@ export const zh: Words = {
   'This model is already installed.': '该模型已安装。',
   'This model or package is already installed. Refresh the list and choose the existing one.':
     '该模型或素材包已安装。请刷新列表后选择已有项目。',
+  'This needs a newer browser. Update your phone, or open it on your PC.':
+    '需要更新的浏览器。请更新手机系统，或在电脑上打开。',
   'This needs a yes. Look in the inbox.': '需要批准，请查看收件箱。',
   'This needs your OK, so I stopped there: {what}': '这需要你的许可，所以我停在那里：{what}',
   'This only works when you press it yourself.': '只有你亲自点击时才能执行。',

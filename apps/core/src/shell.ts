@@ -110,8 +110,12 @@ export function serveShell(root?: string): Module {
             .header('X-Content-Type-Options', 'nosniff')
             .header('Referrer-Policy', 'no-referrer')
             .header('Cross-Origin-Resource-Policy', 'same-origin')
-          // Views that Aibo made have no origin of their own, and write with the same letters.
-          if (ext === 'woff2') reply.header('Access-Control-Allow-Origin', '*')
+          // Views that Aibo made have no origin of their own, and write with the same letters. Safari
+          // asks for both.
+          if (ext === 'woff2')
+            reply
+              .header('Access-Control-Allow-Origin', '*')
+              .header('Cross-Origin-Resource-Policy', 'cross-origin')
           if (ext === 'zip')
             reply.header('Content-Disposition', 'attachment; filename="aibo-source.zip"')
           if (ext === 'html')

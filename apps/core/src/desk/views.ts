@@ -22,6 +22,7 @@ import {
   visibleCard,
   type Bounds
 } from './board.ts'
+import { alone, plain } from './alone.ts'
 import { helpers, parts } from './kit.ts'
 import { unread } from './unread.ts'
 import { currentWindow } from './windows.ts'
@@ -40,8 +41,20 @@ export const policy = [
   "connect-src 'none'",
   "form-action 'none'",
   "base-uri 'none'",
-  "frame-ancestors 'self'"
+  "frame-ancestors 'self'",
+  // Every text that turns into markup or a script passes the bridge first.
+  "require-trusted-types-for 'script'",
+  'trusted-types default'
 ].join('; ')
+/** What a view is served with. The allowed connections cover what no policy does, see alone.ts. */
+export const served = {
+  'Content-Security-Policy': policy,
+  'Connection-Allowlist': '(response-origin)',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-DNS-Prefetch-Control': 'off',
+  'Referrer-Policy': 'no-referrer'
+}
 export const largest = 400_000
 
 // The roles of packages/client/src/look.css, by the names that views use. Many a page names the
@@ -85,7 +98,6 @@ const words = () => ({
 // itself and says with every message whether the person has just pressed
 // something in here, so what a page does alone is never taken for a wish. The
 // prototypes it depends on are frozen, or the page could take the line over.
-// No policy covers peer connections, so they are taken away.
 // Letting go of something that was carried is the person's wish as well, however long it took.
 // The key shows that a line comes from here and not from the page. It works once
 // and is gone from the document before the page can read it.
@@ -95,8 +107,7 @@ const words = () => ({
 // the latest after five seconds. Then it looks whether all writing can be read.
 const bridge = (key: string, ready: boolean) => `(()=>{
 document.currentScript.remove()
-for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])delete window[k]
-const {port1:line,port2}=new MessageChannel(),press=navigator.userActivation,clock=performance.now.bind(performance)
+${alone}const {port1:line,port2}=new MessageChannel(),press=navigator.userActivation,clock=performance.now.bind(performance)
 let released=-9999
 for(const name of ['pointerup','drop'])addEventListener(name,e=>{if(e.isTrusted)released=clock()},true)
 for(const o of [press,UserActivation.prototype,MessagePort.prototype,MessageEvent.prototype,Event.prototype,EventTarget.prototype])Object.freeze(o)
@@ -134,7 +145,7 @@ export const withParts = (html: string) => (html.startsWith(mark) ? html : mark 
 export const hasParts = (html: string) => html.startsWith(mark)
 /** The whole page around what Aibo wrote. */
 export const pageOf = (html: string, key: string) =>
-  `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}${hasParts(html) ? parts : ''}</style><script>${bridge(key, hasParts(html))}</script></head><body>${html}</body></html>`
+  `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}${hasParts(html) ? parts : ''}</style><script>${bridge(key, hasParts(html))}</script></head><body>${plain(html)}</body></html>`
 
 const keysOut = new Map<string, string>()
 function newKey(id: string) {
@@ -414,11 +425,7 @@ export function installViews(ctx: Context) {
       fail(404, 'not_found')
     )
     return reply
-      .header('Content-Security-Policy', policy)
-      .header('Cache-Control', 'no-store')
-      .header('X-Content-Type-Options', 'nosniff')
-      .header('X-DNS-Prefetch-Control', 'off')
-      .header('Referrer-Policy', 'no-referrer')
+      .headers(served)
       .type('text/html; charset=utf-8')
       .send(pageOf(html, newKey(id)))
   })

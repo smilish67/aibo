@@ -17,13 +17,21 @@ const wordsOf = (html = '') =>
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
 
-/** What a page that is closed off calls in vain: no window opens, and the answer is always no. */
-const vain = (html: string) =>
-  ['alert', 'confirm', 'prompt'].filter(
+/** What does nothing in a page that is closed off, with what to do about it. */
+function vain(html: string) {
+  const calls = ['alert', 'confirm', 'prompt'].filter(
     (name) =>
       new RegExp(`(?<![\\w$.])(?:window\\.)?${name}\\(`).test(html) &&
       !new RegExp(`(?:function|const|let|var)\\s+${name}\\b`).test(html)
   )
+  const pages = ['iframe', 'object', 'embed'].filter((name) => new RegExp(`<${name}\\b`, 'i').test(html))
+  return [
+    calls.length && calls.join(' and ') + ' does nothing in a view. Ask on the page itself.',
+    pages.length && pages.join(' and ') + ' stays empty in a view. Lead there with aibo.open({url}).'
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
 
 export const viewTools = ({ ctx }: Shared) => {
   /** It draws itself in the window of the person, and says how that went. */
@@ -63,8 +71,8 @@ export const viewTools = ({ ctx }: Shared) => {
       status: 'result',
       message: seen?.problem
         ? 'It is on the canvas but there was a problem. Repair it with edit_view.'
-        : dead.length
-          ? `It is on the canvas, but ${dead.join(' and ')} does nothing in a view. Ask on the page itself: repair it with edit_view.`
+        : dead
+          ? `It is on the canvas, but ${dead} Repair it with edit_view.`
           : seen?.unread?.length
             ? 'It is on the canvas, but not all of its writing can be read. Repair that with edit_view.'
             : seen

@@ -2563,6 +2563,8 @@ export const ko: Words = {
   'This model is already installed.': '이미 설치된 모델이에요.',
   'This model or package is already installed. Refresh the list and choose the existing one.':
     '이미 설치된 모델이나 패키지예요. 목록을 새로고침한 뒤 기존 항목을 선택하세요.',
+  'This needs a newer browser. Update your phone, or open it on your PC.':
+    '더 새로운 브라우저가 필요해요. 휴대폰을 업데이트하거나 PC에서 열어 주세요.',
   'This needs a yes. Look in the inbox.': '승인이 필요해요. 받은 편지함을 확인하세요.',
   'This needs your OK, so I stopped there: {what}': '이건 허락이 필요해서 거기서 멈췄어요: {what}',
   'This only works when you press it yourself.': '사용자가 직접 눌렀을 때만 할 수 있어요.',

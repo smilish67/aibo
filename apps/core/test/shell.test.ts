@@ -18,6 +18,7 @@ test('ships isolated shells with CSP, compressed immutable assets and no data ro
     await writeFile(join(dist, 'source.html'), '<a href="aibo-source.zip">source</a>')
     await writeFile(join(dist, 'aibo-source.zip'), 'source-only')
     await writeFile(join(dist, 'private.zip'), 'private')
+    await writeFile(join(dist, 'letters.woff2'), 'letters')
     await writeFile(join(dist, '.env'), 'private')
     await symlink(join(dist, '.env'), join(dist, 'escape.js'))
   }
@@ -39,6 +40,13 @@ test('ships isolated shells with CSP, compressed immutable assets and no data ro
     const policy = doc.headers.get('content-security-policy')!
     assert.match(policy, /script-src 'self' 'wasm-unsafe-eval';/)
     assert.doesNotMatch(policy, /'unsafe-eval'/)
+    // A view has no origin, so the letters are the one file that anybody may use.
+    const open = async (file: string) => {
+      const { headers } = await fetch(doc.url + file)
+      return ['cross-origin-resource-policy', 'access-control-allow-origin'].map((h) => headers.get(h))
+    }
+    assert.deepEqual(await open('letters.woff2'), ['cross-origin', '*'])
+    assert.deepEqual(await open('source.html'), ['same-origin', null])
     const asset = doc.url + 'assets/index-v1.js'
     const res = await fetch(asset, { headers: { 'Accept-Encoding': 'br, gzip' } })
     assert.equal(res.headers.get('content-encoding'), 'br')

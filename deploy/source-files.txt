@@ -170,6 +170,7 @@ apps/core/src/characters/system-voice.ts
 apps/core/src/characters/voices.ts
 apps/core/src/contract.ts
 apps/core/src/desk/access.ts
+apps/core/src/desk/alone.ts
 apps/core/src/desk/areas.ts
 apps/core/src/desk/board.ts
 apps/core/src/desk/documents.ts
@@ -818,6 +819,7 @@ scripts/source-release.mjs
 scripts/ux-rules.mjs
 scripts/verify-release.sh
 tests/acceptance/desktop/agent-attention.test.mjs
+tests/acceptance/desktop/alone.test.mjs
 tests/acceptance/desktop/areas.test.mjs
 tests/acceptance/desktop/artifact.test.mjs
 tests/acceptance/desktop/assistant-terminal.test.mjs

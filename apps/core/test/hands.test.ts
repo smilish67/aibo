@@ -285,6 +285,12 @@ test(
         // A closed page has no dialogs, so a button that asks with one would do nothing.
         const asks = await ask(['make_view', { title: '메모판', html: '<b onclick="confirm(1)">x</b>' }])
         assert.match(asks.text, /confirm does nothing in a view/)
+        // Nor would a player from outside, which Aibo shouldn't call finished.
+        const film = await ask([
+          'make_view',
+          { title: '영상', html: '<iframe src="https://a.example">' }
+        ])
+        assert.match(film.text, /but iframe stays empty in a view\. Lead there with aibo\.open/)
         assert.match(await source(), /새 점수판.*그다음/)
         await undo(changed.undo!.id)
         assert.match(await source(), /점수판[^]*처음/)

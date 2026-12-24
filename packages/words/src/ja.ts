@@ -2581,6 +2581,8 @@ export const ja: Words = {
   'This model is already installed.': 'すでに入っているモデルです。',
   'This model or package is already installed. Refresh the list and choose the existing one.':
     'すでに入っているモデルかパッケージです。一覧を更新して、既存の項目を選んでください。',
+  'This needs a newer browser. Update your phone, or open it on your PC.':
+    '新しいブラウザーが必要です。スマートフォンをアップデートするか、PCで開いてください。',
   'This needs a yes. Look in the inbox.': '承認が必要です。受信トレイを確認してください。',
   'This needs your OK, so I stopped there: {what}': 'これは許可が必要なので、そこで止めました: {what}',
   'This only works when you press it yourself.': '自分で押したときだけ使えます。',
