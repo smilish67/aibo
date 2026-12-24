@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { Label } from '@aibo/protocol'
 import { tr, word } from '@aibo/words'
 import { fail } from '../../contract.ts'
-import { readView, saveView } from '../../desk/views.ts'
+import { readView, saveView, withParts } from '../../desk/views.ts'
 import { scrub } from '../../secrets.ts'
 import type { Observation } from '../turn.ts'
 import type { Running } from '../turn.ts'
@@ -75,7 +75,7 @@ export const viewTools = ({ ctx }: Shared) => {
         html: html.describe('Body content with its style and script'),
         width: width.optional().describe('Default 640')
       }),
-      run: (run, args, id) => build(run, id, args)
+      run: (run, args, id) => build(run, id, { ...args, html: withParts(args.html) })
     }),
     edit_view: tool({
       needs: 'project',
@@ -99,7 +99,7 @@ export const viewTools = ({ ctx }: Shared) => {
       async run(run, { id, changes = [], ...args }) {
         const now = await readView(ctx, run.a, run.p, id)
         if (!now) return refused('No such view on this canvas.')
-        let html = args.html ?? now.html
+        let html = args.html ? withParts(args.html) : now.html
         for (const change of changes) {
           const parts = html.split(change.old)
           if (parts.length !== 2)

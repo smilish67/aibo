@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import type { BoardCard } from '@aibo/protocol'
 import type { Actor } from '../src/contract.ts'
 import { installDesk } from '../src/desk/index.ts'
-import { arrange, layoutOf, readView, saveView, viewsOf } from '../src/desk/views.ts'
+import { arrange, layoutOf, pageOf, readView, saveView, viewsOf, withParts } from '../src/desk/views.ts'
 import { installWork } from '../src/work/index.ts'
 import { live } from './live.ts'
 
@@ -71,6 +71,12 @@ test('views', async (t) => {
     assert.equal((await card()).height, 552)
     await owner.api(url + '/state', 'PUT', { value: 'a'.repeat(200_001) }, 413)
     await assert.rejects(save('a'.repeat(400_001)), { code: 'view_too_large' })
+  })
+  await t.test('a page from before the ready parts keeps its look', async () => {
+    assert.doesNotMatch(pageOf('<p class="tag">그대로</p>', 'k'), /\.tag\{/)
+    const page = pageOf(withParts('<p class="tag">새로</p>'), 'k')
+    assert.match(page, /\.tag\{/)
+    assert.equal(withParts(withParts('<p>한 번</p>')), withParts('<p>한 번</p>'))
   })
   await t.test('reads its own project only', async () => {
     const issue = await owner.api(project + '/issues', 'POST', {

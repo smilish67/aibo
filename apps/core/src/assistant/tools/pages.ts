@@ -3,7 +3,7 @@ import { sql } from '../../../db/connect.ts'
 import type { Context } from '../../contract.ts'
 import { board, cardData, visibleCard } from '../../desk/board.ts'
 import { documentText } from '../../desk/documents.ts'
-import { layoutOf, readView } from '../../desk/views.ts'
+import { layoutOf, hasParts, readView } from '../../desk/views.ts'
 import { agentName, workSessions } from '../../desktop/work-sessions.ts'
 import { stateName } from '../../work/catalog.ts'
 import { list, visible } from '../../work/common.ts'
@@ -252,7 +252,15 @@ export async function branchPart(
 export async function viewPart(ctx: Context, run: Running, thing: Thing, from: number): Promise<Part> {
   const view = await readView(ctx, run.a, run.p, thing.id)
   if (!view) return nothing(thing.name, gone)
-  return textPart(thing.name, `id: ${thing.id}\n${scrub(view.html)}`, from, linkTo(thing, run.p))
+  const before = hasParts(view.html)
+    ? ''
+    : 'It was made without the ready parts. They come with new html, not with changes.\n'
+  return textPart(
+    thing.name,
+    `id: ${thing.id}\n${before}${scrub(view.html)}`,
+    from,
+    linkTo(thing, run.p)
+  )
 }
 
 /** A card of the canvas that is no document, view or file: a note, a report, a window. */

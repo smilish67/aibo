@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
 import { expect } from 'playwright/test'
-import { pageOf } from '../../../apps/core/src/desk/views.ts'
+import { pageOf, withParts } from '../../../apps/core/src/desk/views.ts'
 
 // The ready parts of a view, on the page as Core serves it. The app at the other end of the line is
 // played here, so that a change of the project can come at the very moment somebody is typing.
@@ -36,7 +36,10 @@ async function open(t, script, issues, width = 640) {
   }, issues)
   await page.route('http://view.test/**', (r) =>
     r.request().url().endsWith('/')
-      ? r.fulfill({ body: pageOf(`<script>${script}</script>`, 'key'), contentType: 'text/html' })
+      ? r.fulfill({
+          body: pageOf(withParts(`<script>${script}</script>`), 'key'),
+          contentType: 'text/html'
+        })
       : r.abort()
   )
   await page.goto('http://view.test/')

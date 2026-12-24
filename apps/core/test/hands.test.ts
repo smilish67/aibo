@@ -274,6 +274,7 @@ test(
         assert.match(built.text, /not all of its writing can be read.*drawn across “처음”/)
         const [{ id }] = await views()
         const source = async () => (await ask(['read', { things: [id] }])).text
+        assert.doesNotMatch(await source(), /without the ready parts/)
         const changed = await ask(
           ['edit_view', { id, title: '새 점수판', changes: [{ old: '처음', new: '다음' }] }],
           ['edit_view', { id, changes: [{ old: '다음', new: '그다음' }] }]

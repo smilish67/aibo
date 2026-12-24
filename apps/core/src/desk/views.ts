@@ -64,7 +64,7 @@ button,select,input{font:inherit;color:inherit;border:1px solid var(--line);bord
 select option{background:#212128}
 button{cursor:pointer}button:hover{background:#ffffff1f}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
-:focus-visible{outline:2px solid #f2f2f5;outline-offset:2px}${parts}
+:focus-visible{outline:2px solid #f2f2f5;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`
 // This runs before anything Aibo wrote. It keeps the only line to the app to
 // itself and says with every message whether the person has just pressed
@@ -105,9 +105,14 @@ addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]
 addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();post({type:'zoom',value:{by:e.deltaY,x:e.clientX,y:e.clientY}})},{passive:false})
 })()`
 
+// Only a page that was written with the ready parts gets their look. One from before has classes of
+// its own by the same names, and it should stay as it was.
+const mark = '<!-- parts -->'
+export const withParts = (html: string) => (html.startsWith(mark) ? html : mark + '\n' + html)
+export const hasParts = (html: string) => html.startsWith(mark)
 /** The whole page around what Aibo wrote. */
 export const pageOf = (html: string, key: string) =>
-  `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}</style><script>${bridge(key)}</script></head><body>${html}</body></html>`
+  `<!doctype html><html lang="${locale()}"><head><meta charset="utf-8"><style>${style}${hasParts(html) ? parts : ''}</style><script>${bridge(key)}</script></head><body>${html}</body></html>`
 
 const keysOut = new Map<string, string>()
 function newKey(id: string) {
