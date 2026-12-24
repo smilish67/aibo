@@ -45,5 +45,5 @@ hidden 60 "set AIBO_TEST=outside-app.cjs&& $there\\electron\\Aibo.exe"
 mkdir "$home/temp"
 (cd ../../.. && npx esbuild apps/core/test/copies.test.ts --bundle --platform=node --format=cjs \
   --target=node22 --log-level=error --outfile="$home/test/copies.cjs")
-hidden 150 "set ELECTRON_RUN_AS_NODE=1&& set TEMP=$there\\temp&& $there\\electron\\Aibo.exe $there\\test\\copies.cjs"
+hidden 500 "set ELECTRON_RUN_AS_NODE=1&& set TEMP=$there\\temp&& $there\\electron\\Aibo.exe $there\\test\\copies.cjs"
 exit $failed

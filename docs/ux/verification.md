@@ -2,6 +2,30 @@
 
 [Using it from the start](workflow.md) · [Where the parts come from](upstream.md) · [The 13 tasks of the handover](../verification.md) · [Tests on a phone](../field.md)
 
+## 25 December 2026: the first start, and all of it once more
+
+For [beta 3](https://github.com/smilish67/aibo/releases/tag/v1.0.0-beta.3) every test ran again on the code that was packed, and the first start was walked through in the real app, on a screen nobody sees.
+
+| Flow                                          | What was confirmed                                                                                                                                                                                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [The first start](desktop-pc.md)              | With nothing installed Aibo says beside itself what is missing and where to get it. With an agent on the PC it connects to it without a question, checks the connection by itself, and finds one that is installed while the window is open. What is chosen in the settings counts at once. |
+| [A character](studio.md)                      | The empty studio begins with one button. The three files that move a character are known by what is in them, whatever they are called, and a web page saved under such a name is refused. The first character that is brought in comes on by itself, a second one doesn't.                  |
+| [What is not said by the model](companion.md) | No agent, a used-up allowance, a lost login or connection: the app says so in Aibo's place, seen and heard beside Aibo. In a language the voice doesn't speak it is only read.                                                                                                              |
+| Which model answers                           | Without a choice it is Gemini Helium (High) now. In the same requests the first letters came after 4.2 seconds (median), with Gemini Neon (High) after 10.5.                                                                                                                                |
+| [Stopping and withdrawing](../policy.md)      | A stop ends the sessions a request had started also when the agent breaks down in that moment. An answer that rests on something Aibo was allowed to read ends as soon as that is no longer allowed.                                                                                        |
+
+| All tests                                                                           | Tests | Failed |
+| ----------------------------------------------------------------------------------- | ----- | ------ |
+| Core on SQLite                                                                      | 858   | 0      |
+| Core on PostgreSQL 17, with the protocol and the words                              | 859   | 0      |
+| Screens of the PC and the phone, the canvas, the client and the memory, in Chromium | 444   | 0      |
+| The phone app in the engine of Safari                                               | 49    | 0      |
+| The real app on Linux: canvas, tabs, sessions, windows, phone, web pages, outside   | 52    | 0      |
+| Hands on web pages and their limits, in Electron                                    | 37    | 0      |
+| The packed app, from the first start on                                             | 2     | 0      |
+| Programs and web pages by hand on Windows, on a screen nobody sees: steps           | 28    | 0      |
+| Copies of a project, brought in and taken out, on Windows                           | 37    | 0      |
+
 ## 24 December 2026: skills, several agents, and other eyes
 
 Since today Aibo works with skills and tools instead of a route of its own for every kind of request. The scenes with a real model ran in the real app, in projects made for them and on a screen nobody sees, with Gemini Helium (High) in AGY.

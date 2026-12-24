@@ -253,11 +253,11 @@ async function localModelJourney(t, page, host) {
   const studio = page.locator('.aibo-studio')
   await studio.getByRole('button', { name: 'Live2D 폴더 가져오기' }).click()
   await expect(studio.getByLabel('표시 이름', { exact: true })).toHaveValue(/.+/)
-  await expect(studio.getByText(/모델을 가져왔어요/)).toBeVisible()
-  await expect(studio.getByRole('button', { name: '활성 캐릭터로 지정' })).toBeEnabled()
+  // The first one there is comes on without being asked for.
+  await expect(studio.getByRole('button', { name: '활성 캐릭터', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('tab', { name: '보드', exact: true })).toBeVisible()
   t.diagnostic(
-    'The signed native folder picker imported a user model without a hand-written manifest or automatic activation'
+    'The signed native folder picker imported a user model without a hand-written manifest, and the first one came on'
   )
 }
