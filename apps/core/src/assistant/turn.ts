@@ -4,7 +4,7 @@ import { ways, type AgentSession, type Engine } from '../agents/session.ts'
 import type { InFront } from '../work/common.ts'
 import type { Ask } from './asks.ts'
 import type { Answer } from './answer.ts'
-import type { Confided } from './confided.ts'
+import type { Confided, Source } from './confided.ts'
 import type { HandTurn } from './hands.ts'
 import type { Handed } from './materials.ts'
 import type { Emit, Feedback } from './progress.ts'
@@ -31,8 +31,8 @@ export type News = {
   links?: AssistantLink[]
   /** How it is said when no model can say it. */
   plain?: Answer
-  /** On a server: it rests on something private, so it is kept nowhere. */
-  secret?: true
+  /** On a server: it rests on something private, so it is kept nowhere. These are its sources. */
+  secret?: Source[]
   /** The person gets to hear it. */
   told?: () => void
 }
@@ -97,6 +97,9 @@ export type LiveOutcome = {
   trail?: Trail
   /** Documents and views it made or changed. */
   made?: AssistantLink[]
+  /** On a server: something private was read for it, or is still in mind from before, so its words
+   * are kept nowhere. Named is what others could not see. */
+  secret?: Source[]
   /** Why there is no answer but only an excuse. */
   failed?: unknown
 }
@@ -167,6 +170,8 @@ export type Entry = {
   /** What it was told about the project, line by line. */
   glance: Map<string, string>
   told: boolean
+  /** What was said to it and has not reached it yet, because more was said before it could begin. */
+  unsent?: { text: string; files: Handed[] }
   /** Pictures and pages it has looked at already. */
   seen: Set<string>
   /** The state of each document as it last read it, so that it never writes over what it does not know. */

@@ -409,6 +409,20 @@ test(
   }
 )
 
+test('L3: a question of a tool of the app waits for the person just as long', unix, async (t) => {
+  const { stream, answer } = await setup(t)
+  // Every wait that takes minutes is over within a moment here.
+  const real = globalThis.setTimeout
+  t.mock.method(globalThis, 'setTimeout', (run: () => void, ms = 0, ...more: []) =>
+    real(run, ms >= 180_000 ? 200 : ms, ...more)
+  )
+  const next = await stream([['ask', { question: '어느 색이 좋아요?', choices: ['파랑', '초록'] }]])
+  const question = await next('ask')
+  await new Promise((resolve) => real(resolve, 1000))
+  assert.equal(await answer(question.id, '초록'), 204)
+  assert.match((await next('result')).result.text, /The user answered: 초록/)
+})
+
 test(
   'L3: a running tool ends twenty minutes after it was last heard of, and not before',
   unix,

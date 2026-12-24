@@ -23,6 +23,7 @@ export type Confided = {
   /** Who should not. A later yes may be about something else, so it holds for its request only. */
   kept: Set<string>
 }
+export type Source = Confided & { id: string }
 /** Everybody in the workspace, where a room could stand as well. */
 export const everybody = 'everybody'
 
@@ -30,12 +31,13 @@ export const everybody = 'everybody'
 export const noting = (entry: Entry, request: string, reading: ReadSession): ReadSession => ({
   ...reading,
   async permit(kind, things) {
-    const yes = await reading.permit(kind, things)
+    const yes = await entry.session.during(reading.permit(kind, things))
     if (yes)
       for (const { id, name, room, shared } of things) {
         const before = entry.confided.get(id)
-        // Reading on in the same request brings nothing the person has not decided about.
-        if (shared || before?.request === request) continue
+        // Reading on in the same request changes nothing, until the person let others see what was
+        // read up to then.
+        if (shared || (before?.request === request && !before.told.size)) continue
         const kept = before?.kept ?? new Set<string>()
         entry.confided.set(id, { name, room, request, told: new Map(), kept })
       }
@@ -59,10 +61,16 @@ async function kept<T extends { room?: string }>(ctx: Context, a: Actor, whom: s
   return news
 }
 
-/** Whether the conversation holds something that is not for everybody in the project. What the app
- * writes by itself nobody has said yes to. */
-export const holdsBack = async (ctx: Context, { a, entry }: Running) =>
-  (await kept(ctx, a, everybody, [...entry.confided.values()])).length > 0
+/** What the conversation holds that is not for everybody in the project, and nobody said that it may be. */
+export const holdsBack = (ctx: Context, { a, entry }: Running): Promise<Source[]> =>
+  kept(
+    ctx,
+    a,
+    everybody,
+    [...entry.confided].flatMap(([id, thing]) =>
+      thing.told.get(everybody) === true ? [] : [{ id, ...thing }]
+    )
+  )
 
 const short = (text: string, most: number) => (text.length > most ? text.slice(0, most) + '…' : text)
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim()

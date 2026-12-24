@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import { sql } from '../db/connect.ts'
+import { localDay } from '../src/apps/clock.ts'
+import { memoryOf } from '../src/arcadia/vault.ts'
 import { toolbox } from '../src/assistant/tools/index.ts'
 import type { Shared } from '../src/assistant/tools/tool.ts'
+import type { Actor } from '../src/contract.ts'
 import { serverLive, type Request, type Step } from './server-live.ts'
 
 // What the person let Aibo read although others cannot see it does not reach them by itself.
@@ -51,6 +54,50 @@ test('R7: after a no nothing goes out, and a yes to something else does not open
   // The agent still has in mind what it read.
   assert.equal((await ask([page('현황')], { reply: 'no' })).asks.length, 1)
   assert.deepEqual(await titles(), ['회식'])
+})
+
+test('R7: what was read in private is written down nowhere for as long as Aibo has it in mind', async (t) => {
+  const { ask, once, room, owner, project, base, ctx, w } = await setup(t)
+  await room('모두', 'public')
+  const words = '상한선은 칠천만 원'
+  const again: Step = ['say', words + '이래요.']
+  const hidden = async () =>
+    ((await owner.api(project + '/conversation')) as { restricted: boolean }[]).map(
+      (one) => one.restricted
+    )
+  await ask([read, again], once)
+  // Said once more, without looking there again.
+  await ask([again])
+  assert.deepEqual(await hidden(), [true, true])
+  const memory = memoryOf(ctx, { workspaceId: w, user: { id: owner.userId } } as Actor)
+  const day = await memory.day(localDay(new Date()))
+  assert.match(day, /부탁해요/)
+  assert.doesNotMatch(day, /칠천만/)
+
+  // Another voice begins a new session, which is told what was said before.
+  await owner.api(base + '/assistant/speaking', 'PUT', { language: 'ja', subtitles: 'both' })
+  assert.doesNotMatch((await ask([['say', '네.']])).told, /칠천만/)
+  assert.deepEqual(await hidden(), [true, true, false])
+
+  // What everybody may know by the person's word may be written down as well.
+  await ask([read, ['send_message', { channel: '모두', text: words }]], { ...once, reply: 'yes' })
+  await ask([again])
+  assert.equal((await hidden()).at(-1), false)
+})
+
+test('R7: what is read after a yes needs another one, also in the same request', async (t) => {
+  const { ask, once, closed, room } = await setup(t)
+  const { id } = await closed.send('위약금은 삼백')
+  await room('모두', 'public')
+  const send = (text: string): Step => ['send_message', { channel: '모두', text }]
+  const { asks } = await ask(
+    [read, send('상한선은 칠천만 원'), ['read', { things: [id] }], send('위약금은 삼백')],
+    { ...once, reply: 'yes' }
+  )
+  assert.deepEqual(
+    asks.map((one) => one.detail),
+    ['상한선은 칠천만 원', '위약금은 삼백']
+  )
 })
 
 test('R7: a message goes back into the room it was read in, and elsewhere only after a yes', async (t) => {

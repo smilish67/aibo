@@ -143,6 +143,15 @@ test('agent session', { skip: process.platform === 'win32' }, async (t) => {
     assert.equal(await session.prompt('다시', next.events), 'done')
     assert.match(next.heard.text, /:2$/)
   })
+  await t.test('says that it has not heard what is called off before it began', async () => {
+    const session = start()
+    const pending = session.prompt('hold', listen().events)
+    session.interrupt()
+    assert.equal(await pending, 'unsent')
+    const { heard, events } = listen()
+    assert.equal(await session.prompt('다시', events), 'done')
+    assert.match(heard.text, /:1$/)
+  })
   await t.test('only the user decides a permission', async () => {
     for (const allow of [true, false]) {
       const session = start()

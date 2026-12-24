@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -36,6 +36,7 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     await rm(root, { recursive: true, force: true, maxRetries: 3 })
   })
   await machines(true)
+  await writeFile(join(root, 'hold'), '')
   // Never the program that is installed on this PC.
   assert.equal((await binaries('local')).get(agent), join(root, 'bin', agent))
   const { owner, project, base, p, origin } = await live(t, [
@@ -97,6 +98,23 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     throw Error('never happened')
   }
 
+  await t.test('what is said before it is ready reaches it with the next words', async () => {
+    const said = []
+    for (const step of [
+      ['say', '하나'],
+      ['say', '둘'],
+      ['whole', '']
+    ] as [string, unknown][]) {
+      said.push(ask([step]))
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    assert.deepEqual([(await said[0]).text, (await said[1]).text], ['…', '…'])
+    await rm(join(root, 'hold'))
+    const { whole } = JSON.parse((await said[2]).text)
+    // Once what it has to know, and every word in its order.
+    assert.equal(whole.split('Project: ').length, 2)
+    assert.match(whole, /Project: [^]*User: .*하나[^]*went on talking[^]*User: .*둘[^]*User: .*whole/)
+  })
   await t.test('small talk', async () => {
     assert.equal((await ask([['say', '안녕하세요.']])).text, '안녕하세요.')
   })

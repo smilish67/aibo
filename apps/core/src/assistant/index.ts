@@ -169,9 +169,8 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       const kept = own && (await reading.valid()) ? own : undefined
       if (kept) {
         resolved = kept.answer
-        // On a server an answer to which something private was read is for the one who asked, and
-        // not for its files.
-        restricted = !!data.news?.secret || (!embedded() && (await reading.destination()) !== undefined)
+        // On a server what rests on something private is for the one who asked, and not for its files.
+        restricted = !!data.news?.secret || !!kept.secret
       } else if (own) {
         companion!.clear(sid)
         restricted = true
@@ -286,8 +285,9 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       void work.then(
         (result) => {
           shown?.end(result)
-          // What the app itself brought up has a notification of its own.
-          if (shown && !d.news && result.text)
+          // What the app itself brought up has a notification of its own, and an answer that never
+          // began is part of the next one.
+          if (shown && !d.news && /[\p{L}\p{N}]/u.test(result.text))
             void write(a, 'aibo/' + d.projectId, 'turn-' + sid, result.text)
         },
         (error) =>

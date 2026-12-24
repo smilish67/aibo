@@ -20,9 +20,11 @@ export * from './way.ts'
 
 export const ways: Record<AgentKind, Way> = { agy, codex, endpoint }
 
+/** `unsent`: it was called off before the agent got to hear any of it. */
+type Ended = 'done' | 'cancelled' | 'unsent'
 type Turn = {
   events: AgentEvents
-  resolve: (reason: 'done' | 'cancelled') => void
+  resolve: (reason: Ended) => void
   reject: (error: Error) => void
   running: Set<string>
   asked: Set<string>
@@ -60,6 +62,17 @@ export function createAgentSession(options: AgentOptions) {
     timer = setTimeout(() => (turn ? stop(Error('agent_timeout')) : close()), limit)
     timer.unref()
   }
+  /** Somebody is asked, by the agent or by a tool the app lends it. They may take their time. */
+  async function during<T>(answer: Promise<T>) {
+    asking++
+    watch()
+    try {
+      return await answer
+    } finally {
+      asking--
+      watch()
+    }
+  }
 
   const connection = ways[options.agent].connect(options, {
     signal: lifetime.signal,
@@ -79,12 +92,7 @@ export function createAgentSession(options: AgentOptions) {
     async permission(step, request) {
       if (!turn) return false
       turn.asked.add(step)
-      asking++
-      watch()
-      const allowed = await turn.events.permission(request).catch(() => false)
-      asking--
-      watch()
-      return allowed
+      return during(turn.events.permission(request)).catch(() => false)
     },
     usage: (value) => (usage = value)
   })
@@ -114,7 +122,7 @@ export function createAgentSession(options: AgentOptions) {
   async function prompt(input: string, events: AgentEvents, files: AgentFile[] = []) {
     if (turn) throw Error('agent_busy')
     if (Buffer.byteLength(input) > 256 * 1024) throw Error('input_too_large')
-    const result = new Promise<'done' | 'cancelled'>((resolve, reject) => {
+    const result = new Promise<Ended>((resolve, reject) => {
       turn = { events, resolve, reject, running: new Set(), asked: new Set() }
     })
     const current = turn!
@@ -146,7 +154,7 @@ export function createAgentSession(options: AgentOptions) {
     const current = turn
     if (!started) {
       turn = undefined
-      return current.resolve('cancelled')
+      return current.resolve('unsent')
     }
     connection.cancel()
     setTimeout(() => {
@@ -158,6 +166,7 @@ export function createAgentSession(options: AgentOptions) {
     ready,
     prompt,
     interrupt,
+    during,
     close,
     get usage() {
       return usage

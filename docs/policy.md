@@ -46,7 +46,7 @@ Each line is a decision that can be tested. When the code does something else, t
 
 ## L · Long work
 
-- **L1** While something runs, the person can go on talking. The last word of the person counts.
+- **L1** While something runs, the person can go on talking. The last word of the person counts. What Aibo hadn't heard yet by then comes along with it.
 - **L2** A stop ends everything the request started, within a few seconds, and says what is left behind.
 - **L3** Beside the person, waiting for them never runs out. In a channel it does (A2). Work without a sign of life ends after three minutes, a running tool twenty minutes after it was last heard of.
 - **L4** After a restart nothing is shown as running that isn't. Results are kept, and nothing is done a second time.

@@ -148,6 +148,24 @@ test('[T3] what is private is read only where that is always allowed, and kept n
     assert.doesNotMatch(await readFile(join(parentPath, name), 'utf8'), /1억/, name)
 })
 
+test('[T3] what it tells out of a private room others get to see only after a yes', async (t) => {
+  const { set, over, news, policy, room, member, path, owner, ask } = await server(t, at('2026-12-24', '09:39')) // prettier-ignore
+  await (await room('인사', 'private')).send('지은 님 연봉은 1억이에요.')
+  await room('모두', 'public')
+  await member()
+  await policy('channel', 'allow')
+  const id = await set([['read', { things: ['인사'] }]])
+  await owner.api(path + '/' + id + '/run', 'POST', {}, 202)
+  await over(id)
+  await news()
+  const send: Step = ['send_message', { channel: '모두', text: '지은 님 연봉은 1억' }]
+  const { asks } = await ask([send], { said: '올려 줘', reply: 'no' })
+  assert.deepEqual(
+    asks.map((one) => one.detail),
+    ['지은 님 연봉은 1억']
+  )
+})
+
 test('[T4] each turn is taken by one Core only', async (t) => {
   const { ctx, db, set, owner, w } = await server(t, at('2026-12-24', '09:39'))
   const id = await set([['say', '네.']])

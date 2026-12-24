@@ -103,7 +103,7 @@ Without a usable model Aibo says so and leads you to the settings. When the allo
 
 ## What is kept
 
-- The recent talk of this account, device and work area, up to 100 entries. An answer for which something private was read is kept there without its words when the workspace is shared, and not in files.
+- The recent talk of this account, device and work area, up to 100 entries. In a shared workspace an answer is kept there without its words when something private was read for it, and as long as Aibo has that in mind.
 - An answer too long to listen to becomes a page on the canvas, and Aibo says the main point.
 - What you said about how you want things, and what was settled with its reason, goes into [Arcadia](../arcadia.md) together with your words. What Aibo only concludes from what you change and throw away stays a guess until it showed three times.
 - Under an answer there are buttons for what was made or changed and for what the answer calls by name. They come from what was really saved, not from what the model wrote.

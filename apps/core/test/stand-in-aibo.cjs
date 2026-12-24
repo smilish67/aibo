@@ -1,6 +1,8 @@
 // A stand-in for the agent program that plays both Aibo and its researchers. What
 // Aibo does is written in the message of the user, as a list of steps. How that is
 // said on the wire is AGY's way, or Codex's when started as `codex app-server`.
+const { existsSync } = require('node:fs')
+const { join } = require('node:path')
 const wire = require(process.argv[2] === 'app-server' ? './stand-in-codex.cjs' : './stand-in-agy.cjs')
 let last
 const say = (text) => wire.say((last = text))
@@ -106,6 +108,8 @@ async function aibo(text) {
       say(JSON.stringify({ papers: /^Files you were given[^]*?(?=\n\nUser: )/m.exec(text)?.[0] ?? '' }))
     // Everything the app said before the state of things.
     else if (name === 'told') say(JSON.stringify(text.split('Now: ')[0]))
+    // All that came with this request.
+    else if (name === 'whole') say(JSON.stringify({ whole: text }))
     // What it could use here.
     else if (name === 'tools')
       say(JSON.stringify({ tools: (await call('tools/list')).tools.map((t) => t.name) }))
@@ -141,10 +145,16 @@ async function researcher(text) {
   await sleep(direction.includes('느린') ? 2500 : 300)
   say('**' + direction + '**는 ' + allowed + '. [근거](https://one.example/' + direction.length + ')')
 }
-wire.serve(async (request) => {
-  turn = request
-  tools = request.tools
-  shown = request.shown
-  const { text } = request
-  await (tools ? aibo(text) : researcher(text))
-})
+/** A test can have it take its time before it is ready. */
+const held = () => existsSync(join(process.env.HOME ?? '.', 'hold'))
+async function begin() {
+  while (held()) await sleep(20)
+  wire.serve(async (request) => {
+    turn = request
+    tools = request.tools
+    shown = request.shown
+    const { text } = request
+    await (tools ? aibo(text) : researcher(text))
+  })
+}
+void begin()

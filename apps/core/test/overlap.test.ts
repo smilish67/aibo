@@ -111,7 +111,8 @@ test(
     const retry = ask('기다려', id)
     const second = await ask(writes('새 항목'))
     const stopped = await first
-    assert.equal(stopped.text, '멈췄어요.')
+    // It had not said a word yet, and the next answer is for both.
+    assert.equal(stopped.text, '…')
     assert.deepEqual(await retry, stopped)
     assert.equal(asked.filter((body) => said(body).endsWith('User: 기다려')).length, 1)
     assert.equal((await owner.api(project + '/issues')).length, 1)
@@ -131,3 +132,27 @@ test(
     assert.deepEqual(await owner.api(project + '/conversation'), [])
   }
 )
+
+test('L1: nothing gets lost when one sentence follows the other', { timeout: 30000 }, async (t) => {
+  const begun = gate()
+  const { asked } = await standIn(t, {
+    answer: async (body) => {
+      if (!said(body).endsWith('User: 하나')) return { text: '네.' }
+      begun.open()
+      await new Promise(() => {})
+    }
+  })
+  const { project, p, owner } = await live(t, [installWork, installDesk, installAssistant])
+  const ask = (prompt: string) =>
+    owner.api(project + '/instructions', 'POST', { id: randomUUID(), projectId: p, prompt })
+  const first = ask('하나')
+  await begun.wait
+  await Promise.all([first, ask('둘'), ask('셋'), ask('넷')])
+  const heard = asked
+    .at(-1)!
+    .messages.flatMap(({ role, content }) => (role === 'user' ? [content!] : []))
+    .join('\n')
+  for (const words of ['하나', '둘', '셋', '넷']) assert.match(heard, new RegExp('User: ' + words))
+  // In the order in which they were said.
+  assert.match(heard, /하나[^]*둘[^]*셋[^]*넷/)
+})

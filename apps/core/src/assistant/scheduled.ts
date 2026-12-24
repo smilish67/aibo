@@ -31,6 +31,7 @@ import { embedded } from '../desktop/host.ts'
 import { inLanguage } from '../language.ts'
 import { digest } from '../security/identity.ts'
 import type { Answer } from './answer.ts'
+import type { Source } from './confided.ts'
 import type { Live } from './live.ts'
 import { conversationKey, type Feedback } from './progress.ts'
 import type { installReadAccess, ReadSession } from './read-access.ts'
@@ -85,7 +86,7 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
   const running = new Map<string, AbortController>()
   const telling = new Set<string>()
   /** What rests on something private is not kept in the files of a server, only until it is said. */
-  const unsaid = new Map<string, string>()
+  const unsaid = new Map<string, { text: string; secret: Source[] }>()
   const gone = new Map<string, Scheduled>()
   const waiting: (() => Promise<void>)[] = []
   // On a PC the person works at the same time.
@@ -165,8 +166,7 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
           text: tr('What I may read was changed while I was at work, so I left the answer out.'),
           failed: true
         }
-      const secret = !embedded() && (await reading.destination()) !== undefined
-      if (secret) unsaid.set(one.id, own.answer.text)
+      if (own.secret) unsaid.set(one.id, { text: own.answer.text, secret: own.secret })
       return { ...own.answer, made: own.made }
     } catch (error) {
       if (signal.aborted) return { text: tr('Stopped.'), failed: true, told: true }
@@ -331,7 +331,8 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
       const list = (await scheduledBy(ctx, a)).filter((one) => unheard(one) && !telling.has(one.id))
       if (!list.length) return
       for (const { id } of list) telling.add(id)
-      const words = (one: Scheduled) => unsaid.get(one.id) || one.last!.text
+      const words = (one: Scheduled) => unsaid.get(one.id)?.text || one.last!.text
+      const secret = list.flatMap(({ id }) => unsaid.get(id) ?? [])
       const projects = await db.rows<{ id: string; name: string }>(
         sql`SELECT id,name FROM projects WHERE workspace_id=${a.workspaceId}`
       )
@@ -358,7 +359,7 @@ export function installScheduled(ctx: Context, { companion, readSession, playbac
         text,
         links,
         plain,
-        ...(list.some(({ id }) => unsaid.has(id)) ? { secret: true as const } : {}),
+        ...(secret.length ? { secret: secret.flatMap((one) => one.secret) } : {}),
         async over(told) {
           for (const one of list) {
             telling.delete(one.id)
