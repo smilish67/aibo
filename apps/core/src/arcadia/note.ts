@@ -191,6 +191,11 @@ export function brief(m: Memory) {
   const text = Array.from(line(m.body)).slice(0, 160).join('')
   return `- [${names[m.kind]}${m.guess ? ', a guess' : ''}] ${m.title}${m.when ? ` (${m.when})` : ''}: ${text}`
 }
+/** One memory as it goes along with something that is made, under a name to say afterwards which. */
+export function labelled(m: Memory, label: string) {
+  const text = Array.from(line(m.body)).slice(0, 300).join('')
+  return `[${label}${m.guess ? ', a guess' : ''}] ${m.title}${m.when ? ` (${m.when})` : ''}: ${text}`
+}
 /** What stands in front of Aibo when a conversation begins: in full as far as there is room, and the
  * rest by title, so that it knows what there is to look up. */
 export function inFront(rows: Memory[], room = 6000) {

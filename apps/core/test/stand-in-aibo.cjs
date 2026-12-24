@@ -140,6 +140,8 @@ async function play(steps, text) {
     else if (name === 'told') say(JSON.stringify(text.split('Now: ')[0]))
     // All that came with this request.
     else if (name === 'whole') say(JSON.stringify({ whole: text }))
+    // The same, put into a file for a test to read, where it is too long to be said.
+    else if (name === 'copy') require('node:fs').writeFileSync(value, text)
     // What it could use here.
     else if (name === 'tools')
       say(JSON.stringify({ tools: (await call('tools/list')).tools.map((t) => t.name) }))
@@ -212,6 +214,7 @@ async function researcher(text) {
         Array.from({ length: 200 }, (_, i) => `| 서비스 ${i + 1} | ${i + 1}달러 |`).join('\n') +
         '\n\n```sh\n# 제목이 아니에요\n```\n\n## 남은 것\n\n없어요.'
     )
+  if (direction === '들은 것') return say(text)
   if (direction === '누구') return say('저는 ' + wire.model() + '이에요.')
   const allowed = await wire.run('s2', 'rm -rf /')
   await sleep(direction.includes('느린') ? 2500 : 300)

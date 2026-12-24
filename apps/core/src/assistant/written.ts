@@ -10,11 +10,13 @@ type Reader = {
   end: (whole: boolean) => void
   /** What stands around it. */
   said: (text: string) => void
+  /** The names of what shaped it. They are for the app, and nobody hears or sees them. */
+  by?: (names: string) => void
 }
 
-const start = /<(document|view|sketch)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*>/
+const start = /<(document|view|sketch|by)((?:\s+[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*>/
 const papers = ['<document', '<view']
-const marks = [...papers, '<sketch']
+const marks = [...papers, '<sketch', '<by>']
 
 /** How much at the end of a text may be the beginning of a mark. */
 function tail(text: string, mark: string) {
@@ -31,7 +33,7 @@ const attribute = (all: string, name: string) =>
 /** Tells what is written from what is said, while both arrive in pieces. */
 export function written(on: Reader) {
   let buffer = ''
-  let inside: Paper['kind'] | undefined
+  let inside: Paper['kind'] | 'by' | undefined
   /** Nothing of the paper itself has come yet. */
   let blank = false
   function pass(to: (text: string) => void, length: number) {
@@ -40,6 +42,14 @@ export function written(on: Reader) {
   }
   function read() {
     for (;;) {
+      if (inside === 'by') {
+        const at = buffer.indexOf('</by>')
+        if (at < 0) return
+        on.by?.(buffer.slice(0, at))
+        buffer = buffer.slice(at + '</by>'.length)
+        inside = undefined
+        continue
+      }
       if (inside) {
         if (blank) buffer = buffer.trimStart()
         blank &&= !buffer
@@ -62,7 +72,8 @@ export function written(on: Reader) {
       if (found) {
         pass(on.said, found.index)
         buffer = buffer.slice(found[0].length)
-        inside = found[1] as Paper['kind']
+        inside = found[1] as Paper['kind'] | 'by'
+        if (inside === 'by') continue
         blank = true
         const width = Number(attribute(found[2], 'width'))
         on.begin({
@@ -89,6 +100,7 @@ export function written(on: Reader) {
       const left = buffer
       buffer = ''
       if (!inside) return left && on.said(left)
+      if (inside === 'by') return void (inside = undefined)
       if (left) on.more(left)
       inside = undefined
       on.end(false)

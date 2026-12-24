@@ -9,15 +9,23 @@ import { UsageLimit } from '../agents/way.ts'
 import { localDay, localTime } from '../apps/clock.ts'
 import { embedded, operator } from '../desktop/host.ts'
 import { loadSkills } from '../assistant/skills.ts'
+import { tellMemory, wentAlong } from './along.ts'
 import { deeds } from './deeds.ts'
 import { dream } from './dream.ts'
 import { strength } from './journal.ts'
-import { enough, leadsTo, pageOf, PageTitle } from './note.ts'
+import { enough, leadsTo, pageOf, PageTitle, type Memory } from './note.ts'
 import { moveIn } from './older.ts'
 import type { Dream } from './report.ts'
 import { memoryOf } from './vault.ts'
 
 const base = '/api/workspaces/:workspaceId/arcadia/vault'
+/** A memory as the screens list it. In how many different things it showed: a guess counts from
+ * `enough` on. */
+const listed = ({ file: _, ...m }: Memory) => ({
+  ...m,
+  times: strength(m.seen),
+  ...(m.guess ? { enough } : {})
+})
 const title = PageTitle
 const minute = 60_000
 /** Reading some days takes a model minutes, and nobody is waiting for it. */
@@ -76,14 +84,7 @@ export function installNights(ctx: Context) {
       includeToday
     })
   }
-  /** What is remembered or asked has changed, on whichever device. */
-  const tell = (a: Actor, date = localDay(new Date())) =>
-    void ctx.security
-      .publish(
-        { workspaceId: a.workspaceId, userId: a.user.id },
-        { type: 'arcadia:question', questionId: 'dream-' + date }
-      )
-      .catch(() => {})
+  const tell = (a: Actor, date?: string) => tellMemory(ctx, a, date)
   function sleep(a: Actor, includeToday: boolean) {
     const key = nameOf(a)
     const now = running.get(key)
@@ -91,6 +92,7 @@ export function installNights(ctx: Context) {
     const job = (async () => {
       if (!(await claim(a))) return
       try {
+        await wentAlong(ctx, a).sweep()
         return await tidyUp(a, includeToday)
       } finally {
         await giveBack(a)
@@ -164,13 +166,7 @@ export function installNights(ctx: Context) {
     ])
     const target = leadsTo(memories)
     return {
-      // In how many different things it showed. A guess counts from `enough` on.
-      memories: memories.map(({ file: _, ...m }) => ({
-        ...m,
-        links: m.links.map(target),
-        times: strength(m.seen),
-        ...(m.guess ? { enough } : {})
-      })),
+      memories: memories.map((m) => ({ ...listed(m), links: m.links.map(target) })),
       // The whole page of before is only there to be put back.
       dreams: dreams
         .reverse()
@@ -180,6 +176,26 @@ export function installNights(ctx: Context) {
       dreaming,
       ...(resting > Date.now() ? { resting: new Date(resting).toISOString() } : {})
     }
+  })
+  app.get(base + '/along', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const a = await auth(req)
+    const { project } = z.object({ project: Id.optional() }).parse(req.query)
+    return wentAlong(ctx, a).counts(project)
+  })
+  app.get(base + '/along/:id', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const a = await auth(req)
+    const { id } = z.object({ workspaceId: Id, id: Id }).parse(req.params)
+    const found = (await wentAlong(ctx, a).of(id)) ?? fail(404, 'not_found')
+    return { ...found, memories: found.memories.map(listed) }
+  })
+  app.post(base + '/along/corrected', async (req) => {
+    const a = await auth(req)
+    const { id } = z.strictObject({ id: Id, right: z.literal(false) }).parse(req.body)
+    if (!(await deeds(ctx, a).disown(id))) fail(404, 'not_found')
+    tell(a)
+    return {}
   })
   app.get(base + '/where', async (req) => {
     const notes = memory(await auth(req))

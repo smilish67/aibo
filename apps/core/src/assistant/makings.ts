@@ -68,6 +68,8 @@ export type Makings = {
 export type Desk = {
   title: string
   kind: Kind
+  /** What the person said that wanted it. */
+  words: string
   /** The id for the first thing that is laid down, as long as nothing lies there. */
   vacant: () => string | undefined
   /** Everything that is done for one request is taken back together. */
@@ -269,6 +271,7 @@ export function installMakings(ctx: Context, parts: Parts) {
     const making: Desk = {
       title: job.title,
       kind: job.kind,
+      words: input.text,
       vacant: () => (job.card ? undefined : job.id),
       undoable: job.undoable,
       write: {

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Id } from '@aibo/protocol'
 import { tr } from '@aibo/words'
+import { goesAlong, wentAlong, type Told } from '../arcadia/along.ts'
 import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { getTabs } from '../desk/tabs.ts'
@@ -118,9 +119,10 @@ const gitFirst = (kind: string) =>
     : ' Or ask the user whether you may set up Git there.'
 
 /** The task as Aibo wrote it, with what only the app knows about the place. */
-const brief = (task: string) => (copy?: Made) =>
+const brief = (task: string, along?: string) => (copy?: Made) =>
   [
     task,
+    along,
     copy &&
       `You work in a copy of the project that is yours alone: ${copy.folder}, on the branch ${copy.branch}. Others may be at work in the project at the same time. Commit here what belongs to your work, and leave nothing uncommitted in the end. Do not push and do not switch branches. Your work is brought into the project when it is ready.`,
     copy?.missing.length &&
@@ -280,10 +282,17 @@ export async function useSessions(ctx: Context, run: Running, call: SessionCall)
       projectId: p,
       label: tr('Start a session')
     })
+    const told: Told = { memories: [], corrected: [] }
+    const along = await goesAlong(ctx, a, p, {
+      kind: 'code',
+      words: [run.input.text, title, task],
+      skills: [],
+      told
+    })
     let s: Awaited<ReturnType<typeof work.start>>
     try {
       const from = called && { id: run.input.id, room: called.room }
-      const order = { ...hired, title, issue, from, ownCopy: own_copy, task: brief(task) }
+      const order = { ...hired, title, issue, from, ownCopy: own_copy, task: brief(task, along) }
       s = await work.start(a, p, order)
     } catch (error) {
       if (!(error instanceof Obstacle)) throw error
@@ -291,6 +300,10 @@ export async function useSessions(ctx: Context, run: Running, call: SessionCall)
       return refused(obstacles[error.code](error, 'in') + (git ? gitFirst(area.kind) : ''))
     }
     run.sessions.push(s.id)
+    if (along)
+      await wentAlong(ctx, a)
+        .keep(s.id, { project: p, handed: true, ...told })
+        .catch(() => ctx.app.log.warn({ worker: 'arcadia' }, 'What went along was not kept'))
     const beside = awake.filter((o) => o.projectId === p && o.areaId === s.areaId && !o.copy && !s.copy)
     return {
       status: 'result',

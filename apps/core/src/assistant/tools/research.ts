@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Label } from '@aibo/protocol'
 import { word } from '@aibo/words'
+import { goesAlong } from '../../arcadia/along.ts'
 import { AgentName, engineOf } from '../../agents/choice.ts'
 import type { Engine } from '../../agents/session.ts'
 import type { Context } from '../../contract.ts'
@@ -163,6 +164,12 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
         await undoCreation(ctx, run, page.id)
       }
       const link = { kind: 'document' as const, projectId: p, id: page.id, label: page.title }
+      const tastes = await goesAlong(ctx, a, p, {
+        kind: 'research',
+        words: [input.text, args.question, ...args.directions.map((d) => d.title + ' ' + d.look_for)],
+        skills: ['research'],
+        told: { memories: [], corrected: [] }
+      })
       const job = await researches.begin({
         a,
         p,
@@ -172,6 +179,7 @@ export const researchTools = ({ ctx, looking, researches, describe }: Shared) =>
         directions: args.directions,
         under: args.under,
         context: args.context ?? '',
+        tastes,
         earlier,
         describe
       })

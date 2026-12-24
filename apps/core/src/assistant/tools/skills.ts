@@ -12,10 +12,12 @@ export async function lesson(
   { ctx }: Shared,
   run: Running,
   skill: Skill,
-  definitions: Definitions
+  definitions: Definitions,
+  /** Not for whoever makes something: what was learned goes along with its task (arcadia/along.ts). */
+  taught = false
 ): Promise<string> {
   run.skills.add(skill.name)
-  const standing = run.a.among ? [] : await memoryOf(ctx, run.a).standing(run.p || undefined)
+  const standing = !taught || run.a.among ? [] : await memoryOf(ctx, run.a).standing(run.p || undefined)
   const learned = standing
     .filter((m) => m.skill === skill.name)
     .slice(0, 12)
@@ -45,7 +47,8 @@ export const skillTools = (shared: Shared, skills: Map<string, Skill>, definitio
     async run(run, { name, reference }) {
       const skill = skills.get(name.toLowerCase())
       if (!skill) return refused('There is no such skill. There are: ' + [...skills.keys()].join(', '))
-      if (!reference) return { status: 'result', text: await lesson(shared, run, skill, definitions) }
+      if (!reference)
+        return { status: 'result', text: await lesson(shared, run, skill, definitions, true) }
       const text = skill.references[reference.replace(/^references\/|\.md$/g, '')]
       return text
         ? { status: 'result', text }
