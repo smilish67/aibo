@@ -21,6 +21,7 @@ test('[R2] nothing is asked before a message that calls Aibo leaves a private ch
   assert.equal(sent.request().postDataJSON().contentMd, '@아이보 정리해 줘')
   assert.equal(sent.request().postDataJSON().reading, undefined)
   await expect(input).toHaveValue('')
-  await expect(page.getByRole('group', { name: /필요한 만큼 .+에 보낼까요/ })).toHaveCount(0)
   await expect(page.locator('.aw-conversation article').filter({ hasText: '정리해 줘' })).toHaveCount(1)
+  // The question comes to whoever called, once the message is there (A1).
+  await expect(page.getByRole('group', { name: /필요한 만큼 .+에 보낼까요/ })).toHaveCount(1)
 })
