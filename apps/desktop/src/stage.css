@@ -120,7 +120,7 @@
       background: none;
       pointer-events: none;
     }
-    & > .st :is(button, .st-bar, .st-subtitle, .st-ask, .st-fault, .st-refs, .d-read-prompt),
+    & > .st :is(button, .st-bar, .st-subtitle, .st-ask, .st-fault, .st-making, .st-refs, .d-read-prompt),
     & > .st :is(.st-sheet, .st-history),
     & > .st[data-carry] .st-figure {
       pointer-events: auto;
@@ -314,6 +314,83 @@
 }
 .st-working small {
   font-variant-numeric: tabular-nums;
+}
+/* What is made where nobody is looking. It floats like the other small things beside her. */
+.st-making,
+.st-more {
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.st-making {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: 260px;
+  max-width: 100%;
+  padding: 3px 4px 3px 12px;
+}
+.st-more {
+  padding: 2px 12px;
+  color: var(--soft);
+}
+.desktop .st-making button {
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+}
+.desktop .st-making button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 9px;
+  text-align: left;
+}
+.desktop .st-making button:first-child:disabled {
+  opacity: 1;
+}
+.desktop .st-making button:first-child:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+.desktop .st-making button + button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  color: var(--soft);
+}
+.st-making span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 17px;
+}
+.st-making strong {
+  font-weight: 600;
+}
+.st-making small {
+  font-size: 11.5px;
+  color: var(--soft);
+}
+.st-making i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.st-making:is([data-state='waiting'], [data-state='working']) i {
+  background: var(--aibo);
+  animation: st-breathe 1.5s ease-in-out infinite;
+}
+.st-making svg {
+  width: 15px;
+  height: 15px;
 }
 .st-doing {
   display: flex;
@@ -796,6 +873,7 @@
 @media (prefers-reduced-motion: reduce) {
   .st *,
   .st-working svg,
+  .st-making i,
   .st-spin {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
