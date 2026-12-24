@@ -1,8 +1,6 @@
 .pc-project,
 .pc-areas,
 .pc-area,
-.pc-pair,
-.pc-pair label,
 .pc-options,
 .pc-location,
 .pc-settings {
@@ -164,34 +162,13 @@
     min-width: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    padding: 20px 22px 0;
+    padding: 20px 22px;
   }
   > .d-stack {
     gap: 22px;
   }
-  /* What was changed can be kept from any height of the page. */
-  .d-foot {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 14px;
-    margin: auto -22px 0;
-    padding: 12px 22px;
-    border-top: 1px solid var(--line);
-    background: var(--raised);
-  }
-  .d-foot .d-primary {
-    flex: none;
-    min-width: 84px;
-    padding-block: 7px;
-  }
-  > .ph,
-  > .ph-empty {
+  > .ph {
     align-content: start;
-    padding-bottom: 20px;
   }
   > .ph-empty {
     align-content: center;
@@ -265,8 +242,7 @@
     background: var(--fill);
     overflow: hidden;
   }
-  > div:not([role='status']) > * + *,
-  .pc-pair > * + * {
+  > div:not([role='status']) > * + * {
     border-top: 1px solid var(--line);
   }
 }
@@ -306,44 +282,6 @@
     background-color: var(--fill);
     color: var(--ink);
   }
-  .pc-pair {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: stretch;
-    gap: 0;
-  }
-  .pc-pair > * {
-    grid-column: 1 / -1;
-  }
-  .pc-pair:has(.pc-reload) > label:nth-of-type(2) {
-    grid-column: 1;
-  }
-  .pc-pair > .pc-reload {
-    grid-column: 2;
-    height: auto;
-    width: 38px;
-    padding: 0;
-    justify-content: center;
-    border-radius: 0;
-    background: none;
-    color: var(--muted);
-  }
-  .pc-pair > small {
-    padding: 9px 14px;
-    line-height: 1.5;
-    word-break: var(--wrap);
-  }
-  .pc-pair > .pc-brain-check {
-    margin: 0;
-    min-height: 46px;
-    padding: 7px 8px 7px 14px;
-    flex-direction: row-reverse;
-  }
-  .pc-brain-check button {
-    min-height: 30px;
-    border-radius: 9px;
-    background: var(--fill-hover);
-  }
   > div > button .d-end {
     margin-left: auto;
     color: var(--muted);
@@ -371,6 +309,148 @@
 }
 .desktop .pc-group summary::after {
   margin-left: auto;
+}
+/* One row for each agent that was found. The mark keeps its place, so that no name moves. */
+.pc-group > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+
+  h3 {
+    margin: 0;
+    padding-inline: 2px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+.desktop .pc-group .pc-again {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+  background: none;
+  color: var(--muted);
+}
+.desktop .pc-group .pc-again:hover {
+  color: var(--ink);
+}
+.pc-group > div > button {
+  > small {
+    margin-left: auto;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  > .pc-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 18px;
+    margin-left: auto;
+  }
+  > small + .pc-mark {
+    margin-left: 0;
+  }
+  &.pc-gone :is(small, .pc-mark) {
+    color: var(--bad);
+  }
+}
+/* Whether it would answer, and what to do when it would not. */
+.pc-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px 6px 14px;
+  font-size: 13px;
+
+  > svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--bad);
+  }
+  &:not([data-state]) > .st-spin {
+    color: var(--muted);
+  }
+  &[data-state='ready'] > svg {
+    color: var(--ok);
+  }
+  > span {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.45;
+    word-break: var(--wrap);
+  }
+  small {
+    display: block;
+    font-size: 12px;
+    color: var(--soft);
+  }
+}
+.desktop .pc-state button {
+  flex: none;
+  min-height: 30px;
+  border-radius: 9px;
+}
+.desktop .pc-state button:not(.d-primary) {
+  background: var(--fill-hover);
+}
+.pc-command code {
+  font-size: 12.5px;
+}
+/* Nothing was found. What is missing is two steps away, and they stand right here. */
+.pc-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-block: auto;
+  text-align: center;
+
+  > svg {
+    width: 34px;
+    height: 34px;
+    color: var(--soft);
+  }
+  > h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  > p {
+    margin: 0;
+    max-width: 380px;
+    line-height: 1.55;
+    word-break: var(--wrap);
+    text-wrap: balance;
+  }
+  > .pc-group {
+    width: min(420px, 100%);
+    margin-block: 8px 2px;
+  }
+  .pc-group > div > button {
+    min-height: 52px;
+
+    > small {
+      margin-left: 0;
+    }
+  }
+  .d-end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  > small {
+    font-size: 12.5px;
+    color: var(--soft);
+  }
 }
 .pc-group details > :not(summary) {
   padding: 2px 14px 14px;
@@ -413,45 +493,6 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-}
-.pc-pair {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.pc-pair label {
-  flex: 1 1 118px;
-}
-.pc-pair label + label {
-  flex: 1.45 1 156px;
-}
-.pc-pair .pc-reload {
-  height: 36px;
-}
-.pc-pair small {
-  width: 100%;
-}
-.pc-pair :is(select, input) {
-  width: 100%;
-  height: 36px;
-}
-.pc-brain-check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  margin-top: 3px;
-}
-.pc-brain-check button {
-  flex: none;
-}
-.pc-brain-check small {
-  flex: 1;
-  font-size: 12px;
-  line-height: 1.5;
-  word-break: var(--wrap);
-  overflow-wrap: anywhere;
 }
 .pc-settings label > input[type='range'] {
   padding: 0;
@@ -500,7 +541,7 @@
     margin: 0 0 0 auto;
   }
   .pc-settings > :not(.pc-cats) {
-    padding: 16px 14px 0;
+    padding: 16px 14px;
   }
 }
 

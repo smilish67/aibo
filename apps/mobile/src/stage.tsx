@@ -321,7 +321,7 @@ export function Words({
   const problem = voice.ears.problem
   const reasons: Record<string, string> = {
     lost: tr('Got no answer.'),
-    companion_unavailable: tr("Connect Aibo's brain on the PC first.")
+    companion_unavailable: tr('Connect an agent on the PC first.')
   }
   const fault = unsent
     ? network === 'online' && talk.linked

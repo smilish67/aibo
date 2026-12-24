@@ -102,7 +102,7 @@ export function useTalk(props: ShellProps, slot: string, on: On) {
       const event = progressFrame(raw)
       const { mine, id = '' } = now.current ?? {}
       if (event.type === 'speak') {
-        if (mine && !event.late && projectId)
+        if (mine && !event.quiet && projectId)
           deliverSpeech(
             client,
             workspace.id,

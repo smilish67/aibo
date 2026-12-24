@@ -16,7 +16,8 @@ export function plain(value: string) {
     .replace(/[ \t]+/g, ' ')
     .trim()
 }
-const limit = 340
+/** As long as one line may be, for the voice and as a subtitle. */
+export const limit = 340
 function pieces(text: string): string[] {
   if (text.length <= limit) return [text]
   const cut = Math.max(

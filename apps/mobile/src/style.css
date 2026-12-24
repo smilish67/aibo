@@ -2145,6 +2145,20 @@ details:not([open]) > summary svg {
   flex: 1;
   height: 54px;
 }
+.rows label:has(select) span {
+  flex: none;
+}
+.rows select {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  text-align: right;
+  text-align-last: right;
+  text-overflow: ellipsis;
+}
 .rows form .main {
   min-height: 40px;
   margin-right: -6px;

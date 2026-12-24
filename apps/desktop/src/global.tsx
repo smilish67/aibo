@@ -11,7 +11,8 @@ import {
   RefreshCw,
   ShieldCheck
 } from 'lucide-react'
-import { usePC, VoiceSetup } from './machine'
+import { VoiceSetup } from './machine'
+import { usePC } from './pc'
 import { CharacterStudio, RequestError, post } from '@aibo/client'
 import { ChannelsView, IssuesView, WebLink } from '@aibo/work-ui'
 import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
@@ -227,6 +228,11 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
           pickModelFolder={
             localReview && pc.status && window.aiboPC
               ? () => window.aiboPC!.pickDirectory('model')
+              : undefined
+          }
+          openPage={
+            localReview && window.aiboPC?.openPage
+              ? (page) => void window.aiboPC!.openPage!(page)
               : undefined
           }
           client={h.client}

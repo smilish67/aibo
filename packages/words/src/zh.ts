@@ -35,7 +35,6 @@ export const zh: Words = {
   '“Always” is remembered. You can change it in the model settings.':
     '选择“始终”会被记住，可在模型设置中更改。',
   '[hidden]': '[已隐藏]',
-  "{agentLabel} · check that it's installed": '{agentLabel} · 需要确认安装',
   '{count} {count/document links/documents link} here': '指向此处的文档 {count}',
   '{count} {count/file is/files are} in the project now.': '现在已有 {count} 个文件进入项目。',
   '{count} {count/reply/replies}': '{count} 条回复',
@@ -71,13 +70,11 @@ export const zh: Words = {
   '{name} ×{n}': '{n} 个{name}',
   "{name} isn't in this conversation and won't be told. {note}": '{name} 尚未加入，不会收到通知。{note}',
   "{name} wasn't saved": '{name} 保存失败',
-  '{names} · not installed': '{names} · 未安装',
   "{names}'s default": '{names} 默认',
   '{newMessageCount} new {newMessageCount/message/messages}': '{newMessageCount} 条新消息',
   '{note} {value}': '{note}{value}',
   '{note} copy': '{note} 副本',
   '{note} The rest is on the screen.': '{note} 其余内容请看屏幕。',
-  '{note} Type a model ID or load the list again.': '{note}请直接输入模型 ID 或重新加载列表。',
   '{note}, open menu': '{note}，打开菜单',
   '{note}Capital letters and digits, starting with a letter, up to 10':
     '{note}以字母开头的大写字母和数字组合，最多 10 位',
@@ -94,6 +91,8 @@ export const zh: Words = {
   '{source} is from a private conversation. Let others see it too?':
     '{source}来自私密对话。也让其他人看到吗？',
   '{speakers} {speakers/speaker/speakers}': '{speakers} 位说话人',
+  '{strange} {strange/file is/files are} something else. Open the page again and save it.':
+    '有 {strange} 个是其他文件。请重新打开页面并保存。',
   '{target} · until {date}': '{target} · {date} 前有效',
   '{target} · until {date} · it can be entered once, on this device.':
     '{target} · {date} 前有效 · 只能在此设备上输入一次。',
@@ -160,6 +159,8 @@ export const zh: Words = {
   'Add a frame first. Press F and drag over an area.': '请先添加画框。按 F 键并拖出一个区域。',
   'Add a frame to present first.': '请先添加要演示的画框。',
   'Add a link': '添加链接',
+  'Add a Live2D model you are allowed to use, packed as a ZIP for Aibo.':
+    '请把你有权使用的 Live2D 模型打包成 Aibo 用的 ZIP 后添加。',
   'Add a paragraph below': '在下方添加段落',
   'Add a ZIP': '登记 ZIP',
   'Add after': '在后面添加',
@@ -181,14 +182,15 @@ export const zh: Words = {
   'Add sort': '添加排序',
   'Add sub-issue': '添加子事项',
   'Add text': '添加文字',
+  'Add the files that move a character': '添加让角色动起来的文件',
   'Add the same again': '再添加一个',
+  'Add the saved files': '添加已保存的文件',
   'Add to favourites': '收藏',
   'Add to Home Screen': '添加到主屏幕',
   'Add to the board': '添加到白板引用',
   'Add to the page': '插入页面',
   'Add to workspace': '添加到工作区',
   'Add work area': '添加工作空间',
-  'Add your first character': '登记第一个角色',
   'Add: {name}': '添加{name}',
   'Added a new document to the library.': '已将新文档添加到资料。',
   'Added text': '加入的文字',
@@ -201,27 +203,26 @@ export const zh: Words = {
   'Address, tab or document': '查找网址、标签页或文档',
   'Advanced options': '高级选项',
   'After§filter': '晚于',
-  Agent: '智能体',
+  'Agent {name} talks through': '{name}的对话智能体',
+  'Agent Aibo gives longer work to': 'Aibo 交办工作的智能体',
   'Agent for conversation': '对话智能体',
-  'Agent for new sessions': '新开时使用的智能体',
   'Agent for work': '工作智能体',
   Agents: '智能体',
-  'Agents and terminals': '智能体和终端',
-  'Agents found on this PC': '在这台 PC 上找到的智能体',
-  'AGY is connected and the model is available. No answer was asked for.':
-    '已确认 AGY 连接和模型选择，没有请求回答。',
   Aibo: 'Aibo',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '到了时间会自己完成，只在有事要说时才开口。',
   'Aibo is opening': '正在打开 Aibo',
   'Aibo makes a working folder for this project.': 'Aibo 会为此项目创建工作文件夹。',
   'Aibo menu': 'Aibo 菜单',
+  'Aibo needs an agent': 'Aibo 需要一个智能体',
   'Aibo on your PC has to be running.': '需要 PC 上的 Aibo 处于开启状态。',
   'Aibo on your PC shows this number. If it matches, press “Yes, connect”.':
     'PC 上的 Aibo 会显示这个号码。如果一致，请点“好，连接”。',
   'Aibo on your phone, too': '在手机上也有 Aibo',
   'Aibo replies in the thread': 'Aibo 在讨论串中回复',
   'Aibo settings': 'Aibo 设置',
+  'Aibo thinks and works through AGY or Codex. Install one of them and log in. When you come back here, it is connected.':
+    'Aibo 通过 AGY 或 Codex 思考和工作。安装其中一个并登录，回到这里就会自动连接。',
   Alert: '提醒',
   Align: '对齐',
   'Align bottom': '底端对齐',
@@ -246,6 +247,7 @@ export const zh: Words = {
   'Allow this once': '仅允许这次',
   'Allowed.': '已允许。',
   'Already handled, or too late.': '已处理或已超时。',
+  'Already here': '已就绪',
   'Also on your phone, and for what Aibo writes.': '手机上的画面和 Aibo 写的内容也会使用。',
   'Also send to the channel': '同时发送到频道',
   Always: '始终',
@@ -344,6 +346,7 @@ export const zh: Words = {
   'Bring forward': '上移一层',
   'Bring in': '导入',
   'Bring in the work of a session': '合并会话的成果',
+  'Bring in your first character': '迎来你的第一个角色',
   'Bring into the project': '合并到项目',
   'Bring the work of the session “{title}” into the project and settle what is in the way.':
     '把会话“{title}”的工作合并到项目中，并解决遇到的阻碍。',
@@ -369,11 +372,11 @@ export const zh: Words = {
   "Can take dictation · speaking isn't ready": '可听写 · 语音合成尚未就绪',
   "Can't add the file.": '无法添加文件。',
   "Can't bring in the file.": '无法导入文件。',
-  "Can't connect to {names}. Check where it runs and the network.":
-    '无法连接 {names}，请检查运行位置和网络。',
   "Can't convert the document.": '无法转换文档。',
   "Can't copy the model. Choose a real folder without links.":
     '无法复制模型，请选择不含链接的真实文件夹。',
+  "Can't find {name} any more.": '找不到 {name} 了。',
+  "Can't find it in {place}": '在 {place} 中找不到',
   "Can't find it.": '找不到。',
   "Can't find the document.": '找不到文档。',
   "Can't find the item or the service.": '找不到对象或服务。',
@@ -513,10 +516,8 @@ export const zh: Words = {
   'Check the files the model refers to and choose again.': '请检查模型引用的文件后重新选择。',
   'Check the free space on the disk where Aibo is installed.': '请检查 Aibo 所在磁盘的可用空间。',
   'Check the Google settings of the server.': '请检查服务器的 Google 连接设置。',
-  'Check the model and the Live2D runtime': '请检查模型和 Live2D 运行文件',
   'Check the name, the moods and the length of the personality.':
     '请检查名字、各情绪设置和性格描述的长度。',
-  'Check the saved connection': '检查已保存的连接',
   'Check the title': '确认标题',
   'Check the user ID that the other person copied from their account.':
     '请确认对方从其账号复制的用户 ID。',
@@ -533,9 +534,6 @@ export const zh: Words = {
   'Checking the repository…': '正在检查仓库…',
   'Checking who you reply to…': '正在确认…',
   'Checking…': '正在确认…',
-  'Checks only the connection and the model, without sending a question.':
-    '不发送问题，只检查连接和模型。',
-  'Checks only the login, not the model.': '只检查登录，不检查模型。',
   'Chinese yuan': '人民币',
   Choose: '选择',
   'Choose “{words}” in {name}': '在{name}中选择“{words}”',
@@ -547,7 +545,6 @@ export const zh: Words = {
     '请选择用该模型的表情和动作制作的五种情绪 JSON 文件。原有设置已保留。',
   'Choose a member': '选择成员',
   'Choose a model': '模型设置',
-  'Choose a model from the list.': '请从列表中选择要使用的模型。',
   'Choose a model to import': '选择要导入的模型',
   'Choose a project': '选择项目',
   'Choose a project first.': '请先选择项目。',
@@ -562,10 +559,10 @@ export const zh: Words = {
   'Choose files, not a folder.': '请选择文件，而不是文件夹。',
   'Choose model folder': '选择模型文件夹',
   'Choose one or make a new one': '选择或新建',
+  'Choose the folder of a Live2D model you are allowed to use. Aibo copies it and brings it to life.':
+    '选择你有权使用的 Live2D 模型文件夹，Aibo 会复制一份并以那个形象动起来。',
   'Choose the folder of this project on the PC first.': '请先在 PC 上选择此项目的文件夹。',
   'Choose the folder that has a .model3.json file.': '请选择含有 .model3.json 文件的文件夹。',
-  'Choose the folder with the .model3.json file of a model you are allowed to use. Aibo copies the files it needs and sets up the character. The original folder stays as it is.':
-    '请选择你有权使用的模型的 .model3.json 所在文件夹。Aibo 会复制所需文件并创建角色设置，原文件夹保持不变。',
   'Choose the original issue': '选择原事项',
   'Choose the working folder again.': '请重新选择工作文件夹。',
   'Choose what to compare with': '选择对比来源',
@@ -611,7 +608,6 @@ export const zh: Words = {
   'Closed§state': '已关闭',
   Code: '代码',
   'Code block': '代码块',
-  "Codex CLI is logged in. The model wasn't checked.": '已确认 Codex CLI 登录，未检查模型。',
   coffee: '咖啡 coffee',
   Colour: '颜色',
   Colours: '颜色',
@@ -621,7 +617,8 @@ export const zh: Words = {
   Comments: '评论',
   Confirm: '确定',
   'Connect a Google account': '连接 Google 账号',
-  "Connect Aibo's brain on the PC first.": '请先在 PC 上连接 Aibo 的大脑。',
+  'Connect an agent': '连接智能体',
+  'Connect an agent on the PC first.': '请先在电脑上连接智能体。',
   'Connect an agent to talk with': '连接用于对话的智能体',
   'Connect an existing folder or Git repository': '连接已有文件夹或 Git 仓库',
   'Connect another phone': '连接其他手机',
@@ -688,6 +685,7 @@ export const zh: Words = {
   'Copying Markdown…': '正在复制 Markdown…',
   'Copying the link…': '正在复制链接…',
   Corners: '圆角',
+  "Couldn't add the files. Please try again.": '无法添加文件，请重试。',
   "Couldn't bring the conversation back. Loading the current one again.":
     '没能恢复对话记录，正在重新加载当前记录。',
   "Couldn't change it.": '没能更改。',
@@ -700,6 +698,7 @@ export const zh: Words = {
   "Couldn't confirm that the tool may run.": '没能确认该工具的运行权限。',
   "Couldn't confirm your choice. Please choose again.": '没能确认你的选择，请重新选择。',
   "Couldn't connect the Google account.": '没能连接 Google 账户。',
+  "Couldn't connect to {name}. Check the network.": '无法连接 {name}。请检查网络。',
   "Couldn't connect.": '没能连接。',
   "Couldn't copy it.": '没能复制。',
   "Couldn't copy the address": '没能复制地址',
@@ -736,8 +735,6 @@ export const zh: Words = {
   "Couldn't load the linked message.": '没能加载关联的消息。',
   "Couldn't load the messages.": '没能加载消息。',
   "Couldn't load the models.": '没能加载模型。',
-  "Couldn't load the models. Check that {names} is logged in there.":
-    '无法加载模型。请检查是否已在那里登录 {names}。',
   "Couldn't load the picture.": '没能加载图片。',
   "Couldn't load the requests.": '没能加载提交。',
   "Couldn't load the text.": '没能加载正文。',
@@ -781,6 +778,8 @@ export const zh: Words = {
   "Couldn't send it. It is kept and goes out when the connection is back.":
     '没能发出。已保留，重新连接后会发送。',
   "Couldn't send the message.": '没能发送消息。',
+  "Couldn't show the character. Have a look in the character studio.":
+    '无法显示角色，请到角色工坊里查看。',
   "Couldn't turn on the voice. Please try again.": '没能开启声音，请重试。',
   "Couldn't upload it.": '没能上传。',
   "Couldn't upload the file.": '没能上传文件。',
@@ -1010,6 +1009,8 @@ export const zh: Words = {
   'Every hour': '每小时',
   'every hour from {from} to {to}': '{from}到{to}每小时',
   'Every month on day {day}': '每月{day}日',
+  'Every night Aibo keeps what is worth knowing the next day.':
+    '每天夜里，Aibo 会把第二天仍值得记住的内容留下来。',
   'Every weekday at 9, sort out what I have to do that day': '每个工作日早上9点，整理我当天要做的事',
   'Every year on {day}': '每年{day}',
   Everyone: '所有人',
@@ -1026,6 +1027,7 @@ export const zh: Words = {
   File: '文件',
   'File transfer cancelled': '已取消文件传输',
   'Files can be up to {size}.': '文件不能超过 {size}。',
+  'Files that move the character': '让角色动起来的文件',
   'Fill colour': '填充颜色',
   'Fill the screen': '填满屏幕',
   'Filled§count': '非空',
@@ -1087,6 +1089,7 @@ export const zh: Words = {
   'Forwarded a link to the message.': '已转发消息链接。',
   'Forwarding…': '正在转发…',
   Found: '查找结果',
+  'Found {agent}. You can talk with Aibo now.': '找到了 {agent}。现在可以和 Aibo 对话了。',
   'Found no installed voice on this PC.': '在这台 PC 上没找到已安装的声音。',
   'Found no matching model in this folder. Check the .onnx and .onnx.json files.':
     '此文件夹中没有兼容的模型，请检查 .onnx 和 .onnx.json 文件。',
@@ -1105,6 +1108,7 @@ export const zh: Words = {
   'Full screen': '全屏',
   Gantt: '甘特图',
   General: '常规设置',
+  Get: '获取',
   'Get it from the App Store and log in with the same account as this PC.':
     '从 App Store 下载，并用与这台 PC 相同的账号登录。',
   'Get Tailscale': '获取 Tailscale',
@@ -1166,6 +1170,8 @@ export const zh: Words = {
   'heart love': '爱心 heart',
   'Height of {name}': '{name} 高度',
   'hello wave': '打招呼 wave',
+  'Here it is. You can change its name and personality any time.':
+    '角色已就位。名字和性格随时可以修改。',
   hidden: '已隐藏',
   'Hidden content': '隐藏的内容',
   'Hidden from the page': '页面中已隐藏',
@@ -1189,13 +1195,17 @@ export const zh: Words = {
   'How it is used': '目前这样使用',
   'How it was found': '调研过程',
   'How long': '专注时长',
-  'How the character is shown': '角色显示方式',
   'How the document is shown': '文档显示方式',
+  'How to install': '安装方法',
   'How to preview': '预览方式',
   'How to view the canvas': '画布查看方式',
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     '需要在 Tailscale 设置中开启 HTTPS 证书。',
   hundred: '满分 hundred',
+  "I can't answer yet, because no agent is connected. Please connect one first.":
+    '还没有连接智能体，所以我无法回答。请先连接一个。',
+  "I can't work until you log in to my agent. The settings say how.":
+    '需要先登录我使用的智能体，我才能工作。登录方法可以在设置中查看。',
   "I couldn't post my answer, because the conversation has changed since.":
     '这期间对话有了变化，所以没能发布我的回答。',
   "I'll do the rest": '剩下的我来',
@@ -1224,13 +1234,9 @@ export const zh: Words = {
   'input§terminal': '输入',
   'Insert a document card': '插入文档卡片',
   Install: '安装',
-  "Install an agent's CLI where you want it, then press “Look again”.":
-    '请在想用的环境中安装智能体 CLI，然后点“重新查找”。',
   'Install Piper engine': '安装 Piper 引擎',
   'Install Python 3.10–3.13 for Windows (64-bit) in its usual place, then refresh the list.':
     '请将 Windows 版 Python 3.10–3.13（64 位）安装到默认路径后刷新列表。',
-  'Install the {names} CLI where it runs, then look again under “Agents and terminals”.':
-    '请在所选运行位置安装 {names} CLI，然后在“智能体和终端”中重新查找。',
   'Install the Piper engine and a voice file, then choose again.':
     '请安装 Piper 引擎和语音文件后重新选择。',
   'Installed voices': '已安装的语音',
@@ -1270,7 +1276,6 @@ export const zh: Words = {
   'It has a question': '有问题要问你',
   'It has changed or is already in use.': '状态已更改或正在使用中。',
   'It is at the end of the page.': '位于页面末尾。',
-  'It is busy with another request. Try again in a moment.': '正在处理其他请求，请稍后再试。',
   'It is in the trash.': '它在回收站里。',
   'It is on the canvas as well.': '画布上也有。',
   'It is sent once the connection is back.': '连接后会自动发送。',
@@ -1287,6 +1292,8 @@ export const zh: Words = {
   "It was uploaded to the project, but couldn't be linked to the issue.":
     '已上传到项目，但没能关联到事项。',
   "It won't be guessed again.": '不会再这样猜测。',
+  'It works in a tab of its own, where you can watch it and take over.':
+    '它在自己的标签页里工作，你随时可以查看并接手。',
   "It's finished": '已结束',
   Italic: '斜体',
   'Japanese yen': '日元',
@@ -1377,7 +1384,6 @@ export const zh: Words = {
   'Load moods from a file': '加载情绪设置',
   'Load the app again': '重新加载应用',
   'Load the history again': '重新加载记录',
-  'Load the models again': '重新加载模型列表',
   'Load the saved one': '加载已保存的版本',
   Loading: '正在加载',
   'Loading {displayName}': '正在加载 {displayName}',
@@ -1389,8 +1395,6 @@ export const zh: Words = {
   Lock: '锁定',
   'Lock view': '锁定视图',
   'Log in': '登录',
-  'Log in to the {names} CLI where it runs, then check again.':
-    '请在所选运行位置登录 {names} CLI 后重新检查。',
   'Log in with an existing account': '用已有账号登录',
   'Log in with email': '用邮箱登录',
   'Log out': '退出登录',
@@ -1413,7 +1417,6 @@ export const zh: Words = {
   'Looking at what is new': '查看新动态',
   'Looking for agents on this PC.': '正在这台 PC 上查找智能体。',
   'Looking for linked places…': '正在查找关联位置…',
-  'Looking for models.': '正在确认模型。',
   'Looking for speakers.': '正在确认说话人。',
   'Looking for voices on this PC…': '正在查找这台 PC 上的语音…',
   'Looking now': '正在查看',
@@ -1472,10 +1475,9 @@ export const zh: Words = {
   Messages: '消息列表',
   'Mind map': '思维导图',
   Minimum: '最小值',
-  'Model {profile} talks with': '{profile} 的对话模型',
+  Model: '模型',
   'Model for conversation · {agentLabel}': '对话模型 · {agentLabel}',
   'Model of the new character': '新角色的模型',
-  'Model{note}': '模型{note}',
   Module: '模块',
   Mon: '一',
   Month: '月',
@@ -1564,7 +1566,6 @@ export const zh: Words = {
   No: '不用',
   'No {propNames}': '无{propNames}',
   'No access': '没有权限',
-  'No agents installed': '没有已安装的智能体',
   'No answer from the PC.': 'PC 没有响应。',
   'No conversation model is saved.': '没有已保存的对话模型。',
   'No conversations yet': '还没有对话',
@@ -1591,10 +1592,9 @@ export const zh: Words = {
   'No matching issues': '没有匹配的事项',
   'No message matches.': '没有匹配的消息。',
   'No messages yet': '还没有消息',
-  'No model is connected. Choose one in the settings of Aibo.':
-    '没有已连接的模型，请在 Aibo 设置中选择要使用的模型。',
   'No model is connected. Whoever runs the server has to connect one.':
     '没有连接模型。需要由服务器管理员连接一个模型。',
+  'No model yet? Start with an official Live2D sample': '还没有模型？可以先用 Live2D 官方示例',
   'No name yet': '尚未命名',
   'No open issues have a due date.': '没有设置截止日期的未解决事项。',
   'No priority': '无优先级',
@@ -1688,8 +1688,7 @@ export const zh: Words = {
   'Only things in the same project can be linked.': '只能关联同一项目中的内容。',
   'Only this device shows the folder. The members of the conversations stay the same.':
     '此文件夹仅在本设备可见，对话成员保持不变。',
-  'Only what a task you gave {provider} needs is sent. Your choice applies right away.':
-    '只发送交给 {provider} 的事情所需的内容，选择后立即生效。',
+  'Only what a task you gave {provider} needs is sent.': '只发送交给 {provider} 的事情所需的内容。',
   'Only you': '仅自己可见',
   'Only you can see {source} so far. Let others see it too?':
     '目前只有你能看到{source}。也让其他人看到吗？',
@@ -1735,8 +1734,6 @@ export const zh: Words = {
   'Open settings': '打开设置',
   'Open tabs': '已打开的标签页',
   'Open terminal': '打开终端',
-  "Open the character folder in Aibo's settings and put the runtime files into {part} yourself.":
-    '运行文件请在 Aibo 设置中打开角色文件夹，另行放入 {part}。',
   'Open the contents at the side': '在侧边打开目录',
   'Open the folder of {name}': '打开 {name} 的文件夹',
   'Open the full form': '切换到完整表单',
@@ -1766,7 +1763,6 @@ export const zh: Words = {
   'Order on the page': '在页面中的顺序',
   Original: '原文',
   'Originals sent to the model': '发送给模型的原文',
-  'Other ways to install a model': '其他安装模型的方法',
   Others: '其他',
   'Over 32 MB.': '超过 32 MB。',
   'Over 32 MiB': '超过 32 MiB',
@@ -1829,6 +1825,7 @@ export const zh: Words = {
   'Please try again in a moment.': '请稍后再试。',
   'Point the camera at the QR code': '用相机扫描二维码',
   Post: '发布',
+  'Preparing a ZIP or a folder': '准备 ZIP 或文件夹',
   Present: '演示',
   'Presentation settings': '演示设置',
   'Press {called}': '点击{called}',
@@ -1914,6 +1911,7 @@ export const zh: Words = {
   'Read only': '只读',
   Reading: '阅读',
   Ready: '已就绪',
+  'Ready to talk': '已准备就绪',
   Recent: '最近',
   'Recent documents': '最近的文档',
   'Recent Drive documents': '最近的云端硬盘文档',
@@ -2007,6 +2005,7 @@ export const zh: Words = {
   'Run browser worker': '运行浏览器工作进程',
   'Run failed': '运行失败',
   'Run finished': '运行完成',
+  'Run this in a terminal of {place}, then come back.': '请在 {place} 的终端里运行此命令，然后回来。',
   'run§terminal': '运行命令',
   'Running development servers': '运行中的开发服务器',
   'Running the tests, Checking the installed version': '运行测试、查看已安装的版本',
@@ -2037,7 +2036,6 @@ export const zh: Words = {
   'Saved the draft on this device.': '已在此设备保存草稿。',
   'Saved the link to the board.': '已将链接保存到白板。',
   'Saved the setting for {categories}.': '已保存{categories}的设置。',
-  'Saved the settings on this PC.': '设置已保存到这台 PC。',
   'Saved to my account on this device.': '保存到此设备上的我的账户。',
   'Saved views': '已保存的视图',
   'Saved: {row}': '已保存的值 · {row}',
@@ -2045,7 +2043,6 @@ export const zh: Words = {
   Saving: '正在保存',
   'Saving changes {displayName}. A new character saved under another name shares the same model.':
     '保存会更改 {displayName} 的设置。若以其他名字保存新角色，将共用同一模型。',
-  'Saving the port makes the studio look for speakers again.': '保存端口后，工坊会重新确认说话人列表。',
   'Saving to the original…': '正在保存到原文档…',
   'Saving…': '正在保存…',
   'Say something': '说点什么',
@@ -2083,6 +2080,7 @@ export const zh: Words = {
   'See all projects': '查看所有项目',
   'See changes': '查看更改',
   'See how the session is going and its tabs': '查看工作会话的进度和关联标签页',
+  'See how to log in': '查看登录方法',
   'See message': '查看消息',
   'See on the board': '在白板中查看',
   'See only this project': '仅查看当前项目',
@@ -2131,7 +2129,6 @@ export const zh: Words = {
   Sessions: '会话',
   'Sessions waiting for an answer': '等待回答的会话',
   'Set a time': '设定时间',
-  'Set up agents for work': '设置用于工作的智能体',
   'set§task': '已设定',
   'Setting a time': '设定时间',
   'Setting it up': '进行设置',
@@ -2234,6 +2231,8 @@ export const zh: Words = {
   Status: '状态',
   'Step outside the window': '走出窗口',
   'Sticker shadow': '贴纸阴影',
+  'Still nothing. If you have just installed it, close Aibo and open it again.':
+    '仍未找到。如果刚刚安装，请关闭 Aibo 后重新打开。',
   Stop: '停止',
   'Stop following': '取消订阅',
   'Stop following thread': '取消订阅讨论串',
@@ -2299,7 +2298,6 @@ export const zh: Words = {
   'Terminal session': '终端会话',
   'Terminal shortcut {key}': '终端快捷键 {key}',
   'Terminals open in the PC app': '终端需在 PC 应用中打开',
-  'Terminals that are already open stay as they are.': '已打开的终端不受影响。',
   Text: '正文',
   'Text colour': '文字颜色',
   'Text for the page': '要填到页面的文字',
@@ -2317,17 +2315,17 @@ export const zh: Words = {
   "That's right": '没错',
   "That's wrong": '不对',
   'The active character changed. Open the settings again.': '当前角色已更换，请重新打开设置。',
+  "The agent I work with isn't on this PC any more. Please choose another one.":
+    '我使用的智能体已不在这台电脑上。请选择另一个。',
   "The agent's default": '智能体默认',
   'The app was closed while I was at work, so I stopped there. Ask me once more.':
     '我正在处理时应用被关闭，所以停在那里了。请再叫我一次。',
   'The approval was declined or has expired.': '批准已被拒绝或已过期。',
   "The blocks of the document don't fit together.": '文档的内容块结构不正确。',
   'the canvas': '画布',
-  'The check took too long. Try again in a moment.': '检查超时，请稍后再试。',
+  'The check took too long.': '检查花费的时间过长。',
   "The chosen model isn't available now. Please choose another one.":
     '所选模型目前不可用，请选择其他模型。',
-  "The chosen model isn't in the list. Choose another or load the list again.":
-    '所选模型不在列表中，请选择其他模型或重新加载列表。',
   "The chosen speaker isn't installed. Choose one that is available.":
     '设定的说话人未安装，请选择可用的说话人。',
   'The clipboard is blocked. Select the text below and press Ctrl+C or ⌘C. On a phone, press and hold to copy.':
@@ -2357,6 +2355,8 @@ export const zh: Words = {
   'The file or text is too large.': '文件或内容过大。',
   'The files and settings are fine. The Piper engine is needed to install and play the model.':
     '文件和设置已确认。安装并播放模型需要 Piper 引擎。',
+  'The files that move a character are missing. The character studio takes them in.':
+    '还缺少让角色动起来的文件，可以在角色工坊里添加。',
   'The first account of this PC can set this.': '可由这台 PC 的首个账号设置。',
   'The folder it is based on has to be a Git repository with a commit.':
     '基准文件夹需要是有提交记录的 Git 仓库。',
@@ -2368,17 +2368,12 @@ export const zh: Words = {
   'The link and your words are visible in the conversation that gets them. Only people who can open the original conversation see the original.':
     '原文链接和附言会公开给接收方对话。只有能访问原对话的人才能看到原文。',
   'The link is shown as a card.': '链接会显示为卡片。',
-  'The list of models is empty.': '模型列表为空。',
-  'The list of models is empty. Check that {names} is logged in, then load it again.':
-    '模型列表为空。请确认已登录 {names}，然后重新加载。',
-  'The login of my model has run out. The settings say how to log in again.':
-    '我的模型登录已失效。设置中有重新登录的方法。',
+  'The login of my model has run out. Please tell whoever runs the server.':
+    '我的模型登录已失效。请告诉服务器管理员。',
   "The message was sent, but the work couldn't be handed over.": '消息已发送，但没能委托工作。',
   'The model files are over the size limit.': '模型文件大小超过上限。',
   'The model has no such expression or motion. Choose from the list or ask for a new draft.':
     '模型中没有这个表情或动作。请从列表重新选择，或重新请求草稿。',
-  'The model is in. Give it a name and a personality, then make it active.':
-    '模型已导入。请设定名字和性格后启用。',
   "The model of this server isn't available. Please tell whoever runs the server.":
     '这台服务器的模型无法使用。请告诉服务器管理员。',
   'The model refers to too many files.': '模型关联的文件过多。',
@@ -2453,6 +2448,8 @@ export const zh: Words = {
   'There was nothing to tell.': '没有需要告诉你的事。',
   'There were other changes, so the latest board was loaded. Please try again.':
     '有其他更改，已加载最新白板，请重试。',
+  'They come from Pixi and Live2D, under their own terms. Open each one, save it with Ctrl+S, then add all three here.':
+    '这些文件来自 Pixi 和 Live2D，遵循各自的使用条款。请逐个打开，用 Ctrl+S 保存，再把三个都添加到这里。',
   Thickness: '粗细',
   'Things to manage': '管理项目',
   'think thinking': '思考 thinking',
@@ -2504,8 +2501,6 @@ export const zh: Words = {
   'This may hold what I read in {source}. Send it to {room}?':
     '其中可能有我在{source}里看到的内容。发到{room}吗？',
   'This member has already left.': '该成员已离开对话。',
-  "This model can't be used. Check its ID or load the list again.":
-    '无法选择该模型，请检查模型 ID 或重新加载列表。',
   'This model is already installed.': '该模型已安装。',
   'This model or package is already installed. Refresh the list and choose the existing one.':
     '该模型或素材包已安装。请刷新列表后选择已有项目。',
@@ -2516,7 +2511,6 @@ export const zh: Words = {
   'This only works when you press it yourself.': '只有你亲自点击时才能执行。',
   'This PC': '这台 PC',
   "This PC can't load Google Drive documents.": '这台 PC 无法加载 Google Drive 文档。',
-  'This PC needs the Live2D runtime.': '这台 PC 需要 Live2D 运行文件。',
   'This PC stays awake while it is plugged in.': '接通电源时，这台 PC 不会休眠。',
   "This picture can't be read. Choose another one.": '无法读取这张图片，请选择其他图片。',
   'This project': '当前项目',
@@ -2595,8 +2589,6 @@ export const zh: Words = {
   'Type a command': '输入命令',
   'Type a line you want to hear': '输入想试听的句子',
   'Type a model ID that starts with a letter or digit.': '请输入以字母或数字开头的模型 ID。',
-  'Type a model ID that starts with a letter or digit. Only . _ : / - are allowed as signs.':
-    '请输入以字母或数字开头的模型 ID，符号仅可使用 . _ : / -。',
   'Type a value…': '输入值…',
   'Type a web address': '输入网址',
   'Type an address to open a web page.': '输入网址以打开网页。',
@@ -2703,6 +2695,7 @@ export const zh: Words = {
   Weekdays: '工作日',
   Weekends: '周末',
   Weight: '文字粗细',
+  'What a ZIP needs': 'ZIP 需要包含的内容',
   'What I may read was changed while I was at work, so I left the answer out.':
     '工作期间读取权限有了变化，所以我没有留下回答。',
   'what is chosen': '所选内容',
@@ -2737,6 +2730,8 @@ export const zh: Words = {
   'Width of messages': '消息宽度',
   Window: '窗口',
   With: '对话对象',
+  'With a ChatGPT account': '使用 ChatGPT 账号',
+  'With a Google account': '使用 Google 账号',
   'With archived': '包括已归档',
   'With thousands separators': '千位分隔',
   'Within 7 days': '7 天内',
@@ -2804,6 +2799,7 @@ export const zh: Words = {
   'You may not attach files.': '没有添加附件的权限。',
   'You need the Tailscale app, which links your phone and this PC.':
     '需要连接手机和这台 PC 的 Tailscale 应用。',
+  'You need to log in to {name}.': '需要登录 {name}。',
   'You no longer follow this issue.': '已取消订阅。',
   "You'll hear about answers and questions from now on.": '以后会通知你回答和提问。',
   "You're all caught up.": '已全部读完。',

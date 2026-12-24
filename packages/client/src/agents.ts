@@ -13,6 +13,14 @@ export const agentMarks: Partial<
   copilot: ['Co', 290, 'Copilot']
 }
 
+/** The agents that can be Aibo. They also say which models they have. */
+export const thinks = (agent: AgentChoice['agent']): agent is 'agy' | 'codex' =>
+  agent === 'agy' || agent === 'codex'
+/** Aibo takes this one with AGY as long as nobody names another. */
+export const usualModel = 'gemini-4-neon-high'
+/** What it is called until the agent has said it. */
+export const modelLabel = (model: string) => (model === usualModel ? 'Gemini Neon (High)' : model)
+
 /** What a person needs to know about a session. An agent at rest needs no words. */
 export function doing({ state, kind }: { state?: string; kind?: string }) {
   if (state === 'working') return tr('Working')

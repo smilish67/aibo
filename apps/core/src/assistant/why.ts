@@ -31,7 +31,11 @@ function reason(error: unknown, choose: boolean, alone: boolean) {
   }
   switch (error instanceof Error && error.message) {
     case 'login_required':
-      return tr('The login of my model has run out. The settings say how to log in again.')
+      return choose
+        ? tr("I can't work until you log in to my agent. The settings say how.")
+        : tr('The login of my model has run out. Please tell whoever runs the server.')
+    case 'missing_tool':
+      return tr("The agent I work with isn't on this PC any more. Please choose another one.")
     case 'unsupported_model':
       return choose
         ? tr("The chosen model isn't available now. Please choose another one.")
@@ -54,30 +58,33 @@ function reason(error: unknown, choose: boolean, alone: boolean) {
         : tr("The connection was lost, so I stopped here. Say it again and I'll connect anew.")
   }
 }
-const chooseModel = () => ({
-  kind: 'settings' as const,
-  page: 'brain' as const,
-  label: tr('Choose a model')
-})
+const settings = (label: string) => ({ kind: 'settings' as const, page: 'brain' as const, label })
 
 /** What the person hears when no model is connected, so that nothing is tried. */
 export function noModel(): Answer {
   if (!embedded())
     return { text: tr('No model is connected. Whoever runs the server has to connect one.') }
   return {
-    text: tr('No model is connected. Choose one in the settings of Aibo.'),
-    links: [chooseModel()]
+    text: tr("I can't answer yet, because no agent is connected. Please connect one first."),
+    links: [settings(tr('Connect an agent'))]
+  }
+}
+/** Where the person can do something about it. */
+function wayOut(error: unknown) {
+  if (error instanceof UsageLimit) return [settings(tr('Choose a model'))]
+  switch (error instanceof Error && error.message) {
+    case 'login_required':
+      return [settings(tr('See how to log in'))]
+    case 'missing_tool':
+      return [settings(tr('Choose an agent'))]
+    case 'unsupported_model':
+      return [settings(tr('Choose a model'))]
   }
 }
 
 /** What the person hears when a request came to nothing, and where they can do something about it. */
 export function whyNot(error: unknown, alone = false): Answer {
   const choose = embedded()
-  const model =
-    error instanceof UsageLimit ||
-    (error instanceof Error && ['login_required', 'unsupported_model'].includes(error.message))
-  return {
-    text: reason(error, choose, alone),
-    ...(model && choose ? { links: [chooseModel()] } : {})
-  }
+  const links = choose ? wayOut(error) : undefined
+  return { text: reason(error, choose, alone), ...(links ? { links } : {}) }
 }

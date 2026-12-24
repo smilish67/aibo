@@ -3,10 +3,13 @@ import { PassThrough } from 'node:stream'
 import { z } from 'zod'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { AssistantLink, Id, type InstructionResult } from '@aibo/protocol'
+import { language, type Language } from '@aibo/words'
 import { access, projectRoot } from '../desk/access.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { embedded } from '../desktop/host.ts'
+import { inLanguage } from '../language.ts'
 import { digest } from '../security/identity.ts'
+import { limit, type Line } from './speech.ts'
 
 /** On someone's own PC there is one Aibo for the PC and for the phone. On a server, one a login. */
 export const seat = (a: Actor) => (embedded() ? 'pc' : a.deviceId)
@@ -17,7 +20,14 @@ export type Progress =
   | import('./asks.ts').AskFrame
   | { type: 'answered'; id: string }
   | import('./works.ts').WorkFrame
-  | { type: 'speak'; speechId: string; text: string; original?: string; late?: true }
+  | {
+      type: 'speak'
+      speechId: string
+      text: string
+      original?: string
+      /** To be read and not said aloud, because its moment is over or the voice speaks another language. */
+      quiet?: true
+    }
   | { type: 'show'; link: AssistantLink }
   | { type: 'release' }
   | { type: 'tab'; tabId: string; startShell?: true; session?: true }
@@ -53,8 +63,10 @@ export function feedback(ctx: Context) {
     issued.clear()
     pending.clear()
   })
-  function speak(scope: string, text: string, emit?: Emit, original?: string) {
+  function speak(scope: string, line: Line, emit?: Emit, quiet = false) {
     if (!emit) return
+    const text = line.text.slice(0, limit)
+    const original = line.original?.slice(0, limit)
     const speechId = randomUUID()
     if (issued.size >= 400) issued.delete(issued.keys().next().value!)
     issued.set(speechId, {
@@ -62,7 +74,18 @@ export function feedback(ctx: Context) {
       text: original ?? text,
       expires: Date.now() + expires
     })
-    emit({ type: 'speak', speechId, text, ...(original ? { original } : {}) })
+    emit({
+      type: 'speak',
+      speechId,
+      text,
+      ...(original ? { original } : {}),
+      ...(quiet ? { quiet } : {})
+    })
+  }
+  /** What the app says in Aibo's place. `words` says it in the language it is called in. */
+  function tell(scope: string, voice: Language, words: () => string, emit?: Emit) {
+    const original = voice === language() ? undefined : inLanguage(voice, words)
+    speak(scope, { text: words(), original }, emit)
   }
   function take(scope: string) {
     const rows = pending.get(scope)
@@ -102,7 +125,7 @@ export function feedback(ctx: Context) {
       return reply.code(204).send()
     })
   }
-  return { speak, take, clear }
+  return { speak, tell, take, clear }
 }
 export type Feedback = ReturnType<typeof feedback>
 

@@ -74,7 +74,16 @@ export function Portrait(props: PortraitProps) {
   const preview = useRef<HTMLIFrameElement>(null)
   const [error, setError] = useState(false)
   const [ready, setReady] = useState(false)
+  const [round, retry] = useState(0)
   const m = props.character?.manifest
+  // What was missing may be there by now: somebody put the files in and came back.
+  useEffect(() => {
+    if (!error) return
+    const again = () => retry((n) => n + 1)
+    const events = ['focus', 'aibo-runtime']
+    for (const event of events) window.addEventListener(event, again)
+    return () => events.forEach((event) => window.removeEventListener(event, again))
+  }, [error])
   useEffect(() => {
     // The mounted renderer keeps its WebGL shader state per window. The studio
     // preview and the assistant must never bind resources from each other's GL
@@ -273,7 +282,7 @@ export function Portrait(props: PortraitProps) {
       dispose()
       if (props.studioPreview) element.remove()
     }
-  }, [props.workspaceId, m?.handle, m?.live2d.modelJsonPath, props.studioPreview])
+  }, [props.workspaceId, m?.handle, m?.live2d.modelJsonPath, props.studioPreview, round])
   return (
     <div
       className={props.className}
@@ -312,7 +321,7 @@ export function Portrait(props: PortraitProps) {
           {!m
             ? tr('Choose a companion in the character studio')
             : error
-              ? tr('Check the model and the Live2D runtime')
+              ? tr("Couldn't show the character. Have a look in the character studio.")
               : tr('Loading {displayName}', { displayName: m.displayName })}
         </span>
       )}

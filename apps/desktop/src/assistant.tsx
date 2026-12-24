@@ -328,16 +328,18 @@ export function useConversation(
           // Avoid announcing the very same subtitle twice.
           const marker = 'speech/' + frame.speechId
           append(p, { id: marker, text: frame.text, turn: requestId })
-          deliverSpeech(
-            client,
-            workspace.id,
-            project,
-            area,
-            p,
-            frame.speechId,
-            frame.text,
-            frame.original
-          )
+          if (frame.quiet) showSpeech(client, p, frame.text, frame.original)
+          else
+            deliverSpeech(
+              client,
+              workspace.id,
+              project,
+              area,
+              p,
+              frame.speechId,
+              frame.text,
+              frame.original
+            )
         } else if (stepping(frame)) {
           if (frame.type === 'answered') access.settle(frame.id)
           step(p, requestId, frame)

@@ -98,7 +98,7 @@ export function onlookers() {
           if (ask.id === turn.id && ask.projectId === turn.projectId && ask.userId === turn.userId)
             say(ask.frame)
         // Said while nobody was here. It is read, not spoken again.
-        if (turn.said?.type === 'speak') say({ ...turn.said, late: true })
+        if (turn.said?.type === 'speak') say({ ...turn.said, quiet: true })
       }
       return () => {
         all.delete(one)

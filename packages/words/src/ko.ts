@@ -35,7 +35,6 @@ export const ko: Words = {
   '“Always” is remembered. You can change it in the model settings.':
     '‘계속’을 고르면 기억해요. 모델 설정에서 바꿀 수 있어요.',
   '[hidden]': '[가림]',
-  "{agentLabel} · check that it's installed": '{agentLabel} · 설치 확인 필요',
   '{count} {count/document links/documents link} here': '여기를 가리키는 문서 {count}',
   '{count} {count/file is/files are} in the project now.': '파일 {count}개를 프로젝트로 가져왔어요.',
   '{count} {count/reply/replies}': '답글 {count}',
@@ -72,14 +71,11 @@ export const ko: Words = {
   "{name} isn't in this conversation and won't be told. {note}":
     '{name} 님은 미가입 상태라 알림을 받지 못해요. {note}',
   "{name} wasn't saved": '{name} 저장 실패',
-  '{names} · not installed': '{names} · 미설치',
   "{names}'s default": '{names} 기본값',
   '{newMessageCount} new {newMessageCount/message/messages}': '새 메시지 {newMessageCount}개',
   '{note} {value}': '{value}를 {note}',
   '{note} copy': '{note} 사본',
   '{note} The rest is on the screen.': '{note} 나머지는 화면에서 확인해 주세요.',
-  '{note} Type a model ID or load the list again.':
-    '{note} 모델 ID를 직접 입력하거나 목록을 다시 불러오세요.',
   '{note}, open menu': '{note}, 메뉴 열기',
   '{note}Capital letters and digits, starting with a letter, up to 10':
     '{note}영문으로 시작하는 영문 대문자와 숫자 조합, 최대 10자',
@@ -96,6 +92,8 @@ export const ko: Words = {
   '{source} is from a private conversation. Let others see it too?':
     '비공개 대화에 있던 자료예요: {source}. 다른 사람도 보게 할까요?',
   '{speakers} {speakers/speaker/speakers}': '화자 {speakers}명',
+  '{strange} {strange/file is/files are} something else. Open the page again and save it.':
+    '{strange}개는 다른 파일이에요. 페이지를 다시 열어 저장해 주세요.',
   '{target} · until {date}': '{target} · {date}까지',
   '{target} · until {date} · it can be entered once, on this device.':
     '{target} · {date}까지 · 이 기기에서 한 번만 입력할 수 있어요.',
@@ -165,6 +163,8 @@ export const ko: Words = {
     '프레임을 먼저 추가하세요. F 키를 누르고 영역을 드래그하면 돼요.',
   'Add a frame to present first.': '발표할 프레임을 먼저 추가하세요.',
   'Add a link': '링크 추가',
+  'Add a Live2D model you are allowed to use, packed as a ZIP for Aibo.':
+    '사용해도 되는 Live2D 모델을 아이보용 ZIP으로 묶어 추가하세요.',
   'Add a paragraph below': '아래에 문단 추가',
   'Add a ZIP': 'ZIP 등록',
   'Add after': '뒤에 추가',
@@ -186,14 +186,15 @@ export const ko: Words = {
   'Add sort': '정렬 추가',
   'Add sub-issue': '하위 이슈 추가',
   'Add text': '글자 넣기',
+  'Add the files that move a character': '캐릭터를 움직이는 파일 넣기',
   'Add the same again': '같은 것 추가',
+  'Add the saved files': '저장한 파일 넣기',
   'Add to favourites': '즐겨찾기 추가',
   'Add to Home Screen': '홈 화면에 추가',
   'Add to the board': '보드에 참조 추가',
   'Add to the page': '페이지에 삽입',
   'Add to workspace': '워크스페이스에 추가',
   'Add work area': '작업공간 추가',
-  'Add your first character': '첫 캐릭터 등록',
   'Add: {name}': '{name} 추가',
   'Added a new document to the library.': '새 문서를 문서함에 추가했어요.',
   'Added text': '넣은 글',
@@ -206,27 +207,26 @@ export const ko: Words = {
   'Address, tab or document': '주소, 탭, 문서 찾기',
   'Advanced options': '고급 옵션',
   'After§filter': '이후',
-  Agent: '에이전트',
+  'Agent {name} talks through': '{name}의 대화 에이전트',
+  'Agent Aibo gives longer work to': '아이보가 일을 맡기는 에이전트',
   'Agent for conversation': '대화 에이전트',
-  'Agent for new sessions': '새로 열 때 쓸 에이전트',
   'Agent for work': '작업 에이전트',
   Agents: '에이전트',
-  'Agents and terminals': '에이전트와 터미널',
-  'Agents found on this PC': '이 PC에서 찾은 에이전트',
-  'AGY is connected and the model is available. No answer was asked for.':
-    'AGY 연결과 모델 선택을 확인했어요. 답변은 요청하지 않았어요.',
   Aibo: '아이보',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '정해 둔 시간에 알아서 하고, 알릴 것이 있을 때만 말해요.',
   'Aibo is opening': '아이보를 여는 중이에요',
   'Aibo makes a working folder for this project.': '아이보가 이 프로젝트의 작업 폴더를 만들어요.',
   'Aibo menu': '아이보 메뉴',
+  'Aibo needs an agent': '아이보가 쓸 에이전트가 필요해요',
   'Aibo on your PC has to be running.': 'PC의 아이보가 켜져 있어야 해요.',
   'Aibo on your PC shows this number. If it matches, press “Yes, connect”.':
     'PC의 아이보에 이 번호가 나와요. 같으면 ‘네, 연결하기’를 누르세요.',
   'Aibo on your phone, too': '휴대폰에서도 아이보와',
   'Aibo replies in the thread': '아이보가 스레드에 답장',
   'Aibo settings': '아이보 설정',
+  'Aibo thinks and works through AGY or Codex. Install one of them and log in. When you come back here, it is connected.':
+    '아이보는 AGY나 Codex로 생각하고 일해요. 하나만 설치하고 로그인한 뒤 돌아오면 저절로 연결돼요.',
   Alert: '알림',
   Align: '개체 정렬',
   'Align bottom': '아래쪽 맞춤',
@@ -251,6 +251,7 @@ export const ko: Words = {
   'Allow this once': '이번 요청만 허용',
   'Allowed.': '허용했어요.',
   'Already handled, or too late.': '이미 처리했거나 시간이 지났어요.',
+  'Already here': '준비됨',
   'Also on your phone, and for what Aibo writes.': '휴대폰과 아이보가 쓰는 글에도 적용돼요.',
   'Also send to the channel': '채널에도 보내기',
   Always: '늘',
@@ -350,6 +351,7 @@ export const ko: Words = {
   'Bring forward': '앞으로',
   'Bring in': '가져오기',
   'Bring in the work of a session': '세션의 작업 가져오기',
+  'Bring in your first character': '첫 캐릭터를 데려오세요',
   'Bring into the project': '프로젝트로 가져오기',
   'Bring the work of the session “{title}” into the project and settle what is in the way.':
     '“{title}” 세션의 작업을 프로젝트로 가져오고, 걸리는 것은 정리해 줘.',
@@ -375,11 +377,11 @@ export const ko: Words = {
   "Can take dictation · speaking isn't ready": '받아쓰기 가능 · 음성 합성 준비 안 됨',
   "Can't add the file.": '파일을 추가할 수 없어요.',
   "Can't bring in the file.": '파일을 가져올 수 없어요.',
-  "Can't connect to {names}. Check where it runs and the network.":
-    '{names}에 연결할 수 없어요. 실행 위치와 네트워크를 확인하세요.',
   "Can't convert the document.": '문서를 변환할 수 없어요.',
   "Can't copy the model. Choose a real folder without links.":
     '모델을 복사할 수 없어요. 링크가 없는 실제 폴더를 선택하세요.',
+  "Can't find {name} any more.": '{name}를 찾을 수 없어요.',
+  "Can't find it in {place}": '{place}에서 찾을 수 없어요',
   "Can't find it.": '찾을 수 없어요.',
   "Can't find the document.": '문서를 찾을 수 없어요.',
   "Can't find the item or the service.": '대상이나 서비스를 찾을 수 없어요.',
@@ -529,10 +531,8 @@ export const ko: Words = {
   'Check the free space on the disk where Aibo is installed.':
     '아이보 설치 폴더의 여유 공간을 확인하세요.',
   'Check the Google settings of the server.': '서버의 Google 연결 설정을 확인하세요.',
-  'Check the model and the Live2D runtime': '모델과 Live2D 런타임을 확인하세요',
   'Check the name, the moods and the length of the personality.':
     '이름과 감정별 설정, 성격 길이를 확인하세요.',
-  'Check the saved connection': '저장된 연결 확인',
   'Check the title': '제목 확인',
   'Check the user ID that the other person copied from their account.':
     '상대방의 계정에서 복사한 사용자 ID를 확인하세요.',
@@ -550,9 +550,6 @@ export const ko: Words = {
   'Checking the repository…': '저장소 확인 중…',
   'Checking who you reply to…': '대상 확인 중…',
   'Checking…': '확인 중…',
-  'Checks only the connection and the model, without sending a question.':
-    '질문은 보내지 않고 연결과 모델만 확인해요.',
-  'Checks only the login, not the model.': '로그인만 확인해요. 모델은 확인하지 않아요.',
   'Chinese yuan': '중국 위안',
   Choose: '고르기',
   'Choose “{words}” in {name}': '{name}에서 “{words}” 고르기',
@@ -565,7 +562,6 @@ export const ko: Words = {
     '이 모델의 표정과 모션으로 만든 다섯 감정의 JSON 파일을 선택하세요. 기존 설정을 유지했어요.',
   'Choose a member': '멤버 선택',
   'Choose a model': '모델 설정',
-  'Choose a model from the list.': '목록에서 사용할 모델을 선택하세요.',
   'Choose a model to import': '가져올 모델 선택',
   'Choose a project': '프로젝트 선택',
   'Choose a project first.': '먼저 프로젝트를 선택하세요.',
@@ -580,10 +576,10 @@ export const ko: Words = {
   'Choose files, not a folder.': '폴더 대신 파일을 선택하세요.',
   'Choose model folder': '모델 폴더 선택',
   'Choose one or make a new one': '고르거나 새로 만드세요',
+  'Choose the folder of a Live2D model you are allowed to use. Aibo copies it and brings it to life.':
+    '사용해도 되는 Live2D 모델의 폴더를 고르면, 아이보가 복사해서 그 모습으로 움직여요.',
   'Choose the folder of this project on the PC first.': 'PC에서 이 프로젝트의 폴더를 먼저 골라 주세요.',
   'Choose the folder that has a .model3.json file.': '.model3.json 파일이 있는 폴더를 선택하세요.',
-  'Choose the folder with the .model3.json file of a model you are allowed to use. Aibo copies the files it needs and sets up the character. The original folder stays as it is.':
-    '사용 권한이 있는 모델의 .model3.json 파일이 놓인 폴더를 선택하세요. 아이보가 필요한 파일을 복사하고 캐릭터 설정을 만들어요. 원본 폴더는 그대로 유지돼요.',
   'Choose the original issue': '원본 이슈 선택',
   'Choose the working folder again.': '작업 폴더를 다시 선택하세요.',
   'Choose what to compare with': '비교 원본 선택',
@@ -629,8 +625,6 @@ export const ko: Words = {
   'Closed§state': '닫힘',
   Code: '코드',
   'Code block': '코드 블록',
-  "Codex CLI is logged in. The model wasn't checked.":
-    'Codex CLI 로그인을 확인했어요. 모델은 확인하지 않았어요.',
   coffee: '커피 coffee',
   Colour: '색상',
   Colours: '색',
@@ -640,7 +634,8 @@ export const ko: Words = {
   Comments: '댓글',
   Confirm: '확인',
   'Connect a Google account': 'Google 계정 연결',
-  "Connect Aibo's brain on the PC first.": 'PC에서 아이보의 두뇌를 먼저 연결해 주세요.',
+  'Connect an agent': '에이전트 연결하기',
+  'Connect an agent on the PC first.': 'PC에서 먼저 에이전트를 연결해 주세요.',
   'Connect an agent to talk with': '대화할 에이전트 연결하기',
   'Connect an existing folder or Git repository': '기존 폴더 또는 Git 저장소 연결',
   'Connect another phone': '휴대폰 더 연결하기',
@@ -707,6 +702,7 @@ export const ko: Words = {
   'Copying Markdown…': '마크다운 복사 중…',
   'Copying the link…': '링크 복사 중…',
   Corners: '모서리',
+  "Couldn't add the files. Please try again.": '파일을 넣지 못했어요. 다시 시도해 주세요.',
   "Couldn't bring the conversation back. Loading the current one again.":
     '대화 기록을 복원하지 못했어요. 현재 기록을 다시 불러올게요.',
   "Couldn't change it.": '바꾸지 못했어요.',
@@ -720,6 +716,8 @@ export const ko: Words = {
   "Couldn't confirm that the tool may run.": '도구의 실행 권한을 확인하지 못했어요.',
   "Couldn't confirm your choice. Please choose again.": '선택을 확인하지 못했어요. 다시 선택해 주세요.',
   "Couldn't connect the Google account.": 'Google 계정을 연결하지 못했어요.',
+  "Couldn't connect to {name}. Check the network.":
+    '{name}에 연결하지 못했어요. 네트워크를 확인해 주세요.',
   "Couldn't connect.": '연결하지 못했어요.',
   "Couldn't copy it.": '복사하지 못했어요.',
   "Couldn't copy the address": '주소를 복사하지 못했어요',
@@ -762,8 +760,6 @@ export const ko: Words = {
   "Couldn't load the linked message.": '연결된 메시지를 불러오지 못했어요.',
   "Couldn't load the messages.": '메시지를 불러오지 못했어요.',
   "Couldn't load the models.": '모델을 불러오지 못했어요.',
-  "Couldn't load the models. Check that {names} is logged in there.":
-    '모델을 불러오지 못했어요. 거기서 {names}에 로그인했는지 확인해 주세요.',
   "Couldn't load the picture.": '이미지를 불러오지 못했어요.',
   "Couldn't load the requests.": '접수를 불러오지 못했어요.',
   "Couldn't load the text.": '본문을 불러오지 못했어요.',
@@ -811,6 +807,8 @@ export const ko: Words = {
   "Couldn't send it. It is kept and goes out when the connection is back.":
     '지시를 보내지 못했어요. 대기열에 보관하고 다시 연결되면 전송해요.',
   "Couldn't send the message.": '메시지를 보내지 못했어요.',
+  "Couldn't show the character. Have a look in the character studio.":
+    '캐릭터를 보여 주지 못했어요. 캐릭터 제작소에서 확인해 주세요.',
   "Couldn't turn on the voice. Please try again.": '목소리를 켜지 못했어요. 다시 시도해 주세요.',
   "Couldn't upload it.": '올리지 못했어요.',
   "Couldn't upload the file.": '파일을 업로드하지 못했어요.',
@@ -1044,6 +1042,8 @@ export const ko: Words = {
   'Every hour': '매시간',
   'every hour from {from} to {to}': '{from}부터 {to}까지 매시간',
   'Every month on day {day}': '매달 {day}일',
+  'Every night Aibo keeps what is worth knowing the next day.':
+    '매일 밤, 다음 날에도 알아 둘 것을 아이보가 골라 남겨요.',
   'Every weekday at 9, sort out what I have to do that day': '평일 아침 9시마다 그날 할 일 정리해 줘',
   'Every year on {day}': '매년 {day}',
   Everyone: '모두',
@@ -1060,6 +1060,7 @@ export const ko: Words = {
   File: '파일',
   'File transfer cancelled': '파일 전송 취소',
   'Files can be up to {size}.': '파일은 {size}까지 추가할 수 있어요.',
+  'Files that move the character': '캐릭터를 움직이는 파일',
   'Fill colour': '채우기 색',
   'Fill the screen': '화면 채우기',
   'Filled§count': '채운 값',
@@ -1121,6 +1122,7 @@ export const ko: Words = {
   'Forwarded a link to the message.': '메시지 링크를 전달했어요.',
   'Forwarding…': '전달 중…',
   Found: '찾은 것',
+  'Found {agent}. You can talk with Aibo now.': '{agent}를 찾았어요. 이제 아이보와 이야기할 수 있어요.',
   'Found no installed voice on this PC.': '이 PC에서 설치된 목소리를 찾지 못했어요.',
   'Found no matching model in this folder. Check the .onnx and .onnx.json files.':
     '이 폴더에서 호환되는 모델을 찾지 못했어요. .onnx와 .onnx.json 파일을 확인하세요.',
@@ -1139,6 +1141,7 @@ export const ko: Words = {
   'Full screen': '전체 화면',
   Gantt: '간트',
   General: '일반 설정',
+  Get: '받기',
   'Get it from the App Store and log in with the same account as this PC.':
     'App Store에서 받아 이 PC와 같은 계정으로 로그인하세요.',
   'Get Tailscale': 'Tailscale 받기',
@@ -1205,6 +1208,8 @@ export const ko: Words = {
   'heart love': '하트 heart',
   'Height of {name}': '{name} 높이',
   'hello wave': '인사 wave',
+  'Here it is. You can change its name and personality any time.':
+    '이제 함께 있어요. 이름과 성격은 언제든 바꿀 수 있어요.',
   hidden: '가림',
   'Hidden content': '숨긴 내용',
   'Hidden from the page': '페이지에서 숨김',
@@ -1228,13 +1233,17 @@ export const ko: Words = {
   'How it is used': '이렇게 쓰고 있어요',
   'How it was found': '조사 과정',
   'How long': '집중 시간',
-  'How the character is shown': '캐릭터 표시 방식',
   'How the document is shown': '문서 표시',
+  'How to install': '설치 방법',
   'How to preview': '미리보기 방식',
   'How to view the canvas': '캔버스 보는 방법',
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscale 설정에서 HTTPS 인증서를 켜야 해요.',
   hundred: '백점 hundred',
+  "I can't answer yet, because no agent is connected. Please connect one first.":
+    '아직 연결된 에이전트가 없어서 대답할 수 없어요. 먼저 하나 연결해 주세요.',
+  "I can't work until you log in to my agent. The settings say how.":
+    '제가 쓰는 에이전트에 로그인해야 일할 수 있어요. 설정에서 방법을 볼 수 있어요.',
   "I couldn't post my answer, because the conversation has changed since.":
     '그사이 대화가 바뀌어서 답을 올리지 못했어요.',
   "I'll do the rest": '내가 할게',
@@ -1264,13 +1273,9 @@ export const ko: Words = {
   'input§terminal': '입력',
   'Insert a document card': '문서 카드 넣기',
   Install: '설치',
-  "Install an agent's CLI where you want it, then press “Look again”.":
-    '원하는 환경에 에이전트 CLI를 설치한 뒤 ‘다시 찾기’를 누르세요.',
   'Install Piper engine': 'Piper 엔진 설치',
   'Install Python 3.10–3.13 for Windows (64-bit) in its usual place, then refresh the list.':
     'Windows용 Python 3.10~3.13(64비트)을 기본 경로에 설치한 뒤 목록을 새로고침하세요.',
-  'Install the {names} CLI where it runs, then look again under “Agents and terminals”.':
-    '선택한 실행 위치에 {names} CLI를 설치한 뒤 ‘에이전트와 터미널’에서 다시 찾으세요.',
   'Install the Piper engine and a voice file, then choose again.':
     'Piper 엔진과 음성 파일을 설치한 후 다시 선택하세요.',
   'Installed voices': '설치된 음성',
@@ -1311,8 +1316,6 @@ export const ko: Words = {
   'It has a question': '물어볼 것이 있어요',
   'It has changed or is already in use.': '상태가 변경되었거나 이미 사용 중이에요.',
   'It is at the end of the page.': '페이지 맨 끝에 있어요.',
-  'It is busy with another request. Try again in a moment.':
-    '다른 요청을 처리하고 있어요. 잠시 후 다시 확인하세요.',
   'It is in the trash.': '휴지통에 있어요.',
   'It is on the canvas as well.': '캔버스에도 그대로 있어요.',
   'It is sent once the connection is back.': '연결되면 자동으로 전송해요.',
@@ -1329,6 +1332,8 @@ export const ko: Words = {
   "It was uploaded to the project, but couldn't be linked to the issue.":
     '프로젝트에 업로드했지만 이슈에 연결하지 못했어요.',
   "It won't be guessed again.": '다시 짐작하지 않을게요.',
+  'It works in a tab of its own, where you can watch it and take over.':
+    '탭에서 따로 일해요. 언제든 지켜보고 이어받을 수 있어요.',
   "It's finished": '끝났어요',
   Italic: '기울임',
   'Japanese yen': '일본 엔',
@@ -1421,7 +1426,6 @@ export const ko: Words = {
   'Load moods from a file': '감정 설정 불러오기',
   'Load the app again': '앱 다시 불러오기',
   'Load the history again': '이력 다시 불러오기',
-  'Load the models again': '모델 목록 다시 불러오기',
   'Load the saved one': '저장본 불러오기',
   Loading: '불러오는 중',
   'Loading {displayName}': '{displayName} 불러오는 중',
@@ -1433,8 +1437,6 @@ export const ko: Words = {
   Lock: '잠그기',
   'Lock view': '보기 잠금',
   'Log in': '로그인',
-  'Log in to the {names} CLI where it runs, then check again.':
-    '선택한 실행 위치에서 {names} CLI에 로그인한 뒤 다시 확인하세요.',
   'Log in with an existing account': '기존 계정으로 로그인',
   'Log in with email': '이메일로 로그인',
   'Log out': '로그아웃',
@@ -1457,7 +1459,6 @@ export const ko: Words = {
   'Looking at what is new': '새 소식 보기',
   'Looking for agents on this PC.': '이 PC에서 에이전트를 찾고 있어요.',
   'Looking for linked places…': '연결 위치를 찾는 중…',
-  'Looking for models.': '모델을 확인하고 있어요.',
   'Looking for speakers.': '화자를 확인하고 있어요.',
   'Looking for voices on this PC…': '이 PC의 음성을 찾고 있어요…',
   'Looking now': '지금 보는 중',
@@ -1516,10 +1517,9 @@ export const ko: Words = {
   Messages: '메시지 목록',
   'Mind map': '마인드맵',
   Minimum: '최솟값',
-  'Model {profile} talks with': '{profile}의 대화 모델',
+  Model: '모델',
   'Model for conversation · {agentLabel}': '대화 모델 · {agentLabel}',
   'Model of the new character': '새 캐릭터의 모델',
-  'Model{note}': '모델{note}',
   Module: '모듈',
   Mon: '월',
   Month: '월간',
@@ -1609,7 +1609,6 @@ export const ko: Words = {
   No: '아니요',
   'No {propNames}': '{propNames} 없음',
   'No access': '권한 없음',
-  'No agents installed': '설치된 에이전트 없음',
   'No answer from the PC.': 'PC에서 응답이 없어요.',
   'No conversation model is saved.': '저장된 대화 모델이 없어요.',
   'No conversations yet': '아직 나눈 대화가 없어요',
@@ -1636,10 +1635,9 @@ export const ko: Words = {
   'No matching issues': '찾는 이슈가 없어요',
   'No message matches.': '일치하는 메시지가 없어요.',
   'No messages yet': '아직 메시지가 없어요',
-  'No model is connected. Choose one in the settings of Aibo.':
-    '연결된 모델이 없어요. 아이보 설정에서 사용할 모델을 선택해 주세요.',
   'No model is connected. Whoever runs the server has to connect one.':
     '연결된 모델이 없어요. 서버를 관리하는 분이 모델을 연결해야 해요.',
+  'No model yet? Start with an official Live2D sample': '모델이 없다면 Live2D 공식 샘플로 시작해 보세요',
   'No name yet': '이름 미정',
   'No open issues have a due date.': '마감일이 있는 미해결 이슈가 없어요.',
   'No priority': '우선순위 없음',
@@ -1735,8 +1733,8 @@ export const ko: Words = {
   'Only things in the same project can be linked.': '같은 프로젝트의 항목만 연결할 수 있어요.',
   'Only this device shows the folder. The members of the conversations stay the same.':
     '이 기기에서만 보이는 폴더예요. 대화 멤버는 그대로 유지돼요.',
-  'Only what a task you gave {provider} needs is sent. Your choice applies right away.':
-    '부탁한 일에 필요한 만큼만 {provider}에 보내요. 고르면 바로 적용돼요.',
+  'Only what a task you gave {provider} needs is sent.':
+    '부탁한 일에 필요한 만큼만 {provider}에 보내요.',
   'Only you': '나만 보기',
   'Only you can see {source} so far. Let others see it too?':
     '지금은 본인만 볼 수 있어요: {source}. 다른 사람도 보게 할까요?',
@@ -1783,8 +1781,6 @@ export const ko: Words = {
   'Open settings': '설정 열기',
   'Open tabs': '열린 탭',
   'Open terminal': '터미널 열기',
-  "Open the character folder in Aibo's settings and put the runtime files into {part} yourself.":
-    '런타임 파일은 아이보 설정에서 캐릭터 폴더를 열고 {part}에 따로 설치하세요.',
   'Open the contents at the side': '옆에 목차 열기',
   'Open the folder of {name}': '{name} 폴더 열기',
   'Open the full form': '작성 창으로 전환',
@@ -1815,7 +1811,6 @@ export const ko: Words = {
   'Order on the page': '페이지에서의 순서',
   Original: '원문',
   'Originals sent to the model': '모델에 보내는 원문',
-  'Other ways to install a model': '다른 모델 설치 방법',
   Others: '기타',
   'Over 32 MB.': '32 MB를 초과했어요.',
   'Over 32 MiB': '32 MiB 초과',
@@ -1879,6 +1874,7 @@ export const ko: Words = {
   'Please try again in a moment.': '잠시 후 다시 시도하세요.',
   'Point the camera at the QR code': '카메라로 QR 비추기',
   Post: '남기기',
+  'Preparing a ZIP or a folder': 'ZIP이나 폴더 준비하기',
   Present: '발표',
   'Presentation settings': '재생 설정',
   'Press {called}': '{called} 누르기',
@@ -1964,6 +1960,7 @@ export const ko: Words = {
   'Read only': '읽기 전용',
   Reading: '읽기',
   Ready: '준비됨',
+  'Ready to talk': '준비됐어요',
   Recent: '최근',
   'Recent documents': '최근 문서',
   'Recent Drive documents': '최근 Drive 문서',
@@ -2057,6 +2054,8 @@ export const ko: Words = {
   'Run browser worker': '브라우저 워커 실행',
   'Run failed': '실행 실패',
   'Run finished': '실행 완료',
+  'Run this in a terminal of {place}, then come back.':
+    '{place} 터미널에서 이 명령을 실행하고 돌아와 주세요.',
   'run§terminal': '명령 실행',
   'Running development servers': '실행 중인 개발 서버',
   'Running the tests, Checking the installed version': '테스트 실행, 설치된 버전 확인',
@@ -2088,7 +2087,6 @@ export const ko: Words = {
   'Saved the draft on this device.': '이 기기에 초안을 저장했어요.',
   'Saved the link to the board.': '보드에 링크를 저장했어요.',
   'Saved the setting for {categories}.': '{categories} 설정을 저장했어요.',
-  'Saved the settings on this PC.': '이 PC에 설정을 저장했어요.',
   'Saved to my account on this device.': '이 기기의 내 계정에 저장돼요.',
   'Saved views': '저장된 보기',
   'Saved: {row}': '저장된 값 · {row}',
@@ -2096,8 +2094,6 @@ export const ko: Words = {
   Saving: '저장 중',
   'Saving changes {displayName}. A new character saved under another name shares the same model.':
     '변경 저장 시 {displayName} 설정이 바뀌어요. 다른 이름으로 새 캐릭터를 저장하면 같은 모델을 공유해요.',
-  'Saving the port makes the studio look for speakers again.':
-    '포트를 저장하면 제작소에서 화자 목록을 다시 확인해요.',
   'Saving to the original…': '원본에 저장 중…',
   'Saving…': '저장 중…',
   'Say something': '말 걸기',
@@ -2135,6 +2131,7 @@ export const ko: Words = {
   'See all projects': '모든 프로젝트 보기',
   'See changes': '변경점 보기',
   'See how the session is going and its tabs': '작업 세션의 진행 상태와 연결한 탭 보기',
+  'See how to log in': '로그인 방법 보기',
   'See message': '메시지 보기',
   'See on the board': '보드에서 보기',
   'See only this project': '현재 프로젝트만 보기',
@@ -2185,7 +2182,6 @@ export const ko: Words = {
   Sessions: '세션',
   'Sessions waiting for an answer': '답을 기다리는 세션',
   'Set a time': '시간 정하기',
-  'Set up agents for work': '작업에 쓸 에이전트 설정',
   'set§task': '정해 뒀어요',
   'Setting a time': '시간 정하기',
   'Setting it up': '구성하기',
@@ -2289,6 +2285,8 @@ export const ko: Words = {
   Status: '상태',
   'Step outside the window': '창 밖으로 나오기',
   'Sticker shadow': '스티커 그림자',
+  'Still nothing. If you have just installed it, close Aibo and open it again.':
+    '아직 없어요. 방금 설치했다면 아이보를 껐다 켜 주세요.',
   Stop: '멈추기',
   'Stop following': '구독 해제',
   'Stop following thread': '스레드 구독 해제',
@@ -2356,7 +2354,6 @@ export const ko: Words = {
   'Terminal session': '터미널 세션',
   'Terminal shortcut {key}': '터미널 단축키 {key}',
   'Terminals open in the PC app': '터미널은 PC 앱에서 열려요',
-  'Terminals that are already open stay as they are.': '이미 열린 터미널은 그대로예요.',
   Text: '본문',
   'Text colour': '글자 색',
   'Text for the page': '화면에 쓸 말',
@@ -2375,17 +2372,17 @@ export const ko: Words = {
   "That's wrong": '아니에요',
   'The active character changed. Open the settings again.':
     '활성 캐릭터가 바뀌었어요. 설정을 다시 열어 주세요.',
+  "The agent I work with isn't on this PC any more. Please choose another one.":
+    '제가 쓰던 에이전트가 이 PC에 없어요. 다른 에이전트를 골라 주세요.',
   "The agent's default": '에이전트 기본값',
   'The app was closed while I was at work, so I stopped there. Ask me once more.':
     '일하는 중에 앱이 닫혀서 거기서 멈췄어요. 다시 불러 주세요.',
   'The approval was declined or has expired.': '승인이 거절되었거나 만료됐어요.',
   "The blocks of the document don't fit together.": '문서의 블록 구조가 올바르지 않아요.',
   'the canvas': '캔버스',
-  'The check took too long. Try again in a moment.': '확인 시간이 초과됐어요. 잠시 후 다시 확인하세요.',
+  'The check took too long.': '확인이 너무 오래 걸렸어요.',
   "The chosen model isn't available now. Please choose another one.":
     '고른 모델을 지금 쓸 수 없어요. 다른 모델을 골라 주세요.',
-  "The chosen model isn't in the list. Choose another or load the list again.":
-    '선택한 모델이 목록에 없어요. 다른 모델을 선택하거나 목록을 다시 불러오세요.',
   "The chosen speaker isn't installed. Choose one that is available.":
     '설정한 화자가 설치 목록에 없어요. 사용 가능한 화자를 선택하세요.',
   'The clipboard is blocked. Select the text below and press Ctrl+C or ⌘C. On a phone, press and hold to copy.':
@@ -2416,6 +2413,8 @@ export const ko: Words = {
   'The file or text is too large.': '파일이나 내용이 너무 커요.',
   'The files and settings are fine. The Piper engine is needed to install and play the model.':
     '파일과 설정을 확인했어요. 모델을 설치하고 재생하려면 Piper 엔진이 필요해요.',
+  'The files that move a character are missing. The character studio takes them in.':
+    '캐릭터를 움직이는 파일이 아직 없어요. 캐릭터 제작소에서 넣을 수 있어요.',
   'The first account of this PC can set this.': '이 PC의 최초 계정에서 설정할 수 있어요.',
   'The folder it is based on has to be a Git repository with a commit.':
     '기준 폴더에 커밋이 있는 Git 저장소가 필요해요.',
@@ -2427,18 +2426,13 @@ export const ko: Words = {
   'The link and your words are visible in the conversation that gets them. Only people who can open the original conversation see the original.':
     '원본 링크와 덧붙인 말은 받는 대화에 공개돼요. 원문은 원래 대화에 접근할 수 있는 사람만 볼 수 있어요.',
   'The link is shown as a card.': '링크를 카드로 보여 줘요.',
-  'The list of models is empty.': '모델 목록이 비어 있어요.',
-  'The list of models is empty. Check that {names} is logged in, then load it again.':
-    '모델 목록이 비어 있어요. {names}에 로그인했는지 확인한 뒤 다시 불러와 주세요.',
-  'The login of my model has run out. The settings say how to log in again.':
-    '제 모델의 로그인이 풀렸어요. 설정에서 다시 로그인하는 방법을 볼 수 있어요.',
+  'The login of my model has run out. Please tell whoever runs the server.':
+    '제 모델의 로그인이 풀렸어요. 서버 관리자에게 알려 주세요.',
   "The message was sent, but the work couldn't be handed over.":
     '메시지를 전송했지만 위임하지 못했어요.',
   'The model files are over the size limit.': '모델의 파일 크기가 설치 한도를 넘어요.',
   'The model has no such expression or motion. Choose from the list or ask for a new draft.':
     '모델에 없는 표정이나 모션이에요. 목록에서 다시 선택하거나 초안을 다시 요청하세요.',
-  'The model is in. Give it a name and a personality, then make it active.':
-    '모델을 가져왔어요. 이름과 성격을 정한 뒤 활성화하세요.',
   "The model of this server isn't available. Please tell whoever runs the server.":
     '이 서버의 모델을 쓸 수 없어요. 서버를 관리하는 분께 알려 주세요.',
   'The model refers to too many files.': '모델에 연결된 파일이 너무 많아요.',
@@ -2517,6 +2511,8 @@ export const ko: Words = {
   'There was nothing to tell.': '알릴 것이 없었어요.',
   'There were other changes, so the latest board was loaded. Please try again.':
     '다른 변경이 있어 최신 보드를 불러왔어요. 다시 시도하세요.',
+  'They come from Pixi and Live2D, under their own terms. Open each one, save it with Ctrl+S, then add all three here.':
+    'Pixi와 Live2D에서 만든 파일이고, 각자의 이용 조건을 따라요. 하나씩 열어 Ctrl+S로 저장한 뒤 셋을 여기에 넣어 주세요.',
   Thickness: '굵기',
   'Things to manage': '관리 항목',
   'think thinking': '생각 thinking',
@@ -2569,8 +2565,6 @@ export const ko: Words = {
   'This may hold what I read in {source}. Send it to {room}?':
     '{source}에서 본 내용이 들어 있을 수 있어요. {room}에 보낼까요?',
   'This member has already left.': '이미 대화에서 나간 멤버예요.',
-  "This model can't be used. Check its ID or load the list again.":
-    '이 모델을 선택할 수 없어요. 모델 ID를 확인하거나 목록을 다시 불러오세요.',
   'This model is already installed.': '이미 설치된 모델이에요.',
   'This model or package is already installed. Refresh the list and choose the existing one.':
     '이미 설치된 모델이나 패키지예요. 목록을 새로고침한 뒤 기존 항목을 선택하세요.',
@@ -2581,7 +2575,6 @@ export const ko: Words = {
   'This only works when you press it yourself.': '사용자가 직접 눌렀을 때만 할 수 있어요.',
   'This PC': '이 PC',
   "This PC can't load Google Drive documents.": '이 PC에서는 Google Drive 문서를 불러올 수 없어요.',
-  'This PC needs the Live2D runtime.': '이 PC에 Live2D 런타임이 필요해요.',
   'This PC stays awake while it is plugged in.': '전원에 꽂혀 있는 동안 이 PC가 잠들지 않아요.',
   "This picture can't be read. Choose another one.":
     '이미지를 읽을 수 없어요. 다른 이미지를 선택하세요.',
@@ -2666,8 +2659,6 @@ export const ko: Words = {
   'Type a line you want to hear': '미리 듣고 싶은 문장을 입력하세요',
   'Type a model ID that starts with a letter or digit.':
     '영문 또는 숫자로 시작하는 모델 ID를 입력하세요.',
-  'Type a model ID that starts with a letter or digit. Only . _ : / - are allowed as signs.':
-    '영문 또는 숫자로 시작하는 모델 ID를 입력하세요. 기호는 . _ : / - 만 사용할 수 있어요.',
   'Type a value…': '값 입력…',
   'Type a web address': '웹 주소 입력',
   'Type an address to open a web page.': '주소를 입력해 웹 페이지를 여세요.',
@@ -2775,6 +2766,7 @@ export const ko: Words = {
   Weekdays: '평일',
   Weekends: '주말',
   Weight: '글자 굵기',
+  'What a ZIP needs': 'ZIP에 들어갈 것',
   'What I may read was changed while I was at work, so I left the answer out.':
     '일하는 동안 읽기 허용이 바뀌어서 답을 남기지 않았어요.',
   'what is chosen': '고른 것',
@@ -2810,6 +2802,8 @@ export const ko: Words = {
   'Width of messages': '메시지 너비',
   Window: '창',
   With: '대화 상대',
+  'With a ChatGPT account': 'ChatGPT 계정으로',
+  'With a Google account': 'Google 계정으로',
   'With archived': '보관 포함',
   'With thousands separators': '천 단위 구분',
   'Within 7 days': '7일 이내',
@@ -2877,6 +2871,7 @@ export const ko: Words = {
   'You may not attach files.': '첨부 권한이 없어요.',
   'You need the Tailscale app, which links your phone and this PC.':
     '휴대폰과 이 PC를 잇는 Tailscale 앱이 필요해요.',
+  'You need to log in to {name}.': '{name}에 로그인해야 해요.',
   'You no longer follow this issue.': '구독을 해제했어요.',
   "You'll hear about answers and questions from now on.": '이제 답과 질문을 알려드릴게요.',
   "You're all caught up.": '모두 읽었어요.',

@@ -577,7 +577,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       if (apart || spokenHere > 600) return
       spokenHere += line.text.length
       spoken++
-      feedback.speak(input.scope, line.text, emit, line.original)
+      feedback.speak(input.scope, line, emit)
     }
     let voice = speech(spokenIn, language(), say)
     const run: Running = {
@@ -961,12 +961,13 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       work.finish(false)
       drop(entry)
       const plain = input.news?.plain
+      const why = () => whyNot(error, !!apart && !apart.called)
       if (plain) {
-        if (!spoken && spokenIn === language()) feedback.speak(input.scope, plain.text, emit)
+        feedback.speak(input.scope, plain, emit, spokenIn !== language())
         input.news?.told?.()
-      }
+      } else if (!apart) feedback.tell(input.scope, spokenIn, () => why().text, emit)
       return {
-        answer: plain ?? whyNot(error, !!apart && !apart.called),
+        answer: plain ?? why(),
         failed: error,
         trail: work.trail(),
         secret: await secretly(run)
@@ -987,6 +988,8 @@ ${fresh.map(([, text]) => text).join('\n')}`)
       const text = scrub(readable(apart ? words || latest : whole))
       for (const url of addresses(whole)) work.page(url)
       const found = await linksOf(run, text)
+      if (!text && state === 'done' && !apart)
+        feedback.tell(input.scope, spokenIn, () => tr('Done.'), emit)
       let answer: Answer = {
         text: text || { done: tr('Done.'), stopped: tr('Stopped.'), cut: '…' }[state],
         ...(found.length ? { links: found } : {})

@@ -351,6 +351,111 @@
   color: var(--ink);
 }
 
+/* Nobody is here yet: one thing to press, and what it takes. */
+.aibo-studio .studio-first {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: clamp(8px, 9dvh, 96px) 0 40px;
+  text-align: center;
+  word-break: var(--wrap);
+}
+.aibo-studio .studio-first > svg {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+  stroke-width: 1.35;
+  color: var(--muted);
+}
+.aibo-studio .studio-first > h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.aibo-studio .studio-first > p {
+  max-width: 44ch;
+  font-size: 13.5px;
+}
+.aibo-studio .studio-first p {
+  text-wrap: balance;
+}
+.aibo-studio .studio-first summary {
+  justify-content: center;
+}
+.aibo-studio .studio-first > .studio-row {
+  justify-content: center;
+  margin-top: 12px;
+}
+.aibo-studio .studio-link {
+  background: none;
+  color: var(--soft);
+  font-weight: 450;
+}
+.aibo-studio .studio-guide {
+  justify-self: stretch;
+  text-align: left;
+}
+.aibo-studio .studio-first .studio-guide {
+  width: min(480px, 100%);
+  justify-self: center;
+  margin-top: 6px;
+}
+.aibo-studio .studio-parts {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: min(480px, 100%);
+  margin-top: 18px;
+  text-align: center;
+}
+.aibo-studio .studio-parts h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.aibo-studio .studio-parts > div {
+  width: 100%;
+  margin-block: 4px;
+  border-radius: 13px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.aibo-studio .studio-parts > div > button {
+  width: 100%;
+  min-height: 42px;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 14px;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  opacity: 1;
+}
+.aibo-studio .studio-parts > div > button + button {
+  border-top: 1px solid var(--line);
+}
+.aibo-studio .studio-parts > div > button:hover:not(:disabled) {
+  background: var(--fill);
+}
+.aibo-studio .studio-parts span {
+  font-size: 13px;
+  font-weight: 450;
+}
+.aibo-studio .studio-parts small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.aibo-studio .studio-parts svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.aibo-studio .studio-parts > div > button > svg {
+  color: var(--ok);
+}
+
 /* Always within reach, however long the page is. */
 .aibo-studio footer {
   position: sticky;
@@ -375,5 +480,13 @@
   }
   .aibo-studio .studio-preview {
     height: 38dvh;
+  }
+}
+@media (max-height: 520px) {
+  .aibo-studio .studio-first {
+    padding-top: 0;
+  }
+  .aibo-studio .studio-first > svg {
+    display: none;
   }
 }

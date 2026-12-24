@@ -33,6 +33,7 @@ import {
 import type { AssistantLink } from '@aibo/protocol'
 import { language, languages, tr, type Language } from '@aibo/words'
 import { rich } from '@aibo/words/react'
+import { Engine } from './engine'
 import { failure, NewProject, Quiet, since, useHost, useRead } from './host'
 import { allowNotices, noticesPossible, stopNotices } from './notices'
 import { Text } from './paper'
@@ -343,6 +344,7 @@ export function Settings({ voice }: { voice: Voice }) {
   }, [known, possible])
   return (
     <div className="page settings">
+      {pc && <Engine />}
       <h2>{tr('Language')}</h2>
       <Pick<Language>
         label={tr('Language')}

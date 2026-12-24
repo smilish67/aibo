@@ -4,7 +4,7 @@ import { post, projectPath, type ShellProps } from '@aibo/client'
 import type { FolderSelection, ProjectArea } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { Dialog, Entry, failure, localReview, useHost, useResource } from './shared'
-import { FolderPicker, HostSelect, usePC } from './machine'
+import { FolderPicker, HostSelect, usePC } from './pc'
 import { SessionList } from './sessions'
 
 export const scopeKey = (project: string, area: string) =>

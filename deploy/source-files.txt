@@ -165,6 +165,7 @@ apps/core/src/browser/index.ts
 apps/core/src/characters/index.ts
 apps/core/src/characters/local-model.ts
 apps/core/src/characters/mount.ts
+apps/core/src/characters/runtime.ts
 apps/core/src/characters/stream.ts
 apps/core/src/characters/studio-assets.ts
 apps/core/src/characters/studio.ts
@@ -452,6 +453,7 @@ apps/desktop/public/ORCA-LICENSE.txt
 apps/desktop/public/PretendardVariable.woff2
 apps/desktop/public/aibo.svg
 apps/desktop/src/agent-icon.tsx
+apps/desktop/src/agents.tsx
 apps/desktop/src/areas.tsx
 apps/desktop/src/artifact.tsx
 apps/desktop/src/assistant.tsx
@@ -498,6 +500,7 @@ apps/desktop/src/memory.tsx
 apps/desktop/src/orca.ts
 apps/desktop/src/outside.css
 apps/desktop/src/outside.tsx
+apps/desktop/src/pc.tsx
 apps/desktop/src/phones.css
 apps/desktop/src/phones.tsx
 apps/desktop/src/plus-menu.tsx
@@ -543,6 +546,7 @@ apps/mobile/src/app.tsx
 apps/mobile/src/apps.tsx
 apps/mobile/src/board.tsx
 apps/mobile/src/boot.ts
+apps/mobile/src/engine.tsx
 apps/mobile/src/gate.tsx
 apps/mobile/src/hand.tsx
 apps/mobile/src/host.tsx
@@ -735,6 +739,7 @@ packages/client/src/session.css
 packages/client/src/session.tsx
 packages/client/src/speech.ts
 packages/client/src/studio-bindings.tsx
+packages/client/src/studio-first.tsx
 packages/client/src/studio.css
 packages/client/src/studio.tsx
 packages/client/src/transport.ts

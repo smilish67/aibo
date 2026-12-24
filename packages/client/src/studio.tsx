@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Check,
+  ExternalLink,
   FolderOpen,
   LoaderCircle,
   Play,
@@ -9,7 +10,8 @@ import {
   Sparkles,
   Square,
   Upload,
-  UserPlus
+  UserPlus,
+  VenetianMask
 } from 'lucide-react'
 import { CharacterManifest, Emotion, type AiboClient, type FolderSelection } from '@aibo/protocol'
 import { tr } from '@aibo/words'
@@ -18,6 +20,7 @@ import { Portrait, type Character } from './portrait.tsx'
 import { post, workspacePath, RequestError } from './transport.ts'
 import { useSpeech } from './speech.ts'
 import { Bindings, compatible, complete, emotions, type Catalog } from './studio-bindings.tsx'
+import { RuntimeFiles, type StudioPage } from './studio-first.tsx'
 import './studio.css'
 
 type Mount = { handle: string; displayName: string; valid: boolean }
@@ -60,6 +63,7 @@ type Props = {
   canEdit?: boolean
   voiceSetup?: React.ReactNode
   pickModelFolder?: () => Promise<FolderSelection | null>
+  openPage?: (page: StudioPage) => void
 }
 type LocalModel = { file: string; name: string; textures: number; expressions: number; motions: number }
 type Proposal = Pick<CharacterManifest, 'displayName' | 'personaPrompt'> & {
@@ -157,7 +161,14 @@ export function CharacterStudio(props: Props) {
     />
   )
 }
-function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pickModelFolder }: Props) {
+function WorkspaceStudio({
+  client,
+  workspaceId,
+  canEdit = true,
+  voiceSetup,
+  pickModelFolder,
+  openPage
+}: Props) {
   const api = workspacePath(workspaceId) + '/characters'
   const [memory] = useState<Session>(() =>
     canEdit ? session(client, workspaceId) : { drafts: new Map(), readers: new Set<() => void>() }
@@ -384,17 +395,25 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     pick(saved)
     void update()
   }
+  /** The first one there is has nobody to replace, so it comes on right away. */
+  async function add(saved: Character) {
+    const first = !rows.length
+    accept(saved)
+    if (first)
+      accept(await client.request<Character>(api + '/' + saved.manifest.handle + '/activate', post()))
+    notify(
+      first
+        ? tr('Here it is. You can change its name and personality any time.')
+        : tr('Added. Check the settings and make it active.')
+    )
+  }
   function register(input: RequestInit) {
-    void run(tr('Checking the package'), async () => {
-      accept(await client.request<Character>(api, input))
-      notify(tr('Added. Check the settings and make it active.'))
-    })
+    void run(tr('Checking the package'), async () => add(await client.request<Character>(api, input)))
   }
   async function importModel(directory: FolderSelection, file: string) {
     const saved = await client.request<Character>(api + '/local/import', post({ directory, file }))
     offer(undefined)
-    accept(saved)
-    notify(tr('The model is in. Give it a name and a personality, then make it active.'))
+    await add(saved)
   }
   function readFolder() {
     if (!pickModelFolder) return
@@ -525,29 +544,43 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
     redraw((v) => v + 1)
     void update()
   }
-  const guide = canEdit && (
-    <details className="studio-guide" open={!loading && !m}>
-      <summary>{m ? tr('Other ways to install a model') : tr('Add your first character')}</summary>
+  const parts = canEdit && openPage && (
+    <RuntimeFiles
+      client={client}
+      path={api + '/local/runtime'}
+      open={openPage}
+      complete={() => {
+        window.dispatchEvent(new Event('aibo-runtime'))
+        reload()
+      }}
+    />
+  )
+  const importButtons = canEdit && (
+    <>
       {pickModelFolder && (
-        <p>
-          {tr(
-            'Choose the folder with the .model3.json file of a model you are allowed to use. Aibo copies the files it needs and sets up the character. The original folder stays as it is.'
-          )}
-        </p>
+        <button className={m ? undefined : 'studio-apply'} disabled={!!busy} onClick={readFolder}>
+          <FolderOpen size={14} /> {tr('Import a Live2D folder')}
+        </button>
       )}
+      <button
+        className={m || pickModelFolder ? undefined : 'studio-apply'}
+        disabled={!!busy}
+        onClick={() => chooser.current?.click()}
+      >
+        <Upload size={14} />
+        {tr('Add a ZIP')}
+      </button>
+    </>
+  )
+  const guide = canEdit && (
+    <details className="studio-guide">
+      <summary>{pickModelFolder ? tr('What a ZIP needs') : tr('Preparing a ZIP or a folder')}</summary>
       <p>
         {tr(
           'A ZIP for Aibo has manifest.json at the top, together with the model definition, .moc3, textures and linked files. Up to 32 MB.'
         )}
       </p>
-      {pickModelFolder ? (
-        <p>
-          {rich(
-            "Open the character folder in Aibo's settings and put the runtime files into {part} yourself.",
-            { part: <code>runtime</code> }
-          )}
-        </p>
-      ) : (
+      {!pickModelFolder && (
         <>
           <p>
             {rich(
@@ -579,17 +612,7 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
           >
             <RefreshCw size={16} />
           </button>
-          {canEdit && pickModelFolder && (
-            <button disabled={!!busy} onClick={readFolder}>
-              <FolderOpen size={14} /> {tr('Import a Live2D folder')}
-            </button>
-          )}
-          {canEdit && (
-            <button disabled={!!busy} onClick={() => chooser.current?.click()}>
-              <Upload size={14} />
-              {tr('Add a ZIP')}
-            </button>
-          )}
+          {m && importButtons}
           <input
             ref={chooser}
             type="file"
@@ -694,7 +717,6 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
           )}
         </p>
       )}
-      {!m && guide}
       {(busy || loading || notice || error) && (
         <div className="studio-feedback">
           {(busy || loading || notice) && (
@@ -707,6 +729,28 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
         </div>
       )}
       {!canEdit && <p>{tr('The workspace owner can change the settings.')}</p>}
+      {canEdit && !m && !loading && (
+        <div className="studio-first">
+          <VenetianMask />
+          <h2>{tr('Bring in your first character')}</h2>
+          <p>
+            {pickModelFolder
+              ? tr(
+                  'Choose the folder of a Live2D model you are allowed to use. Aibo copies it and brings it to life.'
+                )
+              : tr('Add a Live2D model you are allowed to use, packed as a ZIP for Aibo.')}
+          </p>
+          <div className="studio-row">{importButtons}</div>
+          {openPage && (
+            <button className="studio-link" onClick={() => openPage('live2d-samples')}>
+              {tr('No model yet? Start with an official Live2D sample')}
+              <ExternalLink size={14} />
+            </button>
+          )}
+          {parts}
+          {guide}
+        </div>
+      )}
       {current && m && (
         <div className="studio-editor">
           <aside ref={stage}>
@@ -758,13 +802,14 @@ function WorkspaceStudio({ client, workspaceId, canEdit = true, voiceSetup, pick
                 })}
               </small>
             )}
-            {!!catalog?.missingRuntime.length && (
-              <p>
-                {tr('Runtime needed · {missingRuntime}', {
-                  missingRuntime: catalog.missingRuntime.join(', ')
-                })}
-              </p>
-            )}
+            {parts ||
+              (!!catalog?.missingRuntime.length && (
+                <p>
+                  {tr('Runtime needed · {missingRuntime}', {
+                    missingRuntime: catalog.missingRuntime.join(', ')
+                  })}
+                </p>
+              ))}
             {check?.error && <p role="alert">{check.error}</p>}
           </aside>
           <div className="studio-fields">

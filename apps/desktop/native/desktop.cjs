@@ -12,7 +12,13 @@ function id(v) {
 // What the app itself points to on the web, in the person's own browser.
 const pages = {
   tailscale: 'https://tailscale.com/download',
-  'tailscale-dns': 'https://login.tailscale.com/admin/dns'
+  'tailscale-dns': 'https://login.tailscale.com/admin/dns',
+  agy: 'https://antigravity.google/docs/getting-started/?tab=cli',
+  codex: 'https://learn.chatgpt.com/docs/codex/cli',
+  'live2d-samples': 'https://www.live2d.com/en/learn/sample/',
+  pixi: 'https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js',
+  'live2d-core': 'https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js',
+  'live2d-display': 'https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js'
 }
 function installPC(win, origin, profile) {
   const wc = win.webContents

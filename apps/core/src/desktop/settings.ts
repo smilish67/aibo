@@ -1,7 +1,8 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { DesktopSettings } from '@aibo/protocol'
 import { sql } from '../../db/connect.ts'
-import type { Actor, Context } from '../contract.ts'
+import { fail, type Actor, type Context } from '../contract.ts'
 import { defaultModel } from '../agents/choice.ts'
 import { machines, type Machine } from './host.ts'
 
@@ -27,20 +28,54 @@ async function active(ctx: Context, a: Actor) {
 function defaults(hosts: Machine[]): DesktopSettings {
   const withAgy = hosts.find((m) => m.agents.includes('agy'))
   const home = withAgy ?? hosts.find((m) => m.agents.includes('codex'))
-  const agent = withAgy ? 'agy' : home ? 'codex' : undefined
-  const model = withAgy ? defaultModel : undefined
+  const host = home?.id ?? 'local'
+  const choice = withAgy ? { agent: 'agy', model: defaultModel } : home && { agent: 'codex' }
   return DesktopSettings.parse({
-    brain: { agent: agent ?? 'off', host: home?.id ?? 'local', model },
-    preferredHost: home?.id ?? 'local',
-    session: agent ? { agent, model } : { agent: 'shell' }
+    brain: { agent: 'off', ...choice, host },
+    session: choice ?? { agent: 'shell' },
+    preferredHost: host
   })
 }
 export async function settings(ctx: Context, a: Actor, hosts?: Machine[]) {
   const stored = await load(ctx, a)
   const name = await active(ctx, a)
-  const common = stored?.common ?? defaults(hosts ?? (await machines()))
-  const brain = stored && Object.hasOwn(stored.profiles, name) ? stored.profiles[name] : common.brain
-  return { current: { ...common, brain }, stored, name }
+  // As long as no agent was ever connected, it goes by what is found on this PC.
+  const connected = !!stored && Object.keys(stored.profiles).length > 0
+  const found = connected ? undefined : defaults(hosts ?? (await machines()))
+  const common = found
+    ? {
+        ...(stored?.common ?? found),
+        brain: found.brain,
+        session: found.session,
+        preferredHost: found.preferredHost
+      }
+    : stored!.common
+  const own = stored && Object.hasOwn(stored.profiles, name) ? stored.profiles[name] : undefined
+  return { current: { ...common, brain: own ?? common.brain }, stored, name, connected }
+}
+async function store(ctx: Context, a: Actor, value: z.infer<typeof agentSettings>) {
+  await ctx.db.rows(sql`INSERT INTO desktop_preferences(workspace_id,user_id,value_json)
+    VALUES(${a.workspaceId},${a.user.id},${JSON.stringify(agentSettings.parse(value))})
+    ON CONFLICT(workspace_id,user_id) DO UPDATE SET value_json=excluded.value_json`)
+}
+/** The first agent that is found becomes Aibo, and stays it. One that is installed later doesn't take
+ * its place unasked: what the person says would go to another service all of a sudden. */
+export async function connectFound(ctx: Context, a: Actor, hosts: Machine[]) {
+  const { current, name, connected } = await settings(ctx, a, hosts)
+  if (!connected && current.brain.agent !== 'off')
+    await store(ctx, a, { common: current, profiles: { [name]: current.brain } })
+}
+/** Keeps what the person chose for the character they talk to. */
+export async function choose(ctx: Context, a: Actor, next: DesktopSettings, character: string) {
+  const { current, stored, name } = await settings(ctx, a)
+  if (name !== character) fail(409, 'character_changed')
+  const changed = !isDeepStrictEqual(next.brain, current.brain)
+  const own = changed || (stored && Object.hasOwn(stored.profiles, name))
+  await store(ctx, a, {
+    // A character nobody chose an agent for yet takes the one that was chosen last.
+    common: { ...next, brain: changed ? next.brain : (stored?.common.brain ?? next.brain) },
+    profiles: { ...stored?.profiles, ...(own ? { [name]: next.brain } : {}) }
+  })
 }
 /** Which agents can work in a folder of that machine, and the one the person usually takes. */
 export async function agentsFor(ctx: Context, a: Actor, host: string) {

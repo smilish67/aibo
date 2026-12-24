@@ -52,7 +52,8 @@ import { language, tr } from '@aibo/words'
 import { scopeKey, useAreas } from './areas'
 import { HandCard, useHolding } from './hand'
 import { useCompanionFiles, maxRefs } from './companion-files'
-import { ConnectAgent, usePC } from './machine'
+import { ConnectAgent, connected } from './machine'
+import { usePC } from './pc'
 import { ReadPrompt } from './read-access'
 import { useGaze } from './guidance'
 import { questionTargets } from './subject'
@@ -516,7 +517,8 @@ export function Assistant({
       wakeVoice()
     }, 800)
     return () => clearTimeout(timer)
-  }, [client, root, p, writable, wakeVoice])
+    // Also when another agent was chosen, so that it is as ready as the one before.
+  }, [client, root, p, writable, wakeVoice, pc.engine])
 
   // --- What is on stage -----------------------------------------------------
   const log = useRef<HTMLDivElement>(null)
@@ -550,7 +552,12 @@ export function Assistant({
   const { main, under } = line ? subtitle(line, style) : { main: '' }
   // Someone who only reads still sees the answer, even with subtitles off.
   const captions = style.subtitles !== 'off' || !!line?.silent
-  const results = !pending && last && !last.mine ? last.links : undefined
+  const alone = localReview && !!pc.status && !connected(pc.status)
+  // Without an agent there is one thing to do, and one button for it.
+  const results =
+    !pending && last && !last.mine
+      ? last.links?.filter((l) => !(alone && l.kind === 'settings' && l.page === 'brain'))
+      : undefined
   const fault = !pending && last?.error ? last : undefined
   const seat = useSeat()
   const shown = pc.status?.settings.portraitVisible ?? true
@@ -646,7 +653,7 @@ export function Assistant({
           }
         />
       )}
-      {!pending && !out && <ConnectAgent />}
+      {alone && !pending && !out && <ConnectAgent />}
       {!question && doing && <Working doing={doing} />}
       {!!results?.length && !pending && (
         <Results

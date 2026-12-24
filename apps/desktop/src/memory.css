@@ -10,6 +10,9 @@
   height: 100%;
   touch-action: none;
 }
+.mr > .d-void {
+  height: 100%;
+}
 .mr [hidden] {
   display: none !important;
 }

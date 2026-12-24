@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream'
 import { z } from 'zod'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { Id, type AssistantLink, AssistantSubject, InstructionResult } from '@aibo/protocol'
-import { tr } from '@aibo/words'
+import { language, tr } from '@aibo/words'
 import { fail, type Actor, type Context, type Module } from '../contract.ts'
 import { access, projectRoot, audience, inArea } from '../desk/access.ts'
 import { board } from '../desk/board.ts'
@@ -23,7 +23,7 @@ import { feedback, conversationKey, respond, seat, type Emit } from './progress.
 import { onlookers, type Seen } from './onlookers.ts'
 import { conversationTurns, type TurnControl } from './turns.ts'
 import { installAsks } from './asks.ts'
-import { installSpeaking } from './speaking.ts'
+import { installSpeaking, speaking } from './speaking.ts'
 import { installPreviews } from './page-preview.ts'
 import { Touch } from './hands.ts'
 import { live } from './live.ts'
@@ -145,6 +145,13 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       if (blockIds.length) await select(ctx, a, p, blockIds)
       let resolved: Answer
       let restricted = false
+      // What the app answers in Aibo's place is heard and seen beside Aibo too, and doesn't only stand
+      // in the earlier talk.
+      const tell = async (words: () => string) => {
+        const { language: voice } = await speaking(ctx, a)
+        playback.tell(sid, voice, words, foregroundStream)
+        return words()
+      }
       const own = await companion?.run(a, p, {
         id: sessionId,
         text,
@@ -175,15 +182,21 @@ export function assistant({ terminal, patience }: Options = {}): Module {
       } else if (own) {
         companion!.clear(sid)
         restricted = true
-        resolved = {
-          text: tr('What I may read was changed while I was at work, so I left the answer out.')
-        }
+        const text = await tell(() =>
+          tr('What I may read was changed while I was at work, so I left the answer out.')
+        )
+        resolved = { text }
       } else if (data.news?.plain) {
         resolved = data.news.plain
         restricted = !!data.news.secret
+        const { language: voice } = await speaking(ctx, a)
+        playback.speak(sid, resolved, foregroundStream, voice !== language())
         data.news.told?.()
       } else if (data.news) fail(409, 'companion_unavailable')
-      else resolved = noModel()
+      else {
+        resolved = noModel()
+        await tell(() => noModel().text)
+      }
       const link = kept?.link
       signal.throwIfAborted()
       await activeSession(ctx, a, p)

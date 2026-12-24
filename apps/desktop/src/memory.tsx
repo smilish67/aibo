@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   ArrowUpRight,
+  Brain,
   CalendarDays,
   ChevronDown,
   FolderOpen,
@@ -33,7 +34,7 @@ import {
 import { useReportMarkdown } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
 import { memoryGraph, type Dot, type Line } from './memory-graph'
-import { Status, failure, hue, updated, useHost, useResource } from './shared'
+import { Empty, Status, failure, hue, updated, useHost, useResource } from './shared'
 import './memory.css'
 
 /** A guess is hollow until somebody says that it is right. */
@@ -179,48 +180,59 @@ export function MemoryRoom() {
         else close()
       }}
     >
-      <Map
-        memories={memories!}
-        shown={shown}
-        filtered={!!query || !!only}
-        chosen={title}
-        covered={!!note || !!panel || !!record}
-        asked={!!question && !record}
-        open={openNote}
-      />
-      <aside className="mr-list" aria-label={tr('Memories')}>
-        <label className="mr-search">
-          <Search />
-          <input
-            ref={searching}
-            type="search"
-            aria-label={tr('Search memory')}
-            placeholder={tr('Search memory')}
-            value={query}
-            onChange={(e) => search(e.target.value)}
+      {!memories!.length && (
+        <Empty sign={<Brain />} title={tr('It fills up as you work together')}>
+          <p>{tr('Every night Aibo keeps what is worth knowing the next day.')}</p>
+        </Empty>
+      )}
+      {memories!.length > 0 && (
+        <>
+          <Map
+            memories={memories!}
+            shown={shown}
+            filtered={!!query || !!only}
+            chosen={title}
+            covered={!!note || !!panel || !!record}
+            asked={!!question && !record}
+            open={openNote}
           />
-        </label>
-        <div className="mr-kinds">
-          {(Object.keys(memoryKinds) as MemoryKind[]).map((k) => (
-            <button key={k} aria-pressed={only === k} onClick={() => choose(only === k ? undefined : k)}>
-              <i style={{ background: memoryKinds[k][1] }} />
-              {memoryKinds[k][0]}
-            </button>
-          ))}
-        </div>
-        <div className="mr-rows">
-          {shown.map((m) => (
-            <button key={m.id} aria-current={m.title === title} onClick={() => openNote(m.title)}>
-              <Mark of={m} />
-              <span className="d-truncate">{m.title}</span>
-              {m.guess && <small>{tr('Guess')}</small>}
-            </button>
-          ))}
-          {!shown.length && (
-            <p>{memories!.length ? tr('Nothing') : tr('It fills up as you work together')}</p>
-          )}
-        </div>
-      </aside>
+          <aside className="mr-list" aria-label={tr('Memories')}>
+            <label className="mr-search">
+              <Search />
+              <input
+                ref={searching}
+                type="search"
+                aria-label={tr('Search memory')}
+                placeholder={tr('Search memory')}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+            </label>
+            <div className="mr-kinds">
+              {(Object.keys(memoryKinds) as MemoryKind[]).map((k) => (
+                <button
+                  key={k}
+                  aria-pressed={only === k}
+                  onClick={() => choose(only === k ? undefined : k)}
+                >
+                  <i style={{ background: memoryKinds[k][1] }} />
+                  {memoryKinds[k][0]}
+                </button>
+              ))}
+            </div>
+            <div className="mr-rows">
+              {shown.map((m) => (
+                <button key={m.id} aria-current={m.title === title} onClick={() => openNote(m.title)}>
+                  <Mark of={m} />
+                  <span className="d-truncate">{m.title}</span>
+                  {m.guess && <small>{tr('Guess')}</small>}
+                </button>
+              ))}
+              {!shown.length && <p>{tr('Nothing')}</p>}
+            </div>
+          </aside>
+        </>
+      )}
       <div className="mr-tools">
         <button aria-expanded={panel === 'night'} onClick={() => toggle('night')}>
           <Moon />

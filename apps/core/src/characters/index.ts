@@ -15,7 +15,8 @@ import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { fail, type Module } from '../contract.ts'
 import { Handle, asset, inspectMount, installZip } from './mount.ts'
-import { inspectStudio } from './studio-assets.ts'
+import { addRuntime } from './runtime.ts'
+import { inspectStudio, missingRuntime } from './studio-assets.ts'
 import { voiceStream } from './stream.ts'
 import { engineSpeaks, expected, speaksIn, voicesHere } from './voices.ts'
 import { engineOf, installVoiceEngine } from '../desktop/voice-engine.ts'
@@ -155,6 +156,23 @@ export const installCharacters: Module = async (ctx) => {
       const { importModel } = await import('./local-model.ts')
       const manifest = await importModel(root, directory, input.file)
       return save(actor.workspaceId, manifest)
+    })
+    app.get(path + '/local/runtime', async (req) => {
+      await checkOperator((await access(req, true)).user.id)
+      return { missing: await missingRuntime(root) }
+    })
+    app.post(path + '/local/runtime', async (req) => {
+      const actor = await access(req, true)
+      await checkOperator(actor.user.id)
+      await ctx.security.guard(actor, {
+        action: 'character.register',
+        tier: 1,
+        label: tr('Add the files that move a character')
+      })
+      let strange = 0
+      for await (const file of req.files({ limits: { files: 12, fileSize: 8 * 1024 * 1024 } }))
+        if (!(await addRuntime(root, await file.toBuffer()))) strange++
+      return { missing: await missingRuntime(root), strange }
     })
   }
   app.post(path, async (req) => {

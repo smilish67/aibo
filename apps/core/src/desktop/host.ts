@@ -89,14 +89,18 @@ async function executable(file: string) {
   }
 }
 async function native(tool: Tool) {
-  // Do not scan the active project or honor relative PATH entries.
+  const here = process.env.LOCALAPPDATA ?? ''
+  const npm = join(process.env.APPDATA ?? '', 'npm', 'node_modules')
+  // Do not scan the active project or honor relative PATH entries. Where an installer puts its
+  // program is named here, because PATH is as old as this app: it was started before.
   const dirs = [
     ...(windows
       ? [
-          join(process.env.LOCALAPPDATA ?? '', 'agy', 'bin'),
-          ...(tool === 'opencode'
-            ? [join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@opencode', 'cli', 'bin')]
-            : []),
+          join(here, 'agy', 'bin'),
+          join(here, 'Programs', 'OpenAI', 'Codex', 'bin'),
+          join(here, 'Microsoft', 'WinGet', 'Links'),
+          ...(tool === 'opencode' ? [join(npm, '@opencode', 'cli', 'bin')] : []),
+          ...(tool === 'codex' ? codexIn(npm, 'win32', 'pc-windows-msvc') : []),
           join(homedir(), '.local', 'bin'),
           join(homedir(), '.opencode', 'bin'),
           join(process.env.ProgramFiles ?? '', 'Git', 'cmd'),
@@ -108,14 +112,42 @@ async function native(tool: Tool) {
   for (const dir of new Set(dirs)) {
     if (!isAbsolute(dir)) continue
     const path = join(dir, tool + (windows ? '.exe' : ''))
-    try {
-      if (await executable(path)) return await realpath(path)
-    } catch {
-      /* absent here */
-    }
+    if (await executable(path)) return path
   }
   return undefined
 }
+/** npm links to a script that needs Node. The program itself lies further inside. */
+const codexIn = (modules: string, system: string, target: string) =>
+  [
+    ['x64', 'x86_64'],
+    ['arm64', 'aarch64']
+  ].map(([arch, name]) => {
+    const inside = join('@openai', 'codex', 'node_modules', '@openai', `codex-${system}-${arch}`)
+    return join(modules, inside, 'vendor', `${name}-${target}`, 'bin')
+  })
+// All script text is constant. Only known tool names are positional arguments. Whoever has Node from
+// a version manager has Codex there too, and only their own shell has that on its PATH.
+export const finder = [
+  'export PATH="$HOME/.local/bin:$HOME/.opencode/bin:/usr/local/bin:/usr/bin:/bin:/home/linuxbrew/.linuxbrew/bin"',
+  'packed() { for lib in "$HOME"/.nvm/versions/node/*/lib "$HOME"/.local/share/fnm/node-versions/*/installation/lib "$HOME/.volta/tools/image/packages/@openai/codex/lib" "$HOME/.npm-global/lib" "$HOME/.bun/install/global"',
+  'do for file in "$lib"/node_modules/@openai/codex/node_modules/@openai/codex-linux-*/vendor/*/bin/codex "$lib"/node_modules/@openai/codex-linux-*/vendor/*/bin/codex',
+  'do if [ -x "$file" ]',
+  'then found=$file',
+  'fi',
+  'done',
+  'done',
+  'echo "$found"',
+  '}',
+  'for name do file=$(command -v "$name")',
+  'if [ -z "$file" ] && [ "$name" = codex ]',
+  'then file=$(packed)',
+  'fi',
+  'if [ -n "$file" ]',
+  'then printf "%s\\t%s\\n" "$name" "$file"',
+  'fi',
+  'done',
+  'exit 0'
+].join('; ')
 /** A folder as programs on that machine name it. */
 export function linuxPath(cwd: string, host: string) {
   const unc = /^\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)\\?(.*)$/i.exec(cwd)
@@ -153,10 +185,7 @@ export function binaries(host: string) {
           })
         )
       } else {
-        // All script text is constant. Only known tool names are positional arguments.
-        const script =
-          'export PATH="$HOME/.local/bin:$HOME/.opencode/bin:/usr/local/bin:/usr/bin:/bin"; for name do file=$(command -v "$name") && printf "%s\\t%s\\n" "$name" "$file"; done; exit 0'
-        const names = await run(linux(host, '/', ['/bin/sh', '-c', script, 'aibo', ...tools]), 15000)
+        const names = await run(linux(host, '/', ['/bin/sh', '-c', finder, 'aibo', ...tools]), 15000)
         for (const line of names.split(/\r?\n/)) {
           const [key, path] = line.split('\t')
           if (tools.includes(key as Tool) && path?.startsWith('/')) map.set(key as Tool, path)
@@ -171,15 +200,15 @@ export function binaries(host: string) {
   }
   return current
 }
-// A rescan may discover new tools. Between scans, drop removed executables
-// without silently switching a saved choice to another binary on PATH.
+// A rescan may discover new tools. Between scans, drop removed executables without silently
+// switching a saved choice to another binary on PATH. An agent that brings itself up to date leaves
+// a link in the same place that leads elsewhere, so where it leads is looked up each time.
 async function installed(host: string, files: Map<Tool, string>, tool: Tool) {
   const file = files.get(tool)
-  if (file && host === 'local' && !(await executable(file))) {
-    files.delete(tool)
-    return undefined
-  }
-  return file
+  if (!file || host !== 'local') return file
+  if (await executable(file)) return realpath(file)
+  files.delete(tool)
+  return undefined
 }
 export async function machines(refresh = false): Promise<Machine[]> {
   if (refresh) cache.clear()

@@ -225,7 +225,7 @@ export function ReadAccessSettings({
             ))}
           </div>
           <small>
-            {tr('Only what a task you gave {provider} needs is sent. Your choice applies right away.', {
+            {tr('Only what a task you gave {provider} needs is sent.', {
               provider: data.provider
             })}
           </small>

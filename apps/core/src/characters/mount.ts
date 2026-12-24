@@ -6,6 +6,7 @@ import { fromBufferPromise } from 'yauzl'
 import { z } from 'zod'
 import { CharacterManifest, Slug } from '@aibo/protocol'
 import { fail } from '../contract.ts'
+import { runtimeFiles } from './runtime.ts'
 
 const maxJsonBytes = 2 * 1024 * 1024
 const contentTypes = new Map([
@@ -17,11 +18,6 @@ const contentTypes = new Map([
   ['.moc3', 'application/octet-stream'],
   ['.wav', 'audio/wav'],
   ['.mp3', 'audio/mpeg']
-])
-const runtimeNames = new Set([
-  'pixi.min.js',
-  'live2dcubismcore.min.js',
-  'pixi-live2d-display-cubism4.min.js'
 ])
 export const Handle = Slug.refine((v) => v !== 'runtime', 'Reserved handle')
 export function relativeModel(m: CharacterManifest) {
@@ -35,7 +31,7 @@ function safeParts(name: string) {
 }
 export async function asset(root: string, name: string, runtime = false) {
   const type = runtime
-    ? runtimeNames.has(name)
+    ? runtimeFiles.includes(name)
       ? 'text/javascript'
       : undefined
     : contentTypes.get(extname(name).toLowerCase())

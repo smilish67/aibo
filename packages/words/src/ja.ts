@@ -35,7 +35,6 @@ export const ja: Words = {
   '“Always” is remembered. You can change it in the model settings.':
     '「今後も」を選ぶと記憶します。モデル設定で変えられます。',
   '[hidden]': '[非表示]',
-  "{agentLabel} · check that it's installed": '{agentLabel} · インストールの確認が必要',
   '{count} {count/document links/documents link} here': 'ここにリンクする文書 {count}',
   '{count} {count/file is/files are} in the project now.':
     '{count} 件のファイルがプロジェクトに入りました。',
@@ -73,14 +72,11 @@ export const ja: Words = {
   "{name} isn't in this conversation and won't be told. {note}":
     '{name}さんは未参加のため、通知が届きません。{note}',
   "{name} wasn't saved": '{name}を保存できませんでした',
-  '{names} · not installed': '{names} · 未インストール',
   "{names}'s default": '{names}の標準',
   '{newMessageCount} new {newMessageCount/message/messages}': '新しいメッセージ {newMessageCount}件',
   '{note} {value}': '{value}を{note}',
   '{note} copy': '{note} のコピー',
   '{note} The rest is on the screen.': '{note} 続きは画面で確認してください。',
-  '{note} Type a model ID or load the list again.':
-    '{note} モデルIDを直接入力するか、一覧を読み込み直してください。',
   '{note}, open menu': '{note}、メニューを開く',
   '{note}Capital letters and digits, starting with a letter, up to 10':
     '{note}英字で始まる英大文字と数字、10文字まで',
@@ -97,6 +93,8 @@ export const ja: Words = {
   '{source} is from a private conversation. Let others see it too?':
     '{source}は非公開の会話にあるものです。ほかの人にも見せますか？',
   '{speakers} {speakers/speaker/speakers}': '話者 {speakers}人',
+  '{strange} {strange/file is/files are} something else. Open the page again and save it.':
+    '{strange}個は別のファイルです。もう一度ページを開いて保存してください。',
   '{target} · until {date}': '{target} · {date}まで',
   '{target} · until {date} · it can be entered once, on this device.':
     '{target} · {date}まで · この端末で一度だけ入力できます。',
@@ -165,6 +163,8 @@ export const ja: Words = {
     '先にフレームを追加してください。Fキーを押して範囲をドラッグします。',
   'Add a frame to present first.': '先に発表するフレームを追加してください。',
   'Add a link': 'リンクを追加',
+  'Add a Live2D model you are allowed to use, packed as a ZIP for Aibo.':
+    '使ってよいLive2Dモデルを、Aibo用のZIPにまとめて追加してください。',
   'Add a paragraph below': '下に段落を追加',
   'Add a ZIP': 'ZIPを登録',
   'Add after': '後ろに追加',
@@ -186,14 +186,15 @@ export const ja: Words = {
   'Add sort': '並べ替えを追加',
   'Add sub-issue': '子課題を追加',
   'Add text': '文字を入れる',
+  'Add the files that move a character': 'キャラクターを動かすファイルの追加',
   'Add the same again': '同じものを追加',
+  'Add the saved files': '保存したファイルを追加',
   'Add to favourites': 'お気に入りに追加',
   'Add to Home Screen': 'ホーム画面に追加',
   'Add to the board': 'ボードに参照を追加',
   'Add to the page': 'ページに入れる',
   'Add to workspace': 'ワークスペースに追加',
   'Add work area': '作業場所を追加',
-  'Add your first character': '最初のキャラクターを登録',
   'Add: {name}': '{name}を追加',
   'Added a new document to the library.': '新しい文書を資料に追加しました。',
   'Added text': '足した文',
@@ -206,27 +207,26 @@ export const ja: Words = {
   'Address, tab or document': 'アドレス、タブ、文書を探す',
   'Advanced options': '詳細オプション',
   'After§filter': 'より後',
-  Agent: 'エージェント',
+  'Agent {name} talks through': '{name}の会話エージェント',
+  'Agent Aibo gives longer work to': 'Aiboが仕事を任せるエージェント',
   'Agent for conversation': '会話のエージェント',
-  'Agent for new sessions': '新しく開くときのエージェント',
   'Agent for work': '作業のエージェント',
   Agents: 'エージェント',
-  'Agents and terminals': 'エージェントとターミナル',
-  'Agents found on this PC': 'このPCで見つかったエージェント',
-  'AGY is connected and the model is available. No answer was asked for.':
-    'AGYの接続とモデルの選択を確認しました。返答は求めていません。',
   Aibo: 'Aibo',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '決めた時刻に自分で進め、伝えることがあるときだけ話します。',
   'Aibo is opening': 'Aiboを開いています',
   'Aibo makes a working folder for this project.': 'Aiboがこのプロジェクトの作業フォルダーを作ります。',
   'Aibo menu': 'Aiboメニュー',
+  'Aibo needs an agent': 'Aiboが使うエージェントが必要です',
   'Aibo on your PC has to be running.': 'PCのAiboが起動している必要があります。',
   'Aibo on your PC shows this number. If it matches, press “Yes, connect”.':
     'PCのAiboにこの番号が出ます。同じなら「はい、接続する」を押してください。',
   'Aibo on your phone, too': 'スマホでもAiboと',
   'Aibo replies in the thread': 'Aiboがスレッドに返信',
   'Aibo settings': 'Aiboの設定',
+  'Aibo thinks and works through AGY or Codex. Install one of them and log in. When you come back here, it is connected.':
+    'AiboはAGYかCodexで考え、作業します。どちらかをインストールしてログインし、ここに戻ると自動でつながります。',
   Alert: 'お知らせ',
   Align: '整列',
   'Align bottom': '下揃え',
@@ -251,6 +251,7 @@ export const ja: Words = {
   'Allow this once': '今回だけ許可',
   'Allowed.': '許可しました。',
   'Already handled, or too late.': '処理済みか、時間切れです。',
+  'Already here': '準備済み',
   'Also on your phone, and for what Aibo writes.': 'スマホの画面とAiboが書く文章にも使われます。',
   'Also send to the channel': 'チャンネルにも送る',
   Always: 'いつも',
@@ -350,6 +351,7 @@ export const ja: Words = {
   'Bring forward': '前面へ',
   'Bring in': '取り込む',
   'Bring in the work of a session': 'セッションの作業を取り込む',
+  'Bring in your first character': '最初のキャラクターを迎えましょう',
   'Bring into the project': 'プロジェクトに取り込む',
   'Bring the work of the session “{title}” into the project and settle what is in the way.':
     'セッション「{title}」の作業をプロジェクトに取り込んで、妨げになっているものを解決して。',
@@ -375,11 +377,11 @@ export const ja: Words = {
   "Can take dictation · speaking isn't ready": '書き起こしは使えます · 音声合成は準備中',
   "Can't add the file.": 'ファイルを追加できません。',
   "Can't bring in the file.": 'ファイルを取り込めません。',
-  "Can't connect to {names}. Check where it runs and the network.":
-    '{names}につながりません。実行する場所とネットワークを確認してください。',
   "Can't convert the document.": '文書を変換できません。',
   "Can't copy the model. Choose a real folder without links.":
     'モデルをコピーできません。リンクのない実際のフォルダーを選んでください。',
+  "Can't find {name} any more.": '{name}が見つかりません。',
+  "Can't find it in {place}": '{place}に見つかりません',
   "Can't find it.": '見つかりません。',
   "Can't find the document.": '文書が見つかりません。',
   "Can't find the item or the service.": '対象かサービスが見つかりません。',
@@ -530,10 +532,8 @@ export const ja: Words = {
   'Check the free space on the disk where Aibo is installed.':
     'Aiboを入れたディスクの空き容量を確認してください。',
   'Check the Google settings of the server.': 'サーバーのGoogle連携設定を確認してください。',
-  'Check the model and the Live2D runtime': 'モデルとLive2Dランタイムを確認してください',
   'Check the name, the moods and the length of the personality.':
     '名前、感情ごとの設定、性格の長さを確認してください。',
-  'Check the saved connection': '保存した接続を確認',
   'Check the title': 'タイトルを確認',
   'Check the user ID that the other person copied from their account.':
     '相手のアカウントでコピーしたユーザーIDを確認してください。',
@@ -551,9 +551,6 @@ export const ja: Words = {
   'Checking the repository…': 'リポジトリを確認中…',
   'Checking who you reply to…': '確認中…',
   'Checking…': '確認中…',
-  'Checks only the connection and the model, without sending a question.':
-    '質問は送らず、接続とモデルだけを確認します。',
-  'Checks only the login, not the model.': 'ログインだけを確認します。モデルは確認しません。',
   'Chinese yuan': '中国人民元',
   Choose: '選ぶ',
   'Choose “{words}” in {name}': '{name}で「{words}」を選ぶ',
@@ -566,7 +563,6 @@ export const ja: Words = {
     'このモデルの表情とモーションで作った、5つの感情のJSONファイルを選んでください。以前の設定はそのままです。',
   'Choose a member': 'メンバーを選択',
   'Choose a model': 'モデルの設定',
-  'Choose a model from the list.': '使うモデルを一覧から選んでください。',
   'Choose a model to import': '読み込むモデルを選択',
   'Choose a project': 'プロジェクトを選択',
   'Choose a project first.': '先にプロジェクトを選んでください。',
@@ -582,11 +578,11 @@ export const ja: Words = {
   'Choose files, not a folder.': 'フォルダーではなくファイルを選んでください。',
   'Choose model folder': 'モデルのフォルダーを選ぶ',
   'Choose one or make a new one': '選ぶか、新しく作ります',
+  'Choose the folder of a Live2D model you are allowed to use. Aibo copies it and brings it to life.':
+    '使ってよいLive2Dモデルのフォルダーを選ぶと、Aiboがコピーしてその姿で動きます。',
   'Choose the folder of this project on the PC first.':
     '先にPCでこのプロジェクトのフォルダーを選んでください。',
   'Choose the folder that has a .model3.json file.': '.model3.jsonがあるフォルダーを選んでください。',
-  'Choose the folder with the .model3.json file of a model you are allowed to use. Aibo copies the files it needs and sets up the character. The original folder stays as it is.':
-    '使ってよいモデルの.model3.jsonがあるフォルダーを選んでください。Aiboが必要なファイルをコピーしてキャラクターの設定を作ります。元のフォルダーはそのままです。',
   'Choose the original issue': '元の課題を選択',
   'Choose the working folder again.': '作業フォルダーを選び直してください。',
   'Choose what to compare with': '比べる元を選ぶ',
@@ -632,8 +628,6 @@ export const ja: Words = {
   'Closed§state': 'クローズ',
   Code: 'コード',
   'Code block': 'コードブロック',
-  "Codex CLI is logged in. The model wasn't checked.":
-    'Codex CLIのログインを確認しました。モデルは確認していません。',
   coffee: 'コーヒー coffee',
   Colour: '色',
   Colours: '色',
@@ -643,7 +637,8 @@ export const ja: Words = {
   Comments: 'コメント',
   Confirm: '確認',
   'Connect a Google account': 'Googleアカウントをつなぐ',
-  "Connect Aibo's brain on the PC first.": '先にPCでAiboの頭脳をつないでください。',
+  'Connect an agent': 'エージェントをつなぐ',
+  'Connect an agent on the PC first.': '先にPCでエージェントをつないでください。',
   'Connect an agent to talk with': '会話するエージェントをつなぐ',
   'Connect an existing folder or Git repository': '既存のフォルダーかGitリポジトリをつなぐ',
   'Connect another phone': '別のスマホをつなぐ',
@@ -711,6 +706,8 @@ export const ja: Words = {
   'Copying Markdown…': 'Markdownをコピー中…',
   'Copying the link…': 'リンクをコピー中…',
   Corners: '角の丸み',
+  "Couldn't add the files. Please try again.":
+    'ファイルを追加できませんでした。もう一度お試しください。',
   "Couldn't bring the conversation back. Loading the current one again.":
     '会話の記録を戻せませんでした。現在の記録を読み込み直します。',
   "Couldn't change it.": '変更できませんでした。',
@@ -725,6 +722,8 @@ export const ja: Words = {
   "Couldn't confirm your choice. Please choose again.":
     '選択を確認できませんでした。もう一度選んでください。',
   "Couldn't connect the Google account.": 'Googleアカウントをつなげませんでした。',
+  "Couldn't connect to {name}. Check the network.":
+    '{name}に接続できませんでした。ネットワークを確認してください。',
   "Couldn't connect.": '接続できませんでした。',
   "Couldn't copy it.": 'コピーできませんでした。',
   "Couldn't copy the address": 'アドレスをコピーできませんでした',
@@ -767,8 +766,6 @@ export const ja: Words = {
   "Couldn't load the linked message.": 'リンク先のメッセージを読み込めませんでした。',
   "Couldn't load the messages.": 'メッセージを読み込めませんでした。',
   "Couldn't load the models.": 'モデルを読み込めませんでした。',
-  "Couldn't load the models. Check that {names} is logged in there.":
-    'モデルを読み込めませんでした。そこで{names}にログインしているか確認してください。',
   "Couldn't load the picture.": '画像を読み込めませんでした。',
   "Couldn't load the requests.": '受付を読み込めませんでした。',
   "Couldn't load the text.": '本文を読み込めませんでした。',
@@ -816,6 +813,8 @@ export const ja: Words = {
   "Couldn't send it. It is kept and goes out when the connection is back.":
     '送信できませんでした。保管しておき、つながったら送ります。',
   "Couldn't send the message.": 'メッセージを送れませんでした。',
+  "Couldn't show the character. Have a look in the character studio.":
+    'キャラクターを表示できませんでした。キャラクター工房で確認してください。',
   "Couldn't turn on the voice. Please try again.":
     '声をオンにできませんでした。もう一度お試しください。',
   "Couldn't upload it.": 'アップロードできませんでした。',
@@ -1050,6 +1049,8 @@ export const ja: Words = {
   'Every hour': '1時間ごと',
   'every hour from {from} to {to}': '{from}から{to}まで1時間ごと',
   'Every month on day {day}': '毎月{day}日',
+  'Every night Aibo keeps what is worth knowing the next day.':
+    '毎晩、翌日も覚えておきたいことをAiboが選んで残します。',
   'Every weekday at 9, sort out what I have to do that day': '平日の朝9時に、その日やることを整理して',
   'Every year on {day}': '毎年{day}',
   Everyone: '全員',
@@ -1066,6 +1067,7 @@ export const ja: Words = {
   File: 'ファイル',
   'File transfer cancelled': 'ファイル送信をキャンセルしました',
   'Files can be up to {size}.': 'ファイルは{size}まで追加できます。',
+  'Files that move the character': 'キャラクターを動かすファイル',
   'Fill colour': '塗りつぶしの色',
   'Fill the screen': '画面いっぱいに表示',
   'Filled§count': '入力済み',
@@ -1127,6 +1129,7 @@ export const ja: Words = {
   'Forwarded a link to the message.': 'メッセージのリンクを転送しました。',
   'Forwarding…': '転送中…',
   Found: '見つかったもの',
+  'Found {agent}. You can talk with Aibo now.': '{agent}が見つかりました。これでAiboと話せます。',
   'Found no installed voice on this PC.': 'このPCに入っている声が見つかりませんでした。',
   'Found no matching model in this folder. Check the .onnx and .onnx.json files.':
     'このフォルダーに合うモデルが見つかりませんでした。.onnxと.onnx.jsonを確認してください。',
@@ -1145,6 +1148,7 @@ export const ja: Words = {
   'Full screen': '全画面',
   Gantt: 'ガント',
   General: '一般設定',
+  Get: '入手',
   'Get it from the App Store and log in with the same account as this PC.':
     'App Storeから入れて、このPCと同じアカウントでログインしてください。',
   'Get Tailscale': 'Tailscaleを入手',
@@ -1211,6 +1215,8 @@ export const ja: Words = {
   'heart love': 'ハート heart',
   'Height of {name}': '{name}の高さ',
   'hello wave': 'あいさつ wave',
+  'Here it is. You can change its name and personality any time.':
+    'これで一緒です。名前と性格はいつでも変えられます。',
   hidden: '伏せ字',
   'Hidden content': '隠した内容',
   'Hidden from the page': 'ページで非表示',
@@ -1234,13 +1240,17 @@ export const ja: Words = {
   'How it is used': 'こう使っています',
   'How it was found': '調査の過程',
   'How long': '集中する時間',
-  'How the character is shown': 'キャラクターの表示方法',
   'How the document is shown': '文書の表示',
+  'How to install': 'インストール方法',
   'How to preview': 'プレビューの出し方',
   'How to view the canvas': 'キャンバスの表示方法',
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscaleの設定でHTTPS証明書をオンにする必要があります。',
   hundred: '満点 hundred',
+  "I can't answer yet, because no agent is connected. Please connect one first.":
+    'まだエージェントがつながっていないので、お答えできません。先にひとつつないでください。',
+  "I can't work until you log in to my agent. The settings say how.":
+    '私が使うエージェントにログインしていただかないと働けません。方法は設定で見られます。',
   "I couldn't post my answer, because the conversation has changed since.":
     'その間に会話が変わったため、回答を投稿できませんでした。',
   "I'll do the rest": 'あとは自分でやる',
@@ -1271,13 +1281,9 @@ export const ja: Words = {
   'input§terminal': '入力',
   'Insert a document card': '文書カードを入れる',
   Install: 'インストール',
-  "Install an agent's CLI where you want it, then press “Look again”.":
-    '使いたい環境にエージェントのCLIを入れてから、「探し直す」を押してください。',
   'Install Piper engine': 'Piperエンジンを入れる',
   'Install Python 3.10–3.13 for Windows (64-bit) in its usual place, then refresh the list.':
     'Windows用のPython 3.10〜3.13（64ビット）を既定の場所に入れてから、一覧を更新してください。',
-  'Install the {names} CLI where it runs, then look again under “Agents and terminals”.':
-    '選んだ実行場所に{names} CLIを入れてから、「エージェントとターミナル」で探し直してください。',
   'Install the Piper engine and a voice file, then choose again.':
     'Piperエンジンと音声ファイルを入れてから、選び直してください。',
   'Installed voices': '入っている音声',
@@ -1318,8 +1324,6 @@ export const ja: Words = {
   'It has a question': '聞きたいことがあります',
   'It has changed or is already in use.': '状態が変わったか、すでに使用中です。',
   'It is at the end of the page.': 'ページの最後にあります。',
-  'It is busy with another request. Try again in a moment.':
-    '別の依頼を処理しています。しばらくしてからもう一度お試しください。',
   'It is in the trash.': 'ゴミ箱にあります。',
   'It is on the canvas as well.': 'キャンバスにもあります。',
   'It is sent once the connection is back.': 'つながったら自動で送信します。',
@@ -1336,6 +1340,8 @@ export const ja: Words = {
   "It was uploaded to the project, but couldn't be linked to the issue.":
     'プロジェクトにアップロードしましたが、課題につなげませんでした。',
   "It won't be guessed again.": 'もう推測しません。',
+  'It works in a tab of its own, where you can watch it and take over.':
+    '専用のタブで作業します。いつでも様子を見て、引き継げます。',
   "It's finished": '終わりました',
   Italic: '斜体',
   'Japanese yen': '日本円',
@@ -1428,7 +1434,6 @@ export const ja: Words = {
   'Load moods from a file': '感情設定を読み込む',
   'Load the app again': 'アプリを読み込み直す',
   'Load the history again': '履歴をもう一度読み込む',
-  'Load the models again': 'モデルの一覧を読み込み直す',
   'Load the saved one': '保存版を読み込む',
   Loading: '読み込み中',
   'Loading {displayName}': '{displayName}を読み込み中',
@@ -1440,8 +1445,6 @@ export const ja: Words = {
   Lock: 'ロック',
   'Lock view': 'ビューをロック',
   'Log in': 'ログイン',
-  'Log in to the {names} CLI where it runs, then check again.':
-    '選んだ実行場所で{names} CLIにログインしてから、もう一度確認してください。',
   'Log in with an existing account': '既存のアカウントでログイン',
   'Log in with email': 'メールアドレスでログイン',
   'Log out': 'ログアウト',
@@ -1464,7 +1467,6 @@ export const ja: Words = {
   'Looking at what is new': '新着を確認',
   'Looking for agents on this PC.': 'このPCでエージェントを探しています。',
   'Looking for linked places…': 'つながる場所を探しています…',
-  'Looking for models.': 'モデルを確認しています。',
   'Looking for speakers.': '話者を確認しています。',
   'Looking for voices on this PC…': 'このPCの音声を探しています…',
   'Looking now': '今見ています',
@@ -1524,10 +1526,9 @@ export const ja: Words = {
   Messages: 'メッセージの一覧',
   'Mind map': 'マインドマップ',
   Minimum: '最小値',
-  'Model {profile} talks with': '{profile}の会話モデル',
+  Model: 'モデル',
   'Model for conversation · {agentLabel}': '会話モデル · {agentLabel}',
   'Model of the new character': '新しいキャラクターのモデル',
-  'Model{note}': 'モデル{note}',
   Module: 'モジュール',
   Mon: '月',
   Month: '月間',
@@ -1617,7 +1618,6 @@ export const ja: Words = {
   No: 'いいえ',
   'No {propNames}': '{propNames}なし',
   'No access': '権限なし',
-  'No agents installed': 'インストール済みのエージェントなし',
   'No answer from the PC.': 'PCから応答がありません。',
   'No conversation model is saved.': '保存された会話モデルがありません。',
   'No conversations yet': 'まだ会話がありません',
@@ -1644,10 +1644,10 @@ export const ja: Words = {
   'No matching issues': '当てはまる課題がありません',
   'No message matches.': '当てはまるメッセージがありません。',
   'No messages yet': 'まだメッセージがありません',
-  'No model is connected. Choose one in the settings of Aibo.':
-    '接続されたモデルがありません。Aiboの設定で使うモデルを選んでください。',
   'No model is connected. Whoever runs the server has to connect one.':
     '接続されたモデルがありません。サーバーの管理者がモデルを接続する必要があります。',
+  'No model yet? Start with an official Live2D sample':
+    'モデルがなければ、Live2D公式サンプルから始められます',
   'No name yet': '名前未定',
   'No open issues have a due date.': '期限のある未解決の課題がありません。',
   'No priority': '優先度なし',
@@ -1744,8 +1744,8 @@ export const ja: Words = {
   'Only things in the same project can be linked.': '同じプロジェクトの項目だけをつなげます。',
   'Only this device shows the folder. The members of the conversations stay the same.':
     'このフォルダーはこの端末でだけ見えます。会話のメンバーはそのままです。',
-  'Only what a task you gave {provider} needs is sent. Your choice applies right away.':
-    '{provider}に頼んだことに必要な分だけ送ります。選ぶとすぐに反映されます。',
+  'Only what a task you gave {provider} needs is sent.':
+    '{provider}に頼んだことに必要な分だけ送ります。',
   'Only you': '自分だけ',
   'Only you can see {source} so far. Let others see it too?':
     '{source}は今あなただけが見られます。ほかの人にも見せますか？',
@@ -1791,8 +1791,6 @@ export const ja: Words = {
   'Open settings': '設定を開く',
   'Open tabs': '開いているタブ',
   'Open terminal': 'ターミナルを開く',
-  "Open the character folder in Aibo's settings and put the runtime files into {part} yourself.":
-    'ランタイムファイルは、Aiboの設定からキャラクターフォルダーを開いて{part}に別途入れてください。',
   'Open the contents at the side': '横に目次を開く',
   'Open the folder of {name}': '{name}のフォルダーを開く',
   'Open the full form': '作成画面に切り替える',
@@ -1823,7 +1821,6 @@ export const ja: Words = {
   'Order on the page': 'ページでの順番',
   Original: '原文',
   'Originals sent to the model': 'モデルに送る原文',
-  'Other ways to install a model': 'モデルを入れるほかの方法',
   Others: 'その他',
   'Over 32 MB.': '32 MBを超えました。',
   'Over 32 MiB': '32 MiB超過',
@@ -1888,6 +1885,7 @@ export const ja: Words = {
   'Please try again in a moment.': 'しばらくしてからもう一度お試しください。',
   'Point the camera at the QR code': 'カメラでQRコードを読み取る',
   Post: '投稿',
+  'Preparing a ZIP or a folder': 'ZIPやフォルダーの準備',
   Present: '発表',
   'Presentation settings': '発表の設定',
   'Press {called}': '{called}を押す',
@@ -1974,6 +1972,7 @@ export const ja: Words = {
   'Read only': '閲覧のみ',
   Reading: '読む',
   Ready: '準備完了',
+  'Ready to talk': '準備できました',
   Recent: '最近',
   'Recent documents': '最近の文書',
   'Recent Drive documents': '最近のDriveの文書',
@@ -2068,6 +2067,8 @@ export const ja: Words = {
   'Run browser worker': 'ブラウザーワーカーを実行',
   'Run failed': '実行失敗',
   'Run finished': '実行完了',
+  'Run this in a terminal of {place}, then come back.':
+    '{place}のターミナルでこのコマンドを実行してから戻ってください。',
   'run§terminal': 'コマンド実行',
   'Running development servers': '動いている開発サーバー',
   'Running the tests, Checking the installed version': 'テストを実行、入っているバージョンを確認',
@@ -2099,7 +2100,6 @@ export const ja: Words = {
   'Saved the draft on this device.': 'この端末に下書きを保存しました。',
   'Saved the link to the board.': 'ボードにリンクを保存しました。',
   'Saved the setting for {categories}.': '{categories}の設定を保存しました。',
-  'Saved the settings on this PC.': 'このPCに設定を保存しました。',
   'Saved to my account on this device.': 'この端末の自分のアカウントに保存されます。',
   'Saved views': '保存したビュー',
   'Saved: {row}': '保存されている値 · {row}',
@@ -2107,8 +2107,6 @@ export const ja: Words = {
   Saving: '保存中',
   'Saving changes {displayName}. A new character saved under another name shares the same model.':
     '保存すると{displayName}の設定が変わります。別の名前で新しいキャラクターを保存すると、同じモデルを共有します。',
-  'Saving the port makes the studio look for speakers again.':
-    'ポートを保存すると、工房で話者の一覧を確認し直します。',
   'Saving to the original…': '元の文書に保存中…',
   'Saving…': '保存中…',
   'Say something': '話しかける',
@@ -2146,6 +2144,7 @@ export const ja: Words = {
   'See all projects': 'すべてのプロジェクトを見る',
   'See changes': '変更点を見る',
   'See how the session is going and its tabs': '作業セッションの進み具合と、つながったタブを見る',
+  'See how to log in': 'ログイン方法を見る',
   'See message': 'メッセージを見る',
   'See on the board': 'ボードで見る',
   'See only this project': '今のプロジェクトだけを見る',
@@ -2196,7 +2195,6 @@ export const ja: Words = {
   Sessions: 'セッション',
   'Sessions waiting for an answer': '返事を待っているセッション',
   'Set a time': '時刻を設定',
-  'Set up agents for work': '作業に使うエージェントの設定',
   'set§task': '設定しました',
   'Setting a time': '時刻を設定',
   'Setting it up': '構成する',
@@ -2301,6 +2299,8 @@ export const ja: Words = {
   Status: 'ステータス',
   'Step outside the window': 'ウィンドウの外に出る',
   'Sticker shadow': 'ステッカーの影',
+  'Still nothing. If you have just installed it, close Aibo and open it again.':
+    'まだ見つかりません。インストールしたばかりなら、Aiboを一度閉じて開き直してください。',
   Stop: '止める',
   'Stop following': '購読を解除',
   'Stop following thread': 'スレッドの購読を解除',
@@ -2367,7 +2367,6 @@ export const ja: Words = {
   'Terminal session': 'ターミナルセッション',
   'Terminal shortcut {key}': 'ターミナルのショートカット {key}',
   'Terminals open in the PC app': 'ターミナルはPCアプリで開きます',
-  'Terminals that are already open stay as they are.': 'すでに開いているターミナルはそのままです。',
   Text: '本文',
   'Text colour': '文字の色',
   'Text for the page': '画面に書く文字',
@@ -2386,18 +2385,17 @@ export const ja: Words = {
   "That's wrong": '違います',
   'The active character changed. Open the settings again.':
     '使用中のキャラクターが変わりました。設定を開き直してください。',
+  "The agent I work with isn't on this PC any more. Please choose another one.":
+    '私が使っていたエージェントがこのPCに見つかりません。別のものを選んでください。',
   "The agent's default": 'エージェントの既定値',
   'The app was closed while I was at work, so I stopped there. Ask me once more.':
     '作業中にアプリが閉じられたので、そこで止まりました。もう一度呼んでください。',
   'The approval was declined or has expired.': '承認が拒否されたか、期限が切れました。',
   "The blocks of the document don't fit together.": '文書のブロック構造が正しくありません。',
   'the canvas': 'キャンバス',
-  'The check took too long. Try again in a moment.':
-    '確認が時間切れになりました。しばらくしてからもう一度お試しください。',
+  'The check took too long.': '確認に時間がかかりすぎました。',
   "The chosen model isn't available now. Please choose another one.":
     '選んだモデルは今使えません。別のモデルを選んでください。',
-  "The chosen model isn't in the list. Choose another or load the list again.":
-    '選んだモデルが一覧にありません。別のモデルを選ぶか、一覧を読み込み直してください。',
   "The chosen speaker isn't installed. Choose one that is available.":
     '設定した話者が見つかりません。使える話者を選んでください。',
   'The clipboard is blocked. Select the text below and press Ctrl+C or ⌘C. On a phone, press and hold to copy.':
@@ -2428,6 +2426,8 @@ export const ja: Words = {
   'The file or text is too large.': 'ファイルか内容が大きすぎます。',
   'The files and settings are fine. The Piper engine is needed to install and play the model.':
     'ファイルと設定を確認しました。モデルを入れて再生するにはPiperエンジンが必要です。',
+  'The files that move a character are missing. The character studio takes them in.':
+    'キャラクターを動かすファイルがまだありません。キャラクター工房で追加できます。',
   'The first account of this PC can set this.': 'このPCの最初のアカウントで設定できます。',
   'The folder it is based on has to be a Git repository with a commit.':
     '基準フォルダーが、コミットのあるGitリポジトリである必要があります。',
@@ -2439,18 +2439,13 @@ export const ja: Words = {
   'The link and your words are visible in the conversation that gets them. Only people who can open the original conversation see the original.':
     '元のリンクと添えた言葉は、送り先の会話に公開されます。原文は、元の会話にアクセスできる人だけが見られます。',
   'The link is shown as a card.': 'リンクはカードで表示されます。',
-  'The list of models is empty.': 'モデルの一覧が空です。',
-  'The list of models is empty. Check that {names} is logged in, then load it again.':
-    'モデルの一覧が空です。{names}にログインしているか確認して、もう一度読み込んでください。',
-  'The login of my model has run out. The settings say how to log in again.':
-    'モデルのログインが切れています。設定に、もう一度ログインする方法があります。',
+  'The login of my model has run out. Please tell whoever runs the server.':
+    '私のモデルのログインが切れています。サーバーの管理者に知らせてください。',
   "The message was sent, but the work couldn't be handed over.":
     'メッセージは送りましたが、任せられませんでした。',
   'The model files are over the size limit.': 'モデルのファイルサイズが上限を超えています。',
   'The model has no such expression or motion. Choose from the list or ask for a new draft.':
     'モデルにない表情かモーションです。一覧から選び直すか、下書きを頼み直してください。',
-  'The model is in. Give it a name and a personality, then make it active.':
-    'モデルを取り込みました。名前と性格を決めてから有効にしてください。',
   "The model of this server isn't available. Please tell whoever runs the server.":
     'このサーバーのモデルが使えません。サーバーの管理者に伝えてください。',
   'The model refers to too many files.': 'モデルに関連するファイルが多すぎます。',
@@ -2532,6 +2527,8 @@ export const ja: Words = {
   'There was nothing to tell.': '伝えることはありませんでした。',
   'There were other changes, so the latest board was loaded. Please try again.':
     '別の変更があったため、最新のボードを読み込みました。もう一度お試しください。',
+  'They come from Pixi and Live2D, under their own terms. Open each one, save it with Ctrl+S, then add all three here.':
+    'PixiとLive2Dのファイルで、それぞれの利用条件に従います。1つずつ開いてCtrl+Sで保存し、3つともここに追加してください。',
   Thickness: '太さ',
   'Things to manage': '管理する項目',
   'think thinking': '考える thinking',
@@ -2587,8 +2584,6 @@ export const ja: Words = {
   'This may hold what I read in {source}. Send it to {room}?':
     '{source}で見た内容が含まれているかもしれません。{room}に送りますか？',
   'This member has already left.': 'すでに会話から抜けたメンバーです。',
-  "This model can't be used. Check its ID or load the list again.":
-    'このモデルは選べません。モデルIDを確認するか、一覧を読み込み直してください。',
   'This model is already installed.': 'すでに入っているモデルです。',
   'This model or package is already installed. Refresh the list and choose the existing one.':
     'すでに入っているモデルかパッケージです。一覧を更新して、既存の項目を選んでください。',
@@ -2599,7 +2594,6 @@ export const ja: Words = {
   'This only works when you press it yourself.': '自分で押したときだけ使えます。',
   'This PC': 'このPC',
   "This PC can't load Google Drive documents.": 'このPCではGoogle Driveの文書を読み込めません。',
-  'This PC needs the Live2D runtime.': 'このPCにはLive2Dランタイムが必要です。',
   'This PC stays awake while it is plugged in.': '電源につながっている間、このPCはスリープしません。',
   "This picture can't be read. Choose another one.":
     'この画像は読み込めません。別の画像を選んでください。',
@@ -2685,8 +2679,6 @@ export const ja: Words = {
   'Type a command': 'コマンドを入力',
   'Type a line you want to hear': '聞いてみたい文を入力してください',
   'Type a model ID that starts with a letter or digit.': '英数字で始まるモデルIDを入力してください。',
-  'Type a model ID that starts with a letter or digit. Only . _ : / - are allowed as signs.':
-    '英数字で始まるモデルIDを入力してください。記号は . _ : / - だけ使えます。',
   'Type a value…': '値を入力…',
   'Type a web address': 'ウェブアドレスを入力',
   'Type an address to open a web page.': 'アドレスを入力してウェブページを開いてください。',
@@ -2796,6 +2788,7 @@ export const ja: Words = {
   Weekdays: '平日',
   Weekends: '週末',
   Weight: '文字の太さ',
+  'What a ZIP needs': 'ZIPに必要なもの',
   'What I may read was changed while I was at work, so I left the answer out.':
     '作業中に読み取りの許可が変わったので、答えは残しませんでした。',
   'what is chosen': '選んだもの',
@@ -2832,6 +2825,8 @@ export const ja: Words = {
   'Width of messages': 'メッセージの幅',
   Window: 'ウィンドウ',
   With: '会話の相手',
+  'With a ChatGPT account': 'ChatGPTアカウントで',
+  'With a Google account': 'Googleアカウントで',
   'With archived': '保管済みを含む',
   'With thousands separators': '桁区切り',
   'Within 7 days': '7日以内',
@@ -2902,6 +2897,7 @@ export const ja: Words = {
   'You may not attach files.': '添付の権限がありません。',
   'You need the Tailscale app, which links your phone and this PC.':
     'スマホとこのPCをつなぐTailscaleアプリが必要です。',
+  'You need to log in to {name}.': '{name}へのログインが必要です。',
   'You no longer follow this issue.': '購読を解除しました。',
   "You'll hear about answers and questions from now on.": 'これから答えと質問をお知らせします。',
   "You're all caught up.": 'すべて読みました。',

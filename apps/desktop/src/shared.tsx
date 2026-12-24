@@ -247,16 +247,26 @@ export function Dialog({
 /** Rows that belong together, with a word under them where one is needed. */
 export function Group({
   title,
+  act,
   note,
   children
 }: {
   title?: string
+  /** A small button beside the title, for all of the rows. */
+  act?: ReactNode
   note?: ReactNode
   children: ReactNode
 }) {
   return (
-    <section className="pc-group">
-      {title && <h3>{title}</h3>}
+    <section className="pc-group" aria-label={title}>
+      {act ? (
+        <header>
+          <h3>{title}</h3>
+          {act}
+        </header>
+      ) : (
+        title && <h3>{title}</h3>
+      )}
       <div>{children}</div>
       {note && <small>{note}</small>}
     </section>

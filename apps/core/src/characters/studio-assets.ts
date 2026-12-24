@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { CharacterManifest } from '@aibo/protocol'
 import { fail } from '../contract.ts'
 import { asset, inspectMount, relativeModel } from './mount.ts'
+import { runtimeFiles } from './runtime.ts'
 
 const reference = z.object({ File: z.string(), Sound: z.string().optional() })
 const model = z.object({
@@ -19,10 +20,9 @@ const model = z.object({
   })
 })
 
-const runtime = ['pixi.min.js', 'live2dcubismcore.min.js', 'pixi-live2d-display-cubism4.min.js']
 export async function missingRuntime(root: string) {
   const missing = []
-  for (const name of runtime) {
+  for (const name of runtimeFiles) {
     if (!(await asset(join(root, 'runtime'), name, true).catch(() => null))) missing.push(name)
   }
   return missing

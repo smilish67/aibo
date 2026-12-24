@@ -15,8 +15,8 @@ export type InstructionProgress =
       speechId: string
       text: string
       original?: string
-      /** Said before anyone was here to hear it. */
-      late?: true
+      /** To be read and not said aloud, because its moment is over or the voice speaks another language. */
+      quiet?: true
     }
   | {
       type: 'ask'
@@ -161,7 +161,7 @@ export function frame(value: unknown): InstructionProgress {
         ...('original' in value && typeof value.original === 'string' && value.original.length <= 350
           ? { original: value.original }
           : {}),
-        ...('late' in value && value.late === true ? { late: true as const } : {})
+        ...('quiet' in value && value.quiet === true ? { quiet: true as const } : {})
       }
     if (value.type === 'ask') {
       const { id, kind, title, detail, code, quote, self, options } = value as Record<string, unknown>
