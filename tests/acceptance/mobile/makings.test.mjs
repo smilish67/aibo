@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { expect } from 'playwright/test'
 import { delta, event, usage } from '../../../apps/core/test/stand-in-endpoint.ts'
 import { watching } from '../../../apps/core/test/watching.ts'
-import { server } from './fixture.mjs'
+import { pc, server } from './fixture.mjs'
 
 const pictures = process.env.AIBO_PICTURES
 async function picture(page, name) {
@@ -183,34 +183,63 @@ test(
   }
 )
 
-test('a view shows the parts of its sketch and never its source', { timeout: 60000 }, async (t) => {
+test('a view shows the parts of its sketch and never its source', { timeout: 90000 }, async (t) => {
+  // A server draws no views, so this one is made on a PC, by the stand-in for its agent.
+  const it = await pc(t)
+  const { page, button } = await it.phone({ size: { width: 390, height: 844 } })
+  await page.goto(await it.key())
+  const seen = await watching(t, it)
+  const paper = page.locator('.sheet .paper')
+  const send = page
+    .getByRole('region', { name: '회의 시간' })
+    .frameLocator('iframe')
+    .getByRole('button', { name: '보내기' })
+  const script = [
+    'const secretSource = 1',
+    'const { h, show } = aibo',
+    'show(() => [h("button", {}, "보내기")])'
+  ].join('\n')
+  const written = [
+    ['wait', 3000],
+    ['say', `<view title="회의 시간">\n<script>\n${script}\n`],
+    ['wait', 3000],
+    ['say', '</script>\n</view>'],
+    ['say', '만들었어요.']
+  ]
   const drawn = sketch(
     '회의 시간',
     '- 요일: 월요일부터 금요일까지',
     '- 시간: 오전과 오후',
     '보내기 단추'
   )
-  const { aibo, page, button, tell, paper } = await scene(t, {
-    '회의 시간 잡는 화면 만들어 줘': begin('회의 시간', 'view', drawn)
-  })
-  await tell('회의 시간 잡는 화면 만들어 줘')
-  const desk = await aibo.desk('회의 시간')
+  const speak = page.getByRole('textbox', { name: /에게 말하기/ })
+  await speak.fill(
+    JSON.stringify([
+      ['say', '바로 할게요.'],
+      ['quiet', ['make', { title: '회의 시간', kind: 'view' }]],
+      ['desk', { '회의 시간': written }],
+      ['say', drawn],
+      ['say', '…']
+    ])
+  )
+  await speak.press('Enter')
+
   await button(/회의 시간.*만드는 중/).tap()
   const parts = paper.locator('.parts li')
-  await expect(parts).toHaveText(['요일월요일부터 금요일까지', '시간오전과 오후', '보내기 단추'])
+  const known = ['요일월요일부터 금요일까지', '시간오전과 오후', '보내기 단추']
+  await expect(parts).toHaveText(known)
   await picture(page, '6-view-sketch')
-  desk.write('<view title="회의 시간">\n<script>\nconst secretSource = 1\n')
-  desk.write('aibo.show(() => [aibo.h("button", {}, "보내기")])\n')
-  // Words said before the source would be read, so what follows is sure to have arrived.
-  await expect(parts).toHaveCount(3)
+  await seen.until('the source', ({ type, text }) => type === 'laid' && text.includes('secretSource'))
+  // What the watcher has seen reaches the phone a moment later.
   await page.waitForTimeout(500)
+  await expect(parts).toHaveText(known)
   await expect(paper).not.toContainText('secretSource')
-  await expect(paper).not.toContainText('aibo.show')
 
-  desk.done('</script>\n</view>\n만들었어요.')
-  // A server does not run views, so what shows is the page of the view itself.
-  await expect(page.getByRole('region', { name: '회의 시간' })).toBeVisible({ timeout: 25000 })
+  // Nobody is at the PC to look at how it turned out, so it takes a while to be laid down.
+  await expect(send).toBeVisible({ timeout: 25000 })
   await expect(paper).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('secretSource')
+  await picture(page, '6-view-finished')
 
   // The link in what she says about it leads to the view, not to its source.
   await button('닫기').tap()
@@ -218,7 +247,7 @@ test('a view shows the parts of its sketch and never its source', { timeout: 600
     .locator('.words .results')
     .getByRole('button', { name: /회의 시간/ })
     .tap()
-  await expect(page.getByRole('region', { name: '회의 시간' })).toBeVisible()
+  await expect(send).toBeVisible()
   await expect(page.locator('body')).not.toContainText('secretSource')
 })
 
