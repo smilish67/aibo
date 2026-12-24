@@ -1,6 +1,6 @@
 import type { Issue, ServerEvent } from '@aibo/protocol'
 import { tr } from '@aibo/words'
-import { post, type WorkspaceClient } from './transport.ts'
+import { post, RequestError, type WorkspaceClient } from './transport.ts'
 
 // Screens Aibo builds run in closed frames without an origin or a network. One line leads out.
 // It answers questions about the project, and everything that changes or opens something needs a
@@ -69,9 +69,15 @@ export async function answerView(
       ...(due !== undefined && { dueDate: due }),
       ...(title !== undefined && { title })
     }
-    const old = Object.fromEntries(Object.keys(next).map((k) => [k, before[k as keyof Issue]]))
-    await client.request(address, send('PATCH', next))
-    o.changed(before, () => client.request(address, send('PATCH', old)))
+    const fields = Object.keys(next) as (keyof Issue)[]
+    const old = Object.fromEntries(fields.map((k) => [k, before[k]]))
+    const after = await client.request<Issue>(address, send('PATCH', next))
+    o.changed(before, async () => {
+      // What somebody has changed since is theirs.
+      const now = await client.request<Issue>(address)
+      if (fields.some((k) => now[k] !== after[k])) throw new RequestError(409, 'undo_incomplete')
+      await client.request(address, send('PATCH', old))
+    })
     return true
   }
   throw Error(reasons.unknown)

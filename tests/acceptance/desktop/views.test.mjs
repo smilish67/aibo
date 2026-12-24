@@ -153,6 +153,17 @@ test('View · project data, changes with undo, saved state, a larger look and a 
   await expect(line).toHaveText('none 1')
   assert.equal((await api(root + '/issues'))[0].priority, 'none')
 
+  // What somebody changed since is not taken back over their head.
+  const one = root.replace(/\/projects\/.*/, '/issues/') + issue.id
+  await view.locator('#up').click()
+  await expect(line).toHaveText('urgent 1')
+  await api(one, { priority: 'low' }, 'PATCH')
+  await button('실행 취소').click()
+  await expect(page.getByText('그 뒤에 또 바뀐 것은 그대로 두었어요.')).toBeVisible()
+  assert.equal((await api(root + '/issues'))[0].priority, 'low')
+  await api(one, { priority: 'none' }, 'PATCH')
+  await expect(line).toHaveText('none 1')
+
   await card.getByRole('button', { name: '크게 보기' }).click()
   const large = page.getByRole('region', { name: '내 화면' })
   await large.frameLocator('iframe').locator('#more').click()
