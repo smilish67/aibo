@@ -17,36 +17,42 @@ A view is a small page of HTML with inline style and script. It runs closed off:
 
 ## Ready parts
 
-The page starts with the look of the app and with parts for everything ordinary. Use them: what you don't have to write, they don't have to wait for, and it looks as if it had always been here. What the idea needs beyond that you draw yourself, freely, with HTML, CSS, SVG or canvas.
+The page starts with the look of the app and with parts for everything ordinary. Use them: what you don't have to write, they don't have to wait for, and it looks as if it had always been here. Give a style of your own only to what is special about this view, and draw that freely, with HTML, CSS, SVG or canvas. A board to sort the open issues on is no more than this:
 
 ```
 <script>
-const { h, show, days, when } = aibo
+const { h, show, keep, when } = aibo
+const state = keep({ lane: {} })
 show(async () => {
-  const late = (await aibo.data('issues')).filter((i) => i.stage !== 'completed' && days(i.due) < 0)
-  return h('section',
-    h('header', h('h2', 'Late'), h('small', late.length)),
-    h('.rows', late.map((i) =>
-      h('button', { onclick: () => aibo.open({ issue: i.id }) },
-        h('.main', h('b', i.title), h('small', i.assignee)),
-        h('span.end.red', when(i.due))))))
+  const open = (await aibo.data('issues')).filter((i) => !/^(completed|cancelled)$/.test(i.stage))
+  return h('.cols', ['Now', 'Later'].map((name) => {
+    const here = open.filter((i) => (state.lane[i.id] ?? 'Later') === name)
+    return h('section', { drop: (id) => { state.lane[id] = name } },
+      h('header', h('h2', name), h('small', here.length)),
+      h('.stack', here.map((i) =>
+        h('button.card', { drag: i.id, onclick: () => aibo.open({ issue: i.id }) },
+          h('b', i.title), h('small', i.assignee, ' ', when(i.due))))))
+  }))
 })
 </script>
 ```
 
 - `h('tag.class.class', {onclick, style, '--n': 2, …}, …children)` makes an element, also in SVG. Text goes in as text, lists are spread, `null` and `false` left out. Without a tag it is a `div`.
-- `show(draw)` puts what `draw` returns on the page, one element or a list, and draws again whenever the project changes. It gives you a function to draw again after your own changes. What somebody is typing or dragging stays.
-- `day(date)` → “Sat, Dec 26”, `when(date)` → “in 2 days” or “3 days ago”, both in the language of the app. `days(date)` → 2, or -3 when it is past.
-- `timeline(rows, {marks})` draws time along an axis with today in it. A row is `{title, note, to, class, onclick}`, with `from` as well it is a bar. A mark is `{day, to, title, class}`, for days off and the like. Give the rows in the order they should stand in.
+- `show(draw)` puts what `draw` returns on the page, one element or a list, and draws again whenever the project or what you keep changes. What somebody is typing or dragging stays. It gives you a function to draw again after changes to your own variables.
+- `keep({…})` holds what the user enters or arranges: what was saved comes back, and what you change in it, however deep, is saved and drawn by itself, on the PC and on the phone. Call it once, with everything in one object, and give things in a list an `id`.
+- `drag: id` on an element lets the user move it, with the mouse, a finger or the keyboard. An area with `drop: (id) => …` takes it. With `drop: (id, before) => …` the area has an order: `before` is the id of the one it was put in front of, null at the end.
+- `day(date)` → “Sat, Dec 26”, or with the options of `toLocaleDateString`; `when(date)` → “in 2 days”, “3 days ago”; both in the language of the app. `days(date)` → 2, or -3 when it is past; `days(a) - days(b)` is the time between two.
+- `timeline(rows, {marks, from, to})` draws time along an axis with today in it. A row is `{title, note, to, class, onclick}`, with `from` as well it is a bar. With `items`, a list of the same, a row holds several, each with its name on it: who does what in a week. `from` and `to` show only a part of the time: what lies outside is named at its edge, what has no day stands without a bar. A mark is `{day, to, title, class}`, for days off and the like.
 
-Classes to go with them:
+What they look like:
 
+- A plain `button`, `input`, `select`, `textarea`, `table`, `h2` or `small` already looks like the app, with hover and focus. The one button that matters is `button.primary`, one in the background `button.quiet`, and of several to choose from the chosen one has `ariaPressed: true`.
 - `section` is a part of the page, `header` in it the heading with what stands at the right end of that line.
 - `.rows` is a list, every child of it a line, also a `button`. In a line `.main` takes the room, with a title `b` and a second line `small`, and `.end` stands at the right.
-- `.cols` puts things side by side, `.line` small things in one line. Both wrap.
-- `.big` is the one number that counts, `.tag` a label, `.dot` a point, `.box` an area of its own, `.empty` what stands there when there is nothing, `button.primary` the one button that matters.
+- `.cols` puts things side by side, `'--min': '150px'` is how narrow one may become. `.stack` puts them under each other, `.line` small things in one line.
+- `.card` is a small thing among others, `.box` an area of its own, `.big` the one number that counts, `.tag` a label, `.dot` a point, `.empty` what stands there when there is nothing.
 - `.bar` is made of shares: `h('.bar', h('i.green', {'--n': 2}), h('i', {'--n': 8}))`.
-- `.red .yellow .green .blue .teal .pink .purple .soft .faint` colour writing, labels, points, shares and rows of a timeline.
+- `.red .yellow .green .blue .teal .pink .purple .soft .faint` colour writing, labels, points, shares and what stands in a timeline.
 
 ## Where the content comes from
 
@@ -57,8 +63,6 @@ Facts of the project are read when the page draws, never written into it:
 - `await aibo.data('documents')` → `[{id, title, text, updated}]`, `await aibo.data('cards')` → `[{id, kind, title, about, x, y, width, height}]`
 
 What you worked out yourself (ideas, criteria, why something is stuck) goes into the script as data, with the day you found it. Do not write code that finds it again by searching for words. An estimate is called one. Never invent figures to fill a chart.
-
-What the user enters or arranges is kept with `await aibo.save(json)` and comes back with `await aibo.load()`, which is null the first time.
 
 After a press, and only then:
 
@@ -74,10 +78,10 @@ After a press, and only then:
 - Space and alignment make groups. Boxes in boxes, shadows, gradients and emoji as icons do not.
 - Writing never lies on a bar, a line or other writing, and nothing sticks out at the edges, also not the first and the last on an axis.
 - Few words: labels of one or two, no sentences that explain the view. If it needs explaining, build it more simply.
-- Use the whole width and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.
+- Use the whole width, 608 pixels of it unless you make the view wider, and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.
 - With nothing in it, it says what will stand here.
 - Real buttons, reachable with the keyboard, at least 32 pixels high, and what can be pressed looks like it. What is dragged also works without dragging.
 
 ## Afterwards
 
-The answer says whether it drew without errors and names writing that nobody can read. Repair it with `edit_view` before you speak of it. To change a view, read its source first and change only what is different: what the user saved in it stays, so keep the shape of what you save.
+The answer says whether it drew without errors and names writing that nobody can read. Repair it with `edit_view` before you speak of it. To change a view, read its source first and change only what is different: what the user saved in it stays, so keep the shape of it. A view from before `keep` does the same with `await aibo.load()` and `await aibo.save(json)`.

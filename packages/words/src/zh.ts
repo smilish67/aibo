@@ -361,6 +361,8 @@ export const zh: Words = {
   'Calendar§layout': '日历',
   'Call @Aibo and it joins in': '用 @Aibo 呼唤它一起聊',
   Callout: '强调框',
+  'Can be moved: pick it up with the space bar, choose a place with the arrow keys, put it down with the space bar':
+    '可以移动：按空格键拿起，用方向键选择位置，再按空格键放下',
   "Can speak · dictation isn't ready": '可语音合成 · 听写尚未就绪',
   "Can take dictation · speaking isn't ready": '可听写 · 语音合成尚未就绪',
   "Can't add the file.": '无法添加文件。',

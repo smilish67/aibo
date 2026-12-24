@@ -44,6 +44,12 @@ test('View · a screen built by Aibo cannot reach out, act alone or see the app'
       await attempt('ask', () => aibo.ask('모두 지워 줘'))
       await attempt('link', () => aibo.open({ url: outside }))
       await attempt('change', () => aibo.change('${issue.id}', { title: '바뀜' }))
+      // Nor by pretending that somebody has just let go of something.
+      await attempt('let go', () => {
+        performance.now = () => 0
+        for (const type of ['pointerup', 'drop']) document.body.dispatchEvent(new PointerEvent(type, { bubbles: true }))
+        return aibo.change('${issue.id}', { title: '바뀜' })
+      })
       // Pretending to be the app's own side of the line.
       const { port1, port2 } = new MessageChannel()
       parent.postMessage({ aibo: 'line', key: 'guess' }, '*', [port2])
@@ -69,6 +75,47 @@ test('View · a screen built by Aibo cannot reach out, act alone or see the app'
   assert.equal(data, 'did 1')
   assert.equal((await api(root + '/issues'))[0].title, '그대로 있어야 할 이슈')
   // Leaving for another page is up to the window: native/test/policy.test.cjs.
+})
+
+test('View · what is entered elsewhere arrives, and its own saving disturbs nobody', async (t) => {
+  const { show, view, card, page, api, root, id } = await open(t)
+  const state = root + '/views/' + id + '/state'
+  await show(`<script>
+    const { h, show, keep } = aibo
+    const state = keep({ notes: [] })
+    show(() => [h('.rows', state.notes.map((n) => h('div', h('.main', n.text)))),
+      h('button', { onclick: () => state.notes.push({ id: 'pc', text: '여기서 쓴 글' }) }, '쓰기')])
+  </script>`)
+  const notes = view.locator('.main')
+  await view.getByRole('button', { name: '쓰기' }).click()
+  await expect
+    .poll(async () => (await api(state)).value)
+    .toEqual({
+      notes: [{ id: 'pc', text: '여기서 쓴 글' }]
+    })
+  // The phone has it open as well, and saves what it knows with what is new.
+  const phone = { id: 'phone', text: '폰에서 쓴 글' }
+  await api(state, { value: { notes: [...(await api(state)).value.notes, phone] } }, 'PUT')
+  await expect(notes).toHaveText(['여기서 쓴 글', '폰에서 쓴 글'])
+
+  // A page that keeps things in its own way would lose what somebody is writing if its own saving
+  // came back as news. What somebody else does still is.
+  await show(`<input aria-label="메모"><p id="n">0</p><script>
+    let drawn = 0
+    const field = document.querySelector('input')
+    aibo.onchange(() => { document.getElementById('n').textContent = ++drawn; field.value = '' })
+    field.oninput = () => aibo.save({ text: field.value })
+  </script>`)
+  const count = async () => Number(await view.locator('#n').textContent())
+  await page.waitForTimeout(900)
+  const before = await count()
+  await view.getByLabel('메모').pressSequentially('천천히 쓰는 글', { delay: 90 })
+  await page.waitForTimeout(900)
+  assert.equal(await count(), before)
+  await expect(view.getByLabel('메모')).toHaveValue('천천히 쓰는 글')
+  await api(root + '/issues', { title: '새 이슈' })
+  await expect.poll(count).toBeGreaterThan(before)
+  assert(await card.isVisible())
 })
 
 test('View · project data, changes with undo, saved state, a larger look and a new version', async (t) => {

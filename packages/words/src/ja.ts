@@ -367,6 +367,8 @@ export const ja: Words = {
   'Calendar§layout': 'カレンダー',
   'Call @Aibo and it joins in': '@Aiboと呼ぶと一緒に話せます',
   Callout: '強調ボックス',
+  'Can be moved: pick it up with the space bar, choose a place with the arrow keys, put it down with the space bar':
+    '移動できます。スペースキーで持ち上げ、矢印キーで場所を選び、スペースキーで置きます',
   "Can speak · dictation isn't ready": '音声合成は使えます · 書き起こしは準備中',
   "Can take dictation · speaking isn't ready": '書き起こしは使えます · 音声合成は準備中',
   "Can't add the file.": 'ファイルを追加できません。',

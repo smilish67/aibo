@@ -16,7 +16,7 @@ test('the skill names only parts that a view has, and leaves none out', async ()
   const code = [...page.matchAll(/`([^`]+)`/g)].map(([, c]) => c).join('\n') + page
   const has = helpers.match(/return\{([\w,]+)\}\}$/)![1].split(',')
   assert.deepEqual(
-    has.filter((name) => !page.includes('`' + name + '(')),
+    [...has, 'drag', 'drop'].filter((name) => !new RegExp('`' + name + '[(:]|`drop: \\(').test(page)),
     [],
     'told nobody of these'
   )

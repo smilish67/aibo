@@ -367,6 +367,8 @@ export const ko: Words = {
   'Calendar§layout': '달력',
   'Call @Aibo and it joins in': '@아이보로 부르면 함께 이야기해요',
   Callout: '강조 상자',
+  'Can be moved: pick it up with the space bar, choose a place with the arrow keys, put it down with the space bar':
+    '옮길 수 있어요. 스페이스 바로 집고, 화살표 키로 자리를 고르고, 스페이스 바로 내려놓으세요',
   "Can speak · dictation isn't ready": '음성 합성 가능 · 받아쓰기 준비 안 됨',
   "Can take dictation · speaking isn't ready": '받아쓰기 가능 · 음성 합성 준비 안 됨',
   "Can't add the file.": '파일을 추가할 수 없어요.',

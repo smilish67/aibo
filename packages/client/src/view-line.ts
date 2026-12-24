@@ -1,4 +1,4 @@
-import type { Issue } from '@aibo/protocol'
+import type { Issue, ServerEvent } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { post, type WorkspaceClient } from './transport.ts'
 
@@ -68,6 +68,30 @@ export async function answerView(o: Options, { type, value, pressed }: ViewMessa
   }
   throw Error(reasons.unknown)
 }
+/** The line to one page that is open here. */
+export type ViewLine = {
+  port: MessagePort
+  view: string
+  /** It keeps what the person enters with keep(), and takes in what was changed elsewhere. */
+  keeps?: true
+  /** When it last saved something. */
+  saved?: number
+}
+/** Notes what a page says about itself. */
+export function noted(line: ViewLine, { type }: ViewMessage) {
+  if (type === 'keeps') line.keeps = true
+  if (type === 'save') line.saved = Date.now()
+}
+/** Whether a page should look again. One that doesn't look after what it saved would take its own saving
+ * for news, and draw over what the person is doing. */
+export const isNews = (line: ViewLine, e: ServerEvent) =>
+  ['ws:ready', 'issue:changed', 'board:changed', 'project:changed'].includes(e.type) &&
+  !(
+    e.type === 'board:changed' &&
+    e.blockId === line.view &&
+    !line.keeps &&
+    Date.now() - (line.saved ?? 0) < 3000
+  )
 /** Core knows which line belongs to the page it served, and which one the page made up. */
 export async function acceptLine(o: Pick<Options, 'client' | 'base'>, key: string) {
   return (await o.client.request<{ ok: boolean }>(o.base + '/line', post({ key }))).ok

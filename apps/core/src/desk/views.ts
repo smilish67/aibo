@@ -9,6 +9,7 @@ import { localDay } from '../apps/clock.ts'
 import { stateName, states } from '../work/catalog.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { embedded } from '../desktop/host.ts'
+import { lifeOf } from '../life.ts'
 import { access, lockProject, projectKeys, projectRoot } from './access.ts'
 import {
   announceCard,
@@ -67,32 +68,42 @@ button{cursor:pointer}button:hover{background:#ffffff1f}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
 :focus-visible{outline:2px solid #f2f2f5;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`
+/** What is read out for a thing that can be carried. */
+const howToMove = () =>
+  tr(
+    'Can be moved: pick it up with the space bar, choose a place with the arrow keys, put it down with the space bar'
+  )
+
 // This runs before anything Aibo wrote. It keeps the only line to the app to
 // itself and says with every message whether the person has just pressed
 // something in here, so what a page does alone is never taken for a wish. The
 // prototypes it depends on are frozen, or the page could take the line over.
 // No policy covers peer connections, so they are taken away.
+// Letting go of something that was carried is the person's wish as well, however long it took.
 // The key shows that a line comes from here and not from the page. It works once
 // and is gone from the document before the page can read it.
+// That a page grows while it is being measured is no mistake, though browsers report it as one.
 // It is ready when its questions are answered and nothing moved for a moment, at
 // the latest after five seconds. Then it looks whether all writing can be read.
 const bridge = (key: string) => `(()=>{
 document.currentScript.remove()
 for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])delete window[k]
-const {port1:line,port2}=new MessageChannel(),press=navigator.userActivation
+const {port1:line,port2}=new MessageChannel(),press=navigator.userActivation,clock=performance.now.bind(performance)
+let released=-9999
+for(const name of ['pointerup','drop'])addEventListener(name,e=>{if(e.isTrusted)released=clock()},true)
 for(const o of [press,UserActivation.prototype,MessagePort.prototype,MessageEvent.prototype,Event.prototype,EventTarget.prototype])Object.freeze(o)
 parent.postMessage({aibo:'line',key:'${key}'},'*',[port2])
 const waiting=new Map(),heard=[];let n=0,height=0
-const post=m=>line.postMessage({...m,pressed:press.isActive})
+const post=m=>line.postMessage({...m,pressed:press.isActive||clock()-released<1000})
 const call=(type,value)=>new Promise((yes,no)=>{const id=++n;waiting.set(id,[yes,no]);post({id,type,value})})
 line.onmessage=e=>{const m=e.data
 if(m.type==='changed'){for(const f of heard)try{f()}catch(x){report(x)}return}
 const w=waiting.get(m.id);if(!w)return;waiting.delete(m.id);m.error?w[1](Error(m.error)):w[0](m.value)}
 const report=x=>post({type:'problem',value:String(x&&x.stack||x&&x.message||x).slice(0,1500)})
-addEventListener('error',e=>report(e.error||e.message));addEventListener('unhandledrejection',e=>report(e.reason))
+addEventListener('error',e=>{if(!/^ResizeObserver loop/.test(e.message))report(e.error||e.message)});addEventListener('unhandledrejection',e=>report(e.reason))
 const asks={data:k=>call('data',k),load:()=>call('load'),save:v=>call('save',v),
 open:t=>call('open',t),ask:t=>call('ask',String(t)),change:(id,v)=>call('change',{id,...v}),onchange:f=>{heard.push(f)}}
-window.aibo=Object.freeze({...asks,...(${helpers})(asks)})
+window.aibo=Object.freeze({...asks,...(${helpers})(asks,${JSON.stringify(howToMove())},()=>post({type:'keeps'}))})
 const measure=()=>{const h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h&&Math.abs(h-height)>1)post({type:'size',value:height=h})}
 const unread=${unread}
 addEventListener('load',()=>{new ResizeObserver(measure).observe(document.documentElement);measure()
@@ -128,6 +139,18 @@ async function put(path: string, data: string) {
   const tmp = path + '.' + randomUUID()
   await writeFile(tmp, data, { mode: 0o600 })
   await rename(tmp, path)
+}
+// The same view may be open on the phone, or beside itself in a larger window. It hears that something
+// was entered as soon as the person rests for a moment.
+const entering = new Map<string, ReturnType<typeof setTimeout>>()
+function entered(ctx: Context, { workspaceId }: Actor, projectId: string, id: string) {
+  clearTimeout(entering.get(id))
+  const tell = () => {
+    entering.delete(id)
+    if (!lifeOf(ctx)?.aborted)
+      void ctx.security.publish({ workspaceId }, { type: 'board:changed', projectId, blockId: id })
+  }
+  entering.set(id, setTimeout(tell, 400).unref())
 }
 type Seen = { problem?: string; height?: number; unread?: string[] }
 const watching = new Map<string, (seen: Seen) => void>()
@@ -406,6 +429,7 @@ export function installViews(ctx: Context) {
     if (data.length > 200_000) fail(413, 'view_too_large')
     if (!(await find(ctx, actor, projectId, id))) fail(404, 'unknown_card')
     await put(join(folder(ctx, id), 'state.json'), data)
+    entered(ctx, actor, projectId, id)
     return { ok: true }
   })
   app.post(path + '/drawn', async (req) => {

@@ -1,7 +1,15 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import type { mountBoard } from '@aibo/canvas-bridge'
-import { acceptLine, answerView, post, type ViewMessage as Message } from '@aibo/client'
+import {
+  acceptLine,
+  answerView,
+  isNews,
+  noted,
+  post,
+  type ViewLine,
+  type ViewMessage as Message
+} from '@aibo/client'
 import type { BoardCard } from '@aibo/protocol'
 import { tr } from '@aibo/words'
 import { useEvents, useHost, titleOf } from './shared'
@@ -22,7 +30,7 @@ export function useViews(options: {
   const { client, notify, run, writable, go, root } = useHost()
   const live = useRef(options)
   live.current = options
-  const lines = useRef(new Map<Window, MessagePort>())
+  const lines = useRef(new Map<Window, ViewLine>())
   const drawn = useRef(
     new Map<string, { problem?: string; height?: number; unread?: string[]; ready?: boolean }>()
   )
@@ -37,9 +45,10 @@ export function useViews(options: {
       const found = await locate(source)
       if (!found) return port.close()
       if (!(await acceptLine({ client, base: base(found.card.id) }, key))) return port.close()
-      lines.current.get(source)?.close()
-      lines.current.set(source, port)
-      port.onmessage = ({ data }: MessageEvent<Message>) => void receive(source, port, data)
+      lines.current.get(source)?.port.close()
+      const line: ViewLine = { port, view: found.card.id }
+      lines.current.set(source, line)
+      port.onmessage = ({ data }: MessageEvent<Message>) => void receive(source, line, data)
     }
     async function locate(source: Window) {
       // A page can be quicker than the board around it.
@@ -52,13 +61,14 @@ export function useViews(options: {
         await new Promise((resolve) => setTimeout(resolve, 100))
       }
     }
-    async function receive(source: Window, port: MessagePort, message: Message) {
+    async function receive(source: Window, line: ViewLine, message: Message) {
       if (!message || typeof message.type !== 'string') return
+      noted(line, message)
       const found = await locate(source)
       if (!found) return
       const { card, big } = found
       if (message.id === undefined) return told(card, message, big, source)
-      const reply = (result: object) => port.postMessage({ id: message.id, ...result })
+      const reply = (result: object) => line.port.postMessage({ id: message.id, ...result })
       answer(card, message).then(
         (value) => reply({ value }),
         (error) => reply({ error: error instanceof Error ? error.message : tr("That didn't work.") })
@@ -125,11 +135,15 @@ export function useViews(options: {
     return () => window.removeEventListener('message', listen)
   }, [client, writable])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const waiting = useRef(new Set<ViewLine>())
   useEvents((e) => {
-    if (!['ws:ready', 'issue:changed', 'board:changed', 'project:changed'].includes(e.type)) return
+    const told = [...lines.current.values()].filter((line) => isNews(line, e))
+    if (!told.length) return
+    for (const line of told) waiting.current.add(line)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      for (const port of lines.current.values()) port.postMessage({ type: 'changed' })
+      for (const { port } of waiting.current) port.postMessage({ type: 'changed' })
+      waiting.current.clear()
     }, 250)
   })
 }

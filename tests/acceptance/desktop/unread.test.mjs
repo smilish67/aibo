@@ -65,6 +65,8 @@ const fine = {
     '<div style="position:relative;height:20px">제목 글자<div style="position:absolute;left:0;top:0;opacity:0;background:#fff;color:#000">풍선 도움말</div></div>',
   'a wheel':
     '<svg width="120" height="120"><circle cx="60" cy="60" r="50" stroke="#68d7a1" stroke-width="10" fill="none"/><text x="60" y="66" text-anchor="middle" fill="#fff" font-size="20">20%</text></svg>',
+  'a line that ends behind a label':
+    '<div style="position:relative;height:40px"><i style="position:absolute;left:60px;top:0;width:2px;height:40px;background:#fff"></i><span style="position:absolute;left:20px;top:8px;padding:2px 6px;background:#17171c">경로가 끊긴 문제</span></div>',
   'sticks under a heading':
     '<div style="height:60px;overflow-y:auto"><div style="position:sticky;top:0;background:#212128">머리글</div><p>하나</p><p>둘</p><p>셋</p><p>넷</p></div>'
 }

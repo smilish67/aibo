@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { acceptLine, answerView, projectPath, type ViewMessage } from '@aibo/client'
+import {
+  acceptLine,
+  answerView,
+  isNews,
+  noted,
+  projectPath,
+  type ViewLine,
+  type ViewMessage
+} from '@aibo/client'
 import { tr } from '@aibo/words'
 import type { Card } from './board'
 import { Quiet, useHost, useLatest, useRead } from './host'
@@ -12,7 +20,7 @@ export default function View({ project, id }: { project: string; id: string }) {
   const base = projectPath(workspace.id, project)
   const read = useRead<Card>(client, base + '/pages/' + encodeURIComponent(id), ['board:changed'])
   const frame = useRef<HTMLIFrameElement>(null)
-  const line = useRef<MessagePort>(undefined)
+  const line = useRef<ViewLine>(undefined)
   const [problem, fail] = useState(false)
   const latest = useLatest(host)
   const address = base + '/views/' + id
@@ -23,8 +31,8 @@ export default function View({ project, id }: { project: string; id: string }) {
       acceptLine({ client, base: address }, String(data.key)).then(
         (ok) => {
           if (!ok) return port.close()
-          line.current?.close()
-          line.current = port
+          line.current?.port.close()
+          line.current = { port, view: id }
           port.onmessage = ({ data }: MessageEvent<ViewMessage>) => receive(port, data)
         },
         () => port.close()
@@ -32,6 +40,7 @@ export default function View({ project, id }: { project: string; id: string }) {
     }
     function receive(port: MessagePort, message: ViewMessage) {
       if (!message || typeof message.type !== 'string') return
+      if (line.current?.port === port) noted(line.current, message)
       if (message.id === undefined) return message.type === 'problem' && fail(true)
       const { say, go, show, notify, run, workspace } = latest.current
       const answer = answerView(
@@ -71,16 +80,16 @@ export default function View({ project, id }: { project: string; id: string }) {
     window.addEventListener('message', listen)
     return () => {
       window.removeEventListener('message', listen)
-      line.current?.close()
+      line.current?.port.close()
       line.current = undefined
     }
   }, [client, root, address, project, id, latest])
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
     const off = client.subscribe((e) => {
-      if (!['ws:ready', 'issue:changed', 'board:changed', 'project:changed'].includes(e.type)) return
+      if (!line.current || !isNews(line.current, e)) return
       clearTimeout(timer)
-      timer = setTimeout(() => line.current?.postMessage({ type: 'changed' }), 250)
+      timer = setTimeout(() => line.current?.port.postMessage({ type: 'changed' }), 250)
     })
     return () => {
       off()

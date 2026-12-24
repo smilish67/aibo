@@ -16,27 +16,30 @@ const local = (n) => {
 }
 const issue = (id, title, due) => ({ id, key: 'DR-' + id, title, due, stage: 'started', assignee: null })
 
-async function open(t, script, issues, width = 640) {
+async function open(t, script, issues, width = 640, { kept = null, finger = false, wrong } = {}) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width, height: 500 } })
+  const page = await browser.newPage({ viewport: { width, height: 500 }, hasTouch: finger })
   const problems = []
   page.on('pageerror', (e) => problems.push(e.message))
-  await page.addInitScript((issues) => {
-    window.issues = issues
+  const start = (given) => {
+    window.issues = given.issues
     window.said = []
-    window.kept = null
+    window.kept = given.kept
     addEventListener('message', ({ data, ports: [port] }) => {
       if (data?.aibo !== 'line') return
       window.line = port
       port.onmessage = ({ data: { id, type, value, pressed } }) => {
         window.said.push({ type, value, pressed })
-        if (type === 'save') window.kept = value
+        if (type === 'save' && !window.cut) window.kept = value
         const answer = { data: window.issues, load: window.kept }[type] ?? null
-        if (id) setTimeout(() => port.postMessage({ id, value: answer }), 10)
+        const error = window.cut && 'No connection'
+        if (id)
+          setTimeout(() => port.postMessage({ id, ...(error ? { error } : { value: answer }) }), 10)
       }
     })
-  }, issues)
+  }
+  await page.addInitScript(start, { issues, kept })
   await page.route('http://view.test/**', (r) =>
     r.request().url().endsWith('/')
       ? r.fulfill({
@@ -55,7 +58,9 @@ async function open(t, script, issues, width = 640) {
       window.issues = issues
       window.line.postMessage({ type: 'changed' })
     }, issues)
-  return { page, said, change, problems, flaws: (await said('ready'))[0].value }
+  const keeps = () => page.evaluate(() => window.kept)
+  if (!wrong) assert.deepEqual(problems, [])
+  return { page, said, change, keeps, problems, flaws: (await said('ready'))[0].value }
 }
 
 const list = `const { h, show, when, days } = aibo
@@ -286,5 +291,248 @@ test('View · a timeline keeps its labels apart and says what a day off is', asy
     )
     await page.locator('.time > button').first().click()
     await expect.poll(async () => (await said('open')).map((m) => m.value.issue)).toEqual([1])
+  }
+})
+
+const board = `const { h, show, keep } = aibo
+const state = keep({ notes: [], calm: true })
+show(() => [
+  h('form.line', { onsubmit: (e) => { e.preventDefault(); const text = e.target.elements.text.value; state.notes.push({ id: text, text, votes: 0 }) } },
+    h('input', { name: 'text', ariaLabel: 'Note' }), h('button', { type: 'submit' }, 'Add')),
+  h('.rows', state.notes.map((n) =>
+    h('div', h('.main', n.text), h('button', { onclick: () => { n.votes++ } }, 'Votes ' + n.votes),
+      h('button', { onclick: () => { state.notes = state.notes.filter((x) => x !== n) } }, 'Delete')))),
+  h('p', state.calm ? 'Calm' : 'Loud')
+])`
+
+test('View · what somebody enters is kept by itself, here and on the other device', async (t) => {
+  const { page, change, keeps, problems } = await open(t, board, [])
+  const notes = page.locator('.main')
+  await page.getByLabel('Note').click()
+  for (const text of ['one', 'two', 'three']) {
+    await page.keyboard.type(text)
+    await page.keyboard.press('Enter')
+  }
+  await expect(notes).toHaveText(['one', 'two', 'three'])
+  const votes = (n) => page.getByRole('button', { name: /Votes/ }).nth(n)
+  await votes(1).click()
+  await votes(1).click()
+  await expect(votes(1)).toHaveText('Votes 2')
+  await page.getByRole('button', { name: 'Delete' }).first().click()
+  await expect(notes).toHaveText(['two', 'three'])
+  const note = (id, votes = 0) => ({ id, text: id, votes })
+  const now = { notes: [note('two', 2), note('three')], calm: true }
+  await expect.poll(keeps).toEqual(now)
+
+  // The phone added one and took one away, while this one was at work on the third.
+  const there = { ...now, notes: [note('three'), note('phone')] }
+  await page.evaluate((there) => {
+    window.kept = there
+    document.querySelectorAll('.rows button')[2].click()
+  }, there)
+  await change([])
+  await expect(notes).toHaveText(['three', 'phone'])
+  await expect.poll(keeps).toEqual({ ...now, notes: [note('three', 1), note('phone')] })
+
+  // Without a connection it goes on, and what was done meanwhile arrives later.
+  await page.evaluate(() => (window.cut = true))
+  await votes(1).click()
+  await expect(votes(1)).toHaveText('Votes 1')
+  await page.waitForTimeout(400)
+  assert.equal((await keeps()).notes[1].votes, 0)
+  await page.evaluate(() => (window.cut = false))
+  await expect.poll(async () => (await keeps()).notes[1].votes).toBe(1)
+  assert.deepEqual(problems, [])
+})
+
+test('View · what was kept comes back, also into a page that knows more', async (t) => {
+  const kept = { notes: [{ id: 'a', text: 'from before', votes: 3 }] }
+  const { page, keeps, said } = await open(t, board, [], 640, { kept })
+  await expect(page.locator('.main')).toHaveText(['from before'])
+  await expect(page.locator('p')).toHaveText('Calm')
+  // Looking at it changes nothing.
+  assert.deepEqual([await keeps(), await said('save')], [kept, []])
+  await page.getByRole('button', { name: 'Votes 3' }).click()
+  await expect.poll(keeps).toEqual({ notes: [{ ...kept.notes[0], votes: 4 }], calm: true })
+
+  for (const [script, kept, expected] of [
+    [board, ['a list'], /another shape than keep\(\) begins with: \["a list"\]/],
+    [`const a = aibo.keep([]); const b = aibo.keep({}); aibo.show(() => 'x')`, null, /once in a view/]
+  ]) {
+    const { problems, keeps } = await open(t, script, [], 640, { kept, wrong: true })
+    assert.match(problems.join(), expected)
+    // Nobody loses what stood there.
+    assert.deepEqual(await keeps(), kept)
+  }
+})
+
+test('View · a page that writes while it draws comes to rest', async (t) => {
+  const { page, keeps } = await open(
+    t,
+    `const { show, keep } = aibo
+    window.drawn = 0
+    const state = keep({ seen: 0 })
+    show(async () => { await aibo.data('issues'); window.drawn++; state.seen = Date.now(); return 'Here' })`,
+    []
+  )
+  await page.waitForTimeout(500)
+  assert.equal(await page.evaluate(() => window.drawn), 1)
+  assert((await keeps()).seen > 0)
+})
+
+const lanes = `const { h, show, keep } = aibo
+const state = keep({ tasks: ['a', 'b', 'c', 'd'].map((id) => ({ id, lane: 'Now' })) })
+show(() => h('.cols', { '--min': '150px' }, ['Now', 'Later', 'Never'].map((lane) =>
+  h('section', { ariaLabel: lane, drop: (id, before) => {
+      const task = state.tasks.find((x) => x.id === id), rest = state.tasks.filter((x) => x !== task)
+      task.lane = lane
+      rest.splice(before ? rest.findIndex((x) => x.id === before) : rest.length, 0, task)
+      state.tasks = rest
+    } },
+    h('h2', lane),
+    h('.stack', { style: 'min-height:60px' }, state.tasks.filter((x) => x.lane === lane).map((x) =>
+      h('button.card', { drag: x.id, onclick: () => aibo.open({ issue: x.id }) }, 'Task ' + x.id)))))))`
+
+test('View · things are carried with the mouse, a finger or the keyboard', async (t) => {
+  const order = (page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('section')].map((s) =>
+        [...s.querySelectorAll('.card')].map((c) => c.textContent.at(-1)).join('')
+      )
+    )
+  const place = (page, name) => page.getByRole('button', { name: 'Task ' + name }).boundingBox()
+  const middle = (b) => [b.x + b.width / 2, b.y + b.height / 2]
+
+  const mouse = await open(t, lanes, [])
+  const { page } = mouse
+  const carry = async (name, x, y) => {
+    await page.mouse.move(...middle(await place(page, name)))
+    await page.mouse.down()
+    await page.mouse.move(x, y, { steps: 6 })
+  }
+  // Among its neighbours, the line shows where it will come to lie.
+  const third = await place(page, 'c')
+  await carry('a', third.x + 30, third.y + 4)
+  const line = await page.locator('[data-gap]').boundingBox()
+  assert(Math.abs(line.y - third.y) < 8, JSON.stringify([line, third]))
+  await page.mouse.up()
+  await expect.poll(() => order(page)).toEqual(['bacd', '', ''])
+  // Into an empty one, and what is dropped is a wish even when the carrying took long.
+  const later = await page.getByRole('region', { name: 'Later' }).boundingBox()
+  await carry('c', later.x + 40, later.y + 50)
+  await expect(page.locator('[data-there]')).toHaveCount(1)
+  await page.waitForTimeout(5300)
+  await page.mouse.up()
+  await expect.poll(() => order(page)).toEqual(['bad', 'c', ''])
+  assert.equal((await mouse.said('save')).at(-1).pressed, true)
+  await expect
+    .poll(async () => (await mouse.keeps()).tasks.map((x) => x.id + x.lane[0]).join())
+    .toBe('bN,aN,dN,cL')
+  // Escape and letting go beside everything change nothing, and nothing was opened by carrying.
+  await carry('b', later.x + 40, later.y + 50)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await carry('b', later.x + 40, 490)
+  await page.mouse.up()
+  assert.deepEqual(await order(page), ['bad', 'c', ''])
+  await expect(page.locator('[data-carried],[data-held],[data-there],[data-gap]')).toHaveCount(0)
+  assert.deepEqual(await mouse.said('open'), [])
+  await page.mouse.click(...middle(await place(page, 'd')))
+  await expect.poll(async () => (await mouse.said('open')).map((m) => m.value.issue)).toEqual(['d'])
+
+  // With the keyboard the space bar takes it and puts it down, and it keeps the focus.
+  const d = page.getByRole('button', { name: 'Task d' })
+  await d.focus()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press(' ')
+  await expect.poll(() => order(page)).toEqual(['ba', 'c', 'd'])
+  await expect(d).toBeFocused()
+  await page.keyboard.press(' ')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press(' ')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => order(page)).toEqual(['ba', 'dc', ''])
+  assert.equal((await mouse.said('open')).length, 1)
+  assert.deepEqual(mouse.problems, [])
+
+  // A finger has to rest on it first. Without that it scrolls, and a tap opens.
+  const touch = await open(t, lanes, [], 640, { finger: true })
+  const keys = await touch.page.context().newCDPSession(touch.page)
+  const finger = (type, x, y) =>
+    keys.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y }]
+    })
+  const slide = async (rest) => {
+    const [x, y] = middle(await place(touch.page, 'a'))
+    await finger('touchStart', x, y)
+    await touch.page.waitForTimeout(rest)
+    for (let i = 1; i <= 6; i++) await finger('touchMove', x + (230 * i) / 6, y + (20 * i) / 6)
+    await finger('touchEnd')
+  }
+  await slide(20)
+  await touch.page.waitForTimeout(350)
+  assert.deepEqual(await order(touch.page), ['abcd', '', ''])
+  await slide(350)
+  await expect.poll(() => order(touch.page)).toEqual(['bcd', 'a', ''])
+  assert.deepEqual(await touch.said('open'), [])
+  await touch.page.touchscreen.tap(...middle(await place(touch.page, 'b')))
+  await expect.poll(async () => (await touch.said('open')).map((m) => m.value.issue)).toEqual(['b'])
+  assert.deepEqual(touch.problems, [])
+})
+
+test('View · who does what in a week: every bar readable, what lies outside named at the edge', async (t) => {
+  const script = `const { h, show, timeline } = aibo
+  show(() => timeline([
+    { title: 'Seoyun', note: '3', items: [
+      { title: 'Release for everybody', from: '${local(1)}', to: '${local(1)}', onclick: () => aibo.open({ issue: 'r' }) },
+      { title: 'Privacy notice', note: 'needs a lawyer', from: '${local(0)}', to: '${local(2)}', class: 'yellow' },
+      { title: 'Broken path on the map', to: '${local(-3)}', class: 'red' },
+      { title: 'Store pictures', from: '${local(4)}', to: '${local(9)}' }] },
+    { title: 'Minsu', items: [{ title: 'Payment', from: '${local(-5)}', to: '${local(12)}', class: 'green' }, { title: 'Someday' }, { title: 'New sign-in' }, { title: 'After that', to: '${local(8)}' }] },
+    { title: 'Harin', note: 'free', items: [] }
+  ], { from: '${local(0)}', to: '${local(4)}', marks: [{ day: '${local(3)}', title: 'Day off' }] }))`
+  for (const width of [900, 640, 380]) {
+    const { page, problems, flaws, said } = await open(t, script, [], width)
+    assert.deepEqual([problems, flaws], [[], []], String(width))
+    const rows = page.locator('.many')
+    await expect(rows).toHaveCount(3)
+    for (const row of await rows.all()) {
+      const boxes = await row.evaluate((row) => {
+        const track = row.querySelector('.track').getBoundingClientRect()
+        return [...row.querySelectorAll('.task')].map((e) => {
+          const r = e.getBoundingClientRect()
+          return { l: r.left - track.left, r: r.right - track.right, t: r.top, b: r.bottom, w: r.width }
+        })
+      })
+      for (const [i, a] of boxes.entries()) {
+        assert(a.l > -1 && a.r < 1 && a.w > 40, JSON.stringify([width, a]))
+        for (const b of boxes.slice(i + 1))
+          assert(
+            a.b <= b.t || b.b <= a.t || Math.abs(a.l - b.l) + 1 >= Math.min(a.w, b.w),
+            String(width)
+          )
+      }
+    }
+    const task = (name) => page.locator('.task', { hasText: name })
+    // One day is one day wide, however long its name.
+    const day = await page
+      .locator('.track')
+      .nth(1)
+      .evaluate((e) => e.clientWidth / 5)
+    const band = await task('Release')
+      .locator('i')
+      .evaluate((e) => e.getBoundingClientRect().width)
+    assert(Math.abs(band - day) < 2, String([band, day]))
+    await expect(task('Broken path')).toContainText('‹')
+    await expect(task('After that')).toContainText('›')
+    for (const name of ['Broken path', 'After that', 'Someday'])
+      await expect(task(name).locator('i')).toHaveCount(0)
+    await task('Release').click()
+    await expect.poll(async () => (await said('open')).map((m) => m.value.issue)).toEqual(['r'])
   }
 })

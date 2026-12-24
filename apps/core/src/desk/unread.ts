@@ -4,11 +4,12 @@
 // nothing from outside. It returns sentences, at most eight.
 //
 // It would rather miss something than call something wrong that is meant: a label within a bar, a pale
-// band behind the days off, writing that scrolls or ends in “…”, turned writing on an axis.
+// band behind the days off, a line that ends behind a label with a ground of its own, writing that
+// scrolls or ends in “…”, turned writing on an axis.
 export const unread = String.raw`()=>{
 const root=document.documentElement,found=new Set(),looks=new Map()
 const look=e=>{let s=looks.get(e);if(!s)looks.set(e,s=getComputedStyle(e));return s}
-const strong=c=>{const n=(c||'').match(/[\d.]+/g);return !!n&&(n.length<4||+n[3]>=.3)}
+const strong=(c,least=.3)=>{const n=(c||'').match(/[\d.]+/g);return !!n&&(n.length<4||+n[3]>=least)}
 const seen=e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true})
 const name=w=>'“'+(w.length>40?w.slice(0,39)+'…':w)+'”'
 const texts=[],walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
@@ -17,7 +18,7 @@ const words=node.data.replace(/\s+/g,' ').trim(),own=node.parentElement
 if(!words||own.closest('script,style,select,textarea,title,desc,noscript')||!seen(own))continue
 const m=own.getScreenCTM&&own.getScreenCTM()
 if(m&&(Math.abs(m.b)>.01||Math.abs(m.c)>.01))continue
-const clips=[],boxes=[];let out=false,turned=false
+const clips=[],boxes=[],grounds=[];let out=false,turned=false
 for(let e=own;e&&e!==document.body;e=e.parentElement){
 const s=look(e),held=s.position!=='static'||s.transform!=='none'
 if(/matrix\((?!1, 0, 0, 1,)/.test(s.transform)&&!/matrix\([\d.]+, 0, 0, [\d.]+,/.test(s.transform))turned=true
@@ -27,13 +28,13 @@ if(s.overflowX!=='visible'||s.overflowY!=='visible')
 clips.push({box:e.getBoundingClientRect(),x:/hidden|clip/.test(s.overflowX),y:/hidden|clip/.test(s.overflowY),dots:s.textOverflow==='ellipsis'||(s.webkitLineClamp&&s.webkitLineClamp!=='none')})
 }
 if(s.position==='absolute'||s.position==='fixed')out=true
-if(e.namespaceURI!=='http://www.w3.org/2000/svg'&&s.display!=='inline'&&strong(s.backgroundColor))boxes.push(e.getBoundingClientRect())
+if(e.namespaceURI!=='http://www.w3.org/2000/svg'&&s.display!=='inline'&&strong(s.backgroundColor)){boxes.push(e.getBoundingClientRect());if(strong(s.backgroundColor,.95))grounds.push(e)}
 }
 if(turned)continue
 const range=document.createRange();range.selectNodeContents(node)
 for(const r of range.getClientRects()){
 if(r.width<2||r.height<4)continue
-const at={l:r.left+1,r:r.right-1,t:r.top+r.height*.22,b:r.bottom-r.height*.22,words,own}
+const at={l:r.left+1,r:r.right-1,t:r.top+r.height*.22,b:r.bottom-r.height*.22,words,own,grounds}
 let cut='',dots=false
 for(const c of clips){
 dots||=c.dots
@@ -52,7 +53,8 @@ texts.push(at)
 const hit=(a,b,x=2,y=2)=>Math.min(a.r,b.r)-Math.max(a.l,b.l)>x&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>y
 texts.forEach((a,i)=>{for(let j=i+1;j<texts.length;j++){const b=texts[j]
 if(a.own!==b.own&&hit(a,b))found.add(name(a.words)+' and '+name(b.words)+' lie on each other')}})
-const across=(at,e)=>{if(!e.contains(at.own)&&!at.own.contains(e))found.add('Something is drawn across '+name(at.words))}
+const behind=(at,e)=>!(look(e).zIndex>0)&&at.grounds.some(o=>{const r=o.getBoundingClientRect();return !o.contains(e)&&o.compareDocumentPosition(e)&2&&r.left<=at.l&&r.right>=at.r&&r.top<=at.t&&r.bottom>=at.b})
+const across=(at,e)=>{if(!e.contains(at.own)&&!at.own.contains(e)&&!behind(at,e))found.add('Something is drawn across '+name(at.words))}
 let steps=40000,left=4000
 for(const e of document.body.querySelectorAll('*')){
 if(!left--)break
