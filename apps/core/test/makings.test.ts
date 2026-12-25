@@ -543,7 +543,7 @@ test('what stands in the project lies on the desk, but nothing that is private',
       contentMd: words
     })
   }
-  await make('소개', [...page('소개', '글'), ['whole', 0]])
+  await make('소개', [['whole', 0]], 'other')
   await seen.making('소개', ({ state }) => state === 'done')
   const { whole } = JSON.parse((await news()).result.text)
   const [, desk] = /On your desk lies ([^]*)App notice: you are the one at the desk/.exec(whole)!
@@ -632,11 +632,13 @@ test('it reads the talk when its conversation could not split off', async (t) =>
   t.after(() => delete process.env.FIXTURE_FORK)
   const { ask, make, seen, cards, news } = await room(t)
   await ask([['say', '우리 앱 이름은 드래곤이에요.']])
-  await make('소개', [...page('소개', '드래곤을 소개해요'), ['whole', 0]])
+  await make('소개', [...page('소개', '드래곤을 소개해요'), ['say', '…']])
   await seen.making('소개', ({ state }) => state === 'done')
+  assert.equal((await cards()).length, 1)
+  await make('들은 것', [['whole', 0]], 'other')
+  await seen.making('들은 것', ({ state }) => state === 'done')
   const { whole } = JSON.parse((await news()).result.text)
   assert.match(whole, /Project: 드래곤[^]*Earlier conversation:[^]*You: 우리 앱 이름은 드래곤이에요\./)
-  assert.equal((await cards()).length, 1)
 })
 
 test('whoever talks begins things, and whoever makes them has the tools for it', async (t) => {
