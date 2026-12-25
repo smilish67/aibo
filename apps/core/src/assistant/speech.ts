@@ -18,6 +18,8 @@ export function plain(value: string) {
 }
 /** As long as one line may be, for the voice and as a subtitle. */
 export const limit = 340
+/** After so many letters a read-out is tiring. The rest can be read. */
+export const heardOut = 600
 function pieces(text: string): string[] {
   if (text.length <= limit) return [text]
   const cut = Math.max(

@@ -498,6 +498,35 @@ test('who goes round in circles is stopped, and what was finished before stays',
   )
 })
 
+test('L1: what whoever makes something only thinks is neither laid down nor heard', async (t) => {
+  const { make, seen, cards, news } = await room(t)
+  const thoughts = Array.from({ length: 80 }, (_, i) => `${i + 1}번 칸도 다시 본다.`).join(' ')
+  await make('이번 주', [
+    ...page('이번 주', '첫 번째'),
+    ['say', '\n잠깐, `<document title="이번 주">`는 잘 썼나? ' + thoughts],
+    ...page('이번 주', '두 번째'),
+    ['say', '\n' + thoughts]
+  ])
+  await seen.making('이번 주', ({ state }) => state === 'done')
+  assert.deepEqual(
+    (await cards()).map(({ title, text }) => [title, text.trim()]),
+    [['이번 주', '두 번째']]
+  )
+  // It is asked for words that are meant for them.
+  const told = await news()
+  assert.deepEqual([told.result.text, told.spoken], ['다 했어요.', ['다 했어요.']])
+})
+
+test('nobody has to listen for minutes to what whoever makes something says', async (t) => {
+  const { make, seen, news } = await room(t)
+  const long = Array.from({ length: 40 }, (_, i) => `${i + 1}번 손님은 창가 자리를 골랐어요.`).join(' ')
+  await make('자리', [['say', long]])
+  await seen.making('자리', ({ state }) => state === 'done')
+  const told = await news()
+  assert.equal(told.result.text, long)
+  assert.ok(told.spoken.join(' ').length < 650, 'the rest can be read')
+})
+
 test('what stands in the project lies on the desk, but nothing that is private', async (t) => {
   const { make, seen, news, owner, base, project, p, ask } = await room(t)
   const { id } = await owner.api(project + '/issues', 'POST', { title: '로그인 고치기' })

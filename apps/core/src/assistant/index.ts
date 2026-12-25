@@ -29,7 +29,7 @@ import { Touch } from './hands.ts'
 import { live } from './live.ts'
 import { loadSkills } from './skills.ts'
 import { installMakings } from './makings.ts'
-import { speech } from './speech.ts'
+import { heardOut, speech } from './speech.ts'
 import { handedOver } from './subject.ts'
 import { installMentions } from './mentions.ts'
 import { noModel } from './why.ts'
@@ -209,7 +209,11 @@ export function assistant({ terminal, patience }: Options = {}): Module {
         const { language: voice } = await speaking(ctx, a)
         const { words, spoken, shown } = news.aloud ?? {}
         if (words && spoken === voice && shown === language()) {
-          const say = speech(voice, language(), (line) => playback.speak(sid, line, foregroundStream))
+          let heard = 0
+          const say = speech(voice, language(), (line) => {
+            if (heard <= heardOut) playback.speak(sid, line, foregroundStream)
+            heard += line.text.length
+          })
           say.push(words)
           say.flush()
         } else playback.speak(sid, resolved, foregroundStream, voice !== language())

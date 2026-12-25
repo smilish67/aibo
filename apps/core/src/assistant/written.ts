@@ -30,11 +30,13 @@ const attribute = (all: string, name: string) =>
     ?.slice(1)
     .find((value) => value !== undefined)
 
+/** Whether what comes after this text stands in code within a line. There a mark is only spoken of. */
+const inCode = (text: string) => text.slice(text.lastIndexOf('\n') + 1).split('`').length % 2 === 0
+
 /** Whether an end mark after this text belongs to an example in it. A document about prompts or pages
  * shows such marks itself. */
 function quoted(text: string, kind: string) {
-  const line = text.slice(text.lastIndexOf('\n') + 1)
-  if (line.split('`').length % 2 === 0) return true
+  if (inCode(text)) return true
   const fenced = text.split(/^[ \t]*(?:```|~~~).*$/m)
   const open = fenced.length % 2 === 0 ? fenced.at(-1)! : ''
   return open.split('<' + kind).length > open.split(`</${kind}>`).length
@@ -60,8 +62,10 @@ export function written(on: Reader) {
     on.end(whole)
   }
   /** What a `<` begins: a mark, perhaps one, or nothing but words. People talk about `<view>` and
-   * `<document>` as well, so a mark has a title, or stands on a line of its own. */
+   * `<document>` as well, so a mark has a title, or stands on a line of its own. Now and then a model
+   * goes on thinking in its answer, and what it thinks about is the mark it has just written. */
   function begins(at: number) {
+    if (inCode(before + buffer.slice(0, at))) return
     const rest = buffer.slice(at)
     const mark = names.exec(rest) ?? start.exec(rest)
     if (!mark) {

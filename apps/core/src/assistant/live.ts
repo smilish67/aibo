@@ -50,7 +50,7 @@ import { rules, writing } from './rules.ts'
 import { sessionNews, sessionsNow } from './session-tools.ts'
 import { skillIndex, type Skill } from './skills.ts'
 import { speaking } from './speaking.ts'
-import { readable, speakingRules, speech, type Line } from './speech.ts'
+import { heardOut, readable, speakingRules, speech, type Line } from './speech.ts'
 import { calledOff, stopped } from './stop.ts'
 import { openDocuments } from './tools/documents.ts'
 import { laidOut } from './tools/look.ts'
@@ -917,8 +917,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
     let lost = false
     let rounds = circling()
     const say = (line: Line) => {
-      // A long read-out is tiring. The rest stays readable in the subtitles.
-      if (apart || spokenHere > 600) return
+      if (apart || spokenHere > heardOut) return
       spokenHere += line.text.length
       spoken++
       feedback.speak(input.scope, line, emit)
@@ -1182,9 +1181,16 @@ ${fresh.map(([, text]) => text).join('\n')}`)
           'App notice: all the research you handed out is finished. Collect it with research_results, finish with conclude_research and tell the user the result in one or two sentences.'
         )
       }
-      if (apart && !words && ended === 'done' && !refused && !input.signal.aborted)
+      // Now and then one goes on thinking where its last words belong, for pages. What it made lies
+      // there, and nobody wants to hear that.
+      const endless = !!making && work.outputs.length > 0 && words.length > heardOut
+      if (apart && (!words || endless) && ended === 'done' && !refused && !input.signal.aborted)
         ended = await tell(
-          'App notice: only what you write after your last step gets to them, and there was nothing. Write it now.'
+          `App notice: only what you write after your last step gets to them, and ${
+            endless
+              ? 'that was far too long to listen to. Write anew what they need to hear, and nothing of what you only thought.'
+              : 'there was nothing. Write it now.'
+          }`
         )
       if (refused && !closing) {
         const line = word("All right, I'll leave that and stop here.")

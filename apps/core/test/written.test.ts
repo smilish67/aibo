@@ -3,15 +3,17 @@ import { test } from 'node:test'
 import { written, type Paper } from '../src/assistant/written.ts'
 
 function listen() {
-  const heard: { papers: (Paper & { text: string; whole?: boolean })[]; said: string } = {
+  const heard: { papers: (Paper & { text: string; whole?: boolean })[]; said: string; by: string[] } = {
     papers: [],
-    said: ''
+    said: '',
+    by: []
   }
   const reader = written({
     begin: (paper) => heard.papers.push({ ...paper, text: '' }),
     more: (text) => (heard.papers.at(-1)!.text += text),
     end: (whole) => (heard.papers.at(-1)!.whole = whole),
-    said: (text) => (heard.said += text)
+    said: (text) => (heard.said += text),
+    by: (names) => heard.by.push(names)
   })
   return { heard, reader }
 }
@@ -88,6 +90,32 @@ test('L1: words about such marks are words, and nothing after them is lost or he
   const { heard, reader } = listen()
   for (const piece of ['Here it is.\n<docu', 'ment>', '\n# Plan\n</document>']) reader.push(piece)
   assert.deepEqual(heard.papers, [{ kind: 'document', title: '', text: '# Plan\n', whole: true }])
+})
+
+test('L1: a model that goes on thinking in its answer neither begins anything by it nor names anything', () => {
+  // One wrote a view, thought about its marks where its last words belong, and wrote the view again.
+  const thoughts = [
+    '',
+    'It is ready.',
+    'Wait, how do I end? `Write what shaped it as <by>m1 c1</by>, with nothing between if none did.`',
+    '- The mark: `<view title="Week" width="840">` is fine.',
+    'Now the `<view>`, my last words and `<by></by>`.'
+  ].join('\n')
+  const view = (text: string) => `<view title="Week" width="840">\n<p>${text}</p>\n</view>`
+  const source = `${view('first')}${thoughts}${view('second')}\nThere it is.\n<by>m2</by>`
+  for (const size of [1, 7, source.length]) {
+    const { heard, reader } = listen()
+    for (let i = 0; i < source.length; i += size) reader.push(source.slice(i, i + size))
+    reader.end()
+    assert.deepEqual(
+      heard.papers.map(({ text, whole }) => [text, whole]),
+      [
+        ['<p>first</p>\n', true],
+        ['<p>second</p>\n', true]
+      ]
+    )
+    assert.deepEqual([heard.said, heard.by], [thoughts + '\nThere it is.\n', ['m2']])
+  }
 })
 
 test('a document about prompts keeps the marks that stand in its examples', () => {
