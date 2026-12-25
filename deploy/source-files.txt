@@ -199,6 +199,7 @@ apps/core/src/desktop/host.ts
 apps/core/src/desktop/index.ts
 apps/core/src/desktop/kurisu-voice.py
 apps/core/src/desktop/models.ts
+apps/core/src/desktop/page-script.ts
 apps/core/src/desktop/pc.ts
 apps/core/src/desktop/phone.ts
 apps/core/src/desktop/piper-voice.py
