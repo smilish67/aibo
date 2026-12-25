@@ -80,25 +80,13 @@ test(
   'a part the PC has under another name now is found, also a second time',
   { timeout: 60000 },
   async (t) => {
-    const { page, button, loads, view, whole, channels } = await scene(t)
-    // What the page asks for is gone, as after an update. The page that is loaded anew asks rightly.
-    let old = 'original'
-    await page.route(/\/assets\/main-.*\.js$/, async (route) => {
-      const response = await route.fetch()
-      const body = (await response.text()).replace(
-        new RegExp(old + '-[\\w-]+\\.js', 'g'),
-        old + '-old.js'
-      )
-      old = old === 'original' ? 'view' : 'none'
-      await route.fulfill({ response, body })
-    })
-    await page.reload()
-    await expect(button('아이보')).toBeVisible()
-    loads.count = 0
+    const { page, button, line, loads, view, whole, channels } = await scene(t)
+    line.move('/assets/original-')
     await channels()
     await expect(page.getByRole('region', { name: '채널' }).first()).toBeVisible()
     assert.equal(loads.count, 1)
 
+    line.move('/assets/view-')
     await whole.getByRole('button', { name: '뒤로' }).tap()
     await button('프로젝트').tap()
     await button(/장보기/).tap()

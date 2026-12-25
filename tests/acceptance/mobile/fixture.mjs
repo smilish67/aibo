@@ -50,6 +50,7 @@ async function network(t, root, port) {
     { stdio: 'ignore' }
   )
   let reachable = true
+  const moved = new Set()
   const add = (headers) => ({
     ...headers,
     'tailscale-user-login': login,
@@ -62,6 +63,8 @@ async function network(t, root, port) {
     (req, res) => {
       if (!reachable) return req.socket.destroy()
       const { method, url: path, headers } = req
+      for (const part of moved)
+        if (path.includes(part) && moved.delete(part)) return res.writeHead(404).end()
       const out = http.request(
         { host: '127.0.0.1', port: port(), method, path, headers: add(headers) },
         (back) => {
@@ -103,6 +106,11 @@ async function network(t, root, port) {
   })
   return {
     port: server.address().port,
+    /** The PC has a part of the app under another name since an update. Who asks for the old name
+     * finds nothing, and the page that is loaded anew asks rightly. */
+    move(part) {
+      moved.add(part)
+    },
     /** The PC sleeps, or the phone has lost its network. */
     reach(yes) {
       reachable = yes
