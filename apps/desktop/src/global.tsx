@@ -157,6 +157,16 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     },
     [route.section, h.workspace.id]
   )
+  const { key } = route
+  const { setSubjectProject, setActiveChannel } = h
+  const onSubjectProjectChange = useCallback(
+    (id?: string) => setSubjectProject(key, id),
+    [setSubjectProject, key]
+  )
+  const onChannelChange = useCallback(
+    (id?: string) => setActiveChannel(key, id),
+    [setActiveChannel, key]
+  )
   const work: WorkViewProps & {
     onReview?: (
       source: { kind: 'issue' | 'thread'; id: string },
@@ -164,7 +174,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
       label?: string
     ) => void
     onFocusChange: typeof onFocusChange
-    onSubjectProjectChange: typeof h.setSubjectProject
+    onSubjectProjectChange: typeof onSubjectProjectChange
     atWork: (issueId: string, brief?: boolean) => ReactNode
     beside: (issueId: string, projectId: string) => ReactNode
   } = {
@@ -174,7 +184,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
     currentProjectId: h.projectId || undefined,
     focusId: route.id,
     onFocusChange,
-    onSubjectProjectChange: h.setSubjectProject,
+    onSubjectProjectChange,
     atWork: (issueId, brief) => <AtWork issue={issueId} brief={brief} />,
     beside: (id, project) => <Along id={id} project={project} />,
     onOpen: (...args) => {
@@ -214,7 +224,7 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
           companionName={h.character?.manifest.displayName}
           initialChannelId={route.channelId}
           workspaceWide={route.workspaceWide}
-          onChannelChange={h.setActiveChannel}
+          onChannelChange={onChannelChange}
           onChannelLink={(id, workspaceWide) => {
             if (!live.current) return
             if (id && Id.safeParse(id).success)

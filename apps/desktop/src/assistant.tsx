@@ -43,9 +43,10 @@ export function useConversation(
   selected: (project: string) => string,
   begin: (id: string, leads?: boolean, handsOff?: boolean) => void,
   arrived: (id: string, project: string, area: string, text: string, links?: Lead[]) => void,
+  /** `beside`: it has a line of its own beside Aibo. */
   progress: (
     id: string,
-    event: Exclude<InstructionProgress, { type: 'speak' | 'read-access' | Step }>,
+    event: Exclude<InstructionProgress, { type: 'speak' | 'read-access' | Step }> & { beside?: true },
     project: string,
     area: string
   ) => void,
@@ -227,7 +228,7 @@ export function useConversation(
     if (reading || inSight(p, making)) return
     progress(
       making.turn,
-      { type: 'show', link: { kind: 'board', ...link }, made: true },
+      { type: 'show', link: { kind: 'board', ...link }, made: true, beside: true },
       projectId,
       area
     )

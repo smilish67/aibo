@@ -373,6 +373,34 @@ test('V1 V5 · a comment is being written: what is asked for comes up, and the d
   await expect.poll(place).toEqual(before)
 })
 
+test('V5 · the cursor does not go back into a field that was left before', async (t) => {
+  const env = await scene(t, see('DOC-1'))
+  const { page, ask, shown, back, issue } = env
+  const { place, before } = await commenting(env)
+  // A press on nothing in particular.
+  const { x, y, height } = await page.locator('.d-rail').boundingBox()
+  await page.mouse.click(x + 3, y + height / 2)
+  assert.equal((await place()).cursor, false)
+  await ask('로그인 문제 보여 줘')
+  await expect(shown).toHaveAttribute('data-aibo-issue', issue.id)
+  await back.click()
+  await expect(back).toHaveCount(0)
+  await expect.poll(async () => (await place()).issue).toBe(before.issue)
+  await page.waitForTimeout(500)
+  assert.equal((await place()).cursor, false)
+})
+
+test('V2 · a dialog is open: what is made waits', async (t) => {
+  const env = await scene(t, make)
+  const { ask, moved, link, button, dialog } = env
+  await button('작업공간 추가').click()
+  await expect(dialog).toBeVisible()
+  await ask('담당을 정리해 줘')
+  await expect(moved).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(link.first()).toBeVisible()
+})
+
 test('V3 · a message is being written: a reply of Aibo waits, and not a letter is lost', async (t) => {
   let reply
   const held = new Promise((resolve) => (reply = resolve))
@@ -393,6 +421,25 @@ test('V3 · a message is being written: a reply of Aibo waits, and not a letter 
   await expect(thread).toHaveCount(0)
   await button('답글 보기').click()
   await expect(thread.getByText('네, 확인했어요.')).toBeVisible()
+})
+
+test('V3 V5 · back in the channel, a reply of Aibo opens its thread as before', async (t) => {
+  const env = await scene(t, [...see('공지'), { text: '네, 확인했어요.' }])
+  const { page, api, ws, id, title, field, button, ask, back } = env
+  const add = (name) => api(ws + '/channels', { kind: 'public', name, projectId: id })
+  const other = await add('공지')
+  const mine = await add('검수')
+  const room = page.locator('.d-global .bz-title')
+  await title('채널').click()
+  await page.locator('.bz-room').filter({ hasText: mine.name }).click()
+  await expect(room).toHaveAttribute('data-aibo-room', mine.id)
+  await ask('공지 채널 보여 줘')
+  await expect(room).toHaveAttribute('data-aibo-room', other.id)
+  await back.click()
+  await expect(room).toHaveAttribute('data-aibo-room', mine.id)
+  await field('메시지').fill('@아이보 확인해 줘')
+  await button('보내기').click()
+  await expect(page.locator('.aw-thread').getByText('네, 확인했어요.')).toBeVisible()
 })
 
 test('V3 · a comment is being written: a page that needs the person waits, and one press leads there', async (t) => {

@@ -237,7 +237,9 @@ function Channels(p: ChannelProps) {
   // thread still requires fresh message and membership lookups.
   const foreground = useRef<{ id?: string; projectId?: string; selection: number }>(undefined)
   const covered = !!dialog || (overlay && sidebar)
+  const unknown = !foreground.current && !room && (pending || (!!jump.message && focused.pending))
   useLayoutEffect(() => {
+    if (unknown) return
     if (covered || !rechecking || foreground.current?.selection !== jump.version)
       foreground.current = {
         id: covered ? undefined : room?.id,
@@ -253,6 +255,7 @@ function Channels(p: ChannelProps) {
   }, [
     p.onChannelChange,
     p.onSubjectProjectChange,
+    unknown,
     covered,
     rechecking,
     room?.id,

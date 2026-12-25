@@ -64,7 +64,7 @@ What can be tested stands in the [policy](policy.md). The numbers in brackets ar
 | “Show me once it is done” (V3)                  | There once, when Aibo says it is done    | The screen stays, and a button beside Aibo leads there                       |
 | Ends later, set for a time, from elsewhere (V3) | The screen stays, and a word tells of it | The same                                                                     |
 
-You are at something while you type, paste, drag, select, scroll or compose a letter, while words at your cursor aren't saved yet, and while another window is in front.
+You are at something while you type, paste, drag, select, scroll or compose a letter, while words at your cursor aren't saved yet, while a dialog is open, and while another window is in front.
 
 ## Who decides what
 

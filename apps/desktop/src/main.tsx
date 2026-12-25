@@ -118,21 +118,25 @@ function Shell(props: ShellProps) {
   const { workspace, projectId: p, selectProject, projects, client } = props
   const root = workspacePath(workspace.id)
   const [route, navigate] = useState<Route>()
-  const [subjectProject, setSubjectProject] = useState<string>()
-  const way = useWayBack<{ route?: Route; project: string | null; area: string; subject?: string }>(
-    (where) => {
-      waitForProject(undefined)
-      openReport(undefined)
-      direct(undefined)
-      replaceLink()
-      if (where.project) {
-        selectProject(where.project)
-        areas.choose(where.project, where.area)
-      }
-      setSubjectProject(where.subject)
-      navigate(where.route)
-    }
+  // Every view says it for itself, and the one that is kept for the way back has said it already.
+  const [subjects, setSubjects] = useState<Record<number, string | undefined>>({})
+  const subjectProject = route && (route.key in subjects ? subjects[route.key] : route.subject)
+  const setSubjectProject = useCallback(
+    (view: number, id?: string) =>
+      setSubjects((all) => (all[view] === id ? all : { ...all, [view]: id })),
+    []
   )
+  const way = useWayBack<{ route?: Route; project: string | null; area: string }>((where) => {
+    waitForProject(undefined)
+    openReport(undefined)
+    direct(undefined)
+    replaceLink()
+    if (where.project) {
+      selectProject(where.project)
+      areas.choose(where.project, where.area)
+    }
+    navigate(where.route)
+  })
   // Global views can show another project's issue or room. The assistant follows
   // that item, while Escape still returns to the originating desk and its draft.
   const speakingIn =
@@ -166,9 +170,9 @@ function Shell(props: ShellProps) {
     if (!selector) return
     return whenVisible(() => document.querySelector<HTMLElement>(selector), guideTo)
   }, [route])
-  const activeChannel = useRef<string | undefined>(undefined)
-  const setActiveChannel = useCallback((id?: string) => {
-    activeChannel.current = id
+  const channels = useRef<Record<number, string | undefined>>({})
+  const setActiveChannel = useCallback((view: number, id?: string) => {
+    channels.current[view] = id
   }, [])
   const [undoNotice, offerUndo] = useNotice()
   const [replyNotice, show] = useNotice()
@@ -229,7 +233,8 @@ function Shell(props: ShellProps) {
     else if (section === 'channels' && channelId)
       replaceLink(workspace.id, { kind: 'channel', id: channelId, workspaceWide })
     else replaceLink()
-    navigate({ section, id, channelId, workspaceWide, key: ++key.current, returnTo })
+    const subject = id || channelId ? subjectProject : undefined
+    navigate({ section, id, channelId, workspaceWide, key: ++key.current, returnTo, subject })
     direct(undefined)
   }
   function openFragment() {
@@ -301,7 +306,7 @@ function Shell(props: ShellProps) {
       event.blockId &&
       (route?.section !== 'channels' ||
         !event.channelId ||
-        activeChannel.current !== event.channelId ||
+        channels.current[route.key] !== event.channelId ||
         !hands.off())
     )
       return later(tr('A reply arrived in the channel.'), tr('See reply'))
@@ -436,8 +441,7 @@ function Shell(props: ShellProps) {
     way.keep(request, {
       route,
       project: p,
-      area: p ? areas.selected(p) : 'main',
-      subject: subjectProject
+      area: p ? areas.selected(p) : 'main'
     })
   /** An answer is here. Where its conversation is not on the screen any more, the person hears of
    * it and decides when to go there. One that was cut in on before its first word says nothing. */

@@ -153,6 +153,30 @@ test('A private channel and its thread are named to the model without their text
   await expect(chat).toHaveValue('원래 초안')
 })
 
+test('V5 · back in the room of another project, what I say goes there again', async (t) => {
+  const env = await desktop(t, undefined, {
+    aibo: [{ calls: [{ name: 'open', args: { thing: 'DOC-1' } }] }, said, said]
+  })
+  const { api, page, root, project, ws, id, button } = env
+  const issue = await api(root + '/issues', { title: '교정 확인' })
+  const room = await api(ws + '/channels', { name: '교정 협의', kind: 'public', projectId: id })
+  await project('편집실', 'EDIT')
+  await page.getByTestId('nav-channels').click()
+  await page.locator('.bz-room').filter({ hasText: room.name }).click()
+  const title = page.locator('.bz-title')
+  await expect(title).toHaveAttribute('data-aibo-room', room.id)
+  await ask(env, '교정 확인 이슈 보여 줘')
+  await expect(page.locator('.pl-detail:visible')).toHaveAttribute('data-aibo-issue', issue.id)
+  await answered(env, 1)
+  // The talk has not been anywhere else while the issue was being read.
+  await expect(button('결과 보기')).toHaveCount(0)
+  await button('돌아가기').click()
+  await expect(title).toBeVisible()
+  // It waits for the request to the project of the room.
+  const { sent } = await ask(env, '여기 뭐라고 써 있어?')
+  assert.equal(sent.subject.id, room.id)
+})
+
 for (const kind of ['document', 'report'])
   test(
     'The displayed ' + kind + ' goes along with a new attachment, and neither with the next request',

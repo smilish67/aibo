@@ -47,7 +47,7 @@ Each line is a decision that can be tested. When the code does something else, t
 ## V · Where the person looks
 
 - **V1** What somebody asks to see comes up at once, whatever they are doing. If they are dragging something or in the middle of composing a letter, it waits until that is over.
-- **V2** What somebody asks to be made never takes the screen from them while they are at something: typing, pasting, dragging, scrolling, selecting, composing, with words at the cursor that are not saved yet, or with another window in front. It is announced where Aibo stands and waits there. If their hands are off, the screen goes there once.
+- **V2** What somebody asks to be made never takes the screen from them while they are at something: typing, pasting, dragging, scrolling, selecting, composing, with words at the cursor that are not saved yet, with a dialog open, or with another window in front. It is announced where Aibo stands and waits there. If their hands are off, the screen goes there once.
 - **V3** What ends long after, was set for a time or comes from elsewhere never moves the screen. Only what somebody wanted to see as soon as it is there comes up once: when they are told that it is, with their hands off (V2). Otherwise it waits beside Aibo. A reply of Aibo in a channel opens its thread only for who is in that channel with their hands off, and a page that needs somebody who is at something waits beside them.
 - **V4** Whoever presses, types or scrolls takes the lead back. For that request it does not return, and what they had asked to see waits beside Aibo.
 - **V5** After Aibo moved the screen, one press leads back to where the person was: the tab, the place in it, what was selected and the cursor.

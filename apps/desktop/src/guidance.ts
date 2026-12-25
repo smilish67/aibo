@@ -134,6 +134,8 @@ function highlight(link?: Lead) {
 type Turn = {
   shown?: Destination
   moved?: Destination
+  /** What comes up once the letter or the drag is over. */
+  next?: Destination
   /** Nobody was at anything when this was asked for. */
   off: boolean
 }
@@ -243,22 +245,24 @@ export function useAttention(cancelTab: (id: string) => void) {
     },
     /** `made` is what Aibo made of its own work, not what the person asked to see. What they had
      * asked to see as soon as it is there comes with a request that has no lead. It takes it once,
-     * from nobody who is at something and from no other request. */
+     * from nobody who is at something and from no other request. What has a line of its own `beside`
+     * Aibo, which goes with it, needs none in the answer. */
     progress(
       id: string,
       target: Destination,
       open: () => void,
-      { made, awaited }: { made?: boolean; awaited?: boolean } = {}
+      { made, awaited, beside }: { made?: boolean; awaited?: boolean; beside?: boolean } = {}
     ) {
       const turn = turns.current.get(id)
       if (!turn) return
-      turn.shown = target
+      if (!beside) turn.shown = target
       const off = turn.off && hands.off()
       if (awaited && off && !turns.current.has(current.current ?? '')) lead(id)
       if (!follows(id) || (made && !off)) return
+      turn.next = target
       if (!hands.held()) return move(id, turn, target, open)
       hands.whenFree(() => {
-        if (follows(id) && turn.shown === target) move(id, turn, target, open)
+        if (follows(id) && turn.next === target) move(id, turn, target, open)
       })
     },
     /** The work is over. What points at its last place fades by itself, also when the place is

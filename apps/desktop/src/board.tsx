@@ -234,6 +234,11 @@ function Canvas(props: Props & { tools: ReactNode }) {
   const sessions = useSessions().list
   const slot = scopeKey(p, areaId)
   const makings = useMakings(slot)
+  /** What has lain here as a card. Whoever takes it away gets no glass back for it. */
+  const lain = useRef(new Set<string>())
+  useEffect(() => {
+    for (const { id } of cards) lain.current.add(id)
+  }, [cards])
   const rendered = useMemo(
     () => [
       ...cards.map((c) => {
@@ -285,8 +290,10 @@ function Canvas(props: Props & { tools: ReactNode }) {
       // What is being made lies there as glass, until the card with the same id takes its place.
       ...makings.flatMap((one) => {
         const { id, title, kind, place, state, doing, text, sketch, card } = one
+        const lies = card ?? id
         // What is over without a card leaves nothing behind.
-        if (!place || !(underWay(one) || card) || cards.some((c) => c.id === (card ?? id))) return []
+        if (!place || !(underWay(one) || card)) return []
+        if (lain.current.has(lies) || cards.some((c) => c.id === lies)) return []
         const making = { state, doing, text, sketch }
         // Of the same type as the card that is coming, so that the pane itself turns into it.
         const view = kind === 'view'

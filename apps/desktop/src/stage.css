@@ -861,8 +861,9 @@
   position: absolute;
   inset: 12px auto auto 14px;
 }
-/* What was just said is already the last line of the open history. */
-.st[data-open='history'] .st-say > :is(.st-subtitle, .st-working, .st-thinking, .st-ways) {
+/* What was just said is already the last line of the open history, and the way back is not. */
+.st[data-open='history'] .st-say > :is(.st-subtitle, .st-working, .st-thinking),
+.st[data-open='history'] .st-ways > .d-assistant-results:not(.st-back) {
   display: none;
 }
 .st-spin {
@@ -941,7 +942,8 @@
     min-height: 22px;
     max-height: 66px;
   }
-  /* The way back and what was made share one line, so that none of it slips under the input. */
+  /* The way back, what was made and what is being made share one line, so that none of it slips
+     under the input. */
   .st-ways:not(:empty) {
     display: flex;
     flex: none;
@@ -959,6 +961,20 @@
     flex: none;
     flex-wrap: nowrap;
     max-width: none;
+  }
+  .st-ways > :is(.st-making, .st-more) {
+    order: 1;
+    flex: none;
+  }
+  .st-ways > .st-making {
+    width: 200px;
+    padding-block: 0;
+  }
+  .desktop .st-making button:first-child {
+    min-height: 30px;
+  }
+  .st-making span {
+    line-height: 15px;
   }
   .st-bar {
     margin-top: 0;

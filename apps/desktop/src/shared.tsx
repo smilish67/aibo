@@ -39,6 +39,8 @@ export type Route = {
   workspaceWide?: boolean
   key: number
   returnTo?: string
+  /** What the talk was about before, until the view knows it of the one thing it goes to. */
+  subject?: string
 }
 export type Spotlight = Extract<ServerEvent, { type: 'aibo:spotlight' | 'anchor:takeover' }>
 /** What a button beside Aibo leads to. Only this window knows of a tab. */
@@ -55,8 +57,9 @@ export type Attempt = {
   delegation?: import('@aibo/client').Delegation
 }
 export type Host = ShellProps & {
-  setActiveChannel: (id?: string) => void
-  setSubjectProject: (id?: string) => void
+  /** What a view of the whole workspace has in front: the channel, and the project that it is about. */
+  setActiveChannel: (view: number, id?: string) => void
+  setSubjectProject: (view: number, id?: string) => void
   writable: boolean
   root: string
   /** A notice, with a button where something can be done about it: Undo unless named otherwise. */

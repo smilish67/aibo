@@ -763,12 +763,13 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
   const url = path + '/issues/' + id
   const data = useData<Row>(client, url, version + retry)
   const row = c.row ?? data.data
+  const known = row?.id === id || !!data.error
   const owner = row?.id === id ? row.projectId : undefined
   const { onSubjectProjectChange } = p
   useLayoutEffect(() => {
-    onSubjectProjectChange?.(owner)
-    return () => onSubjectProjectChange?.(undefined)
-  }, [owner, onSubjectProjectChange])
+    if (known) onSubjectProjectChange?.(owner)
+  }, [known, owner, onSubjectProjectChange])
+  useLayoutEffect(() => () => onSubjectProjectChange?.(undefined), [onSubjectProjectChange])
   const disabled = !canWrite || !!row?.archivedAt
   const position = rows.findIndex((x) => x.id === id)
   const lib = row && library(row.projectId)

@@ -113,6 +113,8 @@ export const hands = {
     const element = focused()
     // Another window is in front, or a page in a frame has the keyboard and tells nothing of it.
     if (document.hidden || !document.hasFocus()) return false
+    // They have to do with the dialog, and it would lie over something else then.
+    if (document.querySelector('dialog[open]')) return false
     if (element?.matches('iframe, webview') && !atAibo(element)) return false
     if (press || dragging || (composing && !composing.own) || unsaved(element)) return false
     // What was typed into a field that has been closed since is finished.

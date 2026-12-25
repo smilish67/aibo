@@ -405,6 +405,102 @@ test('V2 · writing in a document: the screen stays, and the line beside Aibo le
   await expect(row(handover)).toHaveCount(0)
 })
 
+test('V2 L2 · what is made while I write has one way to it, and none is left after a stop', async (t) => {
+  const { page, aibo, make, row, rows, root, response, button, field } = await scene(t)
+  await response(root + '/documents', () => button('새 문서').click())
+  await expect(field('문서 제목')).toBeVisible({ timeout: 15_000 })
+  await field('문서 제목').fill('작업 노트')
+  await field('문서 제목').press('Enter')
+  await page.keyboard.insertText('쓰는 중')
+  await make('인수인계 문서 써 줘', { title: handover, drawn: sketch })
+  const desk = await aibo.desk(handover)
+  await expect(row(handover)).toContainText('만드는 중')
+  await expect(page.getByText('네, 만들게요.').first()).toBeVisible()
+  await expect(page.locator('[data-result]')).toHaveCount(0)
+  await row(handover)
+    .getByRole('button', { name: '“' + handover + '” 멈추기' })
+    .click()
+  await desk.closed
+  await expect(rows).toHaveCount(0)
+  await expect(page.locator('[data-result]')).toHaveCount(0)
+})
+
+test('L9 · what I delete before I was told of it does not come back as glass', async (t) => {
+  const { page, aibo, make, card, glass, cards, active } = await scene(t)
+  await make('인수인계 문서 써 줘', { title: handover, drawn: sketch })
+  const desk = await aibo.desk(handover)
+  await expect(glass).toBeVisible()
+  // I go on talking, and that answer takes a while.
+  let talking
+  aibo.talk.set('긴 이야기 해 줘', [(...asked) => void (talking = writer(...asked)).write('옛날에 ')])
+  await page.evaluate(() => dispatchEvent(new CustomEvent('aibo:say', { detail: '긴 이야기 해 줘' })))
+  await expect.poll(() => !!talking).toBe(true)
+  desk.end(paper(handover, '내용\n</document>\n다 썼어요.'))
+  await expect(card(handover)).not.toHaveAttribute('data-making')
+  await card(handover).hover()
+  await card(handover).getByRole('button', { name: '문서 삭제' }).click()
+  await expect.poll(async () => (await cards()).length).toBe(0)
+  await expect(active.locator('article')).toHaveCount(0)
+  // It would have come back with the next word about it.
+  await page.waitForTimeout(500)
+  assert.equal(await active.locator('article').count(), 0)
+  talking.end('끝.')
+  await expect(page.getByText('다 썼어요.').first()).toBeVisible()
+  assert.equal(await active.locator('article').count(), 0)
+})
+
+test('600×400 · however much is being made, each of it can be opened and stopped', async (t) => {
+  const { page, aibo, make, rows, row, elsewhere, glass } = await scene(t)
+  const titles = ['첫 번째 글', '두 번째 글', '세 번째 글']
+  await make('글 세 개 써 줘', ...titles.map((title) => ({ title, drawn: '## 하나' })))
+  const [one] = await Promise.all(titles.map((title) => aibo.desk(title)))
+  await elsewhere()
+  await expect(rows).toHaveCount(3)
+  for (const size of [
+    { width: 660, height: 700 },
+    { width: 600, height: 400 }
+  ]) {
+    await page.setViewportSize(size)
+    for (const title of titles)
+      for (const button of await row(title).getByRole('button').all())
+        await button.click({ trial: true, timeout: 3000 })
+  }
+  await row(titles[0]).getByRole('button', { name: '“첫 번째 글” 멈추기' }).click()
+  await one.closed
+  await expect(rows).toHaveCount(2)
+  await row(titles[1])
+    .getByRole('button', { name: /만드는 중/ })
+    .click()
+  await expect(glass.first()).toBeVisible()
+})
+
+test('L5 · what I was told of in another project is over for this window, too', async (t) => {
+  const { page, api, aibo, make, glass, project, ws, root } = await scene(t)
+  await make('인수인계 문서 써 줘', { title: handover, drawn: sketch })
+  const desk = await aibo.desk(handover)
+  await expect(glass).toBeVisible()
+  await project('둘째', 'TWO')
+  let list
+  page.on('response', async (answer) => {
+    if (new URL(answer.url()).pathname === ws + '/assistant/makings') list = await answer.json()
+  })
+  desk.end(paper(handover, '내용\n</document>\n다 썼어요.'))
+  await expect(page.getByText('다 썼어요.').first()).toBeVisible()
+  await expect.poll(() => api(ws + '/assistant/makings')).toEqual([])
+  await expect.poll(() => list).toEqual([])
+  // Otherwise it would be asked for again, and stand in the way of what comes from elsewhere.
+  const asked = []
+  page.on('request', (request) => {
+    if (request.postData()?.includes('"news"')) asked.push(new URL(request.url()).pathname)
+  })
+  await project('셋째', 'THR')
+  await page.waitForTimeout(2500)
+  assert.deepEqual(
+    asked.filter((path) => path === root + '/companion'),
+    []
+  )
+})
+
 test('V4 · scrolled away from the glass, the line appears beside Aibo, and goes when I come back', async (t) => {
   const { page, api, root, aibo, note, make, glass, row, active } = await scene(t)
   const far = await note('멀리', '저 아래')

@@ -86,6 +86,15 @@ function note() {
 }
 document.addEventListener('focusin', note, true)
 document.addEventListener('selectionchange', note, true)
+// Whoever presses where nothing takes the cursor has left the field. The press moves it only now.
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (atAibo(origin(event))) return
+    setTimeout(() => (focused() === document.body ? (cursor = undefined) : note()))
+  },
+  true
+)
 
 function keepCursor() {
   const root = view()
@@ -198,7 +207,7 @@ export function useWayBack<T>(go: (where: T) => void) {
     },
     drop,
     button: kept && (
-      <div className="d-assistant-results" role="status">
+      <div className="d-assistant-results st-back" role="status">
         <button onClick={back} aria-keyshortcuts="Alt+ArrowLeft">
           <Undo2 />
           {tr('Return')}

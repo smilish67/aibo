@@ -197,9 +197,15 @@ export function installMakings(ctx: Context, parts: Parts) {
   }
   const show = (job: Job) =>
     looking.tell(job.conversation, (device) => ({ type: 'making', making: seen(job, device) }))
-  /** Reaches the person also while another conversation is in front of them. */
+  /** There is something to tell of it, or no longer. Reaches the person also while another
+   * conversation is in front of them. */
   const spread = ({ a, id }: Job) =>
     void ctx.security.publish(audience(a), { type: 'app:changed', appId: id }).catch(() => {})
+  function told(job: Job) {
+    if (!job.news) return
+    delete job.news
+    spread(job)
+  }
   const laid = ({ id }: Job, from: number, text: string, sketch?: true) => ({
     ...{ type: 'laid' as const, id, from, text },
     ...(sketch && { sketch })
@@ -259,7 +265,8 @@ export function installMakings(ctx: Context, parts: Parts) {
     const halt = (job.halt = new AbortController())
     const { signal } = halt
     const current = () => jobs.get(job.id) === job && job.turns === turn
-    Object.assign(job, { state: 'working', doing: undefined, over: undefined, news: undefined })
+    told(job)
+    Object.assign(job, { state: 'working', doing: undefined, over: undefined })
     delete job.stopped
     show(job)
     const watched = looking.begin(
@@ -445,7 +452,7 @@ export function installMakings(ctx: Context, parts: Parts) {
     }
     if (place) {
       // Whoever still shows the one before puts it away.
-      delete job.news
+      told(job)
       show(job)
       jobs.delete(job.id)
       for (const old of ['card', 'sketch', 'begun', 'untold'] as const) delete job[old]
@@ -589,6 +596,7 @@ export function installMakings(ctx: Context, parts: Parts) {
     },
     clear(conversation: string) {
       for (const job of of(conversation)) {
+        told(job)
         forget(job)
         job.halt?.abort()
         if (going(job)) show(Object.assign(job, { state: 'stopped', doing: undefined }))
@@ -622,10 +630,10 @@ export function installMakings(ctx: Context, parts: Parts) {
       return {
         ...news,
         text: '',
-        async over(told) {
+        async over(heard) {
           delete job.telling
-          if (!told || job.news !== news) return
-          delete job.news
+          if (!heard || job.news !== news) return
+          told(job)
           delete job.awaited
           const { text } = news.plain as Answer
           const what = job.state === 'failed' ? 'You could not finish' : 'You finished'

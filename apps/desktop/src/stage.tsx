@@ -718,21 +718,21 @@ export function Assistant({
       )}
       {alone && !pending && !out && <ConnectAgent />}
       {!question && doing && <Working doing={doing} />}
-      {told(out)
-        .slice(0, beside)
-        .map((making) => (
-          <Beside
-            key={making.id}
-            making={making}
-            stop={() => stop(making.id)}
-            visit={(link) => {
-              if (out) outside.front()
-              visit(link)
-            }}
-          />
-        ))}
-      {told(out).length > beside && <span className="st-more">+{told(out).length - beside}</span>}
       <div className="st-ways">
+        {told(out)
+          .slice(0, beside)
+          .map((making) => (
+            <Beside
+              key={making.id}
+              making={making}
+              stop={() => stop(making.id)}
+              visit={(link) => {
+                if (out) outside.front()
+                visit(link)
+              }}
+            />
+          ))}
+        {told(out).length > beside && <span className="st-more">+{told(out).length - beside}</span>}
         {!out && back}
         {!!results?.length && !pending && (
           <Results
