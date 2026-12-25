@@ -81,7 +81,7 @@ After a press, and only then:
 - Space and alignment make groups. Boxes in boxes, shadows, gradients and emoji as icons do not.
 - Writing never lies on a bar, a line or other writing, and nothing sticks out at the edges, also not the first and the last on an axis.
 - Few words: labels of one or two, no sentences that explain the view, and nothing said twice. If it needs explaining, build it more simply. A reason, such as why something is stuck, is the exception: one plain sentence for somebody who was not there, not a row of catchwords.
-- Use the whole width, 608 pixels of it unless you make the view wider, and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.
+- Use the whole width, 728 pixels of it unless you make the view wider, and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.
 - With nothing in it, it says what will stand here.
 - Real buttons, reachable with the keyboard, at least 32 pixels high, and what can be pressed looks like it.
 

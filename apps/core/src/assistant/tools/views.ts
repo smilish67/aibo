@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { Label } from '@aibo/protocol'
 import { tr, word } from '@aibo/words'
 import { fail } from '../../contract.ts'
-import { readView, saveView, withParts } from '../../desk/views.ts'
+import { readView, saveView, viewSize, withParts } from '../../desk/views.ts'
 import { scrub } from '../../secrets.ts'
 import type { Observation } from '../turn.ts'
 import type { Running } from '../turn.ts'
@@ -97,7 +97,7 @@ export const viewTools = ({ ctx }: Shared) => {
       args: z.strictObject({
         title: Label,
         html: html.describe('Body content with its style and script'),
-        width: width.optional().describe('Default 640')
+        width: width.optional().describe('Default ' + viewSize.width)
       }),
       run: (run, args, id) => build(run, id, { ...args, html: withParts(args.html) })
     }),

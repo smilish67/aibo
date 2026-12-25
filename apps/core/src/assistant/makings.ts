@@ -4,7 +4,7 @@ import { sql } from '../../db/connect.ts'
 import type { Actor, Context } from '../contract.ts'
 import { audience } from '../desk/access.ts'
 import { givePlace, keepPlace, type Region } from '../desk/board.ts'
-import { viewsOf } from '../desk/views.ts'
+import { viewSize, viewsOf } from '../desk/views.ts'
 import { scrub } from '../secrets.ts'
 import type { InFront } from '../work/common.ts'
 import type { Answer } from './answer.ts'
@@ -138,7 +138,7 @@ const resting = 3
 /** The room something takes. What has none here is seen beside Aibo only. */
 const room: Partial<Record<Kind, { width: number; height: number }>> = {
   document: { width: 400, height: 560 },
-  view: { width: 640, height: 360 },
+  view: viewSize,
   research: { width: 760, height: 450 }
 }
 const called: Partial<Record<Kind, string>> = {

@@ -432,14 +432,14 @@ test('a view is watched and laid down the same way', async (t) => {
   await make(
     '점수판',
     [
-      ['say', '<view title="점수판" width="720">\n<h2>'],
+      ['say', '<view title="점수판">\n<h2>'],
       ['say', '우리 팀</h2>\n</view>'],
       ['say', '다 만들었어요.']
     ],
     'view'
   )
   const begun = await seen.making('점수판')
-  assert.deepEqual([begun.place!.width, begun.place!.height], [640, 360])
+  assert.deepEqual([begun.place!.width, begun.place!.height], [760, 360])
   assert.equal((await seen.making('점수판', ({ doing }) => doing)).doing, '뷰 만들기')
   const { card } = await seen.making('점수판', ({ state }) => state === 'done')
   assert.equal(card, begun.id)
@@ -449,7 +449,8 @@ test('a view is watched and laid down the same way', async (t) => {
     p,
     begun.id
   ))!
-  assert.deepEqual([title, width], ['점수판', 720])
+  // It takes all the room that was seen as glass, so nothing moves when it arrives.
+  assert.deepEqual([title, width], ['점수판', 760])
   assert.match(html, /<h2>우리 팀<\/h2>/)
 })
 

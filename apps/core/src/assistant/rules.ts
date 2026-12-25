@@ -1,4 +1,5 @@
 import { language, named } from '@aibo/words'
+import { viewSize } from '../desk/views.ts'
 import type { Role } from './turn.ts'
 
 // What is in front of Aibo in every conversation, whatever it is about. A line stays only while a
@@ -51,7 +52,7 @@ const making = (skills: string, { own, calendar }: Here) => [
   // Views are drawn on a PC only, see tools/views.ts.
   `A document${own ? ' or a view' : ''} is not made with a tool. You write it out between two marks, and it lies on the canvas as soon as the second one is there:\n<document title="…">\nMarkdown, without the title\n</document>\n` +
     (own
-      ? '<view title="…" width="640">\nthe content of the page with its style and script\n</view>\n'
+      ? `<view title="…" width="${viewSize.width}">\nthe content of the page with its style and script\n</view>\n`
       : '') +
     'The user sees every line the moment you write it. Until then they look at a sketch that the other you has drawn, so do not keep them waiting: look up only what you still miss, and write it from top to bottom without working it out beforehand. What is there already you change with edit_document' +
     (own ? ' or edit_view.' : '.'),

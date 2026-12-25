@@ -232,6 +232,9 @@ export async function readView(ctx: Context, actor: Actor, project: string, id: 
   const html = await readFile(join(folder(ctx, id), card.view + '.html'), 'utf8')
   return { title: String(card.payload.title), width: card.width, version: card.view, html }
 }
+/** The room of a view that asks for no other. Glass keeps as much free for it, so that a screen that
+ * went there has all of it in front when it is ready. */
+export const viewSize = { width: 760, height: 360 }
 export async function saveView(
   ctx: Context,
   actor: Actor,
@@ -272,8 +275,8 @@ export async function saveView(
         id,
         cardType: 'artifact',
         payload,
-        width: input.width ?? 640,
-        height: 360
+        width: input.width ?? viewSize.width,
+        height: viewSize.height
       })
     })
     await announceCard(ctx, actor, card)
