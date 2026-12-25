@@ -196,7 +196,7 @@ test('L9 · a view: its parts, never its source, then the real page', async (t) 
   const id = await glass.getAttribute('data-card-id')
   const place = await box(glass)
   const element = await glass.elementHandle()
-  desk.write(`<view title="${board}" width="640">\n<style>.a{}</style><h2>우리 팀</h2>`)
+  desk.write(`<view title="${board}" width="760">\n<style>.a{}</style><h2>우리 팀</h2>`)
   // Once the next glass is there, what was written before it has arrived as well.
   await make('하나 더 써 줘', { title: '다음 글' })
   await expect(card('다음 글')).toBeVisible()
