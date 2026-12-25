@@ -121,8 +121,13 @@ def add_local(add):
         stage = Path(tmp)
         (stage / '.aibo-staging').write_text('local')
         prefixes = ('apps/core/', 'packages/protocol/', 'packages/adapters/', 'packages/words/', 'apps/desktop/native/')
+        built = (phone / 'sw.js').stat().st_mtime
         for path in src.namelist():
             name = path.removeprefix('aibo/')
+            # It is built on its own, and an old one looks just like a new one.
+            if (name.startswith(('apps/mobile/', 'packages/')) and '/test/' not in name
+                    and (root / name).stat().st_mtime > built):
+                raise SystemExit(f'The phone app is older than {name}. Build it again.')
             if not name.startswith(prefixes) and name not in ('package-lock.json', 'package.json'):
                 continue
             if '..' in name.split('/') or '\\' in name or src.read(path) != (root / name).read_bytes():
