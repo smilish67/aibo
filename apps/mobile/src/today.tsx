@@ -8,6 +8,7 @@ import {
   type ShellProps
 } from '@aibo/client'
 import type { Issue } from '@aibo/protocol'
+import { stepOf } from '@aibo/work-ui'
 import { locale, tr } from '@aibo/words'
 import { failure, useHost, useRead, type Read, type Session } from './host'
 import { dueNow, IssueRow, useIssueData } from './issues'
@@ -62,6 +63,12 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
   const blocked = (sessions.data ?? none).filter((s) => s.alive && s.state === 'blocked')
   const question = morning.data?.text ? morning.data : undefined
   const soon = issues.list?.filter((i) => dueNow(i, issues, user.id)) ?? none
+  // What Aibo has done stays here until somebody has looked at it.
+  const review =
+    issues.list?.filter((i) => {
+      const state = issues.states.get(i.stateId)
+      return state && stepOf(state) === 'check'
+    }) ?? none
   const next = agenda.data?.items.find((e) => e.start.length > 10 && Date.parse(e.start) > Date.now())
   const clock = (iso: string) =>
     new Date(iso).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
@@ -83,7 +90,8 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
     ready,
     blocked,
     question,
-    soon,
+    review,
+    soon: soon.filter((i) => !review.includes(i)),
     next: next && clock(next.start) + ' ' + next.title,
     clock,
     finished: (sessions.data ?? none).filter(
@@ -93,7 +101,12 @@ export function useToday(props: ShellProps, root: string, pc: boolean, sessions:
     )
   }
   const count =
-    (asks.data?.length ?? 0) + pending.length + ready.length + blocked.length + Number(!!question)
+    (asks.data?.length ?? 0) +
+    pending.length +
+    ready.length +
+    blocked.length +
+    review.length +
+    Number(!!question)
   return { today, count }
 }
 type TodayData = ReturnType<typeof useToday>['today']
@@ -236,7 +249,8 @@ export function Today({
   const pending = t.pending.filter((a) => open(a.id))
   const question = t.question && open('morning/' + t.question.date) ? t.question : undefined
   const events = t.agenda.data?.items ?? []
-  const waits = asks.length || pending.length || t.ready.length || t.blocked.length || question
+  const waits =
+    asks.length || pending.length || t.ready.length || t.blocked.length || t.review.length || question
   const known = t.asks.data && t.approvals.data && t.issues.list
   async function decide(id: string, decision: 'approve' | 'reject') {
     settle(id)
@@ -316,6 +330,14 @@ export function Today({
             })
           }}
         />
+      )}
+      {!!t.review.length && (
+        <section>
+          <h2>{tr('Please check')}</h2>
+          {t.review.map((i) => (
+            <IssueRow key={i.id} issue={i} data={t.issues} />
+          ))}
+        </section>
       )}
       {!!events.length && (
         <section>

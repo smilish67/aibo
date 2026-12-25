@@ -34,13 +34,15 @@ Right-click a message and choose **Make it an issue**. At the top you see for wh
 | Take it off the list for a while    | Press **Archive**. Bring it back from the archive.                                                                                                                        |
 | Get rid of an issue made by mistake | **Delete** moves it to the trash at once. Press **Undo** or `Ctrl+Z` right away, or restore it later from the **Trash** of the project. It keeps its number and comments. |
 
+Whoever works alone sees the list and the kanban. Assignees, requests, cycles, modules, the calendar, the table and the Gantt chart appear as soon as somebody else is in the workspace. A cycle or module that is there already always shows.
+
 ## 5. Hand it to Aibo
 
-Press **Hand over to Aibo** in an issue or on a message to ask together with what it is about. On the board, select material and then ask. Look at the project and the references shown at the right. If you opened another project, the conversation is that of the other project. Sessions and results come into being while the request is carried out.
+Press **Hand over to Aibo** in an issue or on a message to ask together with what it is about. On the board, select material and then ask. Look at the project and the references shown at the right. If you opened another project, the conversation is that of the other project. Sessions and results come into being while the request is carried out. An issue that Aibo has finished goes to **Please check** and waits under **Today**, with a comment that says what is there now. You look at it and press **Done**.
 
 - **The character** decides on the name, look, voice and personality of the one you talk to.
 - **The model for talking** understands what you ask and chooses the tools of the app. Without one you can still edit boards and issues yourself. To give work away in words, choose a model in the Aibo settings.
 - **Arcadia** is what Aibo remembers of working with you. Each memory shows what it rests on. Correct it, forget it or answer the one question in the morning, and the next conversation goes by it.
-- **Apps** manage repeated work once a result that can run has been promoted. When the server stops, its schedule stops too.
+- **Today** is the one place for what waits for you and for what goes on by itself: questions, what needs your yes, issues to look at, what is set for a time and how it went. When the server stops, its schedule stops too.
 
 [Installing and what is supported](../../README.md) · [How it should behave](experience.md) · [Open source in it](upstream.md)

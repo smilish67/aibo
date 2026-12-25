@@ -4,11 +4,15 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { ja } from '@aibo/words/ja'
+import { ko } from '@aibo/words/ko'
+import { zh } from '@aibo/words/zh'
 // @ts-expect-error The script that packs the source is plain JavaScript without types.
 import { eligible } from '../../../scripts/source-release.mjs'
 import { memoryOf } from '../src/arcadia/vault.ts'
 import { loadSkills, parseSkill, skillIndex, type Skill } from '../src/assistant/skills.ts'
 import { toolbox } from '../src/assistant/tools/index.ts'
+import { named } from '../src/assistant/tools/skills.ts'
 import type { Shared } from '../src/assistant/tools/tool.ts'
 import type { Running } from '../src/assistant/turn.ts'
 
@@ -102,6 +106,22 @@ test('a skill that is not in order says which file and why', async (t) => {
   })
   assert.equal((await loadSkills(limits)).size, 1)
   assert.equal(parseSkill('\uFEFF---\r\nname: a\r\ndescription: "b: c"\r\n---').description, 'b: c')
+})
+
+test('the way around the app is told in the names that stand on the screen', async () => {
+  for (const server of [false, true]) {
+    const page = (await loadSkills(undefined, server)).get('aibo')!.references.app
+    const names = [...page.matchAll(/\[\[(.+?)\]\]/g)].map(([, name]) => name)
+    assert.ok(names.includes('Today'))
+    // A name that no catalogue knows stands nowhere on the screen.
+    for (const known of [ko, ja, zh])
+      assert.deepEqual(
+        names.filter((name) => !known[name]),
+        []
+      )
+    assert.match(named(page), /“오늘”/)
+    assert.doesNotMatch(named(page), /\[\[|§/)
+  }
 })
 
 test('read_skill brings a skill, its parts and the tools it needs', async (t) => {

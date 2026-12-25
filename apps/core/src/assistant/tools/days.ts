@@ -9,9 +9,9 @@ import { refused, tool, type Shared } from './tool.ts'
 
 const missing = {
   google_not_configured:
-    "Google isn't set up on the server, so nothing could be read. Once it is, the user connects the account in the inbox.",
+    "Google isn't set up on the server, so nothing could be read. Once it is, the user connects the account under “Today”.",
   google_reauth:
-    "Google isn't connected, so nothing could be read. The user connects the account in the inbox or in the briefing on the phone.",
+    "Google isn't connected, so nothing could be read. The user connects the account under “Today”, on the PC or on the phone.",
   google_unavailable: "Google can't be reached now, so nothing could be read. Try again in a moment."
 }
 const periods = {

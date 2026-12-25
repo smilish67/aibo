@@ -3,9 +3,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import {
   CalendarDays,
   Check,
-  Blocks,
   CircleCheck,
+  Eye,
   File,
+  MessageCircleQuestion,
   Pin,
   Play,
   RefreshCw,
@@ -13,9 +14,9 @@ import {
 } from 'lucide-react'
 import { VoiceSetup } from './machine'
 import { usePC } from './pc'
-import { Along, CharacterStudio, RequestError, post } from '@aibo/client'
-import { ChannelsView, IssuesView, WebLink } from '@aibo/work-ui'
-import { Id, type AppManifest, type WorkViewProps } from '@aibo/protocol'
+import { Along, askTitle, CharacterStudio, RequestError, post } from '@aibo/client'
+import { ChannelsView, IssuesView, stepOf, WebLink } from '@aibo/work-ui'
+import { Id, type AppManifest, type Issue, type IssueState, type WorkViewProps } from '@aibo/protocol'
 import { locale, tr } from '@aibo/words'
 import { rich } from '@aibo/words/react'
 import {
@@ -44,6 +45,13 @@ type Challenge = RequestItem & {
   anchorId: string
   areaId: string | null
 }
+/** Something Aibo wants to know before it goes on, wherever it came up. */
+type Question = Parameters<typeof askTitle>[0] & {
+  id: string
+  projectId?: string
+  areaId?: string
+  prompt: string
+}
 type Drive = { id: string; name: string; url: string; modifiedTime?: string }
 type Appointment = { id: string; title: string; start: string; end: string; url?: string }
 type App = {
@@ -56,7 +64,8 @@ type App = {
 }
 const date = (s: string) =>
   s.length === 10 ? s : new Date(s).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })
-export function useInbox() {
+/** Everything that waits for the person, read in one place so that the count and the list agree. */
+export function useWaiting() {
   const { root, writable, projects } = useHost()
   const [reauth, setReauth] = useState(false)
   const [loginChanged, setLoginChanged] = useState(false)
@@ -69,10 +78,24 @@ export function useInbox() {
   ] as const
   const approvals = useResource<Approval[]>(writable ? root + '/approvals' : undefined, [...auth])
   const challenges = useResource<Challenge[]>(writable ? root + '/challenges' : undefined, [...auth])
+  const asked = useResource<Question[]>(writable ? root + '/assistant/asks' : undefined, ['aibo:reply'])
+  useEffect(() => {
+    window.addEventListener('aibo:asks', asked.reload)
+    return () => window.removeEventListener('aibo:asks', asked.reload)
+  }, [asked.reload])
+  const going = useResource<Issue[]>(writable ? root + '/issues?stateGroup=started' : undefined, [
+    'issue:changed'
+  ])
+  const catalog = useResource<{ libraries: { states: IssueState[] }[] }>(
+    writable ? root + '/issue-catalog' : undefined,
+    ['project:changed']
+  )
   const reload = useCallback(() => {
     approvals.reload()
     challenges.reload()
-  }, [approvals.reload, challenges.reload])
+    asked.reload()
+    going.reload()
+  }, [approvals.reload, challenges.reload, asked.reload, going.reload])
   // The badge and the list must agree even when only one request has returned.
   // An unapproved challenge is represented by its approval, never another row.
   const [busy, setBusy] = useState(new Set<string>())
@@ -90,7 +113,14 @@ export function useInbox() {
     // the row visible during an outage, without guessing a destination.
     return a.action !== injection || !challenges.data
   })
-  const count = (pending?.length ?? 0) + (codes?.length ?? 0)
+  const questions = asked.data?.filter((q) => !q.projectId || active.has(q.projectId)) ?? []
+  // What Aibo has done stays here until somebody has looked at it.
+  const states = catalog.data?.libraries.flatMap((library) => library.states) ?? []
+  const looks = states.filter((state) => stepOf(state) === 'check').map(({ id }) => id)
+  const review = going.data?.filter((i) => looks.includes(i.stateId) && active.has(i.projectId)) ?? []
+  const done = (project: string) =>
+    states.find((state) => state.projectId === project && state.stateGroup === 'completed')?.id
+  const count = (pending?.length ?? 0) + (codes?.length ?? 0) + questions.length + review.length
   async function submit(id: string, action: () => Promise<unknown>) {
     setBusy((ids) => new Set(ids).add(id))
     try {
@@ -123,6 +153,9 @@ export function useInbox() {
     approvals,
     challenges,
     byApproval,
+    questions,
+    review,
+    done,
     pending,
     codes,
     count,
@@ -135,8 +168,8 @@ export function useInbox() {
     setReauth
   }
 }
-type Queue = ReturnType<typeof useInbox>
-export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
+type Queue = ReturnType<typeof useWaiting>
+export function Global({ route, waiting }: { route: Route; waiting: Queue }) {
   const h = useHost()
   const pc = usePC()
   const live = useRef(false)
@@ -197,9 +230,11 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
             if (h.projectId !== p) h.selectProject(p)
             void h.ask(
               p,
-              source.kind === 'issue'
-                ? tr('Please review {note}.', { note: label ?? tr('this issue') })
-                : tr('Please review this thread.'),
+              source.kind !== 'issue'
+                ? tr('Take on what this thread asks for.')
+                : label
+                  ? tr('Please take on issue {issueKey}', { issueKey: label })
+                  : tr('Take this issue and get it done'),
               [],
               { id: crypto.randomUUID(), delegation: source }
             )
@@ -252,14 +287,15 @@ export function Global({ route, inbox }: { route: Route; inbox: Queue }) {
           canEdit={h.workspace.role === 'owner'}
         />
       )
-    case 'inbox':
     case 'apps':
     case 'arcadia':
       if (!h.writable)
         return <p className="d-empty">{tr('Only members of the workspace can see this.')}</p>
-      if (route.section === 'inbox') return <Inbox queue={inbox} />
-      if (route.section === 'apps') return <Apps />
-      return <MemoryRoom />
+      return route.section === 'arcadia' ? (
+        <MemoryRoom />
+      ) : (
+        <Today queue={waiting} google={route.id === 'google'} />
+      )
   }
 }
 function StageHeader({
@@ -290,19 +326,31 @@ function StageHeader({
     </header>
   )
 }
-function Inbox({ queue }: { queue: Queue }) {
-  const { projects, client, root, run, projectId: p, focus, notify } = useHost()
+/** The one place for what needs the person and for what goes on by itself: what waits for an answer or
+ * a look, what is set for a time with how it went, and the small apps. */
+function Today({ queue, google }: { queue: Queue; google: boolean }) {
+  const { projects, client, root, run, projectId: p, focus, notify, go } = useHost()
   const { approvals, challenges, reload, busy, submit } = queue
   const [filtered, set] = useState(false)
+  const [revision, bump] = useState(0)
+  const only = filtered && p ? '?projectId=' + encodeURIComponent(p) : ''
+  const apps = useResource<App[]>(root + '/apps' + only, ['app:changed', 'project:changed'])
+  const tasks = useScheduled()
   useEffect(() => {
     reload()
     window.addEventListener('focus', reload)
     return () => window.removeEventListener('focus', reload)
   }, [reload])
   const names = new Map(projects.map((project) => [project.id, project.name]))
-  const match = (v: RequestItem) => !filtered || !p || p === v.projectId
+  const match = (v: { projectId?: string }) => !filtered || !p || p === v.projectId
+  const questions = queue.questions.filter(match)
   const pending = queue.pending?.filter(match)
   const codes = queue.codes?.filter(match)
+  const review = queue.review.filter(match)
+  const scheduled = tasks.data?.filter(match)
+  const calm =
+    !!pending && !!codes && !(pending.length + codes.length + questions.length + review.length)
+  const known = calm && apps.data && scheduled
   const error = approvals.error || challenges.error
   const opening = useRef<AbortController | undefined>(undefined)
   useLayoutEffect(() => () => opening.current?.abort(), [])
@@ -361,18 +409,44 @@ function Inbox({ queue }: { queue: Queue }) {
   return (
     <div className="d-scroll">
       <div className="d-page d-overview">
-        <StageHeader title={tr('Inbox')} filtered={filtered} set={set} reload={reload} />
+        <StageHeader
+          title={tr('Today')}
+          filtered={filtered}
+          set={set}
+          reload={() => {
+            reload()
+            apps.reload()
+            tasks.reload()
+            bump((n) => n + 1)
+          }}
+        />
         {(!pending || !codes) && <Status error={error} reload={reload} />}
-        {pending && codes && !pending.length && !codes.length && (
-          <Empty
-            sign={<CircleCheck />}
-            title={
-              filtered && queue.count ? tr('Nothing in this project') : tr('Nothing is waiting for you')
-            }
-          >
-            <p>{tr('When something needs your OK, it shows up here.')}</p>
-          </Empty>
-        )}
+        {known &&
+          (filtered && !scheduled.length && !apps.data?.length ? (
+            <Empty sign={<CircleCheck />} title={tr('Nothing in this project')} />
+          ) : (
+            <p className="d-calm">
+              <CircleCheck />
+              {tr('Nothing is waiting for you')}
+            </p>
+          ))}
+        {known && !filtered && !scheduled.length && !apps.data?.length && <NothingScheduled />}
+        {questions.map((q) => (
+          <div className="d-card d-row d-request" key={q.id}>
+            <MessageCircleQuestion />
+            <div>
+              <b>{askTitle(q)}</b>
+              <small>{[names.get(q.projectId ?? ''), q.prompt].filter(Boolean).join(' · ')}</small>
+            </div>
+            {/* Aibo asks where the work is, with everything that belongs to the question. */}
+            <button
+              className="d-end d-primary"
+              onClick={() => q.projectId && focus(q.projectId, undefined, q.areaId)}
+            >
+              {tr('Answer')}
+            </button>
+          </div>
+        ))}
         {pending?.map((a) => (
           <div className="d-card d-row d-request" key={a.id}>
             <ShieldCheck />
@@ -440,6 +514,61 @@ function Inbox({ queue }: { queue: Queue }) {
             </div>
           </form>
         ))}
+        {!!review.length && (
+          <section className="sch">
+            <h3>{tr('Please check')}</h3>
+            <ul>
+              {review.map((issue) => (
+                <li key={issue.id}>
+                  <div className="sch-row">
+                    <button onClick={() => go('issues', issue.id)}>
+                      <Eye />
+                      <span>
+                        <b>{issue.title}</b>
+                        <small>
+                          {[issue.issueKey, projects.length > 1 && names.get(issue.projectId)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      disabled={busy.has(issue.id)}
+                      onClick={() => {
+                        const move = (stateId?: string) =>
+                          client.request(
+                            root + '/issues/' + encodeURIComponent(issue.id),
+                            updated('PATCH', { stateId })
+                          )
+                        run(async () => {
+                          await submit(issue.id, () => move(queue.done(issue.projectId)))
+                          notify(tr('Marked as done.'), () => run(() => move(issue.stateId)))
+                        })
+                      }}
+                    >
+                      <Check />
+                      {tr('Done')}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!!scheduled?.length && <Scheduled list={scheduled} reload={tasks.reload} />}
+        {!tasks.data && <Status {...tasks} />}
+        {!apps.data ? (
+          <Status {...apps} />
+        ) : (
+          !!apps.data.length && (
+            <>
+              <h3>{tr('Apps')}</h3>
+              {apps.data.map((a) => (
+                <AppPanel key={a.id + ':' + revision} app={a} refresh={apps.reload} />
+              ))}
+            </>
+          )
+        )}
         {!filtered &&
           !localReview &&
           (queue.loginChanged ? (
@@ -454,7 +583,7 @@ function Inbox({ queue }: { queue: Queue }) {
               </button>
             </div>
           ) : (
-            <Google setReauth={queue.setReauth} invalidateLogin={queue.invalidateLogin} />
+            <Google asked={google} setReauth={queue.setReauth} invalidateLogin={queue.invalidateLogin} />
           ))}
       </div>
     </div>
@@ -527,9 +656,11 @@ function useGoogleRead<T>(path: string, revision: number) {
 }
 
 function Google({
+  asked,
   setReauth,
   invalidateLogin
 }: {
+  asked: boolean
   setReauth: (expired: boolean) => void
   invalidateLogin: () => void
 }) {
@@ -575,7 +706,8 @@ function Google({
   }, [connect, events.data, files.data, setReauth])
   if (network !== 'online')
     return <p role="status">{tr('Your Google events load again once connected.')}</p>
-  if (changed) return null
+  // Nothing the reader could do about it: said only to whoever came for it.
+  if (changed || (unconfigured && !connect && !asked)) return null
   if (connect || unconfigured) {
     return (
       <section>
@@ -652,50 +784,6 @@ function Google({
     </>
   )
 }
-function Apps() {
-  const { root, projectId } = useHost()
-  const [filtered, set] = useState(false)
-  const query = filtered && projectId ? '?projectId=' + encodeURIComponent(projectId) : ''
-  const [revision, bump] = useState(0)
-  const apps = useResource<App[]>(root + '/apps' + query, ['app:changed', 'project:changed'])
-  const tasks = useScheduled()
-  const shown = tasks.data?.filter((task) => !query || task.projectId === projectId)
-  return (
-    <div className="d-scroll">
-      <div className="d-page d-overview">
-        <StageHeader
-          title={tr('Apps')}
-          filtered={filtered}
-          set={set}
-          reload={() => {
-            apps.reload()
-            tasks.reload()
-            bump((n) => n + 1)
-          }}
-        />
-        {!apps.data ? (
-          <Status {...apps} />
-        ) : !tasks.data ? (
-          <Status {...tasks} />
-        ) : !apps.data.length && !shown?.length ? (
-          filtered ? (
-            <Empty sign={<Blocks />} title={tr('Nothing in this project')} />
-          ) : (
-            <NothingScheduled />
-          )
-        ) : (
-          <>
-            {!!shown?.length && <Scheduled list={shown} reload={tasks.reload} />}
-            {apps.data.map((a) => (
-              <AppPanel key={a.id + ':' + revision} app={a} refresh={apps.reload} />
-            ))}
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
 function appStatus(status?: string | null) {
   switch (status) {
     case 'no_data':

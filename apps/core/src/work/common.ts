@@ -21,6 +21,26 @@ export const list = (ids: string[]) =>
     ids.map((id) => sql`${id}`),
     sql`,`
   )
+/** What somebody types to find something, word by word and without the marks around them. */
+export const wordsOf = (text: string) =>
+  text.match(/[\p{L}\p{N}](?:\S*[\p{L}\p{N}])?/gu) ?? [text.trim()].filter(Boolean)
+export const like = (text: string) => '%' + text.replace(/[!%_]/g, '!$&') + '%'
+/** Every word stands somewhere in one of these columns. Korean hangs its endings on a word, Japanese
+ * and Chinese write without spaces, and a word that is still being typed has no end. So its letters
+ * count wherever they are, and not only where they stand alone. */
+export const holds = (columns: SQL[], words: string[]) =>
+  words.length
+    ? sql.join(
+        words.map(
+          (word) =>
+            sql`(${sql.join(
+              columns.map((column) => sql`lower(${column}) LIKE lower(${like(word)}) ESCAPE '!'`),
+              sql` OR `
+            )})`
+        ),
+        sql` AND `
+      )
+    : sql`1=1`
 export const lock = (db: Query) => (db.dialect === 'pg' ? sql` FOR UPDATE` : sql.empty())
 export async function actor(ctx: Context, req: FastifyRequest, projectId?: string) {
   const p = params(req)

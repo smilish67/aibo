@@ -90,3 +90,31 @@ test('a right that ends while a change is under way ends the change, and other p
   assert.equal(await priority(issue.id), 'high')
   await assert.rejects(write({ key: issue.issueKey, priority: 'low' }), { statusCode: 403 })
 })
+
+test('what Aibo has finished waits to be looked at, also in a project from before there was a state for it', async (t) => {
+  const { api, create, write, db, p } = await setup(t)
+  const issue = await create()
+  // A project of an older version had five states, one after the other.
+  await db.rows(sql`DELETE FROM issue_states WHERE project_id=${p} AND name='확인해 주세요'`)
+  await db.rows(
+    sql`UPDATE issue_states SET position=position-1 WHERE project_id=${p} AND state_group IN ('completed','cancelled')`
+  )
+  assert.equal((await write({ key: issue.issueKey, state: 'check' })).status, 'result')
+  const states: { id: string; name: string; stateGroup: string; position: number }[] = await api(
+    '/projects/' + p + '/states'
+  )
+  assert.deepEqual(
+    states.map(({ name }) => name),
+    ['백로그', '예정', '진행 중', '확인해 주세요', '완료', '취소']
+  )
+  assert.equal(new Set(states.map(({ position }) => position)).size, states.length)
+  const { stateId } = await api('/issues/' + issue.id)
+  assert.equal(states.find(({ id }) => id === stateId)?.name, '확인해 주세요')
+  // It is not over yet: whatever counts open work still counts it.
+  assert.equal(states.find(({ id }) => id === stateId)?.stateGroup, 'started')
+  await write({ key: issue.issueKey, state: 'completed' })
+  assert.equal(
+    states.find(({ name }) => name === '완료')?.id,
+    (await api('/issues/' + issue.id)).stateId
+  )
+})

@@ -74,7 +74,10 @@ export function written(on: Reader) {
         ? 'perhaps'
         : undefined
     }
-    if (mark[1] === 'by' || attribute(mark[2], 'title')) return mark
+    const title = attribute(mark[2], 'title')?.trim()
+    // As it stands in the rules, when a model says to itself how it is done.
+    if (title && /^[.…]+$/.test(title)) return
+    if (mark[1] === 'by' || title) return mark
     if (/[^\n]*$/.exec(before + buffer.slice(0, at))![0].trim()) return
     const [next] = /[^ \t]/.exec(rest.slice(mark[0].length)) ?? []
     return !next ? 'perhaps' : '\n#<'.includes(next) ? mark : undefined

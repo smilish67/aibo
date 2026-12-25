@@ -52,15 +52,19 @@ const icons = { list: List, kanban: Columns3, calendar: CalendarDays, sheet: Tab
 function LayoutSelection() {
   const {
     view: { layout: selectedLayout },
-    configure
+    configure,
+    alone
   } = usePlane()
+  const offered = keys(layouts).filter(
+    (key) => !alone || key === 'list' || key === 'kanban' || key === selectedLayout
+  )
   const handleOnChange = (layoutKey: keyof typeof layouts) => {
     if (keys(layouts).includes(layoutKey) && selectedLayout !== layoutKey)
       configure({ layout: layoutKey })
   }
   return (
     <div className="pl-layouts" role="group" aria-label={tr('Layout')}>
-      {keys(layouts).map((key) => {
+      {offered.map((key) => {
         const Icon = icons[key],
           label = tr('{layouts}', { layouts: layouts[key] })
         return (
@@ -483,7 +487,7 @@ export function Toolbar() {
           )}
         </Pop>
         <div className="pl-spacer" />
-        {project && (
+        {project && !c.alone && (
           <button
             className="pl-intake"
             title={tr('Project requests')}
@@ -518,18 +522,22 @@ export function Toolbar() {
                     setManage('catalog')
                   }}
                 >
-                  {tr('Manage cycles, modules and labels')}
+                  {c.used('cycle') || c.used('module')
+                    ? tr('Manage cycles, modules and labels')
+                    : tr('Manage labels')}
                 </button>
                 {admin && (
                   <>
-                    <button
-                      onClick={() => {
-                        close()
-                        setManage('settings')
-                      }}
-                    >
-                      {tr('Features')}
-                    </button>
+                    {!c.alone && (
+                      <button
+                        onClick={() => {
+                          close()
+                          setManage('settings')
+                        }}
+                      >
+                        {tr('Features')}
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         close()

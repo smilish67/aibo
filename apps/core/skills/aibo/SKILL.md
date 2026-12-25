@@ -23,7 +23,7 @@ Work goes from thinking it over, through finding out and deciding, to doing, che
 1. Read all of the source, and what the project already has about it.
 2. Look for three kinds of things in it: what somebody has to do, what was decided, what stayed open.
 3. What has to be done becomes an issue that one person can finish and anybody can tell whether it is done. The title says in a few words what will be there. The description holds only what the title leaves out: why, when it counts as done, what is known already.
-4. A decision changes what is there. Follow it through in the same go: close what is over, move what moves, correct what is wrong now, and make an issue for what has to be done because of it.
+4. A decision changes what is there. Follow it through in the same go: cancel what is over, move what moves, correct what is wrong now, and make an issue for what has to be done because of it.
 5. What stayed open you do not decide. Write it down where the work is, and ask the user for the one point that holds up the rest.
 6. Person, date, cycle and priority come from the source. A part belongs to the same person and cycle as the whole, unless something says otherwise. When the whole has to be there by a day, give each part the day that leads there, around the days off you know of. Where nothing says it, leave it empty and say that it is empty. Never make one up.
 7. Write everything in one call: first the whole, then its parts with `#1` as their parent.
@@ -32,14 +32,14 @@ Work goes from thinking it over, through finding out and deciding, to doing, che
 
 - When a date moves, look at what builds on it, and say what no longer fits. Move that too only if you were asked to bring the plan in order.
 - What is dropped is cancelled with one line that says why. The bin is for mistakes.
-- When work is finished, its issue is, too. Check what came out before you close it.
+- When you have finished what an issue asks for, look at what came out, set it to `check` and say in a comment what is there now and where to look. Closing it is for the user, or for you once they say that it is done.
 
 ## An overview
 
 Who asks how things stand wants to know what needs them. Begin with that: what is late or will be, what nobody has taken, what waits for a decision, what contradicts itself. Then what moves. Leave out what simply goes its way.
 
 - Asked in passing, two or three sentences do.
-- When they want to see it, make a view that draws itself from the issues, so that it is still true tomorrow. What you found out beyond the issues, such as why something is stuck, stands beside the issue with its date. Do not read out what stands there: say only the one thing that needs them first.
+- When they want to see it, make a view that draws itself from the issues, so that it is still true tomorrow. What you found out beyond the issues stands beside the issue with its date. Do not read out what stands there: say only the one thing that needs them first.
 
 ## Read on when you need it
 

@@ -362,12 +362,14 @@ export function Assistant({
       else await connect(v?.speaks)
     }
   }
+  /** Where a voice and hearing are set up, for a notice about their absence. */
+  const toVoice: [(() => void)?, string?] = localReview ? [() => pc.open('voice'), tr('Set it up')] : []
   /** Looks for a voice of her own. One that speaks already is no reason to complain about none. */
   async function connect(speaks?: boolean) {
     join(true)
     try {
       if ((await engine('connect')).connected) await engine('prepare')
-      else if (!speaks) notify(tr('Found no installed voice on this PC.'))
+      else if (!speaks) notify(tr('Found no installed voice on this PC.'), ...toVoice)
     } catch {
       notify(tr("Couldn't turn on the voice. Please try again."))
     } finally {
@@ -432,10 +434,11 @@ export function Assistant({
     void enableAudio().catch(() => {})
     let v = voice
     if (!v.workerSttReady) {
-      await connect()
+      await connect(true)
       v = (await look()) ?? v
     } else if (v.engine) void engine('prepare').catch(() => {})
     if (v.workerSttReady) await ears.start()
+    else notify(tr("Aibo can't hear on this PC yet."), ...toVoice)
   }
 
   // --- Expression -----------------------------------------------------------
@@ -565,7 +568,11 @@ export function Assistant({
   /** Without one that is meant it is for everything Aibo is at. */
   function stop(id?: string) {
     if (!id) performance.clear()
-    if (p && (pending || atWork)) stopMaking(client, companion, id)
+    if (!p || !(pending || atWork)) return
+    // It takes a moment until all of it is over, and what was pressed shows before that.
+    void stopMaking(client, companion, id).then(
+      (heard) => heard && performance.say({ text: tr('Stopped.'), silent: true })
+    )
   }
   // The voice is put away when nobody has spoken for a while. It wakes as soon as someone is about to.
   const wakeVoice = useCallback(() => {
@@ -845,7 +852,12 @@ export function Assistant({
       data-testid="right-amadeus-panel"
     >
       {open === 'settings' && (
-        <div className="st-sheet" role="dialog" aria-label={tr('Voice and subtitles')}>
+        <div
+          className="st-sheet"
+          role="dialog"
+          aria-label={tr('Voice and subtitles')}
+          data-aibo-web-overlay=""
+        >
           <label>{tr('Spoken language')}</label>
           <Pick
             label={tr('Spoken language')}
@@ -1027,6 +1039,7 @@ export function Assistant({
           )}
           <div className="st-tools">
             <button
+              className="st-earlier"
               title={tr('Earlier talk')}
               aria-label={tr('Earlier talk')}
               aria-pressed={open === 'history'}

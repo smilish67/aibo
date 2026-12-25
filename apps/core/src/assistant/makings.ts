@@ -299,6 +299,7 @@ export function installMakings(ctx: Context, parts: Parts) {
       write: {
         begin({ kind, title }) {
           if (!current()) return
+          delete job.doing
           if (title && !job.card) job.title = title
           drawn = kind === 'sketch'
           if (drawn) job.sketch = ''
@@ -347,11 +348,11 @@ export function installMakings(ctx: Context, parts: Parts) {
   /** What it does is seen beside the talk. The screen stays where it is, whatever it does. */
   function passOn(job: Job, frame: Progress) {
     if (frame.type === 'work') {
-      const { done } = frame.step
-      // Its name is in the line above already.
+      // A step is over in a moment, and then the model thinks. Until the next one it says what was
+      // done last. Its name is in the line above already.
       const label = frame.step.label.replace(' · ' + job.title, '')
-      if (done && job.doing !== label) return
-      job.doing = done ? undefined : label
+      if (job.doing === label) return
+      job.doing = label
       return show(job)
     }
     if ((frame.type === 'show' || (frame.type === 'tab' && !('quiet' in frame))) && !frame.made) {

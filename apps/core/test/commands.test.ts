@@ -497,6 +497,7 @@ test('C3: what code of another language deletes or sends is judged like a comman
       'python -c "requests.post(\'http://localhost:8000/a\', json={})"',
       'python -c "requests.post(f\'http://127.0.0.1:{port}/a\')"',
       'node -e \'fetch(`http://localhost:${port}/a`, { method: "POST" })\'',
+      "node -e \"const base = 'http://127.0.0.1:' + server.address().port; fetch(base + '/a', { method: 'POST' })\"",
       "node -e \"http.request({ host: 'localhost', port, method: 'POST' }).end()\"",
       'node -e "fetch(\'https://x.com\')"',
       'node -e "app.delete(\'/a\', f); map.delete(key)"',

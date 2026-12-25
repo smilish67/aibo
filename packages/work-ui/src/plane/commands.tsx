@@ -144,12 +144,12 @@ export function useShortcuts() {
       }
       const r = c.row
       if (r && c.canWrite && !r.archivedAt) {
-        if (key === 'i') {
+        if (key === 'i' && c.enabled('assignee')) {
           handled()
           void c.patch(r, { assigneeIds: toggle(r.assigneeIds, c.p.userId) })
           return
         }
-        if (['s', 'p', 'a'].includes(key)) {
+        if (key === 's' || key === 'p' || (key === 'a' && c.enabled('assignee'))) {
           handled()
           c.pick(key === 's' ? 'state' : key === 'p' ? 'priority' : 'assignee')
           return
@@ -187,7 +187,7 @@ export function useShortcuts() {
   })
 }
 type Hit = {
-  kind: 'issue' | 'thread'
+  kind: 'issue' | 'board' | 'thread'
   id: string
   title: string
   issueKey?: string
@@ -255,10 +255,8 @@ export function Commands() {
           run: () => {
             close()
             if (c.handoff.current && !c.handoff.current()) return
-            if (hit.kind === 'issue') {
-              c.open(hit.id)
-              c.p.onOpen?.('issue', hit.id, hit.projectId)
-            } else c.p.onOpen?.('thread', hit.id, hit.projectId)
+            if (hit.kind === 'issue') c.open(hit.id)
+            c.p.onOpen?.(hit.kind, hit.id, hit.projectId)
           }
         })
     if (!c.editor && !c.manage && !c.trashProject && !c.saveView && !c.picker) {
@@ -274,7 +272,7 @@ export function Commands() {
           }
         })
       if (row && c.canWrite && !row.archivedAt) {
-        for (const k of ['state', 'priority', 'assignee'] as const)
+        for (const k of (['state', 'priority', 'assignee'] as const).filter(c.enabled))
           actions.push({
             label: names[k],
             shortcut: k[0].toUpperCase(),
@@ -283,14 +281,15 @@ export function Commands() {
               c.pick(k)
             }
           })
-        actions.push({
-          label: row.assigneeIds.includes(c.p.userId) ? tr('Unassign me') : tr('Assign to me'),
-          shortcut: 'I',
-          run: () => {
-            close()
-            void c.patch(row, { assigneeIds: toggle(row.assigneeIds, c.p.userId) })
-          }
-        })
+        if (c.enabled('assignee'))
+          actions.push({
+            label: row.assigneeIds.includes(c.p.userId) ? tr('Unassign me') : tr('Assign to me'),
+            shortcut: 'I',
+            run: () => {
+              close()
+              void c.patch(row, { assigneeIds: toggle(row.assigneeIds, c.p.userId) })
+            }
+          })
       }
       if (!c.locked && !c.intake)
         actions.push({

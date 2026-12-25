@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { Id, Label } from '@aibo/protocol'
+import type { SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { tr } from '@aibo/words'
 import { sql } from '../../db/connect.ts'
 import { type Module, fail } from '../contract.ts'
+import { visibleCard } from '../desk/board.ts'
 import {
   actor,
   announce,
@@ -13,7 +15,9 @@ import {
   checkMembers,
   getChannel,
   params,
-  visible
+  holds,
+  visible,
+  wordsOf
 } from './common.ts'
 import { activity, rooms, writableChannel, invite, checkViewer } from './buzz.ts'
 import { channelInput, createChannel } from './channel-service.ts'
@@ -191,20 +195,24 @@ export const installWork: Module = async (ctx) => {
   app.get(base + '/search', async (req) => {
     const { q, projectId } = z.object({ q: Label, projectId: Id.optional() }).parse(req.query)
     const a = await actor(ctx, req, projectId)
-    const terms = q.match(/[\p{L}\p{N}]+/gu)
-    if (!terms) return []
-    const match = terms.map((t) => '"' + t + '"').join(' AND ')
-    const issueMatch =
-      db.dialect === 'pg'
-        ? sql`i.search_vector @@ plainto_tsquery('simple',${q})`
-        : sql`i.id IN (SELECT id FROM issues_fts WHERE issues_fts MATCH ${match})`
-    const messageMatch =
-      db.dialect === 'pg'
-        ? sql`m.search_vector @@ plainto_tsquery('simple',${q})`
-        : sql`m.id IN (SELECT id FROM messages_fts WHERE messages_fts MATCH ${match})`
-    return db.rows(sql`SELECT 'issue' AS kind,i.id,i.project_id AS "projectId",i.issue_key AS "issueKey",i.title,substr(i.description_md,1,240) AS summary,NULL AS "channelId",NULL AS "parentMessageId",i.updated_at AS "updatedAt"
- FROM active_issues i JOIN projects p ON p.id=i.project_id WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL AND ${issueMatch} ${projectId ? sql`AND i.project_id=${projectId}` : sql.empty()}
- UNION ALL SELECT 'thread',m.id,c.project_id,NULL,c.name,substr(m.content_md,1,240),c.id,m.parent_message_id,m.created_at FROM messages m JOIN channels c ON c.id=m.channel_id
- WHERE ${visible(a)} AND m.deleted_at IS NULL AND ${messageMatch} ${projectId ? sql`AND c.project_id=${projectId}` : sql.empty()} ORDER BY "updatedAt" DESC LIMIT 100`)
+    const words = wordsOf(q)
+    const payload = db.dialect === 'pg' ? sql`b.payload_json::json` : sql`b.payload_json`
+    const [name, text] = [sql`(${payload} ->> 'title')`, sql`(${payload} ->> 'text')`]
+    const issue = [sql`i.issue_key`, sql`i.title`]
+    const inside = (project: SQL) => (projectId ? sql`AND ${project}=${projectId}` : sql.empty())
+    // The issue with just this number, then what is called so, then what only says so.
+    return db.rows(sql`SELECT kind,id,"projectId","issueKey",title,summary,"stateGroup","channelId","parentMessageId","updatedAt" FROM (
+ SELECT CASE WHEN lower(i.issue_key)=lower(${words.join(' ')}) THEN 0 WHEN ${holds(issue, words)} THEN 1 ELSE 2 END AS rank,
+  'issue' AS kind,i.id,i.project_id AS "projectId",i.issue_key AS "issueKey",i.title,substr(i.description_md,1,240) AS summary,s.state_group AS "stateGroup",NULL AS "channelId",NULL AS "parentMessageId",i.updated_at AS "updatedAt"
+  FROM active_issues i JOIN projects p ON p.id=i.project_id JOIN issue_states s ON s.id=i.state_id
+  WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL AND ${holds([...issue, sql`i.description_md`], words)} ${inside(sql`i.project_id`)}
+ UNION ALL SELECT CASE WHEN ${holds([name], words)} THEN 1 ELSE 2 END,'board',b.id,b.project_id,NULL,${name},substr(${text},1,240),NULL,NULL,NULL,b.updated_at
+  FROM board_cards b JOIN projects p ON p.id=b.project_id
+  WHERE p.workspace_id=${a.workspaceId} AND p.archived_at IS NULL AND b.removed_at IS NULL AND b.card_type IN ('artifact','material')
+  AND ${visibleCard(a)} AND ${holds([name, text], words)} ${inside(sql`b.project_id`)}
+ UNION ALL SELECT 2,'thread',m.id,c.project_id,NULL,c.name,substr(m.content_md,1,240),NULL,c.id,m.parent_message_id,m.created_at
+  FROM messages m JOIN channels c ON c.id=m.channel_id
+  WHERE ${visible(a)} AND m.deleted_at IS NULL AND ${holds([sql`m.content_md`], words)} ${inside(sql`c.project_id`)}
+ ) found ORDER BY rank,"updatedAt" DESC LIMIT 100`)
   })
 }

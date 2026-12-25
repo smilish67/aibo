@@ -5,7 +5,7 @@ import type { Context } from '../../contract.ts'
 import { visibleCard } from '../../desk/board.ts'
 import { viewsOf } from '../../desk/views.ts'
 import { stateName } from '../../work/catalog.ts'
-import { list, visible } from '../../work/common.ts'
+import { holds, like, list, visible } from '../../work/common.ts'
 import { issueLink } from '../issue-link.ts'
 import { filesNamed, type Placed } from '../app-files.ts'
 import type { Observation } from '../turn.ts'
@@ -44,21 +44,6 @@ const perPage = 20
 const most = 200
 const fold = (text: string) => text.normalize('NFKC').toLowerCase()
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
-
-/** Every word has to be somewhere in one of the columns. */
-const holds = (columns: ReturnType<typeof sql>[], words: string[]) =>
-  words.length
-    ? sql.join(
-        words.map((word) => {
-          const like = '%' + word.replace(/[!%_]/g, '!$&') + '%'
-          return sql`(${sql.join(
-            columns.map((column) => sql`lower(${column}) LIKE lower(${like}) ESCAPE '!'`),
-            sql` OR `
-          )})`
-        }),
-        sql` AND `
-      )
-    : sql`1=1`
 
 /** A hit for the title and the text of something, or none when the words are not all to be seen.
  * A covered value is not to be found by guessing it. */
@@ -195,10 +180,8 @@ async function issuesWith(
 ) {
   const { a, p } = run
   const { db } = ctx
-  const inComments = (word: string) => {
-    const like = '%' + word.replace(/[!%_]/g, '!$&') + '%'
-    return sql`EXISTS (SELECT 1 FROM issue_comments k WHERE k.issue_id=i.id AND lower(k.body_md) LIKE lower(${like}) ESCAPE '!')`
-  }
+  const inComments = (word: string) =>
+    sql`EXISTS (SELECT 1 FROM issue_comments k WHERE k.issue_id=i.id AND lower(k.body_md) LIKE lower(${like(word)}) ESCAPE '!')`
   const found = sql.join(
     words.map(
       (word) =>

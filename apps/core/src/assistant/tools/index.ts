@@ -24,7 +24,13 @@ import { viewTools } from './views.ts'
 
 // Everything Aibo can do, in one place. The rights to do it are checked where it is done.
 const schema = ({ args }: Tool) => {
-  const { $schema, ...parameters } = z.toJSONSchema(args, { io: 'input' })
+  const { $schema, ...parameters } = z.toJSONSchema(args, {
+    io: 'input',
+    // The word date says it all. The two hundred letters of its pattern are for whoever checks.
+    override({ jsonSchema }) {
+      if (jsonSchema.format === 'date') delete jsonSchema.pattern
+    }
+  })
   return parameters
 }
 export function toolbox(shared: Shared, know: Map<string, Skill>, place: Place) {

@@ -14,6 +14,19 @@
   margin-block: 6px;
 }
 
+.d-overview > .d-calm {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 0;
+  color: var(--soft);
+
+  svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
 .d-overview .d-request {
   border-left: 3px solid var(--aibo);
 }

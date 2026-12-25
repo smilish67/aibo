@@ -5,7 +5,7 @@ import { desktop } from './fixture.mjs'
 
 const issue = { name: 'write_issues', args: { issues: [{ title: '책등 교정 확인' }] } }
 const paper = { name: 'write_document', args: { title: '인쇄 일정', text: '첫 줄' } }
-const inbox = { name: 'open', args: { place: 'inbox' } }
+const inbox = { name: 'open', args: { place: 'today' } }
 
 /** A turn of the model that waits until it is let go. */
 function held(answer = { text: '확인을 마쳤어요.' }) {
@@ -93,7 +93,7 @@ for (const action of ['edit', 'scroll', 'switch']) {
       await page.mouse.wheel(0, 300)
       await expect.poll(scrollTop).toBeGreaterThan(before)
     }
-    if (action === 'switch') await page.getByTestId('nav-inbox').click()
+    if (action === 'switch') await page.getByTestId('nav-apps').click()
     await expect(working).toHaveCount(0)
     first.release()
     const result = await finish(answered)
@@ -103,7 +103,7 @@ for (const action of ['edit', 'scroll', 'switch']) {
     if (action === 'edit') await expect(input).toHaveValue('다음 질문의 초안')
     await expect(page.locator('.d-global')).toHaveAttribute(
       'data-section',
-      action === 'switch' ? 'inbox' : 'issues'
+      action === 'switch' ? 'apps' : 'issues'
     )
     // One button for each thing, and none of them under the input while the words still stand there.
     await expect(page.locator('[data-result]')).toHaveCount(result.links.length)
@@ -122,8 +122,8 @@ test('A second request owns the view, even while the first is still unanswered',
     second
   )
   const { page, working, ask, finish, root, api, input } = env
-  const old = ask('먼저 받은 편지함을 보여 줘')
-  await expect(working).toHaveAttribute('data-section', 'inbox')
+  const old = ask('먼저 오늘 할 일을 보여 줘')
+  await expect(working).toHaveAttribute('data-section', 'apps')
   const sent = page.waitForRequest((r) => new URL(r.url()).pathname === root + '/instructions')
   await input.fill('지금은 교정 이슈를 등록해 줘')
   await input.press('Enter')

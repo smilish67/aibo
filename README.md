@@ -79,7 +79,7 @@ The same conversation goes on from your iPhone's home screen. Check issues, pick
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/brand/phone.webp">
-  <img src="docs/brand/phone.wide.webp" width="100%" alt="Four iPhone screens: what needs you today, the character speaking with subtitles, the issue list, and a map of the project.">
+  <img src="docs/brand/phone.wide.webp" width="100%" alt="Three iPhone screens: what needs you today, the character speaking with subtitles, and the issue list.">
 </picture>
 
 ## Get started

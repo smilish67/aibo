@@ -99,10 +99,10 @@ test('Inbox counts only visible requests, opens the linked session and rejects o
     label: '점검 요청',
     inject: async () => assert.fail('Unexpected injection')
   })
-  await nav('inbox').click()
+  await nav('apps').click()
   await expect(stage.getByText('점검 요청')).toBeVisible()
   await expect(stage).not.toContainText('이전 요청')
-  const badge = nav('inbox').locator('em')
+  const badge = nav('apps').locator('em')
   await expect(badge).toHaveText('1')
   await button(stage, '기획실만 보기').click()
   await expect(stage).not.toContainText('점검 요청')
@@ -116,7 +116,7 @@ test('Inbox counts only visible requests, opens the linked session and rejects o
   await page.route(challengePath, (route) =>
     route.fulfill({ status: 503, json: { code: 'unavailable' } })
   )
-  await nav('inbox').press('Enter')
+  await nav('apps').press('Enter')
   await expect(stage.getByRole('status')).toContainText('연결')
   await expect(stage.getByText('점검 요청')).toBeVisible()
   await page.unroute(challengePath)
@@ -156,8 +156,8 @@ test('Approval turns into one device challenge and expires without leaving the b
     label: '검토 요청',
     inject: async () => assert.fail('Unexpected injection')
   })
-  await nav('inbox').click()
-  const badge = nav('inbox').locator('em')
+  await nav('apps').click()
+  const badge = nav('apps').locator('em')
   await expect(badge).toHaveText('1')
   const [request] = await api(root + '/challenges')
   await submitted(page, root + '/approvals/' + request.approvalId, () =>

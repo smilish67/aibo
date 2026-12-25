@@ -6,6 +6,7 @@ import { tr } from '@aibo/words'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
 import { membership } from '../security/identity.ts'
+import { holds, wordsOf } from '../work/common.ts'
 import { access, lockProject, projectKeys, projectRoot, type DeskAction } from './access.ts'
 import {
   announceCard,
@@ -18,8 +19,9 @@ import {
   type Bounds,
   visibleCard
 } from './board.ts'
-import { addresses, compose, parse, plain as linesOf, words } from './markdown.ts'
+import { addresses, compose, parse } from './markdown.ts'
 import { excerptSize, maxSnapshot, readSnapshot, snapshotReader } from './snapshots.ts'
+import { stature } from './stature.ts'
 
 const base = projectRoot + '/documents'
 const detail = base + '/:documentId'
@@ -170,27 +172,9 @@ function material(
 
 // A page that Aibo wrote is meant to be read on the canvas, so its card starts
 // as tall as its text needs. The card fades out at the end of a long page.
-const spread = { width: 400, wide: 600, least: 120, most: 560, sources: 104 }
+const spread = { width: 400, wide: 600, sources: 104 }
 /** How wide a page is while the map of its research is unfolded. */
 const mapWidth = 760
-function stature(markdown: string, width: number) {
-  const wide = (text: string) =>
-    Array.from(text).reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 0.55 : 1), 0)
-  const rows = (text: string, room: number) => Math.max(1, Math.ceil((wide(text) * 13.5) / room))
-  const room = width - 34
-  let height = 62
-  for (const piece of parse(markdown.slice(0, excerptSize))) {
-    if (piece.kind === 'table')
-      for (const row of piece.rows)
-        height += 11 + 19 * Math.max(...row.map((c) => rows(words(c), room / row.length - 10)))
-    else
-      for (const line of linesOf([piece]))
-        height += piece.kind === 'code' ? 18 + 19 * line.split('\n').length : 22 * rows(line, room)
-    height += piece.kind === 'list' ? 3 : piece.kind === 'divider' ? 20 : 10
-    if (height > spread.most) return spread.most
-  }
-  return Math.max(spread.least, Math.round(height))
-}
 const breadth = (markdown: string) =>
   parse(markdown.slice(0, excerptSize)).some((x) => x.kind === 'table' && x.rows[0].length > 3)
     ? spread.wide
@@ -637,13 +621,12 @@ export function installDocuments(ctx: Context) {
     const { q, archived } = z
       .object({ q: z.string().trim().max(255).optional(), archived: z.enum(['0', '1']).optional() })
       .parse(req.query)
-    const term = q?.replace(/[!%_]/g, (c) => '!' + c)
-    const pattern = '%' + term + '%'
+    const words = wordsOf(q ?? '')
     const rows = await db.rows<Omit<Document, 'snapshot' | 'plainText'> & { excerpt: string }>(sql`SELECT
       ${summary},substr(d.plain_text,1,240) AS excerpt ${from} WHERE b.project_id=${projectId}
       AND d.archived_at IS ${archived === '1' ? sql`NOT NULL` : sql`NULL`}
-      ${term ? sql`AND (lower(d.title) LIKE lower(${pattern}) ESCAPE '!' OR lower(d.plain_text) LIKE lower(${pattern}) ESCAPE '!')` : sql.empty()}
-      ORDER BY d.updated_at DESC,d.card_id`)
+      AND ${holds([sql`d.title`, sql`d.plain_text`], words)}
+      ORDER BY CASE WHEN ${holds([sql`d.title`], words)} THEN 0 ELSE 1 END,d.updated_at DESC,d.card_id`)
     return rows.map((row) => ({ ...row, template: Boolean(row.template) }))
   })
 

@@ -11,6 +11,7 @@ import { fail, type Actor, type Context } from '../contract.ts'
 import { readPersonal } from '../security/google.ts'
 import { embedded } from '../desktop/host.ts'
 import { access, audience, projectKeys, projectRoot, lockProject } from './access.ts'
+import { stature } from './stature.ts'
 import { currentWindow } from './windows.ts'
 
 const path = projectRoot + '/board'
@@ -21,7 +22,16 @@ const input = z.strictObject({
   x: z.number().finite().optional(),
   y: z.number().finite().optional(),
   width: z.number().positive().optional(),
-  height: z.number().positive().optional()
+  height: z.number().positive().optional(),
+  /** The part of the canvas they have in front of them. */
+  near: z
+    .strictObject({
+      x: z.number().finite(),
+      y: z.number().finite(),
+      width: z.number().nonnegative(),
+      height: z.number().nonnegative()
+    })
+    .optional()
 })
 type Row = {
   id: string
@@ -226,7 +236,10 @@ export async function insertCard(
     if (promised && data.cardType === 'material') ({ width, height } = promised)
     const size = promised && { width: width ?? promised.width, height: height ?? promised.height }
     let free: Partial<Bounds>
-    if (!promised || !size) free = vacant(rows, data)
+    if (!promised || !size)
+      free =
+        (data.near && within(rows, { width: width ?? 300, height: height ?? 176 }, data.near)) ??
+        vacant(rows, data)
     // Somebody may have put something of theirs there meanwhile.
     else if (rows.some((r) => covers(r, promised))) free = nearby(rows, promised, size)
     else free = grow(rows, promised, size.width, size.height)
@@ -475,6 +488,10 @@ export function installBoard(ctx: Context) {
     const data = input.parse(req.body)
     if (data.cardType === 'artifact') fail(400, 'agent_output_required')
     await validate(ctx, actor, projectId, data.cardType, data.payload)
+    // A memo is there to be read on the canvas.
+    const { text } = data.payload
+    if (data.cardType === 'material' && text && typeof text === 'string')
+      data.height ??= stature(text, data.width ?? 280)
     const { value, fresh } = await db.transaction(async (tx) => {
       await lockProject(tx, projectId)
       // A quick 'add reference' click may be retried before the host opens

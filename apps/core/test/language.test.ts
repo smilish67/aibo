@@ -30,8 +30,8 @@ function unasked(t: TestContext) {
   t.after(() => void (process.env.AIBO_LANGUAGE = AIBO_LANGUAGE))
 }
 const names = (states: { name: string }[]) => states.map(({ name }) => name).join()
-const inEnglish = 'Backlog,To do,In progress,Done,Cancelled'
-const inKorean = '백로그,예정,진행 중,완료,취소'
+const inEnglish = 'Backlog,To do,In progress,Please check,Done,Cancelled'
+const inKorean = '백로그,예정,진행 중,확인해 주세요,완료,취소'
 
 test('a server speaks English until a browser says otherwise, and to each its own', async (t) => {
   unasked(t)
@@ -257,10 +257,7 @@ test(
       await ask(p, ['set_language', { voice: 'en', subtitles: 'off' }]),
       /natural spoken English/
     )
-    assert.deepEqual(
-      { ...(await api(speaking)), character: '' },
-      { language: 'en', subtitles: 'off', character: '' }
-    )
+    assert.deepEqual(await api(speaking), { language: 'en', subtitles: 'off' })
     await ask(p, ['set_language', { app: 'zh' }])
     assert.equal(language(), 'zh')
     assert.equal((await api(speaking)).language, 'zh', 'and follows the app again')
@@ -271,11 +268,12 @@ test(
     await db.rows(sql`INSERT INTO characters(id, workspace_id, name, handle, model_mount_path, tts_voice_id,
       tts_config_json, persona_prompt, emotion_map_json, manifest_json, is_active)
       VALUES ('kurisu', ${w}, 'Amadeus', 'amadeus', '', '', '{}', '', '{}', '{}', 1)`)
-    const hers = { language: 'ja', subtitles: 'both', character: 'amadeus' }
+    const hers = { language: 'ja', subtitles: 'both' }
     assert.deepEqual(await api(speaking), hers)
     await ask(p, ['say', '오늘 할 일을 알려 줘.'])
     assert.deepEqual([await api(speaking), language()], [hers, 'zh'])
-    assert.match(await ask(p, ['set_language', { app: 'ko' }]), /한국어 자막[\s\S]*in natural Korean/)
+    // The model repeats all it was told. Of that only the subtitle is for the user, the English is not.
+    assert.equal(await ask(p, ['set_language', { app: 'ko' }]), '한국어 자막')
     assert.deepEqual([await api(speaking), language()], [hers, 'ko'])
     await api(speaking, 'PUT', { language: 'ko', subtitles: 'both' })
     assert.equal((await api(speaking)).language, 'ko')
@@ -283,6 +281,11 @@ test(
     assert.equal((await api(speaking)).language, 'ko', 'what is set for her stays')
     await api(speaking, 'PUT', { language: 'ja', subtitles: 'both' })
     assert.deepEqual(await api(speaking), hers)
+
+    // A page changes one of these and sends back everything it was told.
+    const told = await api(speaking)
+    await api(speaking, 'PUT', { ...told, subtitles: 'translated' })
+    assert.deepEqual(await api(speaking), { ...told, subtitles: 'translated' })
 
     await db.rows(sql`UPDATE users SET name='Kim'`)
     await app.close()

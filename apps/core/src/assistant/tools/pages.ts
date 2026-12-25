@@ -265,9 +265,13 @@ export async function viewPart(ctx: Context, run: Running, thing: Thing, from: n
   const before = hasParts(view.html)
     ? ''
     : 'It was made without the ready parts. They come with new html, not with changes.\n'
+  const own =
+    view.entered === 'null'
+      ? ''
+      : `What was chosen or entered in it: ${scrub(view.entered).slice(0, 8000)}\n`
   return textPart(
     thing.name,
-    `id: ${thing.id}\n${before}${scrub(view.html)}`,
+    `id: ${thing.id}\n${before}${own}${scrub(view.html)}`,
     from,
     linkTo(thing, run.p)
   )

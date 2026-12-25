@@ -81,6 +81,11 @@ export function useConversation(
       client.inView = undefined
     }
   }, [client])
+  // “Today” names what waits for an answer, wherever it was asked.
+  const open = Object.values(doing).flatMap((d) => d.asks.map((ask) => ask.id))
+  useEffect(() => {
+    window.dispatchEvent(new Event('aibo:asks'))
+  }, [open.join()])
   const [lines, set] = useState<Record<string, Line[]>>({})
   const [pending, mark] = useState<Record<string, number>>({})
   // Workspace-only turns must keep their original route when retried. Show them
@@ -97,6 +102,8 @@ export function useConversation(
     set((all) => {
       const before = all[p] ?? []
       if (item.requestId && before.some((l) => l.requestId === item.requestId)) return all
+      // A sentence that comes after the full reply stands in it already.
+      if (item.turn && before.some((l) => l.requestId === item.turn)) return all
       const tail = before.at(-1)
       const duplicate = tail?.id.startsWith('speech/') && item.requestId && item.text === tail.text
       return { ...all, [p]: bounded([...(duplicate ? before.slice(0, -1) : before), item]) }
@@ -312,7 +319,7 @@ export function useConversation(
 
   async function ask(project: string, text: string, ids: string[] = [], attempt?: Attempt) {
     if (/^\s*\d{6}\s*$/.test(text)) {
-      notify(tr('Enter the code in the inbox.'))
+      notify(tr('Enter the code on the card under “Today”.'))
       return true
     }
     const requestId = attempt?.id ?? crypto.randomUUID()

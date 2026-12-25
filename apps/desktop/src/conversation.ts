@@ -104,7 +104,7 @@ function merge(saved: Saved[], live: Line[]) {
   }
   const at = new Date().toISOString()
   for (const line of live) {
-    const id = line.mine ? line.id : line.requestId
+    const id = line.mine ? line.id : (line.requestId ?? line.turn)
     if (!id || !seen.has(id)) result.push({ at, ...line })
   }
   return result

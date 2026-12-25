@@ -53,7 +53,11 @@ export function useAside(slot: string) {
   return useSyncExternalStore(watch, pick)
 }
 
-/** Stops one of them, or everything that is going on in the conversation behind `companion`. */
+/** Stops one of them, or everything that is going on in the conversation behind `companion`. It says
+ * whether that was heard. */
 export function stopMaking(client: ShellProps['client'], companion: string, id?: string) {
-  void client.request(companion, post({ action: 'stop', ...(id && { id }) })).catch(() => {})
+  return client.request(companion, post({ action: 'stop', ...(id && { id }) })).then(
+    () => true,
+    () => false
+  )
 }

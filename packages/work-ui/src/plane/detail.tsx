@@ -791,12 +791,12 @@ export function Detail({ id, feedback }: { id: string; feedback?: ReactNode }) {
   const properties: Prop[] = [
     'state',
     'priority',
-    'assignee',
+    ...(c.enabled('assignee') ? ['assignee' as const] : []),
     'label',
     'startDate',
     'dueDate',
-    ...(lib?.settings.cycles ? ['cycle' as const] : []),
-    ...(lib?.settings.modules ? ['module' as const] : [])
+    ...(lib && c.used('cycle', [lib]) ? ['cycle' as const] : []),
+    ...(lib && c.used('module', [lib]) ? ['module' as const] : [])
   ]
   return (
     <>

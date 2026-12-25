@@ -118,6 +118,18 @@ test('L1: a model that goes on thinking in its answer neither begins anything by
   }
 })
 
+test('L1: the example of a mark, as the rules show it, is no paper', () => {
+  const example =
+    '<document title="…">\nMarkdown, without the title\n</document>\n<view title="..." width="760">\nthe page\n</view>\n'
+  for (const size of [1, 4, 400]) {
+    const { heard, reader } = listen()
+    const text = 'I write it between two marks:\n' + example + '<document title="Plan">Do it.</document>'
+    for (let i = 0; i < text.length; i += size) reader.push(text.slice(i, i + size))
+    reader.end()
+    assert.deepEqual(heard.papers, [{ kind: 'document', title: 'Plan', text: 'Do it.', whole: true }])
+  }
+})
+
 test('a document about prompts keeps the marks that stand in its examples', () => {
   const text =
     '# Prompt\n\nClose it with `</document>`.\n\n```xml\n<document>\n{{TEXT}}\n</document>\n```\n\nDone.\n'

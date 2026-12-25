@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AssistantLink } from '@aibo/protocol'
 import { hands } from './hands'
-import type { Lead, Spotlight } from './shared'
+import { standsAt, type Lead, type Spotlight } from './shared'
 
 type Spot = Extract<Spotlight, { type: 'aibo:spotlight' }>
 type Destination = Lead | Spot
@@ -19,7 +19,7 @@ function destination(target: Destination) {
   }
   switch (target.kind) {
     case 'section':
-      return [target.kind, target.section]
+      return [target.kind, standsAt(target.section)]
     case 'settings':
       return [target.kind, target.page]
     case 'project':
@@ -58,7 +58,7 @@ function selector(link?: Lead) {
     case 'board':
       return link.id ? stage + attr('data-card-id', link.id) : '.d-stage'
     case 'section':
-      return '.d-global' + attr('data-section', link.section)
+      return '.d-global' + attr('data-section', standsAt(link.section))
     default:
       return '.d-stage'
   }

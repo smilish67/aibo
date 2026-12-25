@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { sql, type Query } from '../../db/connect.ts'
 import { fail, type Actor, type Context } from '../contract.ts'
-import { actor, base, channelFields, visible } from './common.ts'
+import { actor, base, channelFields, like, visible } from './common.ts'
 
 // Security assigns a fresh random device ID on each login. Separate the
 // non-authorizing login assertion from the per-grant recovery key. Neither
@@ -110,8 +110,6 @@ export function mentioned(db: Query, name: string) {
   const literal = name.replace(/[?*\[]/g, (ch) => '[' + ch + ']')
   return sql`(' ' || m.content_md || ' ') GLOB ${'*' + left + literal + right + '*'}`
 }
-
-const like = (text: string) => '%' + text.replace(/[!%_]/g, '!$&') + '%'
 
 // Scope both sides of the union before filtering or limiting. Only include
 // reactions to the viewer's own messages. No event bodies go into a second store.

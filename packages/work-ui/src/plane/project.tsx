@@ -44,9 +44,14 @@ function Catalog() {
     lib: library,
     setError,
     moving,
-    remove
+    remove,
+    used
   } = usePlane()
-  const [kind, setKind] = useState<Kind>('cycles')
+  const shown = names.filter(
+    (kind) =>
+      kind === 'labels' || (kind === 'cycles' ? used('cycle', [library]) : used('module', [library]))
+  )
+  const [kind, setKind] = useState<Kind>(shown[0]!)
   const [id, select] = useState('')
   const item = library[kind].find((i) => i.id === id)
   const path = base + '/projects/' + project + '/' + kind
@@ -82,7 +87,7 @@ function Catalog() {
   return (
     <div className="aw-pad">
       <div className="aw-actions">
-        {names.map((n) => (
+        {(shown.length > 1 ? shown : []).map((n) => (
           <button
             key={n}
             disabled={busy}

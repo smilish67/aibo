@@ -2,6 +2,37 @@
 
 [Using it from the start](workflow.md) · [Where the parts come from](upstream.md) · [The 13 tasks of the handover](../verification.md) · [Tests on a phone](../field.md)
 
+## 25 December 2026: looked at by somebody who had never seen it
+
+An agent that knew nothing of the app got a screen, a mouse and a keyboard, and was asked to use it: first a fresh installation, then thirteen pieces of work in a project of some weeks. After that it read every instruction Aibo works by, 147 lines, and looked for what fits only a test. At last it compared pairs of results without knowing which one was made with the skills of Aibo and which without them.
+
+| Question                                | What came out                                                                                                                                                                                                           |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is it understood at first sight?        | About half. What the board is for shows only after using it. A fresh installation has nobody standing where Aibo is meant to be until a character is brought along. That is still so.                                   |
+| Can work be done from beginning to end? | Asking and having things made, yes. What was chosen or typed by hand in a view never reached Aibo, and there was no place to look at what Aibo had finished. Both are there now.                                        |
+| Were instructions made to fit a test?   | 11 of 147 lines, and 16 that contradicted each other. They are gone or put right.                                                                                                                                       |
+| Are the skills worth it?                | In seven pairs the result with them was chosen four times, without them three times. They helped with research and with dividing work, not with drafts of the user's own product, which all came out looking like Aibo. |
+| Drafts since then                       | The same two requests again, once each: they look like the product they are for, and three drafts differ in the idea. This was judged by the one who had changed the instruction, not blindly.                          |
+
+Of what it reported, everything that could be repeated got a test. Among it: a model's thinking aloud in the subtitles, empty documents copied from the example in the instructions, subtitle settings that came back after a start, no Ctrl+Z on the board, a search that missed half a word, questions that waited where nobody saw them, and buttons on the phone under Aibo's words.
+
+Four things were changed because of it: **Today** is the one place for what waits and what is set for a time, a finished issue goes to **Please check** instead of being closed by Aibo, whoever works alone isn't shown what only a team needs, and two features nobody needed are gone.
+
+Not done yet: the character can still lie over what is on the board, and the page of a local server that was switched off stays blank after a start.
+
+| All tests                                                                                  | Tests | Failed |
+| ------------------------------------------------------------------------------------------ | ----- | ------ |
+| Core on SQLite, with the protocol and the words                                            | 986   | 0      |
+| Core on PostgreSQL 17, the best run                                                        | 982   | 8      |
+| Screens of the PC and the phone, the canvas, the client and the memory, in Chromium: files | 91    | 0      |
+| The real app on Linux: canvas, tabs, sessions, windows, phone, web pages, outside, desktop | 52    | 0      |
+| Hands on web pages and their limits, in Electron                                           | 37    | 0      |
+| The packed app, from the first start on                                                    | 2     | 0      |
+| Programs and web pages by hand on Windows, on a screen nobody sees: steps                  | 28    | 0      |
+| Copies of a project, brought in and taken out, on Windows                                  | 37    | 0      |
+
+The PC was busy with other work all day, so not everything ran in one go. Ten of the 91 files ran out of time or failed at first. One of them showed a fault that this version had brought in, which was put right, and each passed when it was repeated. On PostgreSQL there was no run without a failure: a different handful of tests failed each time, in beta 4 too. Most of them waited a fixed 60 milliseconds for an answer, or cut connections off while they were closing. That is corrected in the tests, but the whole set has not run on a quiet PC since then. The packed app also started on Windows, hidden and with a profile of its own. The engine of Safari was not repeated for this version.
+
 ## 25 December 2026: work beside the talk
 
 [How it is meant](../agentic-space.md). All scenes with a model ran in the real app on a screen nobody sees, with Gemini Helium (High) in AGY. What was typed, dragged and pressed by the person was done by a script, with real keys and a real mouse in that window.

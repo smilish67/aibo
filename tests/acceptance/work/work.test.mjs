@@ -300,7 +300,7 @@ test('T2.1 · authenticated SQLite timings, keyboard navigation, state, filters,
   const states = await api(root + '/states')
   assert.deepEqual(
     states.map((s) => s.stateGroup),
-    ['backlog', 'unstarted', 'started', 'completed', 'cancelled']
+    ['backlog', 'unstarted', 'started', 'started', 'completed', 'cancelled']
   )
   const times = {}
   async function timed(name, action) {

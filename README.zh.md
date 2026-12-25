@@ -76,7 +76,7 @@
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/brand/phone.webp">
-  <img src="docs/brand/phone.wide.webp" width="100%" alt="四个 iPhone 画面：今天要确认的事、带字幕说话的角色、事项列表和项目地图。">
+  <img src="docs/brand/phone.wide.webp" width="100%" alt="三个 iPhone 画面：今天要确认的事、带字幕说话的角色和事项列表。">
 </picture>
 
 ## 开始使用

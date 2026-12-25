@@ -16,12 +16,11 @@ import { refused, tool, type Shared } from './tool.ts'
 /** The parts of the app a person can go to. */
 export const places = [
   'canvas',
+  'today',
   'issues',
   'channels',
-  'inbox',
   'search',
   'arcadia',
-  'apps',
   'studio',
   'terminal',
   'settings',
@@ -54,7 +53,7 @@ const said = (run: Running) => (run.input.apart?.making ? comes : shown)
 const handedOver = {
   login:
     'The page is in front of the user and asks them to log in. They do that there themself and give control back afterwards.',
-  code: 'The page asks for a sign-in code. The request for it waits in the inbox of the user, who enters it there.'
+  code: 'The page asks for a sign-in code. The request for it waits under “Today”, where the user enters it.'
 }
 const noProject = () => refused('Open or create a project first.')
 
@@ -84,15 +83,14 @@ export const showTools = ({ ctx }: Shared) => {
     const sections = {
       issues: tr('Issue'),
       channels: tr('Channel'),
-      inbox: tr('Inbox'),
       search: tr('Search everything'),
       arcadia: tr('Arcadia'),
-      apps: tr('Apps'),
       studio: tr('Character studio§title')
     }
     if (name === 'terminal') return terminal(run)
     if (name === 'canvas')
       return p ? open(run, { kind: 'board', projectId: p, label: tr('Project home') }) : noProject()
+    if (name === 'today') return open(run, { kind: 'section', section: 'inbox', label: tr('Today') })
     if (name in settings) {
       const [page, label] = settings[name as keyof typeof settings]
       return open(run, { kind: 'settings', page, label })

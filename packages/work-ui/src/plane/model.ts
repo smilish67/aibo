@@ -6,14 +6,7 @@
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/utils.tsx
  * https://github.com/makeplane/plane/blob/488355438d88a82de8a806e7e19c5eef295124df/apps/web/components/issues/issue-layouts/list/expanded-issues-storage.ts
  */
-import {
-  Priority,
-  StateGroup,
-  type Issue,
-  type IssueState,
-  type Project,
-  type Role
-} from '@aibo/protocol'
+import { Priority, type Issue, type IssueState, type Project, type Role } from '@aibo/protocol'
 import { useState } from 'react'
 import { language, tr } from '@aibo/words'
 import type { Person } from '../shared.tsx'
@@ -72,9 +65,15 @@ export const stateNames = {
   backlog: tr('Backlog'),
   unstarted: tr('To do'),
   started: tr('In progress'),
+  check: tr('Please check'),
   completed: tr('Done'),
   cancelled: tr('Cancel')
 }
+export type Step = keyof typeof stateNames
+/** Where an issue stands. What Aibo has done and somebody has yet to look at is a step of its own to
+ * whoever reads the list, and still in progress for everything that counts. */
+export const stepOf = ({ name, stateGroup }: Pick<IssueState, 'name' | 'stateGroup'>): Step =>
+  stateGroup === 'started' && name === stateNames.check ? 'check' : stateGroup
 export const keys = <T extends object>(value: T) => Object.keys(value) as (keyof T)[]
 export const priorityOptions = Priority.options.map((id) => ({ id, name: priorities[id] }))
 export type Group = keyof typeof groupNames | ''
@@ -250,10 +249,10 @@ export function options(catalog: Catalog) {
       )
   const states = new Map(libraries.flatMap((l) => l.states).map((s) => [s.id, s]))
   const values = {
-    state: StateGroup.options.map((id) => ({
+    state: keys(stateNames).map((id) => ({
       id,
       name: stateNames[id],
-      color: libraries[0]?.states.find((s) => s.stateGroup === id)?.color
+      color: libraries[0]?.states.find((s) => stepOf(s) === id)?.color
     })),
     priority: priorityOptions,
     assignee: [...catalog.people, none],
@@ -277,9 +276,10 @@ export function options(catalog: Catalog) {
   }
   const date = day()
   function matches(row: Row, group: keyof typeof values, value: string) {
+    const state = states.get(row.stateId)
     switch (group) {
       case 'state':
-        return states.get(row.stateId)?.stateGroup === value
+        return !!state && stepOf(state) === value
       case 'priority':
         return row.priority === value
       case 'assignee':
@@ -300,8 +300,7 @@ export function options(catalog: Catalog) {
         return !row.dueDate
           ? value === 'None'
           : value === 'late'
-            ? row.dueDate < date &&
-              !['completed', 'cancelled'].includes(states.get(row.stateId)?.stateGroup ?? '')
+            ? row.dueDate < date && !['completed', 'cancelled'].includes(state?.stateGroup ?? '')
             : value === 'today'
               ? row.dueDate === date
               : value === 'week' && row.dueDate >= date && row.dueDate <= plusDays(date, 6)
@@ -350,7 +349,7 @@ export function dropPatch(
     const from = source.find((s) => s.group === group)?.id
     if (!group || from === id) continue
     if (group === 'reporter') return null
-    if (group === 'state') updatedIssue.stateId = library.states.find((s) => s.stateGroup === id)?.id
+    if (group === 'state') updatedIssue.stateId = library.states.find((s) => stepOf(s) === id)?.id
     else if (group === 'priority') updatedIssue.priority = Priority.parse(id)
     else if (group === 'assignee' || group === 'label') {
       const groupKey = group === 'assignee' ? 'assigneeIds' : 'labelIds'

@@ -187,6 +187,7 @@ apps/core/src/desk/kit.ts
 apps/core/src/desk/markdown.ts
 apps/core/src/desk/pages.ts
 apps/core/src/desk/snapshots.ts
+apps/core/src/desk/stature.ts
 apps/core/src/desk/tabs.ts
 apps/core/src/desk/trash.ts
 apps/core/src/desk/unread.ts
@@ -879,6 +880,7 @@ tests/acceptance/desktop/documents.test.mjs
 tests/acceptance/desktop/drive.test.mjs
 tests/acceptance/desktop/earlier-talk.test.mjs
 tests/acceptance/desktop/first-character.test.mjs
+tests/acceptance/desktop/first-look.test.mjs
 tests/acceptance/desktop/fixture.mjs
 tests/acceptance/desktop/global-flow.test.mjs
 tests/acceptance/desktop/guidance.test.mjs

@@ -95,10 +95,13 @@ export async function calling(t: TestContext, options?: Parameters<typeof server
   /** What stands there when Aibo is done with it, as the one who called finds it. */
   async function answered(message: Row, by = me) {
     await until(async () => !(await by.see(message)).answering, 'Aibo is still at it')
-    // The sign goes a moment before the answer is there.
-    await soon(60)
-    const [row] = await answers(message)
-    return row && by.see(row)
+    // The sign goes a moment before the answer is there. On a busy machine that takes longer, and
+    // where nothing may be said it has to stay away as long.
+    for (let tries = 0; tries < 60; tries++) {
+      await soon(25)
+      const [row] = await answers(message)
+      if (row) return by.see(row)
+    }
   }
   /** The question that stands below it. */
   const question = (message: Row, by = me) =>

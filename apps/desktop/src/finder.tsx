@@ -1,17 +1,19 @@
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
-import { CircleDashed, FileText, MessagesSquare, Search } from 'lucide-react'
+import { FileText, LayoutGrid, MessagesSquare, Search } from 'lucide-react'
 import { projectPath } from '@aibo/client'
 import { tr } from '@aibo/words'
+import { symbols } from '@aibo/work-ui'
 import { hue, labels, useHost, type Section } from './shared'
 import './finder.css'
 
 type Hit = {
   id: string
-  kind: 'issue' | 'thread'
+  kind: 'issue' | 'board' | 'thread'
   title: string
   summary: string
   issueKey?: string
   projectId?: string
+  stateGroup?: keyof typeof symbols
 }
 type Page = { id: string; title: string; excerpt: string; projectId: string }
 type Item = {
@@ -20,7 +22,7 @@ type Item = {
   sign: ReactNode
   title: string
   hint?: string
-  /** An issue or a conversation, not a place to go. */
+  /** An issue, something on the board or a conversation, not a place to go. */
   hit?: Hit['kind']
   open: () => void
 }
@@ -154,16 +156,23 @@ export function Finder({
           })
         )
     }))
-    const hits: Item[] = (found?.hits ?? []).map((hit) => ({
-      id: hit.id,
-      hit: hit.kind,
-      group: hit.kind === 'issue' ? tr('Issues') : tr('Conversations'),
-      sign: hit.kind === 'issue' ? <CircleDashed /> : <MessagesSquare />,
-      title: hit.title || hit.summary,
-      hint: hit.issueKey ?? hit.summary,
-      open: () => open(hit.kind, hit.id, hit.projectId ?? undefined)
-    }))
-    hits.sort((a, b) => (a.group === b.group ? 0 : a.hit === 'issue' ? -1 : 1))
+    const kinds = { issue: tr('Issues'), board: tr('Board'), thread: tr('Conversations') }
+    const hits: Item[] = (Object.keys(kinds) as Hit['kind'][]).flatMap((kind) =>
+      (found?.hits ?? [])
+        .filter((hit) => hit.kind === kind)
+        .map((hit) => {
+          const State = symbols[hit.stateGroup ?? 'backlog']
+          return {
+            id: hit.id,
+            hit: kind,
+            group: kinds[kind],
+            sign: { issue: <State />, board: <LayoutGrid />, thread: <MessagesSquare /> }[kind],
+            title: hit.title || hit.summary,
+            hint: hit.issueKey ?? hit.summary,
+            open: () => open(kind, hit.id, hit.projectId ?? undefined)
+          }
+        })
+    )
     return query ? [...places, ...pages, ...hits] : [...pages, ...places]
   }, [query, found, signs, projects, projectId, writable, go, open])
 

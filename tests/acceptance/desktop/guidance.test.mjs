@@ -67,11 +67,11 @@ for (const action of ['wait', 'type', 'leave']) {
       await expect(page.locator('[data-result=channel]')).toBeVisible()
       await expect(room).toHaveCount(0)
       if (action === 'type') await input.fill('다음 질문 초안')
-      if (action === 'leave') await page.getByTestId('nav-inbox').click()
+      if (action === 'leave') await page.getByTestId('nav-apps').click()
       if (action === 'wait') await page.clock.fastForward(5000)
       render.resolve()
       if (action === 'leave') {
-        await expect(page.locator('.d-global')).toHaveAttribute('data-section', 'inbox')
+        await expect(page.locator('.d-global')).toHaveAttribute('data-section', 'apps')
         await expect(room).toHaveCount(0)
         await page.locator('[data-result=channel]').click()
         await expect(room).toHaveAttribute('data-aibo-room', result.links[0].id)

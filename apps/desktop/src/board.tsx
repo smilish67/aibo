@@ -91,8 +91,7 @@ export function Board({
   )
 }
 function Canvas(props: Props & { tools: ReactNode }) {
-  const { client, writable, notify, run, ask, insert, chooseRefs, forgetRefs, user, open, workspace } =
-    useHost()
+  const { client, writable, notify, run, insert, chooseRefs, suggest, user, open, workspace } = useHost()
   const { p, areaId, path, active, reload, highlight, spot } = props
   const [removed, hide] = useState(() => new Map<string, number>())
   const cards = useMemo(
@@ -112,7 +111,30 @@ function Canvas(props: Props & { tools: ReactNode }) {
     })
   }, [props.cards])
   type Version = { id: string; revision: number }
+  // The last that was written of a card. The board hears of it a moment later, and the next step may
+  // come before that.
   const moving = useRef(new Map<string, Promise<BoardCard>>())
+  const newest = (...cards: ({ revision?: number } | undefined)[]) =>
+    Math.max(...cards.map((c) => c?.revision ?? 0))
+  // What the person moved, sized or took off here, the last step at the end. Every app takes that back
+  // with Ctrl+Z.
+  type Step = { back: () => void; again?: () => void }
+  const steps = useRef({ done: [] as Step[], undone: [] as Step[] })
+  function record(step: Step) {
+    steps.current = { done: [...steps.current.done, step].slice(-50), undone: [] }
+  }
+  function undo(again: boolean) {
+    const { done, undone } = steps.current
+    const step = (again ? undone : done).pop()
+    if (!step) return
+    if (again) {
+      step.again!()
+      done.push(step)
+    } else {
+      step.back()
+      if (step.again) undone.push(step)
+    }
+  }
   function remove(list: BoardCard[]) {
     if (!writable || !list.length || list.some((c) => c.revision == null || removed.has(c.id))) return
     const url = scopePath(path + '/board/trash', areaId)
@@ -132,11 +154,10 @@ function Canvas(props: Props & { tools: ReactNode }) {
         }
         const items = await Promise.all(
           list.map(async (c) => {
-            const moved = await moving.current.get(c.id)
-            return { id: c.id, revision: moved?.revision ?? c.revision! }
+            return { id: c.id, revision: newest(await moving.current.get(c.id), c) }
           })
         )
-        const undo = await client.request<Version[]>(url, post({ items }))
+        const versions = await client.request<Version[]>(url, post({ items }))
         const label =
           list.length === 1
             ? list[0].payload.documentId
@@ -149,16 +170,22 @@ function Canvas(props: Props & { tools: ReactNode }) {
                     ? tr('Removed only the link from the home.')
                     : tr('Removed from the home.')
             : tr('Removed {count} {count/item/items} from the home.', { count: list.length })
-        notify(label, () =>
-          run(async () => {
-            try {
-              await client.request(url, post({ items: undo, restore: true }))
-              reveal()
-            } finally {
-              reload()
-            }
-          }, tr('Restored.'))
-        )
+        const step = {
+          back: () =>
+            run(async () => {
+              try {
+                await client.request(url, post({ items: versions, restore: true }))
+                reveal()
+              } finally {
+                reload()
+              }
+            }, tr('Restored.'))
+        }
+        record(step)
+        notify(label, () => {
+          steps.current.done = steps.current.done.filter((one) => one !== step)
+          step.back()
+        })
       } catch (e) {
         reveal()
         throw e
@@ -322,15 +349,9 @@ function Canvas(props: Props & { tools: ReactNode }) {
           notify(tr('What you select is only referred to in this window.'))
         }
     } else if (event.type === 'canvas:ask_amadeus') {
-      // This button submits a turn directly. Its retry keeps these ids on
-      // the original message, never on the next unrelated question.
-      forgetRefs(p, areaId, new Set(event.blockIds))
+      // What is selected stands at the input already. Only the question is missing.
       hands.finished()
-      void ask(
-        p,
-        event.prompt || tr('Go over the selected material together and sum up what matters.'),
-        event.blockIds
-      )
+      suggest('')
     } else {
       if (client.state !== 'online') return notify(tr('Reconnect before you promote it.'))
       try {
@@ -350,11 +371,20 @@ function Canvas(props: Props & { tools: ReactNode }) {
         (before.x !== c.x || before.y !== c.y || before.width !== c.width || before.height !== c.height)
       )
     })
+    if (!changed.length) return
+    const before = changed.map((c) => cards.find((v) => v.id === c.id)!)
+    const lay = (list: BoardCard[]) => () => live.current.place(list)
+    record({ back: lay(before), again: lay(changed) })
+    place(changed)
+  }
+  /** Lays cards where they are in this list, and as large. */
+  function place(list: BoardCard[]) {
     run(async () => {
       try {
         await Promise.all(
-          changed.map(async (c) => {
-            const before = cards.find((v) => v.id === c.id)!
+          list.map(async (c) => {
+            const before = cards.find((v) => v.id === c.id)
+            if (!before) return
             const write = async (previous?: BoardCard) =>
               client.request<BoardCard>(
                 scopePath(path + '/board/' + c.id, areaId),
@@ -365,7 +395,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
                   y: c.y,
                   width: c.width,
                   height: c.height,
-                  revision: previous?.revision ?? c.revision
+                  revision: newest(previous, c, before)
                 })
               )
             const prev = moving.current.get(c.id)
@@ -373,8 +403,9 @@ function Canvas(props: Props & { tools: ReactNode }) {
             moving.current.set(c.id, next)
             try {
               await next
-            } finally {
+            } catch (e) {
               if (moving.current.get(c.id) === next) moving.current.delete(c.id)
+              throw e
             }
           })
         )
@@ -426,16 +457,18 @@ function Canvas(props: Props & { tools: ReactNode }) {
   }
   /** Tells which part of the canvas is in front of the person. */
   function look() {
-    const region = active && !page ? handle?.region() : undefined
+    // What is enlarged covers all the others.
+    const region = active && !page && !whole ? handle?.region() : undefined
     const card = (id: string) => {
       const { x, y, width = 280, height = 132 } = rendered.find((c) => c.id === id) ?? {}
       return x === undefined || y === undefined ? undefined : { x, y, width, height }
     }
     shows(slot, region && { region, card })
   }
-  const live = useRef({ props, emit, moved, rendered, remove, follow, inside, blank, look })
-  live.current = { props, emit, moved, rendered, remove, follow, inside, blank, look }
-  useEffect(look, [active, page, handle, rendered, slot])
+  const now = { props, emit, moved, place, undo, rendered, remove, follow, inside, blank, look }
+  const live = useRef(now)
+  live.current = now
+  useEffect(look, [active, page, handle, rendered, slot, !!whole])
   useEffect(() => {
     if (!handle) return
     const resized = new ResizeObserver(() => live.current.look())
@@ -460,6 +493,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
       readOnly: !writable,
       emit: (e) => live.current.emit(e),
       onRemove: (list) => live.current.remove(list),
+      onUndo: (again) => live.current.undo(again),
       onChange: (list) => live.current.moved(list),
       onStop: (id) => stopMaking(client, scopePath(path + '/companion', areaId), id),
       onOpen: (c) => {
@@ -468,7 +502,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
             localReview
               ? tr("This PC can't load Google Drive documents.")
               : tr(
-                  'Connect your Google account again in the inbox, or check your access to the document.'
+                  'Connect your Google account again under “Today”, or check your access to the document.'
                 )
           )
         if (isView(c)) enlarge(c.id)
@@ -541,13 +575,17 @@ function Canvas(props: Props & { tools: ReactNode }) {
     })
     return () => cancelAnimationFrame(frame)
   }, [active, handle, spot, rendered])
-  /** Where the pointer is, if it is over the canvas. */
-  const here = (): Place | undefined => pointer.current && handle?.at(pointer.current)
-  async function memorize(text: string, at?: Place) {
-    const [heading, ...body] = text.trim().split('\n')
-    const rest = body.join('\n').trim() || heading
+  /** Where the pointer is, if it is over the canvas. Otherwise a free spot in what can be seen. */
+  const here = () => (pointer.current && handle?.at(pointer.current)) || { near: handle?.region() }
+  async function memorize(text: string, at: ReturnType<typeof here> = { near: handle?.region() }) {
+    const whole = text.trim()
+    const [heading, ...body] = whole.split('\n')
     const title = heading.replace(/^#+\s*/, '').slice(0, 200) || tr('Note')
-    await insert(p, 'material', { title, text: rest, summary: rest.slice(0, 360) }, at)
+    // A short first line stands above the rest. A sentence is part of what is read.
+    const rest = (heading !== title || title.length <= 28) && body.join('\n').trim()
+    const shown = rest || whole
+    const card = await insert(p, 'material', { title, text: shown, summary: shown.slice(0, 360) }, at)
+    make(card.id)
     reload()
   }
   const pasted = useRef((_: ClipboardEvent) => {})
@@ -570,7 +608,8 @@ function Canvas(props: Props & { tools: ReactNode }) {
     const host = url && new URL(url).hostname
     run(async () => {
       if (!url) return memorize(text.slice(0, 32768), here())
-      await insert(p, 'material', { url, title: host!, summary: host! }, here())
+      const card = await insert(p, 'material', { url, title: host!, summary: host! }, here())
+      make(card.id)
       reload()
     })
   }
@@ -580,7 +619,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
     document.addEventListener('paste', paste)
     return () => document.removeEventListener('paste', paste)
   }, [active])
-  function upload(files: File[], at?: Place) {
+  function upload(files: File[], at?: ReturnType<typeof here>) {
     if (!writable || busy || page || !files.length) return
     uploading(true)
     run(async () => {
@@ -594,7 +633,7 @@ function Canvas(props: Props & { tools: ReactNode }) {
             mimeType: string
             sizeBytes: number
           }>(path + '/files', { method: 'POST', body: form })
-          await insert(
+          const card = await insert(
             p,
             'material',
             {
@@ -603,8 +642,12 @@ function Canvas(props: Props & { tools: ReactNode }) {
               mimeType: a.mimeType,
               summary: a.mimeType + ' · ' + Math.ceil(a.sizeBytes / 1024) + ' KB'
             },
-            { ...(at && { x: at.x + i * 28, y: at.y + i * 28 }), ...(await shapeOf(f)) }
+            {
+              ...(at && 'x' in at ? { x: at.x + i * 28, y: at.y + i * 28 } : { near: handle?.region() }),
+              ...(await shapeOf(f))
+            }
           )
+          make(card.id)
         }
       } finally {
         uploading(false)

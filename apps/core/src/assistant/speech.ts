@@ -29,6 +29,29 @@ function pieces(text: string): string[] {
   return [text.slice(0, cut).trim(), ...pieces(text.slice(cut).trim())].filter(Boolean)
 }
 const pair = /^([\s\S]*?)⟦([\s\S]*?)⟧/
+const letters: Record<Language, RegExp> = {
+  en: /\p{sc=Latn}/u,
+  ko: /\p{sc=Hang}/u,
+  ja: /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}]/u,
+  zh: /\p{sc=Han}/u
+}
+// Now and then a model corrects itself in the middle of what it says, "Wait, make that Japanese!", and
+// does so in English. With two languages at work that shows, unless one of them is English.
+const aside = (line: string, languages: Language[]) =>
+  !languages.some((one) => letters[one].test(line)) && line.trim().split(/\s+/).length > 2
+/**
+ * Every sentence has a line and a subtitle of its own, so of what stands before a subtitle only the last
+ * line belongs to it, and that without what the model told itself on the same line.
+ */
+function itsLine(before: string, languages: Language[]) {
+  const line = before.trimEnd().split('\n').at(-1)!
+  const first = Math.min(...languages.map((one) => line.search(letters[one])).filter((at) => at >= 0))
+  if (!Number.isFinite(first)) return line
+  const told = /^(?:\S+\s+){2,}\S*[.!?…]["'”’)`]*(?=\s|$)/.exec(line.slice(0, first))
+  return line.slice(told?.[0].length ?? 0)
+}
+/** Laid out to be read, not to be heard. */
+export const forReading = (text: string) => /^\s*(?:#{1,4} |\x60{3}|\|.*\|.*\|)/mu.test(text)
 // A mark and a space end a sentence. Japanese and Chinese put no space there, so after their marks
 // any next letter will do, and what somebody else is quoted with stays in one piece.
 const sentence =
@@ -42,6 +65,7 @@ const ending = /[^\s\d][.!?…。！？]+["'”’)\]」』）】]*$/
 /** Turns a stream of tokens into sentences that can be spoken as they arrive. */
 export function speech(spoken: Language, shown: Language, say: (line: Line) => void) {
   const paired = spoken !== shown
+  let last: string | undefined
   let buffer = ''
   let fenced = false
   let timer: NodeJS.Timeout | undefined
@@ -49,6 +73,9 @@ export function speech(spoken: Language, shown: Language, say: (line: Line) => v
     const original = plain(raw)
     if (!/[\p{L}\p{N}]/u.test(original)) return
     if (!paired) return pieces(original).forEach((text) => say({ text }))
+    // What it drafted for itself first is said once.
+    if (original === last) return
+    last = original
     const text = plain(translation ?? '') || original
     say({ text: text.slice(0, limit), original: original.slice(0, limit) })
   }
@@ -75,7 +102,7 @@ export function speech(spoken: Language, shown: Language, say: (line: Line) => v
       if (paired) {
         const match = pair.exec(open)
         if (match) {
-          emit(match[1], match[2])
+          emit(itsLine(match[1], [spoken, shown]), match[2])
           buffer = buffer.slice(match[0].length)
           continue
         }
@@ -88,7 +115,8 @@ export function speech(spoken: Language, shown: Language, say: (line: Line) => v
         }
       }
       if (end || fence > 0) {
-        emit(open.replace(/[⟦⟧]/g, ''))
+        const rest = paired ? open.split('\n').filter((line) => !aside(line, [spoken, shown])) : [open]
+        emit(rest.join('\n').replace(/[⟦⟧]/g, ''))
         buffer = buffer.slice(open.length)
         if (fence > 0) continue
       }
@@ -110,9 +138,20 @@ export function speech(spoken: Language, shown: Language, say: (line: Line) => v
 }
 
 /** What the user reads of a reply that was written for a voice in another language. */
-export function readable(text: string) {
-  const subtitle = /[^\n⟦⟧]*⟦([\s\S]*?)⟧\s*/g
-  return text.replace(subtitle, (_, line: string) => line.trim() + '\n').trim()
+export function readable(text: string, languages: Language[]) {
+  const parts = text.split(/⟦([\s\S]*?)⟧/)
+  if (parts.length === 1) return text.trim()
+  const rest = parts
+    .pop()!
+    .split('\n')
+    .filter((line) => line.trim() !== '`' && !aside(line, languages))
+  const lines: string[] = []
+  parts.forEach((part, i) => {
+    // Without a subtitle nothing was said there. A table is there to be read.
+    if (i % 2 === 0) return forReading(part) && lines.push(part.replace(/[^\n]*$/, '').trim())
+    if (part.trim() !== lines.at(-1)) lines.push(part.trim())
+  })
+  return [...lines, rest.join('\n')].join('\n').trim()
 }
 
 const said = {

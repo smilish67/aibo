@@ -169,7 +169,7 @@ test(
         }
       ])
       assert.match(said.text, /does not stand there|stands there 2 times|not stand there/)
-      assert.match(said.text, /States here: 백로그, 예정, 진행 중, 완료, 취소/)
+      assert.match(said.text, /States here: 백로그, 예정, 진행 중, 확인해 주세요, 완료, 취소/)
       assert.match(said.text, /looks like it holds a secret/)
       assert.equal(said.undo, undefined)
       assert.deepEqual(await issue('DR-1'), same)
@@ -292,6 +292,28 @@ test(
         ])
         assert.match(film.text, /but iframe stays empty in a view\. Lead there with aibo\.open/)
         assert.match(await source(), /새 점수판.*그다음/)
+        // What they press or enter there is said to Aibo with their next words, once.
+        const enter = (value: unknown) =>
+          owner.api(project + '/views/' + id + '/state', 'PUT', { value })
+        await enter({ picked: '두 번째 안' })
+        const knows = async () =>
+          (await ask(['echo', 'views_on_canvas'])).text
+            .split('\n')
+            .map((row) => JSON.parse(row))
+            .find((view) => view.id === id).entered
+        assert.deepEqual(await knows(), { picked: '두 번째 안' })
+        assert.equal(await knows(), undefined)
+        // A password that is a number leaves a hole where JSON wants a value.
+        await enter({ password: 12345678, picked: '첫 번째 안' })
+        assert.match(await knows(), /"password":\[[^"]+\],"picked":"첫 번째 안"/)
+        await enter({ picked: '두 번째 안' })
+        await knows()
+        assert.match(await source(), /chosen or entered in it[^]*두 번째 안[^]*그다음/)
+        // What is long is not told whole. It stands in the view.
+        await enter({ list: Array.from({ length: 400 }, (_, n) => '항목 ' + n) })
+        const long = await knows()
+        assert.ok(typeof long === 'string' && long.length < 900 && long.includes('항목 3'))
+        assert.match(await source(), /항목 399/)
         await undo(changed.undo!.id)
         assert.match(await source(), /점수판[^]*처음/)
       } finally {

@@ -83,7 +83,7 @@ test(
     await t.test('says that Google is not connected, not that the day is free', async () => {
       for (const answer of [await read('today'), await drive()]) {
         assert.equal(answer.status, 'refused')
-        assert.match(answer.message, /isn't connected.*inbox/)
+        assert.match(answer.message, /isn't connected.*Today/)
         assert.equal(answer.page, undefined)
       }
     })

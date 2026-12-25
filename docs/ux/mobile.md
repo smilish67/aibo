@@ -4,22 +4,19 @@ An app for the home screen of your iPhone. When you open it, the character fills
 
 ## The bar at the bottom
 
-| Place       | What it does                                                                                                                                        |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Today**   | What waits for your answer is at the top. Below come appointments, due dates, finished work, what Aibo does at set times, and your apps.            |
-| **Issues**  | Find, make, change state and due date, comment. A checklist in the description is ticked with one touch. You can hand an issue to Aibo right there. |
-| **Aibo**    | Talk or type. Show a picture or a PDF and ask about it.                                                                                             |
-| **Work**    | See the terminals and agents of the PC as they are and type into them. Open a new one, or go on with a conversation that has ended.                 |
-| **Project** | Read the documents, research and views on the canvas.                                                                                               |
+| Place       | What it does                                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Today**   | What waits for your answer or your look is at the top. Below come appointments, due dates, finished work, what Aibo does at set times, and your apps. |
+| **Issues**  | Find, make, change state and due date, comment. A checklist in the description is ticked with one touch. You can hand an issue to Aibo right there.   |
+| **Aibo**    | Talk or type. Show a picture or a PDF and ask about it.                                                                                               |
+| **Work**    | See the terminals and agents of the PC as they are and type into them. Open a new one, or go on with a conversation that has ended.                   |
+| **Project** | Read the documents, research and views on the canvas.                                                                                                 |
 
 Channels, memory, earlier talk and settings are in the menu.
 
 ## The canvas becomes something to read
 
-Dragging and zooming cards doesn't belong on a small screen. There are two ways to look instead.
-
-- **Recent** lists what changed, newest first, one line each. Touch one: a document opens in a form that is good to read, research as the steps of its map, a view in the width of the screen.
-- **Map** shows at a glance what lies where. Touch something and it opens.
+Dragging and zooming cards doesn't belong on a small screen. What lies there is listed instead, newest first. Touch something: a document opens in a form that is good to read, research as the steps of its map, a view in the width of the screen.
 
 To change something, leave it open and tell Aibo. It knows what you are looking at. Afterwards **Undo** appears at the top for a moment, and one touch takes back everything that request changed.
 

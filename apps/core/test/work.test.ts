@@ -124,9 +124,9 @@ async function fixture(t: TestContext, browser = false) {
     await once(socket, 'open')
     return events
   }
-  return { api, p, q, alice, bob, carol, guest, listen, delegates, url }
+  return { api, db, p, q, alice, bob, carol, guest, listen, delegates, url }
 }
-test('issue sequence, five states, scoped CRUD, filters and HTTP latency', async (t) => {
+test('issue sequence, the states of a project, scoped CRUD, filters and HTTP latency', async (t) => {
   const { api, p, q, bob, guest } = await fixture(t)
   const project = '/projects/' + p
   const times: Record<string, number> = {}
@@ -167,7 +167,8 @@ test('issue sequence, five states, scoped CRUD, filters and HTTP latency', async
   const states = await api(project + '/states')
   assert.deepEqual(
     states.map((s: any) => s.stateGroup),
-    StateGroup.options
+    // What Aibo has done waits there for somebody to look at it.
+    StateGroup.options.flatMap((group) => (group === 'started' ? [group, group] : [group]))
   )
   const path = '/issues/' + row.id
   const next = await timed('state', () =>
@@ -358,3 +359,29 @@ if (process.env.WORK_BROWSER === '1')
     const { exercise } = await import('../../../packages/work-ui/test/serve.ts')
     await exercise(url)
   })
+
+test('the search finds a word with its endings, a word half typed and what lies on the board', async (t) => {
+  const { api, db, p, alice, bob } = await fixture(t)
+  const project = '/projects/' + p
+  const issue = (title: string, descriptionMd = '') => api(project + '/issues', { title, descriptionMd })
+  const named = await issue('합계에 쉼표가 있으면 금액을 잘못 읽는 문제')
+  const card = (id: string, type: string, payload: object, by = alice, personal = 0) =>
+    db.rows(sql`INSERT INTO board_cards(id,project_id,card_type,payload_json,x,y,created_by,personal)
+      VALUES(${id},${p},${type},${JSON.stringify(payload)},0,0,${by},${personal})`)
+  await card('view', 'artifact', { artifactType: 'view', title: '월별 합계 화면 시안', view: 1 })
+  await card('memo', 'material', { title: '메모', text: '은주는 달마다 합계를 보고 싶어 한다' })
+  await card('hers', 'material', { title: '나만 보는 합계', text: '비밀' }, bob, 1)
+  const told = await issue('넣은 영수증 고치기', '합계와 날짜를 손으로 고친다.')
+  for (let i = 0; i < 9; i++) await issue('보증 알림 ' + i)
+  const found = async (q: string) =>
+    ((await api('/search?q=' + encodeURIComponent(q))) as { id: string }[]).map(({ id }) => id)
+
+  const all = await found('합계')
+  assert.deepEqual(all.slice(0, 2).sort(), [named.id, 'view'].sort(), 'what is called so comes first')
+  assert.deepEqual(all.slice(2).sort(), [told.id, 'memo'].sort())
+  assert.deepEqual(await found('합'), all, 'nobody has to finish the word')
+  assert.deepEqual(await found('시안 합계'), ['view'])
+  assert.deepEqual(await found('영수증,'), [told.id])
+  assert.equal((await found('dr-1'))[0], named.id, 'a number is found before those that begin with it')
+  assert.deepEqual(await found('"*'), [])
+})

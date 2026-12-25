@@ -195,8 +195,9 @@ export function ListBoard() {
       Math.max(width, calculateIdentifierWidth(row.issueKey.split('-')[0].length, row.sequenceId)),
     54
   )
+  // Nobody has to see the place for what waits to be looked at before something does.
   const groups = opt.values[group].filter(
-    (v) => view.empty || rows.some((r) => opt.matches(r, group, v.id))
+    (v) => (view.empty && v.id !== 'check') || rows.some((r) => opt.matches(r, group, v.id))
   )
   const lanes = opt.values[subGroup].filter(
     (v) => !subGroup || view.empty || rows.some((r) => opt.matches(r, subGroup, v.id))

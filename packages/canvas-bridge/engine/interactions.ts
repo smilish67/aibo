@@ -186,9 +186,25 @@ export function interactions(
         select([])
         return
       }
-      if (
+      const own =
         event.target instanceof HTMLElement &&
-        (event.target === viewport || event.target.matches('article')) &&
+        (event.target === viewport || event.target.matches('article'))
+      if (
+        own &&
+        !store.readonly &&
+        options.onUndo &&
+        !drag &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        (event.code === 'KeyZ' || event.code === 'KeyY')
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        options.onUndo(event.shiftKey || event.code === 'KeyY')
+        return
+      }
+      if (
+        own &&
         !store.readonly &&
         options.onRemove &&
         !drag &&

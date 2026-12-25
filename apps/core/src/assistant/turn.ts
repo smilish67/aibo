@@ -212,6 +212,8 @@ export type Entry = {
   seen: Set<string>
   /** The state of each document as it last read it, so that it never writes over what it does not know. */
   read: Map<string, number>
+  /** When something was last entered in each view, as far as it knows of it. */
+  entered: Map<string, number>
   /** What the person took back since it last spoke. */
   undone: string[]
   /** Where its last request collects what it changes. */

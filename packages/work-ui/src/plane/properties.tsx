@@ -12,6 +12,7 @@ import {
   Copy,
   Ellipsis,
   ExternalLink,
+  Eye,
   Link2,
   Pencil,
   Trash2,
@@ -31,12 +32,14 @@ import {
   toggle,
   type Row,
   type Prop,
-  type Patch
+  type Patch,
+  stepOf
 } from './model.ts'
 export const symbols = {
   backlog: CircleDashed,
   unstarted: Circle,
   started: CircleDot,
+  check: Eye,
   completed: CircleCheck,
   cancelled: CircleX
 }
@@ -90,7 +93,7 @@ export function Multi({
   )
 }
 export function Property({ row: r, name, detail = false }: { row: Row; name: Prop; detail?: boolean }) {
-  const { catalog, library, patch, canWrite, index, open } = usePlane()
+  const { catalog, library, patch, canWrite, index, open, used } = usePlane()
   const lib = library(r.projectId)
   const title = r.issueKey + ' ' + propNames[name],
     disabled = !canWrite || !!r.archivedAt
@@ -99,7 +102,7 @@ export function Property({ row: r, name, detail = false }: { row: Row; name: Pro
   const group = state?.stateGroup ?? 'backlog'
   if (name === 'key') return <small>{r.issueKey}</small>
   if (name === 'state') {
-    const Icon = symbols[group],
+    const Icon = symbols[state ? stepOf(state) : group],
       pos = StateGroup.options.indexOf(group)
     const next = states.find((s) => s.stateGroup === StateGroup.options[pos >= 3 ? 0 : pos + 1])
     return (
@@ -176,7 +179,7 @@ export function Property({ row: r, name, detail = false }: { row: Row; name: Pro
     )
   }
   if (name === 'module' || name === 'cycle') {
-    if (name === 'module' ? !lib.settings.modules : !lib.settings.cycles) return null
+    if (!used(name, [lib])) return null
     const field = name === 'module' ? 'moduleId' : 'cycleId'
     return (
       <select

@@ -92,7 +92,7 @@ test('T3.1 · isolated project tabs, global navigation and persistent assistant'
   assert(await panel.evaluate((el) => el.isConnected))
   await page.keyboard.press('Escape')
   await page.locator('.d-finder').waitFor({ state: 'detached' })
-  for (const name of ['받은 편지함', '이슈', '채널', '아르카디아', '캐릭터제작소']) {
+  for (const name of ['오늘', '이슈', '채널', '아르카디아', '캐릭터제작소']) {
     await title(name).click()
     assert.equal(await page.locator('.d-global').getAttribute('aria-label'), name)
     assert.equal(await page.locator('.d-global > .d-toolbar').count(), 0)
@@ -189,7 +189,12 @@ test('T3.2 · BlockSuite marquee → the chosen cards reach Aibo → focus and d
   const ask = active.getByRole('button', { name: /아이보에게 묻기/ })
   const [reply, ack] = await Promise.all([
     frame('aibo:reply'),
-    response(root + '/instructions', () => ask.click())
+    response(root + '/instructions', async () => {
+      // The button leads to the input. What to ask is up to the person.
+      await ask.click()
+      await page.keyboard.insertText('둘을 함께 봐 줘')
+      await page.keyboard.press('Enter')
+    })
   ])
   const lit = active.locator('[data-spotlight]')
   await lit.waitFor()

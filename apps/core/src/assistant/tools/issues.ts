@@ -35,7 +35,9 @@ const issue = z.strictObject({
     .min(1)
     .max(80)
     .optional()
-    .describe('Name of a state, or backlog, unstarted, started, completed, cancelled'),
+    .describe(
+      'Name of a state, or backlog, unstarted, started, check, completed, cancelled. What you have finished goes to check: the user looks at it and closes it. completed only when they say that it is'
+    ),
   priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).optional(),
   assignees: names('All who do it from now on. me is the user').optional(),
   start: z.iso.date().nullable().optional(),

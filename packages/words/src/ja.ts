@@ -217,6 +217,7 @@ export const ja: Words = {
   'Agent for work': '作業のエージェント',
   Agents: 'エージェント',
   Aibo: 'Aibo',
+  "Aibo can't hear on this PC yet.": 'このPCではまだ声を聞き取れません。',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '決めた時刻に自分で進め、伝えることがあるときだけ話します。',
   'Aibo is opening': 'Aiboを開いています',
@@ -273,6 +274,7 @@ export const ja: Words = {
   'Another program is using these files. Close it and try again.':
     '別のプログラムがこれらのファイルを使っています。閉じてからもう一度お試しください。',
   'Another title': '別のタイトル',
+  Answer: '答える',
   'Answer differently': '別の返事をする',
   'Any time': '全期間',
   Approve: '承認',
@@ -651,8 +653,8 @@ export const ja: Words = {
   'Connect the Google account again, or ask the owner of the document for access.':
     'Googleアカウントをつなぎ直すか、文書の所有者に閲覧権限を頼んでください。',
   'Connect to another computer': 'ほかのコンピューターに接続する',
-  'Connect your Google account again in the inbox, or check your access to the document.':
-    '受信トレイでGoogleアカウントをつなぎ直すか、文書へのアクセス権を確認してください。',
+  'Connect your Google account again under “Today”, or check your access to the document.':
+    '「今日」でGoogleアカウントを接続し直すか、文書へのアクセス権を確認してください。',
   'Connect your Google account again.': 'Googleアカウントをつなぎ直してください。',
   'Connect your Google account to see your events and recent documents.':
     'Googleアカウントをつなぐと、予定と最近の文書が見られます。',
@@ -670,7 +672,6 @@ export const ja: Words = {
   'Content of the canvas': 'キャンバスの内容',
   Contents: '目次',
   'Continue here': '続きから開く',
-  'Continue writing': '続きを書く',
   'Continue?': '続けますか？',
   'Conversation preferences': '会話の環境設定',
   Conversations: '会話',
@@ -1034,7 +1035,6 @@ export const ja: Words = {
   Enter: 'Enter',
   'Enter a file name.': 'ファイル名を入力してください。',
   'Enter a title.': 'タイトルを入力してください。',
-  'Enter the code in the inbox.': '認証番号は受信トレイで入力してください。',
   'Enter the code on the card under “Today”.': '認証番号は「今日」のカードに入れてください。',
   'Enter the full http or https address of another site.':
     'ほかのサイトのhttpまたはhttpsアドレスを全部入力してください。',
@@ -1172,8 +1172,6 @@ export const ja: Words = {
   'Go ahead': '続ける',
   'Go back': '戻る',
   'Go forward': '進む',
-  'Go over the selected material together and sum up what matters.':
-    '選んだ資料をまとめて確認して、要点を整理して。',
   'Go to': '移動',
   'Go to {names}': '{names}に移動',
   'Go to the dates of {issueKey}': '{issueKey}の日程へ移動',
@@ -1250,7 +1248,6 @@ export const ja: Words = {
   'How the document is shown': '文書の表示',
   'How to install': 'インストール方法',
   'How to preview': 'プレビューの出し方',
-  'How to view the canvas': 'キャンバスの表示方法',
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscaleの設定でHTTPS証明書をオンにする必要があります。',
   hundred: '満点 hundred',
@@ -1281,7 +1278,6 @@ export const ja: Words = {
   'In the research “{title}”, dig deeper into “{title2}”.':
     '「{title}」の調査で、「{title2}」をもっと掘り下げて。',
   'In this conversation': '参加者',
-  Inbox: '受信トレイ',
   'Indian rupee': 'インドルピー',
   'Inline code': 'インラインコード',
   'Inline equation': 'インライン数式',
@@ -1340,7 +1336,7 @@ export const ja: Words = {
   "It isn't there any more": 'もうありません',
   "It isn't there, or you may not see it.": '資料がないか、アクセスできません。',
   'It needs a login': 'ログインが必要です',
-  'It needs your approval in the inbox.': '受信トレイで承認が必要です。',
+  'It needs your approval under “Today”.': '「今日」で承認してください。',
   'It ran': '実行しました',
   'It took too long.': '時間切れです。',
   "It was already moved, or you can't open it.": 'すでに移動したか、アクセスできない項目です。',
@@ -1464,9 +1460,9 @@ export const ja: Words = {
   'look eyes': '確認 eyes',
   'Look for places again': 'つながる場所を読み込み直す',
   'Look for the login request on the chosen device.': '指定した端末で認証の依頼を確認してください。',
-  'Look in the inbox · {label}': '受信トレイで確認してください · {label}',
   'Look over the draft. You can change the name, the way of speaking and the moods, or save it as a new character.':
     '下書きを確認してください。名前、話し方、感情設定を直すか、新しいキャラクターとして保存できます。',
+  'Look under “Today” · {label}': '「今日」を確認してください · {label}',
   Looking: '見ています',
   'Looking around': '探して見る',
   'Looking at Google Drive': 'Google ドライブを確認',
@@ -1504,7 +1500,7 @@ export const ja: Words = {
   'Making it': '作っているところ',
   'Manage cycles, modules and labels': 'サイクル、モジュール、ラベルの管理',
   'Manage items': '項目の管理',
-  Map: '地図',
+  'Manage labels': 'ラベルの管理',
   'Mark as duplicate': '重複にする',
   'Mark as read': '既読にする',
   'Mark session done': 'セッションを完了',
@@ -1888,10 +1884,9 @@ export const ja: Words = {
   'Plain text': 'プレーンテキスト',
   'Playback finished.': '再生が終わりました。',
   'Playing · {caption}': '再生中 · {caption}',
+  'Please check': '確認してください',
   'Please choose the folder again.': 'フォルダーを選び直してください。',
   'Please go on': '続けて',
-  'Please review {note}.': '{note}をレビューして。',
-  'Please review this thread.': 'このスレッドをレビューして。',
   'Please take on issue {issueKey}': '課題{issueKey}をお願い',
   'Please try again in a moment.': 'しばらくしてからもう一度お試しください。',
   'Point the camera at the QR code': 'カメラでQRコードを読み取る',
@@ -1913,7 +1908,6 @@ export const ja: Words = {
   'Preview of {displayName}': '{displayName}のプレビュー',
   'Preview settings': 'プレビューの設定',
   Previous: '前へ',
-  'Previous document': '前の文書へ',
   'Previous issue': '前の課題',
   'Previous month': '前の月',
   'Previous week': '前の週',
@@ -1984,7 +1978,6 @@ export const ja: Words = {
   Reading: '読む',
   Ready: '準備完了',
   'Ready to talk': '準備できました',
-  Recent: '最近',
   'Recent documents': '最近の文書',
   'Recent Drive documents': '最近のDriveの文書',
   Reconnect: '再接続',
@@ -2207,6 +2200,7 @@ export const ja: Words = {
   Sessions: 'セッション',
   'Sessions waiting for an answer': '返事を待っているセッション',
   'Set a time': '時刻を設定',
+  'Set it up': '設定する',
   'set§task': '設定しました',
   'Setting a time': '時刻を設定',
   'Setting it up': '構成する',
@@ -2349,6 +2343,7 @@ export const ja: Words = {
   'Tailscale on this PC is off or not logged in.': 'このPCのTailscaleがオフか、ログインしていません。',
   'Take control': '操作を引き受ける',
   'Take off the canvas': 'キャンバスから片づける',
+  'Take on what this thread asks for.': 'このスレッドで頼まれていることを引き受けて。',
   'Take out as a document': '文書として取り出す',
   'Take out of the archive': '保管を解除',
   'Take out of the folder': 'フォルダーから外す',
@@ -2587,7 +2582,6 @@ export const ja: Words = {
   'This is the first frame.': '最初のフレームです。',
   'This is the last frame.': '最後のフレームです。',
   "This isn't a link.": 'リンクではありません。',
-  'this issue': 'この課題',
   'This issue key is taken. Leave it empty and one is made for you.':
     '使用中の課題キーです。空にすると自動で作ります。',
   "This link can't be opened. Check the workspace and your access.":
@@ -2763,7 +2757,7 @@ export const ja: Words = {
   Vertical: '縦型',
   view: 'ビュー',
   View: 'ビュー',
-  'View as board, calendar or table': 'ボード、カレンダー、表で見る',
+  'View as a board': 'ボードで見る',
   'View here': 'ここで見る',
   'View name': 'ビュー名',
   'View settings': 'ビューの設定',
@@ -2826,7 +2820,6 @@ export const ja: Words = {
     '入力はこのウィンドウにだけ残ります。保存できたか確認してください。',
   'What you write goes to the connected agent. Nothing changes until you save.':
     '書いた内容はつないだエージェントに送られます。保存するまで何も変わりません。',
-  'When something needs your OK, it shows up here.': '許可が必要なことがあると、ここに集まります。',
   'Where it runs': '実行する場所',
   'Where threads open': '新しいスレッドの位置',
   'Where§filter': '条件',

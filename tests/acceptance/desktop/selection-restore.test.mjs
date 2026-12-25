@@ -25,6 +25,8 @@ test('A delayed canvas reply preserves the next Space on the same note', async (
     const sent = await response(root + '/instructions', async () => {
       try {
         await ask.click()
+        await page.keyboard.insertText('확인해 줘')
+        await page.keyboard.press('Enter')
         await expect(chip).toHaveCount(0)
         await whilePending()
       } finally {

@@ -10,6 +10,8 @@ export interface BoardOptions {
   onChange?: (cards: BoardCard[]) => void
   onSelectionPruned?: (cards: BoardCard[]) => void
   onRemove?: (cards: BoardCard[]) => void
+  /** Ctrl+Z on the board or on a card. `again` is Ctrl+Y, or Ctrl+Z with Shift. */
+  onUndo?: (again: boolean) => void
   onOpen?: (card: BoardCard) => void
   onGuide?: (point: { x: number; y: number }) => void
   /** A page, issue, channel or file inside the record of one request. */

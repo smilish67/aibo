@@ -217,6 +217,7 @@ export const ko: Words = {
   'Agent for work': '작업 에이전트',
   Agents: '에이전트',
   Aibo: '아이보',
+  "Aibo can't hear on this PC yet.": '이 PC에서는 아직 말을 알아듣지 못해요.',
   'Aibo does it by itself at that time, and speaks up only when there is something to say.':
     '정해 둔 시간에 알아서 하고, 알릴 것이 있을 때만 말해요.',
   'Aibo is opening': '아이보를 여는 중이에요',
@@ -273,6 +274,7 @@ export const ko: Words = {
   'Another program is using these files. Close it and try again.':
     '다른 프로그램이 이 파일들을 쓰고 있어요. 그 프로그램을 닫고 다시 해 주세요.',
   'Another title': '다른 제목',
+  Answer: '답하기',
   'Answer differently': '다르게 답하기',
   'Any time': '전체 기간',
   Approve: '승인',
@@ -648,8 +650,8 @@ export const ko: Words = {
   'Connect the Google account again, or ask the owner of the document for access.':
     'Google 계정을 다시 연결하거나 문서 소유자에게 열람 권한을 요청하세요.',
   'Connect to another computer': '다른 컴퓨터에 접속하기',
-  'Connect your Google account again in the inbox, or check your access to the document.':
-    '받은 편지함에서 Google 계정을 다시 연결하거나 문서 접근 권한을 확인하세요.',
+  'Connect your Google account again under “Today”, or check your access to the document.':
+    "'오늘'에서 Google 계정을 다시 연결하거나 문서 권한을 확인해 주세요.",
   'Connect your Google account again.': 'Google 계정을 다시 연결하세요.',
   'Connect your Google account to see your events and recent documents.':
     'Google 계정을 연결해 일정과 최근 문서를 확인하세요.',
@@ -667,7 +669,6 @@ export const ko: Words = {
   'Content of the canvas': '캔버스 내용',
   Contents: '목차',
   'Continue here': '이어서 열기',
-  'Continue writing': '이어서 쓰기',
   'Continue?': '계속할까요?',
   'Conversation preferences': '대화 환경설정',
   Conversations: '대화',
@@ -1027,7 +1028,6 @@ export const ko: Words = {
   Enter: '엔터',
   'Enter a file name.': '파일 이름을 입력하세요.',
   'Enter a title.': '제목을 입력하세요.',
-  'Enter the code in the inbox.': '인증번호는 받은 편지함에서 입력하세요.',
   'Enter the code on the card under “Today”.': '인증번호는 ‘오늘’의 카드에 넣어 주세요.',
   'Enter the full http or https address of another site.':
     '다른 사이트의 전체 http 또는 https 주소를 입력하세요.',
@@ -1164,8 +1164,6 @@ export const ko: Words = {
   'Go ahead': '진행하기',
   'Go back': '뒤로 가기',
   'Go forward': '앞으로 가기',
-  'Go over the selected material together and sum up what matters.':
-    '선택한 자료를 함께 검토하고 핵심 내용을 정리해 줘.',
   'Go to': '바로 가기',
   'Go to {names}': '{names}로 이동',
   'Go to the dates of {issueKey}': '{issueKey} 일정으로 이동',
@@ -1243,7 +1241,6 @@ export const ko: Words = {
   'How the document is shown': '문서 표시',
   'How to install': '설치 방법',
   'How to preview': '미리보기 방식',
-  'How to view the canvas': '캔버스 보는 방법',
   'HTTPS certificates have to be turned on in the Tailscale settings.':
     'Tailscale 설정에서 HTTPS 인증서를 켜야 해요.',
   hundred: '백점 hundred',
@@ -1273,7 +1270,6 @@ export const ko: Words = {
   'In the research “{title}”, dig deeper into “{title2}”.':
     '“{title}” 조사에서 “{title2}” 쪽을 더 파고들어 줘.',
   'In this conversation': '참여자',
-  Inbox: '받은 편지함',
   'Indian rupee': '인도 루피',
   'Inline code': '인라인 코드',
   'Inline equation': '인라인 수식',
@@ -1332,7 +1328,7 @@ export const ko: Words = {
   "It isn't there any more": '지금은 없어요',
   "It isn't there, or you may not see it.": '자료가 없거나 접근할 수 없어요.',
   'It needs a login': '로그인이 필요해요',
-  'It needs your approval in the inbox.': '받은 편지함에서 승인이 필요해요.',
+  'It needs your approval under “Today”.': "'오늘'에서 승인해 주세요.",
   'It ran': '실행했어요',
   'It took too long.': '시간이 지났어요.',
   "It was already moved, or you can't open it.": '이미 이동했거나 접근할 수 없는 항목이에요.',
@@ -1456,9 +1452,9 @@ export const ko: Words = {
   'look eyes': '확인 eyes',
   'Look for places again': '연결 위치 다시 불러오기',
   'Look for the login request on the chosen device.': '지정한 기기에서 인증 요청을 확인하세요.',
-  'Look in the inbox · {label}': '받은 편지함에서 확인하세요 · {label}',
   'Look over the draft. You can change the name, the way of speaking and the moods, or save it as a new character.':
     '초안을 검토하세요. 이름과 말투, 감정 설정을 고치거나 새 캐릭터로 저장할 수 있어요.',
+  'Look under “Today” · {label}': "'오늘'을 확인해 주세요 · {label}",
   Looking: '보고 있어요',
   'Looking around': '찾아보기',
   'Looking at Google Drive': '구글 드라이브 보기',
@@ -1495,7 +1491,7 @@ export const ko: Words = {
   'Making it': '만드는 중',
   'Manage cycles, modules and labels': '사이클, 모듈, 라벨 관리',
   'Manage items': '항목 관리',
-  Map: '지도',
+  'Manage labels': '라벨 관리',
   'Mark as duplicate': '중복 지정',
   'Mark as read': '읽음 처리',
   'Mark session done': '세션 완료',
@@ -1877,10 +1873,9 @@ export const ko: Words = {
   'Plain text': '일반 텍스트',
   'Playback finished.': '재생이 끝났어요.',
   'Playing · {caption}': '재생 중 · {caption}',
+  'Please check': '확인해 주세요',
   'Please choose the folder again.': '폴더를 다시 선택해 주세요.',
   'Please go on': '이어서 해 줘',
-  'Please review {note}.': '{note} 이슈를 검토해 줘.',
-  'Please review this thread.': '이 스레드를 검토해 줘.',
   'Please take on issue {issueKey}': '{issueKey} 이슈를 맡아 줘',
   'Please try again in a moment.': '잠시 후 다시 시도하세요.',
   'Point the camera at the QR code': '카메라로 QR 비추기',
@@ -1902,7 +1897,6 @@ export const ko: Words = {
   'Preview of {displayName}': '{displayName} 미리보기',
   'Preview settings': '미리보기 설정',
   Previous: '이전',
-  'Previous document': '직전 문서로',
   'Previous issue': '이전 이슈',
   'Previous month': '이전 달',
   'Previous week': '이전 주',
@@ -1972,7 +1966,6 @@ export const ko: Words = {
   Reading: '읽기',
   Ready: '준비됨',
   'Ready to talk': '준비됐어요',
-  Recent: '최근',
   'Recent documents': '최근 문서',
   'Recent Drive documents': '최근 Drive 문서',
   Reconnect: '다시 연결',
@@ -2194,6 +2187,7 @@ export const ko: Words = {
   Sessions: '세션',
   'Sessions waiting for an answer': '답을 기다리는 세션',
   'Set a time': '시간 정하기',
+  'Set it up': '설정하기',
   'set§task': '정해 뒀어요',
   'Setting a time': '시간 정하기',
   'Setting it up': '구성하기',
@@ -2336,6 +2330,7 @@ export const ko: Words = {
     '이 PC의 Tailscale이 꺼져 있거나 로그인되어 있지 않아요.',
   'Take control': '제어권 인수',
   'Take off the canvas': '캔버스에서 치우기',
+  'Take on what this thread asks for.': '이 스레드에서 부탁한 일을 맡아 줘.',
   'Take out as a document': '문서로 꺼내기',
   'Take out of the archive': '보관 해제',
   'Take out of the folder': '분류 해제',
@@ -2568,7 +2563,6 @@ export const ko: Words = {
   'This is the first frame.': '첫 프레임이에요.',
   'This is the last frame.': '마지막 프레임이에요.',
   "This isn't a link.": '링크 주소가 아니에요.',
-  'this issue': '이',
   'This issue key is taken. Leave it empty and one is made for you.':
     '이미 사용 중인 이슈 키예요. 키를 비우면 자동으로 생성해요.',
   "This link can't be opened. Check the workspace and your access.":
@@ -2741,7 +2735,7 @@ export const ko: Words = {
   Vertical: '세로형',
   view: '뷰',
   View: '뷰',
-  'View as board, calendar or table': '보드, 달력, 표로 보기',
+  'View as a board': '보드로 보기',
   'View here': '여기서 보기',
   'View name': '보기 이름',
   'View settings': '보기 설정',
@@ -2803,7 +2797,6 @@ export const ko: Words = {
     '이 창에서만 입력을 보존해요. 저장 결과를 확인하세요.',
   'What you write goes to the connected agent. Nothing changes until you save.':
     '적은 내용이 연결된 에이전트로 가요. 저장하기 전에는 아무것도 바뀌지 않아요.',
-  'When something needs your OK, it shows up here.': '허락이 필요한 일이 생기면 여기에 모여요.',
   'Where it runs': '실행 위치',
   'Where threads open': '새 스레드 위치',
   'Where§filter': '조건',

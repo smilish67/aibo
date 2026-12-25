@@ -76,7 +76,7 @@
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/brand/phone.webp">
-  <img src="docs/brand/phone.wide.webp" width="100%" alt="아이폰 화면 네 개. 오늘 확인할 것, 자막으로 말하는 캐릭터, 이슈 목록, 프로젝트 지도.">
+  <img src="docs/brand/phone.wide.webp" width="100%" alt="아이폰 화면 세 개. 오늘 확인할 것, 자막으로 말하는 캐릭터, 이슈 목록.">
 </picture>
 
 ## 시작하기

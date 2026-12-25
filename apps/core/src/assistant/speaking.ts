@@ -37,7 +37,7 @@ async function place(ctx: Context, a: Actor) {
     .digest('hex')
   const dir = join(resolve(ctx.dataRoot), 'speaking')
   await mkdir(dir, { recursive: true, mode: 0o700 })
-  return { scope, path: join(dir, scope + '.json'), handle, own: row && born[row.handle] }
+  return { scope, path: join(dir, scope + '.json'), own: row && born[row.handle] }
 }
 export async function speaking(ctx: Context, a: Actor): Promise<Speaking> {
   const { scope, path, own } = await place(ctx, a)
@@ -65,8 +65,7 @@ export function installSpeaking(ctx: Context) {
       const a = await ctx.security.actor(req, workspaceId, true)
       if (a.role === 'guest') fail(403, 'forbidden')
       if (req.method === 'PUT') await speakLike(ctx, a, Speaking.parse(req.body))
-      const { handle } = await place(ctx, a)
-      return { ...(await speaking(ctx, a)), character: handle }
+      return speaking(ctx, a)
     }
   })
 }

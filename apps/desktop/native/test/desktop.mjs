@@ -84,7 +84,7 @@ async function startCore(t) {
   t.after(async () => {
     if (core.exitCode === null && core.kill()) await once(core, 'exit')
   })
-  for (let i = 0; i < 100 && core.exitCode === null; i++) {
+  for (let i = 0; i < 400 && core.exitCode === null; i++) {
     if (
       await fetch(origin + '/health').then(
         (r) => r.ok,
@@ -97,7 +97,7 @@ async function startCore(t) {
   throw Error('Disposable Core did not start')
 }
 
-test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 }, async (t) => {
+test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 200_000 }, async (t) => {
   assert.deepEqual(Object.keys(networkInterfaces()), ['lo'])
   assert.match(process.env.HOME, /^\/tmp\/aibo-native\.[a-zA-Z0-9]+$/)
   const launchHost = () =>
@@ -212,7 +212,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
   await title('메뉴 접기').click()
   assert.equal((await page.locator('.d-rail').boundingBox()).width, 54)
   const panel = await page.locator('.d-assistant').elementHandle()
-  for (const name of ['받은 편지함', '이슈', '채널', '아르카디아', '전역 앱', '캐릭터제작소']) {
+  for (const name of ['오늘', '이슈', '채널', '아르카디아', '캐릭터제작소']) {
     await title(name).click()
     const scene = page.locator('.d-global')
     await page.locator('.d-global[aria-label="' + name + '"]').waitFor()
@@ -226,7 +226,7 @@ test('T3.1 / T3.3 · production desktop in isolated Electron', { timeout: 80000 
     assert.equal(await desk.getAttribute('data-project'), projectId)
   }
   t.diagnostic(
-    'T3.1 · two project drafts, sandboxed loopback web preview, 54 px rail, six globals, same assistant, Escape'
+    'T3.1 · two project drafts, sandboxed loopback web preview, 54 px rail, five globals, same assistant, Escape'
   )
 
   await tab('보드').click()

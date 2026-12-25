@@ -7,7 +7,7 @@ metadata:
 
 # Handing work over
 
-You stay with the user. The sessions do the work, each in a place of its own. You alone bring it together, and you answer for the result.
+The sessions do the work, each in a place of its own. You alone bring it together, and you answer for the result.
 
 ## Before you hand over
 
@@ -50,4 +50,4 @@ Say what, not how, unless the how was decided.
 - Then `bring_in`, one after the other. When the project has changed in the same places meanwhile, the session that comes later settles it in its own copy.
 - What came in from several sides has never run together. Run the tests in the project before you say that it works. What you add there yourself to finish it, you commit as well.
 - An attempt that failed is a result, too. Say what did not work and what you would try next.
-- Bring the issue up to date, start what was waiting for it, and tell the user in one or two sentences what is different for them now.
+- Set the issue to `check` with a comment on what came out and how it was proved, start what was waiting for it, and tell the user in one or two sentences what is different for them now.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, Pencil, Plus, Search } from 'lucide-react'
 import { Along, post, projectPath, type ShellProps } from '@aibo/client'
 import type { Issue as IssueData } from '@aibo/protocol'
-import { levels, useReportMarkdown } from '@aibo/work-ui'
+import { levels, stepOf, useReportMarkdown, type Step } from '@aibo/work-ui'
 import { tr } from '@aibo/words'
 import { due, Quiet, since, updated, useHost, useRead } from './host'
 import { AtWork } from './work'
@@ -22,7 +22,8 @@ const priorities = {
   none: tr('No priority')
 } as const
 const rank = Object.keys(priorities)
-const groups: [Group, string][] = [
+const groups: [Step, string][] = [
+  ['check', tr('Please check')],
   ['started', tr('In progress')],
   ['unstarted', tr('To do')],
   ['backlog', tr('Backlog')],
@@ -220,7 +221,10 @@ export function Issues() {
       <Quiet read={read} empty={mine && !mine.length && tr('No issues yet')}>
         {groups.map(([group, name]) => {
           const rows = found
-            ?.filter((i) => data.states.get(i.stateId)?.stateGroup === group)
+            ?.filter((i) => {
+              const state = data.states.get(i.stateId)
+              return state && stepOf(state) === group
+            })
             .sort(
               (a, b) =>
                 (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9') ||
@@ -229,7 +233,11 @@ export function Issues() {
             )
           if (!rows?.length) return null
           return (
-            <details key={group} className="group" open={!over(group) || !!words.length}>
+            <details
+              key={group}
+              className="group"
+              open={(group !== 'completed' && group !== 'cancelled') || !!words.length}
+            >
               <summary>
                 <h2>{name}</h2>
                 <small>{rows.length}</small>
@@ -247,7 +255,7 @@ export function Issues() {
       </Quiet>
       {!!mine?.length && (
         <button className="more" onClick={() => push({ at: 'all-issues' })}>
-          {tr('View as board, calendar or table')}
+          {tr('View as a board')}
         </button>
       )}
     </div>

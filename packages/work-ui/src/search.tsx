@@ -1,10 +1,10 @@
 import { useEffect, useState, useRef } from 'react'
-import { Search, Hash, CircleDot } from 'lucide-react'
+import { Search, Hash, CircleDot, LayoutGrid } from 'lucide-react'
 import { tr } from '@aibo/words'
 import { type Props, root, useWork, useData, Empty } from './shared.tsx'
 type Hit = {
   id: string
-  kind: 'issue' | 'thread'
+  kind: 'issue' | 'board' | 'thread'
   title: string
   summary: string
   issueKey?: string
@@ -76,7 +76,7 @@ export function SearchView(p: Props & { query?: string }) {
               key={hit.kind + hit.id}
               onClick={() => p.onOpen?.(hit.kind, hit.id, hit.projectId ?? undefined)}
             >
-              {hit.kind === 'issue' ? <CircleDot /> : <Hash />}
+              {hit.kind === 'issue' ? <CircleDot /> : hit.kind === 'board' ? <LayoutGrid /> : <Hash />}
               <span>
                 {hit.issueKey} {hit.title}
                 <small>{hit.summary}</small>

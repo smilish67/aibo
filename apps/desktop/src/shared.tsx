@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { Part, RequestError, type ShellProps } from '@aibo/client'
+import { Part, RequestError, type Region, type ShellProps } from '@aibo/client'
 import type {
   AssistantLink,
   AssistantSubject,
@@ -24,14 +24,17 @@ export const localReview =
 
 export const labels = {
   search: tr('Search everything'),
-  inbox: tr('Inbox'),
+  /** Everything of today: what waits for the person, and what is set for a time. */
+  inbox: tr('Today'),
   issues: tr('Issues'),
   channels: tr('Channels'),
   arcadia: tr('Arcadia'),
-  apps: tr('Apps'),
+  apps: tr('Today'),
   studio: tr('Character studio')
 }
 export type Section = keyof typeof labels
+/** What waits for the person and what is set for a time stand in one place on the PC. */
+export const standsAt = (section: Section): Section => (section === 'inbox' ? 'apps' : section)
 export type Route = {
   section: Section
   id?: string
@@ -71,7 +74,7 @@ export type Host = ShellProps & {
     p: string,
     type: 'material' | 'live_ref',
     payload: BoardCard['payload'],
-    at?: Partial<Pick<BoardCard, 'x' | 'y' | 'width' | 'height'>>
+    at?: Partial<Pick<BoardCard, 'x' | 'y' | 'width' | 'height'>> & { near?: Region }
   ) => Promise<BoardCard>
   focus: (p: string, id?: string, areaId?: string) => void
   ask: (p: string, text: string, ids?: string[], attempt?: Attempt) => Promise<boolean>
@@ -105,7 +108,7 @@ export function failure(e: unknown) {
       cannot_queue: tr("Can't keep it in the offline queue."),
       google_not_configured: tr('The server needs to be set up for Google.'),
       google_reauth: tr('Connect your Google account again.'),
-      approval_required: tr('It needs your approval in the inbox.'),
+      approval_required: tr('It needs your approval under “Today”.'),
       invalid_approval: tr('The approval was declined or has expired.'),
       stale_card: tr('There were other changes, so the latest board was loaded. Please try again.'),
       stale_document: tr('The document changed. Look at the latest version and try again.'),

@@ -1,3 +1,4 @@
+import { tr } from '@aibo/words'
 import { z } from 'zod'
 import { memoryOf } from '../../arcadia/vault.ts'
 import type { Skill } from '../skills.ts'
@@ -32,6 +33,9 @@ export async function lesson(
   ].join('\n\n')
 }
 
+/** Where a page tells the way around the app, [[Inbox]] stands for what the screen of the user says. */
+export const named = (page: string) => page.replace(/\[\[(.+?)\]\]/g, (_, name) => `“${tr(name)}”`)
+
 /** Know-how, read when the work calls for it. */
 export const skillTools = (shared: Shared, skills: Map<string, Skill>, definitions: Definitions) => ({
   read_skill: tool({
@@ -51,7 +55,7 @@ export const skillTools = (shared: Shared, skills: Map<string, Skill>, definitio
         return { status: 'result', text: await lesson(shared, run, skill, definitions, true) }
       const text = skill.references[reference.replace(/^references\/|\.md$/g, '')]
       return text
-        ? { status: 'result', text }
+        ? { status: 'result', text: named(text) }
         : refused('It has these parts: ' + (Object.keys(skill.references).join(', ') || 'none'))
     }
   })

@@ -17,7 +17,7 @@ import { memoryOf } from '../arcadia/vault.ts'
 import type { Actor, Context } from '../contract.ts'
 import { getArea } from '../desk/areas.ts'
 import { citeSources, createDocument, mapsOf } from '../desk/documents.ts'
-import { viewsOf } from '../desk/views.ts'
+import { enteredIn, viewsOf } from '../desk/views.ts'
 import { activeCharacter, engineFor } from '../agents/aibo.ts'
 import { addresses } from '../agents/lines.ts'
 import {
@@ -50,7 +50,7 @@ import { rules, writing } from './rules.ts'
 import { sessionNews, sessionsNow } from './session-tools.ts'
 import { skillIndex, type Skill } from './skills.ts'
 import { speaking } from './speaking.ts'
-import { heardOut, readable, speakingRules, speech, type Line } from './speech.ts'
+import { forReading, heardOut, readable, speakingRules, speech, type Line } from './speech.ts'
 import { calledOff, stopped } from './stop.ts'
 import { openDocuments } from './tools/documents.ts'
 import { laidOut } from './tools/look.ts'
@@ -90,8 +90,6 @@ const signed = /<by>([^<]*)<\/by>\s*$/
 const promising = (text: string) => /(?:…|\.{3})[\s"'”’)\]⟧]*$/.test(text)
 /** Dots alone are its way of saying nothing. */
 const worded = (text: string) => /[\p{L}\p{N}]/u.test(text)
-/** Laid out to be read, not to be heard. */
-const forReading = (text: string) => /^\s*(?:#{1,4} |\x60{3}|\|.*\|.*\|)/mu.test(text)
 
 /** Where a request works. A project without a folder still gets a private one. */
 async function workFolder(ctx: Context, a: Actor, p: string) {
@@ -145,6 +143,18 @@ function leftOff({ input, touched }: Running) {
 /** An agent takes 256 KB at once. This is what the app gives it at most, in bytes. */
 const most = 200_000
 /** As many texts as there is room for. A short one stays whole, and the long ones share the rest. */
+/** What somebody entered in a view, in passing. All of it stands in the view. */
+function glimpse(entered?: string): unknown {
+  if (!entered) return
+  const clean = scrub(entered)
+  if (clean.length > 600) return clean.slice(0, 600) + '… (more in the view)'
+  try {
+    return JSON.parse(clean)
+  } catch {
+    // Where a secret was taken out it is a text.
+    return clean
+  }
+}
 function fitted(parts: string[], room: number) {
   const byLength = parts
     .map((text, i) => ({ i, bytes: Buffer.from(text) }))
@@ -253,7 +263,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
         who?.persona_prompt
           ? scrub(who.persona_prompt)
           : 'You are calm, warm and to the point. You always speak politely, also to somebody who speaks casually.',
-        !called && speakingRules(voice.language, language(), role === 'make'),
+        role !== 'alone' && speakingRules(voice.language, language(), role === 'make'),
         ...rules(skillIndex(skills), {
           role,
           own: ways[engine.agent].own,
@@ -285,6 +295,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       told: false,
       seen: new Set(),
       read: new Map(),
+      entered: new Map(),
       // It begins anew, and what the one before was not told yet still counts.
       unsent: cut && !cut.input.news ? { text: leftOff(cut), files: [] } : existing?.unsent,
       undone: existing?.undone ?? [],
@@ -304,7 +315,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
       // Whoever waits for it goes on once it stands among the others.
       queueMicrotask(over)
       if (ready) {
-        const { known, minded, glance, seen, read, pages } = talk
+        const { known, minded, glance, seen, read, entered, pages } = talk
         Object.assign(entry, {
           told: true,
           known: new Map(known),
@@ -312,6 +323,7 @@ export function live(ctx: Context, know: Map<string, Skill>) {
           glance: new Map(glance),
           seen: new Set(seen),
           read: new Map(read),
+          entered: new Map(entered),
           pages: [...pages]
         })
       } else entry.session = createAgentSession({ ...engine, folder: place.folder, ...own })
@@ -749,9 +761,17 @@ ${fresh.map(([, text]) => text).join('\n')}`)
     const pages = await onHand?.now(a, p)
     const past = apart?.task ? [] : undo.list(a, besides(input))
     const chosen = new Set(input.blockIds)
-    const views = (p ? await viewsOf(ctx, a, p) : [])
-      .map((v) => (chosen.has(v.id) ? { ...v, selected: true } : v))
-      .slice(0, 12)
+    const drawn = (p ? await viewsOf(ctx, a, p) : []).slice(0, 12)
+    const entered = await enteredIn(
+      ctx,
+      drawn.map((v) => v.id),
+      entry.entered
+    )
+    const views = drawn.map((v) => ({
+      ...v,
+      selected: chosen.has(v.id) || undefined,
+      entered: glimpse(entered.get(v.id))
+    }))
     parts.push(
       `Now: ${JSON.stringify({
         now: [
@@ -974,7 +994,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
         spokenIn = spoken
         run.shown = language()
         voice = speech(spoken, run.shown, say)
-        const how = apart?.called ? [] : [speakingRules(spoken, run.shown, !!making)]
+        const how = apart && !making ? [] : [speakingRules(spoken, run.shown, !!making)]
         return ['From here on:', ...how, ...writing()].join('\n')
       },
       segment(tool) {
@@ -1246,7 +1266,7 @@ ${fresh.map(([, text]) => text).join('\n')}`)
     /** `cut`: the person went on talking, and the next answer is for these words as well. */
     async function close(state: 'done' | 'stopped' | 'cut'): Promise<LiveOutcome> {
       // To somebody who was not there only the end of it matters.
-      const text = scrub(readable(apart ? words || latest : whole))
+      const text = scrub(readable(apart ? words || latest : whole, [spokenIn, run.shown]))
       for (const url of addresses(whole)) work.page(url)
       const found = await linksOf(run, text)
       if (!text && state === 'done' && !apart)

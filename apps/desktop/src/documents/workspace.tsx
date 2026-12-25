@@ -723,11 +723,6 @@ export function Documents({
               {board && homeButton}
               {board && library}
               {board && make}
-              {selection && board && selection.id !== homePage?.id && (
-                <button title={tr('Previous document')} onClick={() => suspend(false)}>
-                  {tr('Continue writing')}
-                </button>
-              )}
             </>,
             board
           )}

@@ -85,7 +85,7 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   // The quick list of the phone leads to the whole board, and to a new issue right away.
   const whole = async (page) => {
     await page.getByRole('button', { name: '이슈', exact: true }).tap()
-    await page.getByRole('button', { name: '보드, 달력, 표로 보기', exact: true }).tap()
+    await page.getByRole('button', { name: '보드로 보기', exact: true }).tap()
   }
   await page.goto(origin + '/mobile/')
   await button('이슈').tap()
@@ -94,7 +94,7 @@ test('Plane · touch controls in the compact mobile work screen', async (t) => {
   await shot('mobile-create')
   await button('만들기').tap()
   await button('뒤로').tap()
-  await button('보드, 달력, 표로 보기').tap()
+  await button('보드로 보기').tap()
   await page.locator('.aw-kanban').waitFor()
   await page.locator('.aw-open').getByText('기록 보관 기간 검토').tap()
   await page.locator('.aw-detail h3').waitFor()

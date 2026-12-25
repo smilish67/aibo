@@ -379,18 +379,20 @@ export function IssueForm({ initial }: { initial: Editor }) {
           >
             <Options items={priorityOptions} />
           </select>
-          <Pop
-            label={tr('Assignees')}
-            trigger={tr('Assignees {note}', { note: data.assigneeIds?.length || '＋' })}
-          >
-            {() => (
-              <Multi
-                items={c.catalog.people}
-                values={data.assigneeIds ?? []}
-                onChange={(assigneeIds) => set({ assigneeIds })}
-              />
-            )}
-          </Pop>
+          {c.enabled('assignee') && (
+            <Pop
+              label={tr('Assignees')}
+              trigger={tr('Assignees {note}', { note: data.assigneeIds?.length || '＋' })}
+            >
+              {() => (
+                <Multi
+                  items={c.catalog.people}
+                  values={data.assigneeIds ?? []}
+                  onChange={(assigneeIds) => set({ assigneeIds })}
+                />
+              )}
+            </Pop>
+          )}
           {!!library.labels.length && (
             <Pop
               label={tr('Labels')}
@@ -430,7 +432,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
                 {tr("The due date can't be before the start date.")}
               </small>
             )}
-            {!!library.settings.cycles && (
+            {c.used('cycle', [library]) && (
               <label>
                 {tr('Cycle')}
                 <select
@@ -442,7 +444,7 @@ export function IssueForm({ initial }: { initial: Editor }) {
                 </select>
               </label>
             )}
-            {!!library.settings.modules && (
+            {c.used('module', [library]) && (
               <label>
                 {tr('Module')}
                 <select

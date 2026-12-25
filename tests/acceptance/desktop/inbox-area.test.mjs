@@ -83,7 +83,7 @@ async function inbox(t, main = false) {
   const draft = active.getByLabel('웹 주소', { exact: true })
   await draft.fill('작성 중인 주소')
   const original = await f.api(f.project + '/tabs')
-  const nav = page.getByTestId('nav-inbox')
+  const nav = page.getByTestId('nav-apps')
   await submitted(page, f.path, () => nav.click(), 'GET')
   const stage = page.locator('.d-global')
   const link = button(stage, '기록실 · 세션 보기')

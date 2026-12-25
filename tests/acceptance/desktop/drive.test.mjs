@@ -96,7 +96,7 @@ test('T1.3 · hosted inbox follows the agenda clock and discards obsolete Google
   await link()
   await page.keyboard.press('Escape')
   await tab('보드').waitFor()
-  await title('받은 편지함').click()
+  await title('오늘').click()
   const row = (name) => view.locator('.d-card').filter({ hasText: name })
   await row('첫 계정 회의').waitFor()
   assert.equal(await row('첫 계정 휴가').locator('small').innerText(), label(first) + ' 종일')
@@ -118,7 +118,7 @@ test('T1.3 · hosted inbox follows the agenda clock and discards obsolete Google
   await row('첫 계정 문서').waitFor()
   assert.doesNotMatch(await view.innerText(), /늦게 도착한 일정|첫 계정 회의/)
   mode = 'failed'
-  await button('오늘').click()
+  await page.getByRole('group', { name: '일정 기간' }).getByRole('button', { name: '오늘' }).click()
   await button('다시 시도').waitFor()
   assert.doesNotMatch(await view.innerText(), /첫 계정 휴가/)
   mode = 'normal'
@@ -153,7 +153,7 @@ test('T1.3 · hosted inbox follows the agenda clock and discards obsolete Google
   // A revoked grant can leave a reconnect link in the shell. If a different
   // Aibo login is detected next, neither the link nor a sibling read can remain.
   mode = 'revoked'
-  await button('오늘').click()
+  await page.getByRole('group', { name: '일정 기간' }).getByRole('button', { name: '오늘' }).click()
   await banner.waitFor()
   await page.route('**/api/google/agenda?*', (route) =>
     route.continue({ headers: { ...route.request().headers(), 'x-aibo-device': randomUUID() } })
@@ -165,7 +165,7 @@ test('T1.3 · hosted inbox follows the agenda clock and discards obsolete Google
   assert.doesNotMatch(await view.innerText(), /새 계정/)
   await page.keyboard.press('Escape')
   await tab('보드').waitFor()
-  await title('받은 편지함').click()
+  await title('오늘').click()
   await view.getByText(/로그인 상태가 변경/).waitFor()
   const reloaded = page.waitForEvent('load')
   await view.getByRole('button', { name: '페이지 새로고침', exact: true }).press('Enter')
@@ -225,7 +225,7 @@ test('T1.3/T3.2 · pin, move and refresh an older Drive reference, then lose acc
   )
   assert.equal(linked.status(), 302)
   assert.equal(linked.headers().location, '/')
-  await title('받은 편지함').click()
+  await title('오늘').click()
   await button('보드에 참조').waitFor()
   recent = false
   const [pin, changed] = await Promise.all([
@@ -266,9 +266,7 @@ test('T1.3/T3.2 · pin, move and refresh an older Drive reference, then lose acc
   await node.getByText('Google Drive 문서', { exact: true }).waitFor()
   assert.doesNotMatch(await node.innerText(), /검토|archive_1|docs\.google|26.*12.*17/)
   await node.click()
-  await page
-    .getByText('받은 편지함에서 Google 계정을 다시 연결하거나 문서 접근 권한을 확인하세요.')
-    .waitFor()
+  await page.getByText("'오늘'에서 Google 계정을 다시 연결하거나 문서 권한을 확인해 주세요.").waitFor()
   assert.equal(await page.getByRole('tab').count(), 1)
   status = 401
   await refresh()

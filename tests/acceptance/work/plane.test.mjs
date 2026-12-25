@@ -6,16 +6,17 @@ import { expect } from 'playwright/test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
-import { desktop } from '../desktop/fixture.mjs'
+import { colleague, desktop } from '../desktop/fixture.mjs'
 import { openProduct } from '../../e2e/fixture.ts'
 
 const screenshot = async (page, name) => {
   if (process.env.PLANE_SHOTS)
     await page.screenshot({ path: process.env.PLANE_SHOTS + '/' + name + '.png' })
 }
-async function setup(t) {
+async function setup(t, { alone = false } = {}) {
   const host = await desktop(t)
   const { page, root, ws, api } = host
+  if (!alone) await colleague(host)
   const open = async () => {
     await page.getByTitle('이슈', { exact: true }).click()
     await page.locator('.plane .pl-top').waitFor()
@@ -543,7 +544,7 @@ test('Plane · authenticated peer sees shared view lock, guest has no edits, rev
     await peer.goto(origin)
     await peer.locator('.d-network.online').waitFor()
     if (role === 'guest')
-      for (const place of ['받은 편지함', '아르카디아', '전역 앱']) {
+      for (const place of ['오늘', '아르카디아']) {
         await peer.getByTitle(place, { exact: true }).click()
         await peer
           .locator('.d-global[aria-label="' + place + '"]')
@@ -937,11 +938,11 @@ test('Plane QA2 · closed filter Escape, quick input focus exit, storage failure
       return save.apply(this, args)
     }
   })
-  await page.getByTitle('받은 편지함', { exact: true }).click()
+  await page.getByTitle('오늘', { exact: true }).click()
   await page.locator('.plane [role=alert]').waitFor()
   assert.equal(await field('빠른 제목').inputValue(), '기기 저장 오류')
   await page.evaluate(() => window.restoreStorage())
-  await page.getByTitle('받은 편지함', { exact: true }).click()
+  await page.getByTitle('오늘', { exact: true }).click()
   await open()
   await button('초안 열기').click()
   await button('기기 저장 오류').waitFor()
@@ -962,7 +963,7 @@ test('Plane QA2 · closed filter Escape, quick input focus exit, storage failure
   await press('Escape')
   // A keyboard-activated rail link dispatches click without pointerdown.
   await quick('클릭 없는 키보드 이동')
-  await page.getByTitle('받은 편지함', { exact: true }).focus()
+  await page.getByTitle('오늘', { exact: true }).focus()
   await press('Enter')
   await page.locator('.plane').waitFor({ state: 'detached' })
   await open()
@@ -1643,4 +1644,66 @@ test('Plane keyboard · two Spaces on one task, delayed writes, focus movement a
   assert(await second.isDisabled())
   assert.equal((await api(url)).descriptionMd, original + '\n\n동료 변경')
   assert.equal(writes, 4)
+})
+
+test('Plane · whoever works alone sees no planning for a team, but keeps what is there', async (t) => {
+  const { page, api, open, button, field, root, create, rows, detail, press } = await setup(t, {
+    alone: true
+  })
+  await create('첫 화면 문구')
+  await open()
+  const layouts = page.locator('.pl-layouts button')
+  await expect(layouts).toHaveCount(2)
+  await expect(button('프로젝트 접수')).toHaveCount(0)
+  await button('표시 설정').click()
+  assert.deepEqual(
+    await field('그룹 기준')
+      .locator('option')
+      .evaluateAll((all) => all.map((one) => one.value)),
+    ['', 'state', 'priority', 'label']
+  )
+  await press('Escape')
+  await rows.click()
+  await expect(detail.locator('.pl-detail-grid')).toBeVisible()
+  for (const word of ['담당자', '사이클', '모듈'])
+    await expect(detail.getByLabel(new RegExp(word))).toHaveCount(0)
+  await button('상세 닫기').click()
+  // Somebody asked Aibo for one, so it is there to be seen.
+  await api(root + '/cycles', { name: '첫 출시' })
+  await page.reload()
+  await page.locator('.d-network.online').waitFor()
+  await open()
+  await rows.click()
+  await expect(detail.getByLabel('DOC-1 사이클')).toBeVisible()
+})
+
+test('Plane · what Aibo has done has a place of its own and is closed by hand', async (t) => {
+  const { page, api, open, button, field, show, root, ws, create, title } = await setup(t, {
+    alone: true
+  })
+  const states = await api(root + '/states')
+  const named = (name) => states.find((state) => state.name === name).id
+  await create('쓰는 중', { stateId: named('진행 중') })
+  const row = await create('결제 문구 고치기', { stateId: named('확인해 주세요') })
+  await open()
+  await show('칸반')
+  const column = page.locator('[data-group=check]')
+  await expect(column.locator('.aw-open')).toHaveText([/결제 문구 고치기/])
+  await expect(page.locator('[data-group=started] .aw-open')).toHaveText([/쓰는 중/])
+  await field('상태 필터').selectOption('check')
+  await expect(page.locator('.aw-open')).toHaveCount(1)
+  // It waits with everything else that waits, and one press is enough.
+  await expect(page.getByTestId('nav-apps').locator('em')).toHaveText('1')
+  await title('오늘').click()
+  const today = page.locator('.d-global:visible')
+  await expect(today).toContainText('결제 문구 고치기')
+  await today.getByRole('button', { name: '완료', exact: true }).click()
+  await expect(today).toContainText('기다리는 일이 없어요')
+  await expect.poll(async () => (await api(ws + '/issues/' + row.id)).stateId).toBe(named('완료'))
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(today).toContainText('결제 문구 고치기')
+  await today.getByRole('button', { name: /결제 문구 고치기/ }).click()
+  await expect(page.locator('.pl-detail')).toBeVisible()
+  await button('DOC-2 완료 상태로 전환').first().click()
+  await expect(page.getByTestId('nav-apps').locator('em')).toHaveCount(0)
 })

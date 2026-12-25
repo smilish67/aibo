@@ -517,22 +517,24 @@ export function App(props: ShellProps & { pc?: boolean }) {
   ) : place === 'work' ? (
     <Work />
   ) : (
-    <Board tall={() => grow(true)} />
+    <Board />
   )
   const sheet = useLeaving(open ? { title, content, key } : undefined, 340)
   const [face, picture] = useState<string>()
   // Whatever stands above the dock keeps clear of it, also while it grows with the words in it.
   const frame = useRef<HTMLDivElement>(null)
   const dock = useRef<HTMLElement>(null)
+  const said = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(() =>
+    const observer = new ResizeObserver(() => {
+      const style = frame.current?.style
       // From the lower edge of the screen up to where the dock ends.
-      frame.current?.style.setProperty(
-        '--dock',
-        frame.current.offsetHeight - dock.current!.offsetTop + 'px'
-      )
-    )
+      style?.setProperty('--dock', frame.current!.offsetHeight - dock.current!.offsetTop + 'px')
+      // A page scrolls on by as much as her words cover, so that nothing stays under them.
+      style?.setProperty('--said', (said.current?.offsetHeight ?? 0) + 'px')
+    })
     observer.observe(dock.current!)
+    observer.observe(said.current!)
     return () => observer.disconnect()
   }, [])
   const blocked = sessions.data?.some((s) => s.state === 'blocked')
@@ -594,6 +596,7 @@ export function App(props: ShellProps & { pc?: boolean }) {
             )}
           </header>
           <Words
+            area={said}
             talk={talk}
             voice={voice}
             requests={reading.requests}

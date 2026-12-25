@@ -71,15 +71,18 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  z-index: 3;
+}
+/* What was said earlier has to be found by who missed it. The others show when somebody comes near. */
+.st-tools button:not(.st-earlier) {
   opacity: 0;
   transition: opacity 0.18s;
-  z-index: 3;
 }
 .st[data-hidden] .st-tools {
   flex-direction: row;
   bottom: 0;
 }
-.st:is(:hover, :focus-within, [data-open], [data-peek], [data-hidden]) .st-tools {
+.st:is(:hover, :focus-within, [data-open], [data-peek], [data-hidden]) .st-tools button {
   opacity: 1;
 }
 .desktop .st-tools button {
@@ -559,7 +562,7 @@
   display: block;
   margin: 8px 0 0;
   padding: 7px 10px;
-  max-height: 88px;
+  max-height: min(260px, 34vh);
   overflow: auto;
   text-align: left;
   border-radius: 9px;
@@ -635,11 +638,12 @@
   min-width: 0;
 }
 .st-sheet {
+  /* Beside Aibo. Above or below there is rarely height enough for all of it. */
   position: absolute;
   z-index: 4;
-  inset: auto 10px calc(var(--figure) + 74px) auto;
+  inset: auto calc(100% + 8px) 14px auto;
   width: 270px;
-  max-height: calc(100vh - 20px);
+  max-height: calc(100vh - 28px);
   overflow: auto;
   border-radius: 18px;
   padding: 14px;
@@ -704,19 +708,16 @@
   animation: st-fade 0.16s;
 }
 .st[data-at='top'] .st-sheet {
-  inset: calc(var(--figure) + 116px) 10px auto auto;
+  inset: 14px calc(100% + 8px) auto auto;
   transform-origin: top right;
 }
 /* Not enough height above or below Aibo: open beside instead. */
 @media (max-height: 760px) and (min-width: 701px) {
-  .st :is(.st-sheet, .st-history),
-  .st[data-at='top'] :is(.st-sheet, .st-history) {
+  .st .st-history,
+  .st[data-at='top'] .st-history {
     position: absolute;
     inset: auto calc(100% + 8px) 14px auto;
     transform-origin: bottom right;
-  }
-  .st .st-history,
-  .st[data-at='top'] .st-history {
     max-height: min(560px, calc(100vh - 66px));
   }
 }
@@ -918,6 +919,9 @@
     opacity: 0.7;
     flex-direction: row;
     inset: 8px 10px auto auto;
+  }
+  .st-tools button:not(.st-earlier) {
+    opacity: 1;
   }
   .st-foot,
   .st[data-at='top'] .st-foot {

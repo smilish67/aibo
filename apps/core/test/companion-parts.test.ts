@@ -36,8 +36,47 @@ test('sentences are spoken as they arrive, without symbols, code or addresses', 
   )
   // A forgotten translation is still heard and shown.
   assert.deepEqual(spoken('ja', ['はい。']), [{ text: 'はい。', original: 'はい。' }])
-  assert.equal(readable('はい。 ⟦네.⟧\nどうぞ。 ⟦여기요.⟧'), '네.\n여기요.')
+  assert.equal(readable('はい。 ⟦네.⟧\nどうぞ。 ⟦여기요.⟧', ['ja', 'ko']), '네.\n여기요.')
   assert.ok(spoken('ko', ['가'.repeat(900)]).every((l) => l.text.length <= 350))
+})
+
+test('what a model tells itself between two sentences is neither heard nor kept', () => {
+  // Word for word what one wrote, up to the names.
+  const slips =
+    'すぐ作りますね。 ⟦바로 만들게요.⟧\n' +
+    '文구も直しました。 — oops, catch Hangul `구`! Fix to `文言`!\n\n' +
+    "Let's write clean pure Japanese + natural Korean subtitles!文言も直しました。 ⟦문구도 고쳤어요.⟧\n" +
+    '`文言も直しました。 ⟦문구도 고쳤어요.⟧`\n\n' +
+    "Let's call `mcp_aibo_ask`!\n" +
+    'P-12を閉じますか。 ⟦P-12를 닫을까요?⟧\n`\n\nLet me ask that now.'
+  const lines = [
+    { text: '바로 만들게요.', original: 'すぐ作りますね。' },
+    { text: '문구도 고쳤어요.', original: '文言も直しました。' },
+    { text: 'P-12를 닫을까요?', original: 'P-12を閉じますか。' }
+  ]
+  assert.deepEqual(spoken('ja', [slips]), lines)
+  assert.deepEqual(spoken('ja', slips.match(/[\s\S]{1,7}/g)!), lines)
+  assert.equal(readable(slips, ['ja', 'ko']), lines.map((line) => line.text).join('\n'))
+
+  // A name in other letters belongs to what is said, and so does a subtitle on a line of its own.
+  assert.deepEqual(
+    spoken('ja', ['Vite vs webpack 比較を開きます。\n⟦Vite vs webpack 비교를 열게요.⟧']),
+    [{ text: 'Vite vs webpack 비교를 열게요.', original: 'Vite vs webpack 比較を開きます。' }]
+  )
+  assert.deepEqual(spoken('ja', ['OK! ⟦좋아요!⟧']), [{ text: '좋아요!', original: 'OK!' }])
+  // Nobody can tell the two apart when English is one of them.
+  assert.deepEqual(spoken('en', ['That is done.'], 'ko'), [
+    { text: 'That is done.', original: 'That is done.' }
+  ])
+  // A table is there to be read.
+  const table = '| 안 | 값 |\n|---|---|\n| 가 | 1 |'
+  assert.equal(
+    readable('比べました。 ⟦비교했어요.⟧\n\n' + table + '\n\nどれにしますか。 ⟦어떤 걸로 할까요?⟧', [
+      'ja',
+      'ko'
+    ]),
+    '비교했어요.\n' + table + '\n어떤 걸로 할까요?'
+  )
 })
 
 test('a sentence that is whole is not kept back until something follows it', (t) => {
@@ -91,8 +130,11 @@ test('every language is spoken sentence by sentence, with subtitles only when th
     { text: 'Well done today.', original: 'お疲れ様。' }
   ])
   assert.deepEqual(spoken('ja', ['お疲れ様。'], 'ja'), [{ text: 'お疲れ様。' }])
-  assert.equal(readable('好。 ⟦All right.⟧\n没问题。 ⟦No problem.⟧'), 'All right.\nNo problem.')
-  assert.equal(readable(' It is ready. '), 'It is ready.')
+  assert.equal(
+    readable('好。 ⟦All right.⟧\n没问题。 ⟦No problem.⟧', ['zh', 'en']),
+    'All right.\nNo problem.'
+  )
+  assert.equal(readable(' It is ready. ', ['en', 'en']), 'It is ready.')
   assert.match(speakingRules('en', 'en'), /spoken English/)
   assert.doesNotMatch(speakingRules('zh', 'zh'), /⟦/)
   const paired = speakingRules('ja', 'zh')

@@ -586,3 +586,30 @@ test('a card that is being changed keeps working as a card', async (t) => {
   desk.end('다 봤어요.')
   await expect(there).not.toHaveAttribute('data-making')
 })
+
+test('what is made behind an enlarged view shows beside Aibo, and pressing stop is answered', async (t) => {
+  const { page, aibo, make, card, row } = await scene(t, { pc: true })
+  await make(
+    '회고 게시판이랑 인수인계 문서 만들어 줘',
+    { title: board, kind: 'view', drawn: boardSketch },
+    { title: handover, drawn: sketch }
+  )
+  const [desk, next] = await Promise.all([board, handover].map((title) => aibo.desk(title)))
+  await expect(row(handover)).toHaveCount(0)
+  process.env.AIBO_DESKTOP_TOKEN = 'a'.repeat(64)
+  desk.end(`<view title="${board}">\n<textarea aria-label="메모"></textarea>\n</view>\n다 만들었어요.`)
+  await expect(card(board).frameLocator('iframe').getByLabel('메모')).toBeVisible()
+  await card(board).getByRole('button', { name: '크게 보기' }).click()
+  const large = page.getByRole('region', { name: board })
+  await large.frameLocator('iframe').getByLabel('메모').pressSequentially('쓰는 중')
+  // Its place is on the board, and the board lies behind.
+  await expect(row(handover)).toBeVisible()
+  await expect(large).toBeVisible()
+  delete process.env.AIBO_DESKTOP_TOKEN
+  await row(handover)
+    .getByRole('button', { name: /멈추기/ })
+    .click()
+  await next.closed
+  await expect(page.locator('.st-subtitle')).toContainText('멈췄어요')
+  await expect(row(handover)).toHaveCount(0)
+})

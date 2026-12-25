@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -57,12 +57,13 @@ export const served = {
 }
 export const largest = 400_000
 
-// The roles of packages/client/src/look.css, by the names that views use. Many a page names the
-// font of some system for its body out of habit, so there the letters of the app have the last word.
+// The roles of packages/client/src/look.css, by the names that views use, also by one that no skill
+// names and models use all the same, `--bg`. Many a page names the font of some system for its body out
+// of habit, so there the letters of the app have the last word.
 const style = `
 @font-face{font-family:'Pretendard Variable';src:url(/PretendardVariable.woff2) format('woff2');font-weight:45 920}
 @font-face{font-family:'Pretendard Latin';src:url(/PretendardVariable.woff2) format('woff2');font-weight:45 920;unicode-range:U+0-2017,U+2020-2025,U+2027-2E7F,U+3130-318F,U+AC00-D7AF}
-:root{color-scheme:dark;--text:#f2f2f5;--soft:#c3c3ca;--faint:#9c9ca5;--panel:#212128;--line:#ffffff17;
+:root{color-scheme:dark;--bg:#17171d;--text:#f2f2f5;--soft:#c3c3ca;--faint:#9c9ca5;--panel:#212128;--line:#ffffff17;
 --blue:#8fb2f2;--green:#68d7a1;--yellow:#f1c961;--red:#fd7273;--pink:#e79dc2;--teal:#6fcfc6;--purple:#b7a3ee;
 --words:-apple-system,'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--wrap:normal}
 :root:lang(ko){--wrap:keep-all}
@@ -230,7 +231,30 @@ export async function readView(ctx: Context, actor: Actor, project: string, id: 
   const card = await find(ctx, actor, project, id)
   if (!card) return
   const html = await readFile(join(folder(ctx, id), card.view + '.html'), 'utf8')
-  return { title: String(card.payload.title), width: card.width, version: card.view, html }
+  const { text } = await kept(ctx, id)
+  return {
+    title: String(card.payload.title),
+    width: card.width,
+    version: card.view,
+    html,
+    entered: text
+  }
+}
+/** What the person chose or entered in these views since it was `known`, the last three of them. What
+ * they do there is said to Aibo as much as what they type beside it. */
+export async function enteredIn(ctx: Context, ids: string[], known: Map<string, number>) {
+  const touched = await Promise.all(
+    ids.map(async (id) => {
+      const at = await stat(join(folder(ctx, id), 'state.json')).catch(() => undefined)
+      return { id, at: at?.mtimeMs ?? 0 }
+    })
+  )
+  const fresh = touched.filter(({ id, at }) => at && known.get(id) !== at)
+  for (const { id, at } of fresh) known.set(id, at)
+  const last = fresh.sort((a, b) => b.at - a.at).slice(0, 3)
+  return new Map(
+    await Promise.all(last.map(async ({ id }) => [id, (await kept(ctx, id)).text] as const))
+  )
 }
 /** The room of a view that asks for no other. Glass keeps as much free for it, so that a screen that
  * went there has all of it in front when it is ready. */

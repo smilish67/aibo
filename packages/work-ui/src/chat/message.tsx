@@ -497,7 +497,7 @@ export function MessageItem({
                     onClick={() => {
                       show(undefined)
                       if (p.onReview) p.onReview({ kind: 'thread', id: m.id }, project)
-                      else p.onDelegate?.(tr('Please review this thread.'), project)
+                      else p.onDelegate?.(tr('Take on what this thread asks for.'), project)
                     }}
                   >
                     <Sparkles />

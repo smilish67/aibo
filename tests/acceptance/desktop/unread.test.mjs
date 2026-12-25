@@ -26,7 +26,12 @@ const wrong = {
   'two labels of an axis':
     '<svg width="300" height="40"><text x="20" y="20" fill="#fff" font-size="13">12월 24일</text><text x="50" y="20" fill="#fff" font-size="13">12월 25일</text></svg>',
   'a border through a word':
-    '<div style="position:relative;height:30px"><div style="position:absolute;left:30px;top:-6px;width:120px;height:18px;border:1px solid #fff"></div><span>경계선이 지나가는 글</span></div>'
+    '<div style="position:relative;height:30px"><div style="position:absolute;left:30px;top:-6px;width:120px;height:18px;border:1px solid #fff"></div><span>경계선이 지나가는 글</span></div>',
+  // Both happened: a colour that is not there, and one that a veil lets through.
+  'white on a white button':
+    '<button style="background:#f2f2f5;color:var(--missing, #fff)">이 안으로 고르기</button>',
+  'pale on a pale veil':
+    '<div style="background:#fff;padding:6px"><span style="display:block;background:#f2f2f580;color:color-mix(in srgb, #fff 96%, #000)">거의 안 보이는 글</span></div>'
 }
 const fine = {
   'plain text':
@@ -67,6 +72,13 @@ const fine = {
     '<svg width="120" height="120"><circle cx="60" cy="60" r="50" stroke="#68d7a1" stroke-width="10" fill="none"/><text x="60" y="66" text-anchor="middle" fill="#fff" font-size="20">20%</text></svg>',
   'a line that ends behind a label':
     '<div style="position:relative;height:40px"><i style="position:absolute;left:60px;top:0;width:2px;height:40px;background:#fff"></i><span style="position:absolute;left:20px;top:8px;padding:2px 6px;background:#17171c">경로가 끊긴 문제</span></div>',
+  'dark on a white button': '<button style="background:#f2f2f5;color:#16161b">이 안으로 고르기</button>',
+  'dark on a bright veil':
+    '<div style="background:#212128;padding:6px"><span style="display:block;background:#ffffffe0;color:#212128">밝은 판 위의 글</span></div>',
+  'quiet on a panel':
+    '<div style="background:#212128;color:#6d6d76;padding:6px">흐리게 둔 글</div><button disabled style="opacity:.45">아직 못 누름</button>',
+  'on a gradient':
+    '<div style="background:#fff linear-gradient(#212128,#17171d);color:#fff;padding:6px">그림 위의 글</div>',
   'sticks under a heading':
     '<div style="height:60px;overflow-y:auto"><div style="position:sticky;top:0;background:#212128">머리글</div><p>하나</p><p>둘</p><p>셋</p><p>넷</p></div>'
 }

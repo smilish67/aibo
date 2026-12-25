@@ -36,6 +36,7 @@ Each line is a decision that can be tested. When the code does something else, t
 - **C4** A call either happens whole or says what did not happen. A repeated call doesn't do it twice.
 - **C5** A person's rights are the limit. Aibo can do nothing that the same person could not do by hand, and a right that is withdrawn ends at the next step.
 - **C6** It never says that something was done that was not saved.
+- **C7** Aibo doesn't close an issue by itself. What it has finished goes to **Please check** and waits under **Today** until somebody has looked at it. Changes to code that it made and ran it may commit without asking, never what the person had changed there. Pushing stays under C3.
 
 ## K · Canvas
 

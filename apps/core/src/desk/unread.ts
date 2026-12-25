@@ -1,7 +1,7 @@
 // What of the writing in a view nobody can read, as it stands there: words on words, a bar or a line
-// through a label, letters cut off or beyond the edge. Aibo cannot see the page it wrote, and these are
-// the mistakes that everybody else sees at once. It runs inside the view, so it is text here and may use
-// nothing from outside. It returns sentences, at most eight.
+// through a label, letters cut off, beyond the edge or in the colour of what they stand on. Aibo cannot
+// see the page it wrote, and these are the mistakes that everybody else sees at once. It runs inside the
+// view, so it is text here and may use nothing from outside. It returns sentences, at most eight.
 //
 // It would rather miss something than call something wrong that is meant: a label within a bar, a pale
 // band behind the days off, a line that ends behind a label with a ground of its own, writing that
@@ -11,6 +11,12 @@ const root=document.documentElement,found=new Set(),looks=new Map()
 const look=e=>{let s=looks.get(e);if(!s)looks.set(e,s=getComputedStyle(e));return s}
 const strong=(c,least=.3)=>{const n=(c||'').match(/[\d.]+/g);return !!n&&(n.length<4||+n[3]>=least)}
 const seen=e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true})
+const ink=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),lights=new Map()
+const light=layers=>{const key=layers.join('|');let l=lights.get(key)
+if(l===undefined){for(const c of layers){ink.fillStyle=c;ink.fillRect(0,0,1,1)}
+const[r,g,b]=[...ink.getImageData(0,0,1,1).data].map(v=>(v/=255)<=.04?v/12.92:((v+.055)/1.055)**2.4)
+lights.set(key,l=.2126*r+.7152*g+.0722*b+.05)}
+return l}
 const name=w=>'“'+(w.length>40?w.slice(0,39)+'…':w)+'”'
 const texts=[],walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
 for(let node;(node=walk.nextNode())&&texts.length<1500;){
@@ -18,7 +24,7 @@ const words=node.data.replace(/\s+/g,' ').trim(),own=node.parentElement
 if(!words||own.closest('script,style,select,textarea,title,desc,noscript')||!seen(own))continue
 const m=own.getScreenCTM&&own.getScreenCTM()
 if(m&&(Math.abs(m.b)>.01||Math.abs(m.c)>.01))continue
-const clips=[],boxes=[],grounds=[];let out=false,turned=false
+const clips=[],boxes=[],grounds=[],layers=[];let out=false,turned=false,drawn=false
 for(let e=own;e&&e!==document.body;e=e.parentElement){
 const s=look(e),held=s.position!=='static'||s.transform!=='none'
 if(/matrix\((?!1, 0, 0, 1,)/.test(s.transform)&&!/matrix\([\d.]+, 0, 0, [\d.]+,/.test(s.transform))turned=true
@@ -28,9 +34,11 @@ if(s.overflowX!=='visible'||s.overflowY!=='visible')
 clips.push({box:e.getBoundingClientRect(),x:/hidden|clip/.test(s.overflowX),y:/hidden|clip/.test(s.overflowY),dots:s.textOverflow==='ellipsis'||(s.webkitLineClamp&&s.webkitLineClamp!=='none')})
 }
 if(s.position==='absolute'||s.position==='fixed')out=true
+if(!grounds.length){drawn||=s.backgroundImage!=='none';layers.unshift(s.backgroundColor)}
 if(e.namespaceURI!=='http://www.w3.org/2000/svg'&&s.display!=='inline'&&strong(s.backgroundColor)){boxes.push(e.getBoundingClientRect());if(strong(s.backgroundColor,.95))grounds.push(e)}
 }
 if(turned)continue
+if(grounds.length&&!drawn&&!m){const under=light(layers),over=light([...layers,look(own).color]);if(Math.max(under,over)/Math.min(under,over)<1.5)found.add(name(words)+' has the colour of what it stands on')}
 const range=document.createRange();range.selectNodeContents(node)
 for(const r of range.getClientRects()){
 if(r.width<2||r.height<4)continue

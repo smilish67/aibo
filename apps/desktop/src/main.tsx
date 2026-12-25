@@ -19,14 +19,12 @@ import { isFront } from './hand'
 import { hands } from './hands'
 import type { AssistantLink, BoardCard, FolderSelection, WorkViewProps } from '@aibo/protocol'
 import {
-  Boxes,
   Brain,
   Check,
   ChevronDown,
   CircleDashed,
   CircleUserRound,
   Code,
-  Inbox as InboxIcon,
   LogOut,
   MessagesSquare,
   PanelLeft,
@@ -34,6 +32,7 @@ import {
   Search,
   Settings2,
   Smartphone,
+  Sun,
   UserPlus,
   VenetianMask,
   X
@@ -48,6 +47,7 @@ import {
   labels,
   localReview,
   useEvents,
+  standsAt,
   useHost,
   type Host,
   type Lead,
@@ -64,7 +64,7 @@ import { Desk, type Reopened } from './desk'
 import { useWayBack } from './way-back'
 import { ProjectMark, SessionList, SessionStore, type Session } from './sessions'
 import { getProjectHome } from './documents/preferences'
-import { Global, useInbox } from './global'
+import { Global, useWaiting } from './global'
 import { Finder } from './finder'
 import { sit, useSeat } from './seat'
 import './style.css'
@@ -226,6 +226,7 @@ function Shell(props: ShellProps) {
   ) => {
     // Looking for something is no place of its own: what one was at stays where it is.
     if (section === 'search') return find(true)
+    section = standsAt(section)
     waitForProject(undefined)
     openReport(undefined)
     if (id && (section === 'issues' || section === 'channels'))
@@ -240,7 +241,7 @@ function Shell(props: ShellProps) {
   function openFragment() {
     if (!localReview && !location.search && location.hash === '#google-inbox') {
       history.replaceState(history.state, '', location.pathname)
-      go('inbox', 'google')
+      go('apps', 'google')
       return true
     }
     const link = channelFragment(new URL(location.href))
@@ -725,11 +726,10 @@ function Shell(props: ShellProps) {
 const Words = ({ source }: { source: string }) => useReportMarkdown(source).content
 
 const sections = {
-  inbox: InboxIcon,
+  apps: Sun,
   issues: CircleDashed,
   channels: MessagesSquare,
   arcadia: Brain,
-  apps: Boxes,
   studio: VenetianMask
 }
 function newWindow() {
@@ -773,7 +773,7 @@ function Layout({
   const seat = useSeat()
   const mini = collapsed || width < 1100
   const right = Math.min(seat.width, Math.round(width * 0.34))
-  const inbox = useInbox()
+  const waiting = useWaiting()
   const current = projects.find((v) => v.id === p)
   const stage = useRef<HTMLElement>(null)
   const previous = useRef<HTMLElement | null>(null)
@@ -795,11 +795,11 @@ function Layout({
         spot(e)
         break
       case 'google:reauth':
-        inbox.setReauth(true)
+        waiting.setReauth(true)
         break
       case 'auth:2fa_required':
       case 'auth:approval_required':
-        notify(tr('Look in the inbox · {label}', { label: e.label }))
+        notify(tr('Look under “Today” · {label}', { label: e.label }))
         break
       case 'auth:notice':
         // A shared server also names every routine change, which is visible where
@@ -825,7 +825,7 @@ function Layout({
     const el = stage.current!
     if (route) {
       el.focus({ preventScroll: true })
-      if (route.section === 'inbox' && route.id === 'google') {
+      if (route.section === 'apps' && route.id === 'google') {
         return whenVisible(
           () => el.querySelector<HTMLElement>('[data-aibo-google]'),
           (target) => {
@@ -864,7 +864,7 @@ function Layout({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  const amount = inbox.count
+  const amount = waiting.count
   const modKey = /Mac|iPad|iPhone/.test(navigator.platform) ? '⌘' : 'Ctrl+'
   const close = () => setModal(undefined)
   return (
@@ -916,7 +916,7 @@ function Layout({
             >
               <Icon />
               {!mini && labels[s]}
-              {s === 'inbox' && amount > 0 && <em>{amount}</em>}
+              {s === 'apps' && amount > 0 && <em>{amount}</em>}
             </button>
           )
         })}
@@ -954,7 +954,7 @@ function Layout({
             </div>
           ))}
         <div className="d-rail-foot">
-          {inbox.reauth && !localReview && (
+          {waiting.reauth && !localReview && (
             <a className="d-warning" href="/api/google/start">
               {tr('Reconnect Google')}
             </a>
@@ -1039,7 +1039,7 @@ function Layout({
               >
                 <div className="d-flex">
                   <Part>
-                    <Global route={view} inbox={inbox} />
+                    <Global route={view} waiting={waiting} />
                   </Part>
                 </div>
               </section>

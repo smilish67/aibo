@@ -8,6 +8,7 @@ import type { AssistantLink, BoardCard } from '@aibo/protocol'
 import { ways } from '../src/agents/session.ts'
 import { installAssistant } from '../src/assistant/index.ts'
 import type { ResearchMap } from '../src/assistant/research.ts'
+import { rules } from '../src/assistant/rules.ts'
 import { installCharacters } from '../src/characters/index.ts'
 import { installDesk } from '../src/desk/index.ts'
 import { binaries, machines } from '../src/desktop/host.ts'
@@ -132,6 +133,11 @@ async function scenes(t: TestContext, agent: 'agy' | 'codex') {
     assert.equal((await ask([['say', '안녕하세요.']])).text, '안녕하세요.')
   })
   await t.test('it goes on by itself when it has only said what it is about to do', async () => {
+    // The app knows such a sentence by its dots, so whoever speaks before it begins is told of them.
+    const how = (role: 'talk' | 'alone') => rules('', { role, own: true, calendar: false }).join('\n')
+    assert.match(how('talk'), /ends in “…”/)
+    // Where nobody listens there is nothing to announce, and no breath to say it in.
+    assert.doesNotMatch(how('alone'), /“…”|heard|breath|same screen/)
     assert.equal((await ask([['say', '이슈를 찾아볼게요…']])).text, '이슈를 찾아볼게요…\n다 찾았어요.')
     // Dots that promise nothing. And after a step there was no need to tell it.
     assert.equal((await ask([['say', '오늘은 좀 쉬어요…']])).text, '오늘은 좀 쉬어요…')

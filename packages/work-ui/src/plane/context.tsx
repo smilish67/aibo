@@ -150,12 +150,15 @@ export function useController(
   const active = views.find((v) => v.id === prefs.selected)
   const locked = !!active?.locked
   const config = active && (locked || !prefs.modified) ? active.config : prefs.config
+  // Whoever works alone needs nobody to give an issue to, and no ways of planning for a team. What
+  // is there already, because somebody asked for it, still shows.
+  const alone = catalog.people.length < 2
+  const used = (kind: 'cycle' | 'module', libraries = catalog.libraries) =>
+    libraries.some((l) => l.settings[`${kind}s`] && (!alone || l[`${kind}s`].length > 0))
   const enabled = (key: string) =>
-    key === 'cycle'
-      ? catalog.libraries.some((l) => l.settings.cycles)
-      : key === 'module'
-        ? catalog.libraries.some((l) => l.settings.modules)
-        : true
+    key === 'cycle' || key === 'module'
+      ? used(key)
+      : !alone || !['assignee', 'reporter', 'subscription'].includes(key)
   const group =
     enabled(config.group) && config.group ? config.group : config.layout === 'kanban' ? 'state' : ''
   const subGroup = config.subGroup !== group && enabled(config.subGroup) ? config.subGroup : ''
@@ -422,6 +425,8 @@ export function useController(
     views,
     active,
     locked,
+    alone,
+    used,
     enabled,
     configure,
     view,

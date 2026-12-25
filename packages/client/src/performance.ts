@@ -50,6 +50,19 @@ export function readThere(client: ShellProps['client'], slot: string, text: stri
   if (!players.get(client)?.(slot, { text, silent: true })) kept.set(client, { slot, text })
 }
 
+const signs = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const
+/** Calls back once somebody is at this screen. Whoever has gone for a while touches nothing. */
+function whenThere(back: () => void) {
+  const off = new AbortController()
+  const here = () => {
+    off.abort()
+    back()
+  }
+  for (const sign of signs)
+    window.addEventListener(sign, here, { capture: true, passive: true, signal: off.signal })
+  return () => off.abort()
+}
+
 /** How long a line needs to be read when there is no voice to pace it. */
 const reading = (text: string) => Math.min(9000, 1100 + Array.from(text).length * 75)
 
@@ -77,7 +90,7 @@ export function usePerformance(
     let busy = false
     let turn = 0
     let wake = () => {}
-    let fade: ReturnType<typeof setTimeout> | undefined
+    let keep = () => {}
     const report = (item: Speech | Spoken, r: SpeechReceipt) => {
       if ('url' in item) receipt(client, item, r)
     }
@@ -90,7 +103,7 @@ export function usePerformance(
     async function play() {
       if (busy || !live) return
       busy = true
-      clearTimeout(fade)
+      keep()
       talk(true)
       while (queue.length && live) {
         const item = queue.shift()!
@@ -127,7 +140,11 @@ export function usePerformance(
       busy = false
       if (!live) return
       talk(false)
-      fade = setTimeout(() => show(undefined), 7000)
+      // The last line stays until it could be read.
+      keep = whenThere(() => {
+        const fade = setTimeout(() => show(undefined), 7000)
+        keep = () => clearTimeout(fade)
+      })
     }
     const add = (item: Speech | Spoken) => {
       if (queue.length >= 60) return false
@@ -145,7 +162,7 @@ export function usePerformance(
     }
     return () => {
       live = false
-      clearTimeout(fade)
+      keep()
       if (players.get(client) === receive) players.delete(client)
       cancel()
       show(undefined)

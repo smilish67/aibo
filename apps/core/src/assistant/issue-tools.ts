@@ -7,7 +7,7 @@ import { localDay } from '../apps/clock.ts'
 import { deeds } from '../arcadia/deeds.ts'
 import { dropProjectFile } from '../desk/files.ts'
 import { membership } from '../security/identity.ts'
-import { states } from '../work/catalog.ts'
+import { forReview, states } from '../work/catalog.ts'
 import { announce, getChannel } from '../work/common.ts'
 import { writableChannel } from '../work/buzz.ts'
 import { addComment, changed, createIssue, editIssue, issue } from '../work/issues.ts'
@@ -180,8 +180,10 @@ export async function writeIssues(
     if (needed) await ctx.security.guard(a, { tier: 1, action, projectId: p, label })
   const steps = await ctx.db.transaction((tx) => states(tx, p))
   const stateId = (name: string) =>
-    (steps.find((s) => same(s.name, name)) ?? steps.find((s) => s.stateGroup === name.toLowerCase()))
-      ?.id ?? refuse('States here: ' + steps.map((s) => s.name).join(', '))
+    (
+      steps.find((s) => same(s.name, name)) ??
+      steps.find((s) => (same(name, 'check') ? forReview(s) : s.stateGroup === name.toLowerCase()))
+    )?.id ?? refuse('States here: ' + steps.map((s) => s.name).join(', '))
 
   const newLabels: string[] = []
   async function labelIds(entries: string[]) {

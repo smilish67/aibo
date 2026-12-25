@@ -122,9 +122,9 @@ test('보드의 목록 보기와 문서의 캔버스로 전환하고 같은 문�
   await button('캔버스 보기').click()
   await expect(button('캔버스 보기')).toHaveAttribute('aria-pressed', 'true')
   await tab('보드').press('Enter')
-  await expect(button('이어서 쓰기')).toBeInViewport()
-  await expect(active.locator('article[data-card-id]')).toHaveCount(1)
-  await button('이어서 쓰기').click()
+  const card = active.locator('article[data-card-id]')
+  await expect(card).toHaveCount(1)
+  await card.dblclick()
   await expect(button('캔버스 보기')).toHaveAttribute('aria-pressed', 'true')
   await button('페이지 보기').press('Enter')
   await expect(title).toHaveValue('교정 기록')
@@ -133,7 +133,7 @@ test('보드의 목록 보기와 문서의 캔버스로 전환하고 같은 문�
   await checkCompactShell(page)
 })
 
-test('서버 소유자에게만 초대를 표시하고 PC에서도 받은 편지함과 계정을 유지한다', async (t) => {
+test('서버 소유자에게만 초대를 표시하고 PC에서도 오늘과 계정을 유지한다', async (t) => {
   const { page, button, dialog } = await desktop(t, undefined, { empty: true })
   await button('멤버 초대').click()
   await expect(dialog.getByLabel('사용자 ID')).toBeVisible()
@@ -159,9 +159,9 @@ test('서버 소유자에게만 초대를 표시하고 PC에서도 받은 편지
   // later removed them all is offered one button, and none appears by itself.
   await expect(page.locator('.d-welcome button')).toHaveCount(1)
   await expect(page.locator('.d-desk:visible')).toHaveCount(0)
-  await page.getByTestId('nav-inbox').click()
-  await expect(page.getByRole('region', { name: '받은 편지함' })).toBeVisible()
-  const inbox = page.getByRole('region', { name: '받은 편지함' })
+  await page.getByTestId('nav-apps').click()
+  await expect(page.getByRole('region', { name: '오늘' })).toBeVisible()
+  const inbox = page.getByRole('region', { name: '오늘' })
   await expect(inbox).toContainText('기다리는 일이 없어요')
   await expect(inbox).not.toContainText('별도 서버')
   await expect(page.locator('a[href="/api/google/start"]')).toHaveCount(0)

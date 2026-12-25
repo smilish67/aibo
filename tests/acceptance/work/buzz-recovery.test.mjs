@@ -1128,10 +1128,10 @@ test('Buzz PB4 · a delayed promotion preserves inbox, room and same-room thread
   }
   await section(page)
   await channel(page, '교정').click()
-  const one = await start('받은 편지함으로 이동')
-  await title('받은 편지함').click()
+  const one = await start('오늘으로 이동')
+  await title('오늘').click()
   await page.locator('.aibo-work.bz').waitFor({ state: 'detached' })
-  const inbox = page.locator('.d-global').getByText('받은 편지함', { exact: true })
+  const inbox = page.locator('.d-global').getByText('오늘', { exact: true })
   await inbox.waitFor()
   const url = page.url()
   const issue = await one.receipt.deliver()

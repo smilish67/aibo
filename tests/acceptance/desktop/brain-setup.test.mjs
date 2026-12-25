@@ -349,3 +349,27 @@ test('the plus menu starts what is installed, with the model chosen for work', s
     assert.deepEqual((await tabs.json()).tabs.at(-1).launch, launch)
   }
 })
+
+test('the switch for the phone stands at the end of its line', skip, async (t) => {
+  const { page, dialog, settings, origin } = await local(t)
+  const phones = [
+    { id: 'a', name: 'iPhone', seenAt: new Date().toISOString(), here: true, notified: true }
+  ]
+  await page.route(origin + '/api/phone', (route) =>
+    route.fulfill({
+      json: { on: true, stay: true, address: 'pc.example.ts.net', near: 1, phones, knocks: [] }
+    })
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.reload()
+  await settings.click()
+  await dialog.getByRole('button', { name: '휴대폰', exact: true }).click()
+  const [words, stay] = await Promise.all(
+    [dialog.getByText('창을 닫아도 휴대폰에서 계속 쓰기'), dialog.getByRole('switch')].map((one) =>
+      one.boundingBox()
+    )
+  )
+  const middle = ({ y, height }) => y + height / 2
+  assert(Math.abs(middle(words) - middle(stay)) < 2, JSON.stringify([words, stay]))
+  assert(stay.x > words.x + words.width, 'The switch stands under what it is for')
+})

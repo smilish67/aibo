@@ -269,10 +269,13 @@ test('Sent materials leave the composer by themselves, and a refused request kee
   // Asking from the canvas takes its own selection along, and only once.
   await card.press('Space')
   await expect(chip('처음')).toBeVisible()
-  const asked = await env.response(url, () =>
-    active.getByRole('button', { name: /아이보에게 묻기/ }).click()
-  )
-  assert.deepEqual(asked.request().postDataJSON().blockIds, [source.id])
+  await active.getByRole('button', { name: /아이보에게 묻기/ }).click()
+  await expect(composer).toBeFocused()
+  await expect(chip('처음')).toBeVisible()
+  await page.keyboard.insertText('이건 어때?')
+  const asked = await env.response(url, () => page.keyboard.press('Enter'))
+  const { prompt, blockIds: taken } = asked.request().postDataJSON()
+  assert.deepEqual([prompt, taken], ['이건 어때?', [source.id]])
   await expect(chip('처음')).toHaveCount(0)
   await expect(field('아이보에게 질문')).toHaveValue('')
   await expect(turns.filter({ hasText: said.text })).toHaveCount(3)

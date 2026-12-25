@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
-import { desktop } from '../desktop/fixture.mjs'
+import { colleague, desktop } from '../desktop/fixture.mjs'
 
 async function setup(t) {
   const host = await desktop(t)
+  await colleague(host)
   const { page, root, ws, api } = host
   const panel = page.locator('.plane')
   const button = (name) => panel.getByRole('button', { name, exact: true })
@@ -84,16 +85,16 @@ test('아이보 issues · rapid edits agree across detail and filtered list befo
     await status.selectOption(states[2].id)
     await expect(status).toHaveValue(states[2].id)
     await expect(panel.locator('.pl-list [data-group="started"] .aw-open')).toHaveCount(1)
-    await status.selectOption(states[3].id)
+    await status.selectOption(states[4].id)
     await detail.getByLabel('DOC-1 마감일').fill('2027-04-05')
-    await expect(status).toHaveValue(states[3].id)
+    await expect(status).toHaveValue(states[4].id)
   } finally {
     release.resolve()
   }
   await expect.poll(async () => (await api(url)).dueDate).toBe('2027-04-05')
   const saved = await api(url)
   assert.deepEqual(saved.assigneeIds, [])
-  assert.equal(saved.stateId, states[3].id)
+  assert.equal(saved.stateId, states[4].id)
   const due = detail.getByLabel('DOC-1 마감일')
   await due.focus()
   await due.press('ArrowUp')

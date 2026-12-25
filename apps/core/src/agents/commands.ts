@@ -221,9 +221,10 @@ const clouds: Judge = (args, place) => {
 }
 const terraform = onlyFor(infrastructure, /^(?:apply|destroy|import|state|taint|untaint|force-unlock)$/)
 
-/** An address of this computer. The port may be one that is filled in only when it runs. */
+/** An address of this computer. The port may be one that is filled in only when it runs, or follow
+ * behind the text. */
 const here =
-  /^(?:(?:https?|wss?):\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::(?:\d+|\$(?:env:)?\w+|\$?\{[^{}]*\}|%\w+%))?(?:[/?#]|$)/i
+  /^(?:(?:https?|wss?):\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::(?:\d+|\$(?:env:)?\w+|\$?\{[^{}]*\}|%\w+%))?(?:[/?#]|:?$)/i
 const writes = /^(?:POST|PUT|PATCH|DELETE)$/i
 /** Letters of curl and wget after which the rest of the word, or the next one, belongs to them. */
 const takes: Record<string, string> = { curl: 'oHXdFTuAebcmwxKDrYyzCEPQthU', wget: 'oOPtTUeaiBlARDIQ' }

@@ -302,12 +302,14 @@ function HandCard({ hand }: { hand: HandNow }) {
 
 /** Everything she says and asks, above the place where people talk to her. */
 export function Words({
+  area,
   talk,
   voice,
   requests,
   quiet,
   results
 }: {
+  area: RefObject<HTMLDivElement | null>
   talk: Talk
   voice: Voice
   requests: ReadRequest[]
@@ -337,7 +339,7 @@ export function Words({
       ? (reasons[answer.failed] ?? tr("That didn't work."))
       : undefined
   return (
-    <div className="words">
+    <div className="words" ref={area}>
       {!own && !open && <Subtitle voice={voice} open={() => push({ at: 'talks' })} />}
       {!quiet && requests.map((r) => <Permit key={r.frame.id} request={r} />)}
       {hand && <HandCard hand={hand} />}

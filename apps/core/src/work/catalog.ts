@@ -14,11 +14,15 @@ const defaults = [
   ['completed', word('Done'), '#64c69b'],
   ['cancelled', word('Cancelled§status'), '#b58b97']
 ] as const
+/** Aibo has done it, and somebody has to look at it before it is over. It is the last of what is
+ * going on, so whatever counts what is done or open needs to know nothing of it. */
+const review = ['started', word('Please check'), '#a78bfa'] as const
 /** They are stored by name. Whoever did not rename one reads it in their own language. */
 export function stateName(name: string) {
-  const own = defaults.find(([, first]) => everyWay(first).includes(name))
+  const own = [...defaults, review].find(([, first]) => everyWay(first).includes(name))
   return own ? tr(own[1]) : name
 }
+export const forReview = (state: Pick<IssueState, 'name'>) => stateName(state.name) === tr(review[1])
 export async function states(tx: Query, projectId: string) {
   const read = async () => {
     const rows = await tx.rows<IssueState>(
@@ -32,10 +36,22 @@ export async function states(tx: Query, projectId: string) {
       ? []
       : [sql`(${randomUUID()},${projectId},${tr(name)},${group},${color},${index})`]
   )
-  if (!missing.length) return rows
-  await tx.rows(
-    sql`INSERT INTO issue_states(id,project_id,name,state_group,color,position) VALUES ${sql.join(missing, sql`,`)} ON CONFLICT(project_id,name) DO NOTHING`
+  if (!missing.length && rows.some(forReview)) return rows
+  if (missing.length)
+    await tx.rows(
+      sql`INSERT INTO issue_states(id,project_id,name,state_group,color,position) VALUES ${sql.join(missing, sql`,`)} ON CONFLICT(project_id,name) DO NOTHING`
+    )
+  // Projects from before it was there get it as well, right after what is in progress.
+  const [group, name, color] = review
+  const added = await tx.one<{ id: string; position: number }>(
+    sql`INSERT INTO issue_states(id,project_id,name,state_group,color,position)
+      SELECT ${randomUUID()},${projectId},${tr(name)},${group},${color},max(position)+1
+      FROM issue_states WHERE project_id=${projectId} AND state_group=${group}
+      ON CONFLICT(project_id,name) DO NOTHING RETURNING id,position`
   )
+  if (added)
+    await tx.rows(sql`UPDATE issue_states SET position=position+1
+      WHERE project_id=${projectId} AND position>=${added.position} AND id<>${added.id}`)
   return read()
 }
 const date = z.iso.date().nullable()

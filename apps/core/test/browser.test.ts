@@ -216,7 +216,7 @@ test('a server opens an allowed site in its own browser and hands a login to its
   assert.ok(!site.paths.includes('/member'))
 })
 
-test('a sign-in code that a page asks for waits in the inbox', async (t) => {
+test('a sign-in code that a page asks for waits under “Today”', async (t) => {
   const site = await allowedSite(t, (_, res) => res.end('<input autocomplete="one-time-code">'))
   await standIn(t)
   const { owner, p, project, base } = await live(t, modules)
@@ -225,7 +225,7 @@ test('a sign-in code that a page asks for waits in the inbox', async (t) => {
     projectId: p,
     prompt: JSON.stringify([['open', { thing: site.origin + '/verify' }]])
   })
-  assert.match(text, /sign-in code.*inbox/)
+  assert.match(text, /sign-in code.*Today/)
   const [challenge] = await owner.api(base + '/challenges')
   const [row] = await owner.api(project + '/anchors')
   assert.equal(challenge.anchorId, row.id)

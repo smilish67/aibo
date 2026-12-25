@@ -25,7 +25,15 @@ export async function emptyDatabase(): Promise<Database> {
     ...db,
     async close() {
       await db.close()
-      await administer(server, 'DROP DATABASE ' + name + ' WITH (FORCE)')
+      // The last connections take a moment to go. Forced off, they would fail the test that is over.
+      for (let tries = 0; ; tries++) {
+        try {
+          return await administer(server, 'DROP DATABASE ' + name + (tries < 40 ? '' : ' WITH (FORCE)'))
+        } catch (error) {
+          if (tries >= 40) throw error
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+      }
     }
   }
 }

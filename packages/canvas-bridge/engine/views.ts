@@ -114,6 +114,13 @@ class CardView extends BlockComponent<CardModel> {
     const report = kind === 'artifact' && card.payload.artifactType === 'document'
     // Files and links describe themselves. Everything else is written text.
     const text = (report || (kind === 'material' && !card.payload.attachmentId)) && field(card, 'text')
+    // The name of a memo is its first line. When that is a sentence, it is read below and not cut off above.
+    const opens =
+      kind === 'material' &&
+      !card.payload.documentId &&
+      title.length > 28 &&
+      !!text &&
+      text.startsWith(title)
     const cited = sources(card)
     const removeLabel = card.payload.documentId
       ? tr('Delete document')
@@ -164,7 +171,7 @@ class CardView extends BlockComponent<CardModel> {
             ? html`<slot name=${'icon-' + card.id}>${glyph(viewIcon, 17)}</slot>`
             : glyph(screen ? viewIcon : icons[kind], 17)
         }
-        <strong title=${title}>${title}</strong>
+        <strong title=${title}>${opens ? nothing : title}</strong>
         ${status ? html`<small class=${waiting ? 'waiting' : ''}>${status}</small>` : nothing}
         ${
           map && written
@@ -219,7 +226,7 @@ class CardView extends BlockComponent<CardModel> {
                 ? html`<img class="picture" src=${picture} alt="" draggable="false" />`
                 : open
                   ? drawMap(map, title, !this.store.readonly)
-                  : html`${text ? markdown(text, title) : html`<p>${summary === title ? '' : summary}</p>`}
+                  : html`${text ? markdown(text, opens ? '' : title) : html`<p>${summary === title ? '' : summary}</p>`}
                     ${cited.length ? pages(cited) : nothing}`
       }
       ${now ? lastLine(now, !screen) : nothing}

@@ -1,6 +1,6 @@
 ---
 name: views
-description: "Building a screen on the canvas that is looked at or touched: a progress board, a timeline, a map of ideas, a score sheet, a calculator, something of the user's own invention. Read it before you make a view or rebuild one. What is only read is a document."
+description: "Building a screen on the canvas that is looked at or touched: a progress board, a timeline, a map of ideas, a score sheet, a calculator, a draft of a screen they are building, something of the user's own invention. Read it before you make a view or rebuild one. What is only read is a document."
 metadata:
   tools: make_view edit_view
   kinds: view
@@ -57,6 +57,14 @@ What they look like:
 - `.bar` is made of shares: `h('.bar', h('i.green', {'--n': 2}), h('i', {'--n': 8}))`.
 - `.red .yellow .green .blue .teal .pink .purple .soft .faint` colour writing, labels, points, shares and what stands in a timeline.
 
+## A draft of what the user is building
+
+A screen of their own product, to see or to try before it exists, is no page of this app and does not look like one. It looks like their product: colours, type, words and forms come from its code and its pages. Where it has no look yet, give it one that fits what it is for and who uses it, light or dark. Set its ground and its text colour on `body`, both together, so that nothing you write beside the draft is dark on the dark of this app. That style you write yourself; `h`, `show` and `keep` still save you work.
+
+- What is used on a phone has the size and the frame of a phone, and leads from one screen to the next as it would there.
+- Fill it with examples that could be true in this project, and let everything work that looks as if it did.
+- Several drafts differ in the idea, not in the colour, and lie in one view to switch between.
+
 ## Where the content comes from
 
 Facts of the project are read when the page draws, never written into it:
@@ -65,7 +73,7 @@ Facts of the project are read when the page draws, never written into it:
 - `await aibo.data('project')` → `{name, key, today, states: [{id, name, stage}]}`
 - `await aibo.data('documents')` → `[{id, title, text, updated}]`, `await aibo.data('cards')` → `[{id, kind, title, about, x, y, width, height}]`
 
-What you worked out yourself (ideas, criteria, why something is stuck) goes into the script as data, with the day you found it. Do not write code that finds it again by searching for words. An estimate is called one. Never invent figures to fill a chart.
+What you worked out yourself, such as ideas, criteria or reasons, goes into the script as data, with the day you found it. Do not write code that finds it again by searching for words. An estimate is called one. Never invent figures to fill a chart.
 
 After a press, and only then:
 
@@ -80,7 +88,7 @@ After a press, and only then:
 - Three sizes of writing are enough. The font comes from the app, name none. Numbers that are compared stand under each other: `font-variant-numeric: tabular-nums`.
 - Space and alignment make groups. Boxes in boxes, shadows, gradients and emoji as icons do not.
 - Writing never lies on a bar, a line or other writing, and nothing sticks out at the edges, also not the first and the last on an axis.
-- Few words: labels of one or two, no sentences that explain the view, and nothing said twice. If it needs explaining, build it more simply. A reason, such as why something is stuck, is the exception: one plain sentence for somebody who was not there, not a row of catchwords.
+- Few words: labels of one or two, no sentences that explain the view, and nothing said twice. If it needs explaining, build it more simply. A reason is the exception: one plain sentence for somebody who was not there, not a row of catchwords.
 - Use the whole width, 728 pixels of it unless you make the view wider, and let the height follow. It has to hold with half the width and with three times the entries: wrap, cut with an ellipsis, or scroll sideways within its own area.
 - With nothing in it, it says what will stand here.
 - Real buttons, reachable with the keyboard, at least 32 pixels high, and what can be pressed looks like it.

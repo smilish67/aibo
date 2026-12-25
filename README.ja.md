@@ -76,7 +76,7 @@ iPhoneのホーム画面から、同じ会話を続けられます。課題を�
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/brand/phone.webp">
-  <img src="docs/brand/phone.wide.webp" width="100%" alt="iPhoneの画面が四つ。今日確認すること、字幕つきで話すキャラクター、課題一覧、プロジェクトの地図。">
+  <img src="docs/brand/phone.wide.webp" width="100%" alt="iPhoneの画面が三つ。今日確認すること、字幕つきで話すキャラクター、課題一覧。">
 </picture>
 
 ## はじめかた

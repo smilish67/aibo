@@ -645,7 +645,7 @@ export function Terminal({
           pending.current.set(approvalId, { url: endpoint, body })
           window.setTimeout(() => pending.current.delete(approvalId), 900000)
           notify(tr('Commands run only after you approve them.'))
-          go('inbox')
+          go('apps')
         } else throw e
       }
     })

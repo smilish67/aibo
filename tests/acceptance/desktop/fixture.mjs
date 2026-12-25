@@ -89,6 +89,17 @@ export async function showHistory(page) {
 
 /** `modules` are further parts of the Core that a file needs. They are installed before Aibo. With
  * `pc` Aibo has the hands it has on a PC. */
+/** Somebody to work with. What only a team needs shows from then on. */
+export async function colleague({ page, api, ws }) {
+  const { origin } = new URL(page.url())
+  const joined = await fetch(origin + '/api/auth/register', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'colleague@example.invalid', name: '동료', password: randomUUID() })
+  })
+  const { user } = await joined.json()
+  await api(ws + '/invites', { userId: user.id, role: 'member' })
+}
 export async function desktop(t, site, { empty = false, aibo, modules = [], pc = false } = {}) {
   const data = await mkdtemp(join(tmpdir(), 'aibo-h-'))
   let app, browser, ctx
