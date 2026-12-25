@@ -23,7 +23,7 @@ Not done yet: the character can still lie over what is on the board, and the pag
 | All tests                                                                                  | Tests | Failed |
 | ------------------------------------------------------------------------------------------ | ----- | ------ |
 | Core on SQLite, with the protocol and the words                                            | 986   | 0      |
-| Core on PostgreSQL 17, the best run                                                        | 982   | 8      |
+| Core on PostgreSQL 17                                                                      | 979   | 0      |
 | Screens of the PC and the phone, the canvas, the client and the memory, in Chromium: files | 91    | 0      |
 | The real app on Linux: canvas, tabs, sessions, windows, phone, web pages, outside, desktop | 52    | 0      |
 | Hands on web pages and their limits, in Electron                                           | 37    | 0      |
@@ -31,7 +31,7 @@ Not done yet: the character can still lie over what is on the board, and the pag
 | Programs and web pages by hand on Windows, on a screen nobody sees: steps                  | 28    | 0      |
 | Copies of a project, brought in and taken out, on Windows                                  | 37    | 0      |
 
-The PC was busy with other work all day, so not everything ran in one go. Ten of the 91 files ran out of time or failed at first. One of them showed a fault that this version had brought in, which was put right, and each passed when it was repeated. On PostgreSQL there was no run without a failure: a different handful of tests failed each time, in beta 4 too. Most of them waited a fixed 60 milliseconds for an answer, or cut connections off while they were closing. That is corrected in the tests, but the whole set has not run on a quiet PC since then. The packed app also started on Windows, hidden and with a profile of its own. The engine of Safari was not repeated for this version.
+The PC was busy with other work all day, so not everything ran in one go. Ten of the 91 files ran out of time or failed at first. One of them showed a fault that this version had brought in, which was put right, and each passed when it was repeated. On PostgreSQL a different handful of tests failed each time, in beta 4 too. They waited a fixed 60 milliseconds for an answer, or cut connections off while they were closing. That is corrected in the tests, and on the night after the release, on a quiet PC, all of them passed in one run, with three that are always left out. The packed app also started on Windows, hidden and with a profile of its own. The engine of Safari was not repeated for this version.
 
 ## 25 December 2026: work beside the talk
 
